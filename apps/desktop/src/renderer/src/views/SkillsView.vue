@@ -8,7 +8,7 @@ import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
 import { useSkillsDataStore } from '@/stores/skillsData'
 import { useHarnessAuthGuard } from '@/composables/useHarnessAuthGuard'
 import ScopeBar from '@/components/ScopeBar.vue'
-import { Download, Sparkles } from '@/components/icons/app-icons'
+import { ChevronLeft, ChevronRight, Download, Sparkles } from '@/components/icons/app-icons'
 
 const { scope, options, label, color, setScope, pickAndAdd, isAll, isGlobal, isProject, currentProject } =
   usePageScope('skills', { includeGlobal: true })
@@ -45,6 +45,26 @@ const selectedId = ref<string | null>(null)
 const selectedSkill = computed(() =>
   selectedId.value ? skills.value.find((s) => `${s.scope}:${s.path}` === selectedId.value) ?? null : null,
 )
+
+const selectedNamespace = ref<string | null>(null)
+
+const namespaces = computed(() => {
+  const counts = new Map<string, number>()
+  for (const s of skills.value) counts.set(s.namespace, (counts.get(s.namespace) ?? 0) + 1)
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    // 'local' holds hand-made skills with no install source; keep it after the named sources.
+    .sort((a, b) => Number(a.name === 'local') - Number(b.name === 'local') || a.name.localeCompare(b.name))
+})
+
+const namespaceSkills = computed(() =>
+  selectedNamespace.value ? skills.value.filter((s) => s.namespace === selectedNamespace.value) : [],
+)
+
+// A remove or scope switch can empty the open namespace; fall back to the list.
+watch(namespaceSkills, (list) => {
+  if (selectedNamespace.value && list.length === 0 && !loading.value) selectedNamespace.value = null
+})
 
 function selectSkill(skill: Skill) {
   selectedId.value = `${skill.scope}:${skill.path}`
@@ -284,6 +304,7 @@ watch(
   () => scope.value,
   async () => {
     selectedId.value = null
+    selectedNamespace.value = null
     await refresh()
   },
 )
@@ -328,30 +349,54 @@ onMounted(async () => {
           No skills installed. AgentKeeper-managed skills live in
           <code class="font-mono text-foreground">.agents/skills/</code>.
         </div>
-        <ul v-else>
+        <ul v-else-if="!selectedNamespace">
           <li
-            v-for="skill in skills"
-            :key="`${skill.scope}:${skill.path}`"
-            class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50"
-            :class="selectedId === `${skill.scope}:${skill.path}` ? 'bg-accent' : ''"
-            @click="selectSkill(skill)"
+            v-for="ns in namespaces"
+            :key="ns.name"
+            class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50 flex items-center gap-2"
+            @click="selectedNamespace = ns.name"
           >
-            <div class="text-sm font-medium truncate">{{ skill.name }}</div>
-            <div class="text-xs text-muted-foreground truncate">
-              {{ skill.description || '(no description)' }}
-            </div>
-            <div class="mt-1 flex items-center gap-2 text-[10px] tabular-nums">
-              <span
-                class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono"
-              >
-                {{ skill.scope }}
-              </span>
-              <span class="text-muted-foreground font-mono truncate">{{ skill.id }}</span>
-              <span v-if="skill.managed" class="text-primary">managed</span>
-              <span v-if="skill.conflict" class="text-destructive">conflict</span>
-            </div>
+            <span class="flex-1 min-w-0 text-sm font-medium font-mono truncate">{{ ns.name }}</span>
+            <span class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground text-[10px] tabular-nums shrink-0">
+              {{ ns.count }}
+            </span>
+            <ChevronRight class="size-3.5 text-muted-foreground shrink-0" />
           </li>
         </ul>
+        <template v-else>
+          <button
+            class="w-full flex items-center gap-1.5 px-3 py-2 border-b border-border text-xs text-muted-foreground hover:text-foreground hover:bg-accent/50 transition"
+            @click="selectedNamespace = null"
+          >
+            <ChevronLeft class="size-3.5 shrink-0" />
+            <span class="font-mono truncate text-foreground">{{ selectedNamespace }}</span>
+            <span class="ml-auto tabular-nums">{{ namespaceSkills.length }}</span>
+          </button>
+          <ul>
+            <li
+              v-for="skill in namespaceSkills"
+              :key="`${skill.scope}:${skill.path}`"
+              class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50"
+              :class="selectedId === `${skill.scope}:${skill.path}` ? 'bg-accent' : ''"
+              @click="selectSkill(skill)"
+            >
+              <div class="text-sm font-medium truncate">{{ skill.name }}</div>
+              <div class="text-xs text-muted-foreground truncate">
+                {{ skill.description || '(no description)' }}
+              </div>
+              <div class="mt-1 flex items-center gap-2 text-[10px] tabular-nums">
+                <span
+                  class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono"
+                >
+                  {{ skill.scope }}
+                </span>
+                <span class="text-muted-foreground font-mono truncate">{{ skill.id }}</span>
+                <span v-if="skill.managed" class="text-primary">managed</span>
+                <span v-if="skill.conflict" class="text-destructive">conflict</span>
+              </div>
+            </li>
+          </ul>
+        </template>
       </div>
     </aside>
 

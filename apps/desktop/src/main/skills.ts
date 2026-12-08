@@ -311,6 +311,30 @@ async function reconcileCanonicalScope(scope: 'project' | 'global', projectPath:
   }))
 }
 
+// The skills CLI records each install's source in a lock file: a v3 file
+// beside the global store, a v1 `skills-lock.json` at the project root.
+async function readSkillSources(scope: 'project' | 'global', projectPath: string): Promise<Map<string, string>> {
+  const lockPath = scope === 'project'
+    ? path.join(projectPath, 'skills-lock.json')
+    : path.join(os.homedir(), '.agents', '.skill-lock.json')
+  const sources = new Map<string, string>()
+  try {
+    const parsed = JSON.parse(await fs.readFile(lockPath, 'utf8')) as { skills?: Record<string, { source?: unknown }> }
+    for (const [id, entry] of Object.entries(parsed.skills ?? {})) {
+      if (typeof entry?.source === 'string' && entry.source.trim()) sources.set(id, entry.source.trim())
+    }
+  } catch { /* no lock file, or unreadable */ }
+  return sources
+}
+
+function skillNamespace(id: string, name: string, sources: Map<string, string>): string {
+  for (const candidate of [id, name]) {
+    const colon = candidate.indexOf(':')
+    if (colon > 0) return candidate.slice(0, colon)
+  }
+  return sources.get(id) ?? 'local'
+}
+
 async function listScope(
   scope: 'project' | 'global',
   projectPath: string,
@@ -319,6 +343,7 @@ async function listScope(
   const canonicalRoot = canonicalSkillsDir(scope, projectPath)
   const physicalCanonicalRoot = await fs.realpath(canonicalRoot).catch(() => path.resolve(canonicalRoot))
   const byPhysicalPath = new Map<string, Skill>()
+  const sources = await readSkillSources(scope, projectPath)
   for (const root of skillRoots(scope, projectPath)) {
     let entries: string[]
     try { entries = await fs.readdir(root.path) } catch { continue }
@@ -345,6 +370,7 @@ async function listScope(
           harnessIds: [...root.harnessIds].sort(),
           managed: isWithin(physicalCanonicalRoot, key),
           conflict: false,
+          namespace: skillNamespace(entry, name || entry, sources),
           name: name || entry,
           description,
           body,
@@ -677,6 +703,6 @@ export async function saveSkill(
   return {
     id, scope, ...(scope === 'project' ? { projectPath } : {}), path: skillDir,
     locations: [skillDir], harnessIds: [], managed: true,
-    conflict: false, name: name || id, description, body,
+    conflict: false, namespace: skillNamespace(id, name || id, new Map()), name: name || id, description, body,
   }
 }
