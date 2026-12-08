@@ -14,9 +14,17 @@ function functionBody(name: string, nextDeclaration: string): string {
 describe('started session harness affinity', () => {
   it.each([
     ['sendInput', 'export async function interruptSession'],
-    ['resumeSession', 'async function scheduledMcpRestart'],
+    ['resumeSession', 'async function scheduledReconnect'],
   ])('%s forwards the persisted harness when it restarts a session', (name, nextDeclaration) => {
     expect(functionBody(name, nextDeclaration)).toContain('harnessId: persistedSession.harnessId')
+  })
+
+  it('keeps the persisted harness when reconnecting after a crash', () => {
+    const start = source.indexOf('async function scheduledReconnect')
+    const end = source.indexOf('function reportDetachedError', start + 1)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(start)
+    expect(source.slice(start, end)).toContain('harnessId: persistedSession.harnessId')
   })
 
   it('keeps the persisted harness when restarting after a model change', () => {

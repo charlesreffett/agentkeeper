@@ -63,8 +63,15 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     )
     let sessionId: string | undefined
     let finalText = ''
+    let providerError: string | undefined
+    // Codex also emits `error` while it retries a dropped stream, so only a
+    // `turn.failed` or a non-zero exit means the turn actually failed.
+    let turnFailed = false
     for await (const raw of jsonLines(child.stdout)) {
-      const event = raw as { type?: string; thread_id?: string; item?: { type?: string; text?: string } }
+      const event = raw as { type?: string; thread_id?: string; message?: string; error?: { message?: string }; item?: { type?: string; text?: string } }
+      const failure = codexFailureMessage(event)
+      if (failure && (event.type === 'turn.failed' || !providerError)) providerError = failure
+      if (event.type === 'turn.failed') turnFailed = true
       if (event.type === 'thread.started') {
         sessionId = event.thread_id
         yield { type: 'system', subtype: 'init', session_id: sessionId }
@@ -76,9 +83,10 @@ export class CodexHarnessAdapter implements HarnessAdapter {
       }
     }
     const outcome = await exit
-    if (outcome.error) {
-      const detail = stderr.trim()
-      throw new Error(detail ? `${outcome.error.message}: ${detail}` : outcome.error.message)
+    if (outcome.error || turnFailed) {
+      const detail = providerError ?? meaningfulStderr(stderr)
+      const base = outcome.error?.message ?? 'Codex turn failed'
+      throw new Error(detail ? `${base}: ${detail}` : base)
     }
     yield { type: 'result', subtype: 'success', session_id: sessionId, result: finalText }
   }
@@ -158,4 +166,19 @@ export function extractText(content: unknown): string {
         : []
     })
     .join('\n')
+}
+
+/** Codex reports the real failure (usage limits, auth, API errors) as JSON
+ * events on stdout; stderr only carries its stdin banner. `turn.failed` is
+ * terminal and wins over interim `error` events. */
+export function codexFailureMessage(event: { type?: string; message?: string; error?: { message?: string } }): string | undefined {
+  if (event.type === 'turn.failed') return event.error?.message?.trim() || 'turn failed'
+  if (event.type === 'error' && typeof event.message === 'string') return event.message.trim() || undefined
+  return undefined
+}
+
+const STDERR_NOISE = /^Reading (prompt|additional input) from stdin\.*$/i
+
+export function meaningfulStderr(stderr: string): string {
+  return stderr.split('\n').map((line) => line.trim()).filter((line) => line && !STDERR_NOISE.test(line)).join('\n')
 }

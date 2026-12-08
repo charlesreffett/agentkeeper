@@ -20,6 +20,7 @@ class AcpConnection {
   private pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
   readonly updates: RpcMessage[] = []
   private waiters: Array<() => void> = []
+  private exitError: Error | null = null
 
   constructor(readonly child: ChildProcessWithoutNullStreams) {
     const lines = readline.createInterface({ input: child.stdout })
@@ -42,10 +43,29 @@ class AcpConnection {
       this.updates.push(message)
       this.waiters.splice(0).forEach((wake) => wake())
     })
+    let stderr = ''
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-4_000) })
+    // Without this a crashed agent leaves every in-flight request pending and
+    // the turn loop waiting on updates that never arrive.
+    const fail = (reason: string) => {
+      const detail = stderr.trim()
+      const error = new Error(detail ? `${reason}: ${detail}` : reason)
+      this.exitError ??= error
+      const pending = [...this.pending.values()]
+      this.pending.clear()
+      for (const entry of pending) entry.reject(error)
+    }
+    // EPIPE from writing to a dead agent must not become an uncaught exception;
+    // the exit handler already reports the failure.
+    child.stdin.on('error', () => {})
+    child.once('exit', (code, signal) => fail(`Harness exited with ${signal ? `signal ${signal}` : `code ${code}`}`))
+    child.once('error', (error) => fail(error.message))
   }
 
   private write(message: RpcMessage) { this.child.stdin.write(`${JSON.stringify(message)}\n`) }
   request(method: string, params: Record<string, unknown>): Promise<unknown> {
+    if (this.exitError) return Promise.reject(this.exitError)
     const id = this.nextId++
     const promise = new Promise<unknown>((resolve, reject) => this.pending.set(id, { resolve, reject }))
     this.write({ jsonrpc: '2.0', id, method, params })

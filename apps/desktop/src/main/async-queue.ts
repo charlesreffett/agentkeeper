@@ -29,6 +29,10 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
     }
   }
 
+  drain(): T[] {
+    return this.values.splice(0)
+  }
+
   close(): void {
     if (this.closed) return
     this.closed = true
