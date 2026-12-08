@@ -1,4 +1,6 @@
-import type { HarnessUsageReader, HarnessUsageRecord } from '@agentkeeper/core'
+import fs from 'node:fs'
+import path from 'node:path'
+import type { HarnessLimitSnapshot, HarnessLimitWindow, HarnessUsageReader, HarnessUsageRecord } from '@agentkeeper/core'
 
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
@@ -95,4 +97,80 @@ export function codexUsageReader(root: () => string): HarnessUsageReader {
     markers: ['"session_meta"', '"turn_context"', '"token_usage_record"', '"token_count"'],
     parseLine: parseCodexUsageLine,
   }
+}
+
+function windowLabel(minutes: number | null): string {
+  if (minutes === 300) return '5-hour'
+  if (minutes === 10080) return 'Weekly'
+  if (minutes === null) return 'Usage limit'
+  return minutes % 1440 === 0 ? `${minutes / 1440}-day` : `${Math.round(minutes / 60)}-hour`
+}
+
+export function codexLimitsFromRateLimits(raw: unknown, capturedAt: number): HarnessLimitSnapshot | null {
+  const limits = record(raw)
+  if (!limits) return null
+  const windows: HarnessLimitWindow[] = []
+  for (const id of ['primary', 'secondary'] as const) {
+    const w = record(limits[id])
+    if (!w || typeof w['used_percent'] !== 'number') continue
+    const minutes = typeof w['window_minutes'] === 'number' ? w['window_minutes'] : null
+    windows.push({
+      id,
+      label: windowLabel(minutes),
+      usedPercent: w['used_percent'],
+      windowMinutes: minutes,
+      resetsAt: typeof w['resets_at'] === 'number' ? w['resets_at'] * 1000 : null,
+    })
+  }
+  const plan = typeof limits['plan_type'] === 'string' ? limits['plan_type'] : null
+  return {
+    available: windows.length > 0,
+    reason: windows.length ? undefined : 'Codex did not report plan limits for this login.',
+    plan: plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : null,
+    windows,
+    capturedAt,
+  }
+}
+
+const TAIL_BYTES = 512 * 1024
+
+/** Codex only reports limits inside rollout files as calls happen, so the
+ *  newest rollout's last snapshot is the freshest reading available. */
+export async function readCodexLimits(root: string): Promise<HarnessLimitSnapshot> {
+  const unavailable = (reason: string): HarnessLimitSnapshot => ({ available: false, reason, windows: [], capturedAt: Date.now() })
+  let files: string[]
+  try {
+    files = (await fs.promises.readdir(root, { recursive: true }) as string[]).filter((f) => f.endsWith('.jsonl'))
+  } catch {
+    return unavailable('No Codex sessions found.')
+  }
+  const stats = await Promise.all(files.map(async (rel) => {
+    const file = path.join(root, rel)
+    try { return { file, stat: await fs.promises.stat(file) } } catch { return null }
+  }))
+  const newest = stats.filter((s) => s !== null).sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs).slice(0, 5)
+  for (const { file, stat } of newest) {
+    const start = Math.max(0, stat.size - TAIL_BYTES)
+    const handle = await fs.promises.open(file, 'r')
+    let text: string
+    try {
+      const buf = Buffer.alloc(stat.size - start)
+      await handle.read(buf, 0, buf.length, start)
+      text = buf.toString('utf8')
+    } finally {
+      await handle.close()
+    }
+    const lines = text.split('\n')
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i]!
+      if (!line.includes('"rate_limits"')) continue
+      let entry: Record<string, unknown> | null
+      try { entry = record(JSON.parse(line)) } catch { continue }
+      const payload = entry && record(entry['payload'])
+      const ts = entry && typeof entry['timestamp'] === 'string' ? Date.parse(entry['timestamp']) : NaN
+      const snapshot = payload && codexLimitsFromRateLimits(payload['rate_limits'], Number.isFinite(ts) ? ts : stat.mtimeMs)
+      if (snapshot?.available) return snapshot
+    }
+  }
+  return unavailable('No recent Codex activity has reported plan limits yet.')
 }

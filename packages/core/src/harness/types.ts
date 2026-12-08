@@ -225,9 +225,34 @@ export interface HarnessUsageReader {
   parseLine(line: string, state: Record<string, unknown>): HarnessUsageRecord[]
 }
 
+export interface HarnessLimitWindow {
+  /** Stable per harness, e.g. `five_hour`, `seven_day_opus`, `primary`. */
+  id: string
+  label: string
+  /** 0–100; may exceed 100 when a plan allows overage. */
+  usedPercent: number
+  /** Rolling window length; null for non-rolling allowances such as monthly credits. */
+  windowMinutes: number | null
+  /** Epoch ms. */
+  resetsAt: number | null
+}
+
+export interface HarnessLimitSnapshot {
+  /** False when the account has no plan limits (API key, Bedrock/Vertex) or they can't be read. */
+  available: boolean
+  /** Why limits are unavailable, phrased for the user. */
+  reason?: string
+  plan?: string | null
+  windows: HarnessLimitWindow[]
+  /** Epoch ms when the harness reported these values. */
+  capturedAt: number
+}
+
 export interface HarnessAdapter {
   readonly id: string
   readonly name: string
+  /** Current plan rate-limit utilization. Absent when the harness exposes none. */
+  readLimits?(): Promise<HarnessLimitSnapshot>
   /** Reads token usage from this harness's on-disk transcripts, including
    *  sessions run outside AgentKeeper. Absent when the harness keeps none. */
   readonly usage?: HarnessUsageReader

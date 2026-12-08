@@ -41,6 +41,7 @@ export const queryKeys = {
       ['usage', 'summary', request.rangeDays, request.groupBy, request.projectPath] as const,
     scan: () => ['usage', 'scan'] as const,
     retention: () => ['usage', 'retention'] as const,
+    limits: () => ['usage', 'limits'] as const,
   },
   costs: {
     daily: () => ['costs', 'daily'] as const,

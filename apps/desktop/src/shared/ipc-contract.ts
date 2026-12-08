@@ -5,7 +5,8 @@ import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
-import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor } from '@agentkeeper/core'
+import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, SessionControlDescriptor } from '@agentkeeper/core'
+export type { HarnessLimitSnapshot, HarnessLimitWindow } from '@agentkeeper/core'
 export type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
 
 // ─── General (no-project) sessions ─────────────────────────────────────────
@@ -908,6 +909,16 @@ export interface UsageRetentionInfo {
   earliestHour: number | null
 }
 
+export interface UsageLimitsEntry {
+  harnessId: string
+  harnessName: string
+  /** null until the harness has been read once. */
+  snapshot: HarnessLimitSnapshot | null
+  refreshing: boolean
+}
+
+export type UsageLimitsRefresh = 'cached' | 'ifStale' | 'force'
+
 export interface UsageScanStatus {
   running: boolean
   filesTotal: number
@@ -1272,6 +1283,10 @@ export interface AgentKeeperApi {
     rescan: () => Promise<UsageScanStatus>
     onScanProgress: (cb: (status: UsageScanStatus) => void) => () => void
     getRetention: () => Promise<UsageRetentionInfo>
+    /** 'cached' never spawns a harness; 'ifStale' refreshes old readings in the
+     *  background; 'force' waits for fresh readings. */
+    getLimits: (refresh: UsageLimitsRefresh) => Promise<UsageLimitsEntry[]>
+    onLimitsChanged: (cb: (entries: UsageLimitsEntry[]) => void) => () => void
     /** Lowering starts a grace period before deletion; raising cancels it and re-reads transcripts. */
     setRetention: (days: number | null) => Promise<UsageRetentionInfo>
   }
@@ -1505,6 +1520,8 @@ export const IPC_CHANNELS = {
   usageRescan: 'usage:rescan',
   usageScanProgress: 'usage:scanProgress',
   usageGetRetention: 'usage:getRetention',
+  usageGetLimits: 'usage:getLimits',
+  usageLimitsChanged: 'usage:limitsChanged',
   usageSetRetention: 'usage:setRetention',
   costsGetDailySummary: 'costs:getDailySummary',
   costsGetDailySummaryByProject: 'costs:getDailySummaryByProject',

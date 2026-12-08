@@ -2,12 +2,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessLimitSnapshot, HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { jsonLines, spawnHarnessProcess, waitForExit } from './cli-process'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
-import { codexUsageReader } from './codex-usage'
+import { codexUsageReader, readCodexLimits } from './codex-usage'
 
 const execFileAsync = promisify(execFile)
 const CODEX_BIN: BinConfig = { harnessId: 'codex', fallbackBins: ['codex'], envVar: 'CODEX_BIN' }
@@ -16,6 +16,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   readonly id = 'codex'
   readonly name = 'Codex'
   readonly usage = codexUsageReader(() => this.getSessionsRoot())
+  readLimits(): Promise<HarnessLimitSnapshot> { return readCodexLimits(this.getSessionsRoot()) }
   readonly capabilities: HarnessCapabilities = {
     mcpServers: false, disallowedTools: false, systemPromptAppend: true,
     permissionModes: true, effort: true, commands: false, skills: true,
@@ -103,7 +104,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     ]
   }
 
-  getSessionsRoot() { return path.join(resolveHarnessPath(this, 'home', path.join(os.homedir(), '.codex')), 'sessions') }
+  getSessionsRoot(): string { return path.join(resolveHarnessPath(this, 'home', path.join(os.homedir(), '.codex')), 'sessions') }
   // Codex custom prompts are not treated as verified native slash commands.
   getCommandLocations(_scope: 'project' | 'global', _projectPath?: string) { return [] }
   getSkillLocations(scope: 'project' | 'global', projectPath?: string) {

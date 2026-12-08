@@ -19,7 +19,6 @@ import {
   Puzzle,
   Plug,
   ChartColumnBig,
-  Gauge,
 } from '@/components/icons/app-icons'
 import type { Component } from 'vue'
 import IconSessions from '@/components/icons/IconSessions.vue'
@@ -36,6 +35,9 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { openSettings } from '@/lib/settingsNavigation'
+import UsageLimitRing from '@/components/usage/UsageLimitRing.vue'
+import { useUsageLimits } from '@/composables/useUsage'
+import { tightestWindow } from '@/lib/usagePace'
 
 const router = useRouter()
 const route = useRoute()
@@ -90,6 +92,23 @@ const pluginItems = computed(() => {
     })))
 
   return fromManifests.sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
+})
+
+const { limits } = useUsageLimits('cached')
+const tightest = computed(() => {
+  let best: (NonNullable<ReturnType<typeof tightestWindow>> & { harness: string }) | null = null
+  for (const e of limits.value ?? []) {
+    if (!e.snapshot?.available) continue
+    const t = tightestWindow(e.snapshot.windows)
+    if (t && (!best || t.pace.used > best.pace.used)) best = { ...t, harness: e.harnessName }
+  }
+  return best
+})
+const usageTooltip = computed(() => {
+  const t = tightest.value
+  if (!t) return 'Usage'
+  const pace = t.pace.status === 'over' && t.pace.severity !== 'normal' ? ', over pace' : ''
+  return `Usage · ${t.harness} ${t.window.label} ${Math.round(t.pace.used)}% used${pace}`
 })
 
 function isActive(path: string): boolean {
@@ -184,12 +203,13 @@ function openAppSettings() {
         <SidebarMenuItem>
           <SidebarMenuButton
             size="sm"
-            tooltip="Usage"
+            :tooltip="usageTooltip"
+            :aria-label="usageTooltip"
             :is-active="isActive('/usage')"
             @click="void router.push('/usage')"
           >
             <span class="flex w-8 shrink-0 items-center justify-center">
-              <Gauge class="size-5" />
+              <UsageLimitRing :pace="tightest?.pace ?? null" />
             </span>
             <span>Usage</span>
           </SidebarMenuButton>

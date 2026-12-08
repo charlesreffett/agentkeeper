@@ -7,9 +7,10 @@ import SegmentedToggle from '@/components/usage/SegmentedToggle.vue'
 import UsageStackedChart, { type ChartSeries } from '@/components/usage/UsageStackedChart.vue'
 import UsageShareBar, { type ShareSegment } from '@/components/usage/UsageShareBar.vue'
 import UsageBreakdownTable from '@/components/usage/UsageBreakdownTable.vue'
+import UsageLimitsStrip from '@/components/usage/UsageLimitsStrip.vue'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePageScope } from '@/composables/usePageScope'
-import { useUsageScan, useUsageSummary } from '@/composables/useUsage'
+import { useUsageLimits, useUsageScan, useUsageSummary } from '@/composables/useUsage'
 import { assignSeriesSlots, seriesColor } from '@/composables/useSeriesColors'
 import { formatDelta, formatPercent, formatTokens, formatUsd } from '@/lib/usageFormat'
 import { formatRelativeTime } from '@/lib/format'
@@ -36,6 +37,8 @@ const projectPath = computed(() => (isAll.value ? null : currentProject.value?.p
 const request = computed(() => ({ rangeDays: prefs.value.rangeDays, groupBy: prefs.value.groupBy, projectPath: projectPath.value }))
 const { data: summary, isPending, isFetching } = useUsageSummary(request)
 const { status: scan, rescan } = useUsageScan()
+const { limits, refresh: refreshLimits } = useUsageLimits('ifStale')
+const limitsRefreshing = computed(() => refreshLimits.isPending.value || (limits.value ?? []).some((e) => e.refreshing))
 
 const RANGES: Array<{ value: UsageRangeDays; label: string; title: string }> = [
   { value: 1, label: '24h', title: 'Past 24 hours' },
@@ -213,6 +216,13 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
             </button>
           </span>
         </div>
+
+        <UsageLimitsStrip
+          v-if="limits?.length"
+          :entries="limits"
+          :refreshing="limitsRefreshing"
+          @refresh="refreshLimits.mutate()"
+        />
 
         <!-- KPI tiles -->
         <section aria-label="Totals" class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-4">

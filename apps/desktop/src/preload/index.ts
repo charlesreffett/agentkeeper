@@ -12,6 +12,8 @@ import {
   type HarnessInfo,
   type HarnessAuthInfo,
   type DayTotal,
+  type UsageLimitsEntry,
+  type UsageLimitsRefresh,
   type UsageRetentionInfo,
   type UsageScanStatus,
   type UsageSummary,
@@ -484,6 +486,10 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.usageRescan) as Promise<UsageScanStatus>,
     onScanProgress: (cb: (status: UsageScanStatus) => void) =>
       onChannel<UsageScanStatus>(IPC_CHANNELS.usageScanProgress, cb),
+    getLimits: (refresh: UsageLimitsRefresh) =>
+      invoke(IPC_CHANNELS.usageGetLimits, refresh) as Promise<UsageLimitsEntry[]>,
+    onLimitsChanged: (cb: (entries: UsageLimitsEntry[]) => void) =>
+      onChannel<UsageLimitsEntry[]>(IPC_CHANNELS.usageLimitsChanged, cb),
     getRetention: () =>
       invoke(IPC_CHANNELS.usageGetRetention) as Promise<UsageRetentionInfo>,
     setRetention: (days: number | null) =>

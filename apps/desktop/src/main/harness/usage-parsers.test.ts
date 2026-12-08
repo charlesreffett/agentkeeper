@@ -73,3 +73,42 @@ describe('parseCodexUsageLine', () => {
     expect(parseCodexUsageLine(countLine, state)).toEqual([])
   })
 })
+
+describe('claude limits', () => {
+  it('maps get_usage windows and explains unavailable limits', async () => {
+    const { claudeLimitsFromUsage } = await import('./claude-limits')
+    const snap = claudeLimitsFromUsage({
+      subscription_type: 'max',
+      rate_limits_available: true,
+      rate_limits: {
+        five_hour: { utilization: 42, resets_at: '2026-12-08T15:00:00Z' },
+        seven_day: { utilization: 10, resets_at: null },
+        model_scoped: [{ display_name: 'Fable', utilization: 7, resets_at: null }],
+      },
+    }, 1)
+    expect(snap).toMatchObject({ available: true, plan: 'Max' })
+    expect(snap.windows.map((w) => [w.id, w.usedPercent])).toEqual([['five_hour', 42], ['seven_day', 10], ['model_fable', 7]])
+    expect(claudeLimitsFromUsage({ subscription_type: null, rate_limits_available: false, rate_limits: null }).available).toBe(false)
+  })
+
+  it('applies streamed events as 0–1 fractions to one window', async () => {
+    const { applyClaudeRateLimitEvent } = await import('./claude-limits')
+    const base = { available: true, plan: 'Pro', windows: [{ id: 'seven_day', label: 'Weekly', usedPercent: 5, windowMinutes: 10080, resetsAt: null }], capturedAt: 0 }
+    const next = applyClaudeRateLimitEvent(base, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.5, resetsAt: 100 }, 1)
+    expect(next?.windows.map((w) => [w.id, w.usedPercent, w.resetsAt])).toEqual([['seven_day', 5, null], ['five_hour', 50, 100_000]])
+    expect(applyClaudeRateLimitEvent(base, { status: 'allowed', rateLimitType: 'overage', utilization: 0.2 })).toBe(base)
+  })
+})
+
+describe('codexLimitsFromRateLimits', () => {
+  it('labels windows by length and converts reset seconds', async () => {
+    const { codexLimitsFromRateLimits } = await import('./codex-usage')
+    const snap = codexLimitsFromRateLimits({
+      primary: { used_percent: 16, window_minutes: 300, resets_at: 1796707262 },
+      secondary: { used_percent: 3, window_minutes: 10080, resets_at: 1797294205 },
+      plan_type: 'plus',
+    }, 1)
+    expect(snap).toMatchObject({ available: true, plan: 'Plus' })
+    expect(snap?.windows.map((w) => [w.label, w.usedPercent, w.resetsAt])).toEqual([['5-hour', 16, 1796707262000], ['Weekly', 3, 1797294205000]])
+  })
+})

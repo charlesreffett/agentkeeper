@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
-import type { UsageScanStatus, UsageSummaryRequest } from '../../../shared/ipc-contract'
+import type { UsageLimitsEntry, UsageLimitsRefresh, UsageScanStatus, UsageSummaryRequest } from '../../../shared/ipc-contract'
 
 export function useUsageSummary(request: MaybeRefOrGetter<UsageSummaryRequest>) {
   return useQuery({
@@ -52,4 +52,24 @@ export function useUsageRetention() {
     },
   })
   return { retention: query.data, update }
+}
+
+/** Plan limits per harness. Pushed updates (live rate-limit events, finished
+ *  refreshes) land in the cache directly, so every consumer stays current. */
+export function useUsageLimits(mode: UsageLimitsRefresh = 'cached') {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: queryKeys.usage.limits(),
+    queryFn: () => window.agentkeeper.usage.getLimits(mode),
+    refetchInterval: 5 * 60_000,
+  })
+  const off = window.agentkeeper.usage.onLimitsChanged((entries: UsageLimitsEntry[]) => {
+    queryClient.setQueryData(queryKeys.usage.limits(), entries)
+  })
+  onBeforeUnmount(off)
+  const refresh = useMutation({
+    mutationFn: () => window.agentkeeper.usage.getLimits('force'),
+    onSuccess: (entries) => queryClient.setQueryData(queryKeys.usage.limits(), entries),
+  })
+  return { limits: query.data, refresh }
 }
