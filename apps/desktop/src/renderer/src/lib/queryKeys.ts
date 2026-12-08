@@ -42,6 +42,8 @@ export const queryKeys = {
     scan: () => ['usage', 'scan'] as const,
     retention: () => ['usage', 'retention'] as const,
     limits: () => ['usage', 'limits'] as const,
+    modelDetail: (r: { harnessId: string; model: string; rangeDays: number; projectPath: string | null }) =>
+      ['usage', 'modelDetail', r.harnessId, r.model, r.rangeDays, r.projectPath] as const,
   },
   costs: {
     daily: () => ['costs', 'daily'] as const,

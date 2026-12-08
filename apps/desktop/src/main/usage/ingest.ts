@@ -16,6 +16,19 @@ export interface Attribution {
   agencyKey: string
 }
 
+// Worktree layouts used by Claude Code (`<repo>/.claude/worktrees/<name>`) and
+// AgentKeeper (`<repo>--worktrees/<branch>`): usage there belongs to the repo.
+const WORKTREE_MARKERS = ['/.claude/worktrees/', '--worktrees/']
+
+export function repoRoot(cwd: string | null): string | null {
+  if (!cwd) return null
+  for (const marker of WORKTREE_MARKERS) {
+    const i = cwd.indexOf(marker)
+    if (i > 0) return cwd.slice(0, i)
+  }
+  return cwd
+}
+
 interface AgentLink {
   projectPath: string | null
   roleId: string | null
@@ -59,7 +72,7 @@ export class Attributor {
         agencyKey: link.agencyId ?? '',
       }
     }
-    return { projectKey: this.projectFor(record.cwd) ?? record.cwd ?? '', source: 'external', roleKey: '', agencyKey: '' }
+    return { projectKey: this.projectFor(record.cwd) ?? repoRoot(record.cwd) ?? '', source: 'external', roleKey: '', agencyKey: '' }
   }
 }
 

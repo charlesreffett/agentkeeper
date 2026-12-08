@@ -8,13 +8,14 @@ import UsageStackedChart, { type ChartSeries } from '@/components/usage/UsageSta
 import UsageShareBar, { type ShareSegment } from '@/components/usage/UsageShareBar.vue'
 import UsageBreakdownTable from '@/components/usage/UsageBreakdownTable.vue'
 import UsageLimitsStrip from '@/components/usage/UsageLimitsStrip.vue'
+import UsageModelSheet from '@/components/usage/UsageModelSheet.vue'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePageScope } from '@/composables/usePageScope'
 import { useUsageLimits, useUsageScan, useUsageSummary } from '@/composables/useUsage'
 import { assignSeriesSlots, seriesColor } from '@/composables/useSeriesColors'
 import { formatDelta, formatPercent, formatTokens, formatUsd } from '@/lib/usageFormat'
 import { formatRelativeTime } from '@/lib/format'
-import type { UsageGroupBy, UsageRangeDays } from '../../../shared/ipc-contract'
+import type { UsageGroupBy, UsageModelDetailRequest, UsageRangeDays } from '../../../shared/ipc-contract'
 
 const PREFS_KEY = 'agentkeeper:usage:prefs'
 interface Prefs { rangeDays: UsageRangeDays; metric: 'cost' | 'tokens'; groupBy: UsageGroupBy }
@@ -125,6 +126,13 @@ const prevCacheHitRate = computed(() => {
 })
 const modelCount = computed(() => leafRows.value.length)
 const harnessCount = computed(() => new Set(leafRows.value.map((r) => r.harnessId ?? r.key)).size)
+
+const detailRequest = ref<UsageModelDetailRequest | null>(null)
+function openModel(row: { harnessId: string; model: string }) {
+  detailRequest.value = { ...row, rangeDays: prefs.value.rangeDays, projectPath: projectPath.value }
+}
+const detailHarnessName = computed(() =>
+  summary.value?.groups.find((g) => g.key === detailRequest.value?.harnessId)?.label ?? detailRequest.value?.harnessId ?? '')
 
 const rangeTitle = computed(() => RANGES.find((r) => r.value === prefs.value.rangeDays)?.title.toLowerCase() ?? '')
 const priorLabel = computed(() => `vs prior ${prefs.value.rangeDays === 1 ? '24h' : `${prefs.value.rangeDays}d`}`)
@@ -265,6 +273,7 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
             :group-label="prefs.groupBy === 'model' ? 'Harness / model' : groupLabel"
             :slots="slots"
             :plotted="plotted"
+            @select="openModel"
           />
 
           <ul v-if="notes.length" class="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -273,35 +282,11 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
         </template>
       </div>
     </div>
+    <UsageModelSheet
+      :request="detailRequest"
+      :harness-name="detailHarnessName"
+      :range-label="`Past ${prefs.rangeDays === 1 ? '24 hours' : prefs.rangeDays === 365 ? 'year' : `${prefs.rangeDays} days`}${projectPath ? ` · ${label}` : ''}`"
+      @close="detailRequest = null"
+    />
   </div>
 </template>
-
-<style scoped>
-/* Categorical slots from the validated reference palette; dark steps are
-   separately chosen for the dark surface, not an automatic flip. */
-.usage-root {
-  --usage-series-1: #2a78d6;
-  --usage-series-2: #eb6834;
-  --usage-series-3: #1baf7a;
-  --usage-series-4: #eda100;
-  --usage-series-5: #e87ba4;
-  --usage-series-6: #008300;
-  --usage-series-7: #6250d6;
-  --usage-series-8: #e34948;
-  --usage-other: color-mix(in oklab, var(--muted-foreground) 55%, var(--background));
-  --usage-ink-30: color-mix(in oklab, var(--foreground) 30%, var(--background));
-  --usage-ink-60: color-mix(in oklab, var(--foreground) 60%, var(--background));
-  --usage-ink-80: color-mix(in oklab, var(--foreground) 80%, var(--background));
-  --usage-ink-100: var(--foreground);
-}
-:global(.dark) .usage-root {
-  --usage-series-1: #3987e5;
-  --usage-series-2: #d95926;
-  --usage-series-3: #199e70;
-  --usage-series-4: #c98500;
-  --usage-series-5: #d55181;
-  --usage-series-6: #0ca30c;
-  --usage-series-7: #9085e9;
-  --usage-series-8: #e66767;
-}
-</style>

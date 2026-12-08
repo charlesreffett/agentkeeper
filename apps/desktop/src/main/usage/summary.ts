@@ -2,7 +2,8 @@ import path from 'node:path'
 import { getRawSqlite } from '../db/index'
 import { harnessRegistry } from '../harness'
 import { settingsStore } from '../settings'
-import type { UsageGroupBy, UsageGroupRow, UsageSummary, UsageSummaryRequest, UsageTotals } from '../../shared/ipc-contract'
+import type { UsageGroupBy, UsageGroupRow, UsageModelDetail, UsageModelDetailRequest, UsageSessionRow, UsageSummary, UsageSummaryRequest, UsageTotals } from '../../shared/ipc-contract'
+import { lookupUsagePricing } from '../pricing'
 import { usageCutoffMs } from './scanner'
 
 const HOUR_MS = 3_600_000
@@ -214,4 +215,73 @@ export function getUsageSummary(request: UsageSummaryRequest): UsageSummary {
     ledgerOnlyBefore: hasLedger ? firstTranscript : null,
     retentionDays: settingsStore.get().usageRetentionDays,
   }
+}
+
+const SESSION_LIMIT = 50
+
+export function getUsageModelDetail(request: UsageModelDetailRequest): UsageModelDetail {
+  const sqlite = getRawSqlite()
+  const now = Date.now()
+  const win = windowFor(request.rangeDays, now)
+  const from = Math.max(win.start, usageCutoffMs(now))
+  const filter = request.projectPath === null ? '' : 'AND project_key = @project'
+  const params = { from, to: win.end, project: request.projectPath, harness: request.harnessId, model: request.model }
+  const where = `hour >= @from AND hour < @to AND harness_id = @harness AND model = @model ${filter}`
+
+  const totals = toTotals(sqlite.prepare(`SELECT ${SUM_COLUMNS} FROM usage_hourly WHERE ${where}`).get(params) as SumRow)
+
+  const pricing = lookupUsagePricing(request.model)
+  const split = sqlite.prepare(`
+    SELECT SUM(uncached_input) AS input, SUM(cache_read) AS cacheRead, SUM(cache_write_5m) AS w5, SUM(cache_write_1h) AS w1, SUM(output) AS output
+    FROM usage_hourly WHERE ${where}
+  `).get(params) as { input: number | null; cacheRead: number | null; w5: number | null; w1: number | null; output: number | null }
+  const M = 1_000_000
+  const costByType = pricing
+    ? {
+        input: ((split.input ?? 0) * pricing.input) / M,
+        cacheRead: ((split.cacheRead ?? 0) * pricing.cacheRead) / M,
+        cacheWrite: ((split.w5 ?? 0) * pricing.cacheWrite5m + (split.w1 ?? 0) * pricing.cacheWrite1h) / M,
+        output: ((split.output ?? 0) * pricing.output) / M,
+      }
+    : null
+
+  const projectRows = sqlite.prepare(`
+    SELECT project_key AS g, ${SUM_COLUMNS} FROM usage_hourly WHERE ${where}
+    GROUP BY project_key ORDER BY costUsd DESC, uncachedInput + cacheRead + output DESC LIMIT 5
+  `).all(params) as Array<SumRow & { g: string }>
+  const topProjects = projectRows.map((r) => ({ key: r.g, label: labelFor('project', r.g, new Map()), totals: toTotals(r) }))
+
+  // Session rows carry whole-session totals; the window only selects which sessions appear.
+  const sessionFilter = request.projectPath === null ? '' : 'AND us.project_key = @project'
+  const sessionWhere = `us.harness_id = @harness AND us.model = @model AND us.last_ts >= @from AND us.first_ts < @to ${sessionFilter}`
+  const sessionCount = (sqlite.prepare(`SELECT COUNT(*) AS n FROM usage_sessions us WHERE ${sessionWhere}`).get(params) as { n: number }).n
+  const sessionRows = sqlite.prepare(`
+    SELECT us.harness_id AS harnessId, us.session_id AS sessionId, us.source, us.project_key AS projectKey, us.cwd,
+           us.first_ts AS firstTs, us.last_ts AS lastTs,
+           us.uncached_input AS uncachedInput, us.cache_read AS cacheRead, us.cache_write_5m + us.cache_write_1h AS cacheWrite,
+           us.output, us.reasoning, us.requests,
+           CASE WHEN us.reported_cost_usd > 0 THEN us.reported_cost_usd ELSE us.computed_cost_usd END AS costUsd,
+           us.unpriced_tokens AS unpricedTokens,
+           (SELECT a.session_local_id FROM agents a WHERE a.sdk_session_id = us.session_id LIMIT 1) AS localSessionId
+    FROM usage_sessions us WHERE ${sessionWhere}
+    ORDER BY costUsd DESC, us.last_ts DESC LIMIT ${SESSION_LIMIT}
+  `).all(params) as Array<SumRow & Omit<UsageSessionRow, 'totals' | 'title'>>
+  const titleOf = sqlite.prepare('SELECT title, initial_prompt AS prompt FROM sessions WHERE local_id = ?')
+  const sessions: UsageSessionRow[] = sessionRows.map((r) => {
+    const meta = r.localSessionId ? titleOf.get(r.localSessionId) as { title: string | null; prompt: string } | undefined : undefined
+    return {
+      harnessId: r.harnessId,
+      sessionId: r.sessionId,
+      source: r.source,
+      projectKey: r.projectKey,
+      cwd: r.cwd,
+      firstTs: r.firstTs,
+      lastTs: r.lastTs,
+      totals: toTotals(r),
+      localSessionId: r.localSessionId,
+      title: meta?.title || meta?.prompt?.slice(0, 80) || null,
+    }
+  })
+
+  return { totals, costByType, topProjects, sessions, moreSessions: Math.max(0, sessionCount - sessions.length) }
 }

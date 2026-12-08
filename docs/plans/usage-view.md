@@ -238,17 +238,22 @@ session id we already store.
 
 ## 7. Slices
 
-1. **Nav swap** — remove Monitor, add Usage footer item + empty page.
-2. **Transcript usage pipeline** — adapter `readUsage` for Claude + Codex,
-   tables, incremental scan worker, attribution join, pricing beyond
-   `claude-*`.
-3. **History UI** — `getSummary`, KPI tiles with deltas, stacked chart,
-   share/type bars, grouped breakdown table, Group by + Scope.
-4. **Limits** — `rate_limit_event`, `get_usage`, Codex rollout limits,
-   snapshots, Limits strip with pace + projection, sidebar ring.
-5. **Drill-through & polish** — model detail popover, session list,
-   price overrides in Settings, persisted prefs, live-verify via Playwright
-   driver.
+1. ✅ **Nav swap** — Monitor removed; Usage footer item above Settings.
+2. ✅ **Transcript usage pipeline** — Claude + Codex readers, migration 006,
+   incremental scanner, attribution, pricing beyond `claude-*`.
+3. ✅ **History UI** — KPI tiles with deltas, stacked chart + table view,
+   share bars, grouped breakdown table, Group by + Scope.
+4. ✅ **Retention** — Settings → Data & Reset → Usage history; confirm on
+   lower, 7-day grace, full re-read on raise.
+5. ✅ **Limits** — Claude via SDK usage control request (no message sent) +
+   live `rate_limit_event`; Codex from rollout `rate_limits`; limits strip
+   with pace tick and projection; sidebar ring.
+6. ✅ **Drill-through** — model detail sheet (cost by type, $/1M, cache hit,
+   top projects, sessions; open AgentKeeper sessions, copy resume command
+   for outside ones). Outside worktrees fold into their repository.
+
+Deferred: price overrides in Settings; daily-max limit history; harnesses
+beyond Claude Code and Codex (OpenCode, ACP) have no usage reader yet.
 
 ## 8. Open questions
 

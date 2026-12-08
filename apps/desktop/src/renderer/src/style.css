@@ -77,3 +77,32 @@ html.translucent-sidebar [data-sidebar='sidebar'] {
 html.no-pointer-cursors :is(button, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='switch'], [role='checkbox'], [role='radio'], a[href], summary, select, label, .cursor-pointer) {
   cursor: default;
 }
+
+/* Usage charts: categorical slots from the validated reference palette; dark
+   steps are chosen for the dark surface, not an automatic flip. Global so
+   teleported panels (the model detail sheet) share them. */
+.usage-root {
+  --usage-series-1: #2a78d6;
+  --usage-series-2: #eb6834;
+  --usage-series-3: #1baf7a;
+  --usage-series-4: #eda100;
+  --usage-series-5: #e87ba4;
+  --usage-series-6: #008300;
+  --usage-series-7: #6250d6;
+  --usage-series-8: #e34948;
+  --usage-other: color-mix(in oklab, var(--muted-foreground) 55%, var(--background));
+  --usage-ink-30: color-mix(in oklab, var(--foreground) 30%, var(--background));
+  --usage-ink-60: color-mix(in oklab, var(--foreground) 60%, var(--background));
+  --usage-ink-80: color-mix(in oklab, var(--foreground) 80%, var(--background));
+  --usage-ink-100: var(--foreground);
+}
+.dark .usage-root {
+  --usage-series-1: #3987e5;
+  --usage-series-2: #d95926;
+  --usage-series-3: #199e70;
+  --usage-series-4: #c98500;
+  --usage-series-5: #d55181;
+  --usage-series-6: #0ca30c;
+  --usage-series-7: #9085e9;
+  --usage-series-8: #e66767;
+}

@@ -14,6 +14,8 @@ const props = defineProps<{
   plotted: Set<string>
 }>()
 
+const emit = defineEmits<{ select: [row: { harnessId: string; model: string }] }>()
+
 type SortKey = 'cost' | 'tokens' | 'requests'
 const sortKey = ref<SortKey>('cost')
 const collapsed = ref(new Set<string>())
@@ -91,13 +93,23 @@ const headers: Array<{ key: SortKey; label: string }> = [
               <td class="px-3 py-2 text-right text-muted-foreground">{{ cacheHit(g.totals) === null ? '—' : formatPercent(cacheHit(g.totals)!) }}</td>
             </tr>
             <template v-if="g.children && !collapsed.has(g.key)">
-              <tr v-for="c in g.children" :key="c.key" class="border-b border-border/60">
+              <tr
+                v-for="c in g.children"
+                :key="c.key"
+                class="cursor-pointer border-b border-border/60 hover:bg-muted/40"
+                @click="emit('select', { harnessId: c.harnessId ?? g.key, model: c.label })"
+              >
                 <th scope="row" class="py-2 pl-9 pr-3 text-left font-normal">
-                  <span class="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    :aria-label="`Details for ${c.label}`"
+                    @click.stop="emit('select', { harnessId: c.harnessId ?? g.key, model: c.label })"
+                  >
                     <span class="size-2.5 shrink-0 rounded-sm" :style="{ background: swatch(c.key) }" />
-                    <span class="font-mono text-[13px]">{{ c.label }}</span>
+                    <span class="font-mono text-[13px] underline-offset-2 hover:underline">{{ c.label }}</span>
                     <span v-if="c.totals.unpricedTokens > 0 && c.totals.costUsd === 0" class="rounded border border-border px-1 text-[10px] text-muted-foreground" title="No published price for this model">unpriced</span>
-                  </span>
+                  </button>
                 </th>
                 <td class="px-3 py-2 text-right">{{ costOf(c.totals) }}</td>
                 <td class="px-3 py-2 text-right">{{ formatTokens(c.totals.processedTokens) }}</td>

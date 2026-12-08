@@ -909,6 +909,38 @@ export interface UsageRetentionInfo {
   earliestHour: number | null
 }
 
+export interface UsageModelDetailRequest {
+  harnessId: string
+  model: string
+  rangeDays: UsageRangeDays
+  projectPath: string | null
+}
+
+export interface UsageSessionRow {
+  harnessId: string
+  sessionId: string
+  source: 'agentkeeper' | 'external'
+  projectKey: string
+  cwd: string | null
+  firstTs: number
+  lastTs: number
+  /** This model's totals across the whole session (within retention). */
+  totals: UsageTotals
+  /** AgentKeeper session to open, when the session ran in AgentKeeper. */
+  localSessionId: string | null
+  title: string | null
+}
+
+export interface UsageModelDetail {
+  totals: UsageTotals
+  /** Cost split by token type at the model's rates; null when unpriced. */
+  costByType: { input: number; cacheRead: number; cacheWrite: number; output: number } | null
+  topProjects: Array<{ key: string; label: string; totals: UsageTotals }>
+  sessions: UsageSessionRow[]
+  /** Sessions active in the window beyond those listed. */
+  moreSessions: number
+}
+
 export interface UsageLimitsEntry {
   harnessId: string
   harnessName: string
@@ -1283,6 +1315,7 @@ export interface AgentKeeperApi {
     rescan: () => Promise<UsageScanStatus>
     onScanProgress: (cb: (status: UsageScanStatus) => void) => () => void
     getRetention: () => Promise<UsageRetentionInfo>
+    getModelDetail: (request: UsageModelDetailRequest) => Promise<UsageModelDetail>
     /** 'cached' never spawns a harness; 'ifStale' refreshes old readings in the
      *  background; 'force' waits for fresh readings. */
     getLimits: (refresh: UsageLimitsRefresh) => Promise<UsageLimitsEntry[]>
@@ -1521,6 +1554,7 @@ export const IPC_CHANNELS = {
   usageScanProgress: 'usage:scanProgress',
   usageGetRetention: 'usage:getRetention',
   usageGetLimits: 'usage:getLimits',
+  usageGetModelDetail: 'usage:getModelDetail',
   usageLimitsChanged: 'usage:limitsChanged',
   usageSetRetention: 'usage:setRetention',
   costsGetDailySummary: 'costs:getDailySummary',

@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
-import type { UsageLimitsEntry, UsageLimitsRefresh, UsageScanStatus, UsageSummaryRequest } from '../../../shared/ipc-contract'
+import type { UsageLimitsEntry, UsageLimitsRefresh, UsageModelDetailRequest, UsageScanStatus, UsageSummaryRequest } from '../../../shared/ipc-contract'
 
 export function useUsageSummary(request: MaybeRefOrGetter<UsageSummaryRequest>) {
   return useQuery({
@@ -72,4 +72,16 @@ export function useUsageLimits(mode: UsageLimitsRefresh = 'cached') {
     onSuccess: (entries) => queryClient.setQueryData(queryKeys.usage.limits(), entries),
   })
   return { limits: query.data, refresh }
+}
+
+export function useUsageModelDetail(request: MaybeRefOrGetter<UsageModelDetailRequest | null>) {
+  return useQuery({
+    queryKey: computed(() => {
+      const r = toValue(request)
+      return r ? queryKeys.usage.modelDetail(r) : ['usage', 'modelDetail', null] as const
+    }),
+    queryFn: () => window.agentkeeper.usage.getModelDetail({ ...toValue(request)! }),
+    enabled: computed(() => toValue(request) !== null),
+    staleTime: 30_000,
+  })
 }
