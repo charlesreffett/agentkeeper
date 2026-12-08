@@ -371,6 +371,8 @@ export interface Skill {
   managed: boolean
   /** Another physical skill with this id exists at the same scope. */
   conflict: boolean
+  /** Grouping key: a `ns:` name prefix, else the skills-CLI install source, else 'local'. */
+  namespace: string
   name: string
   description: string
   body: string

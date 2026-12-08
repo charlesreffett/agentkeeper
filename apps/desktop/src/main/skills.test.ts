@@ -116,6 +116,20 @@ describe('managed skill compatibility links', () => {
     )
   })
 
+  it('namespaces skills by lock-file source, falling back to local', async () => {
+    const root = await temporaryRoot()
+    await createSkill(path.join(root, '.agents', 'skills'), 'from-repo')
+    await createSkill(path.join(root, '.agents', 'skills'), 'handmade')
+    await fs.writeFile(path.join(root, 'skills-lock.json'), JSON.stringify({
+      version: 1,
+      skills: { 'from-repo': { source: 'acme/skills', sourceType: 'github' } },
+    }))
+
+    const skills = (await listSkills(root)).filter((skill) => skill.scope === 'project')
+    expect(skills.find((skill) => skill.id === 'from-repo')?.namespace).toBe('acme/skills')
+    expect(skills.find((skill) => skill.id === 'handmade')?.namespace).toBe('local')
+  })
+
   it('adopts an existing skill into the canonical store and keeps a backup', async () => {
     const root = await temporaryRoot()
     const original = await createSkill(path.join(root, '.claude', 'skills'), 'legacy')
