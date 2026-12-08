@@ -16,6 +16,8 @@ const DEFAULTS: AppSettings = {
   sendModifier: 'auto' as const,
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
+  usageRetentionDays: 90,
+  usagePendingPruneAfter: null,
   theme: 'dark',
   themes: DEFAULT_THEMES,
   uiFontSize: UI_FONT_SIZE.default,
@@ -73,6 +75,12 @@ function read(): AppSettings {
     }
     if (!NOTIFICATION_SOUND_VALUES.includes(merged.notificationSound)) {
       merged.notificationSound = DEFAULTS.notificationSound
+    }
+    if (merged.usageRetentionDays !== null && !(Number.isInteger(merged.usageRetentionDays) && merged.usageRetentionDays > 0)) {
+      merged.usageRetentionDays = DEFAULTS.usageRetentionDays
+    }
+    if (merged.usagePendingPruneAfter !== null && typeof merged.usagePendingPruneAfter !== 'number') {
+      merged.usagePendingPruneAfter = null
     }
     if (!Array.isArray(merged.mcpServers)) {
       merged.mcpServers = []

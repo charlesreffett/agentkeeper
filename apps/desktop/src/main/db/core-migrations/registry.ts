@@ -3,6 +3,7 @@ import pluginWorkItemBoundary from './002_plugin_work_item_boundary'
 import pluginPermissionGrants from './003_plugin_permission_grants'
 import providerNeutralProjectRemotes from './004_provider_neutral_project_remotes'
 import planOrchestration from './005_plan_orchestration'
+import usage from './006_usage'
 import type { Migration } from './Migration'
 
 export const coreMigrations: readonly Migration[] = [
@@ -11,4 +12,5 @@ export const coreMigrations: readonly Migration[] = [
   pluginPermissionGrants,
   providerNeutralProjectRemotes,
   planOrchestration,
+  usage,
 ]

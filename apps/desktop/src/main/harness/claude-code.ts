@@ -9,6 +9,7 @@ import { resolveClaudeAuth, harnessSecrets } from '../secrets'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
 import { resolveBin, type BinConfig } from './bin'
 import { isMissingBinary } from './diagnostics'
+import { claudeUsageReader } from './claude-usage'
 
 const execFileAsync = promisify(execFile)
 
@@ -57,6 +58,7 @@ function externalClaudeOptions() {
 export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   readonly id = 'claude-code'
   readonly name = 'Claude Code'
+  readonly usage = claudeUsageReader(() => this.getSessionsRoot())
   readonly capabilities: HarnessCapabilities = {
     mcpServers: true,
     disallowedTools: true,

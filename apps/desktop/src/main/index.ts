@@ -27,6 +27,7 @@ import { setWorkItemRegistry } from './agent'
 import { initPricing } from './pricing'
 import { init as initCostLedger, flush as flushCostLedger } from './cost-ledger'
 import { initDb } from './db/index'
+import { startUsageScanner, stopUsageScanner } from './usage/scanner'
 import { runLegacyImport } from './db/legacy-import'
 import { pruneOrphanedDrafts } from './drafts'
 import { stopAllWatchers, removeSubscriber } from './watcher.js'
@@ -268,6 +269,7 @@ app.on('before-quit', () => {
   pruneExpiredIfEnabled()
   stopAllWatchers()
   flushCostLedger()
+  stopUsageScanner()
   clearDevPluginRegistry()
   for (const adapter of harnessRegistry.list()) void adapter.dispose?.()
   void teardownMobileServer()
@@ -330,6 +332,7 @@ app.whenReady().then(async () => {
   warmAvailableModels()
   warmCapabilities()
   syncMobileServer(settingsStore.get())
+  startUsageScanner()
   const win = createWindow()
   registerIpcHandlers(registry, win.webContents)
   wirePluginEventRelay(win)

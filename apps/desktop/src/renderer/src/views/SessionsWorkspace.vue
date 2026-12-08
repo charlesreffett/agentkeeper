@@ -57,6 +57,8 @@ const settings = ref<AppSettings>({
   sendModifier: 'auto',
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
+  usageRetentionDays: 90,
+  usagePendingPruneAfter: null,
   theme: 'dark',
   themes: DEFAULT_THEMES,
   uiFontSize: UI_FONT_SIZE.default,

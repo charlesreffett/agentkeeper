@@ -29,10 +29,12 @@ import { getDraft, setDraft, clearDraft } from './drafts'
 import { getAllStats, upsertStats, markStatsImported, isStatsImported, flushInProgressTokens } from './stats'
 import { getDb, runMigrations } from './db/index'
 import { sql } from 'drizzle-orm'
-import type { SessionStatRow } from '../shared/ipc-contract'
+import type { SessionStatRow, UsageScanStatus, UsageSummary, UsageSummaryRequest } from '../shared/ipc-contract'
 import { uiZoomFactor } from '../shared/theme'
 import { applyWindowAppearance } from './window-appearance'
 import { getAllPricing, refreshFromLiteLLM } from './pricing'
+import { getUsageScanStatus, scanUsage } from './usage/scanner'
+import { getUsageSummary } from './usage/summary'
 import { getAvailableModels, refreshAvailableModels, getDefaultModel, invalidateAvailableModels, validateCustomModel } from './models'
 import { getCapabilities } from './capabilities'
 import type { WorkItemRegistryFull } from './plugins'
@@ -1316,6 +1318,16 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.progressForSession, (_e, sessionLocalId: string) =>
     sessionActivity(sessionLocalId),
   )
+
+  // Usage view
+  ipcMain.handle(IPC_CHANNELS.usageGetSummary, (_e, request: UsageSummaryRequest): UsageSummary =>
+    getUsageSummary(request),
+  )
+  ipcMain.handle(IPC_CHANNELS.usageGetScanStatus, (): UsageScanStatus => getUsageScanStatus())
+  ipcMain.handle(IPC_CHANNELS.usageRescan, async (): Promise<UsageScanStatus> => {
+    await scanUsage()
+    return getUsageScanStatus()
+  })
 
   // Cost ledger + pricing
   ipcMain.handle(IPC_CHANNELS.costsGetDailySummary, (): DayTotal[] =>

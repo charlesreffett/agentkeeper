@@ -12,6 +12,9 @@ import {
   type HarnessInfo,
   type HarnessAuthInfo,
   type DayTotal,
+  type UsageScanStatus,
+  type UsageSummary,
+  type UsageSummaryRequest,
   type ProjectDayTotal,
   type DraftRecord,
   type LegacyDayEntry,
@@ -470,6 +473,16 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.progressForSession, sessionLocalId) as Promise<SessionActivity>,
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) =>
       onChannel<ProgressUpdatedEvent>(IPC_CHANNELS.progressUpdated, cb),
+  },
+  usage: {
+    getSummary: (request: UsageSummaryRequest) =>
+      invoke(IPC_CHANNELS.usageGetSummary, request) as Promise<UsageSummary>,
+    getScanStatus: () =>
+      invoke(IPC_CHANNELS.usageGetScanStatus) as Promise<UsageScanStatus>,
+    rescan: () =>
+      invoke(IPC_CHANNELS.usageRescan) as Promise<UsageScanStatus>,
+    onScanProgress: (cb: (status: UsageScanStatus) => void) =>
+      onChannel<UsageScanStatus>(IPC_CHANNELS.usageScanProgress, cb),
   },
   costs: {
     getDailySummary: () =>

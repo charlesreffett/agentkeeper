@@ -616,6 +616,11 @@ export interface AppSettings {
   sessionExpiryEnabled: boolean
   /** Days of inactivity before a persisted session is auto-pruned, when sessionExpiryEnabled. null = never expire. */
   sessionExpiryDays: number | null
+  /** Days of usage history kept by the Usage view. null = forever. */
+  usageRetentionDays: number | null
+  /** Epoch ms after which history beyond the retention window is deleted.
+   *  Set when retention is lowered; raising it again before then cancels. */
+  usagePendingPruneAfter: number | null
   theme: ThemePreference
   /** Seed colors, contrast, and fonts per variant; tokens are derived in shared/theme.ts. */
   themes: ThemeSettings
@@ -842,6 +847,65 @@ export interface SessionStatRow {
 }
 
 // ─── Cost ledger ─────────────────────────────────────────────────────────────
+
+export type UsageRangeDays = 1 | 7 | 30 | 90 | 365
+export type UsageGroupBy = 'model' | 'harness' | 'project' | 'source' | 'role' | 'agency'
+
+export interface UsageTotals {
+  uncachedInput: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+  reasoning: number
+  /** uncachedInput + cacheRead + cacheWrite + output (reasoning is inside output). */
+  processedTokens: number
+  requests: number
+  costUsd: number
+  /** Tokens on models with no known price; their cost is excluded from costUsd. */
+  unpricedTokens: number
+}
+
+export interface UsageGroupRow {
+  key: string
+  label: string
+  /** Set for model rows so the UI can show which harness ran it. */
+  harnessId?: string
+  totals: UsageTotals
+  /** Model rows nested under their harness when grouping by model. */
+  children?: UsageGroupRow[]
+}
+
+export interface UsageSummaryRequest {
+  rangeDays: UsageRangeDays
+  groupBy: UsageGroupBy
+  /** null = every project, including sessions outside any project. */
+  projectPath: string | null
+}
+
+export interface UsageSummary {
+  window: { start: number; end: number; resolution: 'hour' | 'day' }
+  totals: UsageTotals
+  /** Same-length period immediately before the window; null when retention doesn't cover it. */
+  previousTotals: UsageTotals | null
+  groups: UsageGroupRow[]
+  series: {
+    buckets: number[]
+    groups: Array<{ key: string; label: string; costUsd: number[]; tokens: number[] }>
+  }
+  /** Earliest hour actually held; later than window.start when retention or history is shorter. */
+  earliestHour: number | null
+  /** Before this time, history is AgentKeeper's cost ledger only (external sessions absent). */
+  ledgerOnlyBefore: number | null
+  retentionDays: number | null
+}
+
+export interface UsageScanStatus {
+  running: boolean
+  filesTotal: number
+  filesDone: number
+  lastScanAt: number | null
+  lastError: string | null
+}
 
 export interface DayTotal {
   date: string     // YYYY-MM-DD
@@ -1192,6 +1256,13 @@ export interface AgentKeeperApi {
     forSession: (sessionLocalId: string) => Promise<SessionActivity>
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) => () => void
   }
+  usage: {
+    getSummary: (request: UsageSummaryRequest) => Promise<UsageSummary>
+    getScanStatus: () => Promise<UsageScanStatus>
+    /** Starts an incremental transcript scan; resolves when it finishes. */
+    rescan: () => Promise<UsageScanStatus>
+    onScanProgress: (cb: (status: UsageScanStatus) => void) => () => void
+  }
   costs: {
     getDailySummary: () => Promise<DayTotal[]>
     getDailySummaryByProject: () => Promise<ProjectDayTotal[]>
@@ -1417,6 +1488,10 @@ export const IPC_CHANNELS = {
   plansLinkSession: 'plans:linkSession',
   progressForSession: 'progress:forSession',
   progressUpdated: 'progress:updated',
+  usageGetSummary: 'usage:getSummary',
+  usageGetScanStatus: 'usage:getScanStatus',
+  usageRescan: 'usage:rescan',
+  usageScanProgress: 'usage:scanProgress',
   costsGetDailySummary: 'costs:getDailySummary',
   costsGetDailySummaryByProject: 'costs:getDailySummaryByProject',
   costsAddLegacy: 'costs:addLegacy',

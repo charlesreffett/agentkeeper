@@ -195,9 +195,42 @@ export type HarnessEvent =
   | { type: 'result'; subtype: string; [key: string]: unknown }
   | { type: 'stream_event'; [key: string]: unknown }
 
+/** One billed model call recovered from a harness transcript. Token channels
+ *  are disjoint: `uncachedInput` excludes cache reads and writes, so the sum
+ *  of channels is the processed total. */
+export interface HarnessUsageRecord {
+  model: string
+  sessionId: string
+  timestampMs: number
+  cwd: string | null
+  uncachedInput: number
+  cacheRead: number
+  cacheWrite5m: number
+  cacheWrite1h: number
+  output: number
+  reasoning: number
+  reportedCostUsd: number | null
+  /** Identifies the call across files (resumed/forked transcripts copy
+   *  history) and across streamed partial lines of the same call. */
+  dedupeKey: string | null
+}
+
+export interface HarnessUsageReader {
+  /** Directories walked recursively for `*.jsonl` transcripts. */
+  roots(): string[]
+  /** Cheap substring prefilter; lines containing none are skipped unparsed. */
+  readonly markers: readonly string[]
+  /** `state` is persisted per file across incremental scans, so context from
+   *  early lines (session id, cwd, model) survives reading only appended bytes. */
+  parseLine(line: string, state: Record<string, unknown>): HarnessUsageRecord[]
+}
+
 export interface HarnessAdapter {
   readonly id: string
   readonly name: string
+  /** Reads token usage from this harness's on-disk transcripts, including
+   *  sessions run outside AgentKeeper. Absent when the harness keeps none. */
+  readonly usage?: HarnessUsageReader
   /** Static baseline of what this harness honors — synchronous so the UI can
    *  paint immediately. `probeCapabilities` may refine it at runtime. */
   readonly capabilities: HarnessCapabilities

@@ -7,6 +7,7 @@ import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { jsonLines, spawnHarnessProcess, waitForExit } from './cli-process'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
+import { codexUsageReader } from './codex-usage'
 
 const execFileAsync = promisify(execFile)
 const CODEX_BIN: BinConfig = { harnessId: 'codex', fallbackBins: ['codex'], envVar: 'CODEX_BIN' }
@@ -14,6 +15,7 @@ const CODEX_BIN: BinConfig = { harnessId: 'codex', fallbackBins: ['codex'], envV
 export class CodexHarnessAdapter implements HarnessAdapter {
   readonly id = 'codex'
   readonly name = 'Codex'
+  readonly usage = codexUsageReader(() => this.getSessionsRoot())
   readonly capabilities: HarnessCapabilities = {
     mcpServers: false, disallowedTools: false, systemPromptAppend: true,
     permissionModes: true, effort: true, commands: false, skills: true,
