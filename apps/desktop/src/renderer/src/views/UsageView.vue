@@ -1,16 +1,297 @@
 <script setup lang="ts">
-import PageHeader from '@/components/PageHeader.vue'
-import { Gauge } from '@/components/icons/app-icons'
+import { computed, ref, watch } from 'vue'
+import { Info, RefreshCw } from '@/components/icons/app-icons'
+import ScopeBar from '@/components/ScopeBar.vue'
+import PillSelect from '@/components/PillSelect.vue'
+import SegmentedToggle from '@/components/usage/SegmentedToggle.vue'
+import UsageStackedChart, { type ChartSeries } from '@/components/usage/UsageStackedChart.vue'
+import UsageShareBar, { type ShareSegment } from '@/components/usage/UsageShareBar.vue'
+import UsageBreakdownTable from '@/components/usage/UsageBreakdownTable.vue'
+import { Skeleton } from '@/components/ui/skeleton'
+import { usePageScope } from '@/composables/usePageScope'
+import { useUsageScan, useUsageSummary } from '@/composables/useUsage'
+import { assignSeriesSlots, seriesColor } from '@/composables/useSeriesColors'
+import { formatDelta, formatPercent, formatTokens, formatUsd } from '@/lib/usageFormat'
+import { formatRelativeTime } from '@/lib/format'
+import type { UsageGroupBy, UsageRangeDays } from '../../../shared/ipc-contract'
+
+const PREFS_KEY = 'agentkeeper:usage:prefs'
+interface Prefs { rangeDays: UsageRangeDays; metric: 'cost' | 'tokens'; groupBy: UsageGroupBy }
+const DEFAULT_PREFS: Prefs = { rangeDays: 30, metric: 'cost', groupBy: 'model' }
+
+function loadPrefs(): Prefs {
+  try {
+    return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) }
+  } catch {
+    return DEFAULT_PREFS
+  }
+}
+
+const prefs = ref<Prefs>(loadPrefs())
+watch(prefs, (p) => localStorage.setItem(PREFS_KEY, JSON.stringify(p)), { deep: true })
+
+const { scope, options, label, color, setScope, pickAndAdd, isAll, currentProject } = usePageScope('usage')
+const projectPath = computed(() => (isAll.value ? null : currentProject.value?.path ?? null))
+
+const request = computed(() => ({ rangeDays: prefs.value.rangeDays, groupBy: prefs.value.groupBy, projectPath: projectPath.value }))
+const { data: summary, isPending, isFetching } = useUsageSummary(request)
+const { status: scan, rescan } = useUsageScan()
+
+const RANGES: Array<{ value: UsageRangeDays; label: string; title: string }> = [
+  { value: 1, label: '24h', title: 'Past 24 hours' },
+  { value: 7, label: '7d', title: 'Past 7 days' },
+  { value: 30, label: '30d', title: 'Past 30 days' },
+  { value: 90, label: '90d', title: 'Past 90 days' },
+  { value: 365, label: '1y', title: 'Past year' },
+]
+// Only offer ranges the retention setting can fill.
+const rangeOptions = computed(() => {
+  const keep = summary.value?.retentionDays
+  return RANGES.filter((r) => keep === null || keep === undefined || r.value <= keep)
+})
+watch(rangeOptions, (opts) => {
+  if (!opts.some((o) => o.value === prefs.value.rangeDays)) prefs.value.rangeDays = opts[opts.length - 1]!.value
+})
+
+const METRICS = [
+  { value: 'cost' as const, label: 'Cost' },
+  { value: 'tokens' as const, label: 'Tokens' },
+]
+const GROUP_OPTIONS: Array<{ value: UsageGroupBy; label: string }> = [
+  { value: 'model', label: 'Model' },
+  { value: 'harness', label: 'Harness' },
+  { value: 'project', label: 'Project' },
+  { value: 'source', label: 'Source' },
+  { value: 'role', label: 'Role' },
+  { value: 'agency', label: 'Agency' },
+]
+const groupBy = computed({
+  get: () => prefs.value.groupBy as string,
+  set: (v: string) => { prefs.value.groupBy = v as UsageGroupBy },
+})
+const groupLabel = computed(() => GROUP_OPTIONS.find((o) => o.value === prefs.value.groupBy)?.label ?? 'Group')
+
+const totals = computed(() => summary.value?.totals)
+const prev = computed(() => summary.value?.previousTotals ?? null)
+
+const plottedKeys = computed(() => (summary.value?.series.groups ?? []).map((g) => g.key).filter((k) => k !== '__other__'))
+const slots = computed(() => assignSeriesSlots(plottedKeys.value))
+const plotted = computed(() => new Set(plottedKeys.value))
+
+const chartSeries = computed<ChartSeries[]>(() =>
+  (summary.value?.series.groups ?? []).map((g) => ({
+    key: g.key,
+    label: g.label,
+    values: prefs.value.metric === 'cost' ? g.costUsd : g.tokens,
+    slot: g.key === '__other__' ? undefined : slots.value.get(g.key),
+  })),
+)
+
+const leafRows = computed(() => (summary.value?.groups ?? []).flatMap((g) => g.children ?? [g]))
+const shareSegments = computed<ShareSegment[]>(() => {
+  const metricOf = (t: { costUsd: number; processedTokens: number }) => (prefs.value.metric === 'cost' ? t.costUsd : t.processedTokens)
+  const shown = leafRows.value.filter((r) => plotted.value.has(r.key))
+  const rest = leafRows.value.filter((r) => !plotted.value.has(r.key)).reduce((s, r) => s + metricOf(r.totals), 0)
+  const segs = shown.map((r) => ({ key: r.key, label: r.label, value: metricOf(r.totals), color: seriesColor(slots.value.get(r.key)) }))
+  if (rest > 0) segs.push({ key: '__other__', label: 'Other', value: rest, color: 'var(--usage-other)' })
+  return segs
+})
+
+const typeSegments = computed<ShareSegment[]>(() => {
+  const t = totals.value
+  if (!t) return []
+  return [
+    { key: 'input', label: 'Input', value: t.uncachedInput, color: 'var(--usage-ink-60)' },
+    { key: 'read', label: 'Cache read', value: t.cacheRead, color: 'var(--usage-ink-30)' },
+    { key: 'write', label: 'Cache write', value: t.cacheWrite, color: 'var(--usage-ink-80)' },
+    { key: 'output', label: 'Output', value: t.output, color: 'var(--usage-ink-100)' },
+  ]
+})
+
+const cacheHitRate = computed(() => {
+  const t = totals.value
+  if (!t) return null
+  const input = t.uncachedInput + t.cacheRead + t.cacheWrite
+  return input > 0 ? t.cacheRead / input : null
+})
+const prevCacheHitRate = computed(() => {
+  const t = prev.value
+  if (!t) return null
+  const input = t.uncachedInput + t.cacheRead + t.cacheWrite
+  return input > 0 ? t.cacheRead / input : null
+})
+const modelCount = computed(() => leafRows.value.length)
+const harnessCount = computed(() => new Set(leafRows.value.map((r) => r.harnessId ?? r.key)).size)
+
+const rangeTitle = computed(() => RANGES.find((r) => r.value === prefs.value.rangeDays)?.title.toLowerCase() ?? '')
+const priorLabel = computed(() => `vs prior ${prefs.value.rangeDays === 1 ? '24h' : `${prefs.value.rangeDays}d`}`)
+
+const kpis = computed(() => {
+  const t = totals.value
+  if (!t) return []
+  return [
+    {
+      key: 'cost',
+      label: 'API-equivalent cost',
+      hint: 'What these tokens cost at published API rates. Subscription plans are billed by plan, not per token.',
+      value: formatUsd(t.costUsd),
+      delta: formatDelta(t.costUsd, prev.value?.costUsd),
+    },
+    { key: 'tokens', label: 'Processed tokens', value: formatTokens(t.processedTokens), delta: formatDelta(t.processedTokens, prev.value?.processedTokens) },
+    {
+      key: 'cache',
+      label: 'Cache hit rate',
+      hint: 'Cache reads as a share of all input tokens.',
+      value: cacheHitRate.value === null ? '—' : formatPercent(cacheHitRate.value),
+      delta: null,
+      sub: prevCacheHitRate.value === null ? undefined : `${formatPercent(prevCacheHitRate.value)} prior`,
+    },
+    {
+      key: 'requests',
+      label: 'Requests',
+      value: t.requests.toLocaleString(),
+      delta: formatDelta(t.requests, prev.value?.requests),
+      sub: `${modelCount.value} ${modelCount.value === 1 ? 'model' : 'models'} · ${harnessCount.value} ${harnessCount.value === 1 ? 'harness' : 'harnesses'}`,
+    },
+  ]
+})
+
+const notes = computed(() => {
+  const s = summary.value
+  if (!s) return []
+  const out: string[] = []
+  if (s.totals.unpricedTokens > 0) {
+    out.push(`${formatTokens(s.totals.unpricedTokens)} tokens are on models with no published price and are excluded from cost.`)
+  }
+  if (s.earliestHour !== null && s.earliestHour > s.window.start) {
+    out.push(`History starts ${new Date(s.earliestHour).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}; earlier usage was not kept.`)
+  }
+  if (s.ledgerOnlyBefore !== null && s.ledgerOnlyBefore > s.window.start) {
+    out.push(`Before ${new Date(s.ledgerOnlyBefore).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, only sessions run in AgentKeeper are counted.`)
+  }
+  return out
+})
+
+const scanLabel = computed(() => {
+  const s = scan.value
+  if (!s) return ''
+  if (s.running) return s.filesTotal ? `Reading transcripts ${s.filesDone.toLocaleString()} / ${s.filesTotal.toLocaleString()}` : 'Reading transcripts…'
+  if (s.lastError) return `Last scan failed: ${s.lastError}`
+  return s.lastScanAt ? `Updated ${formatRelativeTime(s.lastScanAt)}` : 'Not scanned yet'
+})
+const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
 </script>
 
 <template>
-  <div class="h-full flex flex-col overflow-hidden">
-    <PageHeader title="Usage" description="Tokens, cost, and plan limits across every harness and model." />
-    <div class="flex-1 overflow-auto p-6">
-      <div class="mx-auto flex max-w-6xl flex-col items-center gap-2 py-24 text-center">
-        <Gauge class="size-8 text-muted-foreground" />
-        <p class="text-sm text-muted-foreground">Usage history and limits will appear here.</p>
+  <div class="usage-root h-full flex flex-col overflow-hidden">
+    <header class="shrink-0 border-b border-border px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <h1 class="text-base font-semibold mr-auto">Usage</h1>
+      <ScopeBar :scope="scope" :options="options" :label="label" :color="color" @select="setScope" @pick-and-add="pickAndAdd" />
+      <SegmentedToggle v-model="prefs.rangeDays" :options="rangeOptions" label="Period" />
+      <SegmentedToggle v-model="prefs.metric" :options="METRICS" label="Metric" />
+      <label class="flex items-center gap-2 text-xs text-muted-foreground">
+        Group by
+        <PillSelect v-model="groupBy" :options="GROUP_OPTIONS" align="end" />
+      </label>
+    </header>
+
+    <div class="flex-1 overflow-auto">
+      <div class="mx-auto flex max-w-6xl flex-col gap-8 p-6">
+        <div class="-mb-4 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>Showing the {{ rangeTitle }}{{ projectPath ? ` in ${label}` : ' across all projects' }}, including sessions run outside AgentKeeper.</span>
+          <span class="flex items-center gap-2" aria-live="polite">
+            {{ scanLabel }}
+            <button
+              type="button"
+              class="rounded p-1 hover:bg-muted hover:text-foreground disabled:opacity-50"
+              :disabled="scanning"
+              aria-label="Rescan transcripts"
+              title="Rescan transcripts"
+              @click="rescan.mutate()"
+            >
+              <RefreshCw class="size-3.5" :class="scanning ? 'animate-spin' : ''" />
+            </button>
+          </span>
+        </div>
+
+        <!-- KPI tiles -->
+        <section aria-label="Totals" class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-4">
+          <template v-if="isPending">
+            <div v-for="i in 4" :key="i" class="bg-background p-4"><Skeleton class="mb-3 h-3 w-24" /><Skeleton class="h-7 w-28" /></div>
+          </template>
+          <div v-for="k in kpis" v-else :key="k.key" class="flex flex-col gap-1 bg-background p-4" :class="isFetching ? 'opacity-70 transition-opacity' : ''">
+            <span class="flex items-center gap-1 text-xs text-muted-foreground">
+              {{ k.label }}
+              <Info v-if="k.hint" class="size-3" :title="k.hint" :aria-label="k.hint" />
+            </span>
+            <span class="text-2xl font-semibold tabular-nums tracking-tight">{{ k.value }}</span>
+            <span class="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+              <template v-if="k.delta">
+                <span class="text-foreground">{{ k.delta.text }}</span> {{ priorLabel }}
+              </template>
+              <template v-else-if="k.sub">{{ k.sub }}</template>
+              <template v-else>No prior period</template>
+            </span>
+            <span v-if="k.delta && k.sub" class="text-xs text-muted-foreground">{{ k.sub }}</span>
+          </div>
+        </section>
+
+        <template v-if="summary">
+          <UsageStackedChart
+            :buckets="summary.series.buckets"
+            :resolution="summary.window.resolution"
+            :series="chartSeries"
+            :metric="prefs.metric"
+          />
+
+          <section aria-label="Composition" class="grid gap-6 md:grid-cols-2">
+            <UsageShareBar :label="`${prefs.metric === 'cost' ? 'Cost' : 'Tokens'} by ${groupLabel.toLowerCase()}`" :segments="shareSegments" />
+            <UsageShareBar label="Tokens by type" :segments="typeSegments" />
+          </section>
+
+          <UsageBreakdownTable
+            :groups="summary.groups"
+            :totals="summary.totals"
+            :group-label="prefs.groupBy === 'model' ? 'Harness / model' : groupLabel"
+            :slots="slots"
+            :plotted="plotted"
+          />
+
+          <ul v-if="notes.length" class="flex flex-col gap-1 text-xs text-muted-foreground">
+            <li v-for="n in notes" :key="n" class="flex gap-1.5"><Info class="mt-0.5 size-3 shrink-0" />{{ n }}</li>
+          </ul>
+        </template>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Categorical slots from the validated reference palette; dark steps are
+   separately chosen for the dark surface, not an automatic flip. */
+.usage-root {
+  --usage-series-1: #2a78d6;
+  --usage-series-2: #eb6834;
+  --usage-series-3: #1baf7a;
+  --usage-series-4: #eda100;
+  --usage-series-5: #e87ba4;
+  --usage-series-6: #008300;
+  --usage-series-7: #6250d6;
+  --usage-series-8: #e34948;
+  --usage-other: color-mix(in oklab, var(--muted-foreground) 55%, var(--background));
+  --usage-ink-30: color-mix(in oklab, var(--foreground) 30%, var(--background));
+  --usage-ink-60: color-mix(in oklab, var(--foreground) 60%, var(--background));
+  --usage-ink-80: color-mix(in oklab, var(--foreground) 80%, var(--background));
+  --usage-ink-100: var(--foreground);
+}
+:global(.dark) .usage-root {
+  --usage-series-1: #3987e5;
+  --usage-series-2: #d95926;
+  --usage-series-3: #199e70;
+  --usage-series-4: #c98500;
+  --usage-series-5: #d55181;
+  --usage-series-6: #0ca30c;
+  --usage-series-7: #9085e9;
+  --usage-series-8: #e66767;
+}
+</style>

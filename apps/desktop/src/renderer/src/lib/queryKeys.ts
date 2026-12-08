@@ -35,6 +35,12 @@ export const queryKeys = {
   stats: {
     all: () => ['stats', 'all'] as const,
   },
+  usage: {
+    all: () => ['usage'] as const,
+    summary: (request: { rangeDays: number; groupBy: string; projectPath: string | null }) =>
+      ['usage', 'summary', request.rangeDays, request.groupBy, request.projectPath] as const,
+    scan: () => ['usage', 'scan'] as const,
+  },
   costs: {
     daily: () => ['costs', 'daily'] as const,
     dailyByProject: () => ['costs', 'dailyByProject'] as const,
