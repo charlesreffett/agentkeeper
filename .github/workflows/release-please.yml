@@ -25,6 +25,10 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # PRs opened with the default GITHUB_TOKEN don't trigger workflows, so required
+          # checks would never report on release PRs. Fallback keeps releases working until
+          # the secret exists.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
   production-release:
     needs: release-please
