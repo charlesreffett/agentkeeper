@@ -40,7 +40,7 @@ export interface DraftSessionConfig {
 
 export interface LiveSession extends Session {
   // Runtime-only — not persisted, not IPC-transferable
-  /** All events in chronological order — used by MonitorView and ContextPanel. */
+  /** All events in chronological order — used by ContextPanel. */
   events: TranscriptEvent[]
   /** Per-agent event streams. Key = agentLocalId. */
   agentEvents: Record<string, TranscriptEvent[]>

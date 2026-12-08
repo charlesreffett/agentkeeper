@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Activity, ChartColumnBig, MessageSquarePlus } from '@/components/icons/app-icons'
+import { ChartColumnBig, MessageSquarePlus } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { useSessionStore } from '@/stores/sessions'
@@ -51,10 +51,6 @@ async function handleNew() {
       <div class="w-full pt-2 border-t border-border/50 flex flex-col items-center gap-3">
         <span class="text-xs text-muted-foreground tabular-nums">{{ statusLine }}</span>
         <div class="flex items-center gap-2">
-          <Button variant="ghost" size="sm" class="gap-1.5" @click="router.push('/monitor')">
-            <Activity class="size-3.5" />
-            Monitor
-          </Button>
           <Button variant="ghost" size="sm" class="gap-1.5" @click="router.push('/stats')">
             <ChartColumnBig class="size-3.5" />
             Stats
