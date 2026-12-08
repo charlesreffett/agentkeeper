@@ -29,11 +29,11 @@ import { getDraft, setDraft, clearDraft } from './drafts'
 import { getAllStats, upsertStats, markStatsImported, isStatsImported, flushInProgressTokens } from './stats'
 import { getDb, runMigrations } from './db/index'
 import { sql } from 'drizzle-orm'
-import type { SessionStatRow, UsageScanStatus, UsageSummary, UsageSummaryRequest } from '../shared/ipc-contract'
+import type { SessionStatRow, UsageRetentionInfo, UsageScanStatus, UsageSummary, UsageSummaryRequest } from '../shared/ipc-contract'
 import { uiZoomFactor } from '../shared/theme'
 import { applyWindowAppearance } from './window-appearance'
 import { getAllPricing, refreshFromLiteLLM } from './pricing'
-import { getUsageScanStatus, scanUsage } from './usage/scanner'
+import { getUsageRetention, getUsageScanStatus, scanUsage, setUsageRetention } from './usage/scanner'
 import { getUsageSummary } from './usage/summary'
 import { getAvailableModels, refreshAvailableModels, getDefaultModel, invalidateAvailableModels, validateCustomModel } from './models'
 import { getCapabilities } from './capabilities'
@@ -1324,6 +1324,13 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     getUsageSummary(request),
   )
   ipcMain.handle(IPC_CHANNELS.usageGetScanStatus, (): UsageScanStatus => getUsageScanStatus())
+  ipcMain.handle(IPC_CHANNELS.usageGetRetention, (): UsageRetentionInfo => getUsageRetention())
+  ipcMain.handle(IPC_CHANNELS.usageSetRetention, (_e, days: unknown): UsageRetentionInfo => {
+    if (days !== null && !(typeof days === 'number' && Number.isInteger(days) && days > 0)) {
+      throw new Error('Retention must be a positive whole number of days or null')
+    }
+    return setUsageRetention(days)
+  })
   ipcMain.handle(IPC_CHANNELS.usageRescan, async (): Promise<UsageScanStatus> => {
     await scanUsage()
     return getUsageScanStatus()

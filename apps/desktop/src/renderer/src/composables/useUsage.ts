@@ -36,3 +36,20 @@ export function useUsageScan() {
 
   return { status, rescan }
 }
+
+export function useUsageRetention() {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: queryKeys.usage.retention(),
+    queryFn: () => window.agentkeeper.usage.getRetention(),
+  })
+  const update = useMutation({
+    mutationFn: (days: number | null) => window.agentkeeper.usage.setRetention(days),
+    onSuccess: (info) => {
+      queryClient.setQueryData(queryKeys.usage.retention(), info)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.usage.all() })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all() })
+    },
+  })
+  return { retention: query.data, update }
+}

@@ -6,13 +6,14 @@ import { getRawSqlite } from '../db/index'
 import { harnessRegistry } from '../harness'
 import { litellmRefreshedAt, lookupUsagePricing, refreshFromLiteLLM } from '../pricing'
 import { settingsStore } from '../settings'
-import { IPC_CHANNELS, type UsageScanStatus } from '../../shared/ipc-contract'
+import { IPC_CHANNELS, type UsageRetentionInfo, type UsageScanStatus } from '../../shared/ipc-contract'
 import { Attributor, pruneUsage, UsageIngest } from './ingest'
 
 const DAY_MS = 86_400_000
 const RESCAN_INTERVAL_MS = 5 * 60_000
 const PRICING_MAX_AGE_MS = 7 * DAY_MS
 const CHUNK_BYTES = 4 * 1024 * 1024
+const PRUNE_GRACE_MS = 7 * DAY_MS
 
 interface FileCursor {
   ino: number
@@ -170,6 +171,35 @@ async function runScan(): Promise<void> {
   const sqlite = getRawSqlite()
   sqlite.transaction(() => new UsageIngest(sqlite, lookupUsagePricing).seedFromLedger(cutoffMs))()
   prune()
+}
+
+export function getUsageRetention(): UsageRetentionInfo {
+  const settings = settingsStore.get()
+  const earliest = (getRawSqlite().prepare('SELECT MIN(hour) AS h FROM usage_hourly').get() as { h: number | null }).h
+  return { retentionDays: settings.usageRetentionDays, pendingPruneAfter: settings.usagePendingPruneAfter, earliestHour: earliest }
+}
+
+export function setUsageRetention(days: number | null): UsageRetentionInfo {
+  const previous = settingsStore.get().usageRetentionDays
+  if (days === previous) return getUsageRetention()
+  const lowering = days !== null && (previous === null || days < previous)
+  if (lowering) {
+    // Hidden at once (queries clamp to the new cutoff), deleted only after the grace period.
+    settingsStore.set({ usageRetentionDays: days, usagePendingPruneAfter: Date.now() + PRUNE_GRACE_MS })
+  } else {
+    settingsStore.set({ usageRetentionDays: days, usagePendingPruneAfter: null })
+    // Earlier scans skipped lines older than the old cutoff but still advanced
+    // past them. Forget the cursors so the next scan re-reads whole files;
+    // usage_seen keeps already-counted calls from being added twice.
+    const rescanAll = () => {
+      getRawSqlite().prepare('DELETE FROM usage_scan_files').run()
+      void scanUsage()
+    }
+    // A scan already running would write back cursors under the old cutoff.
+    if (inflight) void inflight.then(rescanAll)
+    else rescanAll()
+  }
+  return getUsageRetention()
 }
 
 /** Coalesces concurrent requests onto one in-flight scan. */

@@ -899,6 +899,15 @@ export interface UsageSummary {
   retentionDays: number | null
 }
 
+export interface UsageRetentionInfo {
+  /** null = keep forever. */
+  retentionDays: number | null
+  /** When set, history beyond the window is hidden and will be deleted at this time. */
+  pendingPruneAfter: number | null
+  /** Oldest hour still stored, including hidden history awaiting deletion. */
+  earliestHour: number | null
+}
+
 export interface UsageScanStatus {
   running: boolean
   filesTotal: number
@@ -1262,6 +1271,9 @@ export interface AgentKeeperApi {
     /** Starts an incremental transcript scan; resolves when it finishes. */
     rescan: () => Promise<UsageScanStatus>
     onScanProgress: (cb: (status: UsageScanStatus) => void) => () => void
+    getRetention: () => Promise<UsageRetentionInfo>
+    /** Lowering starts a grace period before deletion; raising cancels it and re-reads transcripts. */
+    setRetention: (days: number | null) => Promise<UsageRetentionInfo>
   }
   costs: {
     getDailySummary: () => Promise<DayTotal[]>
@@ -1492,6 +1504,8 @@ export const IPC_CHANNELS = {
   usageGetScanStatus: 'usage:getScanStatus',
   usageRescan: 'usage:rescan',
   usageScanProgress: 'usage:scanProgress',
+  usageGetRetention: 'usage:getRetention',
+  usageSetRetention: 'usage:setRetention',
   costsGetDailySummary: 'costs:getDailySummary',
   costsGetDailySummaryByProject: 'costs:getDailySummaryByProject',
   costsAddLegacy: 'costs:addLegacy',
