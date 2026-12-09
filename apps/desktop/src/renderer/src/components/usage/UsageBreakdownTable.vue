@@ -46,7 +46,7 @@ function swatch(key: string): string {
 }
 
 const headers: Array<{ key: SortKey; label: string }> = [
-  { key: 'cost', label: 'Cost' },
+  { key: 'cost', label: 'Cost / API value' },
   { key: 'tokens', label: 'Tokens' },
   { key: 'requests', label: 'Requests' },
 ]

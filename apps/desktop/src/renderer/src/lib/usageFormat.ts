@@ -39,3 +39,6 @@ export function formatBucketLong(start: number, resolution: 'hour' | 'day'): str
     ? d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' })
     : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 }
+
+export const USAGE_COST_LABEL = 'Estimated cost / API value'
+export const USAGE_COST_EXPLANATION = 'API-key sessions: estimated spend. Subscription sessions: API-equivalent value, not an additional charge. History may include both. Amounts use reported costs where available, otherwise published API rates, and may differ from your bill.'

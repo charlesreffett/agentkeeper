@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { usePageScope } from '@/composables/usePageScope'
 import { useUsageLimits, useUsageScan, useUsageSummary } from '@/composables/useUsage'
 import { assignSeriesSlots, seriesColor } from '@/composables/useSeriesColors'
-import { formatDelta, formatPercent, formatTokens, formatUsd } from '@/lib/usageFormat'
+import { formatDelta, formatPercent, formatTokens, formatUsd, USAGE_COST_LABEL, USAGE_COST_EXPLANATION } from '@/lib/usageFormat'
 import { formatRelativeTime } from '@/lib/format'
 import type { UsageGroupBy, UsageModelDetailRequest, UsageRangeDays } from '../../../shared/ipc-contract'
 
@@ -143,9 +143,9 @@ const kpis = computed(() => {
   return [
     {
       key: 'cost',
-      label: 'API-equivalent cost',
-      hint: 'What these tokens cost at published API rates. Subscription plans are billed by plan, not per token.',
-      value: formatUsd(t.costUsd),
+      label: USAGE_COST_LABEL,
+      hint: USAGE_COST_EXPLANATION,
+      value: t.costUsd === 0 && t.unpricedTokens > 0 ? '—' : formatUsd(t.costUsd),
       delta: formatDelta(t.costUsd, prev.value?.costUsd),
     },
     { key: 'tokens', label: 'Processed tokens', value: formatTokens(t.processedTokens), delta: formatDelta(t.processedTokens, prev.value?.processedTokens) },
@@ -255,6 +255,7 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
         </section>
 
         <template v-if="summary">
+          <p class="-mt-5 text-xs text-muted-foreground">{{ USAGE_COST_EXPLANATION }}</p>
           <UsageStackedChart
             :buckets="summary.series.buckets"
             :resolution="summary.window.resolution"
@@ -278,7 +279,7 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
 
           <section v-if="summary.tasks.length" aria-labelledby="usage-tasks-title" class="flex flex-col gap-3">
             <div>
-              <h2 id="usage-tasks-title" class="text-sm font-medium">Cost per task</h2>
+              <h2 id="usage-tasks-title" class="text-sm font-medium">Estimated cost / API value per task</h2>
               <p class="text-xs text-muted-foreground">AgentKeeper sessions linked to a work item; whole-session totals for sessions active in this period.</p>
             </div>
             <div class="overflow-x-auto rounded-md border border-border">
