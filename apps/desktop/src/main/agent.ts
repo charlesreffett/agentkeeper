@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import { scheduleUsageScan } from './usage/scanner'
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -227,6 +228,7 @@ export function broadcastAgencyScaling(update: AgencyScalingUpdate): void {
 }
 
 function broadcastStats(stats: LiveSessionStats): void {
+  if (stats.turnUsage) scheduleUsageScan()
   const payload = toPlain(stats)
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:stats', payload)

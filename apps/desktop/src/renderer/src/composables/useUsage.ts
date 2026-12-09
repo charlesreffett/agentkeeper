@@ -19,10 +19,15 @@ export function useUsageScan() {
   const status = ref<UsageScanStatus | null>(null)
 
   void window.agentkeeper.usage.getScanStatus().then((s) => { status.value ??= s })
+  let lastPartialRefresh = 0
   const off = window.agentkeeper.usage.onScanProgress((s) => {
     const finished = status.value?.running && !s.running
     status.value = s
-    if (finished) void queryClient.invalidateQueries({ queryKey: queryKeys.usage.all() })
+    const partial = s.running && Date.now() - lastPartialRefresh >= 2_000
+    if (finished || partial) {
+      lastPartialRefresh = Date.now()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.usage.all() })
+    }
   })
   onBeforeUnmount(off)
 
