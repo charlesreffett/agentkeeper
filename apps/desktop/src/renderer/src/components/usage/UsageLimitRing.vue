@@ -29,10 +29,5 @@ const stroke = computed(() =>
         :stroke-dasharray="`${dash} ${C}`"
       />
     </svg>
-    <span
-      v-if="pace && pace.severity !== 'normal'"
-      class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
-      :class="pace.severity === 'critical' ? 'bg-destructive' : 'bg-warning'"
-    />
   </span>
 </template>

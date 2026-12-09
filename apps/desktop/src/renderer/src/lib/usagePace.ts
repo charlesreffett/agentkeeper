@@ -54,3 +54,12 @@ export function tightestWindow(windows: HarnessLimitWindow[], now = Date.now()):
   }
   return best
 }
+
+/** Compact window name for tight spaces: `5h`, `Week`, `Opus wk`. */
+export function shortWindowLabel(w: HarnessLimitWindow): string {
+  if (w.windowMinutes === 300) return '5h'
+  const scoped = /^Weekly · (.+)$/.exec(w.label)
+  if (scoped) return `${scoped[1]} wk`
+  if (w.windowMinutes === 10080) return 'Week'
+  return w.label
+}
