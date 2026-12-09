@@ -220,6 +220,11 @@ export interface HarnessUsageReader {
   roots(): string[]
   /** Cheap substring prefilter; lines containing none are skipped unparsed. */
   readonly markers: readonly string[]
+  /** Narrows which `*.jsonl` files under the roots are transcripts. */
+  includeFile?(file: string): boolean
+  /** Starting parser state for a file read from its beginning, for context
+   *  the harness encodes in the path rather than the lines (e.g. the cwd). */
+  initState?(file: string): Record<string, unknown>
   /** `state` is persisted per file across incremental scans, so context from
    *  early lines (session id, cwd, model) survives reading only appended bytes. */
   parseLine(line: string, state: Record<string, unknown>): HarnessUsageRecord[]

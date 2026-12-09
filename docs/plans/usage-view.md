@@ -259,8 +259,16 @@ session id we already store.
 7. ✅ **Stats removed** — Cost per task moved into Usage; Stats view,
    performance and daily-cost IPC, and the session store's daily roll-up deleted.
 
-Deferred: price overrides in Settings; daily-max limit history; harnesses
-beyond Claude Code and Codex (OpenCode, ACP) have no usage reader yet.
+8. ✅ **Grok + Cursor follow-up** — Grok usage from `updates.jsonl`
+   `turn_completed` entries (per-model tokens, cost in 10^10 ticks/USD);
+   Grok limits card explains limits are only served by Grok's background
+   service (shell-route CLI refuses `grok usage`); real sign-in status for
+   Grok (`~/.grok/auth.json`) and Cursor (`cursor-agent status`); limits cards
+   offer Sign in when signed out.
+
+Deferred: price overrides in Settings; daily-max limit history; OpenCode
+usage reader (SQLite store); Cursor usage and limits (only via Cursor's
+account API — needs a decision on sending its token).
 
 ## 8. Open questions
 

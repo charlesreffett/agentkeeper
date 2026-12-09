@@ -4,12 +4,13 @@ import readline from 'node:readline'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessLimitSnapshot, HarnessUsageReader, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { spawnHarnessProcess } from './cli-process'
 import { promptForTurn } from './codex'
 import { readAcpUpdatesFile } from './acp-transcript'
+import { grokAuthDetail, grokLimits, grokUsageReader } from './grok-usage'
 
 const execFileAsync = promisify(execFile)
 
@@ -76,6 +77,20 @@ type AcpHarnessConfig = {
   // Where the agent persists its ACP update stream, when it does — read
   // directly so history loads without spawning (or authenticating) the agent.
   updatesFile?: (sessionId: string, cwd: string) => string
+  usage?: HarnessUsageReader
+  readLimits?: () => Promise<HarnessLimitSnapshot>
+  probeAuth?: (runCLI: (args: string[]) => Promise<string>) => Promise<HarnessAuthDetail>
+}
+
+// Strips terminal colour codes so status text can be matched.
+const ANSI = /\u001b\[[0-9;]*m/g
+
+/** `cursor-agent status` prints "✓ Logged in as <email>" when signed in. */
+export function cursorAuthFromStatus(output: string): HarnessAuthDetail {
+  const text = output.replace(ANSI, '').trim()
+  const match = /Logged in as\s+(\S+)/i.exec(text)
+  if (match && !/not logged in/i.test(text)) return { type: 'cli', status: 'authenticated', detail: `Signed in as ${match[1]}.` }
+  return { type: 'cli', status: 'unauthenticated', detail: 'Not signed in to Cursor.' }
 }
 
 export function modelsFromAcp(value: unknown, fallback: HarnessModelInfo): HarnessModelInfo[] {
@@ -103,10 +118,14 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     agencies: false, modelSelection: 'turn', customModels: true,
   }
   readonly authentication: HarnessAdapter['authentication']
+  readonly usage?: HarnessUsageReader
+  readonly readLimits?: () => Promise<HarnessLimitSnapshot>
   constructor(private config: AcpHarnessConfig) {
     this.id = config.id
     this.name = config.name
     this.authentication = { login: { ...config.login, label: 'Authenticate' } }
+    this.usage = config.usage
+    this.readLimits = config.readLimits
   }
 
   private bin(): string {
@@ -273,9 +292,23 @@ export class AcpHarnessAdapter implements HarnessAdapter {
   encodeCwd(cwd: string) { return cwd.replaceAll('/', '-') }
   async runCLI(args: string[], options?: HarnessCLIOptions) { return (await execFileAsync(this.bin(), args, { cwd: options?.cwd, env: { ...process.env, ...options?.env }, timeout: options?.timeout })).stdout }
   async resolveAuth(): Promise<HarnessAuth> { return { type: 'cli' } }
-  async probeAuthDetail(): Promise<HarnessAuthDetail> { return { type: 'cli', status: 'unknown', detail: `Relies on ${this.name}’s own login.` } }
+  async probeAuthDetail(): Promise<HarnessAuthDetail> {
+    if (!this.config.probeAuth) return { type: 'cli', status: 'unknown', detail: `Relies on ${this.name}’s own login.` }
+    try {
+      return await this.config.probeAuth((args) => this.runCLI(args, { timeout: 10_000 }))
+    } catch (error) {
+      return { type: 'cli', status: 'unknown', detail: error instanceof Error ? error.message : String(error) }
+    }
+  }
   async probeAvailability(): Promise<HarnessAvailability> { try { await this.runCLI(['--version']); return { available: true } } catch (error) { return { available: false, reason: error instanceof Error ? error.message : String(error) } } }
 }
 
-export const cursorHarness = new AcpHarnessAdapter({ id: 'cursor', name: 'Cursor', bin: { harnessId: 'cursor', fallbackBins: ['cursor-agent'], envVar: 'CURSOR_AGENT_BIN' }, args: ['acp'], authMethod: 'cursor_login', defaultModel: 'default', provider: 'Cursor', login: { command: 'cursor-agent', args: ['login'] } })
-export const grokHarness = new AcpHarnessAdapter({ id: 'grok', name: 'Grok', bin: { harnessId: 'grok', fallbackBins: ['grok'], envVar: 'GROK_BIN' }, args: ['agent', 'stdio'], authMethod: 'cached_token', defaultModel: 'grok-build', provider: 'xAI', login: { command: 'grok', args: ['login'] }, updatesFile: (sessionId, cwd) => path.join(process.env['GROK_HOME'] || path.join(os.homedir(), '.grok'), 'sessions', encodeURIComponent(cwd), sessionId, 'updates.jsonl') })
+export const cursorHarness = new AcpHarnessAdapter({ id: 'cursor', name: 'Cursor', bin: { harnessId: 'cursor', fallbackBins: ['cursor-agent'], envVar: 'CURSOR_AGENT_BIN' }, args: ['acp'], authMethod: 'cursor_login', defaultModel: 'default', provider: 'Cursor', login: { command: 'cursor-agent', args: ['login'] },
+  // Read the status text even when the command exits non-zero.
+  probeAuth: async (runCLI) => cursorAuthFromStatus(await runCLI(['status']).catch((e: { stdout?: string }) => e.stdout ?? '')),
+})
+export const grokHarness = new AcpHarnessAdapter({ id: 'grok', name: 'Grok', bin: { harnessId: 'grok', fallbackBins: ['grok'], envVar: 'GROK_BIN' }, args: ['agent', 'stdio'], authMethod: 'cached_token', defaultModel: 'grok-build', provider: 'xAI', login: { command: 'grok', args: ['login'] },
+  usage: grokUsageReader(),
+  readLimits: async () => grokLimits(),
+  probeAuth: async () => grokAuthDetail(),
+  updatesFile: (sessionId, cwd) => path.join(process.env['GROK_HOME'] || path.join(os.homedir(), '.grok'), 'sessions', encodeURIComponent(cwd), sessionId, 'updates.jsonl') })
