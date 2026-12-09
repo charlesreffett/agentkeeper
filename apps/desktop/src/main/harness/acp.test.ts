@@ -55,6 +55,18 @@ describe('ACP prompt delivery', () => {
     expect(sessionIds).toEqual(['prior-session'])
     expect(result).toBe('echo:again')
   })
+
+  it('processes every queued turn on the loaded ACP session', async () => {
+    async function* messages() {
+      yield { type: 'user' as const, message: { role: 'user' as const, content: 'first' } }
+      yield { type: 'user' as const, message: { role: 'user' as const, content: 'second' } }
+    }
+    const results: unknown[] = []
+    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, messageQueue: messages() })) {
+      if (event.type === 'result') results.push(event.result)
+    }
+    expect(results).toEqual(['echo:first', 'echo:second'])
+  })
 })
 
 describe('ACP model discovery', () => {
