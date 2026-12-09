@@ -19,6 +19,31 @@ breakdown, attribution, and plan limits.
   conversations inside AgentKeeper is a separate future iteration (§10).
 - **iOS after desktop**, needs its own design pass (§11).
 
+## Follow-up decisions (2026-12-09)
+
+- **Scan responsiveness:** run discovery, parsing, attribution, rollups,
+  ledger backfill, and pruning in an Electron utility process. Commit bounded
+  batches so large files do not hold long write locks. Watch transcript roots
+  with chokidar (the same watcher library as `main/watcher.ts`), coalesce changes,
+  and queue another scan if writes arrive during a scan. Keep a five-minute
+  fallback scan and trigger scans after AgentKeeper turns. Stream progress and
+  refresh partial results while scanning; stop watchers and the process on quit.
+- **Accurate cost wording:** historical transcripts do not reliably record the
+  billing type. Use “Estimated cost / API value” for combined history and explain
+  both meanings: estimated spend for API-key sessions, API-equivalent value for
+  subscription sessions, not an additional subscription charge. Use reported
+  costs when available and published API rates otherwise; neither is a bill.
+  Do not infer historical billing from the current login. Show known plan
+  context in the limits strip. Unpriced usage remains explicit.
+- **No user-managed prices:** use published pricing and reported costs; model
+  price editing is removed from scope.
+- **External transcript viewer deferred:** keep session attribution and the
+  copied resume command. Opening external transcripts in AgentKeeper belongs
+  to a later external-session browsing iteration (§10).
+- **Historical limits deferred:** persist the latest limits in `app_state` for
+  the current strip and ring. Daily maxima and a dedicated history table wait
+  until a historical limits UI is designed.
+
 ## 1. Reference survey
 
 ### Claude Code (closed source; behaviour from `CHANGELOG.md`)
@@ -120,10 +145,10 @@ breakdown, attribution, and plan limits.
 | Freshness | "Updated 2m ago" per harness; refresh re-queries `get_usage`; stale (>15 min) dims bar. |
 | Hierarchy & colour | Table grouped **Harness → Model** (expandable), sortable, sticky Total row. One model colour across chart, share bar, table. ≤6 series in chart, rest "Other". |
 | Attribution | "Group by" control: **Model · Harness · Project · Source** (AgentKeeper vs external), plus **Role / Agency** for AgentKeeper sessions — unique to us. |
-| Cost framing | Header shows "API-equivalent value" for subscription auth, with plan context when known ("Max plan"); real spend for API-key auth. Unpriced shown as "—" with footnote, never `$0`. |
+| Cost framing | “Estimated cost / API value” with visible API-key vs subscription explanation; historical billing type is unknown. Plan context stays in the limits strip. Unpriced shown as “—” with footnote, never `$0`. |
 | Comparison | KPI tiles show delta vs previous equal period ("+18% vs prior 7d"). |
-| Drill-through | Row → popover (cache hit, $/1M, by-type split, top projects) → "View sessions" lists sessions using that model; click opens session (AgentKeeper) or transcript viewer (external). |
-| Fewer controls | Header: range, Cost/Tokens toggle, Group by, Scope. Price overrides live in Settings, not on the page. |
+| Drill-through | Row → popover (cache hit, $/1M, by-type split, top projects) → "View sessions" lists sessions using that model; click opens session (AgentKeeper); external sessions offer a copied resume command. External transcript viewer deferred (§10). |
+| Fewer controls | Header: range, Cost/Tokens toggle, Group by, Scope. Prices come from published rates and reported costs; no manual price controls. |
 | Glanceable | Sidebar Usage item carries a tiny ring of the tightest limit (worst `used%` across harnesses); tooltip lists all windows. Warning dot when over pace. |
 | Loading | Section skeletons; partial results stream in while external transcripts scan, with "Scanning 1,204 files…" progress; never block the page. |
 | Accessibility | Bars/rings have text equivalents; chart has table fallback; keyboard-navigable table; colour never sole signal. |
@@ -189,9 +214,11 @@ session id we already store.
 
 ### Scanning
 
-- Initial scan in a worker thread (`utilityProcess` or `worker_threads`),
-  progress events to renderer; incremental rescans on `fs.watch` of the
-  roots (reuse `main/watcher.ts`) debounced, plus on `turnUsage` broadcast.
+- Scans run in an Electron `utilityProcess`, including parsing and database
+  writes, with progress events to the renderer and bounded transaction batches.
+  Chokidar watches roots with coalesced rescans, including a follow-up for
+  writes during an active scan; `turnUsage` also schedules a scan. A five-minute
+  periodic scan catches missed filesystem events.
 - Attribution join: transcript `sessionId` → `agents`/`sessions` row →
   `project_path`, role, agency. Unmatched = Source "external"; project
   inferred from transcript `cwd` against the project registry.
@@ -213,7 +240,7 @@ session id we already store.
 - `pricing.ts`: keep LiteLLM entries for all models any adapter reports
   (`getSupportedModels()` + models seen in transcripts), not just
   `claude-*`. Prefer `reportedCostUsd`; else compute; else unpriced.
-- Price overrides: Settings → Usage (later slice).
+- Pricing is automatic; no user-managed model price controls.
 
 ### IPC (four-file path)
 
@@ -266,7 +293,13 @@ session id we already store.
    Grok (`~/.grok/auth.json`) and Cursor (`cursor-agent status`); limits cards
    offer Sign in when signed out.
 
-Deferred: price overrides in Settings; daily-max limit history; OpenCode
+9. ✅ **Scan responsiveness and cost wording** — background utility-process
+   scans, bounded writes, filesystem and turn-triggered updates, partial results;
+   mixed-history cost explanation distinguishes estimated API spend from
+   subscription API value without guessing historical authentication.
+
+Deferred: external transcript viewer; historical limits (daily maxima and a
+history table); OpenCode
 usage reader (SQLite store); Cursor usage and limits (only via Cursor's
 account API — needs a decision on sending its token).
 
@@ -306,7 +339,7 @@ setting then raising it only recovers what is still on disk.
 | `usage_seen` | `hash(message.id:requestId)` / Codex turn key → counted channels, hour | Yes |
 | `usage_hourly` | `hour_utc, harness, model, project_key, source, role_key, agency_key` → measures | Yes |
 | `usage_sessions` | `harness, session_id, model` → totals, first/last ts, project_key, source, cwd | Yes (by last ts) |
-| `usage_limit_snapshots` | latest per `harness, window_id` + daily max | Daily max yes; latest never |
+| `app_state` (`usage.limits`) | latest limits per harness; historical limits deferred | No |
 
 Measures: `uncached_input, cache_read, cache_write_5m, cache_write_1h,
 output, reasoning, requests, reported_cost_usd, computed_cost_usd,
@@ -364,7 +397,8 @@ setting covers; period deltas show only when the prior period is in range.
 
 ## 10. Future iteration — continue external conversations
 
-Out of scope here. `usage_sessions` (harness, session_id, cwd, first/last
+The external transcript viewer and in-app continuation are deferred.
+`usage_sessions` (harness, session_id, cwd, first/last
 ts) is the index that iteration would build on: list external Claude/Codex
 sessions, open transcript read-only via existing transcript readers, then
 resume through the harness's `resume` option in the session's cwd.
