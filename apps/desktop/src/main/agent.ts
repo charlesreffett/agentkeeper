@@ -8,7 +8,7 @@ import { getCapabilities } from './capabilities'
 import { validateCustomModel } from './models'
 import { modelSelectionRejection } from './model-mutability'
 import { withSessionModel } from './session-event-model'
-import { classifyHarnessFailure, continuationPrompt, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
+import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
 import type { HarnessEvent } from '@agentkeeper/core'
 import * as costLedger from './cost-ledger'
 import { truncateSessionJsonl, restoreSessionJsonl } from './sessions'
@@ -349,6 +349,8 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       }
 
       if (msg.type === 'result') {
+        const resultFailure = harnessResultFailure(msg)
+        if (resultFailure) throw new Error(resultFailure)
         session.turnMessage = null
         session.turnProgressed = false
         reconnectAttempts.delete(session.agentLocalId)
@@ -479,8 +481,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
           ...(session.additionalMcpServers ? { additionalMcpServers: session.additionalMcpServers } : {}),
           ...(session.onTerminalError ? { onTerminalError: session.onTerminalError } : {}),
         }
-        const original = session.turnMessage
-        setTimeout(() => void scheduledReconnect(session.agentLocalId, restartExtras, replay, original), delayMs)
+        setTimeout(() => void scheduledReconnect(session.agentLocalId, restartExtras, replay), delayMs)
       } else {
         console.error(`[agent] session ${session.agentLocalId} stream error (${failure.kind}):`, err)
         const exhausted = failure.retryable && attempt >= MAX_RECONNECT_ATTEMPTS
@@ -635,7 +636,15 @@ export async function startSession(
     params.harnessId ?? registry.getSession(sessionLocalId)?.harnessId ?? getHarness().id
 
   const controller = new AbortController()
-  const input = new AsyncQueue<{type:'user';message:{role:'user';content:unknown}}>()
+  // Record a turn when the harness actually consumes it. Recording at push
+  // time confuses a message buffered behind an in-flight turn with the turn
+  // that would need replay after a crash.
+  let session: ActiveSession | undefined
+  const input = new AsyncQueue<UserInput>((message) => {
+    if (!session) return
+    session.turnMessage = message
+    session.turnProgressed = false
+  })
   const isResume = !!params.resumeSdkSessionId
   // General chats have no project — run from home so the agent can reach the
   // whole user directory. Project sessions use the worktree (when present).
@@ -743,7 +752,7 @@ export async function startSession(
     ...(hasBuiltin || hasExternal ? { mcpServers: { ...(hasBuiltin ? { agentkeeper: mcpServer! } : {}), ...(extras.additionalMcpServers ?? {}) } } : {}),
   })
 
-  const session: ActiveSession = {
+  session = {
     id: agentLocalId,
     agentLocalId,
     sessionLocalId,
@@ -837,10 +846,6 @@ export async function sendInput(sessionId: string, text: string, attachments?: A
   const userMsg = await messageFromInput(text, attachments, s.worktreePath ?? s.projectPath ?? os.homedir())
   broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: userMsg })
   s.input.push(userMsg)
-  if (!s.turnMessage) {
-    s.turnMessage = userMsg
-    s.turnProgressed = false
-  }
   // A parked session's ceiling timer must not fire mid-turn after a manual resume.
   clearBackgroundPark(s)
   setStatus(s, 'running')
@@ -933,7 +938,6 @@ async function scheduledReconnect(
   agentLocalId: string,
   extras: InternalStartExtras,
   replay: UserInput[] = [],
-  turnMessage: UserInput | null = null,
 ): Promise<void> {
   if (restartingIds.has(agentLocalId)) return
   restartingIds.add(agentLocalId)
@@ -968,7 +972,6 @@ async function scheduledReconnect(
     const s = active.get(agentLocalId)
     if (s && replay.length) {
       for (const msg of replay) s.input.push(msg)
-      s.turnMessage = turnMessage ?? replay[0] ?? null
       setStatus(s, 'running')
     }
   } catch (err) {

@@ -11,6 +11,8 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
   private waiters: Array<(v: IteratorResult<T, undefined>) => void> = []
   private closed = false
 
+  constructor(private readonly onDequeue?: (value: T) => void) {}
+
   get isClosed(): boolean {
     return this.closed
   }
@@ -23,6 +25,7 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
     if (this.closed) return
     const waiter = this.waiters.shift()
     if (waiter) {
+      this.onDequeue?.(value)
       waiter({ value, done: false })
     } else {
       this.values.push(value)
@@ -48,6 +51,7 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
       next(): Promise<IteratorResult<T, undefined>> {
         const v = self.values.shift()
         if (v !== undefined) {
+          self.onDequeue?.(v)
           return Promise.resolve({ value: v, done: false })
         }
         if (self.closed) {

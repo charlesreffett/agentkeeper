@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { classifyHarnessFailure, reconnectDelayMs } from './harness-failure'
+import { classifyHarnessFailure, harnessResultFailure, reconnectDelayMs } from './harness-failure'
 
 describe('classifyHarnessFailure', () => {
   it.each([
     "Harness exited with code 1: You've hit your usage limit. Upgrade to Pro or try again at 3:12 PM.",
-    'API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}',
     'insufficient_quota: You exceeded your current quota',
     'Your credit balance is too low to access the Anthropic API.',
   ])('does not retry usage limits: %s', (message) => {
@@ -30,7 +29,30 @@ describe('classifyHarnessFailure', () => {
     expect(classifyHarnessFailure('socket hang up')).toMatchObject({ kind: 'transient', retryable: true })
   })
 
+  it.each([
+    'API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}',
+    'Too many requests — rate limit exceeded',
+    'The rate limit has been reached; retry later',
+  ])('retries temporary provider throttling: %s', (message) => {
+    expect(classifyHarnessFailure(new Error(message))).toMatchObject({ kind: 'transient', retryable: true })
+  })
+
   it('backs off exponentially up to 30s', () => {
     expect([0, 1, 2, 10].map(reconnectDelayMs)).toEqual([500, 1000, 2000, 30_000])
+  })
+})
+
+describe('harnessResultFailure', () => {
+  it('extracts Claude SDK result errors', () => {
+    expect(harnessResultFailure({
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      errors: ["You've hit your usage limit."],
+    })).toBe("You've hit your usage limit.")
+  })
+
+  it('ignores successful results', () => {
+    expect(harnessResultFailure({ type: 'result', subtype: 'success', is_error: false })).toBeUndefined()
   })
 })

@@ -283,7 +283,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
         // A turn that ends without a result (stream died, no idle) is also
         // terminal — don't loop back to wait for input that will never produce
         // output.
-        if (!sawResult) break
+        assertOpenCodeTurnCompleted(sawResult)
       }
     } catch (error) {
       // If the singleton server died, clear it so the next session spawns fresh.
@@ -870,5 +870,11 @@ function assertOpenCodeMcpConnected(
 function isConnectionError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   const msg = error.message.toLowerCase()
-  return msg.includes('econnrefused') || msg.includes('econnreset') || msg.includes('socket hang up')
+  return msg.includes('econnrefused') || msg.includes('econnreset') || msg.includes('socket hang up') || msg.includes('event stream ended')
+}
+
+export function assertOpenCodeTurnCompleted(sawResult: boolean): void {
+  if (!sawResult) {
+    throw new Error('OpenCode event stream ended before the turn completed')
+  }
 }
