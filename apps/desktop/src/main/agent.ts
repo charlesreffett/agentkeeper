@@ -8,6 +8,7 @@ import { getCapabilities } from './capabilities'
 import { validateCustomModel } from './models'
 import { modelSelectionRejection } from './model-mutability'
 import { withSessionModel } from './session-event-model'
+import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
 import type { HarnessEvent } from '@agentkeeper/core'
 import * as costLedger from './cost-ledger'
 import { truncateSessionJsonl, restoreSessionJsonl } from './sessions'
@@ -69,6 +70,12 @@ export interface ActiveSession {
   backgroundParkTimer: NodeJS.Timeout | null
   interrupted: boolean
   turnCount: number
+  /** The user message driving the current turn. Harnesses consume it from the
+   *  queue before running, so a crash mid-turn loses it unless we keep a copy
+   *  to replay into the reconnected process. */
+  turnMessage: UserInput | null
+  /** Whether the current turn produced output before it ended. */
+  turnProgressed: boolean
   mcpFactory?: NonNullable<InternalStartExtras['mcpFactory']>
   additionalMcpServers?: Record<string, ExternalMcpConfig>
   onTerminalError?: () => void
@@ -166,7 +173,9 @@ interface UndoBuffer {
   removedLines: string[]
 }
 const undoBuffers = new Map<string, UndoBuffer>()
-const mcpRestartCounts = new Map<string, number>()
+const reconnectAttempts = new Map<string, number>()
+
+type UserInput = { type: 'user'; message: { role: 'user'; content: unknown } }
 
 let workItemRegistry: WorkItemRegistryFull | null = null
 
@@ -266,6 +275,9 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       const msg = withSessionModel(harnessEvent, session.model)
 
       session.events.push(msg)
+      if (msg.type === 'assistant' || msg.type === 'user' || msg.type === 'stream_event') {
+        session.turnProgressed = true
+      }
 
       // The CLI resumes a parked turn on its own after background completion
       // (task_notification, then a fresh turn whose result carries
@@ -337,6 +349,11 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       }
 
       if (msg.type === 'result') {
+        const resultFailure = harnessResultFailure(msg)
+        if (resultFailure) throw new Error(resultFailure)
+        session.turnMessage = null
+        session.turnProgressed = false
+        reconnectAttempts.delete(session.agentLocalId)
         const resultMsg = msg as unknown as {
           usage?: {
             input_tokens?: number
@@ -442,23 +459,36 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     }
   } catch (err) {
     if (!session.interrupted) {
-      const message = err instanceof Error ? err.message : String(err)
-      const restartCount = mcpRestartCounts.get(session.agentLocalId) ?? 0
-      if (session.mcpFactory) {
-        mcpRestartCounts.set(session.agentLocalId, restartCount + 1)
-        const delayMs = Math.min(Math.pow(2, restartCount) * 500, 30_000)
-        console.warn(`[agent] session ${session.agentLocalId} MCP error, reconnecting (attempt ${restartCount + 1}) in ${delayMs}ms:`, err)
-        setStatus(session, 'error', `MCP disconnected — reconnecting (attempt ${restartCount + 1})…`)
+      const failure = classifyHarnessFailure(err)
+      const attempt = reconnectAttempts.get(session.agentLocalId) ?? 0
+      // Resume needs the harness's own session id; a crash before init has
+      // nothing to resume, so a respawn would just start over silently.
+      if (failure.retryable && attempt < MAX_RECONNECT_ATTEMPTS && session.sdkSessionId) {
+        reconnectAttempts.set(session.agentLocalId, attempt + 1)
+        const delayMs = reconnectDelayMs(attempt)
+        console.warn(`[agent] session ${session.agentLocalId} harness error, reconnecting (attempt ${attempt + 1}/${MAX_RECONNECT_ATTEMPTS}) in ${delayMs}ms:`, err)
+        setStatus(session, 'error', `Agent disconnected — reconnecting (attempt ${attempt + 1} of ${MAX_RECONNECT_ATTEMPTS})…`)
         restartScheduled = true
+        const replay: UserInput[] = []
+        if (session.turnMessage) {
+          replay.push(session.turnProgressed
+            ? { type: 'user', message: { role: 'user', content: continuationPrompt(failure) } }
+            : session.turnMessage)
+        }
+        replay.push(...session.input.drain())
         const restartExtras: InternalStartExtras = {
-          mcpFactory: session.mcpFactory,
+          ...(session.mcpFactory ? { mcpFactory: session.mcpFactory } : {}),
           ...(session.additionalMcpServers ? { additionalMcpServers: session.additionalMcpServers } : {}),
           ...(session.onTerminalError ? { onTerminalError: session.onTerminalError } : {}),
         }
-        setTimeout(() => void scheduledMcpRestart(session.agentLocalId, restartExtras), delayMs)
+        setTimeout(() => void scheduledReconnect(session.agentLocalId, restartExtras, replay), delayMs)
       } else {
-        console.error(`[agent] session ${session.agentLocalId} stream error:`, err)
-        setStatus(session, 'error', message)
+        console.error(`[agent] session ${session.agentLocalId} stream error (${failure.kind}):`, err)
+        const exhausted = failure.retryable && attempt >= MAX_RECONNECT_ATTEMPTS
+        setStatus(session, 'error', exhausted
+          ? `${failure.message} (gave up after ${MAX_RECONNECT_ATTEMPTS} reconnect attempts)`
+          : failure.message)
+        reconnectAttempts.delete(session.agentLocalId)
       }
     }
   } finally {
@@ -496,7 +526,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       registry.updateSession(session.sessionLocalId, sessionUpdate)
     }
     if (session.status === 'completed' || session.status === 'idle') {
-      mcpRestartCounts.delete(session.agentLocalId)
+      reconnectAttempts.delete(session.agentLocalId)
     }
     if (isStillOwner) {
       active.delete(session.agentLocalId)
@@ -606,7 +636,15 @@ export async function startSession(
     params.harnessId ?? registry.getSession(sessionLocalId)?.harnessId ?? getHarness().id
 
   const controller = new AbortController()
-  const input = new AsyncQueue<{type:'user';message:{role:'user';content:unknown}}>()
+  // Record a turn when the harness actually consumes it. Recording at push
+  // time confuses a message buffered behind an in-flight turn with the turn
+  // that would need replay after a crash.
+  let session: ActiveSession | undefined
+  const input = new AsyncQueue<UserInput>((message) => {
+    if (!session) return
+    session.turnMessage = message
+    session.turnProgressed = false
+  })
   const isResume = !!params.resumeSdkSessionId
   // General chats have no project — run from home so the agent can reach the
   // whole user directory. Project sessions use the worktree (when present).
@@ -714,7 +752,7 @@ export async function startSession(
     ...(hasBuiltin || hasExternal ? { mcpServers: { ...(hasBuiltin ? { agentkeeper: mcpServer! } : {}), ...(extras.additionalMcpServers ?? {}) } } : {}),
   })
 
-  const session: ActiveSession = {
+  session = {
     id: agentLocalId,
     agentLocalId,
     sessionLocalId,
@@ -740,6 +778,8 @@ export async function startSession(
     backgroundParkTimer: null,
     interrupted: false,
     turnCount: costLedger.getAgentTurnCount(agentLocalId),
+    turnMessage: initialUserMsg,
+    turnProgressed: false,
     mcpFactory,
     additionalMcpServers: extras.additionalMcpServers,
     onTerminalError: extras.onTerminalError,
@@ -894,16 +934,19 @@ export async function resumeSession(localId: string): Promise<string> {
   })
 }
 
-async function scheduledMcpRestart(
+async function scheduledReconnect(
   agentLocalId: string,
   extras: InternalStartExtras,
+  replay: UserInput[] = [],
 ): Promise<void> {
   if (restartingIds.has(agentLocalId)) return
   restartingIds.add(agentLocalId)
   try {
     const agent = registry.getAgent(agentLocalId)
     const persistedSession = registry.getSession(agent?.sessionLocalId ?? agentLocalId)
-    if (!persistedSession || !agent?.sdkSessionId) return
+    if (!persistedSession || !agent?.sdkSessionId) {
+      throw new Error('session has no resumable harness id')
+    }
     await startSession(
       {
         localId: agentLocalId,
@@ -912,6 +955,7 @@ async function scheduledMcpRestart(
         projectPath: persistedSession.projectPath,
         worktreePath: persistedSession.worktreePath ?? undefined,
         initialPrompt: persistedSession.initialPrompt,
+        harnessId: persistedSession.harnessId,
         model: persistedSession.model ?? undefined,
         effort: (persistedSession.effort as RoleEffort) ?? undefined,
         permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
@@ -923,21 +967,38 @@ async function scheduledMcpRestart(
         agencyScope: (persistedSession.agencyScope as AgencyScope) ?? undefined,
         isEntryPoint: agent.isEntryPoint,
       },
-      extras,
+      { ...extras, inputPending: replay.length > 0 },
     )
+    const s = active.get(agentLocalId)
+    if (s && replay.length) {
+      for (const msg of replay) s.input.push(msg)
+      setStatus(s, 'running')
+    }
   } catch (err) {
-    console.error(`[agent] MCP restart failed for ${agentLocalId}:`, err)
+    console.error(`[agent] reconnect failed for ${agentLocalId}:`, err)
+    reportDetachedError(agentLocalId, `Reconnect failed — ${err instanceof Error ? err.message : String(err)}`)
+    reconnectAttempts.delete(agentLocalId)
+    extras.onTerminalError?.()
   } finally {
     restartingIds.delete(agentLocalId)
   }
+}
+
+// The failed session already left `active`, so its status must be written
+// through the registry; otherwise the UI is stuck on the reconnect banner.
+function reportDetachedError(agentLocalId: string, error: string): void {
+  const agent = registry.getAgent(agentLocalId)
+  if (!agent || active.has(agentLocalId)) return
+  registry.updateAgent(agentLocalId, { status: 'error', lastActivityAt: Date.now() })
+  broadcastStatus({ sessionId: agent.sessionLocalId, agentLocalId, status: 'error', error })
 }
 
 export async function reconnectSessionMcp(
   agentLocalId: string,
   mcpFactory: NonNullable<InternalStartExtras['mcpFactory']>,
 ): Promise<void> {
-  mcpRestartCounts.delete(agentLocalId)
-  await scheduledMcpRestart(agentLocalId, { mcpFactory })
+  reconnectAttempts.delete(agentLocalId)
+  await scheduledReconnect(agentLocalId, { mcpFactory })
 }
 
 async function restartIdle(

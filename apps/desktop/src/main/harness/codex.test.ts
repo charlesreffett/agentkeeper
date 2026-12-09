@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractText, promptForTurn } from './codex'
+import { codexFailureMessage, extractText, meaningfulStderr, promptForTurn } from './codex'
 
 describe('Codex harness input', () => {
   it('extracts the queued plain-text message used to start a live session', () => {
@@ -20,5 +20,18 @@ describe('Codex harness input', () => {
       { type: 'image', source: { type: 'base64', data: 'ignored' } },
       { type: 'text', text: 'Please investigate' },
     ])).toBe('Attached context\nPlease investigate')
+  })
+})
+
+describe('Codex failure reporting', () => {
+  it('reads the failure from turn.failed and error events', () => {
+    expect(codexFailureMessage({ type: 'turn.failed', error: { message: "You've hit your usage limit." } })).toBe("You've hit your usage limit.")
+    expect(codexFailureMessage({ type: 'error', message: 'stream disconnected' })).toBe('stream disconnected')
+    expect(codexFailureMessage({ type: 'item.completed' })).toBeUndefined()
+  })
+
+  it('drops the stdin banner from stderr', () => {
+    expect(meaningfulStderr('Reading additional input from stdin...\n')).toBe('')
+    expect(meaningfulStderr('Reading prompt from stdin...\nboom\n')).toBe('boom')
   })
 })
