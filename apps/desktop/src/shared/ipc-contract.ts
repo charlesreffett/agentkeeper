@@ -898,6 +898,18 @@ export interface UsageSummary {
   /** Before this time, history is AgentKeeper's cost ledger only (external sessions absent). */
   ledgerOnlyBefore: number | null
   retentionDays: number | null
+  /** AgentKeeper sessions linked to a work item, totalled per item. */
+  tasks: UsageTaskRow[]
+}
+
+export interface UsageTaskRow {
+  sourceId: string
+  externalRef: string
+  title: string | null
+  costUsd: number
+  processedTokens: number
+  unpricedTokens: number
+  sessions: number
 }
 
 export interface UsageRetentionInfo {
@@ -959,20 +971,6 @@ export interface UsageScanStatus {
   lastError: string | null
 }
 
-export interface DayTotal {
-  date: string     // YYYY-MM-DD
-  costUsd: number
-  tokens: number
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheCreationTokens: number
-}
-
-export interface ProjectDayTotal extends DayTotal {
-  projectPath: string
-}
-
 export interface ModelPricing {
   input: number
   output: number
@@ -1019,12 +1017,6 @@ export type ModelsListResult = HarnessModelSnapshot
 export type SetModelResult =
   | { ok: true }
   | { ok: false; reason: 'model-selection-unsupported' | 'session-running' | 'session-terminal' | 'agency-owned' | 'model-invalid' | 'session-not-found'; message: string }
-
-export interface LegacyDayEntry {
-  date: string
-  tokens: number
-  costUsd: number
-}
 
 // ─── Plugin management ───────────────────────────────────────────────────────
 
@@ -1323,11 +1315,6 @@ export interface AgentKeeperApi {
     /** Lowering starts a grace period before deletion; raising cancels it and re-reads transcripts. */
     setRetention: (days: number | null) => Promise<UsageRetentionInfo>
   }
-  costs: {
-    getDailySummary: () => Promise<DayTotal[]>
-    getDailySummaryByProject: () => Promise<ProjectDayTotal[]>
-    addLegacy: (entries: Array<LegacyDayEntry>) => Promise<void>
-  }
   pricing: {
     getTable: () => Promise<Record<string, ModelPricing>>
     refresh: () => Promise<Record<string, ModelPricing>>
@@ -1372,38 +1359,10 @@ export interface AgentKeeperApi {
     generateKey: () => Promise<string>
     getLocalIp: () => Promise<string>
   }
-  performance: {
-    getSummary: (opts: { projectPath: string | null; rangeDays: number }) => Promise<PerformanceSummary>
-  }
   /** Only present in development builds (`!app.isPackaged`). */
   dev?: {
     runMigrations: () => Promise<{ applied: number }>
   }
-}
-
-// ─── Performance ────────────────────────────────────────────────────────────
-export interface CostPerWorkItem {
-  workItemSourceId: string
-  workItemExternalRef: string
-  workItemTitle: string | null
-  totalCostUsd: number
-}
-
-export interface PerformanceSummary {
-  sessionCount: number
-  avgDurationMinutes: number
-  medianDurationMinutes: number
-  outcomes: { completed: number; error: number; inactive: number }
-  errorRate: number
-  avgTurnsPerSession: number
-  totalCostUsd: number
-  avgCostPerSessionUsd: number
-  costPerWorkItem: CostPerWorkItem[]
-  planCount: number
-  planCompleteRate: number
-  stepCompleteRate: number
-  failedStepCount: number
-  estimateAccuracy: number
 }
 
 export const IPC_CHANNELS = {
@@ -1557,9 +1516,6 @@ export const IPC_CHANNELS = {
   usageGetModelDetail: 'usage:getModelDetail',
   usageLimitsChanged: 'usage:limitsChanged',
   usageSetRetention: 'usage:setRetention',
-  costsGetDailySummary: 'costs:getDailySummary',
-  costsGetDailySummaryByProject: 'costs:getDailySummaryByProject',
-  costsAddLegacy: 'costs:addLegacy',
   pricingRefresh: 'pricing:refresh',
   pricingGetTable: 'pricing:getTable',
   draftsGet: 'drafts:get',
@@ -1589,5 +1545,4 @@ export const IPC_CHANNELS = {
   harnessAuthAction: 'harness:auth:action',
   mobileGenerateKey: 'mobile:generateKey',
   mobileGetLocalIp: 'mobile:getLocalIp',
-  performanceGetSummary: 'performance:getSummary',
 } as const

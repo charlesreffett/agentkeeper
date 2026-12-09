@@ -205,7 +205,28 @@ export function getUsageSummary(request: UsageSummaryRequest): UsageSummary {
   const firstTranscript = (sqlite.prepare("SELECT MIN(hour) AS h FROM usage_hourly WHERE origin = 'transcript'").get() as { h: number | null }).h
   const hasLedger = (sqlite.prepare("SELECT 1 FROM usage_hourly WHERE origin = 'ledger' LIMIT 1").get()) !== undefined
 
+  // Whole-session totals for sessions active in the window, grouped by the
+  // work item their AgentKeeper session is linked to.
+  const tasks = sqlite.prepare(`
+    SELECT s.work_item_source_id AS sourceId, s.work_item_external_ref AS externalRef,
+           MAX(s.work_item_title) AS title,
+           SUM(CASE WHEN us.reported_cost_usd > 0 THEN us.reported_cost_usd ELSE us.computed_cost_usd END) AS costUsd,
+           SUM(us.uncached_input + us.cache_read + us.cache_write_5m + us.cache_write_1h + us.output) AS processedTokens,
+           SUM(us.unpriced_tokens) AS unpricedTokens,
+           COUNT(DISTINCT s.local_id) AS sessions
+    FROM usage_sessions us
+    JOIN (SELECT DISTINCT sdk_session_id, session_local_id FROM agents WHERE sdk_session_id IS NOT NULL) a
+      ON a.sdk_session_id = us.session_id
+    JOIN sessions s ON s.local_id = a.session_local_id
+    WHERE s.work_item_external_ref IS NOT NULL AND us.last_ts >= @from AND us.first_ts < @to
+      ${request.projectPath === null ? '' : 'AND us.project_key = @project'}
+    GROUP BY s.work_item_source_id, s.work_item_external_ref
+    ORDER BY costUsd DESC, processedTokens DESC
+    LIMIT 25
+  `).all(params) as UsageSummary['tasks']
+
   return {
+    tasks,
     window: win,
     totals,
     previousTotals,

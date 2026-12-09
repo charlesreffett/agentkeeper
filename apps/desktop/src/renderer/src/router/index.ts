@@ -13,7 +13,6 @@ import GeneralSettingsView from '@/views/settings/GeneralSettingsView.vue'
 import ModelsSettingsView from '@/views/settings/ModelsSettingsView.vue'
 import AppearanceSettingsView from '@/views/settings/AppearanceSettingsView.vue'
 import SessionsWorkspace from '@/views/SessionsWorkspace.vue'
-import StatsView from '@/views/StatsView.vue'
 import { captureSettingsOrigin } from '@/lib/settingsNavigation'
 import { shouldCaptureSettingsOrigin } from '@/lib/settingsShell'
 
@@ -24,7 +23,6 @@ const router = createRouter({
     { path: '/sessions', component: SessionsWorkspace },
     { path: '/sessions/:id', component: SessionsWorkspace },
     { path: '/usage', component: UsageView },
-    { path: '/stats', component: StatsView },
     { path: '/planner', component: PlannerListView },
     { path: '/planner/:id', component: PlannerDetailView },
     { path: '/agencies', component: AgenciesView },

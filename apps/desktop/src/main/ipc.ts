@@ -13,8 +13,6 @@ import {
   type AppSettings,
   type Attachment,
   type CreateProjectParams,
-  type DayTotal,
-  type ProjectDayTotal,
   type HarnessInfo,
   type HarnessAuthInfo,
   type HarnessConfigurationState,
@@ -77,7 +75,6 @@ import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkil
 import { adoptCommand, listCommands, removeCommand, saveCommand, generateCommandContent } from './commands'
 import { listPlans, getPlan, createPlan, updatePlan, deletePlan, removeSessionFromPlans, removeAllSessionsFromPlans, linkSessionToPlan, broadcastPlanUpdated } from './plans'
 import { listPlanJobs, sessionActivity } from './plan-orchestration'
-import { getPerformanceSummary } from './performance'
 import { harnessRegistry, getHarness } from './harness/index'
 import { syncMobileServer } from './mobile-server'
 import { startWatching, stopWatching } from './watcher.js'
@@ -1344,19 +1341,6 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
 
   // Cost ledger + pricing
-  ipcMain.handle(IPC_CHANNELS.costsGetDailySummary, (): DayTotal[] =>
-    costLedger.getDailySummary(),
-  )
-  ipcMain.handle(IPC_CHANNELS.costsGetDailySummaryByProject, (): ProjectDayTotal[] =>
-    costLedger.getDailySummaryByProject(),
-  )
-  ipcMain.handle(
-    IPC_CHANNELS.costsAddLegacy,
-    (_e, entries: Array<{ date: string; tokens: number; costUsd: number }>) => {
-      for (const e of entries) costLedger.addLegacyEntry(e.date, e.tokens, e.costUsd)
-    },
-  )
-
   ipcMain.handle(IPC_CHANNELS.pricingGetTable, () => getAllPricing())
 
   ipcMain.handle(IPC_CHANNELS.pricingRefresh, async () => {
@@ -1391,14 +1375,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     markStatsImported()
   })
 
-  ipcMain.handle(IPC_CHANNELS.performanceGetSummary, (_e, opts: { projectPath: string | null; rangeDays: number }) => {
-    try {
-      return getPerformanceSummary(opts)
-    } catch (err) {
-      console.error('[ipc] performance:getSummary failed:', err)
-      throw new Error(err instanceof Error ? err.message : String(err))
-    }
-  })
+
 
   if (!app.isPackaged) {
     ipcMain.handle(IPC_CHANNELS.devRunMigrations, () => {

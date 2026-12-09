@@ -72,7 +72,6 @@ const iconMap: Record<string, Component> = {
 
 const coreItems = [
   { id: 'sessions', label: 'Sessions', icon: 'IconSessions', path: '/sessions' },
-  { id: 'stats', label: 'Stats', icon: 'ChartColumnBig', path: '/stats' },
   { id: 'planner', label: 'Planner', icon: 'Sparkles', path: '/planner' },
 ]
 

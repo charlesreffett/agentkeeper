@@ -8,6 +8,10 @@ breakdown, attribution, and plan limits.
 ## Decisions (2026-12-07)
 
 - **Stats stays as is.** Re-assess overlap after Usage ships.
+  - 2026-12-09: re-assessed — Stats removed. Its token/cost cards were an
+    AgentKeeper-only subset of Usage; live session/agent counts duplicate the
+    Sessions list; durations dropped. **Cost per task** moved into Usage,
+    now computed from transcripts.
 - **Read outside sessions.** Usage covers every transcript on disk for each
   harness, not only AgentKeeper runs.
 - **Monitor is removed**, not relocated.
@@ -252,15 +256,15 @@ session id we already store.
    top projects, sessions; open AgentKeeper sessions, copy resume command
    for outside ones). Outside worktrees fold into their repository.
 
+7. ✅ **Stats removed** — Cost per task moved into Usage; Stats view,
+   performance and daily-cost IPC, and the session store's daily roll-up deleted.
+
 Deferred: price overrides in Settings; daily-max limit history; harnesses
 beyond Claude Code and Codex (OpenCode, ACP) have no usage reader yet.
 
 ## 8. Open questions
 
-- Stats token/cost card reads `cost_entries` (AgentKeeper-only); Usage reads
-  every transcript. Numbers will differ by design — reassess Stats after
-  Usage ships (point it at `usage_hourly` filtered to `source='agentkeeper'`,
-  or drop the card).
+- None open for this slice set; see §10 and §11 for follow-on iterations.
 
 ## 9. Data retention
 

@@ -276,6 +276,36 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
             @select="openModel"
           />
 
+          <section v-if="summary.tasks.length" aria-labelledby="usage-tasks-title" class="flex flex-col gap-3">
+            <div>
+              <h2 id="usage-tasks-title" class="text-sm font-medium">Cost per task</h2>
+              <p class="text-xs text-muted-foreground">AgentKeeper sessions linked to a work item; whole-session totals for sessions active in this period.</p>
+            </div>
+            <div class="overflow-x-auto rounded-md border border-border">
+              <table class="w-full text-sm tabular-nums">
+                <thead>
+                  <tr class="border-b border-border text-left text-xs text-muted-foreground">
+                    <th scope="col" class="px-3 py-2 font-normal">Task</th>
+                    <th scope="col" class="px-3 py-2 text-right font-normal">Cost</th>
+                    <th scope="col" class="px-3 py-2 text-right font-normal">Tokens</th>
+                    <th scope="col" class="px-3 py-2 text-right font-normal">Sessions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="t in summary.tasks" :key="`${t.sourceId}:${t.externalRef}`" class="border-b border-border/60 last:border-0">
+                    <th scope="row" class="px-3 py-2 text-left font-normal">
+                      <span class="font-mono text-xs text-muted-foreground">{{ t.externalRef }}</span>
+                      <span v-if="t.title" class="ml-2">{{ t.title }}</span>
+                    </th>
+                    <td class="px-3 py-2 text-right">{{ t.costUsd === 0 && t.unpricedTokens > 0 ? '—' : formatUsd(t.costUsd) }}</td>
+                    <td class="px-3 py-2 text-right">{{ formatTokens(t.processedTokens) }}</td>
+                    <td class="px-3 py-2 text-right">{{ t.sessions }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <ul v-if="notes.length" class="flex flex-col gap-1 text-xs text-muted-foreground">
             <li v-for="n in notes" :key="n" class="flex gap-1.5"><Info class="mt-0.5 size-3 shrink-0" />{{ n }}</li>
           </ul>
