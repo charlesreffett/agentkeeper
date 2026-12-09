@@ -1,12 +1,43 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { toast } from 'vue-sonner'
+import { useHarnessAuth, useHarnessList } from '@/composables/useHarness'
+import { queryKeys } from '@/lib/queryKeys'
 import { TriangleAlert, RefreshCw } from '@/components/icons/app-icons'
 import { formatRelativeTime } from '@/lib/format'
 import { formatClock, paceOf, type WindowPace } from '@/lib/usagePace'
 import type { HarnessLimitWindow, UsageLimitsEntry } from '../../../../shared/ipc-contract'
 
 const props = defineProps<{ entries: UsageLimitsEntry[]; refreshing: boolean }>()
-defineEmits<{ refresh: [] }>()
+const emit = defineEmits<{ refresh: [] }>()
+
+const queryClient = useQueryClient()
+const { data: harnesses } = useHarnessList()
+const { data: auth } = useHarnessAuth()
+const signingIn = ref<string | null>(null)
+
+// Same sign-in the Harnesses & Models settings run, offered where the missing
+// login is the reason limits can't be shown.
+function canSignIn(harnessId: string): boolean {
+  const status = auth.value?.find((a) => a.id === harnessId)?.status
+  const login = harnesses.value?.find((h) => h.id === harnessId)?.authentication?.login
+  return !!login && (status === 'unauthenticated' || status === 'expired')
+}
+
+async function signIn(harnessId: string, name: string) {
+  signingIn.value = harnessId
+  try {
+    await window.agentkeeper.harness.authenticate(harnessId)
+    await queryClient.invalidateQueries({ queryKey: queryKeys.harness.auth() })
+    toast.success(`Signed in to ${name}`)
+    emit('refresh')
+  } catch (error) {
+    toast.error(`Could not sign in to ${name}`, { description: error instanceof Error ? error.message : String(error) })
+  } finally {
+    signingIn.value = null
+  }
+}
 
 // Pace and "updated" labels drift with time even when data doesn't change.
 const now = ref(Date.now())
@@ -64,7 +95,18 @@ const barClass = (p: WindowPace) =>
         </header>
 
         <p v-if="!c.snapshot" class="text-xs text-muted-foreground">Not read yet.</p>
-        <p v-else-if="!c.snapshot.available" class="text-xs text-muted-foreground">{{ c.snapshot.reason ?? 'Limits unavailable.' }}</p>
+        <div v-else-if="!c.snapshot.available" class="flex items-center justify-between gap-3">
+          <p class="text-xs text-muted-foreground">{{ c.snapshot.reason ?? 'Limits unavailable.' }}</p>
+          <button
+            v-if="canSignIn(c.harnessId)"
+            type="button"
+            class="shrink-0 rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50"
+            :disabled="signingIn !== null"
+            @click="signIn(c.harnessId, c.harnessName)"
+          >
+            {{ signingIn === c.harnessId ? 'Signing in…' : 'Sign in' }}
+          </button>
+        </div>
 
         <ul v-else class="flex flex-col gap-3">
           <li v-for="{ w, pace } in c.rows" :key="w.id" class="flex flex-col gap-1.5">

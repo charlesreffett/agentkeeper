@@ -52,7 +52,10 @@ async function listTranscripts(reader: HarnessUsageReader): Promise<string[]> {
     } catch {
       continue
     }
-    for (const rel of entries) if (rel.endsWith('.jsonl')) out.push(path.join(root, rel))
+    for (const rel of entries) {
+      const file = path.join(root, rel)
+      if (rel.endsWith('.jsonl') && (reader.includeFile?.(file) ?? true)) out.push(file)
+    }
   }
   return out
 }
@@ -111,7 +114,7 @@ async function scanAdapter(adapter: HarnessAdapter, reader: HarnessUsageReader, 
       // rewrite; reread from the start and let usage_seen absorb repeats.
       const resume = cursor && cursor.ino === stat.ino && stat.size >= cursor.offset
       const start = resume ? cursor.offset : 0
-      const state = resume ? JSON.parse(cursor.state) as Record<string, unknown> : {}
+      const state = resume ? JSON.parse(cursor.state) as Record<string, unknown> : reader.initState?.(file) ?? {}
 
       const records: ReturnType<HarnessUsageReader['parseLine']> = []
       const offset = await readNewLines(file, start, stat.size, (line) => {
