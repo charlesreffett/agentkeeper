@@ -11,10 +11,15 @@ import {
   type Attachment,
   type HarnessInfo,
   type HarnessAuthInfo,
-  type DayTotal,
-  type ProjectDayTotal,
+  type UsageLimitsEntry,
+  type UsageModelDetail,
+  type UsageModelDetailRequest,
+  type UsageLimitsRefresh,
+  type UsageRetentionInfo,
+  type UsageScanStatus,
+  type UsageSummary,
+  type UsageSummaryRequest,
   type DraftRecord,
-  type LegacyDayEntry,
   type FsEntry,
   type FsChangedEvent,
   type GitBranchChangedEvent,
@@ -60,7 +65,6 @@ import {
   type PluginRecord,
   type UpdateAvailable,
   type AppUpdateState,
-  type PerformanceSummary,
 } from '../shared/ipc-contract'
 
 /**
@@ -471,13 +475,25 @@ const api: AgentKeeperApi = {
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) =>
       onChannel<ProgressUpdatedEvent>(IPC_CHANNELS.progressUpdated, cb),
   },
-  costs: {
-    getDailySummary: () =>
-      invoke(IPC_CHANNELS.costsGetDailySummary) as Promise<DayTotal[]>,
-    getDailySummaryByProject: () =>
-      invoke(IPC_CHANNELS.costsGetDailySummaryByProject) as Promise<ProjectDayTotal[]>,
-    addLegacy: (entries: Array<LegacyDayEntry>) =>
-      invoke(IPC_CHANNELS.costsAddLegacy, entries) as Promise<void>,
+  usage: {
+    getSummary: (request: UsageSummaryRequest) =>
+      invoke(IPC_CHANNELS.usageGetSummary, request) as Promise<UsageSummary>,
+    getScanStatus: () =>
+      invoke(IPC_CHANNELS.usageGetScanStatus) as Promise<UsageScanStatus>,
+    rescan: () =>
+      invoke(IPC_CHANNELS.usageRescan) as Promise<UsageScanStatus>,
+    onScanProgress: (cb: (status: UsageScanStatus) => void) =>
+      onChannel<UsageScanStatus>(IPC_CHANNELS.usageScanProgress, cb),
+    getLimits: (refresh: UsageLimitsRefresh) =>
+      invoke(IPC_CHANNELS.usageGetLimits, refresh) as Promise<UsageLimitsEntry[]>,
+    onLimitsChanged: (cb: (entries: UsageLimitsEntry[]) => void) =>
+      onChannel<UsageLimitsEntry[]>(IPC_CHANNELS.usageLimitsChanged, cb),
+    getModelDetail: (request: UsageModelDetailRequest) =>
+      invoke(IPC_CHANNELS.usageGetModelDetail, request) as Promise<UsageModelDetail>,
+    getRetention: () =>
+      invoke(IPC_CHANNELS.usageGetRetention) as Promise<UsageRetentionInfo>,
+    setRetention: (days: number | null) =>
+      invoke(IPC_CHANNELS.usageSetRetention, days) as Promise<UsageRetentionInfo>,
   },
   pricing: {
     getTable: () => invoke(IPC_CHANNELS.pricingGetTable) as Promise<Record<string, ModelPricing>>,
@@ -541,10 +557,6 @@ const api: AgentKeeperApi = {
   mobile: {
     generateKey: () => invoke(IPC_CHANNELS.mobileGenerateKey) as Promise<string>,
     getLocalIp: () => invoke(IPC_CHANNELS.mobileGetLocalIp) as Promise<string>,
-  },
-  performance: {
-    getSummary: (opts: { projectPath: string | null; rangeDays: number }) =>
-      invoke(IPC_CHANNELS.performanceGetSummary, opts) as Promise<PerformanceSummary>,
   },
   ...(process.env.NODE_ENV === 'development' ? {
     dev: {

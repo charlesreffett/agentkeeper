@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
+import UsageRetentionSection from '@/components/settings/UsageRetentionSection.vue'
 import { usePageScope } from '@/composables/usePageScope'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 
@@ -40,8 +41,9 @@ async function resetSelected() {
 </script>
 
 <template>
-  <SettingsPage title="Data & Reset" description="Reset application or project configuration.">
+  <SettingsPage title="Data & Reset" description="Usage history retention, and resetting application or project configuration.">
     <template #actions><ScopeBar :scope="scope" :options="options" :label="label" :color="color" @select="setScope" @pick-and-add="pickAndAdd" /></template>
+    <UsageRetentionSection />
     <section class="space-y-3" aria-labelledby="reset-heading">
       <div><h2 id="reset-heading" class="text-sm font-semibold text-destructive">Danger zone</h2><p class="mt-1 text-xs text-muted-foreground">Worktrees and agent CLI state are never removed.</p></div>
       <div class="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">

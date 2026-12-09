@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
@@ -35,6 +35,11 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { openSettings } from '@/lib/settingsNavigation'
+import UsageLimitRing from '@/components/usage/UsageLimitRing.vue'
+import { useUsageLimits } from '@/composables/useUsage'
+import { shortWindowLabel, tightestWindow } from '@/lib/usagePace'
+import { useSessionStore } from '@/stores/sessions'
+import { useSettingsQuery } from '@/composables/useSettingsQuery'
 
 const router = useRouter()
 const route = useRoute()
@@ -67,8 +72,6 @@ const iconMap: Record<string, Component> = {
 
 const coreItems = [
   { id: 'sessions', label: 'Sessions', icon: 'IconSessions', path: '/sessions' },
-  { id: 'monitor', label: 'Monitor', icon: 'Activity', path: '/monitor' },
-  { id: 'stats', label: 'Stats', icon: 'ChartColumnBig', path: '/stats' },
   { id: 'planner', label: 'Planner', icon: 'Sparkles', path: '/planner' },
 ]
 
@@ -90,6 +93,47 @@ const pluginItems = computed(() => {
     })))
 
   return fromManifests.sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
+})
+
+const { limits } = useUsageLimits('cached')
+const sessionStore = useSessionStore()
+const { settings } = useSettingsQuery()
+
+// Limits are per plan, so the glance follows the harness you're working in:
+// the open session's harness, otherwise the default harness.
+const activeHarnessId = computed(() => {
+  const id = route.path.startsWith('/sessions/') ? String(route.params['id'] ?? '') : ''
+  return (id && sessionStore.sessions[id]?.harnessId) || settings.value?.harnessId || null
+})
+
+// Readings older than the main-process threshold refresh in the background;
+// the pushed update lands in the shared limits query.
+watch(activeHarnessId, (id) => {
+  if (id) void window.agentkeeper.usage.getLimits('ifStale')
+}, { immediate: true })
+
+const activeLimit = computed(() => {
+  const entry = (limits.value ?? []).find((e) => e.harnessId === activeHarnessId.value)
+  const name = entry?.harnessName ?? activeHarnessId.value ?? 'this harness'
+  if (!entry?.snapshot?.available) return { name, tightest: null }
+  return { name, tightest: tightestWindow(entry.snapshot.windows) }
+})
+
+const usageLabel = computed(() => {
+  const t = activeLimit.value.tightest
+  return t ? `${shortWindowLabel(t.window)} ${Math.round(t.pace.used)}%` : null
+})
+
+const usageTooltip = computed(() => {
+  const { name, tightest: t } = activeLimit.value
+  if (!t) return `Usage · no plan limits reported for ${name}`
+  const pace = t.pace.status === 'over' && t.pace.severity !== 'normal' ? ', over pace' : ''
+  return `Usage · ${name} ${t.window.label} limit ${Math.round(t.pace.used)}% used${pace}`
+})
+
+const usageLabelClass = computed(() => {
+  const severity = activeLimit.value.tightest?.pace.severity
+  return severity === 'critical' ? 'text-destructive' : severity === 'warning' ? 'text-warning' : 'text-muted-foreground'
 })
 
 function isActive(path: string): boolean {
@@ -181,6 +225,21 @@ function openAppSettings() {
 
     <SidebarFooter class="border-t border-sidebar-border">
       <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            size="sm"
+            :tooltip="usageTooltip"
+            :aria-label="usageTooltip"
+            :is-active="isActive('/usage')"
+            @click="void router.push('/usage')"
+          >
+            <span class="flex w-8 shrink-0 items-center justify-center">
+              <UsageLimitRing :pace="activeLimit.tightest?.pace ?? null" />
+            </span>
+            <span class="flex-1">Usage</span>
+            <span v-if="usageLabel" class="text-xs tabular-nums" :class="usageLabelClass">{{ usageLabel }}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton
             size="sm"

@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Hammer,
-  LayoutGrid,
   MoreHorizontal,
   ShieldCheck,
 } from '@/components/icons/app-icons'
@@ -715,15 +714,6 @@ const streamingEventUuid = computed((): string | undefined => {
             <span class="size-1.5 rounded-full shrink-0" :class="statusDotClass" />
             {{ statusBadgeLabel }}
           </span>
-
-          <!-- Monitor grid icon -->
-          <button
-            class="p-1 rounded text-muted-foreground hover:text-foreground transition-colors"
-            title="View in monitor"
-            @click="router.push('/monitor')"
-          >
-            <LayoutGrid class="size-3.5" />
-          </button>
 
           <!-- Three-dot action menu -->
           <Popover v-model:open="actionsMenuOpen">

@@ -13,8 +13,6 @@ import {
   type AppSettings,
   type Attachment,
   type CreateProjectParams,
-  type DayTotal,
-  type ProjectDayTotal,
   type HarnessInfo,
   type HarnessAuthInfo,
   type HarnessConfigurationState,
@@ -29,10 +27,13 @@ import { getDraft, setDraft, clearDraft } from './drafts'
 import { getAllStats, upsertStats, markStatsImported, isStatsImported, flushInProgressTokens } from './stats'
 import { getDb, runMigrations } from './db/index'
 import { sql } from 'drizzle-orm'
-import type { SessionStatRow } from '../shared/ipc-contract'
+import type { SessionStatRow, UsageModelDetail, UsageModelDetailRequest, UsageLimitsEntry, UsageLimitsRefresh, UsageRetentionInfo, UsageScanStatus, UsageSummary, UsageSummaryRequest } from '../shared/ipc-contract'
 import { uiZoomFactor } from '../shared/theme'
 import { applyWindowAppearance } from './window-appearance'
 import { getAllPricing, refreshFromLiteLLM } from './pricing'
+import { getUsageRetention, getUsageScanStatus, scanUsage, setUsageRetention } from './usage/scanner'
+import { getUsageModelDetail, getUsageSummary } from './usage/summary'
+import { getUsageLimits } from './usage/limits'
 import { getAvailableModels, refreshAvailableModels, getDefaultModel, invalidateAvailableModels, validateCustomModel } from './models'
 import { getCapabilities } from './capabilities'
 import type { WorkItemRegistryFull } from './plugins'
@@ -74,7 +75,6 @@ import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkil
 import { adoptCommand, listCommands, removeCommand, saveCommand, generateCommandContent } from './commands'
 import { listPlans, getPlan, createPlan, updatePlan, deletePlan, removeSessionFromPlans, removeAllSessionsFromPlans, linkSessionToPlan, broadcastPlanUpdated } from './plans'
 import { listPlanJobs, sessionActivity } from './plan-orchestration'
-import { getPerformanceSummary } from './performance'
 import { harnessRegistry, getHarness } from './harness/index'
 import { syncMobileServer } from './mobile-server'
 import { startWatching, stopWatching } from './watcher.js'
@@ -1317,20 +1317,30 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     sessionActivity(sessionLocalId),
   )
 
-  // Cost ledger + pricing
-  ipcMain.handle(IPC_CHANNELS.costsGetDailySummary, (): DayTotal[] =>
-    costLedger.getDailySummary(),
+  // Usage view
+  ipcMain.handle(IPC_CHANNELS.usageGetSummary, (_e, request: UsageSummaryRequest): UsageSummary =>
+    getUsageSummary(request),
   )
-  ipcMain.handle(IPC_CHANNELS.costsGetDailySummaryByProject, (): ProjectDayTotal[] =>
-    costLedger.getDailySummaryByProject(),
+  ipcMain.handle(IPC_CHANNELS.usageGetScanStatus, (): UsageScanStatus => getUsageScanStatus())
+  ipcMain.handle(IPC_CHANNELS.usageGetLimits, (_e, refresh: UsageLimitsRefresh): Promise<UsageLimitsEntry[]> =>
+    getUsageLimits(refresh === 'force' || refresh === 'ifStale' ? refresh : 'cached'),
   )
-  ipcMain.handle(
-    IPC_CHANNELS.costsAddLegacy,
-    (_e, entries: Array<{ date: string; tokens: number; costUsd: number }>) => {
-      for (const e of entries) costLedger.addLegacyEntry(e.date, e.tokens, e.costUsd)
-    },
+  ipcMain.handle(IPC_CHANNELS.usageGetModelDetail, (_e, request: UsageModelDetailRequest): UsageModelDetail =>
+    getUsageModelDetail(request),
   )
+  ipcMain.handle(IPC_CHANNELS.usageGetRetention, (): UsageRetentionInfo => getUsageRetention())
+  ipcMain.handle(IPC_CHANNELS.usageSetRetention, (_e, days: unknown): UsageRetentionInfo => {
+    if (days !== null && !(typeof days === 'number' && Number.isInteger(days) && days > 0)) {
+      throw new Error('Retention must be a positive whole number of days or null')
+    }
+    return setUsageRetention(days)
+  })
+  ipcMain.handle(IPC_CHANNELS.usageRescan, async (): Promise<UsageScanStatus> => {
+    await scanUsage()
+    return getUsageScanStatus()
+  })
 
+  // Cost ledger + pricing
   ipcMain.handle(IPC_CHANNELS.pricingGetTable, () => getAllPricing())
 
   ipcMain.handle(IPC_CHANNELS.pricingRefresh, async () => {
@@ -1365,14 +1375,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     markStatsImported()
   })
 
-  ipcMain.handle(IPC_CHANNELS.performanceGetSummary, (_e, opts: { projectPath: string | null; rangeDays: number }) => {
-    try {
-      return getPerformanceSummary(opts)
-    } catch (err) {
-      console.error('[ipc] performance:getSummary failed:', err)
-      throw new Error(err instanceof Error ? err.message : String(err))
-    }
-  })
+
 
   if (!app.isPackaged) {
     ipcMain.handle(IPC_CHANNELS.devRunMigrations, () => {

@@ -1,4 +1,5 @@
 import https from 'node:https'
+import { desc, eq } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { modelPricing } from './db/schema'
 
@@ -27,6 +28,10 @@ const BUNDLED: Record<string, ModelPricing> = {
   'claude-haiku-3':    { input: 0.25, output: 1.25, cacheWrite5m: 0.30,  cacheWrite1h: 0.50, cacheRead: 0.03 },
   'claude-opus-3':     { input: 15,   output: 75,   cacheWrite5m: 18.75, cacheWrite1h: 30,   cacheRead: 1.50 },
 }
+
+// Model families the registered harnesses run. Anything else in LiteLLM's
+// table (embeddings, image models, other vendors) is irrelevant here.
+const PRICED_FAMILIES = /^(claude-|gpt-|o\d|codex-|grok-|gemini-)/
 
 const LITELLM_URL =
   'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json'
@@ -88,6 +93,31 @@ export function lookupPricing(modelId: string): ModelPricing | null {
   return null
 }
 
+// Exact id, else the longest priced id that the model extends at a `-`
+// boundary (`gpt-6.1-sol` → `gpt-6.1`, never `gpt-6`). Unlike lookupPricing it
+// never matches a shorter request against a longer id, so an unknown model
+// reads as unpriced instead of borrowing a sibling's rate.
+export function lookupUsagePricing(modelId: string): ModelPricing | null {
+  const n = normalizeId(modelId.replace(/^[a-z0-9-]+\//, ''))
+  if (_cache[n]) return _cache[n]!
+  let best: string | null = null
+  for (const key of Object.keys(_cache)) {
+    if (n.startsWith(`${key}-`) && (!best || key.length > best.length)) best = key
+  }
+  return best ? _cache[best]! : null
+}
+
+export function litellmRefreshedAt(): number | null {
+  const row = getDb()
+    .select({ updatedAt: modelPricing.updatedAt })
+    .from(modelPricing)
+    .where(eq(modelPricing.source, 'litellm'))
+    .orderBy(desc(modelPricing.updatedAt))
+    .limit(1)
+    .get()
+  return row?.updatedAt ?? null
+}
+
 export interface TokenUsage {
   inputTokens: number
   outputTokens: number
@@ -134,7 +164,8 @@ export async function refreshFromLiteLLM(): Promise<void> {
   const M = 1_000_000
 
   for (const [id, entry] of Object.entries(json)) {
-    if (!id.startsWith('claude-')) continue
+    // Provider-prefixed duplicates (`azure/…`, `openrouter/…`) carry resold rates.
+    if (id.includes('/') || !PRICED_FAMILIES.test(id)) continue
     if (!entry || typeof entry !== 'object') continue
     const e = entry as Record<string, unknown>
     const inp = e['input_cost_per_token']
@@ -150,11 +181,16 @@ export async function refreshFromLiteLLM(): Promise<void> {
         ? (e['cache_read_input_token_cost'] as number) * M
         : inp * M * 0.1
 
+    const cacheWrite1h =
+      typeof e['cache_creation_input_token_cost_above_1hr'] === 'number'
+        ? (e['cache_creation_input_token_cost_above_1hr'] as number) * M
+        : cacheWrite5m * 1.6
+
     const pricing: ModelPricing = {
       input: inp * M,
       output: out * M,
       cacheWrite5m,
-      cacheWrite1h: cacheWrite5m * 1.6,
+      cacheWrite1h,
       cacheRead,
     }
     const mid = normalizeId(id)

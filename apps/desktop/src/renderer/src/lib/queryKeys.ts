@@ -35,9 +35,15 @@ export const queryKeys = {
   stats: {
     all: () => ['stats', 'all'] as const,
   },
-  costs: {
-    daily: () => ['costs', 'daily'] as const,
-    dailyByProject: () => ['costs', 'dailyByProject'] as const,
+  usage: {
+    all: () => ['usage'] as const,
+    summary: (request: { rangeDays: number; groupBy: string; projectPath: string | null }) =>
+      ['usage', 'summary', request.rangeDays, request.groupBy, request.projectPath] as const,
+    scan: () => ['usage', 'scan'] as const,
+    retention: () => ['usage', 'retention'] as const,
+    limits: () => ['usage', 'limits'] as const,
+    modelDetail: (r: { harnessId: string; model: string; rangeDays: number; projectPath: string | null }) =>
+      ['usage', 'modelDetail', r.harnessId, r.model, r.rangeDays, r.projectPath] as const,
   },
   plugins: {
     all: ['plugins'] as const,
@@ -55,9 +61,5 @@ export const queryKeys = {
   progress: {
     all: () => ['progress'] as const,
     session: (sessionLocalId: string) => ['progress', 'session', sessionLocalId] as const,
-  },
-  performance: {
-    summary: (projectPath: string | null, rangeDays: number) =>
-      ['performance', 'summary', projectPath ?? '', rangeDays] as const,
   },
 }

@@ -11,6 +11,8 @@ import { withSessionModel } from './session-event-model'
 import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
 import type { HarnessEvent } from '@agentkeeper/core'
 import * as costLedger from './cost-ledger'
+import type { SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
+import { recordClaudeRateLimitEvent } from './usage/limits'
 import { truncateSessionJsonl, restoreSessionJsonl } from './sessions'
 import { calculateCost, calculateCostBreakdown } from './pricing'
 import { isGeneralProject, IPC_CHANNELS } from '../shared/ipc-contract'
@@ -346,6 +348,11 @@ async function consumeStream(session: ActiveSession): Promise<void> {
             }
           }
         }
+      }
+
+      if ((msg as { type: string }).type === 'rate_limit_event') {
+        const info = (msg as unknown as { rate_limit_info?: SDKRateLimitInfo }).rate_limit_info
+        if (info && session.harnessId === 'claude-code') recordClaudeRateLimitEvent(info)
       }
 
       if (msg.type === 'result') {

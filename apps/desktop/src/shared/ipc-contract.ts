@@ -5,7 +5,8 @@ import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
-import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor } from '@agentkeeper/core'
+import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, SessionControlDescriptor } from '@agentkeeper/core'
+export type { HarnessLimitSnapshot, HarnessLimitWindow } from '@agentkeeper/core'
 export type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
 
 // ─── General (no-project) sessions ─────────────────────────────────────────
@@ -616,6 +617,11 @@ export interface AppSettings {
   sessionExpiryEnabled: boolean
   /** Days of inactivity before a persisted session is auto-pruned, when sessionExpiryEnabled. null = never expire. */
   sessionExpiryDays: number | null
+  /** Days of usage history kept by the Usage view. null = forever. */
+  usageRetentionDays: number | null
+  /** Epoch ms after which history beyond the retention window is deleted.
+   *  Set when retention is lowered; raising it again before then cancels. */
+  usagePendingPruneAfter: number | null
   theme: ThemePreference
   /** Seed colors, contrast, and fonts per variant; tokens are derived in shared/theme.ts. */
   themes: ThemeSettings
@@ -843,18 +849,126 @@ export interface SessionStatRow {
 
 // ─── Cost ledger ─────────────────────────────────────────────────────────────
 
-export interface DayTotal {
-  date: string     // YYYY-MM-DD
+export type UsageRangeDays = 1 | 7 | 30 | 90 | 365
+export type UsageGroupBy = 'model' | 'harness' | 'project' | 'source' | 'role' | 'agency'
+
+export interface UsageTotals {
+  uncachedInput: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+  reasoning: number
+  /** uncachedInput + cacheRead + cacheWrite + output (reasoning is inside output). */
+  processedTokens: number
+  requests: number
   costUsd: number
-  tokens: number
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheCreationTokens: number
+  /** Tokens on models with no known price; their cost is excluded from costUsd. */
+  unpricedTokens: number
 }
 
-export interface ProjectDayTotal extends DayTotal {
-  projectPath: string
+export interface UsageGroupRow {
+  key: string
+  label: string
+  /** Set for model rows so the UI can show which harness ran it. */
+  harnessId?: string
+  totals: UsageTotals
+  /** Model rows nested under their harness when grouping by model. */
+  children?: UsageGroupRow[]
+}
+
+export interface UsageSummaryRequest {
+  rangeDays: UsageRangeDays
+  groupBy: UsageGroupBy
+  /** null = every project, including sessions outside any project. */
+  projectPath: string | null
+}
+
+export interface UsageSummary {
+  window: { start: number; end: number; resolution: 'hour' | 'day' }
+  totals: UsageTotals
+  /** Same-length period immediately before the window; null when retention doesn't cover it. */
+  previousTotals: UsageTotals | null
+  groups: UsageGroupRow[]
+  series: {
+    buckets: number[]
+    groups: Array<{ key: string; label: string; costUsd: number[]; tokens: number[] }>
+  }
+  /** Earliest hour actually held; later than window.start when retention or history is shorter. */
+  earliestHour: number | null
+  /** Before this time, history is AgentKeeper's cost ledger only (external sessions absent). */
+  ledgerOnlyBefore: number | null
+  retentionDays: number | null
+  /** AgentKeeper sessions linked to a work item, totalled per item. */
+  tasks: UsageTaskRow[]
+}
+
+export interface UsageTaskRow {
+  sourceId: string
+  externalRef: string
+  title: string | null
+  costUsd: number
+  processedTokens: number
+  unpricedTokens: number
+  sessions: number
+}
+
+export interface UsageRetentionInfo {
+  /** null = keep forever. */
+  retentionDays: number | null
+  /** When set, history beyond the window is hidden and will be deleted at this time. */
+  pendingPruneAfter: number | null
+  /** Oldest hour still stored, including hidden history awaiting deletion. */
+  earliestHour: number | null
+}
+
+export interface UsageModelDetailRequest {
+  harnessId: string
+  model: string
+  rangeDays: UsageRangeDays
+  projectPath: string | null
+}
+
+export interface UsageSessionRow {
+  harnessId: string
+  sessionId: string
+  source: 'agentkeeper' | 'external'
+  projectKey: string
+  cwd: string | null
+  firstTs: number
+  lastTs: number
+  /** This model's totals across the whole session (within retention). */
+  totals: UsageTotals
+  /** AgentKeeper session to open, when the session ran in AgentKeeper. */
+  localSessionId: string | null
+  title: string | null
+}
+
+export interface UsageModelDetail {
+  totals: UsageTotals
+  /** Cost split by token type at the model's rates; null when unpriced. */
+  costByType: { input: number; cacheRead: number; cacheWrite: number; output: number } | null
+  topProjects: Array<{ key: string; label: string; totals: UsageTotals }>
+  sessions: UsageSessionRow[]
+  /** Sessions active in the window beyond those listed. */
+  moreSessions: number
+}
+
+export interface UsageLimitsEntry {
+  harnessId: string
+  harnessName: string
+  /** null until the harness has been read once. */
+  snapshot: HarnessLimitSnapshot | null
+  refreshing: boolean
+}
+
+export type UsageLimitsRefresh = 'cached' | 'ifStale' | 'force'
+
+export interface UsageScanStatus {
+  running: boolean
+  filesTotal: number
+  filesDone: number
+  lastScanAt: number | null
+  lastError: string | null
 }
 
 export interface ModelPricing {
@@ -903,12 +1017,6 @@ export type ModelsListResult = HarnessModelSnapshot
 export type SetModelResult =
   | { ok: true }
   | { ok: false; reason: 'model-selection-unsupported' | 'session-running' | 'session-terminal' | 'agency-owned' | 'model-invalid' | 'session-not-found'; message: string }
-
-export interface LegacyDayEntry {
-  date: string
-  tokens: number
-  costUsd: number
-}
 
 // ─── Plugin management ───────────────────────────────────────────────────────
 
@@ -1192,10 +1300,20 @@ export interface AgentKeeperApi {
     forSession: (sessionLocalId: string) => Promise<SessionActivity>
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) => () => void
   }
-  costs: {
-    getDailySummary: () => Promise<DayTotal[]>
-    getDailySummaryByProject: () => Promise<ProjectDayTotal[]>
-    addLegacy: (entries: Array<LegacyDayEntry>) => Promise<void>
+  usage: {
+    getSummary: (request: UsageSummaryRequest) => Promise<UsageSummary>
+    getScanStatus: () => Promise<UsageScanStatus>
+    /** Starts an incremental transcript scan; resolves when it finishes. */
+    rescan: () => Promise<UsageScanStatus>
+    onScanProgress: (cb: (status: UsageScanStatus) => void) => () => void
+    getRetention: () => Promise<UsageRetentionInfo>
+    getModelDetail: (request: UsageModelDetailRequest) => Promise<UsageModelDetail>
+    /** 'cached' never spawns a harness; 'ifStale' refreshes old readings in the
+     *  background; 'force' waits for fresh readings. */
+    getLimits: (refresh: UsageLimitsRefresh) => Promise<UsageLimitsEntry[]>
+    onLimitsChanged: (cb: (entries: UsageLimitsEntry[]) => void) => () => void
+    /** Lowering starts a grace period before deletion; raising cancels it and re-reads transcripts. */
+    setRetention: (days: number | null) => Promise<UsageRetentionInfo>
   }
   pricing: {
     getTable: () => Promise<Record<string, ModelPricing>>
@@ -1241,38 +1359,10 @@ export interface AgentKeeperApi {
     generateKey: () => Promise<string>
     getLocalIp: () => Promise<string>
   }
-  performance: {
-    getSummary: (opts: { projectPath: string | null; rangeDays: number }) => Promise<PerformanceSummary>
-  }
   /** Only present in development builds (`!app.isPackaged`). */
   dev?: {
     runMigrations: () => Promise<{ applied: number }>
   }
-}
-
-// ─── Performance ────────────────────────────────────────────────────────────
-export interface CostPerWorkItem {
-  workItemSourceId: string
-  workItemExternalRef: string
-  workItemTitle: string | null
-  totalCostUsd: number
-}
-
-export interface PerformanceSummary {
-  sessionCount: number
-  avgDurationMinutes: number
-  medianDurationMinutes: number
-  outcomes: { completed: number; error: number; inactive: number }
-  errorRate: number
-  avgTurnsPerSession: number
-  totalCostUsd: number
-  avgCostPerSessionUsd: number
-  costPerWorkItem: CostPerWorkItem[]
-  planCount: number
-  planCompleteRate: number
-  stepCompleteRate: number
-  failedStepCount: number
-  estimateAccuracy: number
 }
 
 export const IPC_CHANNELS = {
@@ -1417,9 +1507,15 @@ export const IPC_CHANNELS = {
   plansLinkSession: 'plans:linkSession',
   progressForSession: 'progress:forSession',
   progressUpdated: 'progress:updated',
-  costsGetDailySummary: 'costs:getDailySummary',
-  costsGetDailySummaryByProject: 'costs:getDailySummaryByProject',
-  costsAddLegacy: 'costs:addLegacy',
+  usageGetSummary: 'usage:getSummary',
+  usageGetScanStatus: 'usage:getScanStatus',
+  usageRescan: 'usage:rescan',
+  usageScanProgress: 'usage:scanProgress',
+  usageGetRetention: 'usage:getRetention',
+  usageGetLimits: 'usage:getLimits',
+  usageGetModelDetail: 'usage:getModelDetail',
+  usageLimitsChanged: 'usage:limitsChanged',
+  usageSetRetention: 'usage:setRetention',
   pricingRefresh: 'pricing:refresh',
   pricingGetTable: 'pricing:getTable',
   draftsGet: 'drafts:get',
@@ -1449,5 +1545,4 @@ export const IPC_CHANNELS = {
   harnessAuthAction: 'harness:auth:action',
   mobileGenerateKey: 'mobile:generateKey',
   mobileGetLocalIp: 'mobile:getLocalIp',
-  performanceGetSummary: 'performance:getSummary',
 } as const

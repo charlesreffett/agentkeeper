@@ -40,7 +40,7 @@ export interface DraftSessionConfig {
 
 export interface LiveSession extends Session {
   // Runtime-only — not persisted, not IPC-transferable
-  /** All events in chronological order — used by MonitorView and ContextPanel. */
+  /** All events in chronological order — used by ContextPanel. */
   events: TranscriptEvent[]
   /** Per-agent event streams. Key = agentLocalId. */
   agentEvents: Record<string, TranscriptEvent[]>
@@ -137,15 +137,6 @@ async function loadDraft(localId: string): Promise<{ text: string; attachments: 
   }
 }
 
-interface DayUsage {
-  tokens: number
-  costUsd: number
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheCreationTokens: number
-}
-
 interface TokenStats {
   tokens: number
   costUsd: number
@@ -187,15 +178,6 @@ async function triggerSessionNotification(sessionLocalId: string, title: string)
 }
 
 export const useSessionStore = defineStore('sessions', () => {
-
-  function localDateKey(date = new Date()): string {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  }
-
-  const dailyUsage = reactive<Record<string, DayUsage>>({})
-
-  // Daily usage split by project path → same DayUsage keyed by date.
-  const dailyUsageByProject = reactive<Record<string, Record<string, DayUsage>>>({})
 
   // Per-session token/cost accumulator — keyed by sessionLocalId.
   const sessionTokens = reactive<Record<string, TokenStats>>({})
@@ -279,53 +261,6 @@ export const useSessionStore = defineStore('sessions', () => {
   // Authoritative counts pushed from main at the end of each query turn.
   const activeAgentCount = ref(0)
   const runningSessionCount = ref(0)
-
-  void queryClient.fetchQuery({
-    queryKey: queryKeys.costs.daily(),
-    queryFn: () => window.agentkeeper.costs.getDailySummary(),
-    staleTime: 60_000,
-  }).then(async (rows) => {
-    for (const row of rows) {
-      dailyUsage[row.date] = { tokens: row.tokens, costUsd: row.costUsd, inputTokens: row.inputTokens, outputTokens: row.outputTokens, cacheReadTokens: row.cacheReadTokens, cacheCreationTokens: row.cacheCreationTokens }
-    }
-
-    if (!localStorage.getItem('agentkeeper:legacyImported')) {
-      const legacy = localStorage.getItem('agentkeeper:dailyUsage')
-      if (legacy) {
-        try {
-          const parsed = JSON.parse(legacy) as Record<string, DayUsage>
-          const toImport: Array<{ date: string; tokens: number; costUsd: number }> = []
-          for (const [date, v] of Object.entries(parsed)) {
-            if (v.tokens > 0) {
-              toImport.push({ date, tokens: v.tokens, costUsd: v.costUsd })
-              if (!dailyUsage[date]) {
-                dailyUsage[date] = { tokens: v.tokens, costUsd: v.costUsd, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }
-              } else {
-                dailyUsage[date]!.tokens += v.tokens
-                dailyUsage[date]!.costUsd += v.costUsd
-              }
-            }
-          }
-          if (toImport.length > 0) {
-            await window.agentkeeper.costs.addLegacy(toImport)
-          }
-          localStorage.removeItem('agentkeeper:dailyUsage')
-        } catch { /* ignore corrupt legacy data */ }
-      }
-      localStorage.setItem('agentkeeper:legacyImported', '1')
-    }
-  }).catch(() => { /* non-fatal */ })
-
-  void queryClient.fetchQuery({
-    queryKey: queryKeys.costs.dailyByProject(),
-    queryFn: () => window.agentkeeper.costs.getDailySummaryByProject(),
-    staleTime: 60_000,
-  }).then((rows) => {
-    for (const row of rows) {
-      const map = dailyUsageByProject[row.projectPath] ?? (dailyUsageByProject[row.projectPath] = {})
-      map[row.date] = { tokens: row.tokens, costUsd: row.costUsd, inputTokens: row.inputTokens, outputTokens: row.outputTokens, cacheReadTokens: row.cacheReadTokens, cacheCreationTokens: row.cacheCreationTokens }
-    }
-  }).catch(() => { /* non-fatal */ })
 
   // reactive() dict so sub-property mutations trigger updates
   const sessions = reactive<Record<string, LiveSession>>({})
@@ -1218,43 +1153,6 @@ export const useSessionStore = defineStore('sessions', () => {
     return session.agents.length || 1
   }
 
-  function buildTokenStats(usage: Record<string, DayUsage>) {
-    const todayKey = localDateKey()
-    const today = usage[todayKey] ?? { tokens: 0, costUsd: 0 }
-    const now = new Date()
-    const history: Array<{ date: string; tokens: number; costUsd: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheCreationTokens: number }> = []
-    for (let i = 29; i >= 0; i--) {
-      const d = new Date(now)
-      d.setDate(d.getDate() - i)
-      const key = localDateKey(d)
-      const day = usage[key]
-      history.push({
-        date: key,
-        tokens: day?.tokens ?? 0,
-        costUsd: day?.costUsd ?? 0,
-        inputTokens: day?.inputTokens ?? 0,
-        outputTokens: day?.outputTokens ?? 0,
-        cacheReadTokens: day?.cacheReadTokens ?? 0,
-        cacheCreationTokens: day?.cacheCreationTokens ?? 0,
-      })
-    }
-    return {
-      tokensToday: today.tokens,
-      costUsdToday: today.costUsd,
-      dailyHistory: history,
-    }
-  }
-
-  const tokenStats = computed(() => buildTokenStats(dailyUsage))
-
-  // Same shape as `tokenStats` but scoped to a single project; `null` returns
-  // the global roll-up. Persisted history comes from the per-project cost
-  // summary; live turns are attributed in the onStats handler below.
-  function tokenStatsFor(projectPath: string | null) {
-    if (!projectPath) return buildTokenStats(dailyUsage)
-    return buildTokenStats(dailyUsageByProject[projectPath] ?? {})
-  }
-
   // ─── IPC subscriptions — set up once ───────────────────────────────────
 
   // Tracks the index of the current partial assistant event per agentLocalId.
@@ -1500,29 +1398,6 @@ export const useSessionStore = defineStore('sessions', () => {
     const tokens = u.inputTokens + u.outputTokens + u.cacheReadInputTokens + u.cacheCreationInputTokens
     const costUsd = u.totalCostUsd
     if (tokens > 0 || costUsd > 0) {
-      const key = localDateKey()
-      if (!dailyUsage[key]) dailyUsage[key] = { tokens: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }
-      dailyUsage[key]!.tokens += tokens
-      dailyUsage[key]!.costUsd += costUsd
-      dailyUsage[key]!.inputTokens += u.inputTokens
-      dailyUsage[key]!.outputTokens += u.outputTokens
-      dailyUsage[key]!.cacheReadTokens += u.cacheReadInputTokens
-      dailyUsage[key]!.cacheCreationTokens += u.cacheCreationInputTokens
-
-      // Per-project daily accumulation — mirrors the global roll-up so the
-      // dashboard can scope Token Activity to the selected project.
-      const projectPath = sessions[u.sessionId]?.projectPath
-      if (projectPath) {
-        const projMap = dailyUsageByProject[projectPath] ?? (dailyUsageByProject[projectPath] = {})
-        if (!projMap[key]) projMap[key] = { tokens: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }
-        projMap[key]!.tokens += tokens
-        projMap[key]!.costUsd += costUsd
-        projMap[key]!.inputTokens += u.inputTokens
-        projMap[key]!.outputTokens += u.outputTokens
-        projMap[key]!.cacheReadTokens += u.cacheReadInputTokens
-        projMap[key]!.cacheCreationTokens += u.cacheCreationInputTokens
-      }
-
       // Session-level accumulation
       if (!sessionTokens[u.sessionId]) {
         sessionTokens[u.sessionId] = { tokens: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, inputCostUsd: 0, outputCostUsd: 0, cacheReadCostUsd: 0, cacheCreationCostUsd: 0 }
@@ -1830,8 +1705,6 @@ export const useSessionStore = defineStore('sessions', () => {
     visibleSessions,
     statusCounts,
     subAgentCount,
-    tokenStats,
-    tokenStatsFor,
     activeAgentCount,
     runningSessionCount,
     editAndRerun,

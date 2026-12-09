@@ -25,7 +25,6 @@ const style = computed(() => ({
     <div class="flex h-56">
       <aside class="flex w-28 shrink-0 flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-xs text-sidebar-foreground">
         <span class="rounded-md bg-sidebar-accent px-2 py-1.5 font-medium text-sidebar-accent-foreground">Sessions</span>
-        <span class="px-2 py-1.5 text-muted-foreground">Monitor</span>
         <span class="px-2 py-1.5 text-muted-foreground">Planner</span>
         <span class="px-2 py-1.5 text-muted-foreground">Agencies</span>
       </aside>

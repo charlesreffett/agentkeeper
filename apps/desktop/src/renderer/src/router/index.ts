@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { installPrefetchGuard } from './prefetch'
-import MonitorView from '@/views/MonitorView.vue'
+import UsageView from '@/views/UsageView.vue'
 import PluginView from '@/views/plugins/PluginView.vue'
 import PlannerListView from '@/views/PlannerListView.vue'
 import PlannerDetailView from '@/views/PlannerDetailView.vue'
@@ -13,7 +13,6 @@ import GeneralSettingsView from '@/views/settings/GeneralSettingsView.vue'
 import ModelsSettingsView from '@/views/settings/ModelsSettingsView.vue'
 import AppearanceSettingsView from '@/views/settings/AppearanceSettingsView.vue'
 import SessionsWorkspace from '@/views/SessionsWorkspace.vue'
-import StatsView from '@/views/StatsView.vue'
 import { captureSettingsOrigin } from '@/lib/settingsNavigation'
 import { shouldCaptureSettingsOrigin } from '@/lib/settingsShell'
 
@@ -23,8 +22,7 @@ const router = createRouter({
     { path: '/', redirect: '/sessions' },
     { path: '/sessions', component: SessionsWorkspace },
     { path: '/sessions/:id', component: SessionsWorkspace },
-    { path: '/monitor', component: MonitorView },
-    { path: '/stats', component: StatsView },
+    { path: '/usage', component: UsageView },
     { path: '/planner', component: PlannerListView },
     { path: '/planner/:id', component: PlannerDetailView },
     { path: '/agencies', component: AgenciesView },

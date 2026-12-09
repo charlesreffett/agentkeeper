@@ -3,12 +3,14 @@ import os from 'node:os'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessLimitSnapshot, HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveClaudeAuth, harnessSecrets } from '../secrets'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
 import { resolveBin, type BinConfig } from './bin'
 import { isMissingBinary } from './diagnostics'
+import { claudeUsageReader } from './claude-usage'
+import { claudeLimitsFromUsage } from './claude-limits'
 
 const execFileAsync = promisify(execFile)
 
@@ -57,6 +59,7 @@ function externalClaudeOptions() {
 export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   readonly id = 'claude-code'
   readonly name = 'Claude Code'
+  readonly usage = claudeUsageReader(() => this.getSessionsRoot())
   readonly capabilities: HarnessCapabilities = {
     mcpServers: true,
     disallowedTools: true,
@@ -198,6 +201,37 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
 
     for await (const msg of q) {
       yield msg as unknown as HarnessEvent
+    }
+  }
+
+  /** Reads plan limits through a query that never sends a message: the
+   *  prompt stream stays open without yielding, so only the control request
+   *  reaches the CLI and no tokens are spent. */
+  async readLimits(): Promise<HarnessLimitSnapshot> {
+    const auth = await this.resolvedAuth()
+    if (auth.type === 'api-key' && auth.key) {
+      return { available: false, reason: 'Plan limits apply only to Claude subscriptions; this login uses an API key, billed per token.', windows: [], capturedAt: Date.now() }
+    }
+    const configuredEnv = await resolveHarnessEnvironment(this)
+    const abortController = new AbortController()
+    const idle = (async function* () {
+      await new Promise<void>((resolve) => abortController.signal.addEventListener('abort', () => resolve(), { once: true }))
+    })() as AsyncIterable<never>
+    const q = query({
+      prompt: idle,
+      options: {
+        abortController,
+        env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'agent-keeper', ...configuredEnv },
+        permissionMode: 'bypassPermissions',
+        ...externalClaudeOptions(),
+      },
+    })
+    try {
+      const usage = await q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET()
+      return claudeLimitsFromUsage(usage)
+    } finally {
+      try { (q as { close?: () => void }).close?.() } catch { /* ignore */ }
+      abortController.abort()
     }
   }
 
