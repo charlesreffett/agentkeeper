@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import { pushToMobile } from './mobile-push'
 import { scheduleUsageScan } from './usage/scanner'
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -150,12 +151,9 @@ export function setDefaultMcpFactoryResolver(fn: DefaultMcpFactoryResolver): voi
 const active = new Map<string, ActiveSession>()
 const restartingIds = new Set<string>()
 
-let mobileNotifier: ((sessionId: string, event: unknown) => void) | null = null
 let mobileSessionsNotifier: (() => void) | null = null
 
-export function setMobileEventNotifier(fn: (sessionId: string, event: unknown) => void): void {
-  mobileNotifier = fn
-}
+export { setMobileEventNotifier } from './mobile-push'
 
 export function setMobileSessionsNotifier(fn: () => void): void {
   mobileSessionsNotifier = fn
@@ -212,7 +210,7 @@ function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.sessionQueue, payload)
   }
   // Typed so the companion can tell it apart from untyped transcript events.
-  mobileNotifier?.(sessionLocalId, { type: 'queue', ...payload })
+  pushToMobile(sessionLocalId, { type: 'queue', ...payload })
 }
 
 interface HeldTurn {
@@ -309,7 +307,7 @@ function broadcastEvent(event: LiveSessionEvent): void {
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:event', payload)
   }
-  mobileNotifier?.(event.sessionId, payload)
+  pushToMobile(event.sessionId, payload)
 }
 
 export function broadcastStatus(update: LiveSessionStatusUpdate): void {
@@ -319,7 +317,7 @@ export function broadcastStatus(update: LiveSessionStatusUpdate): void {
   }
   mobileSessionsNotifier?.()
   if (update.status !== undefined || update.title !== undefined) {
-    mobileNotifier?.(update.sessionId, {
+    pushToMobile(update.sessionId, {
       type: 'status',
       sessionId: update.sessionId,
       agentLocalId: update.agentLocalId ?? null,
@@ -329,7 +327,7 @@ export function broadcastStatus(update: LiveSessionStatusUpdate): void {
     })
   }
   if (update.agentLocalId && update.usageLimit !== undefined) {
-    mobileNotifier?.(update.sessionId, {
+    pushToMobile(update.sessionId, {
       type: 'usage-limit',
       sessionId: update.sessionId,
       agentLocalId: update.agentLocalId,
@@ -483,6 +481,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
               })
               session.planState = todos
               registry.updateSession(session.sessionLocalId, { planState: todos })
+              pushToMobile(session.sessionLocalId, { type: 'plan', sessionId: session.sessionLocalId })
             }
           }
         }

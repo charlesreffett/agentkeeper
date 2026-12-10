@@ -195,4 +195,9 @@ actor APIClient {
         let data = try await request("/api/usage/summary" + queryString([("rangeDays", String(rangeDays)), ("groupBy", groupBy)]))
         return try JSONDecoder().decode(UsageSummary.self, from: data)
     }
+
+    func sessionPlan(sessionId: String) async throws -> SessionPlan {
+        let data = try await request("/api/sessions/\(sessionId)/plan")
+        return try JSONDecoder().decode(SessionPlan.self, from: data)
+    }
 }

@@ -275,6 +275,8 @@ enum SessionStreamItem {
     case usageLimit(UsageLimitUpdate)
     case status(StatusUpdate)
     case activity(LiveActivity)
+    // Something in the session's plan changed; refetch it.
+    case plan
 }
 
 // An agent stopped by a plan usage limit. Times are epoch milliseconds.
@@ -433,5 +435,51 @@ struct UsageSummary: Codable {
     let totals: UsageTotals
     let previousTotals: UsageTotals?
     let groups: [UsageGroupRow]
+}
+
+// MARK: - Plan progress
+
+struct SessionPlan: Codable {
+    let todos: [PlanTodo]
+    let plan: PlanSummary?
+    let progress: [ProgressEntry]
+    let latestReview: ReviewSummary?
+
+    var isEmpty: Bool { todos.isEmpty && plan == nil && progress.isEmpty && latestReview == nil }
+}
+
+struct PlanTodo: Codable {
+    let content: String
+    let status: String
+    let activeForm: String?
+}
+
+struct PlanSummary: Codable {
+    let id: String
+    let planRef: String?
+    let title: String
+    let status: String
+    let steps: [PlanStepSummary]
+}
+
+struct PlanStepSummary: Codable, Identifiable {
+    let id: String
+    let title: String
+    let status: String
+}
+
+struct ProgressEntry: Codable, Identifiable {
+    let id: Int
+    let state: String
+    let note: String
+    let stepId: String?
+    let createdAt: String
+}
+
+struct ReviewSummary: Codable {
+    let verdict: String
+    let summary: String
+    let findings: Int
+    let createdAt: String
 }
 
