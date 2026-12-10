@@ -5,6 +5,8 @@ enum APIError: LocalizedError {
     // The request lost a race with the desktop, e.g. a queued message was
     // delivered before the edit or delete arrived. Carries the server's reason.
     case conflict(String)
+    // The desktop refused the request as invalid and said why.
+    case rejected(String)
 
     var errorDescription: String? {
         switch self {
@@ -16,7 +18,7 @@ enum APIError: LocalizedError {
             return "The desktop app returned an error (\(code))."
         case .decodingError:
             return "Received an unexpected response from the desktop app."
-        case .conflict(let reason):
+        case .conflict(let reason), .rejected(let reason):
             return reason
         case .networkError:
             return "Can't reach the AgentKeeper server. Check the server address and your network connection."
@@ -53,6 +55,9 @@ actor APIClient {
             print("[Companion] <- \(code) \(method) \(path) bytes=\(data.count) body=\(preview)")
             if code == 401 { throw APIError.unauthorized }
             if code == 404 { throw APIError.notFound }
+            if code == 400, let reason = (try? JSONDecoder().decode(ServerError.self, from: data))?.error {
+                throw APIError.rejected(reason)
+            }
             if code == 409 {
                 let reason = (try? JSONDecoder().decode(ServerError.self, from: data))?.error
                 throw APIError.conflict(reason ?? "The desktop app rejected the change.")

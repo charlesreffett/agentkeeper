@@ -212,6 +212,11 @@ private struct DraftRowView: View {
 private struct SessionRowView: View {
     let session: SessionSummary
 
+    private var harnessAndModel: String? {
+        let parts = [session.harnessId.map { OptionsStore.shared.harnessName($0) }, session.model].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             if session.nextUsageReset != nil {
@@ -234,8 +239,8 @@ private struct SessionRowView: View {
                         Text(UsageLimitFormat.shortResetLine(hold))
                             .font(.caption)
                             .foregroundStyle(.orange)
-                    } else if let model = session.model {
-                        Text(model).font(.caption).foregroundStyle(.secondary)
+                    } else if let label = harnessAndModel {
+                        Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                     Text(relativeTime(from: (session.lastActivityAt ?? session.startedAt) / 1000))

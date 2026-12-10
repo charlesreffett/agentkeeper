@@ -14,7 +14,9 @@ import { removeSessionFromPlans } from './plans'
 import { listAgencies } from './agencies'
 import { createWorktree } from './worktrees'
 import { recentProjectsStore } from './store'
-import { getAvailableModels } from './models'
+import { getAvailableModels, getDefaultModel } from './models'
+import { getCapabilities } from './capabilities'
+import { harnessRegistry, getHarness } from './harness/index'
 import { ROLE_EFFORT_VALUES } from '../shared/ipc-contract'
 import type { UsageLimitHold, AppSettings, Attachment, ContentBlock, TranscriptEvent, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
 
@@ -66,6 +68,29 @@ function holdsBySession(): Map<string, UsageLimitHold[]> {
     out.set(hold.sessionId, list)
   }
   return out
+}
+
+// Every harness ships with its own models and capabilities so the phone can
+// switch harness from cached options without another round trip.
+async function listHarnessOptions(lastUsedModels: Record<string, string> | undefined): Promise<unknown[]> {
+  return Promise.all(harnessRegistry.list().map(async (adapter) => {
+    const availability = await adapter.probeAvailability()
+    const capabilities = await getCapabilities(adapter.id)
+    const models = availability.available
+      ? (await getAvailableModels(adapter.id)).models.map((m) => ({ value: m.value, label: m.label }))
+      : []
+    return {
+      id: adapter.id,
+      name: adapter.name,
+      available: availability.available,
+      unavailableReason: availability.reason ?? null,
+      effort: capabilities.effort,
+      permissionModes: capabilities.permissionModes,
+      agencies: capabilities.agencies,
+      models,
+      defaultModel: lastUsedModels?.[adapter.id] ?? (availability.available ? await getDefaultModel(adapter.id) : 'default'),
+    }
+  }))
 }
 
 const subscribers = new Map<string, Set<WebSocket>>()
@@ -165,6 +190,8 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
         defaultUseWorktree: settings.defaultUseWorktree,
         efforts: ROLE_EFFORT_VALUES,
         permissionModes: PERMISSION_MODES,
+        harnesses: await listHarnessOptions(settings.lastUsedModels),
+        defaultHarnessId: getHarness().id,
       }
       if (projectPath) {
         payload.roles = await listRoles(projectPath)
@@ -187,6 +214,16 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const branch = typeof body.branch === 'string' ? body.branch.trim() : ''
       const model = typeof body.model === 'string' && body.model ? body.model : undefined
       const attachments = parseAttachments(body.attachments)
+      const harnessId = typeof body.harnessId === 'string' && body.harnessId ? body.harnessId : undefined
+      if (harnessId) {
+        const adapter = harnessRegistry.get(harnessId)
+        if (!adapter) { send(res, 400, { error: `Unknown harness: ${harnessId}` }); return }
+        const availability = await adapter.probeAvailability()
+        if (!availability.available) {
+          send(res, 400, { error: availability.reason ?? `${adapter.name} is not available on this computer.` })
+          return
+        }
+      }
 
       try {
         const agencyKey = typeof body.agencyKey === 'string' ? body.agencyKey : ''
@@ -228,6 +265,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
           ...(role?.systemPrompt ? { systemPromptAppend: role.systemPrompt } : {}),
           initialPrompt: prompt,
           ...(model ? { model } : {}),
+          ...(harnessId ? { harnessId } : {}),
           ...(effort ? { effort } : {}),
           ...(permissionMode ? { permissionMode } : {}),
           ...(role?.name ? { roleName: role.name } : {}),

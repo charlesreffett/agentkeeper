@@ -14,6 +14,8 @@ struct SessionDraft: Codable, Identifiable {
     var branch: String
     // Optional so drafts saved before image support still decode.
     var attachments: [AttachmentPayload]?
+    // Optional so drafts saved before the harness picker still decode.
+    var harnessId: String?
 
     var projectName: String {
         URL(fileURLWithPath: projectPath).lastPathComponent
