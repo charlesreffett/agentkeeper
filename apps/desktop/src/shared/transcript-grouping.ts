@@ -1,4 +1,4 @@
-import type { ContentBlock, TranscriptEvent } from '@shared/ipc-contract'
+import type { ContentBlock, TranscriptEvent } from './ipc-contract'
 
 export type ActivityCategory = 'files' | 'commands' | 'searches' | 'agents' | 'system' | 'tools'
 
@@ -296,10 +296,18 @@ function describe(verb: string, runningVerb: string, detail: string | null, plur
 
 export function describeActivity(item: ActivityItem): ActivityDescription {
   if (item.block.type !== 'tool_use') return genericDescription(item.category)
-  const name = item.block.name.toLowerCase().replace(/[_-]/g, '')
-  const file = inputValue(item.block, ['file_path', 'filePath', 'notebook_path', 'path'])
-  const command = inputValue(item.block, ['command', 'cmd'])
-  const query = inputValue(item.block, ['pattern', 'query', 'url'])
+  return describeToolCall(item.block, item.category)
+}
+
+/** One tool call on its own, for clients that show work as it streams in. */
+export function describeToolCall(
+  block: Extract<ContentBlock, { type: 'tool_use' }>,
+  category: ActivityCategory = categoryFor(block.name),
+): ActivityDescription {
+  const name = block.name.toLowerCase().replace(/[_-]/g, '')
+  const file = inputValue(block, ['file_path', 'filePath', 'notebook_path', 'path'])
+  const command = inputValue(block, ['command', 'cmd'])
+  const query = inputValue(block, ['pattern', 'query', 'url'])
 
   if (name === 'read') return describe('Read', 'Reading', file, 'files', 'file', true)
   if (name === 'create') return describe('Created', 'Creating', file, 'files', 'file', true)
@@ -311,17 +319,17 @@ export function describeActivity(item: ActivityItem): ActivityDescription {
   }
   if (name === 'webfetch') return { ...describe('Fetched', 'Fetching', query, 'pages', 'search', true), pluralVerb: 'Fetched' }
   if (/^(grep|search|websearch)$/.test(name)) {
-    const path = inputValue(item.block, ['path'])
+    const path = inputValue(block, ['path'])
     const detail = query ? `for ${query}${path ? ` in ${path}` : ''}` : null
     return { ...describe('Searched', 'Searching', detail, 'searches', 'search', true), pluralVerb: 'Ran' }
   }
   if (/^(glob|find|ls|list)$/.test(name)) return { ...describe('Listed', 'Listing', query ?? file, 'paths', 'search', true), pluralVerb: 'Listed' }
-  if (item.category === 'agents') {
-    const target = inputValue(item.block, ['description', 'to', 'subagent_type'])
+  if (category === 'agents') {
+    const target = inputValue(block, ['description', 'to', 'subagent_type'])
     return { ...describe('Delegated', 'Delegating', target, 'tasks', 'other'), pluralVerb: 'Delegated' }
   }
-  const generic = genericDescription(item.category)
-  return { ...generic, verb: 'Called', runningVerb: 'Calling', detail: toolDisplayName(item.block.name) }
+  const generic = genericDescription(category)
+  return { ...generic, verb: 'Called', runningVerb: 'Calling', detail: toolDisplayName(block.name) }
 }
 
 /** `mcp__server__tool` → `tool (server)`; plain tool names pass through. */

@@ -4,7 +4,7 @@ import type { ContentBlock } from '@shared/ipc-contract'
 import { Comark } from '@comark/vue'
 import { Brain, ChevronRight } from '@/components/icons/app-icons'
 import { transcriptComponents, transcriptPlugins } from '@/lib/comark-config'
-import { firstLine } from '@/lib/transcriptGrouping'
+import { firstLine } from '@shared/transcript-grouping'
 import { formatElapsed } from '@/lib/toolResultText'
 
 const props = defineProps<{
