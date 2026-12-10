@@ -25,6 +25,9 @@ struct NewSessionView: View {
     @State private var projectPath = ""
     @State private var prompt = ""
     @State private var harnessId = ""
+    // Nil until fetched for the current project + harness; the cached command
+    // list stands in meanwhile and when offline.
+    @State private var invocables: [Invocable]? = nil
     @State private var model = ""
     @State private var roleId = ""
     @State private var agencyKey = ""
@@ -79,6 +82,10 @@ struct NewSessionView: View {
     // the top-level model list, which is the default harness's.
     private var modelOptions: [ModelOption] {
         selectedHarness?.models ?? options?.models ?? []
+    }
+
+    private var menuItems: [Invocable] {
+        invocables ?? (options?.commands ?? []).map(\.asInvocable)
     }
 
     private var supportsAgencies: Bool { selectedHarness?.agencies ?? true }
@@ -193,6 +200,11 @@ struct NewSessionView: View {
             }
             .onChange(of: projectPath) { _, newValue in
                 Task { await loadProjectOptions(newValue) }
+            }
+            .task(id: "\(projectPath)|\(harnessId)") {
+                guard !projectPath.isEmpty else { return }
+                invocables = nil
+                invocables = try? await client.listInvocables(projectPath: projectPath, harnessId: harnessId)
             }
             .onChange(of: photoItems) { _, items in
                 guard !items.isEmpty else { return }
@@ -344,23 +356,23 @@ struct NewSessionView: View {
     private func panelContent(_ panel: ComposerPanel) -> some View {
         switch panel {
         case .commands:
-            panelHeader("Commands")
-            if (options?.commands ?? []).isEmpty {
-                Text("No commands in this project")
+            panelHeader("Commands & Skills")
+            if menuItems.isEmpty {
+                Text("No commands or skills in this project")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 6)
                     .padding(.horizontal, 4)
             }
-            ForEach(options?.commands ?? []) { cmd in
-                optionRow("/\(cmd.id)", selected: false) {
-                    // A slash command must lead the prompt to expand on the host.
+            ForEach(menuItems) { item in
+                InvocableOptionRow(item: item) {
+                    // The host only expands a command or skill that leads the prompt.
                     if trimmedPrompt.isEmpty {
-                        prompt = "/\(cmd.id) "
+                        prompt = "/\(item.name) "
                     } else if !trimmedPrompt.hasPrefix("/") {
-                        prompt = "/\(cmd.id) " + prompt
+                        prompt = "/\(item.name) " + prompt
                     } else {
-                        prompt = "/\(cmd.id) "
+                        prompt = "/\(item.name) "
                     }
                     promptFocused = true
                     closePanel()
@@ -725,6 +737,40 @@ struct ComposerOptionRow: View {
         }
         .buttonStyle(.plain)
         .font(.subheadline)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+    }
+}
+
+struct InvocableOptionRow: View {
+    let item: Invocable
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("/\(item.name)").font(.subheadline.monospaced()).foregroundStyle(.primary)
+                        if let hint = item.argumentHint {
+                            Text(hint).font(.caption.monospaced()).foregroundStyle(.tertiary)
+                        }
+                    }
+                    if !item.description.isEmpty {
+                        Text(item.description)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer()
+                Text(item.isSkill ? "Skill" : item.sourceLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .padding(.vertical, 8)
         .padding(.horizontal, 4)
     }
