@@ -1202,6 +1202,8 @@ async function scheduledReconnect(
     }
   } catch (err) {
     console.error(`[agent] reconnect failed for ${agentLocalId}:`, err)
+    // The replay never reached a process; keep it for the user to resend.
+    inputQueue.holdAll(agentLocalId)
     reportDetachedError(agentLocalId, `Reconnect failed — ${err instanceof Error ? err.message : String(err)}`)
     reconnectAttempts.delete(agentLocalId)
     extras.onTerminalError?.()
