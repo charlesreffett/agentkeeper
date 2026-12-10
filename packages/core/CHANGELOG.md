@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.0](https://github.com/charlesreffett/agentkeeper/compare/core-v0.1.0...core-v0.2.0) (2026-12-10)
+
+
+### Features
+
+* add Grok usage and Grok/Cursor sign-in status ([#121](https://github.com/charlesreffett/agentkeeper/issues/121)) ([fad5144](https://github.com/charlesreffett/agentkeeper/commit/fad5144b20ca63fd4b72f7b71a282c0e712637a3))
+* add harness-backed composer predictions ([#128](https://github.com/charlesreffett/agentkeeper/issues/128)) ([bb63ee7](https://github.com/charlesreffett/agentkeeper/commit/bb63ee7ba04aa2d187856dca790479b507df3370))
+* add multi-harness managed commands ([#101](https://github.com/charlesreffett/agentkeeper/issues/101)) ([a891c46](https://github.com/charlesreffett/agentkeeper/commit/a891c46639e8951457953ae7379c9edc6341f382))
+* invoke skills from the composer per harness ([#124](https://github.com/charlesreffett/agentkeeper/issues/124)) ([d617a8d](https://github.com/charlesreffett/agentkeeper/commit/d617a8d8b52c494d217bd82e1da78b876b39c0bc))
+* multi harness managed commands ([#104](https://github.com/charlesreffett/agentkeeper/issues/104)) ([be1155b](https://github.com/charlesreffett/agentkeeper/commit/be1155ba0b02868701c269afdb3af2218cc72e0a))
+* replace Monitor and Stats with a cross-harness Usage view ([#118](https://github.com/charlesreffett/agentkeeper/issues/118)) ([9a4a29f](https://github.com/charlesreffett/agentkeeper/commit/9a4a29f3e30b7d7d9e4f5364be02045f55ff3486))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.2.0
+
 ## [0.1.0](https://github.com/agentkeeper-ai/agentkeeper/compare/core-v0.0.1...core-v0.1.0) (2026-09-10)
 
 

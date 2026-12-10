@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-12-10)
+
+
+### Features
+
+* [@file](https://github.com/file) mentions and source labels in the composer ([#126](https://github.com/charlesreffett/agentkeeper/issues/126)) ([0e80cd4](https://github.com/charlesreffett/agentkeeper/commit/0e80cd407b4034888fac16921f83329d5d46c203))
+* add bulk skill removal and right-click context menus ([#123](https://github.com/charlesreffett/agentkeeper/issues/123)) ([8729eb5](https://github.com/charlesreffett/agentkeeper/commit/8729eb5ab89ef5dfdb2737d6fd0dbb669be0b967))
+* add Grok usage and Grok/Cursor sign-in status ([#121](https://github.com/charlesreffett/agentkeeper/issues/121)) ([fad5144](https://github.com/charlesreffett/agentkeeper/commit/fad5144b20ca63fd4b72f7b71a282c0e712637a3))
+* add harness-backed composer predictions ([#128](https://github.com/charlesreffett/agentkeeper/issues/128)) ([bb63ee7](https://github.com/charlesreffett/agentkeeper/commit/bb63ee7ba04aa2d187856dca790479b507df3370))
+* add multi-harness managed commands ([#101](https://github.com/charlesreffett/agentkeeper/issues/101)) ([a891c46](https://github.com/charlesreffett/agentkeeper/commit/a891c46639e8951457953ae7379c9edc6341f382))
+* add plan briefs, multi-job plans, progress reports, and push review ([#115](https://github.com/charlesreffett/agentkeeper/issues/115)) ([217fe31](https://github.com/charlesreffett/agentkeeper/commit/217fe315ec804134c46e987f1ba2550f7107395d))
+* Codex-style transcript activity rows and quiet thinking ([#125](https://github.com/charlesreffett/agentkeeper/issues/125)) ([e56eb32](https://github.com/charlesreffett/agentkeeper/commit/e56eb32b17501c519fac32ea60b3c0ec8db347ad))
+* group skills view by namespace ([#116](https://github.com/charlesreffett/agentkeeper/issues/116)) ([909f314](https://github.com/charlesreffett/agentkeeper/commit/909f3145ea6183bce6e9563d8a6208abe7925ca5))
+* invoke skills from the composer per harness ([#124](https://github.com/charlesreffett/agentkeeper/issues/124)) ([d617a8d](https://github.com/charlesreffett/agentkeeper/commit/d617a8d8b52c494d217bd82e1da78b876b39c0bc))
+* multi harness managed commands ([#104](https://github.com/charlesreffett/agentkeeper/issues/104)) ([be1155b](https://github.com/charlesreffett/agentkeeper/commit/be1155ba0b02868701c269afdb3af2218cc72e0a))
+* native textarea autosize ([#106](https://github.com/charlesreffett/agentkeeper/issues/106)) ([8f9e21a](https://github.com/charlesreffett/agentkeeper/commit/8f9e21a27c1be431612eee4a3bbe0031cb81a55c))
+* remove CLI requirements from work item plugins ([#103](https://github.com/charlesreffett/agentkeeper/issues/103)) ([bea3d0e](https://github.com/charlesreffett/agentkeeper/commit/bea3d0ec600f48f232aec7a0ca619537436460f1))
+* replace Monitor and Stats with a cross-harness Usage view ([#118](https://github.com/charlesreffett/agentkeeper/issues/118)) ([9a4a29f](https://github.com/charlesreffett/agentkeeper/commit/9a4a29f3e30b7d7d9e4f5364be02045f55ff3486))
+* theme engine, Appearance editor, and themed plugins ([#113](https://github.com/charlesreffett/agentkeeper/issues/113)) ([b7e1166](https://github.com/charlesreffett/agentkeeper/commit/b7e1166782eb191be0ae9e16f53a750449b58a0b))
+* theme extras — syntax colors, translucent sidebar, cursors, OS contrast ([#114](https://github.com/charlesreffett/agentkeeper/issues/114)) ([cf47058](https://github.com/charlesreffett/agentkeeper/commit/cf47058e92e756e9b324dc18067ee931ef90fbde))
+
+
+### Bug Fixes
+
+* close composer mention review gaps ([#127](https://github.com/charlesreffett/agentkeeper/issues/127)) ([9810d79](https://github.com/charlesreffett/agentkeeper/commit/9810d7919273e26f11f741743935bc6918873f96))
+* deliver prompts and resume correctly for Cursor/Grok sessions ([#110](https://github.com/charlesreffett/agentkeeper/issues/110)) ([3fc2fa2](https://github.com/charlesreffett/agentkeeper/commit/3fc2fa208fec372a7c93ae1d47766333ebaf067a))
+* don't play completion chime when sending to a dormant session ([#107](https://github.com/charlesreffett/agentkeeper/issues/107)) ([9b3a0e3](https://github.com/charlesreffett/agentkeeper/commit/9b3a0e3006ee7a283a5890c914a4e0e0c920c927))
+* hide unstarted drafts from the session list ([#109](https://github.com/charlesreffett/agentkeeper/issues/109)) ([b5b0980](https://github.com/charlesreffett/agentkeeper/commit/b5b0980ec4cba5062047b40de104f26141be48f4))
+* keep usage scans responsive and clarify cost estimates ([#122](https://github.com/charlesreffett/agentkeeper/issues/122)) ([fc51743](https://github.com/charlesreffett/agentkeeper/commit/fc51743e677602d790762996046a40bd291a0578))
+* let inactive sessions accept messages after restart ([#108](https://github.com/charlesreffett/agentkeeper/issues/108)) ([4111e8a](https://github.com/charlesreffett/agentkeeper/commit/4111e8a18e21d5b0a58aba6c12da187dc6d28f92))
+* make harness reconnects resilient across harnesses ([#119](https://github.com/charlesreffett/agentkeeper/issues/119)) ([c7a0370](https://github.com/charlesreffett/agentkeeper/commit/c7a0370d15f3723924ddef6cf51ee8f49f5f60b9))
+* restore session history after restart for every harness ([#111](https://github.com/charlesreffett/agentkeeper/issues/111)) ([5f31413](https://github.com/charlesreffett/agentkeeper/commit/5f31413754753bb8a5f188e51708978815b26ad8))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/core bumped to 0.2.0
+    * @agentkeeper/sdk bumped to 0.2.0
+
 ## [0.2.0](https://github.com/agentkeeper-ai/agentkeeper/compare/desktop-v0.1.0...desktop-v0.2.0) (2026-09-10)
 
 
