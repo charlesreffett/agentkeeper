@@ -14,9 +14,9 @@ const emit = defineEmits<{
 
 const listRef = ref<HTMLUListElement | null>(null)
 
-function tag(item: Invocable): string {
-  if (item.source === 'plugin') return item.pluginName ?? 'plugin'
-  return item.kind === 'skill' ? 'skill' : 'command'
+function sourceLabel(item: Invocable): string {
+  if (item.source === 'plugin') return item.pluginName ? `From ${item.pluginName}` : 'Plugin'
+  return item.source === 'project' ? 'Project' : 'Global'
 }
 
 watch(
@@ -53,8 +53,8 @@ watch(
       >
         <span class="font-mono text-xs text-primary shrink-0">/{{ item.name }}</span>
         <span class="text-muted-foreground truncate flex-1">{{ item.description }}</span>
-        <span class="shrink-0 rounded border border-border/70 px-1.5 text-[10px] leading-4 text-muted-foreground">
-          {{ tag(item) }}
+        <span class="shrink-0 max-w-[40%] truncate text-[11px] text-muted-foreground/80">
+          {{ item.kind }} · {{ sourceLabel(item) }}
         </span>
       </li>
     </ul>

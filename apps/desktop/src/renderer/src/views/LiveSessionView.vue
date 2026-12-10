@@ -858,6 +858,7 @@ const streamingEventUuid = computed((): string | undefined => {
         :enter-to-send="props.enterToSend"
         :send-modifier="props.sendModifier"
         :project-path="session.projectPath"
+        :worktree-path="session.worktreePath"
         :harness-id="session.harnessId"
         :role-name="rootSession?.agents.find(a => a.localId === selectedAgentLocalId)?.roleName ?? null"
         :agency-name="session.agencyName"

@@ -3,9 +3,11 @@ import { ref, nextTick, watch, computed, toRaw } from 'vue'
 import { OctagonX, Plus, SquareSlash, SendHorizontal } from '@/components/icons/app-icons'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useCommandAutocomplete } from '@/composables/useCommandAutocomplete'
+import { useFileMentions } from '@/composables/useFileMentions'
 import CommandAutocomplete from '@/components/CommandAutocomplete.vue'
+import FileMentionList from '@/components/FileMentionList.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
-import type { Attachment, Invocable } from '../../../shared/ipc-contract'
+import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
 const props = defineProps<{
   disabled?: boolean
@@ -15,6 +17,8 @@ const props = defineProps<{
   /** When true: Enter sends; modifier+Enter inserts newline. */
   enterToSend?: boolean
   projectPath?: string | null
+  /** Session worktree; `@` file search is rooted here when set. */
+  worktreePath?: string | null
   /** Harness the session runs on; decides which skills the `/` menu offers. */
   harnessId?: string | null
   sendModifier?: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
@@ -63,6 +67,64 @@ const modKey = computed<'meta' | 'ctrl' | 'alt' | 'shift'>(() => {
 
 const ac = useCommandAutocomplete(text, resolvedProjectPath, computed(() => props.harnessId))
 
+const caret = ref(0)
+const mentionRoot = computed(() => props.worktreePath || props.projectPath || null)
+const mentions = useFileMentions(text, caret, mentionRoot)
+
+function syncCaret() {
+  const el = textarea.value
+  if (el) caret.value = el.selectionStart
+}
+
+// Programmatic text swaps (send, draft restore, `/` insert) fire no DOM event.
+watch(text, () => { void nextTick(syncCaret) })
+
+function applyMention(item: FileSearchResult) {
+  const next = mentions.insertion(item)
+  if (!next) return
+  text.value = next.text
+  caret.value = next.caret
+  void nextTick(() => {
+    const el = textarea.value
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(next.caret, next.caret)
+  })
+}
+
+function onMentionKeyDown(event: KeyboardEvent): boolean {
+  if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    mentions.moveUp()
+    return true
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    mentions.moveDown()
+    return true
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    mentions.close()
+    return true
+  }
+  const plainEnter = event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+  if ((event.key === 'Tab' && !event.shiftKey) || plainEnter) {
+    const item = mentions.selected()
+    if (item) {
+      event.preventDefault()
+      applyMention(item)
+      return true
+    }
+    // Results are still on their way; don't send or tab away mid-mention.
+    if (mentions.state.value === 'loading') {
+      event.preventDefault()
+      return true
+    }
+  }
+  return false
+}
+
 function applyInvocable(item: Invocable) {
   text.value = ac.insertion(item)
   ac.close()
@@ -107,6 +169,8 @@ function clearIfMatches(sentText: string, sentAttachments: Attachment[]) {
 }
 
 function onKeyDown(event: KeyboardEvent) {
+  if (event.isComposing) return
+  if (!ac.isOpen.value && mentions.isOpen.value && onMentionKeyDown(event)) return
   if (ac.isOpen.value) {
     if (event.key === 'ArrowUp') {
       event.preventDefault()
@@ -239,8 +303,15 @@ defineExpose({
   <div class="bg-card/50">
     <div class="max-w-4xl mx-auto p-4">
       <div class="relative">
+        <FileMentionList
+          v-if="mentions.isOpen.value && !ac.isOpen.value"
+          :results="mentions.results.value"
+          :state="mentions.state.value"
+          :selected-index="mentions.selectedIndex.value"
+          @select="applyMention"
+        />
         <CommandAutocomplete
-          v-if="ac.isOpen.value"
+          v-else-if="ac.isOpen.value"
           :suggestions="ac.suggestions.value"
           :selected-index="ac.selectedIndex.value"
           @select="applyInvocable"
@@ -297,6 +368,12 @@ defineExpose({
             :disabled="disabled"
             class="w-full [field-sizing:content] [min-block-size:calc(1lh+1.75rem)] [max-block-size:240px] resize-none overflow-y-auto bg-transparent px-4 py-3.5 text-[15px] leading-relaxed focus:outline-none disabled:opacity-60 font-sans"
             @keydown="onKeyDown"
+            @input="syncCaret"
+            @click="syncCaret"
+            @keyup="syncCaret"
+            @select="syncCaret"
+            @blur="mentions.close()"
+            @focus="mentions.reopen()"
             @paste="handlePaste"
           />
           <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5">

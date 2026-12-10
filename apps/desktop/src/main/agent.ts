@@ -555,6 +555,12 @@ async function consumeStream(session: ActiveSession): Promise<void> {
 // under the session cwd and hand the agent a path to Read on demand instead.
 const ATTACHMENT_INLINE_LIMIT = 8_000
 
+// `@relative/path` mentions from the composer pass through as plain text on
+// purpose. Claude Code expands them into file attachments itself; Codex
+// (`exec` argv), OpenCode (text part) and the ACP harnesses (Cursor, Grok;
+// text block) do not, but the model still sees a cwd-relative path it can open
+// with its own tools. Inlining contents here would double-attach for Claude
+// Code and bloat every turn for the rest.
 async function messageFromInput(
   rawText: string,
   attachments: Attachment[] | undefined,

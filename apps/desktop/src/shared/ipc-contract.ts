@@ -94,6 +94,12 @@ export interface FsEntry {
   isDirectory: boolean
 }
 
+export interface FileSearchResult {
+  /** Relative to the searched root, `/`-separated. */
+  path: string
+  name: string
+}
+
 export interface GitStatusChangedEvent {
   projectPath: string
 }
@@ -1310,6 +1316,8 @@ export interface AgentKeeperApi {
   }
   fs: {
     listDirectory: (dirPath: string) => Promise<FsEntry[]>
+    /** Fuzzy file search under a registered project or worktree; respects .gitignore. */
+    searchFiles: (rootPath: string, query: string, limit?: number) => Promise<FileSearchResult[]>
     watchStart: (projectPath: string) => Promise<void>
     watchStop: (projectPath: string) => Promise<void>
     onChanged: (cb: (event: FsChangedEvent) => void) => () => void
@@ -1522,6 +1530,7 @@ export const IPC_CHANNELS = {
   gitSwitchBranchCreate: 'git:switchBranchCreate',
   gitSuggestCommits: 'git:suggestCommits',
   fsListDirectory: 'fs:listDirectory',
+  fsSearchFiles: 'fs:searchFiles',
   fsWatchStart: 'fs:watchStart',
   fsWatchStop: 'fs:watchStop',
   gitStatusChanged: 'git:statusChanged',
