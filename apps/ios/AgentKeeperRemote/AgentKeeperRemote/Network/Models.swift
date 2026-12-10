@@ -2,7 +2,7 @@ import Foundation
 
 struct SessionSummary: Codable, Identifiable {
     let localId: String
-    let projectPath: String
+    let projectPath: String?
     let title: String?
     let initialPrompt: String?
     let model: String?
@@ -90,7 +90,7 @@ struct SlashCommand: Codable, Identifiable {
 // GET /api/sessions/:id returns the session row spread flat with `agents` added.
 struct SessionDetail: Codable {
     let localId: String
-    let projectPath: String
+    let projectPath: String?
     let title: String?
     let status: String
     let model: String?
