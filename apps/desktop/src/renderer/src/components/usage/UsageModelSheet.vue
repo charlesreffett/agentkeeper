@@ -7,7 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import UsageShareBar, { type ShareSegment } from '@/components/usage/UsageShareBar.vue'
 import { useUsageModelDetail } from '@/composables/useUsage'
-import { formatPercent, formatTokens, formatUsd } from '@/lib/usageFormat'
+import { formatPercent, formatTokens, formatUsd, USAGE_COST_LABEL, USAGE_COST_EXPLANATION } from '@/lib/usageFormat'
 import { formatRelativeTime } from '@/lib/format'
 import type { UsageModelDetailRequest, UsageSessionRow, UsageTotals } from '../../../../shared/ipc-contract'
 
@@ -33,7 +33,7 @@ const stats = computed(() => {
   const perM = priced > 0 && t.costUsd > 0 ? (t.costUsd / priced) * 1_000_000 : null
   const hit = cacheHit(t)
   return [
-    { label: 'API-equivalent cost', value: t.costUsd === 0 && t.unpricedTokens > 0 ? 'Unpriced' : formatUsd(t.costUsd) },
+    { label: USAGE_COST_LABEL, value: t.costUsd === 0 && t.unpricedTokens > 0 ? 'Unpriced' : formatUsd(t.costUsd) },
     { label: 'Processed tokens', value: formatTokens(t.processedTokens) },
     { label: 'Effective $ / 1M tokens', value: perM === null ? '—' : formatUsd(perM) },
     { label: 'Cache hit rate', value: hit === null ? '—' : formatPercent(hit) },
@@ -107,6 +107,8 @@ function open(s: UsageSessionRow) {
               <dd class="mt-0.5 text-lg font-semibold tabular-nums">{{ s.value }}</dd>
             </div>
           </dl>
+
+          <p class="text-xs text-muted-foreground">{{ USAGE_COST_EXPLANATION }}</p>
 
           <UsageShareBar :label="detail.costByType ? 'Cost by token type' : 'Tokens by type (no published price)'" :segments="typeSegments" />
 

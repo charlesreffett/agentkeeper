@@ -2,6 +2,7 @@ import https from 'node:https'
 import { desc, eq } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { modelPricing } from './db/schema'
+import { usagePricingFrom } from './usage/pricing'
 
 export interface ModelPricing {
   input: number        // $/1M tokens
@@ -98,13 +99,7 @@ export function lookupPricing(modelId: string): ModelPricing | null {
 // never matches a shorter request against a longer id, so an unknown model
 // reads as unpriced instead of borrowing a sibling's rate.
 export function lookupUsagePricing(modelId: string): ModelPricing | null {
-  const n = normalizeId(modelId.replace(/^[a-z0-9-]+\//, ''))
-  if (_cache[n]) return _cache[n]!
-  let best: string | null = null
-  for (const key of Object.keys(_cache)) {
-    if (n.startsWith(`${key}-`) && (!best || key.length > best.length)) best = key
-  }
-  return best ? _cache[best]! : null
+  return usagePricingFrom(_cache, modelId)
 }
 
 export function litellmRefreshedAt(): number | null {
@@ -224,7 +219,7 @@ export async function refreshFromLiteLLM(): Promise<void> {
 function fetchUrl(url: string): Promise<string> {
   return new Promise((resolve, reject) => {
     https
-      .get(url, (res) => {
+      .get(url, { signal: AbortSignal.timeout(10_000) }, (res) => {
         let data = ''
         res.on('data', (chunk: Buffer) => { data += chunk.toString() })
         res.on('end', () => resolve(data))
