@@ -68,6 +68,14 @@ struct SessionsListView: View {
                     Image(systemName: "plus")
                 }
             }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                NavigationLink {
+                    UsageView(config: config)
+                } label: {
+                    Image(systemName: "gauge.with.needle")
+                }
+                .accessibilityLabel("Usage")
+            }
             ToolbarItem(placement: .navigationBarLeading) {
                 Button("Settings") { showingSetup = true }
             }

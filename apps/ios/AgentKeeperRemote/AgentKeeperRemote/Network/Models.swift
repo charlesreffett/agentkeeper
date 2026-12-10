@@ -381,3 +381,57 @@ struct LiveActivity: Codable {
     let agentLocalId: String?
     let label: String
 }
+
+// MARK: - Usage
+
+struct UsageLimitsEntry: Codable, Identifiable {
+    let harnessId: String
+    let harnessName: String
+    // Nil until the harness has been read once.
+    let snapshot: LimitSnapshot?
+    let refreshing: Bool
+    var id: String { harnessId }
+}
+
+struct LimitSnapshot: Codable {
+    let available: Bool
+    let reason: String?
+    let plan: String?
+    let windows: [LimitWindow]
+    let capturedAt: Double
+}
+
+struct LimitWindow: Codable, Identifiable {
+    let id: String
+    let label: String
+    // 0–100; above 100 when a plan allows overage.
+    let usedPercent: Double
+    let windowMinutes: Double?
+    let resetsAt: Double?
+
+    var resetDate: Date? { resetsAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+struct UsageTotals: Codable {
+    let processedTokens: Double
+    let requests: Double
+    let costUsd: Double
+    let unpricedTokens: Double
+    let cacheRead: Double
+    let uncachedInput: Double
+    let cacheWrite: Double
+}
+
+struct UsageGroupRow: Codable, Identifiable {
+    let key: String
+    let label: String
+    let totals: UsageTotals
+    var id: String { key }
+}
+
+struct UsageSummary: Codable {
+    let totals: UsageTotals
+    let previousTotals: UsageTotals?
+    let groups: [UsageGroupRow]
+}
+
