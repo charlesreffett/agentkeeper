@@ -2,6 +2,9 @@ import Foundation
 
 enum APIError: LocalizedError {
     case unauthorized, notFound, serverError(Int), decodingError(Error), networkError(Error)
+    // The request lost a race with the desktop, e.g. a queued message was
+    // delivered before the edit or delete arrived. Carries the server's reason.
+    case conflict(String)
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +16,8 @@ enum APIError: LocalizedError {
             return "The desktop app returned an error (\(code))."
         case .decodingError:
             return "Received an unexpected response from the desktop app."
+        case .conflict(let reason):
+            return reason
         case .networkError:
             return "Can't reach the AgentKeeper server. Check the server address and your network connection."
         }
@@ -48,6 +53,10 @@ actor APIClient {
             print("[Companion] <- \(code) \(method) \(path) bytes=\(data.count) body=\(preview)")
             if code == 401 { throw APIError.unauthorized }
             if code == 404 { throw APIError.notFound }
+            if code == 409 {
+                let reason = (try? JSONDecoder().decode(ServerError.self, from: data))?.error
+                throw APIError.conflict(reason ?? "The desktop app rejected the change.")
+            }
             if code < 200 || code >= 300 { throw APIError.serverError(code) }
             return data
         } catch let e as APIError { throw e }
@@ -122,5 +131,23 @@ actor APIClient {
 
     func interrupt(sessionId: String) async throws {
         _ = try await request("/api/sessions/\(sessionId)/interrupt", method: "POST")
+    }
+
+    func listQueued(sessionId: String) async throws -> [QueuedMessage] {
+        let data = try await request("/api/sessions/\(sessionId)/queue")
+        return try JSONDecoder().decode([QueuedMessage].self, from: data)
+    }
+
+    func removeQueued(id: String) async throws {
+        _ = try await request("/api/queue/\(id)", method: "DELETE")
+    }
+
+    func updateQueued(id: String, text: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["text": text])
+        _ = try await request("/api/queue/\(id)", method: "PATCH", body: body)
+    }
+
+    func sendQueuedNow(sessionId: String) async throws {
+        _ = try await request("/api/sessions/\(sessionId)/queue/send-now", method: "POST")
     }
 }

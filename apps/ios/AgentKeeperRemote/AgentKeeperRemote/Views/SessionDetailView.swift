@@ -22,6 +22,12 @@ struct SessionDetailView: View {
     @State private var attachments: [AttachmentPayload] = []
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var activePanel: ComposerPanel? = nil
+    // Keyed by agent: each queue push replaces one agent's whole queue.
+    @State private var queuesByAgent: [String: [QueuedMessage]] = [:]
+    @State private var queueBusyId: String? = nil
+    @State private var queueError: String? = nil
+    @State private var editingQueued: QueuedMessage? = nil
+    @State private var editText = ""
     @FocusState private var inputFocused: Bool
 
     // `events` now holds only a fetched window — the latest page on open, grown
@@ -39,6 +45,10 @@ struct SessionDetailView: View {
         events.filter {
             !$0.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !$0.imageDatas.isEmpty
         }
+    }
+
+    private var queuedMessages: [QueuedMessage] {
+        queuesByAgent.values.flatMap { $0 }.sorted { $0.createdAt < $1.createdAt }
     }
 
     // Inline picker: shown while the user types a `/<prefix>` with no space yet.
@@ -159,6 +169,11 @@ struct SessionDetailView: View {
                 .background(Color(.secondarySystemBackground))
             }
 
+            if !queuedMessages.isEmpty || queueError != nil {
+                Divider()
+                queueSection
+            }
+
             Divider()
 
             composerBar
@@ -172,6 +187,80 @@ struct SessionDetailView: View {
         .task {
             await loadDetail()
             await startWebSocket()
+        }
+        .alert("Edit queued message", isPresented: Binding(
+            get: { editingQueued != nil },
+            set: { if !$0 { editingQueued = nil } }
+        )) {
+            TextField("Message", text: $editText, axis: .vertical)
+            Button("Cancel", role: .cancel) { editingQueued = nil }
+            Button("Save") {
+                if let message = editingQueued { saveQueuedEdit(message) }
+            }
+        }
+    }
+
+    private var queueSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Queued")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if queuedMessages.contains(where: { $0.isHeld }) {
+                    Button("Send now") {
+                        runQueueAction("send-now") { try await client.sendQueuedNow(sessionId: session.localId) }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .disabled(queueBusyId != nil)
+                }
+            }
+            if let queueError {
+                Text(queueError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            ForEach(queuedMessages) { message in
+                QueuedMessageRow(
+                    message: message,
+                    busy: queueBusyId == message.id,
+                    onEdit: {
+                        editText = message.text
+                        editingQueued = message
+                    },
+                    onDelete: {
+                        runQueueAction(message.id) { try await client.removeQueued(id: message.id) }
+                    }
+                )
+                .disabled(queueBusyId != nil)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground))
+    }
+
+    private func saveQueuedEdit(_ message: QueuedMessage) {
+        let text = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+        editingQueued = nil
+        guard text != message.text else { return }
+        guard !text.isEmpty || !message.attachmentNames.isEmpty else { return }
+        runQueueAction(message.id) { try await client.updateQueued(id: message.id, text: text) }
+    }
+
+    // The resulting queue arrives over the WebSocket, so success needs no local
+    // bookkeeping; only the error is surfaced here.
+    private func runQueueAction(_ id: String, _ action: @escaping () async throws -> Void) {
+        queueBusyId = id
+        queueError = nil
+        Task {
+            do {
+                try await action()
+            } catch {
+                queueError = error.localizedDescription
+            }
+            queueBusyId = nil
         }
     }
 
@@ -211,12 +300,15 @@ struct SessionDetailView: View {
                             .font(.title2)
                             .foregroundStyle(.red)
                     }
-                } else {
+                }
+                // Mid-run sends join the agent's queue, the same as on desktop.
+                if !isRunning || hasDraft {
                     Button(action: sendInput) {
-                        Image(systemName: "arrow.up.circle.fill")
+                        Image(systemName: isRunning ? "text.badge.plus" : "arrow.up.circle.fill")
                             .font(.title2)
                     }
-                    .disabled(inputText.trimmingCharacters(in: .whitespaces).isEmpty && attachments.isEmpty)
+                    .disabled(!hasDraft)
+                    .accessibilityLabel(isRunning ? "Queue message" : "Send")
                 }
             }
             .padding(.horizontal, 16)
@@ -255,6 +347,10 @@ struct SessionDetailView: View {
         }
         .background(.bar)
         .geometryGroup()
+    }
+
+    private var hasDraft: Bool {
+        !inputText.trimmingCharacters(in: .whitespaces).isEmpty || !attachments.isEmpty
     }
 
     private var entryRoleName: String? {
@@ -372,7 +468,13 @@ struct SessionDetailView: View {
             // A full page back implies there may be more older history to pull.
             hasMoreOlder = history.count >= Self.pageSize
         }
+        await reloadQueue()
         await reloadCommands()
+    }
+
+    private func reloadQueue() async {
+        guard let all = try? await client.listQueued(sessionId: session.localId) else { return }
+        queuesByAgent = Dictionary(grouping: all, by: \.agentLocalId)
     }
 
     private func reloadCommands() async {
@@ -417,7 +519,17 @@ struct SessionDetailView: View {
             sessionId: session.localId
         )
         wsState = .connected
-        for await event in stream {
+        // Queue changes made while disconnected never arrive as pushes.
+        await reloadQueue()
+        for await item in stream {
+            let event: LiveEvent
+            switch item {
+            case .queue(let update):
+                queuesByAgent[update.agentLocalId] = update.messages.isEmpty ? nil : update.messages
+                continue
+            case .event(let e):
+                event = e
+            }
             // Turn lifecycle drives the send/stop toggle. `result` ends a turn; an
             // assistant/user turn (re)starts one. Checked before the empty-text filter
             // because `result` events carry no prose and would otherwise be dropped.
@@ -492,5 +604,49 @@ private struct EventBubble: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             if !isUser { Spacer(minLength: 40) }
         }
+    }
+}
+
+private struct QueuedMessageRow: View {
+    let message: QueuedMessage
+    let busy: Bool
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+
+    private var summary: String {
+        if !message.text.isEmpty { return message.text }
+        return message.attachmentNames.joined(separator: ", ")
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: message.isHeld ? "pause.circle" : "clock")
+                .foregroundStyle(message.isHeld ? .orange : .secondary)
+                .accessibilityLabel(message.isHeld ? "Held" : "Queued")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary)
+                    .font(.subheadline)
+                    .lineLimit(2)
+                if !message.text.isEmpty && !message.attachmentNames.isEmpty {
+                    Label("\(message.attachmentNames.count)", systemImage: "paperclip")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if busy {
+                ProgressView().frame(width: 16, height: 16)
+            } else {
+                Menu {
+                    Button("Edit", systemImage: "pencil", action: onEdit)
+                    Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("Queued message actions")
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

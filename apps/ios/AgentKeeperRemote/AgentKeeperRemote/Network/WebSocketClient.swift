@@ -5,7 +5,7 @@ let sessionsListTopic = "__sessions__"
 
 actor WebSocketClient {
     private var task: URLSessionWebSocketTask?
-    private var continuation: AsyncStream<LiveEvent>.Continuation?
+    private var continuation: AsyncStream<SessionStreamItem>.Continuation?
     private var signalContinuation: AsyncStream<Void>.Continuation?
 
     // Subscribes to a topic and yields once per received message. Used by the
@@ -48,7 +48,7 @@ actor WebSocketClient {
         }
     }
 
-    func connect(baseURL: String, secretKey: String, sessionId: String) -> AsyncStream<LiveEvent> {
+    func connect(baseURL: String, secretKey: String, sessionId: String) -> AsyncStream<SessionStreamItem> {
         let wsURL = baseURL.replacingOccurrences(of: "http://", with: "ws://")
                            .replacingOccurrences(of: "https://", with: "wss://")
         guard let url = URL(string: wsURL + "/ws") else {
@@ -63,7 +63,7 @@ actor WebSocketClient {
 
         // makeStream() returns (stream, continuation) in actor-isolated scope —
         // no nonisolated closure, so self.continuation assignment is safe here.
-        let (stream, cont) = AsyncStream<LiveEvent>.makeStream()
+        let (stream, cont) = AsyncStream<SessionStreamItem>.makeStream()
         self.continuation = cont
         t.resume()
         let msg = #"{"type":"subscribe","sessionId":"\#(sessionId)"}"#
@@ -76,15 +76,23 @@ actor WebSocketClient {
         return stream
     }
 
-    private func receiveLoop(task: URLSessionWebSocketTask, continuation: AsyncStream<LiveEvent>.Continuation) async {
+    private func receiveLoop(task: URLSessionWebSocketTask, continuation: AsyncStream<SessionStreamItem>.Continuation) async {
         while true {
             do {
                 let msg = try await task.receive()
                 if case .string(let str) = msg, let data = str.data(using: .utf8) {
                     print("[Companion] ws: recv \(str.prefix(200))")
                     do {
-                        let event = try JSONDecoder().decode(LiveEvent.self, from: data)
-                        continuation.yield(event)
+                        let decoder = JSONDecoder()
+                        switch try decoder.decode(StreamEnvelope.self, from: data).type {
+                        case "queue":
+                            continuation.yield(.queue(try decoder.decode(QueueUpdate.self, from: data)))
+                        case nil:
+                            continuation.yield(.event(try decoder.decode(LiveEvent.self, from: data)))
+                        case let other?:
+                            // Newer desktop builds may push types this build predates.
+                            print("[Companion] ws: ignoring push type \(other)")
+                        }
                     } catch {
                         print("[Companion] ws: decode FAILED: \(error)")
                     }

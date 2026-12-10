@@ -208,3 +208,38 @@ struct ImageSource: Codable {
         case data
     }
 }
+
+struct ServerError: Codable {
+    let error: String
+}
+
+// A message sent while its agent was busy. `held` messages were stopped by an
+// interrupt and wait for "Send now" or the next message.
+struct QueuedMessage: Codable, Identifiable, Equatable {
+    let id: String
+    let agentLocalId: String
+    let sessionLocalId: String
+    let text: String
+    let attachmentNames: [String]
+    let createdAt: Double
+    let state: String
+
+    var isHeld: Bool { state == "held" }
+}
+
+// WS push carrying one agent's full queue, oldest first.
+struct QueueUpdate: Codable {
+    let sessionLocalId: String
+    let agentLocalId: String
+    let messages: [QueuedMessage]
+}
+
+// Typed WS pushes carry a top-level `type`; transcript events don't.
+struct StreamEnvelope: Codable {
+    let type: String?
+}
+
+enum SessionStreamItem {
+    case event(LiveEvent)
+    case queue(QueueUpdate)
+}

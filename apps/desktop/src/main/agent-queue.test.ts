@@ -50,7 +50,7 @@ vi.mock('./session-registry', () => ({
   computeSessionStatus: () => 'idle',
 }))
 
-import { interruptSession, listQueued, removeQueued, sendInput, startSession, updateQueued, getActiveSession } from './agent'
+import { interruptSession, listQueued, removeQueued, sendInput, startSession, updateQueued, getActiveSession, setMobileEventNotifier } from './agent'
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -187,6 +187,27 @@ describe('queued input on a next-turn harness', () => {
     await flush()
     expect(harness.received).toEqual(['first', 'b edited'])
     await expect(removeQueued(b!.id)).rejects.toThrow('already received')
+  })
+})
+
+describe('queue updates for the mobile companion', () => {
+  it('pushes each agent queue change as a typed queue message', async () => {
+    const pushes: Array<{ sessionId: string; event: { type?: string; messages?: Array<{ text: string }> } }> = []
+    setMobileEventNotifier((sessionId, event) => pushes.push({ sessionId, event: event as never }))
+    try {
+      await start('next-turn', 'mq-1')
+      await sendInput('mq-1', 'queued')
+      const [entry] = listQueued('mq-1')
+      await removeQueued(entry!.id)
+
+      const queuePushes = pushes.filter((p) => p.event.type === 'queue')
+      expect(queuePushes.every((p) => p.sessionId === 'mq-1')).toBe(true)
+      const texts = queuePushes.map((p) => p.event.messages!.map((m) => m.text))
+      expect(texts[0]).toEqual(['queued'])
+      expect(texts.at(-1)).toEqual([])
+    } finally {
+      setMobileEventNotifier(() => {})
+    }
   })
 })
 
