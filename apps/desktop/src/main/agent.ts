@@ -37,6 +37,7 @@ import { AsyncQueue } from './async-queue'
 import { prepareInput } from './invocables'
 import type { WorkItemRegistryFull } from './plugins'
 import * as registry from './session-registry'
+import { appendQuotedFileReferenceContext } from '../shared/file-mentions'
 
 export interface ActiveSession {
   /** Agent UUID — also the key in the `active` map. Equals sessionLocalId for solo sessions. */
@@ -567,7 +568,8 @@ async function messageFromInput(
   cwd: string | undefined,
   invocation: { projectPath: string | null; harnessId: string },
 ): Promise<{type:'user';message:{role:'user';content:unknown}}> {
-  const text = await prepareInput(invocation.projectPath, invocation.harnessId, rawText).catch(() => rawText)
+  const preparedText = await prepareInput(invocation.projectPath, invocation.harnessId, rawText).catch(() => rawText)
+  const text = appendQuotedFileReferenceContext(preparedText, rawText)
   if (!attachments || attachments.length === 0) {
     return { type: 'user', message: { role: 'user', content: text } }
   }
