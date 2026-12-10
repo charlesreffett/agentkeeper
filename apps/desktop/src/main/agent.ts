@@ -318,6 +318,14 @@ export function broadcastStatus(update: LiveSessionStatusUpdate): void {
     if (!wc.isDestroyed()) wc.send('session:status', payload)
   }
   mobileSessionsNotifier?.()
+  if (update.agentLocalId && update.usageLimit !== undefined) {
+    mobileNotifier?.(update.sessionId, {
+      type: 'usage-limit',
+      sessionId: update.sessionId,
+      agentLocalId: update.agentLocalId,
+      hold: payload.usageLimit ?? null,
+    })
+  }
 }
 
 export function broadcastAgencyScaling(update: AgencyScalingUpdate): void {

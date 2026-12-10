@@ -9,7 +9,13 @@ struct SessionSummary: Codable, Identifiable {
     let status: String
     let startedAt: Double
     let lastActivityAt: Double?
+    let usageLimitHolds: [UsageLimitHold]?
     var id: String { localId }
+
+    // Earliest known reset; holds with no reset time sort last.
+    var nextUsageReset: UsageLimitHold? {
+        (usageLimitHolds ?? []).min { ($0.resetsAt ?? .infinity) < ($1.resetsAt ?? .infinity) }
+    }
 }
 
 struct NewSessionOptions: Codable {
@@ -100,6 +106,7 @@ struct SessionDetail: Codable {
     let worktreePath: String?
     let agencyName: String?
     let agents: [AgentSummary]
+    let usageLimitHolds: [UsageLimitHold]?
 }
 
 struct AgentSummary: Codable, Identifiable {
@@ -242,4 +249,26 @@ struct StreamEnvelope: Codable {
 enum SessionStreamItem {
     case event(LiveEvent)
     case queue(QueueUpdate)
+    case usageLimit(UsageLimitUpdate)
+}
+
+// An agent stopped by a plan usage limit. Times are epoch milliseconds.
+struct UsageLimitHold: Codable, Identifiable, Equatable {
+    let sessionId: String
+    let agentLocalId: String
+    let resetsAt: Double?
+    let windowLabel: String?
+    let autoContinue: Bool
+    let nextAttemptAt: Double?
+    var id: String { agentLocalId }
+
+    var resetDate: Date? { resetsAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var nextAttemptDate: Date? { nextAttemptAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+// `hold` is null once the agent continues or the hold is dropped.
+struct UsageLimitUpdate: Codable {
+    let sessionId: String
+    let agentLocalId: String
+    let hold: UsageLimitHold?
 }

@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import * as sessionRegistry from './session-registry'
-import { sendInput, interruptSession, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
+import { sendInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readSession } from './sessions'
 import { listCommands } from './commands'
 import { settingsStore } from './settings'
@@ -16,7 +16,7 @@ import { createWorktree } from './worktrees'
 import { recentProjectsStore } from './store'
 import { getAvailableModels } from './models'
 import { ROLE_EFFORT_VALUES } from '../shared/ipc-contract'
-import type { AppSettings, Attachment, ContentBlock, TranscriptEvent, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
+import type { UsageLimitHold, AppSettings, Attachment, ContentBlock, TranscriptEvent, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
 
 const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions', 'plan']
 
@@ -56,6 +56,16 @@ function transcriptToMobileEvent(ev: TranscriptEvent, sessionId: string, agentLo
       message: { role, content: blocksToText(ev.content) },
     },
   }
+}
+
+function holdsBySession(): Map<string, UsageLimitHold[]> {
+  const out = new Map<string, UsageLimitHold[]>()
+  for (const hold of listUsageLimitHolds()) {
+    const list = out.get(hold.sessionId) ?? []
+    list.push(hold)
+    out.set(hold.sessionId, list)
+  }
+  return out
 }
 
 const subscribers = new Map<string, Set<WebSocket>>()
@@ -126,7 +136,11 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
     }
 
     if (req.method === 'GET' && pathname === '/api/sessions') {
-      send(res, 200, sessionRegistry.listAllSessions())
+      const holds = holdsBySession()
+      send(res, 200, sessionRegistry.listAllSessions().map((session) => ({
+        ...session,
+        usageLimitHolds: holds.get(session.localId) ?? [],
+      })))
       return
     }
 
@@ -236,7 +250,8 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const session = resolveSession(id)
       if (!session) { send(res, 404, { error: 'not found' }); return }
       const agents = sessionRegistry.listAgentsBySession(session.localId)
-      send(res, 200, { ...session, agents })
+      const usageLimitHolds = holdsBySession().get(session.localId) ?? []
+      send(res, 200, { ...session, agents, usageLimitHolds })
       return
     }
 
@@ -358,6 +373,27 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       } catch (err) {
         send(res, 409, { error: err instanceof Error ? err.message : String(err) })
       }
+      return
+    }
+
+    const continueMatch = pathname.match(/^\/api\/agents\/([^/]+)\/usage-limit\/continue$/)
+    if (continueMatch && req.method === 'POST') {
+      try {
+        await continueAfterUsageLimit(decodeURIComponent(continueMatch[1]!))
+        send(res, 200, { ok: true })
+      } catch (err) {
+        send(res, 500, { error: err instanceof Error ? err.message : String(err) })
+      }
+      return
+    }
+
+    const autoContinueMatch = pathname.match(/^\/api\/agents\/([^/]+)\/usage-limit\/auto-continue$/)
+    if (autoContinueMatch && req.method === 'PUT') {
+      const body = await parseBody(req)
+      if (typeof body.enabled !== 'boolean') { send(res, 400, { error: 'enabled required' }); return }
+      const hold = setUsageLimitAutoContinue(decodeURIComponent(autoContinueMatch[1]!), body.enabled)
+      if (!hold) { send(res, 409, { error: 'The session is no longer waiting on a usage limit.' }); return }
+      send(res, 200, hold)
       return
     }
 

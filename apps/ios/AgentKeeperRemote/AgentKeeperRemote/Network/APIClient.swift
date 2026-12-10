@@ -150,4 +150,14 @@ actor APIClient {
     func sendQueuedNow(sessionId: String) async throws {
         _ = try await request("/api/sessions/\(sessionId)/queue/send-now", method: "POST")
     }
+
+    func continueAfterUsageLimit(agentLocalId: String) async throws {
+        _ = try await request("/api/agents/\(agentLocalId)/usage-limit/continue", method: "POST")
+    }
+
+    func setUsageLimitAutoContinue(agentLocalId: String, enabled: Bool) async throws -> UsageLimitHold {
+        let body = try JSONSerialization.data(withJSONObject: ["enabled": enabled])
+        let data = try await request("/api/agents/\(agentLocalId)/usage-limit/auto-continue", method: "PUT", body: body)
+        return try JSONDecoder().decode(UsageLimitHold.self, from: data)
+    }
 }
