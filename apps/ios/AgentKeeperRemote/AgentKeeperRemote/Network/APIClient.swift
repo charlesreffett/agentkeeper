@@ -31,6 +31,18 @@ enum APIError: LocalizedError {
     }
 }
 
+// The server parses queries with URLSearchParams, which reads `+` as a space,
+// and `.urlQueryAllowed` leaves `+`, `&` and `=` raw.
+func queryString(_ params: [(String, String?)]) -> String {
+    var allowed = CharacterSet.urlQueryAllowed
+    allowed.remove(charactersIn: "+&=?#")
+    let pairs = params.compactMap { name, value -> String? in
+        guard let value, !value.isEmpty else { return nil }
+        return "\(name)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value)"
+    }
+    return pairs.isEmpty ? "" : "?" + pairs.joined(separator: "&")
+}
+
 actor APIClient {
     private let config: AppConfig
     private let session = URLSession.shared
@@ -105,12 +117,7 @@ actor APIClient {
     }
 
     func newSessionOptions(projectPath: String? = nil) async throws -> NewSessionOptions {
-        var path = "/api/new-session/options"
-        if let projectPath {
-            let encoded = projectPath.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? projectPath
-            path += "?projectPath=\(encoded)"
-        }
-        let data = try await request(path)
+        let data = try await request("/api/new-session/options" + queryString([("projectPath", projectPath)]))
         return try JSONDecoder().decode(NewSessionOptions.self, from: data)
     }
 
@@ -164,5 +171,16 @@ actor APIClient {
         let body = try JSONSerialization.data(withJSONObject: ["enabled": enabled])
         let data = try await request("/api/agents/\(agentLocalId)/usage-limit/auto-continue", method: "PUT", body: body)
         return try JSONDecoder().decode(UsageLimitHold.self, from: data)
+    }
+
+    func listInvocables(sessionId: String) async throws -> [Invocable] {
+        let data = try await request("/api/sessions/\(sessionId)/invocables")
+        return try JSONDecoder().decode([Invocable].self, from: data)
+    }
+
+    func listInvocables(projectPath: String?, harnessId: String?) async throws -> [Invocable] {
+        let query = queryString([("projectPath", projectPath), ("harnessId", harnessId)])
+        let data = try await request("/api/invocables" + query)
+        return try JSONDecoder().decode([Invocable].self, from: data)
     }
 }

@@ -7,6 +7,7 @@ import * as sessionRegistry from './session-registry'
 import { sendInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readSession } from './sessions'
 import { listCommands } from './commands'
+import { listInvocables } from './invocables'
 import { settingsStore } from './settings'
 import { startAgency, generateAndPersistSessionTitle } from './orchestrator'
 import { listRoles } from './roles'
@@ -353,6 +354,24 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const session = resolveSession(id)
       if (!session) { send(res, 404, { error: 'not found' }); return }
       send(res, 200, await listCommands(session.projectPath))
+      return
+    }
+
+    // The composer's `/` menu for one harness: commands plus skills, named the
+    // way prepareInput expects when the prompt reaches the agent.
+    const invocablesMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/invocables$/)
+    if (invocablesMatch && req.method === 'GET') {
+      const session = resolveSession(invocablesMatch[1]!)
+      if (!session) { send(res, 404, { error: 'not found' }); return }
+      send(res, 200, await listInvocables(session.projectPath, session.harnessId ?? getHarness().id))
+      return
+    }
+
+    if (req.method === 'GET' && pathname === '/api/invocables') {
+      const projectPath = url.searchParams.get('projectPath') || null
+      const harnessId = url.searchParams.get('harnessId') || getHarness().id
+      if (!harnessRegistry.get(harnessId)) { send(res, 400, { error: `Unknown harness: ${harnessId}` }); return }
+      send(res, 200, await listInvocables(projectPath, harnessId))
       return
     }
 

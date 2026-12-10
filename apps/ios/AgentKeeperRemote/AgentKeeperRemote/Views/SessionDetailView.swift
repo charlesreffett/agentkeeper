@@ -22,7 +22,7 @@ struct SessionDetailView: View {
     @State private var liveTitle: String? = nil
     // Bridges the gap between tapping Send and the desktop's first status push.
     @State private var awaitingRunStart = false
-    @State private var commands: [SlashCommand] = []
+    @State private var commands: [Invocable] = []
     @State private var attachments: [AttachmentPayload] = []
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var activePanel: ComposerPanel? = nil
@@ -78,13 +78,13 @@ struct SessionDetailView: View {
     }
 
     // Inline picker: shown while the user types a `/<prefix>` with no space yet.
-    private var slashSuggestions: [SlashCommand] {
+    private var slashSuggestions: [Invocable] {
         guard inputText.hasPrefix("/") else { return [] }
         let word = String(inputText.dropFirst())
         guard !word.contains(" "), !word.contains("\n") else { return [] }
         let q = word.lowercased()
         if q.isEmpty { return commands }
-        return commands.filter { $0.id.lowercased().hasPrefix(q) }
+        return commands.filter { $0.name.lowercased().hasPrefix(q) }
     }
 
     var body: some View {
@@ -212,21 +212,12 @@ struct SessionDetailView: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(slashSuggestions) { cmd in
-                            Button {
-                                inputText = "/\(cmd.id) "
+                        ForEach(slashSuggestions) { item in
+                            InvocableOptionRow(item: item) {
+                                inputText = "/\(item.name) "
                                 inputFocused = true
-                            } label: {
-                                HStack {
-                                    Text("/\(cmd.id)").font(.body.monospaced())
-                                    Spacer()
-                                    Text(cmd.pluginName ?? cmd.scope)
-                                        .font(.caption2).foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 8)
                             Divider()
                         }
                     }
@@ -467,17 +458,17 @@ struct SessionDetailView: View {
     private func panelContent(_ panel: ComposerPanel) -> some View {
         switch panel {
         case .commands:
-            ComposerPanelHeader(text: "Commands")
+            ComposerPanelHeader(text: "Commands & Skills")
             if commands.isEmpty {
-                Text("No commands in this project")
+                Text("No commands or skills in this project")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 6)
                     .padding(.horizontal, 4)
             }
-            ForEach(commands) { cmd in
-                ComposerOptionRow(title: "/\(cmd.id)", selected: false) {
-                    inputText = "/\(cmd.id) "
+            ForEach(commands) { item in
+                InvocableOptionRow(item: item) {
+                    inputText = "/\(item.name) "
                     inputFocused = true
                     withAnimation(.snappy(duration: 0.2)) { activePanel = nil }
                 }
@@ -578,8 +569,12 @@ struct SessionDetailView: View {
 
     private func reloadCommands() async {
         do {
-            commands = try await client.listCommands(sessionId: session.localId)
-            print("[Companion] loaded \(commands.count) commands for session \(session.localId)")
+            do {
+                commands = try await client.listInvocables(sessionId: session.localId)
+            } catch APIError.notFound {
+                // Desktop predates per-harness invocables.
+                commands = try await client.listCommands(sessionId: session.localId).map(\.asInvocable)
+            }
         } catch {
             print("[Companion] listCommands failed: \(error)")
         }

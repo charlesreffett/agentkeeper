@@ -338,3 +338,25 @@ enum SessionStatus: String {
         }
     }
 }
+
+// One entry in the composer's `/` menu for a harness: a command, or a skill
+// the harness invokes natively. `name` is what follows the slash.
+struct Invocable: Codable, Identifiable, Equatable {
+    let kind: String
+    let name: String
+    let description: String
+    let argumentHint: String?
+    let source: String
+    let pluginName: String?
+    var id: String { "\(kind):\(name)" }
+
+    var isSkill: Bool { kind == "skill" }
+    var sourceLabel: String { pluginName ?? source }
+}
+
+extension SlashCommand {
+    // Offline and older-desktop fallback: commands only, no skills.
+    var asInvocable: Invocable {
+        Invocable(kind: "command", name: id, description: "", argumentHint: nil, source: scope, pluginName: pluginName)
+    }
+}
