@@ -6,6 +6,8 @@ describe('classifyHarnessFailure', () => {
     "Harness exited with code 1: You've hit your usage limit. Upgrade to Pro or try again at 3:12 PM.",
     'insufficient_quota: You exceeded your current quota',
     'Your credit balance is too low to access the Anthropic API.',
+    "You've hit your limit · resets 3pm (America/Los_Angeles)",
+    '5-hour limit reached ∙ resets 9am',
   ])('does not retry usage limits: %s', (message) => {
     const failure = classifyHarnessFailure(new Error(message))
     expect(failure.kind).toBe('usage_limit')
@@ -18,6 +20,10 @@ describe('classifyHarnessFailure', () => {
     'API Error: 401 invalid x-api-key',
   ])('does not retry auth failures: %s', (message) => {
     expect(classifyHarnessFailure(new Error(message))).toMatchObject({ kind: 'auth', retryable: false })
+  })
+
+  it('does not mistake a context-window limit for a plan limit', () => {
+    expect(classifyHarnessFailure(new Error('Context limit reached · /compact or /clear to continue')).kind).not.toBe('usage_limit')
   })
 
   it('does not retry a missing binary', () => {
@@ -50,6 +56,15 @@ describe('harnessResultFailure', () => {
       is_error: true,
       errors: ["You've hit your usage limit."],
     })).toBe("You've hit your usage limit.")
+  })
+
+  it('reads the result text of an errored success result', () => {
+    expect(harnessResultFailure({
+      type: 'result',
+      subtype: 'success',
+      is_error: true,
+      result: "You've hit your limit · resets 3pm",
+    })).toBe("You've hit your limit · resets 3pm")
   })
 
   it('ignores successful results', () => {

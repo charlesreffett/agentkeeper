@@ -62,7 +62,7 @@ import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitR
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { interruptSession, terminateSession, resumeSession, sendInput, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun } from './agent'
+import { interruptSession, terminateSession, resumeSession, sendInput, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
 import { harnessSecrets } from './secrets'
 import { settingsStore } from './settings'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
@@ -1086,6 +1086,15 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },
+  )
+  ipcMain.handle(IPC_CHANNELS.sessionsListUsageLimitHolds, () => listUsageLimitHolds())
+  ipcMain.handle(
+    IPC_CHANNELS.sessionsSetUsageLimitAutoContinue,
+    (_event, agentLocalId: string, enabled: boolean) => setUsageLimitAutoContinue(agentLocalId, enabled),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.sessionsContinueAfterUsageLimit,
+    (_event, agentLocalId: string) => continueAfterUsageLimit(agentLocalId),
   )
   ipcMain.handle(
     IPC_CHANNELS.sessionsDeleteHistorical,
