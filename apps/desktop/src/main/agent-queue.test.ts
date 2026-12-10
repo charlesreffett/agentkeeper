@@ -50,7 +50,7 @@ vi.mock('./session-registry', () => ({
   computeSessionStatus: () => 'idle',
 }))
 
-import { interruptSession, listQueued, removeQueued, sendInput, startSession, updateQueued, getActiveSession, setMobileEventNotifier } from './agent'
+import { interruptSession, listQueued, removeQueued, sendInput, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -205,6 +205,26 @@ describe('queue updates for the mobile companion', () => {
       const texts = queuePushes.map((p) => p.event.messages!.map((m) => m.text))
       expect(texts[0]).toEqual(['queued'])
       expect(texts.at(-1)).toEqual([])
+    } finally {
+      setMobileEventNotifier(() => {})
+    }
+  })
+})
+
+describe('usage-limit updates for the mobile companion', () => {
+  it('pushes hold changes as typed messages and skips plain status updates', () => {
+    const pushes: Array<{ sessionId: string; event: Record<string, unknown> }> = []
+    setMobileEventNotifier((sessionId, event) => pushes.push({ sessionId, event: event as never }))
+    try {
+      const hold = { sessionId: 's-1', agentLocalId: 'a-1', resetsAt: 1000, windowLabel: '5-hour', autoContinue: false, nextAttemptAt: null }
+      broadcastStatus({ sessionId: 's-1', agentLocalId: 'a-1', status: 'idle' })
+      broadcastStatus({ sessionId: 's-1', agentLocalId: 'a-1', usageLimit: hold })
+      broadcastStatus({ sessionId: 's-1', agentLocalId: 'a-1', usageLimit: null })
+
+      expect(pushes).toEqual([
+        { sessionId: 's-1', event: { type: 'usage-limit', sessionId: 's-1', agentLocalId: 'a-1', hold } },
+        { sessionId: 's-1', event: { type: 'usage-limit', sessionId: 's-1', agentLocalId: 'a-1', hold: null } },
+      ])
     } finally {
       setMobileEventNotifier(() => {})
     }

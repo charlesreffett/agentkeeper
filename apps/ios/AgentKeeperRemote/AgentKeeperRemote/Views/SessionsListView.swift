@@ -214,15 +214,27 @@ private struct SessionRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle()
-                .fill(session.status == "running" ? Color.green : Color.secondary)
-                .frame(width: 8, height: 8)
+            if session.nextUsageReset != nil {
+                Image(systemName: "hourglass")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .frame(width: 8)
+                    .accessibilityLabel("Paused at usage limit")
+            } else {
+                Circle()
+                    .fill(session.status == "running" ? Color.green : Color.secondary)
+                    .frame(width: 8, height: 8)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.title ?? session.initialPrompt?.prefix(60).description ?? session.localId)
                     .font(.body)
                     .lineLimit(1)
                 HStack {
-                    if let model = session.model {
+                    if let hold = session.nextUsageReset {
+                        Text(UsageLimitFormat.shortResetLine(hold))
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    } else if let model = session.model {
                         Text(model).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()

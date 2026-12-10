@@ -24,6 +24,9 @@ struct SessionDetailView: View {
     @State private var activePanel: ComposerPanel? = nil
     // Keyed by agent: each queue push replaces one agent's whole queue.
     @State private var queuesByAgent: [String: [QueuedMessage]] = [:]
+    @State private var usageHolds: [String: UsageLimitHold] = [:]
+    @State private var usageBusyAgent: String? = nil
+    @State private var usageError: String? = nil
     @State private var queueBusyId: String? = nil
     @State private var queueError: String? = nil
     @State private var editingQueued: QueuedMessage? = nil
@@ -81,6 +84,26 @@ struct SessionDetailView: View {
                 .padding(8)
                 .frame(maxWidth: .infinity)
                 .background(Color.red.opacity(0.1))
+            }
+
+            if !usageHolds.isEmpty {
+                UsageLimitBanner(
+                    holds: usageHolds.values.sorted { $0.agentLocalId < $1.agentLocalId },
+                    agentLabel: agentLabel,
+                    busyAgent: usageBusyAgent,
+                    error: usageError,
+                    onToggle: { hold, enabled in
+                        runUsageAction(hold.agentLocalId) {
+                            let updated = try await client.setUsageLimitAutoContinue(agentLocalId: hold.agentLocalId, enabled: enabled)
+                            usageHolds[updated.agentLocalId] = updated
+                        }
+                    },
+                    onContinue: { hold in
+                        runUsageAction(hold.agentLocalId) {
+                            try await client.continueAfterUsageLimit(agentLocalId: hold.agentLocalId)
+                        }
+                    }
+                )
             }
 
             ScrollViewReader { proxy in
@@ -349,6 +372,25 @@ struct SessionDetailView: View {
         .geometryGroup()
     }
 
+    // Agency sessions name each held agent; a solo session's banner needs no label.
+    private func agentLabel(_ agentLocalId: String) -> String? {
+        guard detail?.agencyName != nil else { return nil }
+        return detail?.agents.first(where: { $0.localId == agentLocalId })?.roleName
+    }
+
+    private func runUsageAction(_ agentLocalId: String, _ action: @escaping () async throws -> Void) {
+        usageBusyAgent = agentLocalId
+        usageError = nil
+        Task {
+            do {
+                try await action()
+            } catch {
+                usageError = error.localizedDescription
+            }
+            usageBusyAgent = nil
+        }
+    }
+
     private var hasDraft: Bool {
         !inputText.trimmingCharacters(in: .whitespaces).isEmpty || !attachments.isEmpty
     }
@@ -460,6 +502,7 @@ struct SessionDetailView: View {
         do {
             detail = try await client.getSession(id: session.localId)
             isRunning = (detail?.status ?? session.status) == "running"
+            usageHolds = Dictionary(uniqueKeysWithValues: (detail?.usageLimitHolds ?? []).map { ($0.agentLocalId, $0) })
         } catch {
             self.error = error.localizedDescription
         }
@@ -526,6 +569,10 @@ struct SessionDetailView: View {
             switch item {
             case .queue(let update):
                 queuesByAgent[update.agentLocalId] = update.messages.isEmpty ? nil : update.messages
+                continue
+            case .usageLimit(let update):
+                usageHolds[update.agentLocalId] = update.hold
+                if update.hold != nil { isRunning = false }
                 continue
             case .event(let e):
                 event = e
@@ -648,5 +695,104 @@ private struct QueuedMessageRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+enum UsageLimitFormat {
+    static func clock(_ date: Date, now: Date = Date()) -> String {
+        if Calendar.current.isDate(date, inSameDayAs: now) {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
+    static func countdown(to date: Date, now: Date = Date()) -> String {
+        let minutes = max(1, Int((date.timeIntervalSince(now) / 60).rounded()))
+        if minutes < 60 { return "in \(minutes)m" }
+        let hours = minutes / 60
+        if hours < 48 { return "in \(hours)h \(minutes % 60)m" }
+        return "in \(Int((Double(hours) / 24).rounded()))d"
+    }
+
+    static func resetLine(_ hold: UsageLimitHold, now: Date = Date()) -> String {
+        guard let reset = hold.resetDate else { return "Reset time unknown" }
+        let what = hold.windowLabel.map { "\($0) limit resets" } ?? "Resets"
+        return "\(what) \(clock(reset, now: now)) (\(countdown(to: reset, now: now)))"
+    }
+
+    static func shortResetLine(_ hold: UsageLimitHold) -> String {
+        guard let reset = hold.resetDate else { return "Usage limit" }
+        return "Usage limit · resets \(clock(reset))"
+    }
+}
+
+private struct UsageLimitBanner: View {
+    let holds: [UsageLimitHold]
+    let agentLabel: (String) -> String?
+    let busyAgent: String?
+    let error: String?
+    let onToggle: (UsageLimitHold, Bool) -> Void
+    let onContinue: (UsageLimitHold) -> Void
+
+    var body: some View {
+        // Countdowns only need minute precision.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Usage limit reached", systemImage: "hourglass")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+                ForEach(holds) { hold in
+                    row(hold, now: context.date)
+                }
+                if let error {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.orange.opacity(0.08))
+        }
+    }
+
+    private func row(_ hold: UsageLimitHold, now: Date) -> some View {
+        let busy = busyAgent == hold.agentLocalId
+        return VStack(alignment: .leading, spacing: 6) {
+            Group {
+                if let label = agentLabel(hold.agentLocalId) {
+                    Text("\(label) · ").fontWeight(.medium) + Text(UsageLimitFormat.resetLine(hold, now: now))
+                } else {
+                    Text(UsageLimitFormat.resetLine(hold, now: now))
+                }
+            }
+            .font(.subheadline)
+            Toggle(isOn: Binding(
+                get: { hold.autoContinue },
+                set: { onToggle(hold, $0) }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hold.resetsAt == nil
+                         ? "Retry automatically every 15 minutes"
+                         : "Continue automatically when the limit resets")
+                        .font(.caption)
+                    if hold.autoContinue, let next = hold.nextAttemptDate {
+                        Text("Next try \(UsageLimitFormat.clock(next, now: now))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disabled(busy)
+            Button {
+                onContinue(hold)
+            } label: {
+                if busy {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else {
+                    Text("Continue now").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(busy)
+        }
     }
 }
