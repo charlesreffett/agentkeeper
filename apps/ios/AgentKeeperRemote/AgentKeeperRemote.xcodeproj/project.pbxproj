@@ -17,6 +17,7 @@
 		BF100008000000000000001A /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF200009000000000000001A /* Security.framework */; };
 		BF100009000000000000001A /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000B000000000000001A /* SetupView.swift */; };
 		BF10000A000000000000001A /* SessionsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000C000000000000001A /* SessionsListView.swift */; };
+		BF100020000000000000001A /* UsageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200020000000000000001A /* UsageView.swift */; };
 		BF10000B000000000000001A /* SessionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000D000000000000001A /* SessionDetailView.swift */; };
 		BF10000C000000000000001A /* NewSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000E000000000000001A /* NewSessionView.swift */; };
 		BF10000D000000000000001A /* OptionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000F000000000000001A /* OptionsStore.swift */; };
@@ -36,6 +37,7 @@
 		BF20000A000000000000001A /* AgentKeeperRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AgentKeeperRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BF20000B000000000000001A /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		BF20000C000000000000001A /* SessionsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsListView.swift; sourceTree = "<group>"; };
+		BF200020000000000000001A /* UsageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageView.swift; sourceTree = "<group>"; };
 		BF20000D000000000000001A /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailView.swift; sourceTree = "<group>"; };
 		BF20000E000000000000001A /* NewSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSessionView.swift; sourceTree = "<group>"; };
 		BF20000F000000000000001A /* OptionsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionsStore.swift; sourceTree = "<group>"; };
@@ -118,6 +120,7 @@
 			children = (
 				BF20000B000000000000001A /* SetupView.swift */,
 				BF20000C000000000000001A /* SessionsListView.swift */,
+				BF200020000000000000001A /* UsageView.swift */,
 				BF20000D000000000000001A /* SessionDetailView.swift */,
 				BF20000E000000000000001A /* NewSessionView.swift */,
 			);
@@ -201,6 +204,7 @@
 				BF100006000000000000001A /* Models.swift in Sources */,
 				BF100009000000000000001A /* SetupView.swift in Sources */,
 				BF10000A000000000000001A /* SessionsListView.swift in Sources */,
+				BF100020000000000000001A /* UsageView.swift in Sources */,
 				BF10000B000000000000001A /* SessionDetailView.swift in Sources */,
 				BF10000C000000000000001A /* NewSessionView.swift in Sources */,
 				BF10000D000000000000001A /* OptionsStore.swift in Sources */,

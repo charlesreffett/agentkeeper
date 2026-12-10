@@ -7,6 +7,8 @@ import * as sessionRegistry from './session-registry'
 import { sendInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readSession } from './sessions'
 import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
+import { getUsageSummary } from './usage/summary'
+import { getUsageLimits } from './usage/limits'
 import { listCommands } from './commands'
 import { listInvocables } from './invocables'
 import { settingsStore } from './settings'
@@ -20,9 +22,11 @@ import { getAvailableModels, getDefaultModel } from './models'
 import { getCapabilities } from './capabilities'
 import { harnessRegistry, getHarness } from './harness/index'
 import { ROLE_EFFORT_VALUES } from '../shared/ipc-contract'
-import type { UsageLimitHold, AppSettings, Attachment, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
+import type { UsageGroupBy, UsageRangeDays, UsageLimitHold, AppSettings, Attachment, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
 
 const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions', 'plan']
+const USAGE_RANGES: UsageRangeDays[] = [1, 7, 30, 90, 365]
+const USAGE_GROUPS: UsageGroupBy[] = ['model', 'harness', 'project', 'source', 'role', 'agency']
 
 /** Validate a client-supplied attachments array down to well-formed entries. */
 function parseAttachments(value: unknown): Attachment[] {
@@ -143,6 +147,25 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
         ...session,
         usageLimitHolds: holds.get(session.localId) ?? [],
       })))
+      return
+    }
+
+    if (req.method === 'GET' && pathname === '/api/usage/limits') {
+      const refresh = url.searchParams.get('refresh')
+      send(res, 200, await getUsageLimits(refresh === 'force' || refresh === 'ifStale' ? refresh : 'cached'))
+      return
+    }
+
+    // Chart series are dropped: the phone shows totals and ranked rows only.
+    if (req.method === 'GET' && pathname === '/api/usage/summary') {
+      const rangeDays = Number(url.searchParams.get('rangeDays')) as UsageRangeDays
+      const groupBy = url.searchParams.get('groupBy') as UsageGroupBy
+      if (!USAGE_RANGES.includes(rangeDays) || !USAGE_GROUPS.includes(groupBy)) {
+        send(res, 400, { error: 'rangeDays and groupBy required' })
+        return
+      }
+      const { series: _series, ...summary } = getUsageSummary({ rangeDays, groupBy, projectPath: null })
+      send(res, 200, summary)
       return
     }
 

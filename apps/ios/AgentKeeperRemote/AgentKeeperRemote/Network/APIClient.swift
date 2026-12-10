@@ -183,4 +183,16 @@ actor APIClient {
         let data = try await request("/api/invocables" + query)
         return try JSONDecoder().decode([Invocable].self, from: data)
     }
+
+    // `ifStale` answers from cache and refreshes old readings in the background;
+    // `force` waits for fresh readings.
+    func usageLimits(refresh: String = "ifStale") async throws -> [UsageLimitsEntry] {
+        let data = try await request("/api/usage/limits" + queryString([("refresh", refresh)]))
+        return try JSONDecoder().decode([UsageLimitsEntry].self, from: data)
+    }
+
+    func usageSummary(rangeDays: Int, groupBy: String) async throws -> UsageSummary {
+        let data = try await request("/api/usage/summary" + queryString([("rangeDays", String(rangeDays)), ("groupBy", groupBy)]))
+        return try JSONDecoder().decode(UsageSummary.self, from: data)
+    }
 }
