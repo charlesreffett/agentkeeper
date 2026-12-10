@@ -11,6 +11,10 @@ const WINDOWS: Record<string, { label: string; windowMinutes: number }> = {
   seven_day_oauth_apps: { label: 'Weekly · apps', windowMinutes: WEEK_MINUTES },
 }
 
+export function claudeWindowLabel(id: string | undefined): string | null {
+  return (id && WINDOWS[id]?.label) || null
+}
+
 function percent(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 }

@@ -16,6 +16,7 @@ import type {
   SessionSummary,
   StartSessionParams,
   TranscriptEvent,
+  UsageLimitHold,
 } from '@shared/ipc-contract'
 import { isGeneralProject } from '@shared/ipc-contract'
 import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from '@/lib/sdk-normalize'
@@ -267,6 +268,39 @@ export const useSessionStore = defineStore('sessions', () => {
   const sessions = reactive<Record<string, LiveSession>>({})
   const agencyCapacities = reactive<Record<string, Record<string, AgencyRoleCapacity>>>({})
   const currentLiveId = ref<string | null>(null)
+  /** Agents stopped by a plan usage limit. Key = agentLocalId. */
+  const usageLimitHolds = reactive<Record<string, UsageLimitHold>>({})
+
+  function applyUsageLimitHold(sessionId: string, agentLocalId: string, hold: UsageLimitHold | null) {
+    if (hold) {
+      usageLimitHolds[agentLocalId] = hold
+      return
+    }
+    if (!usageLimitHolds[agentLocalId]) return
+    delete usageLimitHolds[agentLocalId]
+    // The banner replaced the limit error; once nothing in the session is
+    // held, that error is stale (the agent resumed or the user moved on).
+    const s = sessions[sessionId]
+    if (s && !Object.values(usageLimitHolds).some((h) => h.sessionId === sessionId)) s.error = null
+  }
+
+  function usageLimitHoldsFor(sessionId: string): UsageLimitHold[] {
+    return Object.values(usageLimitHolds).filter((h) => h.sessionId === sessionId)
+  }
+
+  async function setUsageLimitAutoContinue(agentLocalId: string, enabled: boolean) {
+    const hold = await window.agentkeeper.sessions.setUsageLimitAutoContinue(agentLocalId, enabled)
+    const existing = usageLimitHolds[agentLocalId]
+    if (existing) applyUsageLimitHold(existing.sessionId, agentLocalId, hold)
+  }
+
+  async function continueAfterUsageLimit(agentLocalId: string) {
+    await window.agentkeeper.sessions.continueAfterUsageLimit(agentLocalId)
+  }
+
+  void window.agentkeeper.sessions.listUsageLimitHolds().then((holds) => {
+    for (const hold of holds) usageLimitHolds[hold.agentLocalId] = hold
+  }).catch(() => {})
 
   // Buffer for status/event payloads that arrive before the session is
   // registered in the store.
@@ -1445,6 +1479,9 @@ export const useSessionStore = defineStore('sessions', () => {
   })
 
   window.agentkeeper.sessions.onStatus((update) => {
+    if (update.usageLimit !== undefined && update.agentLocalId) {
+      applyUsageLimitHold(update.sessionId, update.agentLocalId, update.usageLimit)
+    }
     const s = sessions[update.sessionId]
     if (s) {
       const prevStatus = s.status
@@ -1764,5 +1801,9 @@ export const useSessionStore = defineStore('sessions', () => {
     runningSessionCount,
     editAndRerun,
     undoEditAndRerun,
+    usageLimitHolds,
+    usageLimitHoldsFor,
+    setUsageLimitAutoContinue,
+    continueAfterUsageLimit,
   }
 })

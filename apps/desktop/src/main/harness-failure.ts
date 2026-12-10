@@ -10,7 +10,9 @@ export interface HarnessFailure {
 
 const MAX_MESSAGE_LENGTH = 400
 
-const USAGE_LIMIT = /usage limit|insufficient[ _-]quota|credit balance|out of credits|insufficient[ _-]credits|purchase more credits/i
+// Claude Code's plan-limit text omits "usage" ("You've hit your limit ·
+// resets 3pm", "5-hour limit reached"); "context limit" must not match.
+const USAGE_LIMIT = /usage limit|hit your (?:\w+ )?limit|(?:session|weekly|5-hour|five-hour|opus|sonnet) limit (?:reached|hit)|insufficient[ _-]quota|credit balance|out of credits|insufficient[ _-]credits|purchase more credits/i
 const AUTH = /\b401\b|\b403\b|unauthori[sz]ed|forbidden|not (logged|signed) in|invalid (api[ _-]?key|x-api-key|token)|authentication (failed|required|error)|(run|please) `?\w+ login`?|token (has )?expired/i
 const CONFIG = /binary not found|\bENOENT\b|can't run agencies|unknown model|model .* (not found|does not exist|not supported)/i
 
@@ -38,6 +40,9 @@ export function harnessResultFailure(event: unknown): string | undefined {
     : []
   if (errors.length) return errors.join('\n')
   if (typeof result['error'] === 'string' && result['error'].trim()) return result['error'].trim()
+  // Claude reports API failures (plan limits included) as subtype 'success'
+  // with is_error and the user-facing text in `result`.
+  if (typeof result['result'] === 'string' && result['result'].trim()) return result['result'].trim()
   return `Harness turn failed${subtype ? ` (${subtype})` : ''}`
 }
 
@@ -50,6 +55,12 @@ export function reconnectDelayMs(attempt: number): number {
 /** Sent in place of the original prompt when the crashed turn had already
  *  produced output: replaying the prompt would redo finished tool work. */
 export function continuationPrompt(failure: HarnessFailure): string {
+  if (failure.kind === 'usage_limit') {
+    return [
+      'Your previous turn was interrupted because the plan usage limit was reached.',
+      'The limit has reset. Check what you already completed, then continue the task from where you left off.',
+    ].join(' ')
+  }
   return [
     'Your previous turn was interrupted because the agent process exited unexpectedly',
     `(${failure.message}).`,

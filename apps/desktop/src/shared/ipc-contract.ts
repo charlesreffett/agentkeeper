@@ -621,6 +621,20 @@ export interface LiveSessionStatusUpdate {
   sdkSessionId?: string
   error?: string
   title?: string
+  /** Present = the agent's usage-limit hold changed; null = hold released. */
+  usageLimit?: UsageLimitHold | null
+}
+
+/** An agent stopped by a plan usage limit, waiting to be continued. */
+export interface UsageLimitHold {
+  sessionId: string
+  agentLocalId: string
+  /** Null when neither the harness nor the last limits reading named a time. */
+  resetsAt: number | null
+  windowLabel: string | null
+  autoContinue: boolean
+  /** When auto-continue will next try; null while auto-continue is off. */
+  nextAttemptAt: number | null
 }
 
 /** Pushed from main to renderer once per query turn, when a result message arrives. */
@@ -1212,6 +1226,9 @@ export interface AgentKeeperApi {
     setModel: (localId: string, model: string) => Promise<SetModelResult>
     setEffort: (localId: string, effort: RoleEffort) => Promise<void>
     setPermissionMode: (localId: string, mode: PermissionMode) => Promise<void>
+    listUsageLimitHolds: () => Promise<UsageLimitHold[]>
+    setUsageLimitAutoContinue: (agentLocalId: string, enabled: boolean) => Promise<UsageLimitHold | null>
+    continueAfterUsageLimit: (agentLocalId: string) => Promise<void>
     deleteHistorical: (projectPath: string | null, sessionId: string) => Promise<void>
     deleteAllHistorical: (projectPath: string | null) => Promise<void>
     deleteAllPersisted: (projectPath: string | null) => Promise<void>
@@ -1558,6 +1575,9 @@ export const IPC_CHANNELS = {
   sessionsSetModel: 'sessions:setModel',
   sessionsSetEffort: 'sessions:setEffort',
   sessionsSetPermissionMode: 'sessions:setPermissionMode',
+  sessionsListUsageLimitHolds: 'sessions:listUsageLimitHolds',
+  sessionsSetUsageLimitAutoContinue: 'sessions:setUsageLimitAutoContinue',
+  sessionsContinueAfterUsageLimit: 'sessions:continueAfterUsageLimit',
   sessionsDeleteHistorical: 'sessions:deleteHistorical',
   sessionsDeleteAllHistorical: 'sessions:deleteAllHistorical',
   sessionsDeleteAllPersisted: 'sessions:deleteAllPersisted',

@@ -15,6 +15,7 @@ import SessionLaunchContext from '@/components/SessionLaunchContext.vue'
 import SessionControlPicker from '@/components/SessionControlPicker.vue'
 import EffortPicker from '@/components/EffortPicker.vue'
 import ContextPanel from '@/components/session/ContextPanel.vue'
+import UsageLimitBanner from '@/components/session/UsageLimitBanner.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
 import type { ScopeOption } from '@/composables/usePageScope'
 import { useSessionStore } from '@/stores/sessions'
@@ -72,6 +73,14 @@ const session = computed(
   // For agency sessions: agentLocalId is not a session key → falls back to rootSession.
   () => store.getSession(selectedAgentLocalId.value) ?? rootSession.value,
 )
+
+const usageLimitHolds = computed(() => store.usageLimitHoldsFor(props.liveId))
+const usageLimitDetail = computed(() => session.value?.error?.replace(/^Usage limit reached — /, '') ?? null)
+function heldAgentLabel(agentLocalId: string): string | null {
+  const agents = rootSession.value?.agents ?? []
+  if (agents.length < 2) return null
+  return agents.find((a) => a.localId === agentLocalId)?.roleName ?? null
+}
 
 // Events for the currently selected agent's stream.
 const agentEvents = computed(() => {
@@ -843,7 +852,14 @@ const streamingEventUuid = computed((): string | undefined => {
       <!-- Transcript area -->
       <div class="flex-1 relative min-h-0">
         <div class="h-full flex flex-col overflow-hidden">
-          <div v-if="session.error || promoteError" class="max-w-4xl mx-auto p-6 w-full shrink-0">
+          <div v-if="usageLimitHolds.length" class="max-w-4xl mx-auto p-6 w-full shrink-0">
+            <UsageLimitBanner
+              :holds="usageLimitHolds"
+              :detail="usageLimitDetail"
+              :agent-label="heldAgentLabel"
+            />
+          </div>
+          <div v-else-if="session.error || promoteError" class="max-w-4xl mx-auto p-6 w-full shrink-0">
             <div
               class="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
             >

@@ -49,6 +49,7 @@ import {
   type ModelsListResult,
   type HarnessModelSnapshot,
   type SetModelResult,
+  type UsageLimitHold,
   type RemoteSource,
   type ResetRequest,
   type RoleDraft,
@@ -216,6 +217,12 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsSetEffort, localId, effort) as Promise<void>,
     setPermissionMode: (localId: string, mode: PermissionMode) =>
       invoke(IPC_CHANNELS.sessionsSetPermissionMode, localId, mode) as Promise<void>,
+    listUsageLimitHolds: () =>
+      invoke(IPC_CHANNELS.sessionsListUsageLimitHolds) as Promise<UsageLimitHold[]>,
+    setUsageLimitAutoContinue: (agentLocalId: string, enabled: boolean) =>
+      invoke(IPC_CHANNELS.sessionsSetUsageLimitAutoContinue, agentLocalId, enabled) as Promise<UsageLimitHold | null>,
+    continueAfterUsageLimit: (agentLocalId: string) =>
+      invoke(IPC_CHANNELS.sessionsContinueAfterUsageLimit, agentLocalId) as Promise<void>,
     deleteHistorical: (projectPath: string | null, sessionId: string) =>
       invoke(IPC_CHANNELS.sessionsDeleteHistorical, projectPath, sessionId) as Promise<void>,
     deleteAllHistorical: (projectPath: string | null) =>

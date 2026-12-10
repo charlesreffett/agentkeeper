@@ -9,11 +9,14 @@ import { getCapabilities } from './capabilities'
 import { validateCustomModel } from './models'
 import { modelSelectionRejection } from './model-mutability'
 import { withSessionModel } from './session-event-model'
-import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
+import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, type HarnessFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
 import type { HarnessEvent, HarnessInputControl } from '@agentkeeper/core'
 import * as costLedger from './cost-ledger'
 import type { SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
-import { recordClaudeRateLimitEvent } from './usage/limits'
+import { getStoredLimitSnapshot, recordClaudeRateLimitEvent } from './usage/limits'
+import { claudeWindowLabel } from './harness/claude-limits'
+import { resolveLimitReset, type LimitReset } from './usage-limit-reset'
+import { UsageLimitHolds } from './usage-limit-holds'
 import { truncateSessionJsonl, restoreSessionJsonl } from './sessions'
 import { calculateCost, calculateCostBreakdown } from './pricing'
 import { isGeneralProject, IPC_CHANNELS } from '../shared/ipc-contract'
@@ -34,6 +37,7 @@ import type {
   Session,
   StartSessionParams,
   SetModelResult,
+  UsageLimitHold,
 } from '../shared/ipc-contract'
 import { AsyncQueue } from './async-queue'
 import { InputQueueStore, toQueuedMessage, type QueueEntry } from './input-queue'
@@ -88,6 +92,9 @@ export interface ActiveSession {
   turnMessage: UserInput | null
   /** Whether the current turn produced output before it ended. */
   turnProgressed: boolean
+  /** Latest plan-limit rejection streamed by the harness. Its failure text
+   *  ("Harness turn failed") may not say "limit", so this is the tiebreaker. */
+  limitRejection: (LimitReset & { type: string | undefined }) | null
   mcpFactory?: NonNullable<InternalStartExtras['mcpFactory']>
   additionalMcpServers?: Record<string, ExternalMcpConfig>
   onTerminalError?: () => void
@@ -176,7 +183,10 @@ function broadcastSessionDeleted(localId: string): void {
   mobileSessionsNotifier?.()
 }
 
-registry.setSessionDeletedNotifier(broadcastSessionDeleted)
+registry.setSessionDeletedNotifier((localId) => {
+  usageLimitHolds.release(localId)
+  broadcastSessionDeleted(localId)
+})
 
 interface UndoBuffer {
   projectPath: string | null
@@ -200,6 +210,71 @@ function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
   }
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.sessionQueue, payload)
+  }
+}
+
+interface HeldTurn {
+  replay: UserInput[]
+  extras: InternalStartExtras
+}
+
+const usageLimitHolds = new UsageLimitHolds<HeldTurn>({
+  resume: async (agentLocalId, held) => {
+    reconnectAttempts.delete(agentLocalId)
+    await scheduledReconnect(agentLocalId, held.extras, held.replay, { announce: true })
+    const s = active.get(agentLocalId)
+    if (s && (await pushHeld(s)) > 0) markRunning(s)
+  },
+  publish: ({ sessionId, agentLocalId }, hold) => {
+    broadcastStatus({ sessionId, agentLocalId, usageLimit: hold })
+  },
+})
+
+export function listUsageLimitHolds(): UsageLimitHold[] {
+  return usageLimitHolds.list()
+}
+
+export function setUsageLimitAutoContinue(agentLocalId: string, enabled: boolean): UsageLimitHold | null {
+  return usageLimitHolds.setAutoContinue(agentLocalId, enabled)
+}
+
+export function continueAfterUsageLimit(agentLocalId: string): Promise<void> {
+  return usageLimitHolds.continueNow(agentLocalId)
+}
+
+// Continuation prompts the app wrote itself, as opposed to user messages
+// already shown in the transcript when they were first sent.
+const continuationTurns = new WeakSet<UserInput>()
+
+function continuationTurn(failure: HarnessFailure): UserInput {
+  const msg: UserInput = { type: 'user', message: { role: 'user', content: continuationPrompt(failure) } }
+  continuationTurns.add(msg)
+  return msg
+}
+
+/** The messages a respawned process needs to pick the interrupted turn back
+ *  up, plus anything the user queued behind it. */
+function takeReplay(session: ActiveSession, failure: HarnessFailure, options: { includeQueued: boolean }): UserInput[] {
+  const replay: UserInput[] = []
+  if (session.turnMessage) {
+    replay.push(session.turnProgressed ? continuationTurn(failure) : session.turnMessage)
+  }
+  // Queued entries go back in their own order: next-turn harnesses still
+  // had them buffered, Claude lost them with the process.
+  replay.push(...session.input.drain().filter((m) => !m.uuid || !inputQueue.findByDelivery(session.agentLocalId, m.uuid)))
+  if (options.includeQueued) {
+    for (const entry of inputQueue.listForAgent(session.agentLocalId)) {
+      if (entry.state === 'pending' && entry.message) replay.push(entry.message)
+    }
+  }
+  return replay
+}
+
+function restartExtrasFor(session: ActiveSession): InternalStartExtras {
+  return {
+    ...(session.mcpFactory ? { mcpFactory: session.mcpFactory } : {}),
+    ...(session.additionalMcpServers ? { additionalMcpServers: session.additionalMcpServers } : {}),
+    ...(session.onTerminalError ? { onTerminalError: session.onTerminalError } : {}),
   }
 }
 
@@ -396,6 +471,15 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       if ((msg as { type: string }).type === 'rate_limit_event') {
         const info = (msg as unknown as { rate_limit_info?: SDKRateLimitInfo }).rate_limit_info
         if (info && session.harnessId === 'claude-code') recordClaudeRateLimitEvent(info)
+        if (info?.status === 'rejected') {
+          session.limitRejection = {
+            resetsAt: typeof info.resetsAt === 'number' ? info.resetsAt * 1000 : 0,
+            windowLabel: claudeWindowLabel(info.rateLimitType),
+            type: info.rateLimitType,
+          }
+        } else if (info && session.limitRejection?.type === info.rateLimitType) {
+          session.limitRejection = null
+        }
       }
 
       if (msg.type === 'result') {
@@ -403,7 +487,9 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         if (resultFailure) throw new Error(resultFailure)
         session.turnMessage = null
         session.turnProgressed = false
+        session.limitRejection = null
         reconnectAttempts.delete(session.agentLocalId)
+        usageLimitHolds.settled(session.agentLocalId)
         const resultMsg = msg as unknown as {
           usage?: {
             input_tokens?: number
@@ -511,33 +597,47 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     }
   } catch (err) {
     if (!session.interrupted) {
-      const failure = classifyHarnessFailure(err)
+      let failure = classifyHarnessFailure(err)
+      if (failure.kind === 'transient' && session.limitRejection) {
+        failure = { kind: 'usage_limit', retryable: false, message: `Usage limit reached — ${failure.message}` }
+      }
       const attempt = reconnectAttempts.get(session.agentLocalId) ?? 0
+      if (failure.kind === 'usage_limit' && session.sdkSessionId) {
+        console.warn(`[agent] session ${session.agentLocalId} hit a usage limit, holding for continue:`, err)
+        const reset = resolveLimitReset({
+          event: session.limitRejection,
+          message: failure.message,
+          snapshot: getStoredLimitSnapshot(session.harnessId),
+        })
+        // A limit wait can last hours, so queued messages go back to held
+        // where the user can still edit or drop them; resume flushes them.
+        const replay = takeReplay(session, failure, { includeQueued: false })
+        inputQueue.holdAll(session.agentLocalId)
+        if (replay.length === 0) {
+          replay.push(continuationTurn(failure))
+        }
+        setStatus(session, 'error', failure.message)
+        reconnectAttempts.delete(session.agentLocalId)
+        // The hold owns recovery; the orchestrator's failure policy would
+        // otherwise restart the agent straight into the same limit.
+        restartScheduled = true
+        usageLimitHolds.hold({
+          sessionId: session.sessionLocalId,
+          agentLocalId: session.agentLocalId,
+          resetsAt: reset?.resetsAt ?? null,
+          windowLabel: reset?.windowLabel ?? null,
+          payload: { replay, extras: restartExtrasFor(session) },
+        })
       // Resume needs the harness's own session id; a crash before init has
       // nothing to resume, so a respawn would just start over silently.
-      if (failure.retryable && attempt < MAX_RECONNECT_ATTEMPTS && session.sdkSessionId) {
+      } else if (failure.retryable && attempt < MAX_RECONNECT_ATTEMPTS && session.sdkSessionId) {
         reconnectAttempts.set(session.agentLocalId, attempt + 1)
         const delayMs = reconnectDelayMs(attempt)
         console.warn(`[agent] session ${session.agentLocalId} harness error, reconnecting (attempt ${attempt + 1}/${MAX_RECONNECT_ATTEMPTS}) in ${delayMs}ms:`, err)
         setStatus(session, 'error', `Agent disconnected — reconnecting (attempt ${attempt + 1} of ${MAX_RECONNECT_ATTEMPTS})…`)
         restartScheduled = true
-        const replay: UserInput[] = []
-        if (session.turnMessage) {
-          replay.push(session.turnProgressed
-            ? { type: 'user', message: { role: 'user', content: continuationPrompt(failure) } }
-            : session.turnMessage)
-        }
-        // Queued entries go back in their own order: next-turn harnesses still
-        // had them buffered, Claude lost them with the process.
-        replay.push(...session.input.drain().filter((m) => !m.uuid || !inputQueue.findByDelivery(session.agentLocalId, m.uuid)))
-        for (const entry of inputQueue.listForAgent(session.agentLocalId)) {
-          if (entry.state === 'pending' && entry.message) replay.push(entry.message)
-        }
-        const restartExtras: InternalStartExtras = {
-          ...(session.mcpFactory ? { mcpFactory: session.mcpFactory } : {}),
-          ...(session.additionalMcpServers ? { additionalMcpServers: session.additionalMcpServers } : {}),
-          ...(session.onTerminalError ? { onTerminalError: session.onTerminalError } : {}),
-        }
+        const replay = takeReplay(session, failure, { includeQueued: true })
+        const restartExtras = restartExtrasFor(session)
         setTimeout(() => void scheduledReconnect(session.agentLocalId, restartExtras, replay), delayMs)
       } else {
         console.error(`[agent] session ${session.agentLocalId} stream error (${failure.kind}):`, err)
@@ -862,6 +962,7 @@ export async function startSession(
     turnCount: costLedger.getAgentTurnCount(agentLocalId),
     turnMessage: initialUserMsg,
     turnProgressed: false,
+    limitRejection: null,
     mcpFactory,
     additionalMcpServers: extras.additionalMcpServers,
     onTerminalError: extras.onTerminalError,
@@ -1002,6 +1103,7 @@ export async function sendInput(
   attachments?: Attachment[],
   options: { flushHeld?: boolean } = {},
 ): Promise<void> {
+  usageLimitHolds.release(sessionId)
   const busy = openSession(sessionId)
   if (busy && isBusy(busy)) {
     const entry = inputQueue.add({
@@ -1039,6 +1141,7 @@ export function listQueued(sessionId: string): QueuedMessage[] {
 }
 
 export async function sendQueuedNow(sessionId: string): Promise<void> {
+  usageLimitHolds.release(sessionId)
   const agentIds = [...new Set(
     inputQueue.listForSession(sessionId).filter((entry) => entry.state === 'held').map((entry) => entry.agentLocalId),
   )]
@@ -1114,6 +1217,7 @@ export async function updateQueued(id: string, text: string): Promise<void> {
 }
 
 export async function interruptSession(sessionId: string): Promise<boolean> {
+  usageLimitHolds.release(sessionId)
   const targets = [...active.values()].filter(
     s => s.agentLocalId === sessionId || s.sessionLocalId === sessionId
   )
@@ -1130,6 +1234,7 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
 }
 
 export async function terminateSession(sessionId: string): Promise<void> {
+  usageLimitHolds.release(sessionId)
   const targets = [...active.values()].filter(
     s => s.agentLocalId === sessionId || s.sessionLocalId === sessionId
   )
@@ -1174,6 +1279,7 @@ export function setAgentStatus(sessionId: string, status: LiveSessionStatus): vo
 }
 
 export async function resumeSession(localId: string): Promise<string> {
+  usageLimitHolds.release(localId)
   const agent = registry.getAgent(localId)
   const persistedSession = registry.getSession(agent?.sessionLocalId ?? localId)
   if (!persistedSession) throw new Error(`No persisted session found for id "${localId}"`)
@@ -1202,6 +1308,7 @@ async function scheduledReconnect(
   agentLocalId: string,
   extras: InternalStartExtras,
   replay: UserInput[] = [],
+  options: { announce?: boolean } = {},
 ): Promise<void> {
   if (restartingIds.has(agentLocalId)) return
   restartingIds.add(agentLocalId)
@@ -1235,7 +1342,12 @@ async function scheduledReconnect(
     )
     const s = active.get(agentLocalId)
     if (s && replay.length) {
-      for (const msg of replay) s.input.push(msg)
+      for (const msg of replay) {
+        // Crash replays are invisible plumbing; a limit continue is a new
+        // turn the user should see in the transcript.
+        if (options.announce && continuationTurns.has(msg)) broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: msg })
+        s.input.push(msg)
+      }
       setStatus(s, 'running')
     }
   } catch (err) {

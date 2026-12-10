@@ -88,6 +88,10 @@ export async function getUsageLimits(mode: UsageLimitsRefresh): Promise<UsageLim
   return entries()
 }
 
+export function getStoredLimitSnapshot(harnessId: string): HarnessLimitSnapshot | null {
+  return load()[harnessId] ?? null
+}
+
 export function recordClaudeRateLimitEvent(info: SDKRateLimitInfo): void {
   const all = load()
   const next = applyClaudeRateLimitEvent(all['claude-code'] ?? null, info)
