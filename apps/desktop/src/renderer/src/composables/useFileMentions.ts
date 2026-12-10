@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { refDebounced } from '@vueuse/core'
 import type { FileSearchResult } from '@shared/ipc-contract'
+import { formatFileMention } from '@shared/file-mentions'
 import { queryKeys } from '@/lib/queryKeys'
 
 const SEARCH_LIMIT = 50
@@ -19,6 +20,27 @@ export interface MentionToken {
 /** The `@token` the caret sits in, if any. `@` must start the text or follow
  *  whitespace so emails and decorators (`me@x.com`, `foo@bar`) stay plain text. */
 export function mentionAt(text: string, caret: number): MentionToken | null {
+  for (let start = caret - 1; start >= 0; start--) {
+    if (text[start] !== '@' || text[start + 1] !== '"') continue
+    if (start > 0 && !/\s/.test(text[start - 1]!)) continue
+    let escaped = false
+    let end = start + 2
+    for (; end < text.length; end++) {
+      const char = text[end]!
+      if (escaped) {
+        escaped = false
+      } else if (char === '\\') {
+        escaped = true
+      } else if (char === '"') {
+        end++
+        break
+      }
+    }
+    if (caret < start + 2 || caret > end) continue
+    const queryEnd = text[end - 1] === '"' ? Math.min(caret, end - 1) : caret
+    return { start, end, query: text.slice(start + 2, queryEnd) }
+  }
+
   let start = caret
   while (start > 0 && !/\s/.test(text[start - 1]!)) start--
   // Caret before the `@` isn't inside the token.
@@ -34,12 +56,13 @@ export function useFileMentions(
   text: Ref<string>,
   caret: Ref<number>,
   rootPath: Ref<string | null>,
+  enabled: Ref<boolean>,
 ) {
   const selectedIndex = ref(0)
   // Esc dismisses the menu for the current token only; a new `@` reopens it.
   const dismissedStart = ref<number | null>(null)
 
-  const token = computed(() => (rootPath.value ? mentionAt(text.value, caret.value) : null))
+  const token = computed(() => (enabled.value && rootPath.value ? mentionAt(text.value, caret.value) : null))
 
   watch(() => token.value?.start ?? null, (start) => {
     if (start !== dismissedStart.value) dismissedStart.value = null
@@ -53,7 +76,7 @@ export function useFileMentions(
   const search = useQuery({
     queryKey: computed(() => queryKeys.files.search(rootPath.value ?? '', debouncedQuery.value)),
     queryFn: () => window.agentkeeper.fs.searchFiles(rootPath.value!, debouncedQuery.value, SEARCH_LIMIT),
-    enabled: computed(() => isOpen.value && !!rootPath.value && debouncedQuery.value.trim().length > 0),
+    enabled: computed(() => enabled.value && isOpen.value && !!rootPath.value && debouncedQuery.value.trim().length > 0),
     staleTime: 10_000,
     // An unregistered root throws; retrying would hold Enter/Tab in 'loading'.
     retry: false,
@@ -103,7 +126,7 @@ export function useFileMentions(
     if (!t) return null
     const before = text.value.slice(0, t.start)
     const after = text.value.slice(t.end)
-    const mention = `@${item.path}`
+    const mention = formatFileMention(item.path)
     const spacer = /^\s/.test(after) ? '' : ' '
     return { text: before + mention + spacer + after, caret: before.length + mention.length + 1 }
   }

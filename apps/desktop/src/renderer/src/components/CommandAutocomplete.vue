@@ -15,8 +15,16 @@ const emit = defineEmits<{
 const listRef = ref<HTMLUListElement | null>(null)
 
 function sourceLabel(item: Invocable): string {
-  if (item.source === 'plugin') return item.pluginName ? `From ${item.pluginName}` : 'Plugin'
-  return item.source === 'project' ? 'Project' : 'Global'
+  switch (item.source) {
+    case 'project': return 'Project'
+    case 'global': return 'Global'
+    case 'plugin': return item.pluginName ? `From ${item.pluginName}` : 'Plugin'
+    default: return assertNever(item.source)
+  }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unknown invocable source: ${String(value)}`)
 }
 
 watch(

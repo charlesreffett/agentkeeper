@@ -3,6 +3,7 @@ import { webContents } from 'electron'
 import path from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc-contract.js'
 import type { GitStatusChangedEvent, GitBranchChangedEvent, FsChangedEvent } from '../shared/ipc-contract.js'
+import { invalidateFileList } from './fs-search.js'
 
 interface WatchEntry {
   gitWatcher: FSWatcher
@@ -132,6 +133,7 @@ function scheduleFsEmit(projectPath: string): void {
   if (entry.fsDebounceTimer !== null) clearTimeout(entry.fsDebounceTimer)
   entry.fsDebounceTimer = setTimeout(() => {
     entry.fsDebounceTimer = null
+    invalidateFileList(projectPath)
     emitToSubscribers(entry, IPC_CHANNELS.fsChanged, { projectPath } as FsChangedEvent)
   }, 400)
 }
