@@ -34,6 +34,7 @@ import type {
   SetModelResult,
 } from '../shared/ipc-contract'
 import { AsyncQueue } from './async-queue'
+import { prepareInput } from './invocables'
 import type { WorkItemRegistryFull } from './plugins'
 import * as registry from './session-registry'
 
@@ -555,10 +556,12 @@ async function consumeStream(session: ActiveSession): Promise<void> {
 const ATTACHMENT_INLINE_LIMIT = 8_000
 
 async function messageFromInput(
-  text: string,
-  attachments?: Attachment[],
-  cwd?: string,
+  rawText: string,
+  attachments: Attachment[] | undefined,
+  cwd: string | undefined,
+  invocation: { projectPath: string | null; harnessId: string },
 ): Promise<{type:'user';message:{role:'user';content:unknown}}> {
+  const text = await prepareInput(invocation.projectPath, invocation.harnessId, rawText).catch(() => rawText)
   if (!attachments || attachments.length === 0) {
     return { type: 'user', message: { role: 'user', content: text } }
   }
@@ -660,7 +663,7 @@ export async function startSession(
   const cwd = params.worktreePath ?? (isGeneralProject(params.projectPath) ? os.homedir() : params.projectPath)
   const initialUserMsg = isResume
     ? null
-    : await messageFromInput(params.initialPrompt, params.initialAttachments, cwd)
+    : await messageFromInput(params.initialPrompt, params.initialAttachments, cwd, { projectPath: params.worktreePath ?? params.projectPath ?? null, harnessId })
   if (initialUserMsg) {
     input.push(initialUserMsg)
   }
@@ -852,7 +855,7 @@ export async function sendInput(sessionId: string, text: string, attachments?: A
     }, { inputPending: true })
     s = active.get(sessionId)!
   }
-  const userMsg = await messageFromInput(text, attachments, s.worktreePath ?? s.projectPath ?? os.homedir())
+  const userMsg = await messageFromInput(text, attachments, s.worktreePath ?? s.projectPath ?? os.homedir(), { projectPath: s.worktreePath ?? s.projectPath, harnessId: s.harnessId })
   broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: userMsg })
   s.input.push(userMsg)
   // A parked session's ceiling timer must not fire mid-turn after a manual resume.

@@ -1,24 +1,37 @@
 import { ref, watch, computed } from 'vue'
 import type { Ref } from 'vue'
-import type { SlashCommand } from '@shared/ipc-contract'
+import type { Invocable } from '@shared/ipc-contract'
 
-export function useCommandAutocomplete(text: Ref<string>, projectPath: Ref<string>) {
-  const allCommands = ref<SlashCommand[]>([])
+const LEADING_NAME = /^\/(\S+)[ \t]+$/
+
+function matches(item: Invocable, prefix: string): boolean {
+  const name = item.name.toLowerCase()
+  if (name.startsWith(prefix)) return true
+  // Plugin entries are namespaced; typing the bare name should still find them.
+  const colon = name.indexOf(':')
+  return colon !== -1 && name.slice(colon + 1).startsWith(prefix)
+}
+
+export function useCommandAutocomplete(
+  text: Ref<string>,
+  projectPath: Ref<string>,
+  harnessId: Ref<string | null | undefined>,
+) {
+  const allItems = ref<Invocable[]>([])
   const selectedIndex = ref(-1)
   const forceOpen = ref(false)
 
-  watch(
-    projectPath,
-    async (path) => {
-      if (!path) return
-      try {
-        allCommands.value = await window.agentkeeper.commands.list(path)
-      } catch {
-        allCommands.value = []
-      }
-    },
-    { immediate: true },
-  )
+  async function load() {
+    const harness = harnessId.value
+    if (!harness) { allItems.value = []; return }
+    try {
+      allItems.value = await window.agentkeeper.commands.listInvocables(projectPath.value || null, harness)
+    } catch {
+      allItems.value = []
+    }
+  }
+
+  watch([projectPath, harnessId], () => { void load() }, { immediate: true })
 
   const slashPrefix = computed<string | null>(() => {
     const v = text.value
@@ -28,18 +41,32 @@ export function useCommandAutocomplete(text: Ref<string>, projectPath: Ref<strin
     return word.toLowerCase()
   })
 
-  const suggestions = computed<SlashCommand[]>(() => {
-    if (forceOpen.value) return allCommands.value
+  // Re-read on each fresh `/` so skills installed mid-session show up.
+  watch(slashPrefix, (now, before) => {
+    if (now !== null && before === null) void load()
+  })
+
+  const suggestions = computed<Invocable[]>(() => {
+    if (forceOpen.value) return allItems.value
     const prefix = slashPrefix.value
     if (prefix === null) return []
-    return allCommands.value.filter((cmd) => cmd.id.toLowerCase().startsWith(prefix))
+    return allItems.value.filter((item) => matches(item, prefix))
   })
 
   const isOpen = computed(
     () =>
-      (forceOpen.value && allCommands.value.length > 0) ||
+      (forceOpen.value && allItems.value.length > 0) ||
       (slashPrefix.value !== null && suggestions.value.length > 0),
   )
+
+  /** Argument hint for the invocation the composer currently holds, shown
+   *  until the user starts typing arguments. */
+  const activeHint = computed<{ name: string; hint: string } | null>(() => {
+    const match = text.value.match(LEADING_NAME)
+    if (!match) return null
+    const item = allItems.value.find((i) => i.name === match[1])
+    return item?.argumentHint ? { name: item.name, hint: item.argumentHint } : null
+  })
 
   watch(suggestions, () => {
     selectedIndex.value = -1
@@ -62,7 +89,7 @@ export function useCommandAutocomplete(text: Ref<string>, projectPath: Ref<strin
       selectedIndex.value >= suggestions.value.length - 1 ? 0 : selectedIndex.value + 1
   }
 
-  function selectIndex(i: number): SlashCommand | null {
+  function selectIndex(i: number): Invocable | null {
     return suggestions.value[i] ?? null
   }
 
@@ -74,11 +101,15 @@ export function useCommandAutocomplete(text: Ref<string>, projectPath: Ref<strin
   function openAll() {
     forceOpen.value = true
     selectedIndex.value = -1
+    void load()
   }
 
-  function resolveBody(cmd: SlashCommand): string {
-    return cmd.body.replace(/\$ARGUMENTS/g, '').trim()
+  /** Replaces the leading `/word` (or an empty composer) with the picked
+   *  invocation, keeping anything the user already typed after it. */
+  function insertion(item: Invocable): string {
+    const rest = text.value.startsWith('/') ? text.value.replace(/^\/\S*\s*/, '') : text.value
+    return `/${item.name} ${rest}`
   }
 
-  return { isOpen, suggestions, selectedIndex, moveUp, moveDown, selectIndex, close, openAll, resolveBody }
+  return { isOpen, suggestions, selectedIndex, activeHint, moveUp, moveDown, selectIndex, close, openAll, insertion }
 }

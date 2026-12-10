@@ -6,34 +6,12 @@ import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import type { RemoveSkillsResult, Skill, SkillPreview } from '../shared/ipc-contract'
 import { getHarness, harnessRegistry } from './harness/index'
+import { parseSkillFrontmatter } from './skill-frontmatter'
 
 const execFileAsync = promisify(execFile)
 // The skills CLI's hidden universal target uses `.agents/skills` for both
 // project and global installs. Harness-specific targets diverge globally.
 const MANAGED_SKILLS_INSTALL_AGENT = 'universal'
-
-function parseFrontmatter(source: string): {
-  name: string
-  description: string
-  body: string
-} {
-  const trimmed = source.replace(/^﻿/, '')
-  if (trimmed.startsWith('---')) {
-    const end = trimmed.indexOf('\n---', 3)
-    if (end !== -1) {
-      const fm = trimmed.slice(3, end)
-      const body = trimmed.slice(end + 4).replace(/^\r?\n/, '').trimEnd()
-      const nameMatch = fm.match(/^name:\s*(.+)$/m)
-      const descMatch = fm.match(/^description:\s*(.+)$/m)
-      return {
-        name: nameMatch ? nameMatch[1]!.trim() : '',
-        description: descMatch ? descMatch[1]!.trim() : '',
-        body,
-      }
-    }
-  }
-  return { name: '', description: '', body: trimmed.trimEnd() }
-}
 
 /**
  * Strip ANSI / terminal control sequences so we can parse decorated CLI
@@ -353,7 +331,7 @@ async function listScope(
         if (!(await fs.stat(registeredDir)).isDirectory()) continue
         const physicalDir = await fs.realpath(registeredDir)
         const content = await fs.readFile(path.join(physicalDir, 'SKILL.md'), 'utf8')
-        const { name, description, body } = parseFrontmatter(content)
+        const { name, description, body, argumentHint, userInvocable } = parseSkillFrontmatter(content)
         const key = path.resolve(physicalDir)
         const existing = byPhysicalPath.get(key)
         if (existing) {
@@ -373,6 +351,8 @@ async function listScope(
           namespace: skillNamespace(entry, name || entry, sources),
           name: name || entry,
           description,
+          ...(argumentHint ? { argumentHint } : {}),
+          userInvocable,
           body,
         })
       } catch {
@@ -733,10 +713,11 @@ export async function saveSkill(
   await fs.mkdir(skillDir, { recursive: true })
   await fs.writeFile(skillFile, content.trimEnd() + '\n', 'utf8')
   await reconcileCanonicalScope(scope, projectPath)
-  const { name, description, body } = parseFrontmatter(content)
+  const { name, description, body, argumentHint, userInvocable } = parseSkillFrontmatter(content)
   return {
     id, scope, ...(scope === 'project' ? { projectPath } : {}), path: skillDir,
     locations: [skillDir], harnessIds: [], managed: true,
-    conflict: false, namespace: skillNamespace(id, name || id, new Map()), name: name || id, description, body,
+    conflict: false, namespace: skillNamespace(id, name || id, new Map()), name: name || id, description,
+    ...(argumentHint ? { argumentHint } : {}), userInvocable, body,
   }
 }

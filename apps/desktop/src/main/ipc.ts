@@ -73,6 +73,7 @@ import * as sessionRegistry from './session-registry'
 import { executeReset } from './reset'
 import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkills, removeSkill, removeSkills, saveSkill } from './skills'
 import { adoptCommand, listCommands, removeCommand, saveCommand, generateCommandContent } from './commands'
+import { listInvocables } from './invocables'
 import { listPlans, getPlan, createPlan, updatePlan, deletePlan, removeSessionFromPlans, removeAllSessionsFromPlans, linkSessionToPlan, broadcastPlanUpdated } from './plans'
 import { listPlanJobs, sessionActivity } from './plan-orchestration'
 import { harnessRegistry, getHarness } from './harness/index'
@@ -674,6 +675,17 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         return await listCommands(projectPath)
       } catch (err) {
         console.error('[ipc] commands:list failed:', err)
+        throw new Error(err instanceof Error ? err.message : String(err))
+      }
+    },
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.commandsListInvocables,
+    async (_event, projectPath: string | null, harnessId: string) => {
+      try {
+        return await listInvocables(projectPath, harnessId)
+      } catch (err) {
+        console.error('[ipc] commands:listInvocables failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },

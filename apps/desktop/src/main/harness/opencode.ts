@@ -62,6 +62,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     agencies: true,
     modelSelection: 'idle',
     customModels: true,
+    skillInvocation: 'none',
   }
   readonly authentication = {
     login: { command: 'opencode', args: ['auth', 'login'], label: 'Authenticate' },
