@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Check, ChevronRight, Copy, Loader2 } from '@/components/icons/app-icons'
-import { type ActivityItem, describeActivity, displayCommand } from '@/lib/transcriptGrouping'
+import { type ActivityItem, describeActivity, displayCommand } from '@shared/transcript-grouping'
 import { formatElapsed, toolResultText } from '@/lib/toolResultText'
 
 const props = defineProps<{ item: ActivityItem; running?: boolean }>()

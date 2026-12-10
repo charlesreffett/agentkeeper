@@ -143,12 +143,14 @@ struct LiveEvent: Codable, Identifiable {
     let sessionId: String?
     let agentLocalId: String?
     let message: EventMessage?
+    // History only: a collapsed run of tool calls instead of prose.
+    let activity: ActivityEntry?
 
     // Live WS events have no transcript uuid; a per-instance fallback keeps ForEach
     // identity stable for them too.
     private let localId = UUID()
 
-    enum CodingKeys: String, CodingKey { case uuid, sessionId, agentLocalId, message }
+    enum CodingKeys: String, CodingKey { case uuid, sessionId, agentLocalId, message, activity }
 
     // Transcript uuid when present (also the pagination cursor); else the fallback.
     var id: String { uuid ?? localId.uuidString }
@@ -272,6 +274,7 @@ enum SessionStreamItem {
     case queue(QueueUpdate)
     case usageLimit(UsageLimitUpdate)
     case status(StatusUpdate)
+    case activity(LiveActivity)
 }
 
 // An agent stopped by a plan usage limit. Times are epoch milliseconds.
@@ -359,4 +362,22 @@ extension SlashCommand {
     var asInvocable: Invocable {
         Invocable(kind: "command", name: id, description: "", argumentHint: nil, source: scope, pluginName: pluginName)
     }
+}
+
+struct ActivityEntry: Codable {
+    let label: String
+    let failed: Bool
+    let items: [ActivityItemEntry]
+}
+
+struct ActivityItemEntry: Codable {
+    let label: String
+    let failed: Bool
+}
+
+// Present-tense label for the tool call an agent just started.
+struct LiveActivity: Codable {
+    let sessionId: String
+    let agentLocalId: String?
+    let label: String
 }

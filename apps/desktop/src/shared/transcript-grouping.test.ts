@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ContentBlock, TranscriptEvent } from '@shared/ipc-contract'
-import { activityGroupLabel, displayCommand, groupTranscript, liveNarration, type ActivityGroup } from './transcriptGrouping'
+import type { ContentBlock, TranscriptEvent } from './ipc-contract'
+import { activityGroupLabel, displayCommand, groupTranscript, liveNarration, type ActivityGroup } from './transcript-grouping'
 
 let sequence = 0
 function event(role: 'user' | 'assistant' | 'system', content: ContentBlock[], extra: Partial<TranscriptEvent> = {}): TranscriptEvent {

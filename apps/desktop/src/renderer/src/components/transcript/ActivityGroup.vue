@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ChevronRight, Loader2 } from '@/components/icons/app-icons'
-import type { ActivityGroup, ActivityItem } from '@/lib/transcriptGrouping'
-import { activityGroupLabel, isItemRunning } from '@/lib/transcriptGrouping'
+import type { ActivityGroup, ActivityItem } from '@shared/transcript-grouping'
+import { activityGroupLabel, isItemRunning } from '@shared/transcript-grouping'
 import ToolActivityRow from './ToolActivityRow.vue'
 import UnknownBlock from './UnknownBlock.vue'
 

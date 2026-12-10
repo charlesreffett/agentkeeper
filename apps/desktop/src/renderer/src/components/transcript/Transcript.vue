@@ -5,7 +5,7 @@ import type { Attachment, ContentBlock, TranscriptEvent } from '@shared/ipc-cont
 import TranscriptEventView from './TranscriptEvent.vue'
 import TurnActivityGroup from './TurnActivityGroup.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
-import { groupTranscript } from '@/lib/transcriptGrouping'
+import { groupTranscript } from '@shared/transcript-grouping'
 
 defineOptions({ inheritAttrs: false })
 

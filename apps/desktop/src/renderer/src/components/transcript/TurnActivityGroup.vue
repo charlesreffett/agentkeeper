@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ChevronRight, Loader2 } from '@/components/icons/app-icons'
-import { liveNarration, type WorkTurn } from '@/lib/transcriptGrouping'
+import { liveNarration, type WorkTurn } from '@shared/transcript-grouping'
 import ActivityGroup from './ActivityGroup.vue'
 import TextBlock from './TextBlock.vue'
 import ThinkingBlock from './ThinkingBlock.vue'

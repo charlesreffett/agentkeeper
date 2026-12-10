@@ -6,6 +6,7 @@ import type { WebSocket } from 'ws'
 import * as sessionRegistry from './session-registry'
 import { sendInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readSession } from './sessions'
+import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
 import { listCommands } from './commands'
 import { listInvocables } from './invocables'
 import { settingsStore } from './settings'
@@ -19,7 +20,7 @@ import { getAvailableModels, getDefaultModel } from './models'
 import { getCapabilities } from './capabilities'
 import { harnessRegistry, getHarness } from './harness/index'
 import { ROLE_EFFORT_VALUES } from '../shared/ipc-contract'
-import type { UsageLimitHold, AppSettings, Attachment, ContentBlock, TranscriptEvent, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
+import type { UsageLimitHold, AppSettings, Attachment, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
 
 const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions', 'plan']
 
@@ -34,31 +35,6 @@ function parseAttachments(value: unknown): Attachment[] {
     out.push({ name: a.name, mimeType: a.mimeType, content: a.content })
   }
   return out
-}
-
-/** Flatten a transcript event's content blocks into a single display string. */
-function blocksToText(blocks: ContentBlock[]): string {
-  // Conversation view only — keep human-readable prose. Tool calls, tool
-  // results (e.g. Read output with cat -n line numbers), and thinking blocks
-  // are noise on a phone, so they're dropped.
-  return blocks
-    .map((b) => (b.type === 'text' ? b.text : ''))
-    .filter((s) => s.trim())
-    .join('\n')
-}
-
-/** Map a JSONL transcript event to the LiveEvent shape the mobile app decodes. */
-function transcriptToMobileEvent(ev: TranscriptEvent, sessionId: string, agentLocalId: string): unknown {
-  const role = ev.role ?? (ev.kind === 'assistant' ? 'assistant' : 'user')
-  return {
-    uuid: ev.uuid,
-    sessionId,
-    agentLocalId,
-    message: {
-      type: role,
-      message: { role, content: blocksToText(ev.content) },
-    },
-  }
 }
 
 function holdsBySession(): Map<string, UsageLimitHold[]> {
@@ -327,12 +303,10 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       }
       const transcript = await readSession(session.worktreePath ?? session.projectPath, entry.sdkSessionId, session.harnessId)
       const rawCount = transcript?.events.length ?? 0
-      // Chronological prose-only turns. Pagination walks this list from the tail
-      // backwards: `before` is a uuid cursor, `limit` the page size.
-      const filtered = (transcript?.events ?? [])
-        .filter(e => e.kind === 'user' || e.kind === 'assistant')
-        .filter(e => !e.isMeta && !e.isSidechain)
-        .filter(e => blocksToText(e.content).trim().length > 0)
+      // Prose plus one collapsed entry per run of tool calls, oldest first.
+      // Pagination walks this list from the tail backwards: `before` is a uuid
+      // cursor, `limit` the page size.
+      const filtered = buildMobileTimeline(transcript?.events ?? [], id, entry.localId)
       const limitParam = Number(url.searchParams.get('limit'))
       const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 200) : 25
       const before = url.searchParams.get('before')
@@ -342,7 +316,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
         if (idx >= 0) endIdx = idx // exclusive: page is the events strictly before the cursor
       }
       const startIdx = Math.max(0, endIdx - limit)
-      const events = filtered.slice(startIdx, endIdx).map(e => transcriptToMobileEvent(e, id, entry.localId))
+      const events = filtered.slice(startIdx, endIdx)
       console.log(`[mobile-server] events: transcript=${transcript ? 'found' : 'null'} rawEvents=${rawCount} filtered=${filtered.length} limit=${limit} before=${before ?? 'none'} window=[${startIdx},${endIdx}) returned=${events.length}`)
       send(res, 200, events)
       return
@@ -581,10 +555,17 @@ function scheduleSessionsChanged(): void {
 export function notifyMobileSubscribers(sessionId: string, event: unknown): void {
   const set = subscribers.get(sessionId)
   if (!set) return
-  const payload = JSON.stringify(event)
+  const payloads = [JSON.stringify(event)]
+  // Live tool calls carry no prose, so the phone would show nothing while an
+  // agent works; a one-line label stands in until the turn's history reloads.
+  const live = event as { agentLocalId?: string; message?: unknown } | null
+  const activity = live && 'message' in live ? liveActivityLabel(live.message) : null
+  if (activity) payloads.push(JSON.stringify({ type: 'activity', sessionId, agentLocalId: live?.agentLocalId ?? null, label: activity }))
   let sent = 0
   for (const ws of set) {
-    if (ws.readyState === ws.OPEN) { ws.send(payload); sent++ }
+    if (ws.readyState !== ws.OPEN) continue
+    for (const payload of payloads) ws.send(payload)
+    sent++
   }
   console.log(`[mobile-server] notify session=${sessionId} subscribers=${set.size} sent=${sent}`)
 }

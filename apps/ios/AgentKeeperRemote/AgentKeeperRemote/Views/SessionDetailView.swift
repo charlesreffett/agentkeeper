@@ -22,6 +22,7 @@ struct SessionDetailView: View {
     @State private var liveTitle: String? = nil
     // Bridges the gap between tapping Send and the desktop's first status push.
     @State private var awaitingRunStart = false
+    @State private var liveActivity: String? = nil
     @State private var commands: [Invocable] = []
     @State private var attachments: [AttachmentPayload] = []
     @State private var photoItems: [PhotosPickerItem] = []
@@ -50,7 +51,9 @@ struct SessionDetailView: View {
     // Image-only user messages still render (attachment with no caption).
     private var visibleEvents: [LiveEvent] {
         events.filter {
-            !$0.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !$0.imageDatas.isEmpty
+            $0.activity != nil
+                || !$0.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !$0.imageDatas.isEmpty
         }
     }
 
@@ -172,7 +175,22 @@ struct SessionDetailView: View {
                             .disabled(loadingOlder)
                         }
                         ForEach(visibleEvents) { event in
-                            EventBubble(event: event)
+                            if let activity = event.activity {
+                                ActivityRow(activity: activity)
+                            } else {
+                                EventBubble(event: event)
+                            }
+                        }
+                        if isRunning, let liveActivity {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text(liveActivity)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .padding(.horizontal, 4)
                         }
                         Color.clear
                             .frame(height: 1)
@@ -562,6 +580,14 @@ struct SessionDetailView: View {
         await reloadCommands()
     }
 
+    private func refreshLatest() async {
+        guard let latest = try? await client.getEvents(id: session.localId, limit: Self.pageSize * 2) else { return }
+        var kept = events.filter { $0.uuid != nil }
+        let known = Set(kept.map(\.id))
+        kept.append(contentsOf: latest.filter { !known.contains($0.id) })
+        events = kept
+    }
+
     private func reloadQueue() async {
         guard let all = try? await client.listQueued(sessionId: session.localId) else { return }
         queuesByAgent = Dictionary(grouping: all, by: \.agentLocalId)
@@ -628,8 +654,20 @@ struct SessionDetailView: View {
             case .usageLimit(let update):
                 usageHolds[update.agentLocalId] = update.hold
                 continue
+            case .activity(let update):
+                liveActivity = update.label
+                continue
             case .status(let update):
                 if let title = update.title { liveTitle = title }
+                let wasActive = sessionStatus.isActive
+                defer {
+                    // Live rows only carry prose; once the turn ends, history has
+                    // the same turn with its tool calls grouped.
+                    if wasActive && !sessionStatus.isActive {
+                        liveActivity = nil
+                        Task { await refreshLatest() }
+                    }
+                }
                 if let agentId = update.agentLocalId, let raw = update.status {
                     let status = SessionStatus(raw: raw)
                     agentStatuses[agentId] = status
@@ -879,5 +917,50 @@ extension SessionStatus {
         case .error: return .red
         case .idle, .suspended, .completed, .inactive: return .secondary
         }
+    }
+}
+
+private struct ActivityRow: View {
+    let activity: ActivityEntry
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: activity.failed ? "exclamationmark.triangle" : "wrench.and.screwdriver")
+                        .foregroundStyle(activity.failed ? .red : .secondary)
+                    Text(activity.label)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if activity.items.count > 1 {
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .font(.caption)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(activity.items.count <= 1)
+            .accessibilityHint(activity.items.count > 1 ? "Shows each step" : "")
+            if expanded {
+                ForEach(Array(activity.items.enumerated()), id: \.offset) { _, item in
+                    Text(item.label)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(item.failed ? .red : .secondary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .padding(.leading, 22)
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
     }
 }
