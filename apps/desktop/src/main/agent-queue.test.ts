@@ -248,6 +248,19 @@ describe('queued input on a next-step harness', () => {
   })
 })
 
+describe('preparation failures', () => {
+  it('drops an entry whose message cannot be prepared instead of leaving it pending', async () => {
+    const harness = await start('next-step', 'fail-1')
+    // A malformed attachment is the realistic way preparation throws.
+    await expect(sendInput('fail-1', 'with file', [{ name: 'broken' } as never])).rejects.toThrow()
+    expect(listQueued('fail-1')).toEqual([])
+    expect(h.rows.size).toBe(0)
+    harness.endTurn()
+    await flush()
+    expect(getActiveSession('fail-1')).toBeNull()
+  })
+})
+
 describe('interrupt and restart', () => {
   it('holds undelivered messages on interrupt and sends them ahead of the next message', async () => {
     await start('next-turn', 'int-1')

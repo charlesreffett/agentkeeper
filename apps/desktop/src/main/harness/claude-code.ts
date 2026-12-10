@@ -200,7 +200,9 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       // cancel_async_message control request shipped.
       const cancellable = q as unknown as { cancelAsyncMessage?: (uuid: string) => Promise<boolean> }
       options.inputControl.cancelQueued = async (uuid) => {
-        if (!cancellable.cancelAsyncMessage) return false
+        if (!cancellable.cancelAsyncMessage) {
+          throw new Error('This Claude Agent SDK version cannot withdraw queued messages.')
+        }
         return cancellable.cancelAsyncMessage(uuid)
       }
     }

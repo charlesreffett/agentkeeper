@@ -956,10 +956,17 @@ async function pushEntry(s: ActiveSession, entry: QueueEntry): Promise<boolean> 
   let message: UserInput
   // An edit can land while the message is being prepared; prepare again so
   // the harness gets the edited text.
-  do {
-    text = entry.text
-    message = await prepareEntry(s, text, entry.attachments)
-  } while (entry.text !== text && inputQueue.get(entry.id))
+  try {
+    do {
+      text = entry.text
+      message = await prepareEntry(s, text, entry.attachments)
+    } while (entry.text !== text && inputQueue.get(entry.id))
+  } catch (err) {
+    // Left in place it would never deliver, keep the stream open, and block
+    // every later send behind it once held.
+    inputQueue.remove(entry.id)
+    throw err
+  }
   if (!inputQueue.get(entry.id)) return true
   if (active.get(s.agentLocalId) !== s || s.input.isClosed) {
     inputQueue.holdAll(s.agentLocalId)
@@ -1088,7 +1095,9 @@ export async function updateQueued(id: string, text: string): Promise<void> {
   inputQueue.setText(id, text)
   for (const queued of requeue) {
     queued.deliveryId = randomUUID()
-    await pushEntry(s, queued)
+    if (!(await pushEntry(s, queued))) {
+      throw new Error('The session ended before the edit reached the agent; the message is held.')
+    }
   }
 }
 
