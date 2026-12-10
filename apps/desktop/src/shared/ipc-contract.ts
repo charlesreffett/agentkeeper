@@ -376,6 +376,10 @@ export interface Skill {
   namespace: string
   name: string
   description: string
+  /** `argument-hint` frontmatter, shown as ghost text after `/name`. */
+  argumentHint?: string
+  /** False when the skill opts out of user invocation (`user-invocable: false`). */
+  userInvocable: boolean
   body: string
 }
 
@@ -401,6 +405,18 @@ export interface SlashCommand {
   name: string
   body: string
   /** Human-readable plugin name when scope === 'plugin'. */
+  pluginName?: string
+}
+
+/** One entry in the composer's `/` menu for a specific harness: an AgentKeeper
+ *  command (expanded locally) or a skill the harness invokes natively. */
+export interface Invocable {
+  kind: 'command' | 'skill'
+  /** Typed after `/`; plugin entries are namespaced `plugin:name`. */
+  name: string
+  description: string
+  argumentHint?: string
+  source: 'project' | 'global' | 'plugin'
   pluginName?: string
 }
 
@@ -1204,6 +1220,8 @@ export interface AgentKeeperApi {
   }
   commands: {
     list: (projectPath: string) => Promise<SlashCommand[]>
+    /** Commands and user-invocable skills the given harness can run in this project. */
+    listInvocables: (projectPath: string | null, harnessId: string) => Promise<Invocable[]>
     generate: (prompt: string) => Promise<string>
     save: (
       scope: 'project' | 'global',
@@ -1426,6 +1444,7 @@ export const IPC_CHANNELS = {
   skillsGenerate: 'skills:generate',
   skillsSave: 'skills:save',
   commandsList: 'commands:list',
+  commandsListInvocables: 'commands:listInvocables',
   commandsGenerate: 'commands:generate',
   commandsSave: 'commands:save',
   commandsRemove: 'commands:remove',

@@ -89,23 +89,15 @@ async function listScope(scope: 'project' | 'global', project: string): Promise<
 }
 
 async function plugins(): Promise<SlashCommand[]> {
-  if (getHarness().id !== 'claude-code') return []
-  let installed: { plugins: Record<string, Array<{ installPath: string }>> }
-  try { installed = JSON.parse(await fs.readFile(path.join(os.homedir(), '.claude', 'plugins', 'installed_plugins.json'), 'utf8')) } catch { return [] }
-  const result: SlashCommand[] = []
-  for (const [key, installs] of Object.entries(installed.plugins ?? {})) for (const install of installs) {
-    let pluginDirs: string[]; try { pluginDirs = await fs.readdir(path.join(install.installPath, 'plugins')) } catch { continue }
-    for (const plugin of pluginDirs) {
-      const skillRoot = path.join(install.installPath, 'plugins', plugin, 'skills'); let ids: string[]
-      try { ids = await fs.readdir(skillRoot) } catch { continue }
-      for (const id of ids) try {
-        const file = path.join(skillRoot, id, 'SKILL.md'); const source = await fs.readFile(file, 'utf8')
-        const name = source.match(/^name:\s*(.+)$/m)?.[1]?.trim() || id; const description = source.match(/^description:\s*(.+)$/m)?.[1]?.trim()
-        result.push({ id, scope: 'plugin', path: file, locations: [file], harnessIds: ['claude-code'], shared: false, conflict: false, name, body: description || source.replace(/^---[\s\S]*?---\s*\n?/, '').trimEnd(), pluginName: key.split('@')[0] })
-      } catch { /* malformed */ }
-    }
-  }
-  return result
+  const perHarness = await Promise.all(harnessRegistry.list().map(async harness => {
+    if (!harness.listPluginInvocables) return []
+    const entries = await harness.listPluginInvocables().catch(() => [])
+    return entries.map((entry): SlashCommand => ({
+      id: entry.name, scope: 'plugin', path: entry.path, locations: [entry.path], harnessIds: [harness.id],
+      shared: false, conflict: false, name: entry.description || entry.name, body: entry.body, pluginName: entry.pluginName,
+    }))
+  }))
+  return perHarness.flat()
 }
 
 export async function listCommands(project: string | null): Promise<SlashCommand[]> {
@@ -120,12 +112,8 @@ export function resolveCommand(commands: SlashCommand[], id: string): SlashComma
     if (shared.length > 1 || scoped.length > 1) throw new Error(`Command /${id} is ambiguous; choose a specific command source.`)
     return scoped[0]!
   }
-  return commands.find(c => c.scope === 'plugin' && c.id === id) ?? null
-}
-
-export async function expandCommandInput(project: string | null, text: string): Promise<string> {
-  const match = text.trimStart().match(/^\/(\S+)\s*([\s\S]*)$/); if (!match) return text
-  const command = resolveCommand(await listCommands(project), match[1]!); return command ? command.body.replace(/\$ARGUMENTS/g, match[2] ?? '').trim() : text
+  // Plugin entries are expanded by their harness, never by AgentKeeper.
+  return null
 }
 
 async function atomicWrite(file: string, content: string) {

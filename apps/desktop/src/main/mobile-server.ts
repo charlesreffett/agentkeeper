@@ -5,7 +5,7 @@ import type { WebSocket } from 'ws'
 import * as sessionRegistry from './session-registry'
 import { sendInput, interruptSession, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readSession } from './sessions'
-import { listCommands, expandCommandInput } from './commands'
+import { listCommands } from './commands'
 import { settingsStore } from './settings'
 import { startAgency, generateAndPersistSessionTitle } from './orchestrator'
 import { listRoles } from './roles'
@@ -163,10 +163,9 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
     if (req.method === 'POST' && pathname === '/api/sessions') {
       const body = await parseBody(req)
       const projectPath = typeof body.projectPath === 'string' ? body.projectPath : ''
-      // A slash command as the opening prompt expands the same way it does on
-      // the /input path; plain prompts pass through unchanged.
-      const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : ''
-      const prompt = rawPrompt && projectPath ? (await expandCommandInput(projectPath, rawPrompt)).trim() : rawPrompt
+      // Slash commands and skills are resolved for the session's harness when
+      // the prompt reaches the agent, exactly as on desktop.
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : ''
       if (!projectPath) { send(res, 400, { error: 'projectPath required' }); return }
       if (!prompt) { send(res, 400, { error: 'prompt required' }); return }
       const useWorktree = body.useWorktree === true
@@ -314,8 +313,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const agents = session ? sessionRegistry.listAgentsBySession(session.localId) : []
       const entry = agents.find(a => a.isEntryPoint) ?? agents[0]
       if (!entry) { send(res, 404, { error: 'entry-point agent not found' }); return }
-      const expanded = text && session ? await expandCommandInput(session.projectPath, text) : text
-      await sendInput(entry.localId, expanded, attachments)
+      await sendInput(entry.localId, text, attachments)
       send(res, 200, { ok: true })
       return
     }

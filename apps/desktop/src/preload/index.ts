@@ -299,6 +299,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.commandsGenerate, prompt) as Promise<string>,
     list: (projectPath: string) =>
       invoke(IPC_CHANNELS.commandsList, projectPath) as Promise<never>,
+    listInvocables: (projectPath: string | null, harnessId: string) =>
+      invoke(IPC_CHANNELS.commandsListInvocables, projectPath, harnessId) as Promise<never>,
     save: (
       scope: 'project' | 'global',
       projectPath: string,

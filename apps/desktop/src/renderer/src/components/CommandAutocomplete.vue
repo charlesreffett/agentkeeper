@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
-import type { SlashCommand } from '@shared/ipc-contract'
+import type { Invocable } from '@shared/ipc-contract'
 
 const props = defineProps<{
-  suggestions: SlashCommand[]
+  suggestions: Invocable[]
   selectedIndex: number
 }>()
 
 const emit = defineEmits<{
-  select: [cmd: SlashCommand]
+  select: [item: Invocable]
   close: []
 }>()
 
 const listRef = ref<HTMLUListElement | null>(null)
+
+function tag(item: Invocable): string {
+  if (item.source === 'plugin') return item.pluginName ?? 'plugin'
+  return item.kind === 'skill' ? 'skill' : 'command'
+}
 
 watch(
   () => props.selectedIndex,
@@ -37,24 +42,28 @@ watch(
   <div
     class="absolute bottom-full left-0 right-0 mb-1 z-50 rounded-lg border border-popover-border bg-popover shadow-overlay overflow-hidden"
   >
-    <ul ref="listRef" class="max-h-48 overflow-y-auto">
+    <ul ref="listRef" class="max-h-60 overflow-y-auto">
       <li
-        v-for="(cmd, i) in suggestions"
-        :key="cmd.id"
+        v-for="(item, i) in suggestions"
+        :key="`${item.source}:${item.name}`"
         class="flex items-center h-8 gap-2 px-3 cursor-pointer text-sm transition-colors"
         :class="i === selectedIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'"
-        @mousedown.prevent="emit('select', cmd)"
+        :title="item.description"
+        @mousedown.prevent="emit('select', item)"
       >
-        <span class="font-mono text-xs text-primary shrink-0">/{{ cmd.id }}</span>
-        <span class="text-muted-foreground truncate flex-1">{{ cmd.name }}</span>
+        <span class="font-mono text-xs text-primary shrink-0">/{{ item.name }}</span>
+        <span class="text-muted-foreground truncate flex-1">{{ item.description }}</span>
+        <span class="shrink-0 rounded border border-border/70 px-1.5 text-[10px] leading-4 text-muted-foreground">
+          {{ tag(item) }}
+        </span>
       </li>
     </ul>
     <div
       class="px-3 py-1.5 border-t border-border/60 text-[10px] text-muted-foreground flex gap-3"
     >
       <span>↑↓ Navigate</span>
-      <span>↵ Select</span>
-      <span>Click to pick</span>
+      <span>↵ or Tab Insert</span>
+      <span>Esc Close</span>
     </div>
   </div>
 </template>

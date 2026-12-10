@@ -5,7 +5,7 @@ import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useCommandAutocomplete } from '@/composables/useCommandAutocomplete'
 import CommandAutocomplete from '@/components/CommandAutocomplete.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
-import type { Attachment } from '../../../shared/ipc-contract'
+import type { Attachment, Invocable } from '../../../shared/ipc-contract'
 
 const props = defineProps<{
   disabled?: boolean
@@ -15,6 +15,8 @@ const props = defineProps<{
   /** When true: Enter sends; modifier+Enter inserts newline. */
   enterToSend?: boolean
   projectPath?: string | null
+  /** Harness the session runs on; decides which skills the `/` menu offers. */
+  harnessId?: string | null
   sendModifier?: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
   roleName?: string | null
   agencyName?: string | null
@@ -59,7 +61,18 @@ const modKey = computed<'meta' | 'ctrl' | 'alt' | 'shift'>(() => {
   return isMac ? 'meta' : 'ctrl'
 })
 
-const ac = useCommandAutocomplete(text, resolvedProjectPath)
+const ac = useCommandAutocomplete(text, resolvedProjectPath, computed(() => props.harnessId))
+
+function applyInvocable(item: Invocable) {
+  text.value = ac.insertion(item)
+  ac.close()
+  void nextTick(() => {
+    const el = textarea.value
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  })
+}
 
 async function send() {
   const v = text.value.trim()
@@ -110,13 +123,19 @@ function onKeyDown(event: KeyboardEvent) {
       ac.close()
       return
     }
-    if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-      const cmd = ac.selectIndex(ac.selectedIndex.value)
-      if (cmd) {
+    if (event.key === 'Tab' && !event.shiftKey) {
+      const item = ac.selectIndex(Math.max(ac.selectedIndex.value, 0))
+      if (item) {
         event.preventDefault()
-        text.value = ac.resolveBody(cmd)
-        ac.close()
-        void send()
+        applyInvocable(item)
+        return
+      }
+    }
+    if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      const item = ac.selectIndex(ac.selectedIndex.value)
+      if (item) {
+        event.preventDefault()
+        applyInvocable(item)
         return
       }
       // No item selected — close autocomplete, let normal Enter behavior proceed
@@ -224,7 +243,7 @@ defineExpose({
           v-if="ac.isOpen.value"
           :suggestions="ac.suggestions.value"
           :selected-index="ac.selectedIndex.value"
-          @select="(cmd) => { text = ac.resolveBody(cmd); ac.close(); void send() }"
+          @select="applyInvocable"
           @close="ac.close()"
         />
         <div v-if="$slots.context" class="relative z-10 ml-5 -mb-px flex w-fit max-w-[calc(100%-2.5rem)] items-center rounded-t-xl border border-border bg-card px-1.5 py-1 shadow-sm">
@@ -265,6 +284,12 @@ defineExpose({
               </span>
             </template>
           </div>
+          <div
+            v-if="ac.activeHint.value"
+            class="px-4 pt-2.5 -mb-2 font-mono text-xs text-muted-foreground truncate"
+          >
+            /{{ ac.activeHint.value.name }} <span class="opacity-70">{{ ac.activeHint.value.hint }}</span>
+          </div>
           <textarea
             ref="textarea"
             v-model="text"
@@ -291,7 +316,7 @@ defineExpose({
             <div class="flex items-center gap-2 shrink-0">
               <button
                 class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                title="Browse commands"
+                title="Browse commands and skills"
                 tabindex="-1"
                 @mousedown.prevent
                 @click="ac.openAll()"

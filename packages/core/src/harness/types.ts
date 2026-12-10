@@ -165,6 +165,11 @@ export interface HarnessCapabilities {
   modelSelection: 'draft-only' | 'idle' | 'turn'
   /** Whether sanitized off-catalog model identifiers can reach the harness. */
   customModels: boolean
+  /** How a prompt invokes a skill natively. `slash`: a leading `/name args`
+   *  (Claude Code expands it only when it opens the last text block). `sigil`:
+   *  a `$name` token anywhere in the text (Codex). `none`: no native syntax —
+   *  AgentKeeper points the model at the skill file instead. */
+  skillInvocation: 'slash' | 'sigil' | 'none'
 }
 
 export interface HarnessSkillLocation {
@@ -186,6 +191,20 @@ export interface HarnessCommandLocation {
   /** True only for AgentKeeper's authoritative `.agents/commands` store. */
   canonical?: boolean
   representation: 'markdown' | 'generated'
+}
+
+/** A skill or command contributed by a harness plugin rather than a project or
+ *  user directory. Read-only; the harness expands it natively. */
+export interface HarnessPluginInvocable {
+  kind: 'skill' | 'command'
+  /** The name typed after the trigger, already namespaced (`plugin:name`). */
+  name: string
+  pluginName: string
+  description: string
+  argumentHint?: string
+  /** SKILL.md or command file. */
+  path: string
+  body: string
 }
 
 export type HarnessEvent =
@@ -288,6 +307,8 @@ export interface HarnessAdapter {
   /** Every skill root this harness discovers, in native-first order. */
   getSkillLocations(scope: 'project' | 'global', projectPath?: string): HarnessSkillLocation[]
   getPluginsDir(): string
+  /** Skills and commands from installed harness plugins. */
+  listPluginInvocables?(): Promise<HarnessPluginInvocable[]>
   getSettingsPath(): string
   runCLI(args: string[], options?: HarnessCLIOptions): Promise<string>
   resolveAuth(): Promise<HarnessAuth>

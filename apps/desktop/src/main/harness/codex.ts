@@ -21,6 +21,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     mcpServers: false, disallowedTools: false, systemPromptAppend: true,
     permissionModes: true, effort: true, commands: false, skills: true,
     agencies: false, modelSelection: 'turn', customModels: true,
+    skillInvocation: 'sigil',
   }
   readonly configuration = {
     fields: [

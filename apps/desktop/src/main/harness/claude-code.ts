@@ -2,8 +2,9 @@ import path from 'node:path'
 import os from 'node:os'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
+import fs from 'node:fs/promises'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import type { HarnessLimitSnapshot, HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessLimitSnapshot, HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPluginInvocable, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveClaudeAuth, harnessSecrets } from '../secrets'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
@@ -11,6 +12,7 @@ import { resolveBin, type BinConfig } from './bin'
 import { isMissingBinary } from './diagnostics'
 import { claudeUsageReader } from './claude-usage'
 import { claudeLimitsFromUsage } from './claude-limits'
+import { parseSkillFrontmatter } from '../skill-frontmatter'
 
 const execFileAsync = promisify(execFile)
 
@@ -71,6 +73,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     agencies: true,
     modelSelection: 'idle',
     customModels: true,
+    skillInvocation: 'slash',
   }
   readonly configuration = {
     fields: [
@@ -305,6 +308,29 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     return path.join(os.homedir(), '.claude', 'settings.json')
   }
 
+  async listPluginInvocables(): Promise<HarnessPluginInvocable[]> {
+    let installed: { plugins?: Record<string, Array<{ installPath?: string }>> }
+    try {
+      installed = JSON.parse(await fs.readFile(path.join(this.getPluginsDir(), 'installed_plugins.json'), 'utf8'))
+    } catch { return [] }
+    let enabled: Record<string, unknown> | undefined
+    try {
+      const settings = JSON.parse(await fs.readFile(this.getSettingsPath(), 'utf8')) as { enabledPlugins?: Record<string, unknown> }
+      enabled = settings.enabledPlugins
+    } catch { /* no settings: treat every installed plugin as enabled */ }
+    const result: HarnessPluginInvocable[] = []
+    for (const [key, installs] of Object.entries(installed.plugins ?? {})) {
+      // Installed-but-disabled plugins stay on disk; Claude only loads enabled ones.
+      if (enabled && enabled[key] !== true) continue
+      const pluginName = key.split('@')[0]!
+      const installPath = installs.find((install) => install.installPath)?.installPath
+      if (!installPath) continue
+      result.push(...await readPluginSkills(pluginName, path.join(installPath, 'skills')))
+      result.push(...await readPluginCommands(pluginName, path.join(installPath, 'commands')))
+    }
+    return result.sort((a, b) => a.name.localeCompare(b.name))
+  }
+
   async runCLI(args: string[], options?: HarnessCLIOptions): Promise<string> {
     const bin = resolveBin(CLAUDE_BIN)
     if (!bin) {
@@ -369,4 +395,42 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   encodeCwd(cwd: string): string {
     return cwd.replaceAll('\\', '-').replaceAll('/', '-').replaceAll(':', '-')
   }
+}
+
+async function readPluginSkills(pluginName: string, root: string): Promise<HarnessPluginInvocable[]> {
+  let ids: string[]
+  try { ids = await fs.readdir(root) } catch { return [] }
+  const result: HarnessPluginInvocable[] = []
+  for (const id of ids) {
+    const file = path.join(root, id, 'SKILL.md')
+    try {
+      const parsed = parseSkillFrontmatter(await fs.readFile(file, 'utf8'))
+      if (!parsed.userInvocable) continue
+      result.push({
+        kind: 'skill', name: `${pluginName}:${parsed.name || id}`, pluginName,
+        description: parsed.description, path: file, body: parsed.body,
+        ...(parsed.argumentHint ? { argumentHint: parsed.argumentHint } : {}),
+      })
+    } catch { /* not a skill directory */ }
+  }
+  return result
+}
+
+async function readPluginCommands(pluginName: string, root: string): Promise<HarnessPluginInvocable[]> {
+  let files: string[]
+  try { files = await fs.readdir(root) } catch { return [] }
+  const result: HarnessPluginInvocable[] = []
+  for (const file of files.filter((f) => f.endsWith('.md'))) {
+    const full = path.join(root, file)
+    try {
+      const parsed = parseSkillFrontmatter(await fs.readFile(full, 'utf8'))
+      result.push({
+        kind: 'command', name: `${pluginName}:${file.slice(0, -3)}`, pluginName,
+        description: parsed.description || parsed.body.match(/^#\s+(.+)$/m)?.[1]?.trim() || '',
+        path: full, body: parsed.body,
+        ...(parsed.argumentHint ? { argumentHint: parsed.argumentHint } : {}),
+      })
+    } catch { /* unreadable command file */ }
+  }
+  return result
 }
