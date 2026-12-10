@@ -9,6 +9,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import Transcript from '@/components/transcript/Transcript.vue'
 import MessageInput from '@/components/MessageInput.vue'
+import QueuedMessages from '@/components/QueuedMessages.vue'
 import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
 import SessionLaunchContext from '@/components/SessionLaunchContext.vue'
 import SessionControlPicker from '@/components/SessionControlPicker.vue'
@@ -23,6 +24,7 @@ import { projectColor } from '@/lib/projectColor'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { defaultModelFor, rememberModel } from '@/composables/useModelMemory'
 import { resolveModelSelectionState, useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
+import { buildComposerPredictionRequest } from '@/lib/composerPrediction'
 import { useHarnessList } from '@/composables/useHarness'
 import type { Agency, Attachment, PermissionMode, RoleEffort, TranscriptEvent } from '@shared/ipc-contract'
 
@@ -41,6 +43,7 @@ const props = defineProps<{
   liveId: string
   enterToSend?: boolean
   sendModifier?: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
+  composerPredictionsEnabled?: boolean
 }>()
 
 const router = useRouter()
@@ -85,6 +88,61 @@ const agentEvents = computed(() => {
   if (!root) return session.value?.events ?? []
   return root.agentEvents[selectedAgentLocalId.value] ?? root.events
 })
+
+const composerSuggestion = ref<string | null>(null)
+const predictionSequence = ref(0)
+const lastPredictionSource = ref<string | null>(null)
+let predictionTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearPrediction(cancel = true) {
+  composerSuggestion.value = null
+  predictionSequence.value++
+  if (predictionTimer) clearTimeout(predictionTimer)
+  predictionTimer = null
+  if (cancel) void window.agentkeeper.sessions.cancelPrediction(selectedAgentLocalId.value).catch(() => {})
+}
+
+function onDraftChange(value: string) {
+  if (value) clearPrediction()
+}
+
+async function requestComposerPrediction() {
+  if (!props.composerPredictionsEnabled || isDraft.value || messageInputRef.value?.getText()) return
+  const status = session.value?.status
+  if (status !== 'idle' && status !== 'blocked' && status !== 'suspended' && status !== 'inactive') return
+  const request = buildComposerPredictionRequest(selectedAgentLocalId.value, agentEvents.value)
+  if (!request || request.sourceEventId === lastPredictionSource.value) return
+
+  lastPredictionSource.value = request.sourceEventId
+  const sequence = ++predictionSequence.value
+  try {
+    const result = await window.agentkeeper.sessions.generatePrediction(request)
+    if (
+      sequence === predictionSequence.value &&
+      result.sourceEventId === request.sourceEventId &&
+      !messageInputRef.value?.getText()
+    ) {
+      composerSuggestion.value = result.suggestion
+    }
+  } catch {
+    // Suggestions are opportunistic; harness/auth errors must not affect chat.
+  }
+}
+
+watch(
+  [
+    () => props.composerPredictionsEnabled,
+    selectedAgentLocalId,
+    () => session.value?.status,
+    () => buildComposerPredictionRequest(selectedAgentLocalId.value, agentEvents.value)?.sourceEventId,
+  ],
+  () => {
+    clearPrediction()
+    if (!props.composerPredictionsEnabled) return
+    predictionTimer = setTimeout(() => { void requestComposerPrediction() }, 250)
+  },
+  { immediate: true },
+)
 
 // ─── Project / title ────────────────────────────────────────────────────────
 
@@ -232,6 +290,7 @@ const turnEndedAt = computed(() => rootSession.value?.currentTurnEndedAt ?? null
 watch(
   selectedAgentLocalId,
   (_newId, _oldId) => {
+    if (_oldId) void window.agentkeeper.sessions.cancelPrediction(_oldId).catch(() => {})
     if (_oldId && messageInputRef.value) {
       store.setDraftMessage(prevLiveId.value, messageInputRef.value.getText(), messageInputRef.value.getAttachments())
     }
@@ -250,6 +309,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  clearPrediction()
   if (messageInputRef.value) {
     store.setDraftMessage(props.liveId, messageInputRef.value.getText(), messageInputRef.value.getAttachments())
   }
@@ -274,6 +334,7 @@ async function onSend(
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
+  clearPrediction()
   if (isDraft.value) {
     if (promoting.value || (!text.trim() && attachments.length === 0)) {
       settle(false)
@@ -878,6 +939,7 @@ const streamingEventUuid = computed((): string | undefined => {
         :harness-id="session.harnessId"
         :role-name="rootSession?.agents.find(a => a.localId === selectedAgentLocalId)?.roleName ?? null"
         :agency-name="session.agencyName"
+        :suggestion="composerSuggestion"
         :placeholder="
           isDraft
             ? promoting
@@ -893,7 +955,13 @@ const streamingEventUuid = computed((): string | undefined => {
         "
         @send="onSend"
         @stop="onStop"
+        @draft-change="onDraftChange"
+        @suggestion-dismissed="clearPrediction()"
+        @suggestion-accepted="composerSuggestion = null"
       >
+        <template v-if="!isDraft" #queue>
+          <QueuedMessages :session-id="props.liveId" :harness-id="session.harnessId" />
+        </template>
         <template v-if="isDraft" #context>
           <SessionLaunchContext
             :project-path="session.projectPath"

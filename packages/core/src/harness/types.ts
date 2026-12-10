@@ -111,7 +111,22 @@ export interface HarnessSessionOptions {
   disallowedTools?: string[]
   includePartialMessages?: boolean
   settingSources?: string[]
-  messageQueue?: AsyncIterable<{ type: 'user'; message: { role: 'user'; content: unknown } }>
+  /** Identifies bounded side work so adapters can choose safer lifecycle and
+   *  sandbox defaults without changing ordinary interactive sessions. */
+  purpose?: 'composer-prediction'
+  /** Each message may carry a `uuid`; adapters that track queued input per
+   *  message (Claude's command queue) report delivery and cancellation by it. */
+  messageQueue?: AsyncIterable<{ type: 'user'; message: { role: 'user'; content: unknown }; uuid?: string }>
+  /** Filled in by adapters whose harness holds pushed input in its own queue
+   *  (`inputDelivery: 'next-step'`). Once the SDK has taken a message off
+   *  `messageQueue`, withdrawing it has to go through the harness. */
+  inputControl?: HarnessInputControl
+}
+
+export interface HarnessInputControl {
+  /** Resolves true when the message was still queued and is now dropped,
+   *  false when the harness already consumed it. */
+  cancelQueued?: (uuid: string) => Promise<boolean>
 }
 
 export type HarnessEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -170,6 +185,11 @@ export interface HarnessCapabilities {
    *  a `$name` token anywhere in the text (Codex). `none`: no native syntax —
    *  AgentKeeper points the model at the skill file instead. */
   skillInvocation: 'slash' | 'sigil' | 'none'
+  /** When input pushed during a run reaches the model. `next-step`: the
+   *  harness injects it into the running turn after the current tool step
+   *  (Claude Code). `next-turn`: it waits for the turn to finish and runs as
+   *  its own turn. Absent means `next-turn`. */
+  inputDelivery?: 'next-step' | 'next-turn'
 }
 
 export interface HarnessSkillLocation {

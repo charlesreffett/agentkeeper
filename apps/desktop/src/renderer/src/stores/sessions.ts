@@ -9,6 +9,7 @@ import type {
   Attachment,
   LiveSessionStatus,
   PermissionMode,
+  QueuedMessage,
   Role,
   RoleEffort,
   Session,
@@ -1594,8 +1595,56 @@ export const useSessionStore = defineStore('sessions', () => {
   // dismiss() is idempotent, so the initiating renderer is unaffected.
   const unsubDeleted = window.agentkeeper.sessions.onDeleted((localId) => {
     if (sessions[localId]) dismiss(localId)
+    delete queuedBySession[localId]
   })
   onScopeDispose(unsubDeleted)
+
+  // ─── Queued composer messages ───────────────────────────────────────────────
+  // Keyed by session, then agent: main broadcasts one agent's full queue at a
+  // time, and an agency session's composer only ever feeds its entry agent.
+
+  const queuedBySession = reactive<Record<string, Record<string, QueuedMessage[]>>>({})
+
+  function queuedFor(sessionId: string): QueuedMessage[] {
+    const byAgent = queuedBySession[sessionId]
+    if (!byAgent) return []
+    return Object.values(byAgent).flat().sort((a, b) => a.createdAt - b.createdAt)
+  }
+
+  async function loadQueued(sessionId: string): Promise<void> {
+    const messages = await window.agentkeeper.sessions.listQueued(sessionId)
+    const byAgent: Record<string, QueuedMessage[]> = {}
+    for (const message of messages) (byAgent[message.agentLocalId] ??= []).push(message)
+    queuedBySession[sessionId] = byAgent
+  }
+
+  async function removeQueued(id: string): Promise<void> {
+    await window.agentkeeper.sessions.removeQueued(id)
+  }
+
+  async function updateQueued(id: string, text: string): Promise<void> {
+    await window.agentkeeper.sessions.updateQueued(id, text)
+  }
+
+  async function sendQueuedNow(sessionId: string): Promise<void> {
+    const s = sessions[sessionId]
+    try {
+      await window.agentkeeper.sessions.sendQueuedNow(sessionId)
+      if (s) {
+        s.error = null
+        s.interruptedAt = null
+      }
+    } catch (err) {
+      if (s) s.error = err instanceof Error ? err.message : String(err)
+      throw err
+    }
+  }
+
+  const unsubQueue = window.agentkeeper.sessions.onQueue((update) => {
+    const byAgent = (queuedBySession[update.sessionLocalId] ??= {})
+    byAgent[update.agentLocalId] = update.messages
+  })
+  onScopeDispose(unsubQueue)
 
   const unsubNavigate = window.agentkeeper.notifications?.onNavigate((sessionLocalId) => {
     void router.push(`/sessions/${sessionLocalId}`)
@@ -1712,6 +1761,11 @@ export const useSessionStore = defineStore('sessions', () => {
 
   return {
     sessions,
+    queuedFor,
+    loadQueued,
+    removeQueued,
+    updateQueued,
+    sendQueuedNow,
     agencyCapacities,
     sessionTokens,
     agentTokens,

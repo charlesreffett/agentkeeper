@@ -32,6 +32,22 @@ export interface DraftRecord {
   attachments: Attachment[]
 }
 
+export interface ComposerPredictionMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface ComposerPredictionRequest {
+  agentLocalId: string
+  sourceEventId: string
+  messages: ComposerPredictionMessage[]
+}
+
+export interface ComposerPredictionResult {
+  sourceEventId: string
+  suggestion: string | null
+}
+
 // ─── Remote sources ─────────────────────────────────────────────────────────
 
 export interface RemoteSource {
@@ -576,6 +592,27 @@ export interface LiveSessionEvent {
   isEntryPoint?: boolean
 }
 
+/** A composer message sent while its agent was busy and not yet consumed by
+ *  the harness. `pending` has been handed to the harness; `held` is kept by
+ *  AgentKeeper only (after an interrupt, crash or app restart) and goes out
+ *  ahead of the next message or on "send now". */
+export interface QueuedMessage {
+  id: string
+  agentLocalId: string
+  sessionLocalId: string
+  text: string
+  attachmentNames: string[]
+  createdAt: number
+  state: 'pending' | 'held'
+}
+
+export interface QueuedMessagesUpdate {
+  sessionLocalId: string
+  agentLocalId: string
+  /** Full queue for this agent, oldest first. */
+  messages: QueuedMessage[]
+}
+
 export interface LiveSessionStatusUpdate {
   sessionId: string
   /** Present = agent-level status update; absent = session-level update. */
@@ -656,6 +693,8 @@ export interface AppSettings {
   defaultUseWorktree: boolean
   /** When true: Enter sends, modifier+Enter inserts a newline. Default false. */
   enterToSend: boolean
+  /** Generate an optional next-message draft through the selected harness. */
+  composerPredictionsEnabled: boolean
   /** Which modifier triggers send. 'auto' = platform default (meta on Mac, ctrl elsewhere). */
   sendModifier: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
   /** When true, persisted sessions older than sessionExpiryDays are pruned on app startup and shutdown. Opt-in; default false. */
@@ -1167,6 +1206,15 @@ export interface AgentKeeperApi {
     onStatus: (
       callback: (update: LiveSessionStatusUpdate) => void,
     ) => () => void
+    /** Queued messages for a session (all of its agents), oldest first. */
+    listQueued: (sessionId: string) => Promise<QueuedMessage[]>
+    /** Rejects when the harness already consumed the message. */
+    removeQueued: (id: string) => Promise<void>
+    /** Rejects when the harness already consumed the message. */
+    updateQueued: (id: string, text: string) => Promise<void>
+    /** Send held messages now instead of waiting for the next message. */
+    sendQueuedNow: (sessionId: string) => Promise<void>
+    onQueue: (callback: (update: QueuedMessagesUpdate) => void) => () => void
     onStats: (callback: (stats: LiveSessionStats) => void) => () => void
     onCreated: (callback: (localId: string) => void) => () => void
     onDeleted: (callback: (localId: string) => void) => () => void
@@ -1190,6 +1238,8 @@ export interface AgentKeeperApi {
     reconnectMcp: (agentLocalId: string) => Promise<void>
     editAndRerun: (agentLocalId: string, truncateFromUuid: string, newText: string, originalText?: string | null, attachments?: Attachment[]) => Promise<void>
     undoEditAndRerun: (agentLocalId: string) => Promise<void>
+    generatePrediction: (request: ComposerPredictionRequest) => Promise<ComposerPredictionResult>
+    cancelPrediction: (agentLocalId: string) => Promise<void>
   }
   worktrees: {
     list: (projectPath: string) => Promise<WorktreeInfo[]>
@@ -1447,6 +1497,11 @@ export const IPC_CHANNELS = {
   sessionInterrupt: 'session:interrupt',
   sessionTerminate: 'session:terminate',
   sessionEvent: 'session:event',
+  sessionQueue: 'session:queue',
+  sessionListQueued: 'session:list-queued',
+  sessionRemoveQueued: 'session:remove-queued',
+  sessionUpdateQueued: 'session:update-queued',
+  sessionSendQueuedNow: 'session:send-queued-now',
   sessionStatus: 'session:status',
   sessionStats: 'session:stats',
   sessionCreated: 'session:created',
@@ -1532,6 +1587,8 @@ export const IPC_CHANNELS = {
   sessionsReconnectMcp: 'sessions:reconnectMcp',
   sessionsEditAndRerun: 'sessions:editAndRerun',
   sessionsUndoEditAndRerun: 'sessions:undoEditAndRerun',
+  sessionsGeneratePrediction: 'sessions:generatePrediction',
+  sessionsCancelPrediction: 'sessions:cancelPrediction',
   agenciesResume: 'agencies:resume',
   agenciesSetFallbackModel: 'agencies:setFallbackModel',
   agencyScaling: 'agencies:scaling',

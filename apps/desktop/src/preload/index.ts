@@ -32,6 +32,8 @@ import {
   type GitStatus,
   type IssueTransition,
   type LiveSessionEvent,
+  type QueuedMessage,
+  type QueuedMessagesUpdate,
   type LiveSessionStats,
   type LiveSessionStatusUpdate,
   type AgentKeeperApi,
@@ -187,6 +189,15 @@ const api: AgentKeeperApi = {
     onEvent: (cb) => onChannel<LiveSessionEvent>(IPC_CHANNELS.sessionEvent, cb),
     onStatus: (cb) =>
       onChannel<LiveSessionStatusUpdate>(IPC_CHANNELS.sessionStatus, cb),
+    listQueued: (sessionId: string) =>
+      invoke(IPC_CHANNELS.sessionListQueued, sessionId) as Promise<QueuedMessage[]>,
+    removeQueued: (id: string) =>
+      invoke(IPC_CHANNELS.sessionRemoveQueued, id) as Promise<void>,
+    updateQueued: (id: string, text: string) =>
+      invoke(IPC_CHANNELS.sessionUpdateQueued, id, text) as Promise<void>,
+    sendQueuedNow: (sessionId: string) =>
+      invoke(IPC_CHANNELS.sessionSendQueuedNow, sessionId) as Promise<void>,
+    onQueue: (cb) => onChannel<QueuedMessagesUpdate>(IPC_CHANNELS.sessionQueue, cb),
     onStats: (cb) => onChannel<LiveSessionStats>(IPC_CHANNELS.sessionStats, cb),
     onCreated: (cb) => onChannel<string>(IPC_CHANNELS.sessionCreated, cb),
     onDeleted: (cb) => onChannel<string>(IPC_CHANNELS.sessionDeleted, cb),
@@ -230,6 +241,10 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsEditAndRerun, agentLocalId, truncateFromUuid, newText, originalText, attachments) as Promise<void>,
     undoEditAndRerun: (agentLocalId: string) =>
       invoke(IPC_CHANNELS.sessionsUndoEditAndRerun, agentLocalId) as Promise<void>,
+    generatePrediction: (request) =>
+      invoke(IPC_CHANNELS.sessionsGeneratePrediction, request) as ReturnType<AgentKeeperApi['sessions']['generatePrediction']>,
+    cancelPrediction: (agentLocalId: string) =>
+      invoke(IPC_CHANNELS.sessionsCancelPrediction, agentLocalId) as Promise<void>,
   },
   worktrees: {
     list: (projectPath: string) =>

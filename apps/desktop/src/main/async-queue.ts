@@ -32,6 +32,22 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
     }
   }
 
+  /** Withdraw a buffered value. False when a consumer already took it. */
+  remove(match: (value: T) => boolean): boolean {
+    const index = this.values.findIndex(match)
+    if (index < 0) return false
+    this.values.splice(index, 1)
+    return true
+  }
+
+  /** Swap a buffered value in place, keeping its position. */
+  replace(match: (value: T) => boolean, next: T): boolean {
+    const index = this.values.findIndex(match)
+    if (index < 0) return false
+    this.values[index] = next
+    return true
+  }
+
   drain(): T[] {
     return this.values.splice(0)
   }

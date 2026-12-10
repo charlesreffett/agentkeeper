@@ -21,14 +21,22 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>()
 
 async function gitListFiles(root: string): Promise<string[]> {
-  const { stdout } = await exec(
-    'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-    { cwd: root, maxBuffer: 256 * 1024 * 1024 },
-  )
+  const [{ stdout }, { stdout: deletedOutput }] = await Promise.all([
+    exec(
+      'git',
+      ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+      { cwd: root, maxBuffer: 256 * 1024 * 1024 },
+    ),
+    exec(
+      'git',
+      ['ls-files', '--deleted', '-z'],
+      { cwd: root, maxBuffer: 256 * 1024 * 1024 },
+    ),
+  ])
+  const deleted = new Set(deletedOutput.split('\0').filter(Boolean))
   const files: string[] = []
   for (const entry of stdout.split('\0')) {
-    if (!entry) continue
+    if (!entry || deleted.has(entry)) continue
     files.push(entry)
     if (files.length >= MAX_FILES) break
   }
@@ -72,13 +80,15 @@ async function listFiles(root: string): Promise<string[]> {
   }
 }
 
-export function cachedFileList(root: string, now = Date.now()): Promise<string[]> | null {
+function cachedFileList(root: string, now = Date.now()): Promise<string[]> | null {
   const hit = cache.get(root)
   return hit && now - hit.at < CACHE_TTL_MS ? hit.files : null
 }
 
-/** Callers must validate `root` first: the IPC handler treats a warm cache
- *  entry as proof the root already passed its registered-path check. */
+export function invalidateFileList(root: string): void {
+  cache.delete(root)
+}
+
 export function loadFileList(root: string): Promise<string[]> {
   const cached = cachedFileList(root)
   if (cached) return cached
@@ -151,8 +161,34 @@ export function rankFiles(files: readonly string[], rawQuery: string, limit = DE
   return scored.slice(0, limit).map(({ path: p }) => ({ path: p, name: basename(p) }))
 }
 
-export async function searchFiles(root: string, query: string, limit?: number): Promise<FileSearchResult[]> {
-  const cap = Math.min(Math.max(1, Math.floor(limit ?? DEFAULT_SEARCH_LIMIT)), MAX_SEARCH_LIMIT)
+export function normalizeSearchLimit(limit: unknown): number {
+  if (typeof limit !== 'number' || !Number.isFinite(limit)) return DEFAULT_SEARCH_LIMIT
+  return Math.min(Math.max(1, Math.trunc(limit)), MAX_SEARCH_LIMIT)
+}
+
+interface SearchRootSession {
+  projectPath: string | null
+  worktreePath?: string | null
+}
+
+export function isKnownSearchRoot(
+  root: string,
+  homePath: string,
+  projectPaths: readonly string[],
+  sessions: readonly SearchRootSession[],
+): boolean {
+  if (root === path.resolve(homePath)) return false
+  if (projectPaths.some((projectPath) => path.resolve(projectPath) === root)) return true
+  return sessions.some((session) =>
+    session.projectPath !== null && (
+      path.resolve(session.projectPath) === root ||
+      (session.worktreePath ? path.resolve(session.worktreePath) === root : false)
+    ),
+  )
+}
+
+export async function searchFiles(root: string, query: string, limit?: unknown): Promise<FileSearchResult[]> {
+  const cap = normalizeSearchLimit(limit)
   if (!query.trim()) return []
   return rankFiles(await loadFileList(root), query, cap)
 }

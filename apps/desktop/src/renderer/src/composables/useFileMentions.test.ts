@@ -30,4 +30,10 @@ describe('mentionAt', () => {
   it('works after a newline', () => {
     expect(mentionAt('first\n@rea', 10)?.query).toBe('rea')
   })
+
+  it('keeps a quoted path with spaces as one token', () => {
+    const text = 'read @"docs/My File.md" now'
+    expect(mentionAt(text, 18)).toEqual({ start: 5, end: 23, query: 'docs/My Fil' })
+    expect(mentionAt(text, 23)).toEqual({ start: 5, end: 23, query: 'docs/My File.md' })
+  })
 })

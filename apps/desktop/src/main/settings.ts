@@ -13,6 +13,7 @@ const DEFAULTS: AppSettings = {
   defaultEffort: 'medium',
   defaultUseWorktree: false,
   enterToSend: false,
+  composerPredictionsEnabled: false,
   sendModifier: 'auto' as const,
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
@@ -70,6 +71,7 @@ function read(): AppSettings {
     merged.codeFontSize = clampFontSize(merged.codeFontSize, CODE_FONT_SIZE)
     merged.translucentSidebar = merged.translucentSidebar === true
     merged.pointerCursors = merged.pointerCursors !== false
+    merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
     if (!NOTIFICATIONS_VALUES.includes(merged.notifications)) {
       merged.notifications = DEFAULTS.notifications
     }

@@ -106,6 +106,16 @@ export const drafts = sqliteTable('drafts', {
   updatedAt: integer('updated_at').notNull(),
 })
 
+export const queuedMessages = sqliteTable('queued_messages', {
+  id: text('id').primaryKey(),
+  agentLocalId: text('agent_local_id').notNull(),
+  sessionLocalId: text('session_local_id').notNull().references(() => sessions.localId, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  attachments: text('attachments').notNull().default('[]'),
+  position: integer('position').notNull(),
+  createdAt: integer('created_at').notNull(),
+})
+
 export const plans = sqliteTable('plans', {
   id: text('id').primaryKey(),
   projectId: text('project_id').notNull().references(() => projects.path, { onDelete: 'cascade' }),

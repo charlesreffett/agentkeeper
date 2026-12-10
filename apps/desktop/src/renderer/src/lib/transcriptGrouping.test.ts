@@ -76,12 +76,57 @@ describe('groupTranscript', () => {
   it('surfaces system events within the chronological phase', () => {
     const grouped = groupTranscript([
       event('user', [{ type: 'text', text: 'go' }]),
-      event('system', [], { systemSubtype: 'interrupted' }),
+      event('system', [], { systemSubtype: 'compact_boundary' }),
     ])
     const turn = grouped[1]
     expect(turn?.type).toBe('turn')
     if (turn?.type !== 'turn') return
     expect(turn.turn.phases[0]?.groups[0]?.category).toBe('system')
+  })
+
+  it('folds an interrupt into the turn footer instead of an activity row', () => {
+    const user = event('user', [{ type: 'text', text: 'go' }])
+    const stop = event('system', [{ type: 'text', text: 'Interrupted.' }], { systemSubtype: 'interrupted' })
+    const grouped = groupTranscript([
+      user,
+      event('assistant', [{ type: 'tool_use', id: 'run', name: 'Bash', input: { command: 'sleep 9' } }]),
+      stop,
+    ])
+    const turn = grouped[1]
+    if (turn?.type !== 'turn') throw new Error('expected a turn')
+    expect(turn.turn.stoppedAt).toBe(Date.parse(stop.timestamp))
+    expect(turn.turn.endedAt).toBe(Date.parse(stop.timestamp))
+    expect(turn.turn.phases.flatMap((p) => p.groups).map((g) => g.category)).toEqual(['commands'])
+  })
+
+  it('keeps a stop with no work as a turn so the footer still renders', () => {
+    const grouped = groupTranscript([
+      event('user', [{ type: 'text', text: 'go' }]),
+      event('system', [], { systemSubtype: 'interrupted' }),
+    ])
+    const turn = grouped[1]
+    if (turn?.type !== 'turn') throw new Error('expected a turn')
+    expect(turn.turn.phases).toEqual([])
+    expect(turn.turn.stoppedAt).not.toBeNull()
+  })
+
+  it('places a message delivered mid-run where the agent received it', () => {
+    // Claude takes a queued message after the running tool's result and
+    // continues the same run; the transcript gets it only at that point.
+    const grouped = groupTranscript([
+      event('user', [{ type: 'text', text: 'run it' }]),
+      event('assistant', [{ type: 'tool_use', id: 'slow', name: 'Bash', input: { command: 'sleep 12' } }]),
+      event('user', [{ type: 'tool_result', tool_use_id: 'slow', content: 'done' }]),
+      event('user', [{ type: 'text', text: 'also say BRAVO' }]),
+      event('assistant', [{ type: 'text', text: 'ALPHA BRAVO' }]),
+    ], true)
+    expect(grouped.map((item) => item.type === 'event' ? `event:${item.event.content[0]?.type === 'text' ? item.event.content[0].text : ''}` : 'turn'))
+      .toEqual(['event:run it', 'turn', 'event:also say BRAVO', 'turn'])
+    const [, before, , after] = grouped
+    if (before?.type !== 'turn' || after?.type !== 'turn') throw new Error('expected turns')
+    expect(before.turn.phases[0]?.groups[0]?.items[0]?.result).toMatchObject({ content: 'done' })
+    expect(before.turn.finalEvent).toBeNull()
+    expect(after.turn.userEvent?.content).toEqual([{ type: 'text', text: 'also say BRAVO' }])
   })
 })
 

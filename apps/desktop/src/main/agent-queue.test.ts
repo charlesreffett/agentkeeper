@@ -1,0 +1,330 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+type Msg = { type: 'user'; message: { role: 'user'; content: unknown }; uuid?: string }
+type Event = Record<string, unknown>
+
+const h = vi.hoisted(() => {
+  const sent: Array<{ channel: string; payload: unknown }> = []
+  const agents = new Map<string, Record<string, unknown>>()
+  const sessions = new Map<string, Record<string, unknown>>()
+  const rows = new Map<string, unknown>()
+  return { sent, agents, sessions, rows, harness: null as unknown }
+})
+
+vi.mock('electron', () => ({
+  webContents: {
+    getAllWebContents: () => [{ isDestroyed: () => false, send: (channel: string, payload: unknown) => h.sent.push({ channel, payload }) }],
+  },
+}))
+vi.mock('./harness/index', () => ({ getHarness: () => h.harness }))
+vi.mock('./capabilities', () => ({ getCapabilities: async () => ({ agencies: true }) }))
+vi.mock('./models', () => ({ validateCustomModel: async (_h: string, m: string) => m }))
+vi.mock('./usage/scanner', () => ({ scheduleUsageScan: () => {} }))
+vi.mock('./usage/limits', () => ({ recordClaudeRateLimitEvent: () => {} }))
+vi.mock('./cost-ledger', () => ({ hasEntry: () => true, recordEntry: () => {}, getAgentTurnCount: () => 0 }))
+vi.mock('./pricing', () => ({
+  calculateCost: () => 0,
+  calculateCostBreakdown: () => ({ inputCostUsd: 0, outputCostUsd: 0, cacheReadCostUsd: 0, cacheCreationCostUsd: 0 }),
+}))
+vi.mock('./sessions', () => ({ truncateSessionJsonl: vi.fn(), restoreSessionJsonl: vi.fn() }))
+vi.mock('./invocables', () => ({ prepareInput: async (_p: unknown, _h: string, text: string) => text }))
+vi.mock('./input-queue-db', () => ({
+  queuePersistence: {
+    loadAll: () => [...h.rows.values()],
+    insert: (row: { id: string }) => { h.rows.set(row.id, row) },
+    updateText: (id: string, text: string) => { const row = h.rows.get(id) as { text: string } | undefined; if (row) row.text = text },
+    delete: (id: string) => { h.rows.delete(id) },
+  },
+}))
+vi.mock('./session-registry', () => ({
+  setSessionRegisteredNotifier: () => {},
+  setSessionDeletedNotifier: () => {},
+  registerSession: (s: { localId: string }) => { h.sessions.set(s.localId, { ...s }) },
+  updateSession: (id: string, patch: object) => { const s = h.sessions.get(id); if (s) Object.assign(s, patch) },
+  getSession: (id: string) => h.sessions.get(id) ?? null,
+  getSessionBySdkId: () => undefined,
+  registerAgent: (a: { localId: string }) => { h.agents.set(a.localId, { ...a }) },
+  updateAgent: (id: string, patch: object) => { const a = h.agents.get(id); if (a) Object.assign(a, patch) },
+  getAgent: (id: string) => h.agents.get(id) ?? null,
+  listAgentsBySession: (id: string) => [...h.agents.values()].filter((a) => a['sessionLocalId'] === id),
+  computeSessionStatus: () => 'idle',
+}))
+
+import { interruptSession, listQueued, removeQueued, sendInput, startSession, updateQueued, getActiveSession } from './agent'
+
+/** A harness whose turns the test ends by hand. `next-turn` reads one queued
+ *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
+ *  like the Agent SDK and reports consumption through command_lifecycle. */
+class FakeHarness {
+  readonly id = 'fake'
+  readonly capabilities: { inputDelivery: 'next-step' | 'next-turn' }
+  readonly received: string[] = []
+  readonly cancelled: string[] = []
+  private emit: ((event: Event | null) => void) | null = null
+  private backlog: Array<Event | null> = []
+  private cliQueue: Msg[] = []
+
+  constructor(inputDelivery: 'next-step' | 'next-turn') {
+    this.capabilities = { inputDelivery }
+  }
+
+  push(event: Event | null) {
+    if (this.emit) { const fn = this.emit; this.emit = null; fn(event) } else this.backlog.push(event)
+  }
+
+  private next(): Promise<Event | null> {
+    if (this.backlog.length) return Promise.resolve(this.backlog.shift()!)
+    return new Promise((resolve) => { this.emit = resolve })
+  }
+
+  endTurn() { this.push({ type: 'result', subtype: 'success', result: 'ok' }) }
+
+  /** next-step only: the CLI injects everything it holds at the next step. */
+  step() {
+    for (const msg of this.cliQueue.splice(0)) {
+      this.received.push(String(msg.message.content))
+      this.push({ type: 'command_lifecycle', state: 'started', command_uuid: msg.uuid })
+    }
+  }
+
+  runSession(_prompt: string, options: { messageQueue: AsyncIterable<Msg>; inputControl: { cancelQueued?: (uuid: string) => Promise<boolean> } }) {
+    const self = this
+    const iterator = options.messageQueue[Symbol.asyncIterator]()
+    if (this.capabilities.inputDelivery === 'next-step') {
+      options.inputControl.cancelQueued = async (uuid) => {
+        const index = self.cliQueue.findIndex((m) => m.uuid === uuid)
+        if (index < 0) return false
+        self.cliQueue.splice(index, 1)
+        self.cancelled.push(uuid)
+        return true
+      }
+    }
+    return (async function* () {
+      const first = await iterator.next()
+      if (first.done) return
+      self.received.push(String(first.value.message.content))
+      yield { type: 'system', subtype: 'init', session_id: 'sdk-1' }
+      if (self.capabilities.inputDelivery === 'next-step') {
+        void (async () => {
+          for (;;) {
+            const next = await iterator.next()
+            if (next.done) return
+            self.cliQueue.push(next.value)
+          }
+        })()
+        for (;;) {
+          const event = await self.next()
+          if (!event) return
+          yield event
+          if (event['type'] === 'result' && self.cliQueue.length) self.step()
+        }
+      }
+      for (;;) {
+        const event = await self.next()
+        if (!event) return
+        yield event
+        if (event['type'] === 'result') {
+          const next = await iterator.next()
+          if (next.done) return
+          self.received.push(String(next.value.message.content))
+        }
+      }
+    })()
+  }
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+function userEvents(): string[] {
+  return h.sent
+    .filter((s) => s.channel === 'session:event')
+    .map((s) => (s.payload as { message: Msg }).message)
+    .filter((m) => m.type === 'user')
+    .map((m) => String(m.message.content))
+}
+
+async function start(delivery: 'next-step' | 'next-turn', id: string) {
+  const harness = new FakeHarness(delivery)
+  h.harness = harness
+  await startSession({ localId: id, projectPath: '/tmp/project', initialPrompt: 'first' } as never)
+  await flush()
+  return harness
+}
+
+beforeEach(() => {
+  h.sent.length = 0
+  h.rows.clear()
+})
+
+describe('queued input on a next-turn harness', () => {
+  it('keeps mid-run messages out of the transcript until the next turn consumes them', async () => {
+    const harness = await start('next-turn', 'nt-1')
+    await sendInput('nt-1', 'second')
+    await sendInput('nt-1', 'third')
+
+    expect(userEvents()).toEqual(['first'])
+    expect(listQueued('nt-1').map((m) => [m.text, m.state])).toEqual([['second', 'pending'], ['third', 'pending']])
+
+    harness.endTurn()
+    await flush()
+    expect(harness.received).toEqual(['first', 'second'])
+    expect(userEvents()).toEqual(['first', 'second'])
+    expect(listQueued('nt-1').map((m) => m.text)).toEqual(['third'])
+    expect(getActiveSession('nt-1')?.input.isClosed).toBe(false)
+  })
+
+  it('edits and removes buffered messages, and refuses once delivered', async () => {
+    const harness = await start('next-turn', 'nt-2')
+    await sendInput('nt-2', 'a')
+    await sendInput('nt-2', 'b')
+    const [a, b] = listQueued('nt-2')
+    await updateQueued(b!.id, 'b edited')
+    await removeQueued(a!.id)
+    expect(listQueued('nt-2').map((m) => m.text)).toEqual(['b edited'])
+    expect([...h.rows.values()].map((r) => (r as { text: string }).text)).toEqual(['b edited'])
+
+    harness.endTurn()
+    await flush()
+    expect(harness.received).toEqual(['first', 'b edited'])
+    await expect(removeQueued(b!.id)).rejects.toThrow('already received')
+  })
+})
+
+describe('queued input on a next-step harness', () => {
+  it('applies an edit or removal made while the message is still being prepared', async () => {
+    const harness = await start('next-step', 'ns-0')
+    const editing = sendInput('ns-0', 'draft')
+    const removing = sendInput('ns-0', 'gone')
+    const [draft, gone] = listQueued('ns-0')
+    await updateQueued(draft!.id, 'final')
+    await removeQueued(gone!.id)
+    await Promise.all([editing, removing])
+    harness.step()
+    await flush()
+    expect(harness.received).toEqual(['first', 'final'])
+    expect(userEvents()).toEqual(['first', 'final'])
+  })
+
+  it('delivers at the next step, not when the SDK takes it off the queue', async () => {
+    const harness = await start('next-step', 'ns-1')
+    await sendInput('ns-1', 'steer')
+    await flush()
+    expect(userEvents()).toEqual(['first'])
+    expect(listQueued('ns-1')).toHaveLength(1)
+
+    harness.step()
+    await flush()
+    expect(userEvents()).toEqual(['first', 'steer'])
+    expect(listQueued('ns-1')).toHaveLength(0)
+  })
+
+  it('cancels through the harness and re-pushes later messages to keep order on edit', async () => {
+    const harness = await start('next-step', 'ns-2')
+    await sendInput('ns-2', 'one')
+    await sendInput('ns-2', 'two')
+    await sendInput('ns-2', 'three')
+    await flush()
+    const [one, two] = listQueued('ns-2')
+
+    await removeQueued(two!.id)
+    await updateQueued(one!.id, 'one edited')
+    await flush()
+    expect(listQueued('ns-2').map((m) => m.text)).toEqual(['one edited', 'three'])
+
+    harness.step()
+    await flush()
+    expect(harness.received).toEqual(['first', 'one edited', 'three'])
+    expect(userEvents()).toEqual(['first', 'one edited', 'three'])
+  })
+
+  it('keeps the stream open past a result while the CLI still holds queued input', async () => {
+    const harness = await start('next-step', 'ns-3')
+    await sendInput('ns-3', 'after')
+    await flush()
+    harness.endTurn()
+    await flush()
+    expect(getActiveSession('ns-3')?.input.isClosed).toBe(false)
+    expect(userEvents()).toEqual(['first', 'after'])
+  })
+})
+
+describe('preparation failures', () => {
+  it('drops an entry whose message cannot be prepared instead of leaving it pending', async () => {
+    const harness = await start('next-step', 'fail-1')
+    // A malformed attachment is the realistic way preparation throws.
+    await expect(sendInput('fail-1', 'with file', [{ name: 'broken' } as never])).rejects.toThrow()
+    expect(listQueued('fail-1')).toEqual([])
+    expect(h.rows.size).toBe(0)
+    harness.endTurn()
+    await flush()
+    expect(getActiveSession('fail-1')).toBeNull()
+  })
+})
+
+describe('interrupt and restart', () => {
+  it('holds undelivered messages on interrupt and sends them ahead of the next message', async () => {
+    await start('next-turn', 'int-1')
+    await sendInput('int-1', 'queued')
+    await interruptSession('int-1')
+    await flush()
+    expect(listQueued('int-1').map((m) => [m.text, m.state])).toEqual([['queued', 'held']])
+
+    const resumed = new FakeHarness('next-turn')
+    h.harness = resumed
+    await sendInput('int-1', 'new')
+    await flush()
+    expect(resumed.received).toEqual(['queued'])
+    expect(listQueued('int-1').map((m) => m.text)).toEqual(['new'])
+    resumed.endTurn()
+    await flush()
+    expect(resumed.received).toEqual(['queued', 'new'])
+    expect(userEvents().slice(-2)).toEqual(['queued', 'new'])
+  })
+
+  it('delivers held messages that open a fresh next-step session without waiting for lifecycle', async () => {
+    await start('next-step', 'int-2')
+    await sendInput('int-2', 'kept')
+    await flush()
+    await interruptSession('int-2')
+    await flush()
+    expect(listQueued('int-2').map((m) => m.state)).toEqual(['held'])
+
+    const resumed = new FakeHarness('next-step')
+    h.harness = resumed
+    await sendInput('int-2', 'follow-up')
+    await flush()
+    expect(userEvents().slice(-1)).toEqual(['kept'])
+    resumed.step()
+    await flush()
+    expect(resumed.received).toEqual(['kept', 'follow-up'])
+    expect(userEvents().slice(-2)).toEqual(['kept', 'follow-up'])
+    expect(listQueued('int-2')).toEqual([])
+  })
+
+  it('keeps a message held when Stop lands while it is being prepared', async () => {
+    await start('next-turn', 'int-3')
+    const sending = sendInput('int-3', 'mid-prepare')
+    await interruptSession('int-3')
+    const resumed = new FakeHarness('next-turn')
+    h.harness = resumed
+    await sending
+    await flush()
+    expect(listQueued('int-3').map((m) => [m.text, m.state])).toEqual([['mid-prepare', 'held']])
+    expect(resumed.received).toEqual([])
+  })
+
+  it('resumes instead of queuing into a closed input (turn-end race)', async () => {
+    const harness = await start('next-turn', 'race-1')
+    const stale = getActiveSession('race-1')!
+    stale.input.close()
+    expect(getActiveSession('race-1')).toBe(stale)
+
+    const resumed = new FakeHarness('next-turn')
+    h.harness = resumed
+    await sendInput('race-1', 'after race')
+    await flush()
+    expect(resumed.received).toEqual(['after race'])
+    expect(listQueued('race-1')).toHaveLength(0)
+    harness.push(null)
+  })
+})

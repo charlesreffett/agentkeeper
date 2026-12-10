@@ -11,7 +11,8 @@ import { NOTIFICATION_SOUND_LABELS, NOTIFICATION_SOUND_VALUES, playNotificationS
 
 type GeneralDraft = Pick<AppSettings,
   'defaultUseWorktree' | 'gitSwitchWithoutSoftReject' | 'sessionExpiryEnabled' |
-  'sessionExpiryDays' | 'notifications' | 'notificationSound' | 'enterToSend' | 'sendModifier'>
+  'sessionExpiryDays' | 'notifications' | 'notificationSound' | 'enterToSend' |
+  'composerPredictionsEnabled' | 'sendModifier'>
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<GeneralDraft | null>(null)
@@ -27,6 +28,7 @@ function selectGeneral(settings: AppSettings): GeneralDraft {
     notifications: settings.notifications,
     notificationSound: settings.notificationSound,
     enterToSend: settings.enterToSend,
+    composerPredictionsEnabled: settings.composerPredictionsEnabled,
     sendModifier: settings.sendModifier,
   }
 }
@@ -105,6 +107,7 @@ useSettingsLeavePrompt(isDirty, save)
         <h2 id="message-heading" class="text-sm font-semibold">Message sending</h2>
         <div class="divide-y rounded-lg border">
           <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">Enter to send</span><span class="mt-0.5 block text-xs text-muted-foreground">When off, modifier+Enter sends and Enter inserts a newline.</span></span><Switch v-model="draft.enterToSend" aria-label="Enter to send" /></label>
+          <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">Suggested replies</span><span class="mt-0.5 block text-xs text-muted-foreground">Use one additional request through the session's configured harness after each reply. Never calls vendor-private prediction endpoints.</span></span><Switch v-model="draft.composerPredictionsEnabled" aria-label="Suggested replies" /></label>
           <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">Send modifier</span><span class="mt-0.5 block text-xs text-muted-foreground">Modifier used with Enter when Enter-to-send is disabled.</span></span><select v-model="draft.sendModifier" class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-52"><option value="auto">System default</option><option value="meta">Command / Meta</option><option value="ctrl">Control</option><option value="alt">Alt / Option</option><option value="shift">Shift</option></select></label>
         </div>
       </section>
