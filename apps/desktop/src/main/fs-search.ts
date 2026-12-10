@@ -77,6 +77,8 @@ export function cachedFileList(root: string, now = Date.now()): Promise<string[]
   return hit && now - hit.at < CACHE_TTL_MS ? hit.files : null
 }
 
+/** Callers must validate `root` first: the IPC handler treats a warm cache
+ *  entry as proof the root already passed its registered-path check. */
 export function loadFileList(root: string): Promise<string[]> {
   const cached = cachedFileList(root)
   if (cached) return cached

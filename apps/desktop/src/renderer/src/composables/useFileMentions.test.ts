@@ -23,6 +23,10 @@ describe('mentionAt', () => {
     expect(mentionAt('@file then more', 15)).toBeNull()
   })
 
+  it('ignores a caret sitting just before the @', () => {
+    expect(mentionAt('see @src/a.ts', 4)).toBeNull()
+  })
+
   it('works after a newline', () => {
     expect(mentionAt('first\n@rea', 10)?.query).toBe('rea')
   })

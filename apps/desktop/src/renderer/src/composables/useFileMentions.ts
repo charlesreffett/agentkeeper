@@ -21,7 +21,8 @@ export interface MentionToken {
 export function mentionAt(text: string, caret: number): MentionToken | null {
   let start = caret
   while (start > 0 && !/\s/.test(text[start - 1]!)) start--
-  if (text[start] !== '@') return null
+  // Caret before the `@` isn't inside the token.
+  if (start === caret || text[start] !== '@') return null
   let end = caret
   while (end < text.length && !/\s/.test(text[end]!)) end++
   return { start, end, query: text.slice(start + 1, caret) }
@@ -60,11 +61,12 @@ export function useFileMentions(
 
   const results = computed<FileSearchResult[]>(() => (query.value.trim() ? search.data.value ?? [] : []))
 
+  // Results on screen may belong to an earlier query (debounce window or
+  // placeholderData); they stay visible but aren't pickable until current.
   const state = computed<FileMentionState>(() => {
     if (!query.value.trim()) return 'empty'
-    if (results.value.length > 0) return 'results'
-    if (query.value !== debouncedQuery.value || search.isFetching.value) return 'loading'
-    return 'none'
+    if (query.value !== debouncedQuery.value || search.isPlaceholderData.value || search.isFetching.value) return 'loading'
+    return results.value.length > 0 ? 'results' : 'none'
   })
 
   watch(results, () => { selectedIndex.value = 0 })
@@ -82,11 +84,15 @@ export function useFileMentions(
   }
 
   function selected(): FileSearchResult | null {
-    return results.value[selectedIndex.value] ?? null
+    return state.value === 'results' ? results.value[selectedIndex.value] ?? null : null
   }
 
   function close() {
     dismissedStart.value = token.value?.start ?? null
+  }
+
+  function reopen() {
+    dismissedStart.value = null
   }
 
   /** New composer text and caret position with the token replaced by `@path `. */
@@ -100,5 +106,5 @@ export function useFileMentions(
     return { text: before + mention + spacer + after, caret: before.length + mention.length + 1 }
   }
 
-  return { isOpen, state, results, selectedIndex, moveUp, moveDown, selected, close, insertion }
+  return { isOpen, state, results, selectedIndex, moveUp, moveDown, selected, close, reopen, insertion }
 }

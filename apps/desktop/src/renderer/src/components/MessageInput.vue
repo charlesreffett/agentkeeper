@@ -113,8 +113,8 @@ function onMentionKeyDown(event: KeyboardEvent): boolean {
       applyMention(item)
       return true
     }
-    // Results are still on their way; don't let Enter send a half-typed mention.
-    if (plainEnter && mentions.state.value === 'loading') {
+    // Results are still on their way; don't send or tab away mid-mention.
+    if (mentions.state.value === 'loading') {
       event.preventDefault()
       return true
     }
@@ -370,6 +370,7 @@ defineExpose({
             @keyup="syncCaret"
             @select="syncCaret"
             @blur="mentions.close()"
+            @focus="mentions.reopen()"
             @paste="handlePaste"
           />
           <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5">
