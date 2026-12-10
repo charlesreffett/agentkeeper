@@ -211,6 +211,8 @@ function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.sessionQueue, payload)
   }
+  // Typed so the companion can tell it apart from untyped transcript events.
+  mobileNotifier?.(sessionLocalId, { type: 'queue', ...payload })
 }
 
 interface HeldTurn {

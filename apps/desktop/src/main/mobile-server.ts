@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import * as sessionRegistry from './session-registry'
-import { sendInput, interruptSession, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
+import { sendInput, interruptSession, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readSession } from './sessions'
 import { listCommands } from './commands'
 import { settingsStore } from './settings'
@@ -316,6 +316,48 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       if (!entry) { send(res, 404, { error: 'entry-point agent not found' }); return }
       await sendInput(entry.localId, text, attachments)
       send(res, 200, { ok: true })
+      return
+    }
+
+    const queueMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/queue$/)
+    if (queueMatch && req.method === 'GET') {
+      const session = resolveSession(queueMatch[1]!)
+      if (!session) { send(res, 404, { error: 'not found' }); return }
+      send(res, 200, listQueued(session.localId))
+      return
+    }
+
+    const sendNowMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/queue\/send-now$/)
+    if (sendNowMatch && req.method === 'POST') {
+      const session = resolveSession(sendNowMatch[1]!)
+      if (!session) { send(res, 404, { error: 'not found' }); return }
+      try {
+        await sendQueuedNow(session.localId)
+        sessionRegistry.touchSessionUserMessage(session.localId)
+        send(res, 200, { ok: true })
+      } catch (err) {
+        send(res, 500, { error: err instanceof Error ? err.message : String(err) })
+      }
+      return
+    }
+
+    // Removing or editing races delivery: once the agent has taken the message
+    // these throw, and the phone shows that as a conflict, not a failure.
+    const queuedItemMatch = pathname.match(/^\/api\/queue\/([^/]+)$/)
+    if (queuedItemMatch && (req.method === 'DELETE' || req.method === 'PATCH')) {
+      const id = decodeURIComponent(queuedItemMatch[1]!)
+      try {
+        if (req.method === 'DELETE') {
+          await removeQueued(id)
+        } else {
+          const body = await parseBody(req)
+          if (typeof body.text !== 'string') { send(res, 400, { error: 'text required' }); return }
+          await updateQueued(id, body.text.trim())
+        }
+        send(res, 200, { ok: true })
+      } catch (err) {
+        send(res, 409, { error: err instanceof Error ? err.message : String(err) })
+      }
       return
     }
 
