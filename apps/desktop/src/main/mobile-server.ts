@@ -14,7 +14,8 @@ import { listInvocables } from './invocables'
 import { settingsStore } from './settings'
 import { startAgency, generateAndPersistSessionTitle } from './orchestrator'
 import { listRoles } from './roles'
-import { removeSessionFromPlans } from './plans'
+import { getPlan, removeSessionFromPlans } from './plans'
+import { sessionActivity } from './plan-orchestration'
 import { listAgencies } from './agencies'
 import { createWorktree } from './worktrees'
 import { recentProjectsStore } from './store'
@@ -342,6 +343,43 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const events = filtered.slice(startIdx, endIdx)
       console.log(`[mobile-server] events: transcript=${transcript ? 'found' : 'null'} rawEvents=${rawCount} filtered=${filtered.length} limit=${limit} before=${before ?? 'none'} window=[${startIdx},${endIdx}) returned=${events.length}`)
       send(res, 200, events)
+      return
+    }
+
+    // The agent's own todo list plus, when the session is a job of a plan, that
+    // plan's steps and the job's latest progress and push review.
+    const planMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/plan$/)
+    if (planMatch && req.method === 'GET') {
+      const session = resolveSession(planMatch[1]!)
+      if (!session) { send(res, 404, { error: 'not found' }); return }
+      const activity = sessionActivity(session.localId)
+      const plan = activity.planId && session.projectPath
+        ? await getPlan(session.projectPath, activity.planId)
+        : null
+      const latestReview = activity.reviews[0] ?? null
+      send(res, 200, {
+        todos: session.planState ?? [],
+        plan: plan
+          ? {
+              id: plan.id,
+              planRef: plan.planRef ?? null,
+              title: plan.title,
+              status: plan.status,
+              steps: plan.steps.map((step) => ({ id: step.id, title: step.title, status: step.status })),
+            }
+          : null,
+        progress: activity.progress.slice(0, 10).map((p) => ({
+          id: p.id, state: p.state, note: p.note, stepId: p.stepId, createdAt: p.createdAt,
+        })),
+        latestReview: latestReview
+          ? {
+              verdict: latestReview.verdict,
+              summary: latestReview.summary,
+              findings: latestReview.findings.length,
+              createdAt: latestReview.createdAt,
+            }
+          : null,
+      })
       return
     }
 

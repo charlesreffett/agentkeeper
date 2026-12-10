@@ -23,6 +23,8 @@ struct SessionDetailView: View {
     // Bridges the gap between tapping Send and the desktop's first status push.
     @State private var awaitingRunStart = false
     @State private var liveActivity: String? = nil
+    @State private var sessionPlan: SessionPlan? = nil
+    @State private var showingPlan = false
     @State private var commands: [Invocable] = []
     @State private var attachments: [AttachmentPayload] = []
     @State private var photoItems: [PhotosPickerItem] = []
@@ -120,6 +122,11 @@ struct SessionDetailView: View {
                 }
                 .padding(10)
                 .background(Color.red.opacity(0.08))
+            }
+
+            if let sessionPlan, !sessionPlan.isEmpty {
+                PlanProgressStrip(plan: sessionPlan) { showingPlan = true }
+                Divider()
             }
 
             if let visibleError {
@@ -272,6 +279,11 @@ struct SessionDetailView: View {
         .task {
             await loadDetail()
             await startWebSocket()
+        }
+        .sheet(isPresented: $showingPlan) {
+            if let sessionPlan {
+                PlanProgressSheet(plan: sessionPlan)
+            }
         }
         .alert("Edit queued message", isPresented: Binding(
             get: { editingQueued != nil },
@@ -577,7 +589,12 @@ struct SessionDetailView: View {
             hasMoreOlder = history.count >= Self.pageSize
         }
         await reloadQueue()
+        await reloadPlan()
         await reloadCommands()
+    }
+
+    private func reloadPlan() async {
+        if let plan = try? await client.sessionPlan(sessionId: session.localId) { sessionPlan = plan }
     }
 
     private func refreshLatest() async {
@@ -639,8 +656,9 @@ struct SessionDetailView: View {
             sessionId: session.localId
         )
         wsState = .connected
-        // Queue and status changes made while disconnected never arrive as pushes.
+        // Queue, plan and status changes made while disconnected never arrive as pushes.
         await reloadQueue()
+        await reloadPlan()
         if let fresh = try? await client.getSession(id: session.localId) {
             detail = fresh
             applyAgents(fresh.agents)
@@ -653,6 +671,9 @@ struct SessionDetailView: View {
                 continue
             case .usageLimit(let update):
                 usageHolds[update.agentLocalId] = update.hold
+                continue
+            case .plan:
+                await reloadPlan()
                 continue
             case .activity(let update):
                 liveActivity = update.label

@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { BrowserWindow } from 'electron'
 import { asc, desc, eq } from 'drizzle-orm'
 import { getDb } from './db/index'
+import { pushToMobile } from './mobile-push'
 import {
   planSessions as planSessionsTable,
   progressReports as progressTable,
@@ -90,6 +91,7 @@ function broadcastProgress(sessionLocalId: string, planId: string | null): void 
   BrowserWindow.getAllWindows().forEach((win) =>
     win.webContents.send(IPC_CHANNELS.progressUpdated, { sessionLocalId, planId }),
   )
+  pushToMobile(sessionLocalId, { type: 'plan', sessionId: sessionLocalId })
 }
 
 const stepStatusFor: Record<ProgressState, 'running' | 'complete' | null> = {
