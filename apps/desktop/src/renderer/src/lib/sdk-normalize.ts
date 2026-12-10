@@ -120,6 +120,18 @@ export function mergeThinkingChunk(provider: unknown, previous: TranscriptEvent 
   return true
 }
 
+/** When a completed provider item replaces its started placeholder, keep the
+ * start time on the event and record how long the item ran on its results. */
+export function stampCompletion(started: TranscriptEvent, completed: TranscriptEvent): void {
+  const startedAt = Date.parse(started.timestamp)
+  const completedAt = Date.parse(completed.timestamp)
+  if (!Number.isFinite(startedAt) || !Number.isFinite(completedAt)) return
+  completed.timestamp = started.timestamp
+  for (const block of completed.content) {
+    if (block.type === 'tool_result' && block.duration_ms === undefined) block.duration_ms = Math.max(0, completedAt - startedAt)
+  }
+}
+
 /** Translate rich provider stream payloads that do not use Anthropic's content
  * block protocol. Unknown/incremental bookkeeping events intentionally return
  * null; completed meaningful activity is retained in the transcript. */
@@ -132,11 +144,17 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
 
   if (providerId === 'codex') {
     const type = payload['type']
-    if (type !== 'item.completed') return null
+    if (type !== 'item.completed' && type !== 'item.started') return null
     const item = retiresObject(payload['item']) ? payload['item'] as Record<string, unknown> : null
     if (!item) return null
     const itemType = String(item['type'] ?? '')
     const id = String(item['id'] ?? cryptoRandomId())
+    // A started command renders as a running row; its completion replaces the
+    // event by id. Other item kinds only matter once complete.
+    if (type === 'item.started') {
+      if (itemType !== 'command_execution') return null
+      return eventFromBlocks([{ type: 'tool_use', id, name: 'Bash', input: { command: String(item['command'] ?? '') } }], { uuid: id })
+    }
     if (itemType === 'reasoning') {
       const text = String(item['text'] ?? item['summary'] ?? '')
       return text.trim() ? eventFromBlocks([{ type: 'thinking', thinking: text }], { uuid: id }) : null
@@ -147,7 +165,11 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
       const exitCode = typeof item['exit_code'] === 'number' ? item['exit_code'] : null
       return eventFromBlocks([
         { type: 'tool_use', id, name: 'Bash', input: { command } },
-        { type: 'tool_result', tool_use_id: id, content: output, is_error: exitCode !== null && exitCode !== 0 },
+        {
+          type: 'tool_result', tool_use_id: id, content: output,
+          is_error: exitCode !== null && exitCode !== 0,
+          ...(exitCode !== null ? { exit_code: exitCode } : {}),
+        },
       ], { uuid: id })
     }
     if (itemType === 'file_change') {

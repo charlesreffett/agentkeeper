@@ -182,6 +182,9 @@ export type ContentBlock =
       tool_use_id: string
       content: unknown
       is_error?: boolean
+      /** Set when the harness reports it (Codex command executions). */
+      exit_code?: number
+      duration_ms?: number
     }
   | { type: 'image'; source: unknown }
   | { type: 'unknown'; raw: unknown }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ChevronRight, Loader2 } from '@/components/icons/app-icons'
-import type { WorkTurn } from '@/lib/transcriptGrouping'
+import { liveNarration, type WorkTurn } from '@/lib/transcriptGrouping'
 import ActivityGroup from './ActivityGroup.vue'
 import TextBlock from './TextBlock.vue'
 import ThinkingBlock from './ThinkingBlock.vue'
@@ -36,19 +36,27 @@ const elapsed = computed(() => {
   return start && end && end >= start ? duration(end - start) : null
 })
 const label = computed(() => `${props.active ? 'Working' : 'Worked'}${elapsed.value ? ` for ${elapsed.value}` : ''}`)
+const narration = computed(() => props.active ? liveNarration(props.turn, true) : null)
+
+function isLiveThought(phaseIndex: number, entryIndex: number): boolean {
+  if (!props.active) return false
+  const phase = props.turn.phases[phaseIndex]!
+  return phaseIndex === props.turn.phases.length - 1 && entryIndex === phase.narrative.length - 1 && !phase.groups.length
+}
 </script>
 
 <template>
   <section class="mb-[15px]">
     <button
       type="button"
-      class="w-full cursor-pointer select-none flex items-center gap-2 border-b border-border/50 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+      class="w-full min-w-0 text-left cursor-pointer select-none flex items-center gap-2 border-b border-border/50 py-1.5 text-sm text-muted-foreground hover:text-foreground"
       :aria-expanded="expanded"
       @click="expanded = !expanded"
     >
-      <Loader2 v-if="active" class="size-3.5 animate-spin" />
-      <span>{{ label }}</span>
-      <ChevronRight class="size-3.5 transition-transform duration-150" :class="expanded ? 'rotate-90' : ''" />
+      <Loader2 v-if="active" class="size-3.5 shrink-0 animate-spin" />
+      <span class="shrink-0">{{ label }}</span>
+      <span v-if="narration" class="truncate min-w-0 text-muted-foreground/70">· {{ narration }}</span>
+      <ChevronRight class="size-3.5 shrink-0 transition-transform duration-150" :class="expanded ? 'rotate-90' : ''" />
     </button>
     <div
       class="grid transition-[grid-template-rows,opacity] duration-150 ease-out"
@@ -56,12 +64,23 @@ const label = computed(() => `${props.active ? 'Working' : 'Worked'}${elapsed.va
     >
       <div class="overflow-hidden">
         <div class="pt-3 space-y-4">
-          <section v-for="phase in turn.phases" :key="phase.id" class="space-y-2">
+          <section v-for="(phase, phaseIndex) in turn.phases" :key="phase.id" class="space-y-1.5">
             <template v-for="(entry, index) in phase.narrative" :key="`${entry.event.uuid}-${index}`">
-              <ThinkingBlock v-if="entry.block.type === 'thinking'" :block="entry.block" :streaming="streaming" />
+              <ThinkingBlock
+                v-if="entry.block.type === 'thinking'"
+                :block="entry.block"
+                :streaming="streaming"
+                :duration-ms="entry.durationMs"
+                :live="isLiveThought(phaseIndex, index)"
+              />
               <TextBlock v-else :block="entry.block" :streaming="streaming" />
             </template>
-            <ActivityGroup v-for="group in phase.groups" :key="group.id" :group="group" />
+            <ActivityGroup
+              v-for="group in phase.groups"
+              :key="group.id"
+              :group="group"
+              :active="active && phaseIndex === turn.phases.length - 1"
+            />
           </section>
         </div>
       </div>

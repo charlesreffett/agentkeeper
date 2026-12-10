@@ -17,7 +17,7 @@ import type {
   TranscriptEvent,
 } from '@shared/ipc-contract'
 import { isGeneralProject } from '@shared/ipc-contract'
-import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent } from '@/lib/sdk-normalize'
+import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from '@/lib/sdk-normalize'
 import { playNotificationSound } from '@/lib/notificationSound'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
@@ -1184,6 +1184,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const existing = agentEvts.findIndex((entry) => entry.uuid === providerEvent.uuid)
         if (existing >= 0) {
           const previous = agentEvts[existing]!
+          stampCompletion(previous, providerEvent)
           agentEvts.splice(existing, 1, providerEvent)
           const globalIndex = s.events.indexOf(previous)
           if (globalIndex >= 0) s.events.splice(globalIndex, 1, providerEvent)

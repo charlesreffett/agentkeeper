@@ -2,36 +2,13 @@
 import { computed } from 'vue'
 import { ChevronRight, TriangleAlert } from '@/components/icons/app-icons'
 import type { ContentBlock } from '@shared/ipc-contract'
+import { toolResultText } from '@/lib/toolResultText'
 
 const props = defineProps<{
   block: Extract<ContentBlock, { type: 'tool_result' }>
 }>()
 
-const rendered = computed(() => {
-  const c = props.block.content
-  if (typeof c === 'string') return c
-  if (Array.isArray(c)) {
-    const texts: string[] = []
-    for (const item of c) {
-      if (item && typeof item === 'object') {
-        const o = item as Record<string, unknown>
-        if (o['type'] === 'text' && typeof o['text'] === 'string') {
-          texts.push(o['text'] as string)
-        } else if (o['type'] === 'image') {
-          texts.push('[image]')
-        } else {
-          texts.push(JSON.stringify(o))
-        }
-      }
-    }
-    return texts.join('\n')
-  }
-  try {
-    return JSON.stringify(c, null, 2)
-  } catch {
-    return String(c)
-  }
-})
+const rendered = computed(() => toolResultText(props.block))
 
 // One-line summary shown in the collapsed header.
 const summary = computed(() => {

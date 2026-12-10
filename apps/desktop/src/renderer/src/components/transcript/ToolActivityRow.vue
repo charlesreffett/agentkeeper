@@ -1,0 +1,151 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Check, ChevronRight, Copy, Loader2 } from '@/components/icons/app-icons'
+import { type ActivityItem, describeActivity, displayCommand } from '@/lib/transcriptGrouping'
+import { formatElapsed, toolResultText } from '@/lib/toolResultText'
+
+const props = defineProps<{ item: ActivityItem; running?: boolean }>()
+
+// Large outputs stall layout in the virtual list; reveal the rest on demand.
+const PREVIEW_CHARS = 8000
+
+const open = ref(false)
+const showAll = ref(false)
+const copied = ref(false)
+
+const description = computed(() => describeActivity(props.item))
+const verb = computed(() => props.running ? description.value.runningVerb : description.value.verb)
+const monospace = computed(() => description.value.kind === 'command' || description.value.kind === 'file')
+
+const input = computed(() => {
+  const block = props.item.block
+  return block.type === 'tool_use' && block.input && typeof block.input === 'object' && !Array.isArray(block.input)
+    ? block.input as Record<string, unknown>
+    : {}
+})
+
+const output = computed(() => props.item.result ? toolResultText(props.item.result) : '')
+const exitCode = computed(() => props.item.result?.exit_code ?? null)
+const failed = computed(() => !!props.item.result?.is_error)
+
+const status = computed(() => {
+  if (props.running) return 'Running…'
+  if (!props.item.result) return 'No result'
+  if (exitCode.value !== null) return exitCode.value === 0 ? 'Success' : `Exit code ${exitCode.value}`
+  return failed.value ? 'Failed' : 'Success'
+})
+
+const elapsed = computed(() => props.item.durationMs !== null && props.item.durationMs >= 1000
+  ? formatElapsed(props.item.durationMs)
+  : null)
+
+const fullCommand = computed(() => {
+  const command = input.value['command'] ?? input.value['cmd']
+  return typeof command === 'string' ? displayCommand(command) : ''
+})
+
+interface DiffLine { sign: '-' | '+'; text: string }
+
+const diffLines = computed((): DiffLine[] | null => {
+  const edits = Array.isArray(input.value['edits'])
+    ? input.value['edits'] as Array<Record<string, unknown>>
+    : [input.value]
+  const lines: DiffLine[] = []
+  for (const edit of edits) {
+    if (typeof edit['old_string'] !== 'string' || typeof edit['new_string'] !== 'string') continue
+    for (const text of edit['old_string'].split('\n')) lines.push({ sign: '-', text })
+    for (const text of edit['new_string'].split('\n')) lines.push({ sign: '+', text })
+  }
+  return lines.length ? lines : null
+})
+
+const writtenContent = computed(() => typeof input.value['content'] === 'string' ? input.value['content'] : null)
+
+const otherInput = computed(() => {
+  if (description.value.kind !== 'other') return null
+  if (!Object.keys(input.value).length) return null
+  return JSON.stringify(input.value, null, 2)
+})
+
+const shownOutput = computed(() => showAll.value ? output.value : output.value.slice(0, PREVIEW_CHARS))
+const truncated = computed(() => output.value.length > PREVIEW_CHARS && !showAll.value)
+
+async function copyOutput() {
+  const text = description.value.kind === 'command' ? `$ ${fullCommand.value}\n${output.value}` : output.value
+  await navigator.clipboard.writeText(text)
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 1200)
+}
+</script>
+
+<template>
+  <div class="min-w-0">
+    <button
+      type="button"
+      class="group/row flex w-full min-w-0 items-center gap-1.5 py-0.5 text-left text-sm text-muted-foreground hover:text-foreground cursor-pointer select-none"
+      :aria-expanded="open"
+      @click="open = !open"
+    >
+      <Loader2 v-if="running" class="size-3 shrink-0 animate-spin" />
+      <span class="shrink-0 text-foreground/80">{{ verb }}</span>
+      <span
+        v-if="description.detail"
+        class="truncate min-w-0"
+        :class="monospace ? 'font-mono text-xs' : ''"
+        :title="description.detail"
+      >{{ description.detail }}</span>
+      <span v-if="failed" class="shrink-0 text-xs text-destructive">
+        {{ exitCode !== null ? `exit ${exitCode}` : 'failed' }}
+      </span>
+      <span v-if="elapsed" class="shrink-0 text-xs tabular-nums text-muted-foreground/60">{{ elapsed }}</span>
+      <ChevronRight
+        class="size-3 shrink-0 transition-[transform,opacity] duration-150"
+        :class="open ? 'rotate-90 opacity-100' : 'opacity-0 group-hover/row:opacity-100'"
+      />
+    </button>
+
+    <div v-if="open" class="mt-1 mb-2 overflow-hidden rounded-md border border-border/50 bg-muted/20 text-xs">
+      <div class="max-h-80 overflow-auto overscroll-contain">
+        <pre v-if="description.kind === 'command'" class="m-0 px-3 py-2.5 font-mono leading-relaxed text-muted-foreground whitespace-pre-wrap break-words select-text"><span class="text-foreground/50 select-none">$ </span><span class="text-foreground/90">{{ fullCommand }}</span><template v-if="shownOutput">{{ '\n' + shownOutput }}</template></pre>
+
+        <div v-else-if="diffLines" class="py-1.5 font-mono leading-relaxed select-text">
+          <div
+            v-for="(line, index) in diffLines"
+            :key="index"
+            class="px-3 whitespace-pre-wrap break-words"
+            :class="line.sign === '-' ? 'bg-destructive/10 text-destructive/90' : 'bg-success/10 text-success'"
+          ><span class="select-none opacity-60">{{ line.sign }} </span>{{ line.text }}</div>
+        </div>
+
+        <pre v-else-if="writtenContent !== null" class="m-0 px-3 py-2.5 font-mono leading-relaxed text-muted-foreground whitespace-pre-wrap break-words select-text">{{ writtenContent }}</pre>
+
+        <template v-else>
+          <pre v-if="otherInput" class="m-0 px-3 py-2.5 font-mono leading-relaxed text-muted-foreground/80 whitespace-pre-wrap break-words select-text border-b border-border/40">{{ otherInput }}</pre>
+          <pre v-if="shownOutput" class="m-0 px-3 py-2.5 font-mono leading-relaxed text-muted-foreground whitespace-pre-wrap break-words select-text">{{ shownOutput }}</pre>
+        </template>
+
+        <button
+          v-if="truncated && (description.kind === 'command' || (!diffLines && writtenContent === null))"
+          type="button"
+          class="mx-3 mb-2 text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+          @click="showAll = true"
+        >Show all {{ output.length.toLocaleString() }} characters</button>
+      </div>
+
+      <footer class="flex items-center gap-2 border-t border-border/40 px-3 py-1.5 text-[11px] text-muted-foreground">
+        <span :class="failed ? 'text-destructive' : ''">{{ status }}</span>
+        <span v-if="item.result && !output.trim()" class="text-muted-foreground/60">· No output</span>
+        <span v-if="elapsed" class="tabular-nums text-muted-foreground/60">· {{ elapsed }}</span>
+        <button
+          v-if="output.trim()"
+          type="button"
+          class="ml-auto inline-flex items-center gap-1 hover:text-foreground"
+          @click="copyOutput"
+        >
+          <component :is="copied ? Check : Copy" class="size-3" />
+          {{ copied ? 'Copied' : 'Copy output' }}
+        </button>
+      </footer>
+    </div>
+  </div>
+</template>
