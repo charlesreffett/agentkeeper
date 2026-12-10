@@ -191,6 +191,20 @@ describe('queued input on a next-turn harness', () => {
 })
 
 describe('queued input on a next-step harness', () => {
+  it('applies an edit or removal made while the message is still being prepared', async () => {
+    const harness = await start('next-step', 'ns-0')
+    const editing = sendInput('ns-0', 'draft')
+    const removing = sendInput('ns-0', 'gone')
+    const [draft, gone] = listQueued('ns-0')
+    await updateQueued(draft!.id, 'final')
+    await removeQueued(gone!.id)
+    await Promise.all([editing, removing])
+    harness.step()
+    await flush()
+    expect(harness.received).toEqual(['first', 'final'])
+    expect(userEvents()).toEqual(['first', 'final'])
+  })
+
   it('delivers at the next step, not when the SDK takes it off the queue', async () => {
     const harness = await start('next-step', 'ns-1')
     await sendInput('ns-1', 'steer')

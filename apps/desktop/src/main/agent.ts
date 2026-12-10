@@ -357,7 +357,15 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         const lifecycle = msg as unknown as { state?: string; command_uuid?: string }
         if (lifecycle.state === 'started' && lifecycle.command_uuid) {
           const entry = inputQueue.findByDelivery(session.agentLocalId, lifecycle.command_uuid)
-          if (entry) markDelivered(session, entry)
+          if (entry) {
+            // Started after a result: the CLI is running it as its own turn,
+            // so it is what a crash would need to replay.
+            if (session.turnMessage === null && entry.message) {
+              session.turnMessage = entry.message
+              session.turnProgressed = false
+            }
+            markDelivered(session, entry)
+          }
         }
       }
 
@@ -944,7 +952,14 @@ async function ensureSession(sessionId: string): Promise<ActiveSession> {
 /** Hand an entry to the harness. Returns false when the session closed while
  *  the message was being prepared; the entry is then held. */
 async function pushEntry(s: ActiveSession, entry: QueueEntry): Promise<boolean> {
-  const message = await prepareEntry(s, entry.text, entry.attachments)
+  let text: string
+  let message: UserInput
+  // An edit can land while the message is being prepared; prepare again so
+  // the harness gets the edited text.
+  do {
+    text = entry.text
+    message = await prepareEntry(s, text, entry.attachments)
+  } while (entry.text !== text && inputQueue.get(entry.id))
   if (!inputQueue.get(entry.id)) return true
   if (active.get(s.agentLocalId) !== s || s.input.isClosed) {
     inputQueue.holdAll(s.agentLocalId)
@@ -1037,7 +1052,9 @@ export async function removeQueued(id: string): Promise<void> {
   const entry = inputQueue.get(id)
   if (!entry) throw new Error(ALREADY_DELIVERED)
   const s = active.get(entry.agentLocalId)
-  if (entry.state === 'pending' && s && !(await withdrawPending(s, entry))) {
+  // No message yet means pushEntry is still preparing it; it re-checks the
+  // entry before pushing, so dropping the entry is enough.
+  if (entry.state === 'pending' && entry.message && s && !(await withdrawPending(s, entry))) {
     throw new Error(ALREADY_DELIVERED)
   }
   inputQueue.remove(id)
@@ -1047,7 +1064,7 @@ export async function updateQueued(id: string, text: string): Promise<void> {
   const entry = inputQueue.get(id)
   if (!entry) throw new Error(ALREADY_DELIVERED)
   const s = active.get(entry.agentLocalId)
-  if (entry.state === 'held' || !s) {
+  if (entry.state === 'held' || !s || !entry.message) {
     inputQueue.setText(id, text)
     return
   }
