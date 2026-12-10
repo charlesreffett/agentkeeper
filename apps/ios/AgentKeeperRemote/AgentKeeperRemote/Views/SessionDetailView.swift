@@ -316,7 +316,7 @@ struct SessionDetailView: View {
             fixedAtStartFootnote
         case .more:
             ComposerPanelHeader(text: "Session")
-            infoRow("Project", detail?.projectPath ?? session.projectPath)
+            infoRow("Project", detail?.projectPath ?? session.projectPath ?? "General")
             infoRow("Status", (detail?.status ?? session.status).capitalized)
         }
     }
