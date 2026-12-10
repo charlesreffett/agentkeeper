@@ -4,7 +4,7 @@ import os from 'node:os'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
-import type { Skill, SkillPreview } from '../shared/ipc-contract'
+import type { RemoveSkillsResult, Skill, SkillPreview } from '../shared/ipc-contract'
 import { getHarness, harnessRegistry } from './harness/index'
 
 const execFileAsync = promisify(execFile)
@@ -566,17 +566,51 @@ export async function installSkill(
 }
 
 export async function removeSkill(projectPath: string, skill: Skill): Promise<void> {
-  const owningProject = skill.scope === 'project' ? skill.projectPath ?? projectPath : projectPath
-  if (skill.scope === 'project' && !owningProject) throw new Error('The skill’s owning project is unknown.')
-  const current = await listSkills(owningProject)
-  const found = current.find((candidate) => candidate.scope === skill.scope && candidate.path === path.resolve(skill.path))
-  if (!found) throw new Error('Skill is no longer installed.')
-  const allowedRoots = skillRoots(found.scope, owningProject).map((root) => root.path)
-  const locations = [...found.locations].sort((a, b) => Number(a === found.path) - Number(b === found.path))
-  for (const location of locations) {
-    if (!allowedRoots.some((root) => isWithin(root, location))) throw new Error('Refusing to remove a skill outside registered skill directories.')
-    await fs.rm(location, { recursive: true, force: true })
+  const result = await removeSkills(projectPath, [skill])
+  if (result.failed[0]) throw new Error(result.failed[0].error)
+}
+
+/** Lists each owning scope once, so removing hundreds of skills doesn't rescan
+ * every discovery root per skill. Failures are per-skill and never abort the rest. */
+export async function removeSkills(projectPath: string, skills: Skill[]): Promise<RemoveSkillsResult> {
+  const result: RemoveSkillsResult = { removed: [], failed: [] }
+  const byOwner = new Map<string, Skill[]>()
+  for (const skill of skills) {
+    const owningProject = skill.scope === 'project' ? skill.projectPath ?? projectPath : projectPath
+    if (skill.scope === 'project' && !owningProject) {
+      result.failed.push({ path: skill.path, error: 'The skill’s owning project is unknown.' })
+      continue
+    }
+    const group = byOwner.get(owningProject) ?? []
+    group.push(skill)
+    byOwner.set(owningProject, group)
   }
+  for (const [owningProject, group] of byOwner) {
+    let current: Skill[]
+    try {
+      current = await listSkills(owningProject)
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err)
+      for (const skill of group) result.failed.push({ path: skill.path, error })
+      continue
+    }
+    for (const skill of group) {
+      try {
+        const found = current.find((candidate) => candidate.scope === skill.scope && candidate.path === path.resolve(skill.path))
+        if (!found) throw new Error('Skill is no longer installed.')
+        const allowedRoots = skillRoots(found.scope, owningProject).map((root) => root.path)
+        const locations = [...found.locations].sort((a, b) => Number(a === found.path) - Number(b === found.path))
+        if (!locations.every((location) => allowedRoots.some((root) => isWithin(root, location)))) {
+          throw new Error('Refusing to remove a skill outside registered skill directories.')
+        }
+        for (const location of locations) await fs.rm(location, { recursive: true, force: true })
+        result.removed.push(skill.path)
+      } catch (err) {
+        result.failed.push({ path: skill.path, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+  }
+  return result
 }
 
 /** Move an existing harness-specific skill into the canonical store and leave
