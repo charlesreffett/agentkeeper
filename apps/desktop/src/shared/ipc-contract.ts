@@ -379,6 +379,12 @@ export interface Skill {
   body: string
 }
 
+export interface RemoveSkillsResult {
+  /** `Skill.path` of every skill that was removed. */
+  removed: string[]
+  failed: { path: string; error: string }[]
+}
+
 // ─── Commands ────────────────────────────────────────────────────────────────
 
 export interface SlashCommand {
@@ -1185,6 +1191,7 @@ export interface AgentKeeperApi {
       skillIds?: string[],
     ) => Promise<void>
     remove: (projectPath: string, skill: Skill) => Promise<void>
+    removeMany: (projectPath: string, skills: Skill[]) => Promise<RemoveSkillsResult>
     adopt: (projectPath: string, skill: Skill) => Promise<void>
     preview: (projectPath: string, source: string) => Promise<SkillPreview[]>
     generate: (prompt: string) => Promise<string>
@@ -1413,6 +1420,7 @@ export const IPC_CHANNELS = {
   skillsList: 'skills:list',
   skillsInstall: 'skills:install',
   skillsRemove: 'skills:remove',
+  skillsRemoveMany: 'skills:remove-many',
   skillsAdopt: 'skills:adopt',
   skillsPreview: 'skills:preview',
   skillsGenerate: 'skills:generate',

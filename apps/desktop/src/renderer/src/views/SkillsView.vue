@@ -1,14 +1,31 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import type { Skill, SkillPreview } from '@shared/ipc-contract'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
 import { useSkillsDataStore } from '@/stores/skillsData'
 import { useHarnessAuthGuard } from '@/composables/useHarnessAuthGuard'
 import ScopeBar from '@/components/ScopeBar.vue'
-import { ChevronLeft, ChevronRight, Download, Sparkles } from '@/components/icons/app-icons'
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Eye, Globe, Sparkles, Trash2, X } from '@/components/icons/app-icons'
 
 const { scope, options, label, color, setScope, pickAndAdd, isAll, isGlobal, isProject, currentProject } =
   usePageScope('skills', { includeGlobal: true })
@@ -42,8 +59,9 @@ const message = ref<string | null>(null)
 // Skills rail → detail in the main content area.
 const view = ref<'skill' | 'install' | 'create'>('skill')
 const selectedId = ref<string | null>(null)
+const skillKey = (skill: Skill) => `${skill.scope}:${skill.path}`
 const selectedSkill = computed(() =>
-  selectedId.value ? skills.value.find((s) => `${s.scope}:${s.path}` === selectedId.value) ?? null : null,
+  selectedId.value ? skills.value.find((s) => skillKey(s) === selectedId.value) ?? null : null,
 )
 
 const selectedNamespace = ref<string | null>(null)
@@ -63,12 +81,80 @@ const namespaceSkills = computed(() =>
 
 // A remove or scope switch can empty the open namespace; fall back to the list.
 watch(namespaceSkills, (list) => {
-  if (selectedNamespace.value && list.length === 0 && !loading.value) selectedNamespace.value = null
+  if (selectedNamespace.value && list.length === 0 && !loading.value) closeNamespace()
 })
 
 function selectSkill(skill: Skill) {
-  selectedId.value = `${skill.scope}:${skill.path}`
+  selectedId.value = skillKey(skill)
   view.value = 'skill'
+}
+
+function openNamespace(name: string) {
+  selectedNamespace.value = name
+}
+
+function closeNamespace() {
+  selectedNamespace.value = null
+  exitSelectMode()
+}
+
+// ── Bulk selection ───────────────────────────────────────────────────────────
+
+const selecting = ref(false)
+const checkedKeys = ref(new Set<string>())
+const checkedSkills = computed(() => namespaceSkills.value.filter((s) => checkedKeys.value.has(skillKey(s))))
+const allChecked = computed<boolean | 'indeterminate'>(() => {
+  const n = checkedSkills.value.length
+  if (n === 0) return false
+  return n === namespaceSkills.value.length ? true : 'indeterminate'
+})
+
+// Drop keys for skills that vanished (removed elsewhere, scope switch, refresh).
+watch(namespaceSkills, (list) => {
+  const live = new Set(list.map(skillKey))
+  if ([...checkedKeys.value].some((k) => !live.has(k))) {
+    checkedKeys.value = new Set([...checkedKeys.value].filter((k) => live.has(k)))
+  }
+})
+
+function enterSelectMode(skill?: Skill) {
+  selecting.value = true
+  if (skill) checkedKeys.value = new Set([...checkedKeys.value, skillKey(skill)])
+}
+
+function exitSelectMode() {
+  selecting.value = false
+  checkedKeys.value = new Set()
+}
+
+function toggleChecked(skill: Skill) {
+  const next = new Set(checkedKeys.value)
+  const key = skillKey(skill)
+  next.has(key) ? next.delete(key) : next.add(key)
+  checkedKeys.value = next
+}
+
+function toggleAllChecked() {
+  checkedKeys.value = allChecked.value === true ? new Set() : new Set(namespaceSkills.value.map(skillKey))
+}
+
+function onSkillClick(event: MouseEvent, skill: Skill) {
+  if (selecting.value) {
+    toggleChecked(skill)
+  } else if (event.metaKey || event.ctrlKey) {
+    enterSelectMode(skill)
+  } else {
+    selectSkill(skill)
+  }
+}
+
+// Right-clicking a checked skill acts on the whole selection, like a file manager.
+function contextTargets(skill: Skill): Skill[] {
+  return checkedKeys.value.has(skillKey(skill)) && checkedSkills.value.length > 1 ? checkedSkills.value : [skill]
+}
+
+async function copyPath(skill: Skill) {
+  await navigator.clipboard.writeText(skill.path)
 }
 
 function beginInstall() {
@@ -277,15 +363,55 @@ function toggleId(id: string) {
   }
 }
 
-async function remove(skill: Skill) {
-  // eslint-disable-next-line no-alert
-  if (!confirm(`Remove skill "${skill.name}" (${skill.scope})?`)) return
+// ── Remove (single + bulk) ───────────────────────────────────────────────────
+
+const removeTargets = ref<Skill[]>([])
+const confirmRemove = ref(false)
+const removing = ref(false)
+const removeError = ref('')
+
+function askRemove(targets: Skill[]) {
+  if (targets.length === 0) return
+  removeTargets.value = [...targets]
+  removeError.value = ''
+  confirmRemove.value = true
+}
+
+function onRemoveDialogOpen(open: boolean) {
+  if (!removing.value) confirmRemove.value = open
+}
+
+async function doRemove() {
+  if (removing.value || removeTargets.value.length === 0) return
+  const targets = removeTargets.value.map((skill) => ({
+    ...toRaw(skill),
+    locations: [...skill.locations],
+    harnessIds: [...skill.harnessIds],
+  }))
+  removing.value = true
+  removeError.value = ''
   try {
-    await window.agentkeeper.skills.remove(projectPath.value, { ...skill, locations: [...skill.locations], harnessIds: [...skill.harnessIds] })
+    const result = await window.agentkeeper.skills.removeMany(projectPath.value, targets)
+    const removed = new Set(result.removed)
+    if (selectedSkill.value && removed.has(selectedSkill.value.path)) selectedId.value = null
+    const removedKeys = new Set(targets.filter((t) => removed.has(t.path)).map(skillKey))
+    checkedKeys.value = new Set([...checkedKeys.value].filter((k) => !removedKeys.has(k)))
     await refresh()
-    if (selectedId.value === `${skill.scope}:${skill.path}`) selectedId.value = null
+    if (result.failed.length === 0) {
+      confirmRemove.value = false
+      if (checkedKeys.value.size === 0) exitSelectMode()
+      return
+    }
+    const failedPaths = new Set(result.failed.map((f) => f.path))
+    removeTargets.value = removeTargets.value.filter((skill) => failedPaths.has(skill.path))
+    const first = result.failed[0]!.error
+    removeError.value = removed.size
+      ? `Removed ${removed.size}; ${result.failed.length} failed. ${first}`
+      : `${result.failed.length} failed. ${first}`
   } catch (e) {
-    message.value = e instanceof Error ? e.message : String(e)
+    removeError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    removing.value = false
   }
 }
 
@@ -304,7 +430,7 @@ watch(
   () => scope.value,
   async () => {
     selectedId.value = null
-    selectedNamespace.value = null
+    closeNamespace()
     await refresh()
   },
 )
@@ -350,51 +476,157 @@ onMounted(async () => {
           <code class="font-mono text-foreground">.agents/skills/</code>.
         </div>
         <ul v-else-if="!selectedNamespace">
-          <li
-            v-for="ns in namespaces"
-            :key="ns.name"
-            class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50 flex items-center gap-2"
-            @click="selectedNamespace = ns.name"
-          >
-            <span class="flex-1 min-w-0 text-sm font-medium font-mono truncate">{{ ns.name }}</span>
-            <span class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground text-[10px] tabular-nums shrink-0">
-              {{ ns.count }}
-            </span>
-            <ChevronRight class="size-3.5 text-muted-foreground shrink-0" />
-          </li>
+          <ContextMenu v-for="ns in namespaces" :key="ns.name">
+            <ContextMenuTrigger as-child>
+              <li
+                class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50 data-[state=open]:bg-accent/50 flex items-center gap-2"
+                @click="openNamespace(ns.name)"
+              >
+                <span class="flex-1 min-w-0 text-sm font-medium font-mono truncate">{{ ns.name }}</span>
+                <span class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground text-[10px] tabular-nums shrink-0">
+                  {{ ns.count }}
+                </span>
+                <ChevronRight class="size-3.5 text-muted-foreground shrink-0" />
+              </li>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <ContextMenuItem @select="openNamespace(ns.name)">
+                <Eye />
+                Open
+              </ContextMenuItem>
+              <ContextMenuItem @select="openNamespace(ns.name); enterSelectMode()">
+                <Check />
+                Select skills…
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                variant="destructive"
+                @select="askRemove(skills.filter((s) => s.namespace === ns.name))"
+              >
+                <Trash2 />
+                Remove all {{ ns.count }} {{ ns.count === 1 ? 'skill' : 'skills' }}…
+              </ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
         </ul>
         <template v-else>
-          <button
-            class="w-full flex items-center gap-1.5 px-3 py-2 border-b border-border text-xs text-muted-foreground hover:text-foreground hover:bg-accent/50 transition"
-            @click="selectedNamespace = null"
-          >
-            <ChevronLeft class="size-3.5 shrink-0" />
-            <span class="font-mono truncate text-foreground">{{ selectedNamespace }}</span>
-            <span class="ml-auto tabular-nums">{{ namespaceSkills.length }}</span>
-          </button>
-          <ul>
-            <li
-              v-for="skill in namespaceSkills"
-              :key="`${skill.scope}:${skill.path}`"
-              class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50"
-              :class="selectedId === `${skill.scope}:${skill.path}` ? 'bg-accent' : ''"
-              @click="selectSkill(skill)"
+          <div class="flex items-center border-b border-border">
+            <button
+              class="flex-1 min-w-0 flex items-center gap-1.5 px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-accent/50 transition"
+              @click="closeNamespace"
             >
-              <div class="text-sm font-medium truncate">{{ skill.name }}</div>
-              <div class="text-xs text-muted-foreground truncate">
-                {{ skill.description || '(no description)' }}
-              </div>
-              <div class="mt-1 flex items-center gap-2 text-[10px] tabular-nums">
-                <span
-                  class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono"
+              <ChevronLeft class="size-3.5 shrink-0" />
+              <span class="font-mono truncate text-foreground">{{ selectedNamespace }}</span>
+              <span class="ml-auto tabular-nums">{{ namespaceSkills.length }}</span>
+            </button>
+            <button
+              v-if="!selecting"
+              class="px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-accent/50 transition shrink-0"
+              @click="enterSelectMode()"
+            >
+              Select
+            </button>
+          </div>
+          <div
+            v-if="selecting"
+            class="sticky top-0 z-10 flex items-center gap-2 px-3 py-2 border-b border-border bg-card"
+          >
+            <Checkbox
+              :model-value="allChecked"
+              aria-label="Select all skills in this group"
+              @update:model-value="toggleAllChecked"
+            />
+            <span class="flex-1 text-xs tabular-nums text-muted-foreground">
+              {{ checkedSkills.length }} selected
+            </span>
+            <Button
+              variant="destructive"
+              size="sm"
+              class="h-7 gap-1 px-2 text-xs"
+              :disabled="checkedSkills.length === 0"
+              @click="askRemove(checkedSkills)"
+            >
+              <Trash2 class="size-3.5" />
+              Remove
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="h-7 px-1.5"
+              aria-label="Exit selection"
+              @click="exitSelectMode"
+            >
+              <X class="size-3.5" />
+            </Button>
+          </div>
+          <ul>
+            <ContextMenu v-for="skill in namespaceSkills" :key="skillKey(skill)">
+              <ContextMenuTrigger as-child>
+                <li
+                  class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50 data-[state=open]:bg-accent/50 flex items-start gap-2.5"
+                  :class="
+                    (selecting ? checkedKeys.has(skillKey(skill)) : selectedId === skillKey(skill)) ? 'bg-accent' : ''
+                  "
+                  @click="onSkillClick($event, skill)"
                 >
-                  {{ skill.scope }}
-                </span>
-                <span class="text-muted-foreground font-mono truncate">{{ skill.id }}</span>
-                <span v-if="skill.managed" class="text-primary">managed</span>
-                <span v-if="skill.conflict" class="text-destructive">conflict</span>
-              </div>
-            </li>
+                  <Checkbox
+                    v-if="selecting"
+                    :model-value="checkedKeys.has(skillKey(skill))"
+                    class="mt-0.5 shrink-0"
+                    :aria-label="`Select ${skill.name}`"
+                    @click.stop
+                    @update:model-value="toggleChecked(skill)"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <div class="text-sm font-medium truncate">{{ skill.name }}</div>
+                    <div class="text-xs text-muted-foreground truncate">
+                      {{ skill.description || '(no description)' }}
+                    </div>
+                    <div class="mt-1 flex items-center gap-2 text-[10px] tabular-nums">
+                      <span
+                        class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono"
+                      >
+                        {{ skill.scope }}
+                      </span>
+                      <span class="text-muted-foreground font-mono truncate">{{ skill.id }}</span>
+                      <span v-if="skill.managed" class="text-primary">managed</span>
+                      <span v-if="skill.conflict" class="text-destructive">conflict</span>
+                    </div>
+                  </div>
+                </li>
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem @select="selectSkill(skill)">
+                  <Eye />
+                  Open
+                </ContextMenuItem>
+                <ContextMenuItem @select="selecting ? toggleChecked(skill) : enterSelectMode(skill)">
+                  <Check />
+                  {{ checkedKeys.has(skillKey(skill)) ? 'Deselect' : 'Select' }}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  v-if="!skill.managed"
+                  :disabled="skill.conflict"
+                  @select="adopt(skill)"
+                >
+                  <Globe />
+                  Make available everywhere
+                </ContextMenuItem>
+                <ContextMenuItem @select="copyPath(skill)">
+                  <Copy />
+                  Copy path
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem variant="destructive" @select="askRemove(contextTargets(skill))">
+                  <Trash2 />
+                  {{
+                    contextTargets(skill).length > 1
+                      ? `Remove ${contextTargets(skill).length} selected skills…`
+                      : 'Remove…'
+                  }}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
           </ul>
         </template>
       </div>
@@ -439,7 +671,7 @@ onMounted(async () => {
               variant="ghost"
               size="sm"
               class="text-destructive text-xs"
-              @click="remove(selectedSkill)"
+              @click="askRemove([selectedSkill])"
             >
               Remove
             </Button>
@@ -624,5 +856,36 @@ onMounted(async () => {
         Select a skill to preview, or install a new one.
       </div>
     </main>
+
+    <AlertDialog :open="confirmRemove" @update:open="onRemoveDialogOpen">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            Remove {{ removeTargets.length === 1 ? `skill "${removeTargets[0]?.name}"` : `${removeTargets.length} skills` }}?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            Deletes the skill files and every harness registration that points to them. This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div
+          v-if="removeTargets.length > 1"
+          class="max-h-48 overflow-y-auto rounded-md border border-border bg-background p-3"
+        >
+          <ul class="space-y-1 text-sm">
+            <li v-for="skill in removeTargets" :key="skillKey(skill)" class="flex items-center gap-2 min-w-0">
+              <span class="truncate">{{ skill.name }}</span>
+              <span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">{{ skill.scope }}</span>
+            </li>
+          </ul>
+        </div>
+        <p v-if="removeError" class="text-sm text-destructive">{{ removeError }}</p>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="removing">Cancel</AlertDialogCancel>
+          <Button variant="destructive" :disabled="removing" @click="doRemove">
+            {{ removing ? 'Removing…' : removeError ? 'Retry' : 'Remove' }}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 </template>

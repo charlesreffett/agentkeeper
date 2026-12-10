@@ -71,7 +71,7 @@ import { deleteAgency, listAgencies, saveAgency } from './agencies'
 import { generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
 import * as sessionRegistry from './session-registry'
 import { executeReset } from './reset'
-import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkills, removeSkill, saveSkill } from './skills'
+import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkills, removeSkill, removeSkills, saveSkill } from './skills'
 import { adoptCommand, listCommands, removeCommand, saveCommand, generateCommandContent } from './commands'
 import { listPlans, getPlan, createPlan, updatePlan, deletePlan, removeSessionFromPlans, removeAllSessionsFromPlans, linkSessionToPlan, broadcastPlanUpdated } from './plans'
 import { listPlanJobs, sessionActivity } from './plan-orchestration'
@@ -617,6 +617,17 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         return await removeSkill(projectPath, skill)
       } catch (err) {
         console.error('[ipc] skills:remove failed:', err)
+        throw new Error(err instanceof Error ? err.message : String(err))
+      }
+    },
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.skillsRemoveMany,
+    async (_event, projectPath: string, skills: Skill[]) => {
+      try {
+        return await removeSkills(projectPath, skills)
+      } catch (err) {
+        console.error('[ipc] skills:remove-many failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },

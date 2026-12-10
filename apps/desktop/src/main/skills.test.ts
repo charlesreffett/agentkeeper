@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { adoptSkill, listSkills, reconcileSkillLinks, removeSkill } from './skills'
+import { adoptSkill, listSkills, reconcileSkillLinks, removeSkill, removeSkills } from './skills'
 import { harnessRegistry } from './harness/index'
 
 const temporaryRoots: string[] = []
@@ -161,5 +161,23 @@ describe('managed skill compatibility links', () => {
     expect(matches).toHaveLength(2)
     expect(matches.every((skill) => skill.conflict)).toBe(true)
     expect(matches.map((skill) => skill.body.trim()).sort()).toEqual(['# Claude', '# Grok'])
+  })
+})
+
+describe('bulk skill removal', () => {
+  it('removes every requested skill and reports stale ones without aborting', async () => {
+    const root = await temporaryRoot()
+    const skillsRoot = path.join(root, '.agents', 'skills')
+    for (const id of ['alpha', 'beta', 'gamma']) await createSkill(skillsRoot, id)
+    const project = (await listSkills(root)).filter((skill) => skill.scope === 'project')
+    const targets = project.filter((skill) => skill.id !== 'gamma')
+    const stale = { ...targets[0]!, path: path.join(skillsRoot, 'missing') }
+
+    const result = await removeSkills(root, [...targets, stale])
+
+    expect(result.removed.sort()).toEqual(targets.map((skill) => skill.path).sort())
+    expect(result.failed).toEqual([{ path: stale.path, error: 'Skill is no longer installed.' }])
+    const remaining = (await listSkills(root)).filter((skill) => skill.scope === 'project').map((skill) => skill.id)
+    expect(remaining).toEqual(['gamma'])
   })
 })

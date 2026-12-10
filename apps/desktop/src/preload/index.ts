@@ -53,6 +53,7 @@ import {
   type RoleScope,
   type RolesGenerateResult,
   type SessionStatRow,
+  type RemoveSkillsResult,
   type Skill,
   type SkillPreview,
   type SlashCommand,
@@ -275,6 +276,8 @@ const api: AgentKeeperApi = {
       ) as Promise<void>,
     remove: (projectPath: string, skill: Skill) =>
       invoke(IPC_CHANNELS.skillsRemove, projectPath, skill) as Promise<void>,
+    removeMany: (projectPath: string, skills: Skill[]) =>
+      invoke(IPC_CHANNELS.skillsRemoveMany, projectPath, skills) as Promise<RemoveSkillsResult>,
     adopt: (projectPath: string, skill: Skill) =>
       invoke(IPC_CHANNELS.skillsAdopt, projectPath, skill) as Promise<void>,
     preview: (projectPath: string, source: string): Promise<SkillPreview[]> =>
