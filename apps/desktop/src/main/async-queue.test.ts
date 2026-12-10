@@ -28,3 +28,21 @@ describe('AsyncQueue dequeue tracking', () => {
     expect(dequeued).toEqual(['turn'])
   })
 })
+
+describe('AsyncQueue withdrawal', () => {
+  it('removes and replaces buffered values in place but not consumed ones', async () => {
+    const queue = new AsyncQueue<string>()
+    queue.push('a')
+    queue.push('b')
+    queue.push('c')
+    const iterator = queue[Symbol.asyncIterator]()
+    expect((await iterator.next()).value).toBe('a')
+
+    expect(queue.remove((v) => v === 'a')).toBe(false)
+    expect(queue.replace((v) => v === 'b', 'B')).toBe(true)
+    expect(queue.remove((v) => v === 'c')).toBe(true)
+    queue.push('d')
+    expect((await iterator.next()).value).toBe('B')
+    expect((await iterator.next()).value).toBe('d')
+  })
+})

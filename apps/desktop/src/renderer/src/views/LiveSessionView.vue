@@ -9,6 +9,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import Transcript from '@/components/transcript/Transcript.vue'
 import MessageInput from '@/components/MessageInput.vue'
+import QueuedMessages from '@/components/QueuedMessages.vue'
 import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
 import SessionLaunchContext from '@/components/SessionLaunchContext.vue'
 import SessionControlPicker from '@/components/SessionControlPicker.vue'
@@ -942,6 +943,9 @@ const streamingEventUuid = computed((): string | undefined => {
         @suggestion-dismissed="clearPrediction()"
         @suggestion-accepted="composerSuggestion = null"
       >
+        <template v-if="!isDraft" #queue>
+          <QueuedMessages :session-id="props.liveId" :harness-id="session.harnessId" />
+        </template>
         <template v-if="isDraft" #context>
           <SessionLaunchContext
             :project-path="session.projectPath"

@@ -38,6 +38,9 @@ export interface WorkTurn {
   finalEvent: TranscriptEvent | null
   startedAt: number | null
   endedAt: number | null
+  /** Set when the user interrupted this turn; the marker event is folded
+   *  into the turn's footer instead of rendering as an activity row. */
+  stoppedAt: number | null
 }
 
 export type TranscriptRenderItem =
@@ -86,8 +89,15 @@ function addItem(phase: ActivityPhase, item: ActivityItem) {
   else phase.groups.push({ id: `${phase.id}-${phase.groups.length}`, category: item.category, items: [item] })
 }
 
-function buildTurn(userEvent: TranscriptEvent | null, events: TranscriptEvent[], active = false): WorkTurn | null {
-  if (!events.length) return null
+function isStopMarker(event: TranscriptEvent): boolean {
+  return event.kind === 'system' && event.systemSubtype === 'interrupted'
+}
+
+function buildTurn(userEvent: TranscriptEvent | null, allEvents: TranscriptEvent[], active = false): WorkTurn | null {
+  if (!allEvents.length) return null
+  const stopMarker = [...allEvents].reverse().find(isStopMarker)
+  const events = allEvents.filter((event) => !isStopMarker(event))
+  const stoppedAt = stopMarker ? timestamp(stopMarker) ?? Date.now() : null
   const finalIndex = active ? -1 : (() => {
     for (let i = events.length - 1; i >= 0; i--) {
       const event = events[i]!
@@ -103,7 +113,8 @@ function buildTurn(userEvent: TranscriptEvent | null, events: TranscriptEvent[],
   })()
   const finalEvent = finalIndex >= 0 ? events[finalIndex]! : null
   const workEvents = events.filter((_, index) => index !== finalIndex)
-  const phases: ActivityPhase[] = [newPhase(`${userEvent?.uuid ?? events[0]!.uuid}-phase-0`)]
+  const turnKey = userEvent?.uuid ?? allEvents[0]!.uuid
+  const phases: ActivityPhase[] = [newPhase(`${turnKey}-phase-0`)]
   const results = new Map<string, { block: Extract<ContentBlock, { type: 'tool_result' }>; at: number | null }>()
   for (const event of workEvents) {
     for (const block of event.content) if (block.type === 'tool_result') results.set(block.tool_use_id, { block, at: timestamp(event) })
@@ -135,7 +146,7 @@ function buildTurn(userEvent: TranscriptEvent | null, events: TranscriptEvent[],
         if (!(block.type === 'text' ? block.text : block.thinking).trim()) continue
         let phase = phases[phases.length - 1]!
         if (phase.groups.length > 0) {
-          phase = newPhase(`${userEvent?.uuid ?? events[0]!.uuid}-phase-${phases.length}`)
+          phase = newPhase(`${turnKey}-phase-${phases.length}`)
           phases.push(phase)
         }
         phase.narrative.push({ event, block, durationMs: block.type === 'thinking' ? sincePrevious : null })
@@ -158,14 +169,15 @@ function buildTurn(userEvent: TranscriptEvent | null, events: TranscriptEvent[],
     }
   }
   const nonEmptyPhases = phases.filter((phase) => phase.narrative.length || phase.groups.length)
-  if (!nonEmptyPhases.length && !finalEvent) return null
+  if (!nonEmptyPhases.length && !finalEvent && stoppedAt === null) return null
   return {
-    id: `turn-${userEvent?.uuid ?? events[0]!.uuid}`,
+    id: `turn-${turnKey}`,
     userEvent,
     phases: nonEmptyPhases,
     finalEvent,
-    startedAt: timestamp(userEvent ?? events[0]!),
-    endedAt: timestamp(finalEvent ?? events[events.length - 1]!),
+    startedAt: timestamp(userEvent ?? allEvents[0]!),
+    endedAt: stoppedAt ?? timestamp(finalEvent ?? events[events.length - 1] ?? allEvents[0]!),
+    stoppedAt,
   }
 }
 

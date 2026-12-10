@@ -344,6 +344,7 @@ defineExpose({
 <template>
   <div class="bg-card/50">
     <div class="max-w-4xl mx-auto p-4">
+      <slot name="queue" />
       <div class="relative">
         <FileMentionList
           v-if="mentions.isOpen.value && !ac.isOpen.value"
@@ -458,7 +459,7 @@ defineExpose({
                 <SquareSlash :size="20" />
               </button>
               <button
-                v-if="props.isRunning && !text.trim()"
+                v-if="props.isRunning"
                 type="button"
                 class="rounded p-1 text-destructive hover:text-destructive/80 hover:bg-destructive/10 transition-colors"
                 title="Stop"
@@ -466,6 +467,19 @@ defineExpose({
                 @click="emit('stop')"
               >
                 <OctagonX :size="20" />
+              </button>
+              <button
+                v-if="props.isRunning"
+                v-show="text.trim() || attachments.length > 0"
+                type="button"
+                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                title="Queue — the agent is still working"
+                :disabled="disabled || sending"
+                @mousedown.prevent
+                @click="send"
+              >
+                <SendHorizontal :size="16" />
+                Queue
               </button>
               <button
                 v-else
