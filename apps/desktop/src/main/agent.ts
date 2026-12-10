@@ -717,8 +717,9 @@ export async function startSession(
     if (!session) return
     const queued = message.uuid ? inputQueue.findByDelivery(session.agentLocalId, message.uuid) : undefined
     // A next-step harness takes queued input off our queue as soon as it is
-    // pushed, mid-turn; that is neither delivery nor a new turn.
-    if (queued && inputDelivery === 'next-step') return
+    // pushed, mid-turn; that is neither delivery nor a new turn. With no turn
+    // in flight it opens one, and command_lifecycle can't be relied on there.
+    if (queued && inputDelivery === 'next-step' && session.turnMessage !== null) return
     session.turnMessage = message
     session.turnProgressed = false
     if (queued) markDelivered(session, queued)
@@ -1093,9 +1094,18 @@ export async function updateQueued(id: string, text: string): Promise<void> {
     if (await withdrawPending(s, later)) requeue.push(later)
   }
   inputQueue.setText(id, text)
-  for (const queued of requeue) {
+  for (let i = 0; i < requeue.length; i++) {
+    const queued = requeue[i]!
     queued.deliveryId = randomUUID()
-    if (!(await pushEntry(s, queued))) {
+    let pushed: boolean
+    try {
+      pushed = await pushEntry(s, queued)
+    } catch (err) {
+      // Withdrawn from the CLI and not pushed back: only we hold these now.
+      for (const rest of requeue.slice(i + 1)) inputQueue.hold(rest.id)
+      throw err
+    }
+    if (!pushed) {
       throw new Error('The session ended before the edit reached the agent; the message is held.')
     }
   }

@@ -135,6 +135,14 @@ export class InputQueueStore {
     this.changed(entry)
   }
 
+  hold(id: string): void {
+    const entry = this.get(id)
+    if (!entry || entry.state === 'held') return
+    entry.state = 'held'
+    entry.message = null
+    this.changed(entry)
+  }
+
   /** The harness that held this agent's pending input is gone (interrupt,
    *  terminal error, restart); keep the messages for the user to resend. */
   holdAll(agentLocalId: string): void {

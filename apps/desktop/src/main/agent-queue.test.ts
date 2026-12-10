@@ -281,6 +281,26 @@ describe('interrupt and restart', () => {
     expect(userEvents().slice(-2)).toEqual(['queued', 'new'])
   })
 
+  it('delivers held messages that open a fresh next-step session without waiting for lifecycle', async () => {
+    await start('next-step', 'int-2')
+    await sendInput('int-2', 'kept')
+    await flush()
+    await interruptSession('int-2')
+    await flush()
+    expect(listQueued('int-2').map((m) => m.state)).toEqual(['held'])
+
+    const resumed = new FakeHarness('next-step')
+    h.harness = resumed
+    await sendInput('int-2', 'follow-up')
+    await flush()
+    expect(userEvents().slice(-1)).toEqual(['kept'])
+    resumed.step()
+    await flush()
+    expect(resumed.received).toEqual(['kept', 'follow-up'])
+    expect(userEvents().slice(-2)).toEqual(['kept', 'follow-up'])
+    expect(listQueued('int-2')).toEqual([])
+  })
+
   it('resumes instead of queuing into a closed input (turn-end race)', async () => {
     const harness = await start('next-turn', 'race-1')
     const stale = getActiveSession('race-1')!
