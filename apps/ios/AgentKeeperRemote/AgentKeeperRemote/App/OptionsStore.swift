@@ -36,6 +36,11 @@ final class OptionsStore: ObservableObject {
         entries[key(projectPath)]?.options
     }
 
+    // Display name from the last synced options; the raw id when never synced.
+    func harnessName(_ id: String) -> String {
+        entries.values.lazy.compactMap { $0.options.harness(id)?.name }.first ?? id
+    }
+
     func isStale(projectPath: String?) -> Bool {
         guard let entry = entries[key(projectPath)] else { return true }
         return Date().timeIntervalSince(entry.savedAt) > Self.ttl

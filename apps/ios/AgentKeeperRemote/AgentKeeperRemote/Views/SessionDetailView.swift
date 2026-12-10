@@ -436,6 +436,9 @@ struct SessionDetailView: View {
             fixedAtStartFootnote
         case .model:
             ComposerPanelHeader(text: "Model")
+            if let harnessId = detail?.harnessId ?? session.harnessId {
+                infoRow("Harness", OptionsStore.shared.harnessName(harnessId))
+            }
             infoRow("Model", detail?.model ?? session.model ?? "Default")
             fixedAtStartFootnote
         case .tuning:

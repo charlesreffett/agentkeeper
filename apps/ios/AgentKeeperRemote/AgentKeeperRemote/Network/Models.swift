@@ -7,6 +7,7 @@ struct SessionSummary: Codable, Identifiable {
     let initialPrompt: String?
     let model: String?
     let status: String
+    let harnessId: String?
     let startedAt: Double
     let lastActivityAt: Double?
     let usageLimitHolds: [UsageLimitHold]?
@@ -30,6 +31,25 @@ struct NewSessionOptions: Codable {
     let roles: [RoleOption]?
     let agencies: [AgencyOption]?
     let commands: [SlashCommand]?
+    // Optional so options cached before the harness picker still decode.
+    let harnesses: [HarnessOption]?
+    let defaultHarnessId: String?
+
+    func harness(_ id: String) -> HarnessOption? {
+        harnesses?.first { $0.id == id }
+    }
+}
+
+struct HarnessOption: Codable, Identifiable {
+    let id: String
+    let name: String
+    let available: Bool
+    let unavailableReason: String?
+    let effort: Bool
+    let permissionModes: Bool
+    let agencies: Bool
+    let models: [ModelOption]
+    let defaultModel: String
 }
 
 struct RecentProject: Codable, Identifiable {
@@ -100,6 +120,7 @@ struct SessionDetail: Codable {
     let title: String?
     let status: String
     let model: String?
+    let harnessId: String?
     let effort: String?
     let permissionMode: String?
     let branch: String?

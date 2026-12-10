@@ -24,6 +24,7 @@ struct NewSessionView: View {
 
     @State private var projectPath = ""
     @State private var prompt = ""
+    @State private var harnessId = ""
     @State private var model = ""
     @State private var roleId = ""
     @State private var agencyKey = ""
@@ -53,6 +54,7 @@ struct NewSessionView: View {
             _projectPath = State(initialValue: draft.projectPath)
             _prompt = State(initialValue: draft.prompt)
             _model = State(initialValue: draft.model)
+            _harnessId = State(initialValue: draft.harnessId ?? "")
             _roleId = State(initialValue: draft.roleId)
             _agencyKey = State(initialValue: draft.agencyKey)
             _effort = State(initialValue: draft.effort)
@@ -67,6 +69,27 @@ struct NewSessionView: View {
 
     private var trimmedPrompt: String {
         prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var selectedHarness: HarnessOption? {
+        options?.harness(harnessId)
+    }
+
+    // Desktops that predate the harness picker send no harnesses; fall back to
+    // the top-level model list, which is the default harness's.
+    private var modelOptions: [ModelOption] {
+        selectedHarness?.models ?? options?.models ?? []
+    }
+
+    private var supportsAgencies: Bool { selectedHarness?.agencies ?? true }
+    private var supportsEffort: Bool { selectedHarness?.effort ?? true }
+    private var supportsPermissionModes: Bool { selectedHarness?.permissionModes ?? true }
+
+    private func selectHarness(_ harness: HarnessOption) {
+        guard harness.available, harness.id != harnessId else { return }
+        harnessId = harness.id
+        model = harness.defaultModel
+        if !harness.agencies { agencyKey = "" }
     }
 
     private var canCreate: Bool {
@@ -347,8 +370,12 @@ struct NewSessionView: View {
         case .team:
             panelHeader("Agency")
             optionRow("None", selected: agencyKey.isEmpty) { agencyKey = "" }
-            ForEach(options?.agencies ?? []) { agency in
-                optionRow(agency.name, selected: agencyKey == agency.key) { agencyKey = agency.key }
+            if supportsAgencies {
+                ForEach(options?.agencies ?? []) { agency in
+                    optionRow(agency.name, selected: agencyKey == agency.key) { agencyKey = agency.key }
+                }
+            } else {
+                panelFootnote("\(selectedHarness?.name ?? "This harness") can't run agencies")
             }
             if agencyKey.isEmpty {
                 panelHeader("Role")
@@ -359,19 +386,46 @@ struct NewSessionView: View {
             }
 
         case .model:
+            // Agencies pick a harness per role, so the session-level choice
+            // only applies to solo sessions.
+            if let harnesses = options?.harnesses, harnesses.count > 1, agencyKey.isEmpty {
+                panelHeader("Harness")
+                ForEach(harnesses) { harness in
+                    if harness.available {
+                        optionRow(harness.name, selected: harnessId == harness.id) { selectHarness(harness) }
+                    } else {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(harness.name).font(.subheadline).foregroundStyle(.tertiary)
+                            if let reason = harness.unavailableReason {
+                                Text(reason).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 4)
+                    }
+                }
+            }
             panelHeader("Model")
-            ForEach(options?.models ?? []) { m in
+            ForEach(modelOptions) { m in
                 optionRow(m.label, selected: model == m.value) { model = m.value }
             }
 
         case .tuning:
             panelHeader("Effort")
-            ForEach(options?.efforts ?? [], id: \.self) { e in
-                optionRow(e.capitalized, selected: effort == e) { effort = e }
+            if supportsEffort {
+                ForEach(options?.efforts ?? [], id: \.self) { e in
+                    optionRow(e.capitalized, selected: effort == e) { effort = e }
+                }
+            } else {
+                panelFootnote("Not supported by \(selectedHarness?.name ?? "this harness")")
             }
             panelHeader("Permission Mode")
-            ForEach(options?.permissionModes ?? [], id: \.self) { p in
-                optionRow(p, selected: permissionMode == p) { permissionMode = p }
+            if supportsPermissionModes {
+                ForEach(options?.permissionModes ?? [], id: \.self) { p in
+                    optionRow(p, selected: permissionMode == p) { permissionMode = p }
+                }
+            } else {
+                panelFootnote("Not supported by \(selectedHarness?.name ?? "this harness")")
             }
 
         case .worktree:
@@ -437,6 +491,14 @@ struct NewSessionView: View {
         ComposerPanelHeader(text: text)
     }
 
+    private func panelFootnote(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+    }
+
     private func optionRow(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         ComposerOptionRow(title: title, selected: selected, action: action)
     }
@@ -491,7 +553,13 @@ struct NewSessionView: View {
             // Setting projectPath triggers onChange, which loads project-scoped options.
             projectPath = opts.focusedProjectPath ?? opts.projects.first?.path ?? ""
         }
-        if model.isEmpty { model = opts.defaultModel }
+        if harnessId.isEmpty || opts.harness(harnessId)?.available == false {
+            if let id = opts.defaultHarnessId, let harness = opts.harness(id) {
+                harnessId = id
+                model = harness.defaultModel
+            }
+        }
+        if model.isEmpty { model = selectedHarness?.defaultModel ?? opts.defaultModel }
         if effort.isEmpty { effort = opts.defaultEffort }
         if isFirstLoad && existingDraft == nil { useWorktree = opts.defaultUseWorktree }
     }
@@ -560,7 +628,8 @@ struct NewSessionView: View {
             permissionMode: permissionMode,
             useWorktree: useWorktree,
             branch: branch,
-            attachments: attachments.isEmpty ? nil : attachments
+            attachments: attachments.isEmpty ? nil : attachments,
+            harnessId: harnessId.isEmpty ? nil : harnessId
         )
         draftStore.save(draft)
         onDismiss()
@@ -580,9 +649,10 @@ struct NewSessionView: View {
             body["branch"] = branch.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if agencyKey.isEmpty {
+            if !harnessId.isEmpty { body["harnessId"] = harnessId }
             if !roleId.isEmpty { body["roleId"] = roleId }
-            if !effort.isEmpty { body["effort"] = effort }
-            if !permissionMode.isEmpty { body["permissionMode"] = permissionMode }
+            if supportsEffort && !effort.isEmpty { body["effort"] = effort }
+            if supportsPermissionModes && !permissionMode.isEmpty { body["permissionMode"] = permissionMode }
         } else {
             body["agencyKey"] = agencyKey
         }
