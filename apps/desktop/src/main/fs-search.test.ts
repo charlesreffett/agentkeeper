@@ -1,5 +1,12 @@
+import { execFile } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
-import { matchTier, rankFiles } from './fs-search'
+import { invalidateFileList, isKnownSearchRoot, matchTier, normalizeSearchLimit, rankFiles, searchFiles } from './fs-search'
+
+const exec = promisify(execFile)
 
 const files = [
   'apps/desktop/src/renderer/src/components/MessageInput.vue',
@@ -59,5 +66,52 @@ describe('rankFiles', () => {
     const results = rankFiles(many, 'file', 50)
     expect(results).toHaveLength(50)
     expect(results[0]).toEqual({ path: 'src/file0.ts', name: 'file0.ts' })
+  })
+})
+
+describe('search limits', () => {
+  it('defaults non-finite values and clamps finite values', () => {
+    expect(normalizeSearchLimit(undefined)).toBe(50)
+    expect(normalizeSearchLimit(Number.NaN)).toBe(50)
+    expect(normalizeSearchLimit(Number.POSITIVE_INFINITY)).toBe(50)
+    expect(normalizeSearchLimit(-3)).toBe(1)
+    expect(normalizeSearchLimit(2.9)).toBe(2)
+    expect(normalizeSearchLimit(500)).toBe(200)
+  })
+})
+
+describe('search root policy', () => {
+  const home = path.resolve('/users/example')
+  const project = path.resolve('/work/project')
+  const worktree = path.resolve('/work/project-feature')
+
+  it('rejects home and General session roots', () => {
+    expect(isKnownSearchRoot(home, home, [home], [{ projectPath: null, worktreePath: home }])).toBe(false)
+    expect(isKnownSearchRoot(home, home, [], [{ projectPath: null }])).toBe(false)
+  })
+
+  it('accepts registered projects and worktrees from project sessions', () => {
+    expect(isKnownSearchRoot(project, home, [project], [])).toBe(true)
+    expect(isKnownSearchRoot(worktree, home, [], [{ projectPath: project, worktreePath: worktree }])).toBe(true)
+  })
+})
+
+describe('git-backed file listing', () => {
+  it('excludes a tracked file deleted from the working tree before commit', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'agentkeeper-fs-search-'))
+    try {
+      await exec('git', ['init', '-q'], { cwd: root })
+      await fs.writeFile(path.join(root, 'keep-file.txt'), 'keep')
+      await fs.writeFile(path.join(root, 'deleted-file.txt'), 'delete')
+      await exec('git', ['add', '.'], { cwd: root })
+      await fs.rm(path.join(root, 'deleted-file.txt'))
+
+      expect(await searchFiles(root, 'file')).toEqual([
+        { path: 'keep-file.txt', name: 'keep-file.txt' },
+      ])
+    } finally {
+      invalidateFileList(root)
+      await fs.rm(root, { recursive: true, force: true })
+    }
   })
 })

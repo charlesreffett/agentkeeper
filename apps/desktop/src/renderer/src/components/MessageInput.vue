@@ -68,8 +68,9 @@ const modKey = computed<'meta' | 'ctrl' | 'alt' | 'shift'>(() => {
 const ac = useCommandAutocomplete(text, resolvedProjectPath, computed(() => props.harnessId))
 
 const caret = ref(0)
+const focused = ref(false)
 const mentionRoot = computed(() => props.worktreePath || props.projectPath || null)
-const mentions = useFileMentions(text, caret, mentionRoot)
+const mentions = useFileMentions(text, caret, mentionRoot, focused)
 
 function syncCaret() {
   const el = textarea.value
@@ -77,7 +78,22 @@ function syncCaret() {
 }
 
 // Programmatic text swaps (send, draft restore, `/` insert) fire no DOM event.
-watch(text, () => { void nextTick(syncCaret) })
+watch(text, () => {
+  void nextTick(() => {
+    if (document.activeElement === textarea.value) syncCaret()
+  })
+})
+
+function onComposerFocus() {
+  focused.value = true
+  syncCaret()
+  mentions.reopen()
+}
+
+function onComposerBlur() {
+  mentions.close()
+  focused.value = false
+}
 
 function applyMention(item: FileSearchResult) {
   const next = mentions.insertion(item)
@@ -372,8 +388,8 @@ defineExpose({
             @click="syncCaret"
             @keyup="syncCaret"
             @select="syncCaret"
-            @blur="mentions.close()"
-            @focus="mentions.reopen()"
+            @blur="onComposerBlur"
+            @focus="onComposerFocus"
             @paste="handlePaste"
           />
           <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5">
