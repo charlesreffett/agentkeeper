@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { app } from 'electron'
 import crypto from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
@@ -120,7 +121,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
     const pathname = url.pathname
 
     if (req.method === 'GET' && pathname === '/api/health') {
-      send(res, 200, { ok: true, version: '0.1.0' })
+      send(res, 200, { ok: true, version: app.getVersion() })
       return
     }
 
