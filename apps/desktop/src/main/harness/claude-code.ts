@@ -117,9 +117,11 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       options: {
         cwd: options.cwd,
         ...(model ? { model } : {}),
+        ...(options.effort ? { effort: options.effort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' } : {}),
         env: this.childEnv(auth, configuredEnv),
         permissionMode: 'bypassPermissions',
         abortController: options.abortController,
+        ...(options.purpose === 'composer-prediction' ? { tools: [] } : {}),
         ...(options.disallowedTools?.length ? { disallowedTools: options.disallowedTools } : {}),
         ...externalClaudeOptions(),
       },

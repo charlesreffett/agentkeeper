@@ -32,6 +32,22 @@ export interface DraftRecord {
   attachments: Attachment[]
 }
 
+export interface ComposerPredictionMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface ComposerPredictionRequest {
+  agentLocalId: string
+  sourceEventId: string
+  messages: ComposerPredictionMessage[]
+}
+
+export interface ComposerPredictionResult {
+  sourceEventId: string
+  suggestion: string | null
+}
+
 // ─── Remote sources ─────────────────────────────────────────────────────────
 
 export interface RemoteSource {
@@ -642,6 +658,8 @@ export interface AppSettings {
   defaultUseWorktree: boolean
   /** When true: Enter sends, modifier+Enter inserts a newline. Default false. */
   enterToSend: boolean
+  /** Generate an optional next-message draft through the selected harness. */
+  composerPredictionsEnabled: boolean
   /** Which modifier triggers send. 'auto' = platform default (meta on Mac, ctrl elsewhere). */
   sendModifier: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
   /** When true, persisted sessions older than sessionExpiryDays are pruned on app startup and shutdown. Opt-in; default false. */
@@ -1173,6 +1191,8 @@ export interface AgentKeeperApi {
     reconnectMcp: (agentLocalId: string) => Promise<void>
     editAndRerun: (agentLocalId: string, truncateFromUuid: string, newText: string, originalText?: string | null, attachments?: Attachment[]) => Promise<void>
     undoEditAndRerun: (agentLocalId: string) => Promise<void>
+    generatePrediction: (request: ComposerPredictionRequest) => Promise<ComposerPredictionResult>
+    cancelPrediction: (agentLocalId: string) => Promise<void>
   }
   worktrees: {
     list: (projectPath: string) => Promise<WorktreeInfo[]>
@@ -1512,6 +1532,8 @@ export const IPC_CHANNELS = {
   sessionsReconnectMcp: 'sessions:reconnectMcp',
   sessionsEditAndRerun: 'sessions:editAndRerun',
   sessionsUndoEditAndRerun: 'sessions:undoEditAndRerun',
+  sessionsGeneratePrediction: 'sessions:generatePrediction',
+  sessionsCancelPrediction: 'sessions:cancelPrediction',
   agenciesResume: 'agencies:resume',
   agenciesSetFallbackModel: 'agencies:setFallbackModel',
   agencyScaling: 'agencies:scaling',

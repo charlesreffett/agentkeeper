@@ -223,6 +223,10 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsEditAndRerun, agentLocalId, truncateFromUuid, newText, originalText, attachments) as Promise<void>,
     undoEditAndRerun: (agentLocalId: string) =>
       invoke(IPC_CHANNELS.sessionsUndoEditAndRerun, agentLocalId) as Promise<void>,
+    generatePrediction: (request) =>
+      invoke(IPC_CHANNELS.sessionsGeneratePrediction, request) as ReturnType<AgentKeeperApi['sessions']['generatePrediction']>,
+    cancelPrediction: (agentLocalId: string) =>
+      invoke(IPC_CHANNELS.sessionsCancelPrediction, agentLocalId) as Promise<void>,
   },
   worktrees: {
     list: (projectPath: string) =>
