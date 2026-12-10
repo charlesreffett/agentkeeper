@@ -271,6 +271,7 @@ enum SessionStreamItem {
     case event(LiveEvent)
     case queue(QueueUpdate)
     case usageLimit(UsageLimitUpdate)
+    case status(StatusUpdate)
 }
 
 // An agent stopped by a plan usage limit. Times are epoch milliseconds.
@@ -292,4 +293,48 @@ struct UsageLimitUpdate: Codable {
     let sessionId: String
     let agentLocalId: String
     let hold: UsageLimitHold?
+}
+
+// Agent-level when `agentLocalId` is set; otherwise a session-level change
+// such as a generated title.
+struct StatusUpdate: Codable {
+    let sessionId: String
+    let agentLocalId: String?
+    let status: String?
+    let error: String?
+    let title: String?
+}
+
+// Mirrors the desktop's LiveSessionStatus and its session roll-up rules.
+enum SessionStatus: String {
+    case starting, running, idle, blocked, suspended, completed, inactive, error
+
+    init(raw: String?) {
+        self = raw.flatMap(SessionStatus.init(rawValue:)) ?? .idle
+    }
+
+    static func rollUp(_ agentStatuses: [SessionStatus]) -> SessionStatus {
+        if agentStatuses.isEmpty { return .idle }
+        if agentStatuses.contains(where: { $0 == .running || $0 == .starting }) { return .running }
+        if agentStatuses.contains(.blocked) { return .blocked }
+        if agentStatuses.allSatisfy({ $0 == .completed }) { return .completed }
+        if agentStatuses.allSatisfy({ $0 == .inactive }) { return .inactive }
+        if agentStatuses.contains(.error) { return .error }
+        return .idle
+    }
+
+    var isActive: Bool { self == .running || self == .starting }
+
+    var label: String {
+        switch self {
+        case .starting: return "Starting"
+        case .running: return "Running"
+        case .idle: return "Idle"
+        case .blocked: return "Waiting"
+        case .suspended: return "Suspended"
+        case .completed: return "Completed"
+        case .inactive: return "Inactive"
+        case .error: return "Error"
+        }
+    }
 }

@@ -212,7 +212,7 @@ describe('queue updates for the mobile companion', () => {
 })
 
 describe('usage-limit updates for the mobile companion', () => {
-  it('pushes hold changes as typed messages and skips plain status updates', () => {
+  it('pushes hold changes as typed usage-limit messages', () => {
     const pushes: Array<{ sessionId: string; event: Record<string, unknown> }> = []
     setMobileEventNotifier((sessionId, event) => pushes.push({ sessionId, event: event as never }))
     try {
@@ -221,9 +221,28 @@ describe('usage-limit updates for the mobile companion', () => {
       broadcastStatus({ sessionId: 's-1', agentLocalId: 'a-1', usageLimit: hold })
       broadcastStatus({ sessionId: 's-1', agentLocalId: 'a-1', usageLimit: null })
 
-      expect(pushes).toEqual([
+      expect(pushes.filter((p) => p.event['type'] === 'usage-limit')).toEqual([
         { sessionId: 's-1', event: { type: 'usage-limit', sessionId: 's-1', agentLocalId: 'a-1', hold } },
         { sessionId: 's-1', event: { type: 'usage-limit', sessionId: 's-1', agentLocalId: 'a-1', hold: null } },
+      ])
+    } finally {
+      setMobileEventNotifier(() => {})
+    }
+  })
+})
+
+describe('status updates for the mobile companion', () => {
+  it('pushes agent status, errors and titles as typed status messages', () => {
+    const pushes: Array<{ sessionId: string; event: Record<string, unknown> }> = []
+    setMobileEventNotifier((sessionId, event) => pushes.push({ sessionId, event: event as never }))
+    try {
+      broadcastStatus({ sessionId: 's-2', agentLocalId: 'a-2', status: 'error', error: 'boom' })
+      broadcastStatus({ sessionId: 's-2', title: 'Fix the build' })
+      broadcastStatus({ sessionId: 's-2', agentLocalId: 'a-2', usageLimit: null })
+
+      expect(pushes.filter((p) => p.event['type'] === 'status')).toEqual([
+        { sessionId: 's-2', event: { type: 'status', sessionId: 's-2', agentLocalId: 'a-2', status: 'error', error: 'boom', title: null } },
+        { sessionId: 's-2', event: { type: 'status', sessionId: 's-2', agentLocalId: null, status: null, error: null, title: 'Fix the build' } },
       ])
     } finally {
       setMobileEventNotifier(() => {})

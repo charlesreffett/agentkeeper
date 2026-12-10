@@ -87,6 +87,8 @@ actor WebSocketClient {
                         switch try decoder.decode(StreamEnvelope.self, from: data).type {
                         case "queue":
                             continuation.yield(.queue(try decoder.decode(QueueUpdate.self, from: data)))
+                        case "status":
+                            continuation.yield(.status(try decoder.decode(StatusUpdate.self, from: data)))
                         case "usage-limit":
                             continuation.yield(.usageLimit(try decoder.decode(UsageLimitUpdate.self, from: data)))
                         case nil:

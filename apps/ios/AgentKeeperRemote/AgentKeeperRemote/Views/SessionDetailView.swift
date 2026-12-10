@@ -17,7 +17,11 @@ struct SessionDetailView: View {
     @State private var hasMoreOlder = false
     @State private var loadingOlder = false
     @State private var suppressBottomScroll = false
-    @State private var isRunning = false
+    @State private var agentStatuses: [String: SessionStatus] = [:]
+    @State private var agentErrors: [String: String] = [:]
+    @State private var liveTitle: String? = nil
+    // Bridges the gap between tapping Send and the desktop's first status push.
+    @State private var awaitingRunStart = false
     @State private var commands: [SlashCommand] = []
     @State private var attachments: [AttachmentPayload] = []
     @State private var photoItems: [PhotosPickerItem] = []
@@ -48,6 +52,25 @@ struct SessionDetailView: View {
         events.filter {
             !$0.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !$0.imageDatas.isEmpty
         }
+    }
+
+    private var sessionStatus: SessionStatus {
+        agentStatuses.isEmpty
+            ? SessionStatus(raw: detail?.status ?? session.status)
+            : SessionStatus.rollUp(Array(agentStatuses.values))
+    }
+
+    private var isRunning: Bool { awaitingRunStart || sessionStatus.isActive }
+
+    // The usage-limit banner already explains a limit error.
+    private var visibleError: String? {
+        guard sessionStatus == .error, usageHolds.isEmpty else { return nil }
+        let entryId = detail?.agents.first(where: { $0.isEntryPoint })?.localId
+        return entryId.flatMap { agentErrors[$0] } ?? agentErrors.values.first ?? "The session stopped with an error."
+    }
+
+    private func applyAgents(_ agents: [AgentSummary]) {
+        agentStatuses = Dictionary(uniqueKeysWithValues: agents.map { ($0.localId, SessionStatus(raw: $0.status)) })
     }
 
     private var queuedMessages: [QueuedMessage] {
@@ -84,6 +107,26 @@ struct SessionDetailView: View {
                 .padding(8)
                 .frame(maxWidth: .infinity)
                 .background(Color.red.opacity(0.1))
+            }
+
+            if let error {
+                HStack(alignment: .top) {
+                    Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
+                    Spacer()
+                    Button("Dismiss") { self.error = nil }.font(.caption)
+                }
+                .padding(10)
+                .background(Color.red.opacity(0.08))
+            }
+
+            if let visibleError {
+                Label(visibleError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .lineLimit(3)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.red.opacity(0.08))
             }
 
             if !usageHolds.isEmpty {
@@ -201,8 +244,18 @@ struct SessionDetailView: View {
 
             composerBar
         }
-        .navigationTitle(session.title ?? "Session")
+        .navigationTitle(liveTitle ?? session.title ?? "Session")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(liveTitle ?? session.title ?? "Session")
+                        .font(.headline)
+                        .lineLimit(1)
+                    SessionStatusLabel(status: sessionStatus, held: !usageHolds.isEmpty)
+                }
+            }
+        }
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
             Task { await appendPhotos(items) }
@@ -458,7 +511,7 @@ struct SessionDetailView: View {
         case .more:
             ComposerPanelHeader(text: "Session")
             infoRow("Project", detail?.projectPath ?? session.projectPath ?? "General")
-            infoRow("Status", (detail?.status ?? session.status).capitalized)
+            infoRow("Status", sessionStatus.label)
         }
     }
 
@@ -504,7 +557,7 @@ struct SessionDetailView: View {
     private func loadDetail() async {
         do {
             detail = try await client.getSession(id: session.localId)
-            isRunning = (detail?.status ?? session.status) == "running"
+            applyAgents(detail?.agents ?? [])
             usageHolds = Dictionary(uniqueKeysWithValues: (detail?.usageLimitHolds ?? []).map { ($0.agentLocalId, $0) })
         } catch {
             self.error = error.localizedDescription
@@ -565,8 +618,12 @@ struct SessionDetailView: View {
             sessionId: session.localId
         )
         wsState = .connected
-        // Queue changes made while disconnected never arrive as pushes.
+        // Queue and status changes made while disconnected never arrive as pushes.
         await reloadQueue()
+        if let fresh = try? await client.getSession(id: session.localId) {
+            detail = fresh
+            applyAgents(fresh.agents)
+        }
         for await item in stream {
             let event: LiveEvent
             switch item {
@@ -575,18 +632,18 @@ struct SessionDetailView: View {
                 continue
             case .usageLimit(let update):
                 usageHolds[update.agentLocalId] = update.hold
-                if update.hold != nil { isRunning = false }
+                continue
+            case .status(let update):
+                if let title = update.title { liveTitle = title }
+                if let agentId = update.agentLocalId, let raw = update.status {
+                    let status = SessionStatus(raw: raw)
+                    agentStatuses[agentId] = status
+                    agentErrors[agentId] = status == .error ? update.error : nil
+                    awaitingRunStart = false
+                }
                 continue
             case .event(let e):
                 event = e
-            }
-            // Turn lifecycle drives the send/stop toggle. `result` ends a turn; an
-            // assistant/user turn (re)starts one. Checked before the empty-text filter
-            // because `result` events carry no prose and would otherwise be dropped.
-            switch event.message?.type {
-            case "result": isRunning = false
-            case "assistant", "user": isRunning = true
-            default: break
             }
             // Active sessions replay buffered events on subscribe, which overlap the
             // REST history we already loaded. Skip dupes so the count doesn't churn
@@ -604,9 +661,14 @@ struct SessionDetailView: View {
         let toSend = attachments
         inputText = ""
         attachments = []
-        isRunning = true
+        if !isRunning { awaitingRunStart = true }
         Task {
-            try? await client.sendInput(sessionId: session.localId, text: text, attachments: toSend)
+            do {
+                try await client.sendInput(sessionId: session.localId, text: text, attachments: toSend)
+            } catch {
+                awaitingRunStart = false
+                self.error = error.localizedDescription
+            }
         }
     }
 }
@@ -796,6 +858,31 @@ private struct UsageLimitBanner: View {
             }
             .buttonStyle(.bordered)
             .disabled(busy)
+        }
+    }
+}
+
+private struct SessionStatusLabel: View {
+    let status: SessionStatus
+    let held: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().fill(held ? Color.orange : status.color).frame(width: 6, height: 6)
+            Text(held ? "Paused at usage limit" : status.label)
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+    }
+}
+
+extension SessionStatus {
+    var color: Color {
+        switch self {
+        case .running, .starting: return .green
+        case .blocked: return .orange
+        case .error: return .red
+        case .idle, .suspended, .completed, .inactive: return .secondary
         }
     }
 }

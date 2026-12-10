@@ -227,8 +227,9 @@ private struct SessionRowView: View {
                     .accessibilityLabel("Paused at usage limit")
             } else {
                 Circle()
-                    .fill(session.status == "running" ? Color.green : Color.secondary)
+                    .fill(SessionStatus(raw: session.status).color)
                     .frame(width: 8, height: 8)
+                    .accessibilityLabel(SessionStatus(raw: session.status).label)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.title ?? session.initialPrompt?.prefix(60).description ?? session.localId)
