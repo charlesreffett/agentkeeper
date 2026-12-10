@@ -78,7 +78,7 @@ export class InputQueueStore {
       deliveryId: id,
       message: null,
     }
-    this.entries.set(id, entry)
+    // Persist first: a failed insert must not leave an entry only in memory.
     this.persistence.insert({
       id,
       agentLocalId: entry.agentLocalId,
@@ -88,6 +88,7 @@ export class InputQueueStore {
       createdAt: entry.createdAt,
       position: entry.position,
     })
+    this.entries.set(id, entry)
     this.changed(entry)
     return entry
   }

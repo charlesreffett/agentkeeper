@@ -301,6 +301,18 @@ describe('interrupt and restart', () => {
     expect(listQueued('int-2')).toEqual([])
   })
 
+  it('keeps a message held when Stop lands while it is being prepared', async () => {
+    await start('next-turn', 'int-3')
+    const sending = sendInput('int-3', 'mid-prepare')
+    await interruptSession('int-3')
+    const resumed = new FakeHarness('next-turn')
+    h.harness = resumed
+    await sending
+    await flush()
+    expect(listQueued('int-3').map((m) => [m.text, m.state])).toEqual([['mid-prepare', 'held']])
+    expect(resumed.received).toEqual([])
+  })
+
   it('resumes instead of queuing into a closed input (turn-end race)', async () => {
     const harness = await start('next-turn', 'race-1')
     const stale = getActiveSession('race-1')!

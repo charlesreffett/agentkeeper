@@ -1011,7 +1011,9 @@ export async function sendInput(
       attachments,
       state: 'pending',
     })
-    if (!(await pushEntry(busy, entry))) await sendQueuedNow(sessionId)
+    // The run ended while this was being prepared. If the user stopped it,
+    // the message stays held like the rest; otherwise it starts the next run.
+    if (!(await pushEntry(busy, entry)) && !busy.interrupted) await sendQueuedNow(sessionId)
     return
   }
 
