@@ -111,6 +111,9 @@ export interface HarnessSessionOptions {
   disallowedTools?: string[]
   includePartialMessages?: boolean
   settingSources?: string[]
+  /** Identifies bounded side work so adapters can choose safer lifecycle and
+   *  sandbox defaults without changing ordinary interactive sessions. */
+  purpose?: 'composer-prediction'
   messageQueue?: AsyncIterable<{ type: 'user'; message: { role: 'user'; content: unknown } }>
 }
 

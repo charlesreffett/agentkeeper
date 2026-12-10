@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { codexFailureMessage, extractText, meaningfulStderr, promptForTurn } from './codex'
+import { CodexHarnessAdapter, codexFailureMessage, extractText, meaningfulStderr, promptForTurn } from './codex'
+import type { HarnessSessionOptions } from '@agentkeeper/core'
 
 describe('Codex harness input', () => {
   it('extracts the queued plain-text message used to start a live session', () => {
@@ -33,5 +34,18 @@ describe('Codex failure reporting', () => {
   it('drops the stdin banner from stderr', () => {
     expect(meaningfulStderr('Reading additional input from stdin...\n')).toBe('')
     expect(meaningfulStderr('Reading prompt from stdin...\nboom\n')).toBe('boom')
+  })
+})
+
+describe('Codex prediction isolation', () => {
+  it('uses a supported ephemeral read-only exec instead of bypass mode', () => {
+    const adapter = new CodexHarnessAdapter() as unknown as {
+      args: (prompt: string, options: HarnessSessionOptions) => string[]
+    }
+    const args = adapter.args('predict', { cwd: '/tmp', purpose: 'composer-prediction' })
+
+    expect(args).toContain('--ephemeral')
+    expect(args).toContain('read-only')
+    expect(args).not.toContain('--dangerously-bypass-approvals-and-sandbox')
   })
 })

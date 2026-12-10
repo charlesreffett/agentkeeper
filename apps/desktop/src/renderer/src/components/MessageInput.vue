@@ -24,11 +24,15 @@ const props = defineProps<{
   sendModifier?: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
   roleName?: string | null
   agencyName?: string | null
+  suggestion?: string | null
 }>()
 
 const emit = defineEmits<{
   send: [text: string, attachments: Attachment[], settle: (successful: boolean) => void]
   stop: []
+  draftChange: [text: string]
+  suggestionDismissed: []
+  suggestionAccepted: []
 }>()
 
 const text = ref('')
@@ -78,7 +82,8 @@ function syncCaret() {
 }
 
 // Programmatic text swaps (send, draft restore, `/` insert) fire no DOM event.
-watch(text, () => {
+watch(text, (value) => {
+  emit('draftChange', value)
   void nextTick(() => {
     if (document.activeElement === textarea.value) syncCaret()
   })
@@ -184,6 +189,16 @@ function clearIfMatches(sentText: string, sentAttachments: Attachment[]) {
   attachments.value = []
 }
 
+function acceptSuggestion() {
+  if (!props.suggestion || text.value || attachments.value.length > 0) return
+  text.value = props.suggestion
+  emit('suggestionAccepted')
+  void nextTick(() => {
+    textarea.value?.focus()
+    textarea.value?.setSelectionRange(text.value.length, text.value.length)
+  })
+}
+
 function onKeyDown(event: KeyboardEvent) {
   if (event.isComposing) return
   if (!ac.isOpen.value && mentions.isOpen.value && onMentionKeyDown(event)) return
@@ -221,6 +236,17 @@ function onKeyDown(event: KeyboardEvent) {
       // No item selected — close autocomplete, let normal Enter behavior proceed
       ac.close()
     }
+  }
+  const plainTab = event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+  if (plainTab && props.suggestion && !text.value && attachments.value.length === 0) {
+    event.preventDefault()
+    acceptSuggestion()
+    return
+  }
+  if (event.key === 'Escape' && props.suggestion) {
+    event.preventDefault()
+    emit('suggestionDismissed')
+    return
   }
   const mod =
     modKey.value === 'meta'  ? event.metaKey  :
@@ -339,6 +365,20 @@ defineExpose({
         <div
           class="rounded-2xl border border-border bg-background shadow-lg shadow-black/10 transition"
         >
+          <button
+            v-if="suggestion && !text && attachments.length === 0"
+            type="button"
+            class="flex w-full items-center gap-2 border-b border-border/70 px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+            title="Insert suggested reply"
+            @mousedown.prevent
+            @click="acceptSuggestion"
+          >
+            <span class="min-w-0 flex-1 truncate">{{ suggestion }}</span>
+            <kbd class="rounded border bg-muted px-1.5 py-0.5 text-[10px] font-medium">Tab</kbd>
+          </button>
+          <span class="sr-only" aria-live="polite">
+            {{ suggestion ? 'Suggested reply available. Press Tab to insert it.' : '' }}
+          </span>
           <div v-if="attachments.length > 0" class="flex flex-wrap gap-1.5 px-3 pt-2">
             <template v-for="(a, i) in attachments" :key="i">
               <div
@@ -408,6 +448,7 @@ defineExpose({
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button
+                type="button"
                 class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 title="Browse commands and skills"
                 tabindex="-1"
@@ -418,6 +459,7 @@ defineExpose({
               </button>
               <button
                 v-if="props.isRunning && !text.trim()"
+                type="button"
                 class="rounded p-1 text-destructive hover:text-destructive/80 hover:bg-destructive/10 transition-colors"
                 title="Stop"
                 @mousedown.prevent
@@ -427,6 +469,7 @@ defineExpose({
               </button>
               <button
                 v-else
+                type="button"
                 class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors disabled:opacity-40 disabled:pointer-events-none"
                 title="Send"
                 :disabled="disabled || sending || (!text.trim() && attachments.length === 0)"

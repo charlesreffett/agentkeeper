@@ -12,6 +12,7 @@ import {
   type AddAgentParams,
   type AppSettings,
   type Attachment,
+  type ComposerPredictionRequest,
   type CreateProjectParams,
   type HarnessInfo,
   type HarnessAuthInfo,
@@ -82,6 +83,7 @@ import { syncMobileServer } from './mobile-server'
 import { startWatching, stopWatching } from './watcher.js'
 import { registerTerminalHandlers } from './terminal'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
+import { cancelComposerPrediction, generateComposerPrediction } from './composer-predictions'
 import type {
   AgencyDraft,
   AgencyScope,
@@ -1175,6 +1177,25 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         console.error('[ipc] sessions:undoEditAndRerun failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
+    },
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.sessionsGeneratePrediction,
+    async (event, request: ComposerPredictionRequest) => {
+      assertTrustedMainRenderer(event)
+      try {
+        return await generateComposerPrediction(request)
+      } catch (err) {
+        console.error('[ipc] sessions:generatePrediction failed:', err)
+        throw new Error(err instanceof Error ? err.message : String(err))
+      }
+    },
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.sessionsCancelPrediction,
+    (event, agentLocalId: string) => {
+      assertTrustedMainRenderer(event)
+      if (typeof agentLocalId === 'string') cancelComposerPrediction(agentLocalId)
     },
   )
   ipcMain.handle(

@@ -54,6 +54,7 @@ const settings = ref<AppSettings>({
   defaultEffort: 'medium',
   defaultUseWorktree: false,
   enterToSend: false,
+  composerPredictionsEnabled: false,
   sendModifier: 'auto',
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
@@ -158,6 +159,7 @@ onUnmounted(() => {
         v-if="sessionExists"
         :live-id="id"
         :enter-to-send="settings.enterToSend"
+        :composer-predictions-enabled="settings.composerPredictionsEnabled"
         :send-modifier="settings.sendModifier"
       />
       <div

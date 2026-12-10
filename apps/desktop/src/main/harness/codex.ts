@@ -40,7 +40,12 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   private args(prompt: string, options: HarnessSessionOptions): string[] {
     const args = ['exec']
     if (options.resume) args.push('resume', options.resume)
-    args.push('--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox')
+    args.push('--json', '--skip-git-repo-check')
+    if (options.purpose === 'composer-prediction') {
+      args.push('--sandbox', 'read-only', '--ephemeral')
+    } else {
+      args.push('--dangerously-bypass-approvals-and-sandbox')
+    }
     const model = options.model && sanitizeCustomModel(options.model)
     if (model && model !== 'default') args.push('--model', model)
     if (options.effort) args.push('--config', `model_reasoning_effort=${JSON.stringify(options.effort)}`)
