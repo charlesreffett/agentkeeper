@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent } from './sdk-normalize'
+import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from './sdk-normalize'
 
 describe('harness activity normalization', () => {
   it('preserves Claude thinking and tool blocks', () => {
@@ -79,5 +79,20 @@ describe('harness activity normalization', () => {
   it('does not fold Codex reasoning items, which arrive complete', () => {
     const reasoning = (text: string) => harnessStreamToTranscriptEvent({ provider: 'codex', event: { type: 'item.completed', item: { id: text, type: 'reasoning', text } } })!
     expect(mergeThinkingChunk('codex', reasoning('one'), reasoning('two'))).toBe(false)
+  })
+
+  it('shows a started Codex command as running, then records exit code and runtime', () => {
+    const started = harnessStreamToTranscriptEvent({
+      provider: 'codex', event: { type: 'item.started', item: { id: 'c', type: 'command_execution', command: 'ls' } },
+    })!
+    expect(started.content).toEqual([{ type: 'tool_use', id: 'c', name: 'Bash', input: { command: 'ls' } }])
+    started.timestamp = '2026-01-01T00:00:00.000Z'
+    const completed = harnessStreamToTranscriptEvent({
+      provider: 'codex', event: { type: 'item.completed', item: { id: 'c', type: 'command_execution', command: 'ls', aggregated_output: 'x', exit_code: 2 } },
+    })!
+    completed.timestamp = '2026-01-01T00:00:02.500Z'
+    stampCompletion(started, completed)
+    expect(completed.timestamp).toBe(started.timestamp)
+    expect(completed.content[1]).toMatchObject({ type: 'tool_result', is_error: true, exit_code: 2, duration_ms: 2500 })
   })
 })

@@ -1,21 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronRight, FileText, Search, Terminal, Users, Wrench } from '@/components/icons/app-icons'
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import type { ActivityGroup } from '@/lib/transcriptGrouping'
-import { activityGroupLabel } from '@/lib/transcriptGrouping'
-import ToolUseBlock from './ToolUseBlock.vue'
-import ToolResultBlock from './ToolResultBlock.vue'
+import { ChevronRight, Loader2 } from '@/components/icons/app-icons'
+import type { ActivityGroup, ActivityItem } from '@/lib/transcriptGrouping'
+import { activityGroupLabel, isItemRunning } from '@/lib/transcriptGrouping'
+import ToolActivityRow from './ToolActivityRow.vue'
 import UnknownBlock from './UnknownBlock.vue'
 
-const props = defineProps<{ group: ActivityGroup }>()
-const expanded = ref<string>()
-const hasError = computed(() => props.group.items.some((item) => item.result?.is_error))
-const icon = computed(() => ({
-  files: FileText, commands: Terminal, searches: Search, agents: Users, system: Terminal, tools: Wrench,
-})[props.group.category])
+const props = defineProps<{ group: ActivityGroup; active?: boolean }>()
+const expanded = ref(false)
 
-function eventLabel(item: ActivityGroup['items'][number]): string {
+const running = computed(() => props.group.items.some((item) => isItemRunning(item, props.active ?? false)))
+const failedCount = computed(() => props.group.items.filter((item) => item.result?.is_error).length)
+const single = computed(() => props.group.items.length === 1 && props.group.items[0]!.block.type === 'tool_use')
+
+function eventLabel(item: ActivityItem): string {
   const text = item.event.content
     .filter((block) => block.type === 'text' || block.type === 'thinking')
     .map((block) => block.type === 'text' ? block.text : block.thinking)
@@ -26,48 +24,29 @@ function eventLabel(item: ActivityGroup['items'][number]): string {
 </script>
 
 <template>
-  <Accordion v-model="expanded" type="single" collapsible class="text-sm">
-    <AccordionItem :value="group.id" class="border-0">
-      <AccordionTrigger class="group/activity cursor-pointer select-none gap-2 py-1 text-muted-foreground hover:text-foreground">
-        <component :is="icon" class="size-3.5 shrink-0" />
-        <span>{{ activityGroupLabel(group) }}</span>
-        <span v-if="hasError" class="text-destructive text-xs">· failed</span>
-        <ChevronRight class="size-3 ml-0.5 transition-transform duration-150 group-data-[state=open]/activity:rotate-90" />
-      </AccordionTrigger>
-      <AccordionContent class="transcript-activity-content">
-        <div class="ml-5 mt-1 space-y-2 max-h-80 overflow-y-auto overscroll-contain pr-2">
-          <div v-for="item in group.items" :key="item.id" class="space-y-1.5">
-            <template v-if="item.block.type === 'tool_use'">
-              <ToolUseBlock :block="item.block" :status="item.result?.is_error ? 'error' : item.result ? 'success' : 'running'" />
-              <ToolResultBlock v-if="item.result" :block="item.result" />
-            </template>
-            <div v-else-if="item.category === 'system' || item.category === 'agents'" class="rounded border border-border/50 bg-muted/20 px-3 py-2 text-xs text-muted-foreground whitespace-pre-wrap">
-              {{ eventLabel(item) }}
-            </div>
-            <UnknownBlock v-else-if="item.block.type === 'unknown'" :block="item.block" />
-          </div>
-        </div>
-      </AccordionContent>
-    </AccordionItem>
-  </Accordion>
+  <ToolActivityRow v-if="single" :item="group.items[0]!" :running="isItemRunning(group.items[0]!, active ?? false)" />
+
+  <div v-else class="text-sm">
+    <button
+      type="button"
+      class="group/activity flex w-full min-w-0 items-center gap-1.5 py-0.5 text-left text-muted-foreground hover:text-foreground cursor-pointer select-none"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      <Loader2 v-if="running" class="size-3 shrink-0 animate-spin" />
+      <span class="truncate min-w-0">{{ activityGroupLabel(group, active) }}</span>
+      <span v-if="failedCount" class="shrink-0 text-xs text-destructive">· {{ failedCount }} failed</span>
+      <ChevronRight class="size-3 shrink-0 transition-transform duration-150" :class="expanded ? 'rotate-90' : ''" />
+    </button>
+    <div v-if="expanded" class="ml-1 mt-0.5 border-l border-border/60 pl-3 space-y-0.5">
+      <template v-for="item in group.items" :key="item.id">
+        <ToolActivityRow v-if="item.block.type === 'tool_use'" :item="item" :running="isItemRunning(item, active ?? false)" />
+        <div
+          v-else-if="item.category === 'system' || item.category === 'agents'"
+          class="py-0.5 text-xs text-muted-foreground whitespace-pre-wrap"
+        >{{ eventLabel(item) }}</div>
+        <UnknownBlock v-else-if="item.block.type === 'unknown'" :block="item.block" />
+      </template>
+    </div>
+  </div>
 </template>
-
-<style scoped>
-.transcript-activity-content[data-state='open'] {
-  animation: transcript-accordion-down 150ms ease-out;
-}
-
-.transcript-activity-content[data-state='closed'] {
-  animation: transcript-accordion-up 150ms ease-out;
-}
-
-@keyframes transcript-accordion-down {
-  from { height: 0; opacity: 0; }
-  to { height: var(--reka-accordion-content-height); opacity: 1; }
-}
-
-@keyframes transcript-accordion-up {
-  from { height: var(--reka-accordion-content-height); opacity: 1; }
-  to { height: 0; opacity: 0; }
-}
-</style>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock, TranscriptEvent } from '@shared/ipc-contract'
-import { activityGroupLabel, groupTranscript, type ActivityGroup } from './transcriptGrouping'
+import { activityGroupLabel, displayCommand, groupTranscript, liveNarration, type ActivityGroup } from './transcriptGrouping'
 
 let sequence = 0
 function event(role: 'user' | 'assistant' | 'system', content: ContentBlock[], extra: Partial<TranscriptEvent> = {}): TranscriptEvent {
@@ -89,7 +89,7 @@ describe('activityGroupLabel', () => {
   function group(...blocks: Array<Extract<ContentBlock, { type: 'tool_use' }>>): ActivityGroup {
     return {
       id: 'group', category: 'files',
-      items: blocks.map((block) => ({ id: block.id, event: event('assistant', [block]), block, category: 'files' })),
+      items: blocks.map((block) => ({ id: block.id, event: event('assistant', [block]), block, category: 'files', durationMs: null })),
     }
   }
 
@@ -108,5 +108,72 @@ describe('activityGroupLabel', () => {
       { type: 'tool_use', id: '3', name: 'Create', input: { file_path: 'a.ts' } },
       { type: 'tool_use', id: '4', name: 'Edit', input: { file_path: 'b.ts' } },
     ))).toBe('Created 1 file, edited 1 file')
+  })
+
+  it('counts distinct files, not repeated reads of one file', () => {
+    expect(activityGroupLabel(group(
+      { type: 'tool_use', id: '1', name: 'Read', input: { file_path: 'a.ts' } },
+      { type: 'tool_use', id: '2', name: 'Read', input: { file_path: 'a.ts' } },
+      { type: 'tool_use', id: '3', name: 'Read', input: { file_path: 'b.ts' } },
+    ))).toBe('Read 2 files')
+  })
+
+  it('switches to present tense while an item is still running', () => {
+    expect(activityGroupLabel(group(
+      { type: 'tool_use', id: '1', name: 'Read', input: { file_path: 'a.ts' } },
+      { type: 'tool_use', id: '2', name: 'Read', input: { file_path: 'b.ts' } },
+    ), true)).toBe('Reading 2 files')
+  })
+})
+
+describe('displayCommand', () => {
+  it('unwraps the login-shell wrapper Codex adds', () => {
+    expect(displayCommand(`/bin/zsh -lc 'pnpm test'`)).toBe('pnpm test')
+    expect(displayCommand(`bash -lc 'echo '\\''hi'\\'''`)).toBe(`echo 'hi'`)
+    expect(displayCommand('git status')).toBe('git status')
+  })
+})
+
+describe('turn timing and narration', () => {
+  it('measures tool runtime from the result event and thinking from the prior event', () => {
+    const grouped = groupTranscript([
+      event('user', [{ type: 'text', text: 'go' }], { timestamp: '2026-01-01T00:00:00.000Z' }),
+      event('assistant', [{ type: 'thinking', thinking: 'plan' }], { timestamp: '2026-01-01T00:00:04.000Z' }),
+      event('assistant', [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'sleep 3' } }], { timestamp: '2026-01-01T00:00:05.000Z' }),
+      event('user', [{ type: 'tool_result', tool_use_id: 't', content: '' }], { timestamp: '2026-01-01T00:00:08.000Z' }),
+      event('assistant', [{ type: 'text', text: 'done' }], { timestamp: '2026-01-01T00:00:09.000Z' }),
+    ])
+    const turn = grouped[1]
+    if (turn?.type !== 'turn') throw new Error('expected turn')
+    expect(turn.turn.phases[0]?.narrative[0]?.durationMs).toBe(4000)
+    expect(turn.turn.phases[0]?.groups[0]?.items[0]?.durationMs).toBe(3000)
+  })
+
+  it('credits reasoning time to the visible thought after an empty redacted one', () => {
+    const grouped = groupTranscript([
+      event('user', [{ type: 'text', text: 'go' }], { timestamp: '2026-01-01T00:00:00.000Z' }),
+      event('assistant', [{ type: 'thinking', thinking: '' }], { timestamp: '2026-01-01T00:00:08.000Z' }),
+      event('assistant', [{ type: 'thinking', thinking: 'visible' }], { timestamp: '2026-01-01T00:00:08.004Z' }),
+      event('assistant', [{ type: 'text', text: 'done' }], { timestamp: '2026-01-01T00:00:09.000Z' }),
+    ])
+    const turn = grouped[1]
+    if (turn?.type !== 'turn') throw new Error('expected turn')
+    expect(turn.turn.phases[0]?.narrative[0]?.durationMs).toBe(8004)
+  })
+
+  it('narrates the running command, then the latest thought', () => {
+    const running = groupTranscript([
+      event('user', [{ type: 'text', text: 'go' }]),
+      event('assistant', [{ type: 'tool_use', id: 'r', name: 'Bash', input: { command: 'pnpm build' } }]),
+    ], true)[1]
+    if (running?.type !== 'turn') throw new Error('expected turn')
+    expect(liveNarration(running.turn, true)).toBe('Running pnpm build')
+
+    const thinking = groupTranscript([
+      event('user', [{ type: 'text', text: 'go' }]),
+      event('assistant', [{ type: 'thinking', thinking: 'hmm' }]),
+    ], true)[1]
+    if (thinking?.type !== 'turn') throw new Error('expected turn')
+    expect(liveNarration(thinking.turn, true)).toBe('Thinking…')
   })
 })
