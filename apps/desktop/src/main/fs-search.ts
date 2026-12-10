@@ -82,6 +82,10 @@ export function cachedFileList(root: string, now = Date.now()): Promise<string[]
 export function loadFileList(root: string): Promise<string[]> {
   const cached = cachedFileList(root)
   if (cached) return cached
+  const now = Date.now()
+  for (const [key, entry] of cache) {
+    if (now - entry.at >= CACHE_TTL_MS) cache.delete(key)
+  }
   const files = listFiles(root)
   const entry: CacheEntry = { at: Date.now(), files }
   cache.set(root, entry)

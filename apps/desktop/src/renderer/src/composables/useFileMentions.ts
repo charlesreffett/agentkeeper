@@ -55,6 +55,8 @@ export function useFileMentions(
     queryFn: () => window.agentkeeper.fs.searchFiles(rootPath.value!, debouncedQuery.value, SEARCH_LIMIT),
     enabled: computed(() => isOpen.value && !!rootPath.value && debouncedQuery.value.trim().length > 0),
     staleTime: 10_000,
+    // An unregistered root throws; retrying would hold Enter/Tab in 'loading'.
+    retry: false,
     // Keep the previous list on screen while the next keystroke's search runs.
     placeholderData: (previous) => previous,
   })

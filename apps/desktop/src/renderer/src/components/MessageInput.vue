@@ -76,6 +76,9 @@ function syncCaret() {
   if (el) caret.value = el.selectionStart
 }
 
+// Programmatic text swaps (send, draft restore, `/` insert) fire no DOM event.
+watch(text, () => { void nextTick(syncCaret) })
+
 function applyMention(item: FileSearchResult) {
   const next = mentions.insertion(item)
   if (!next) return
