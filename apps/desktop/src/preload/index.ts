@@ -21,6 +21,7 @@ import {
   type UsageSummaryRequest,
   type DraftRecord,
   type FsEntry,
+  type FileSearchResult,
   type FsChangedEvent,
   type GitBranchChangedEvent,
   type GitStatusChangedEvent,
@@ -449,6 +450,8 @@ const api: AgentKeeperApi = {
   fs: {
     listDirectory: (dirPath: string) =>
       invoke(IPC_CHANNELS.fsListDirectory, dirPath) as Promise<FsEntry[]>,
+    searchFiles: (rootPath: string, query: string, limit?: number) =>
+      invoke(IPC_CHANNELS.fsSearchFiles, rootPath, query, limit) as Promise<FileSearchResult[]>,
     watchStart: (projectPath: string) =>
       invoke(IPC_CHANNELS.fsWatchStart, projectPath) as Promise<void>,
     watchStop: (projectPath: string) =>

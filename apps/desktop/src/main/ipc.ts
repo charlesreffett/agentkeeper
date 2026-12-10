@@ -66,6 +66,7 @@ import { interruptSession, terminateSession, resumeSession, sendInput, startSess
 import { harnessSecrets } from './secrets'
 import { settingsStore } from './settings'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
+import { cachedFileList, searchFiles } from './fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
 import { deleteAgency, listAgencies, saveAgency } from './agencies'
 import { generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
@@ -98,6 +99,17 @@ import type {
   SwitchBranchOptions,
   SwitchResult,
 } from '../shared/ipc-contract'
+
+async function isSearchableRoot(root: string): Promise<boolean> {
+  const projects = recentProjectsStore.list().filter((p) => !isGeneralProject(p.path))
+  if (projects.some((p) => path.resolve(p.path) === root)) return true
+  if (sessionRegistry.findHarnessForPath(root) !== undefined) return true
+  for (const project of projects) {
+    const worktrees = await listWorktrees(project.path).catch(() => [])
+    if (worktrees.some((w) => path.resolve(w.path) === root)) return true
+  }
+  return false
+}
 
 async function pickProject(): Promise<RecentProject | null> {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -1300,6 +1312,17 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     } catch {
       return []
     }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.fsSearchFiles, async (_event, rootPath: unknown, query: unknown, limit: unknown) => {
+    if (typeof rootPath !== 'string' || typeof query !== 'string') return []
+    if (!path.isAbsolute(rootPath)) return []
+    const root = path.resolve(rootPath)
+    // A warm cache entry means this root already passed the check below.
+    if (!cachedFileList(root) && !(await isSearchableRoot(root))) {
+      throw new Error('File search is limited to registered projects and their worktrees.')
+    }
+    return searchFiles(root, query, typeof limit === 'number' ? limit : undefined)
   })
 
   ipcMain.handle(IPC_CHANNELS.fsWatchStart, (event, projectPath: string) => {

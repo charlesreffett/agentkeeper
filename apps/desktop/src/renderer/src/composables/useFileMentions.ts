@@ -1,0 +1,104 @@
+import { computed, ref, watch } from 'vue'
+import type { Ref } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import { refDebounced } from '@vueuse/core'
+import type { FileSearchResult } from '@shared/ipc-contract'
+import { queryKeys } from '@/lib/queryKeys'
+
+const SEARCH_LIMIT = 50
+const DEBOUNCE_MS = 120
+
+export interface MentionToken {
+  /** Index of the `@`. */
+  start: number
+  /** Exclusive end of the token, which may extend past the caret. */
+  end: number
+  query: string
+}
+
+/** The `@token` the caret sits in, if any. `@` must start the text or follow
+ *  whitespace so emails and decorators (`me@x.com`, `foo@bar`) stay plain text. */
+export function mentionAt(text: string, caret: number): MentionToken | null {
+  let start = caret
+  while (start > 0 && !/\s/.test(text[start - 1]!)) start--
+  if (text[start] !== '@') return null
+  let end = caret
+  while (end < text.length && !/\s/.test(text[end]!)) end++
+  return { start, end, query: text.slice(start + 1, caret) }
+}
+
+export type FileMentionState = 'empty' | 'loading' | 'results' | 'none'
+
+export function useFileMentions(
+  text: Ref<string>,
+  caret: Ref<number>,
+  rootPath: Ref<string | null>,
+) {
+  const selectedIndex = ref(0)
+  // Esc dismisses the menu for the current token only; a new `@` reopens it.
+  const dismissedStart = ref<number | null>(null)
+
+  const token = computed(() => (rootPath.value ? mentionAt(text.value, caret.value) : null))
+
+  watch(() => token.value?.start ?? null, (start) => {
+    if (start !== dismissedStart.value) dismissedStart.value = null
+  })
+
+  const isOpen = computed(() => token.value !== null && token.value.start !== dismissedStart.value)
+
+  const query = computed(() => (isOpen.value ? token.value!.query : ''))
+  const debouncedQuery = refDebounced(query, DEBOUNCE_MS)
+
+  const search = useQuery({
+    queryKey: computed(() => queryKeys.files.search(rootPath.value ?? '', debouncedQuery.value)),
+    queryFn: () => window.agentkeeper.fs.searchFiles(rootPath.value!, debouncedQuery.value, SEARCH_LIMIT),
+    enabled: computed(() => isOpen.value && !!rootPath.value && debouncedQuery.value.trim().length > 0),
+    staleTime: 10_000,
+    // Keep the previous list on screen while the next keystroke's search runs.
+    placeholderData: (previous) => previous,
+  })
+
+  const results = computed<FileSearchResult[]>(() => (query.value.trim() ? search.data.value ?? [] : []))
+
+  const state = computed<FileMentionState>(() => {
+    if (!query.value.trim()) return 'empty'
+    if (results.value.length > 0) return 'results'
+    if (query.value !== debouncedQuery.value || search.isFetching.value) return 'loading'
+    return 'none'
+  })
+
+  watch(results, () => { selectedIndex.value = 0 })
+
+  function moveUp() {
+    const n = results.value.length
+    if (n === 0) return
+    selectedIndex.value = selectedIndex.value <= 0 ? n - 1 : selectedIndex.value - 1
+  }
+
+  function moveDown() {
+    const n = results.value.length
+    if (n === 0) return
+    selectedIndex.value = selectedIndex.value >= n - 1 ? 0 : selectedIndex.value + 1
+  }
+
+  function selected(): FileSearchResult | null {
+    return results.value[selectedIndex.value] ?? null
+  }
+
+  function close() {
+    dismissedStart.value = token.value?.start ?? null
+  }
+
+  /** New composer text and caret position with the token replaced by `@path `. */
+  function insertion(item: FileSearchResult): { text: string; caret: number } | null {
+    const t = token.value
+    if (!t) return null
+    const before = text.value.slice(0, t.start)
+    const after = text.value.slice(t.end)
+    const mention = `@${item.path}`
+    const spacer = /^\s/.test(after) ? '' : ' '
+    return { text: before + mention + spacer + after, caret: before.length + mention.length + 1 }
+  }
+
+  return { isOpen, state, results, selectedIndex, moveUp, moveDown, selected, close, insertion }
+}
