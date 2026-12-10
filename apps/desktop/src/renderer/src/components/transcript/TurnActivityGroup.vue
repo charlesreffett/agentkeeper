@@ -35,6 +35,11 @@ const elapsed = computed(() => {
   const end = props.active ? now.value : (props.liveEndedAt ?? props.turn.endedAt)
   return start && end && end >= start ? duration(end - start) : null
 })
+const stoppedAfter = computed(() => {
+  if (props.active || props.turn.stoppedAt === null) return null
+  const start = props.liveStartedAt ?? props.turn.startedAt
+  return start && props.turn.stoppedAt >= start ? duration(props.turn.stoppedAt - start) : null
+})
 const label = computed(() => `${props.active ? 'Working' : 'Worked'}${elapsed.value ? ` for ${elapsed.value}` : ''}`)
 const narration = computed(() => props.active ? liveNarration(props.turn, true) : null)
 
@@ -48,6 +53,7 @@ function isLiveThought(phaseIndex: number, entryIndex: number): boolean {
 <template>
   <section class="mb-[15px]">
     <button
+      v-if="turn.phases.length || active"
       type="button"
       class="w-full min-w-0 text-left cursor-pointer select-none flex items-center gap-2 border-b border-border/50 py-1.5 text-sm text-muted-foreground hover:text-foreground"
       :aria-expanded="expanded"
@@ -85,5 +91,12 @@ function isLiveThought(phaseIndex: number, entryIndex: number): boolean {
         </div>
       </div>
     </div>
+    <p
+      v-if="!active && turn.stoppedAt !== null"
+      class="flex items-center gap-3 pt-2 text-xs text-muted-foreground select-none"
+    >
+      <span>{{ stoppedAfter ? `You stopped after ${stoppedAfter}` : 'You stopped this turn' }}</span>
+      <span class="flex-1 border-t border-border/50" />
+    </p>
   </section>
 </template>

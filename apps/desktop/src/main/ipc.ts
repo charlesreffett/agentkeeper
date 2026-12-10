@@ -63,7 +63,7 @@ import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitR
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { interruptSession, terminateSession, resumeSession, sendInput, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun } from './agent'
+import { interruptSession, terminateSession, resumeSession, sendInput, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow } from './agent'
 import { harnessSecrets } from './secrets'
 import { settingsStore } from './settings'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
@@ -354,43 +354,56 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       }
     },
   )
+  // sessionId may be a session UUID (new renderer: agency instanceId or solo
+  // UUID) or an agent UUID (old renderer / direct agent targeting). Resolves
+  // the agent that takes composer input and wakes its agency runtime.
+  async function resolveInputTarget(sessionId: string): Promise<{ agentLocalId: string; touchId: string }> {
+    let agentLocalIdToSend = sessionId
+    let agencySessionId: string | null = null
+
+    const session = sessionRegistry.getSession(sessionId)
+    if (session?.agencyId) {
+      // sessionId is the agency session UUID — find the entry-point agent
+      agencySessionId = sessionId
+      const agents = sessionRegistry.listAgentsBySession(sessionId)
+      const entryAgent = agents.find(a => a.isEntryPoint) ?? agents[0]
+      if (entryAgent) agentLocalIdToSend = entryAgent.localId
+    } else {
+      // sessionId may be an agentLocalId belonging to an agency
+      const agent = sessionRegistry.getAgent(sessionId)
+      if (agent && agent.sessionLocalId !== sessionId) {
+        const parentSession = sessionRegistry.getSession(agent.sessionLocalId)
+        if (parentSession?.agencyId) agencySessionId = agent.sessionLocalId
+      }
+    }
+
+    if (agencySessionId && !isAgencyRuntimeActive(agencySessionId)) {
+      await resumeAgency(agencySessionId)
+    }
+    return { agentLocalId: agentLocalIdToSend, touchId: agencySessionId ?? sessionId }
+  }
+
   ipcMain.handle(
     IPC_CHANNELS.sessionInput,
     async (_event, sessionId: string, text: string, attachments?: Attachment[]) => {
       try {
-        // Resolve to an agentLocalId and ensure the agency runtime is active.
-        // sessionId may be a session UUID (new renderer: agency instanceId or solo UUID)
-        // or an agent UUID (old renderer / direct agent targeting).
-        let agentLocalIdToSend = sessionId
-        let agencySessionId: string | null = null
-
-        const session = sessionRegistry.getSession(sessionId)
-        if (session?.agencyId) {
-          // sessionId is the agency session UUID — find the entry-point agent
-          agencySessionId = sessionId
-          const agents = sessionRegistry.listAgentsBySession(sessionId)
-          const entryAgent = agents.find(a => a.isEntryPoint) ?? agents[0]
-          if (entryAgent) agentLocalIdToSend = entryAgent.localId
-        } else {
-          // sessionId may be an agentLocalId belonging to an agency
-          const agent = sessionRegistry.getAgent(sessionId)
-          if (agent && agent.sessionLocalId !== sessionId) {
-            const parentSession = sessionRegistry.getSession(agent.sessionLocalId)
-            if (parentSession?.agencyId) agencySessionId = agent.sessionLocalId
-          }
-        }
-
-        if (agencySessionId && !isAgencyRuntimeActive(agencySessionId)) {
-          await resumeAgency(agencySessionId)
-        }
-        await sendInput(agentLocalIdToSend, text, attachments)
-        sessionRegistry.touchSessionUserMessage(agencySessionId ?? sessionId)
+        const target = await resolveInputTarget(sessionId)
+        await sendInput(target.agentLocalId, text, attachments)
+        sessionRegistry.touchSessionUserMessage(target.touchId)
       } catch (err) {
         console.error('[ipc] session:input failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },
   )
+  ipcMain.handle(IPC_CHANNELS.sessionListQueued, (_event, sessionId: string) => listQueued(sessionId))
+  ipcMain.handle(IPC_CHANNELS.sessionRemoveQueued, (_event, id: string) => removeQueued(id))
+  ipcMain.handle(IPC_CHANNELS.sessionUpdateQueued, (_event, id: string, text: string) => updateQueued(id, text))
+  ipcMain.handle(IPC_CHANNELS.sessionSendQueuedNow, async (_event, sessionId: string) => {
+    const target = await resolveInputTarget(sessionId)
+    await sendQueuedNow(sessionId)
+    sessionRegistry.touchSessionUserMessage(target.touchId)
+  })
   ipcMain.handle(
     IPC_CHANNELS.sessionInterrupt,
     async (_event, sessionId: string) => {

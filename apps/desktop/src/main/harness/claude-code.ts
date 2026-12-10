@@ -74,6 +74,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     modelSelection: 'idle',
     customModels: true,
     skillInvocation: 'slash',
+    inputDelivery: 'next-step',
   }
   readonly configuration = {
     fields: [
@@ -193,6 +194,18 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     const promptInput: string | AsyncIterable<unknown> = options.messageQueue ?? prompt
 
     const q = query({ prompt: promptInput as string, options: sdkOptions })
+
+    if (options.inputControl) {
+      // Not in the SDK's d.ts yet, but present on Query since the
+      // cancel_async_message control request shipped.
+      const cancellable = q as unknown as { cancelAsyncMessage?: (uuid: string) => Promise<boolean> }
+      options.inputControl.cancelQueued = async (uuid) => {
+        if (!cancellable.cancelAsyncMessage) {
+          throw new Error('This Claude Agent SDK version cannot withdraw queued messages.')
+        }
+        return cancellable.cancelAsyncMessage(uuid)
+      }
+    }
 
     if (options.abortController) {
       options.abortController.signal.addEventListener('abort', () => {

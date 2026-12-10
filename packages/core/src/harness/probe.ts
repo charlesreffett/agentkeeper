@@ -1,7 +1,7 @@
 import type { HarnessCapabilities } from './types'
 
 type BooleanCapabilityKey = {
-  [K in keyof HarnessCapabilities]: HarnessCapabilities[K] extends boolean ? K : never
+  [K in keyof HarnessCapabilities]-?: HarnessCapabilities[K] extends boolean ? K : never
 }[keyof HarnessCapabilities]
 
 /** Map a CLI's `--help` text to capability flags. For each entry, the capability

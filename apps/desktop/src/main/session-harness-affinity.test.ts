@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 const source = fs.readFileSync(new URL('./agent.ts', import.meta.url), 'utf8')
 
 function functionBody(name: string, nextDeclaration: string): string {
-  const start = source.indexOf(`export async function ${name}`)
+  const start = source.indexOf(`async function ${name}(`)
   const end = source.indexOf(nextDeclaration, start + 1)
   expect(start).toBeGreaterThanOrEqual(0)
   expect(end).toBeGreaterThan(start)
@@ -13,7 +13,7 @@ function functionBody(name: string, nextDeclaration: string): string {
 
 describe('started session harness affinity', () => {
   it.each([
-    ['sendInput', 'export async function interruptSession'],
+    ['ensureSession', 'async function pushEntry'],
     ['resumeSession', 'async function scheduledReconnect'],
   ])('%s forwards the persisted harness when it restarts a session', (name, nextDeclaration) => {
     expect(functionBody(name, nextDeclaration)).toContain('harnessId: persistedSession.harnessId')

@@ -10,7 +10,7 @@ import { validateCustomModel } from './models'
 import { modelSelectionRejection } from './model-mutability'
 import { withSessionModel } from './session-event-model'
 import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
-import type { HarnessEvent } from '@agentkeeper/core'
+import type { HarnessEvent, HarnessInputControl } from '@agentkeeper/core'
 import * as costLedger from './cost-ledger'
 import type { SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { recordClaudeRateLimitEvent } from './usage/limits'
@@ -27,6 +27,8 @@ import type {
   LiveSessionStatus,
   LiveSessionStatusUpdate,
   PermissionMode,
+  QueuedMessage,
+  QueuedMessagesUpdate,
   PlanTodo,
   RoleEffort,
   Session,
@@ -34,6 +36,8 @@ import type {
   SetModelResult,
 } from '../shared/ipc-contract'
 import { AsyncQueue } from './async-queue'
+import { InputQueueStore, toQueuedMessage, type QueueEntry } from './input-queue'
+import { queuePersistence } from './input-queue-db'
 import { prepareInput } from './invocables'
 import type { WorkItemRegistryFull } from './plugins'
 import * as registry from './session-registry'
@@ -53,7 +57,10 @@ export interface ActiveSession {
   effort: RoleEffort | undefined
   permissionMode: PermissionMode
   stream: AsyncIterable<HarnessEvent>
-  input: AsyncQueue<{type:'user';message:{role:'user';content:unknown}}>
+  input: AsyncQueue<UserInput>
+  /** Where input pushed mid-run lands; decides how delivery is detected. */
+  inputDelivery: 'next-step' | 'next-turn'
+  inputControl: HarnessInputControl
   abortController: AbortController
   status: LiveSessionStatus
   startedAt: number
@@ -162,6 +169,7 @@ registry.setSessionRegisteredNotifier(broadcastSessionCreated)
 // Deletes fan out the same way: the desktop renderer drops the row from its
 // store, and mobile gets a sessions-list ping to refetch.
 function broadcastSessionDeleted(localId: string): void {
+  inputQueue.forgetSession(localId)
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:deleted', localId)
   }
@@ -180,7 +188,20 @@ interface UndoBuffer {
 const undoBuffers = new Map<string, UndoBuffer>()
 const reconnectAttempts = new Map<string, number>()
 
-type UserInput = { type: 'user'; message: { role: 'user'; content: unknown } }
+type UserInput = { type: 'user'; message: { role: 'user'; content: unknown }; uuid?: string }
+
+const inputQueue = new InputQueueStore(queuePersistence, broadcastQueue)
+
+function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
+  const payload: QueuedMessagesUpdate = {
+    agentLocalId,
+    sessionLocalId,
+    messages: inputQueue.listForAgent(agentLocalId).map(toQueuedMessage),
+  }
+  for (const wc of webContents.getAllWebContents()) {
+    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.sessionQueue, payload)
+  }
+}
 
 let workItemRegistry: WorkItemRegistryFull | null = null
 
@@ -330,6 +351,24 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         message: msg,
       })
 
+      // Claude's CLI keeps pushed input in its own command queue and injects
+      // it at the next step; `started` is the first moment the model sees it.
+      if ((msg as { type: string }).type === 'command_lifecycle') {
+        const lifecycle = msg as unknown as { state?: string; command_uuid?: string }
+        if (lifecycle.state === 'started' && lifecycle.command_uuid) {
+          const entry = inputQueue.findByDelivery(session.agentLocalId, lifecycle.command_uuid)
+          if (entry) {
+            // Started after a result: the CLI is running it as its own turn,
+            // so it is what a crash would need to replay.
+            if (session.turnMessage === null && entry.message) {
+              session.turnMessage = entry.message
+              session.turnProgressed = false
+            }
+            markDelivered(session, entry)
+          }
+        }
+      }
+
       // Persist latest TodoWrite state so plan progress survives restarts.
       const rawMsg = msg as unknown as Record<string, unknown>
       if (rawMsg['type'] === 'assistant') {
@@ -422,7 +461,9 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         }
         // A user message pushed while this result was in flight would be lost
         // if we close the queue now — keep the stream alive for the next turn.
-        if (session.input.pendingCount > 0) {
+        // Claude has already taken queued input off our queue; it runs it as
+        // the next turn itself once this result is out.
+        if (session.input.pendingCount > 0 || inputQueue.hasPending(session.agentLocalId)) {
           continue
         }
         // Closing the input queue here would orphan any outstanding background
@@ -486,7 +527,12 @@ async function consumeStream(session: ActiveSession): Promise<void> {
             ? { type: 'user', message: { role: 'user', content: continuationPrompt(failure) } }
             : session.turnMessage)
         }
-        replay.push(...session.input.drain())
+        // Queued entries go back in their own order: next-turn harnesses still
+        // had them buffered, Claude lost them with the process.
+        replay.push(...session.input.drain().filter((m) => !m.uuid || !inputQueue.findByDelivery(session.agentLocalId, m.uuid)))
+        for (const entry of inputQueue.listForAgent(session.agentLocalId)) {
+          if (entry.state === 'pending' && entry.message) replay.push(entry.message)
+        }
         const restartExtras: InternalStartExtras = {
           ...(session.mcpFactory ? { mcpFactory: session.mcpFactory } : {}),
           ...(session.additionalMcpServers ? { additionalMcpServers: session.additionalMcpServers } : {}),
@@ -509,6 +555,11 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     // active.delete + sendInput in editAndRerun can race with this finally block:
     // the new ActiveSession may already occupy the same key by the time we land here.
     const isStillOwner = active.get(session.agentLocalId) === session
+    // Nothing will consume what was handed to this process. A scheduled
+    // reconnect replays it instead.
+    if (!restartScheduled && (isStillOwner || !active.has(session.agentLocalId))) {
+      inputQueue.holdAll(session.agentLocalId)
+    }
     if (isStillOwner || !active.has(session.agentLocalId)) {
       // Update agent row in DB.
       registry.updateAgent(session.agentLocalId, {
@@ -660,10 +711,18 @@ export async function startSession(
   // time confuses a message buffered behind an in-flight turn with the turn
   // that would need replay after a crash.
   let session: ActiveSession | undefined
+  const inputDelivery = getHarness(harnessId).capabilities.inputDelivery ?? 'next-turn'
+  const inputControl: HarnessInputControl = {}
   const input = new AsyncQueue<UserInput>((message) => {
     if (!session) return
+    const queued = message.uuid ? inputQueue.findByDelivery(session.agentLocalId, message.uuid) : undefined
+    // A next-step harness takes queued input off our queue as soon as it is
+    // pushed, mid-turn; that is neither delivery nor a new turn. With no turn
+    // in flight it opens one, and command_lifecycle can't be relied on there.
+    if (queued && inputDelivery === 'next-step' && session.turnMessage !== null) return
     session.turnMessage = message
     session.turnProgressed = false
+    if (queued) markDelivered(session, queued)
   })
   const isResume = !!params.resumeSdkSessionId
   // General chats have no project — run from home so the agent can reach the
@@ -762,6 +821,7 @@ export async function startSession(
       : isResume ? {}
       : { preset: 'claude_code' }),
     messageQueue: input,
+    inputControl,
     ...(params.resumeSdkSessionId ? { resume: params.resumeSdkSessionId } : {}),
     ...(params.effort ? { effort: params.effort } : {}),
     abortController: controller,
@@ -785,6 +845,8 @@ export async function startSession(
     permissionMode: params.permissionMode ?? 'bypassPermissions',
     stream,
     input,
+    inputDelivery,
+    inputControl,
     abortController: controller,
     status: 'starting',
     startedAt: now,
@@ -829,46 +891,226 @@ export async function startSession(
   return agentLocalId
 }
 
-export async function sendInput(sessionId: string, text: string, attachments?: Attachment[]): Promise<void> {
-  let s = active.get(sessionId)
+function cwdFor(s: ActiveSession): string {
+  return s.worktreePath ?? s.projectPath ?? os.homedir()
+}
+
+function prepareEntry(s: ActiveSession, text: string, attachments: Attachment[] | undefined): Promise<UserInput> {
+  return messageFromInput(text, attachments, cwdFor(s), { projectPath: s.worktreePath ?? s.projectPath, harnessId: s.harnessId })
+}
+
+// The transcript gets a queued message only here, when the harness actually
+// consumed it, so turn grouping matches what the agent saw.
+function markDelivered(s: ActiveSession, entry: QueueEntry): void {
+  const message = entry.message
+  inputQueue.remove(entry.id)
+  if (message) {
+    broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message })
+  }
+}
+
+function openSession(sessionId: string): ActiveSession | undefined {
+  const s = active.get(sessionId)
   // Turn-end race: the result handler closes the input queue before the
   // finally block removes the session from `active`. Pushing into a closed
   // queue is a silent no-op, so treat this session as inactive and resume.
-  if (s?.input.isClosed) {
-    s = undefined
+  return s && !s.input.isClosed ? s : undefined
+}
+
+function isBusy(s: ActiveSession): boolean {
+  return (s.status === 'running' || s.status === 'starting') && !s.backgroundParked
+}
+
+async function ensureSession(sessionId: string): Promise<ActiveSession> {
+  const existing = openSession(sessionId)
+  if (existing) return existing
+  const agent = registry.getAgent(sessionId)
+  if (!agent?.sdkSessionId) throw new Error(`session ${sessionId} not found`)
+  const persistedSession = registry.getSession(agent.sessionLocalId)
+  if (!persistedSession) throw new Error(`session data for ${sessionId} not found`)
+  await startSession({
+    localId: sessionId,
+    agentLocalId: sessionId,
+    sessionLocalId: agent.sessionLocalId !== sessionId ? agent.sessionLocalId : undefined,
+    projectPath: persistedSession.projectPath,
+    worktreePath: persistedSession.worktreePath ?? undefined,
+    initialPrompt: persistedSession.initialPrompt,
+    model: persistedSession.model ?? undefined,
+    harnessId: persistedSession.harnessId,
+    effort: persistedSession.effort ?? undefined,
+    permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
+    resumeSdkSessionId: agent.sdkSessionId,
+    roleId: agent.roleId ?? undefined,
+    roleName: agent.roleName ?? undefined,
+    agencyName: persistedSession.agencyName ?? undefined,
+    agencyId: persistedSession.agencyId ?? undefined,
+    agencyScope: persistedSession.agencyScope ?? undefined,
+    isEntryPoint: agent.isEntryPoint,
+  }, { inputPending: true })
+  return active.get(sessionId)!
+}
+
+/** Hand an entry to the harness. Returns false when the session closed while
+ *  the message was being prepared; the entry is then held. */
+async function pushEntry(s: ActiveSession, entry: QueueEntry): Promise<boolean> {
+  let text: string
+  let message: UserInput
+  // An edit can land while the message is being prepared; prepare again so
+  // the harness gets the edited text.
+  try {
+    do {
+      text = entry.text
+      message = await prepareEntry(s, text, entry.attachments)
+    } while (entry.text !== text && inputQueue.get(entry.id))
+  } catch (err) {
+    // Left in place it would never deliver, keep the stream open, and block
+    // every later send behind it once held.
+    inputQueue.remove(entry.id)
+    throw err
   }
-  if (!s) {
-    const agent = registry.getAgent(sessionId)
-    if (!agent?.sdkSessionId) throw new Error(`session ${sessionId} not found`)
-    const persistedSession = registry.getSession(agent.sessionLocalId)
-    if (!persistedSession) throw new Error(`session data for ${sessionId} not found`)
-    await startSession({
-      localId: sessionId,
-      agentLocalId: sessionId,
-      sessionLocalId: agent.sessionLocalId !== sessionId ? agent.sessionLocalId : undefined,
-      projectPath: persistedSession.projectPath,
-      worktreePath: persistedSession.worktreePath ?? undefined,
-      initialPrompt: persistedSession.initialPrompt,
-      model: persistedSession.model ?? undefined,
-      harnessId: persistedSession.harnessId,
-      effort: persistedSession.effort ?? undefined,
-      permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
-      resumeSdkSessionId: agent.sdkSessionId,
-      roleId: agent.roleId ?? undefined,
-      roleName: agent.roleName ?? undefined,
-      agencyName: persistedSession.agencyName ?? undefined,
-      agencyId: persistedSession.agencyId ?? undefined,
-      agencyScope: persistedSession.agencyScope ?? undefined,
-      isEntryPoint: agent.isEntryPoint,
-    }, { inputPending: true })
-    s = active.get(sessionId)!
+  if (!inputQueue.get(entry.id)) return true
+  if (active.get(s.agentLocalId) !== s || s.input.isClosed) {
+    inputQueue.holdAll(s.agentLocalId)
+    return false
   }
-  const userMsg = await messageFromInput(text, attachments, s.worktreePath ?? s.projectPath ?? os.homedir(), { projectPath: s.worktreePath ?? s.projectPath, harnessId: s.harnessId })
-  broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: userMsg })
-  s.input.push(userMsg)
+  message.uuid = entry.deliveryId
+  inputQueue.markPending(entry.id, message)
+  s.input.push(message)
+  return true
+}
+
+/** Push held entries (oldest first) ahead of anything sent after them. */
+async function pushHeld(s: ActiveSession): Promise<number> {
+  let pushed = 0
+  for (const entry of inputQueue.listForAgent(s.agentLocalId)) {
+    if (entry.state !== 'held') continue
+    if (!(await pushEntry(s, entry))) break
+    pushed++
+  }
+  return pushed
+}
+
+function markRunning(s: ActiveSession): void {
   // A parked session's ceiling timer must not fire mid-turn after a manual resume.
   clearBackgroundPark(s)
   setStatus(s, 'running')
+}
+
+export async function sendInput(
+  sessionId: string,
+  text: string,
+  attachments?: Attachment[],
+  options: { flushHeld?: boolean } = {},
+): Promise<void> {
+  const busy = openSession(sessionId)
+  if (busy && isBusy(busy)) {
+    const entry = inputQueue.add({
+      agentLocalId: busy.agentLocalId,
+      sessionLocalId: busy.sessionLocalId,
+      text,
+      attachments,
+      state: 'pending',
+    })
+    // The run ended while this was being prepared. If the user stopped it,
+    // the message stays held like the rest; otherwise it starts the next run.
+    if (!(await pushEntry(busy, entry)) && !busy.interrupted) await sendQueuedNow(sessionId)
+    return
+  }
+
+  const s = await ensureSession(sessionId)
+  const hasHeld = options.flushHeld !== false &&
+    inputQueue.listForAgent(s.agentLocalId).some((entry) => entry.state === 'held')
+  if (hasHeld) {
+    // Held messages were written first; the new one joins the queue behind
+    // them so the transcript shows all of them in the order they run.
+    inputQueue.add({ agentLocalId: s.agentLocalId, sessionLocalId: s.sessionLocalId, text, attachments, state: 'held' })
+    await pushHeld(s)
+    markRunning(s)
+    return
+  }
+  const userMsg = await prepareEntry(s, text, attachments)
+  broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: userMsg })
+  s.input.push(userMsg)
+  markRunning(s)
+}
+
+export function listQueued(sessionId: string): QueuedMessage[] {
+  return inputQueue.listForSession(sessionId).map(toQueuedMessage)
+}
+
+export async function sendQueuedNow(sessionId: string): Promise<void> {
+  const agentIds = [...new Set(
+    inputQueue.listForSession(sessionId).filter((entry) => entry.state === 'held').map((entry) => entry.agentLocalId),
+  )]
+  for (const agentLocalId of agentIds) {
+    const s = await ensureSession(agentLocalId)
+    const wasBusy = isBusy(s)
+    if ((await pushHeld(s)) > 0 && !wasBusy) markRunning(s)
+  }
+}
+
+const ALREADY_DELIVERED = 'The agent already received this message.'
+
+async function withdrawPending(s: ActiveSession, entry: QueueEntry): Promise<boolean> {
+  if (s.inputDelivery === 'next-step') {
+    return (await s.inputControl.cancelQueued?.(entry.deliveryId)) ?? false
+  }
+  return s.input.remove((m) => m.uuid === entry.deliveryId)
+}
+
+export async function removeQueued(id: string): Promise<void> {
+  const entry = inputQueue.get(id)
+  if (!entry) throw new Error(ALREADY_DELIVERED)
+  const s = active.get(entry.agentLocalId)
+  // No message yet means pushEntry is still preparing it; it re-checks the
+  // entry before pushing, so dropping the entry is enough.
+  if (entry.state === 'pending' && entry.message && s && !(await withdrawPending(s, entry))) {
+    throw new Error(ALREADY_DELIVERED)
+  }
+  inputQueue.remove(id)
+}
+
+export async function updateQueued(id: string, text: string): Promise<void> {
+  const entry = inputQueue.get(id)
+  if (!entry) throw new Error(ALREADY_DELIVERED)
+  const s = active.get(entry.agentLocalId)
+  if (entry.state === 'held' || !s || !entry.message) {
+    inputQueue.setText(id, text)
+    return
+  }
+  if (s.inputDelivery === 'next-turn') {
+    const message = await prepareEntry(s, text, entry.attachments)
+    message.uuid = entry.deliveryId
+    if (!s.input.replace((m) => m.uuid === entry.deliveryId, message)) throw new Error(ALREADY_DELIVERED)
+    inputQueue.setText(id, text)
+    inputQueue.markPending(id, message)
+    return
+  }
+  // Claude can only drop a queued command, and a replacement joins the back
+  // of its queue. Withdraw this entry and everything behind it, then push
+  // them again in order so the edit doesn't reorder the queue.
+  if (!(await withdrawPending(s, entry))) throw new Error(ALREADY_DELIVERED)
+  const requeue: QueueEntry[] = [entry]
+  for (const later of inputQueue.listForAgent(entry.agentLocalId)) {
+    if (later.position <= entry.position || later.state !== 'pending') continue
+    if (await withdrawPending(s, later)) requeue.push(later)
+  }
+  inputQueue.setText(id, text)
+  for (let i = 0; i < requeue.length; i++) {
+    const queued = requeue[i]!
+    queued.deliveryId = randomUUID()
+    let pushed: boolean
+    try {
+      pushed = await pushEntry(s, queued)
+    } catch (err) {
+      // Withdrawn from the CLI and not pushed back: only we hold these now.
+      for (const rest of requeue.slice(i + 1)) inputQueue.hold(rest.id)
+      throw err
+    }
+    if (!pushed) {
+      throw new Error('The session ended before the edit reached the agent; the message is held.')
+    }
+  }
 }
 
 export async function interruptSession(sessionId: string): Promise<boolean> {
@@ -878,6 +1120,8 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
   if (targets.length === 0) return false
   await Promise.all(targets.map(async s => {
     s.interrupted = true
+    // Kept, not sent: the user stopped the run and decides what goes next.
+    inputQueue.holdAll(s.agentLocalId)
     setStatus(s, 'suspended')
     try { s.input.close() } catch { /* ignore */ }
     try { s.abortController.abort() } catch { /* ignore */ }
@@ -996,6 +1240,8 @@ async function scheduledReconnect(
     }
   } catch (err) {
     console.error(`[agent] reconnect failed for ${agentLocalId}:`, err)
+    // The replay never reached a process; keep it for the user to resend.
+    inputQueue.holdAll(agentLocalId)
     reportDetachedError(agentLocalId, `Reconnect failed — ${err instanceof Error ? err.message : String(err)}`)
     reconnectAttempts.delete(agentLocalId)
     extras.onTerminalError?.()
@@ -1164,7 +1410,7 @@ export async function editAndRerun(
   })
   if (keptHasConversation) {
     // Prior turns survive — resume so the model keeps the truncated context.
-    await sendInput(agentLocalId, newText, attachments)
+    await sendInput(agentLocalId, newText, attachments, { flushHeld: false })
     return
   }
   // Editing the first message leaves no conversation to resume from; the

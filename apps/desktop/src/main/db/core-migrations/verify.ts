@@ -8,6 +8,7 @@ const requiredSchema: Readonly<Record<string, readonly string[]>> = {
   app_state: ['key', 'value'],
   cost_entries: ['key', 'input_tokens', 'output_tokens', 'cost_usd', 'recorded_at'],
   drafts: ['session_local_id', 'text', 'attachments', 'updated_at'],
+  queued_messages: ['id', 'agent_local_id', 'session_local_id', 'text', 'attachments', 'position', 'created_at'],
   session_stats: ['session_local_id', 'agent_local_id', 'total_tokens', 'total_cost_usd'],
   model_pricing: ['model_id', 'input_per_m', 'output_per_m', 'source', 'updated_at'],
   plans: ['id', 'project_id', 'session_id', 'agency_id', 'agency_scope', 'status', 'brief'],
