@@ -19,7 +19,7 @@
     "typecheck": "pnpm -r typecheck",
     "dist:mac": "pnpm build && pnpm --filter desktop dist:mac",
     "dist:win": "pnpm build && pnpm --filter desktop dist:win",
-    "test": "pnpm -r test",
+    "test": "pnpm --filter @agentkeeper/sdk build && pnpm -r test",
     "db:test": "node scripts/electron-vitest.mjs src/main/db",
     "db:check": "node scripts/db/check.mjs",
     "db:lock": "node scripts/db/lock.mjs",
