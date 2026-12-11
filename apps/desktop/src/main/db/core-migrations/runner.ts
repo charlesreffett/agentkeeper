@@ -114,7 +114,7 @@ function ensureTrackingTables(db: Database.Database): void {
   `)
 }
 
-function readSchemaState(db: Database.Database): SchemaState | null {
+export function readSchemaState(db: Database.Database): SchemaState | null {
   if (!hasTable(db, 'app_schema')) return null
   const rows = db.prepare('SELECT epoch, revision FROM app_schema ORDER BY singleton').all() as SchemaState[]
   if (rows.length === 0) return null
@@ -124,6 +124,7 @@ function readSchemaState(db: Database.Database): SchemaState | null {
 
 function stampSchema(
   db: Database.Database,
+  epoch: number,
   revision: number,
   appVersion: string,
 ): void {
@@ -135,7 +136,7 @@ function stampSchema(
       revision = excluded.revision,
       updated_at = excluded.updated_at,
       app_version = excluded.app_version
-  `).run(CURRENT_SCHEMA_EPOCH, revision, Date.now(), appVersion)
+  `).run(epoch, revision, Date.now(), appVersion)
 }
 
 function readApplied(db: Database.Database): AppliedMigration[] {
@@ -208,7 +209,7 @@ export function executeMigration(
       Date.now() - started,
       appVersion,
     )
-    if (updateSchemaState) stampSchema(db, migration.id, appVersion)
+    if (updateSchemaState) stampSchema(db, CURRENT_SCHEMA_EPOCH, migration.id, appVersion)
   }
   if (migration.transaction === 'manual') {
     apply()
@@ -220,6 +221,35 @@ export function executeMigration(
     })()
   }
   console.info(`[db-migration] applied revision=${migration.id} durationMs=${Date.now() - started}`)
+}
+
+/**
+ * Unstamped databases always become epoch 1 revision 8, the checkpoint the
+ * legacy module was frozen against, regardless of the current epoch. Packaged
+ * bridges carry them the rest of the way.
+ */
+export const LEGACY_UPGRADE_TARGET = { epoch: 1, revision: 8 } as const
+
+let legacyFingerprint: string | null = null
+
+function legacyCheckpointFingerprint(): string {
+  if (legacyFingerprint) return legacyFingerprint
+  const db = new Database(':memory:')
+  try {
+    db.pragma('foreign_keys = ON')
+    const schema = new SqliteSchema(db)
+    for (const migration of legacyEpoch0Migrations) migration.up(schema)
+    legacyFingerprint = applicationSchemaFingerprint(db)
+    return legacyFingerprint
+  } finally {
+    db.close()
+  }
+}
+
+function assertLegacyCheckpointSchema(db: Database.Database, message: string): void {
+  if (applicationSchemaFingerprint(db) !== legacyCheckpointFingerprint()) {
+    throw new DatabaseCompatibilityError('damaged', message)
+  }
 }
 
 function upgradeLegacyEpoch0(
@@ -250,48 +280,34 @@ function upgradeLegacyEpoch0(
     executeMigration(db, schema, migration, appVersion, false)
     newlyApplied.push(migration.id)
   }
+  assertLegacyCheckpointSchema(db, 'Legacy database did not reach the epoch 1 checkpoint schema after its released migrations')
   ensureTrackingTables(db)
-  db.transaction(() => stampSchema(db, CURRENT_EPOCH_BASELINE_REVISION, appVersion))()
+  db.transaction(() => stampSchema(db, LEGACY_UPGRADE_TARGET.epoch, LEGACY_UPGRADE_TARGET.revision, appVersion))()
   return newlyApplied
 }
 
-function adoptUnjournaledCurrentSchema(
-  db: Database.Database,
-  appVersion: string,
-  migrations: readonly Migration[],
-  revision: number,
-): void {
-  verifyCurrentSchema(new SqliteSchema(db))
-  const expected = new Database(':memory:')
-  try {
-    expected.pragma('foreign_keys = ON')
-    createCurrentSchema(expected, 'schema-fingerprint')
-    if (applicationSchemaFingerprint(db) !== applicationSchemaFingerprint(expected)) {
-      throw new DatabaseCompatibilityError(
-        'damaged',
-        'Existing unjournaled database does not exactly match the current application schema',
-      )
-    }
-  } finally {
-    expected.close()
-  }
+function adoptUnjournaledLegacySchema(db: Database.Database, appVersion: string): void {
+  assertLegacyCheckpointSchema(db, 'Existing unjournaled database does not exactly match the epoch 1 checkpoint schema')
   ensureTrackingTables(db)
-  db.transaction(() => {
-    const record = db.prepare(`
-      INSERT INTO app_migrations (id, name, checksum, applied_at, duration_ms, app_version)
-      VALUES (?, ?, ?, ?, 0, ?)
-    `)
-    for (const migration of migrations) {
-      record.run(
-        migration.id,
-        migration.name,
-        migrationChecksum(migration),
-        Date.now(),
-        appVersion,
-      )
-    }
-    stampSchema(db, revision, appVersion)
-  })()
+  db.transaction(() => stampSchema(db, LEGACY_UPGRADE_TARGET.epoch, LEGACY_UPGRADE_TARGET.revision, appVersion))()
+}
+
+/**
+ * Brings a database without schema metadata to the epoch 1 checkpoint, either
+ * by finishing its released epoch-0 history or by adopting a pre-release
+ * database whose schema already matches.
+ */
+export function upgradeUnstampedDatabase(db: Database.Database, appVersion: string): number[] {
+  if (OLDEST_SUPPORTED_SCHEMA_EPOCH > 0) {
+    throw new DatabaseCompatibilityError(
+      'unsupported-old',
+      `Database predates schema epochs; this build supports epoch ${OLDEST_SUPPORTED_SCHEMA_EPOCH} and newer`,
+      { epoch: 0, revision: readApplied(db).at(-1)?.id ?? 0 },
+    )
+  }
+  if (readApplied(db).length > 0) return upgradeLegacyEpoch0(db, appVersion)
+  adoptUnjournaledLegacySchema(db, appVersion)
+  return []
 }
 
 function currentRevision(migrations: readonly Migration[]): number {
@@ -371,8 +387,7 @@ export function runCoreMigrations(
   let state = readSchemaState(db)
   const newlyApplied: number[] = []
   if (!state) {
-    if (readApplied(db).length > 0) newlyApplied.push(...upgradeLegacyEpoch0(db, appVersion))
-    else adoptUnjournaledCurrentSchema(db, appVersion, migrations, currentSchemaRevision)
+    newlyApplied.push(...upgradeUnstampedDatabase(db, appVersion))
     state = readSchemaState(db)
   }
   if (!state) throw new Error('Database schema metadata was not created')

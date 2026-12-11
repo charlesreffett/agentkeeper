@@ -1,36 +1,48 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createCurrentSchema } from './core-migrations/current-schema'
+import {
+  createCurrentSchema,
+  CURRENT_SCHEMA_EPOCH,
+  CURRENT_SCHEMA_REVISION,
+  OLDEST_SUPPORTED_SCHEMA_EPOCH,
+} from './core-migrations/current-schema'
 import { applicationSchemaFingerprint } from './core-migrations/fingerprint'
-import { coreMigrations } from './core-migrations/registry'
-import { runCoreMigrations } from './core-migrations/runner'
+import { LEGACY_UPGRADE_TARGET, upgradeUnstampedDatabase } from './core-migrations/runner'
+import { prepareDatabase } from './index'
+import {
+  readExpectedData,
+  readFixtureIndex,
+  readFixtureSql,
+  rowCounts,
+  tableData,
+} from './tooling/fixtures'
 
-const FIXTURES = path.join(__dirname, 'fixtures', 'epoch-0')
-const expectedData = JSON.parse(
-  fs.readFileSync(path.join(FIXTURES, 'expected-revision-8-data.json'), 'utf8'),
-) as Record<string, Record<string, unknown[]>>
-
+const directories: string[] = []
 const openDatabases: Database.Database[] = []
 
 afterEach(() => {
-  for (const db of openDatabases.splice(0)) db.close()
+  for (const db of openDatabases.splice(0)) if (db.open) db.close()
+  for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
-function loadFixture(name: string): Database.Database {
+function memoryFixture(file: string): Database.Database {
   const db = new Database(':memory:')
   openDatabases.push(db)
-  // The sqlite3 CLI restores sqlite_sequence through writable_schema, which
-  // better-sqlite3's defensive mode rejects. AUTOINCREMENT tables in the dump
-  // create sqlite_sequence themselves, so only those lines are dropped.
-  const sql = fs.readFileSync(path.join(FIXTURES, `${name}.sql`), 'utf8')
-    .split('\n')
-    .filter((line) => !/^PRAGMA writable_schema=|^CREATE TABLE IF NOT EXISTS sqlite_sequence\(/.test(line))
-    .join('\n')
-  db.exec(sql)
+  db.exec(readFixtureSql(file))
   db.pragma('foreign_keys = ON')
   return db
+}
+
+function fileFixture(file: string): string {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-fixture-'))
+  directories.push(directory)
+  const db = new Database(path.join(directory, 'agentkeeper.db'))
+  db.exec(readFixtureSql(file))
+  db.close()
+  return directory
 }
 
 function bootstrapFingerprint(): string {
@@ -44,73 +56,73 @@ function bootstrapFingerprint(): string {
   }
 }
 
-function tableData(db: Database.Database): Record<string, unknown[]> {
-  const tables = db.prepare(`
-    SELECT name FROM sqlite_schema
-    WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('app_migrations', 'app_schema')
-    ORDER BY name
-  `).all() as Array<{ name: string }>
-  const out: Record<string, unknown[]> = {}
-  for (const { name } of tables) {
-    const columns = (db.prepare(`PRAGMA table_info("${name}")`).all() as Array<{ name: string }>)
-      .map((column) => `"${column.name}"`)
-    out[name] = db.prepare(`SELECT * FROM "${name}" ORDER BY ${columns.join(', ')}`).all()
-  }
-  return out
-}
+const fixtures = readFixtureIndex().fixtures
+const supported = fixtures.filter(({ epoch }) => epoch >= OLDEST_SUPPORTED_SCHEMA_EPOCH)
 
-function schemaState(db: Database.Database) {
-  return db.prepare('SELECT epoch, revision FROM app_schema WHERE singleton = 1').get()
-}
-
-describe('released epoch-0 fixtures', () => {
+describe('released database fixtures through startup', () => {
   const fingerprint = bootstrapFingerprint()
 
-  for (let revision = 1; revision <= 8; revision += 1) {
-    it(`upgrades a released revision ${revision} database exactly as released builds did`, () => {
-      const db = loadFixture(`revision-${revision}`)
+  for (const fixture of supported) {
+    it(`upgrades ${fixture.file} (${fixture.source}) to epoch ${CURRENT_SCHEMA_EPOCH} revision ${CURRENT_SCHEMA_REVISION}`, async () => {
+      const directory = fileFixture(fixture.file)
+      const source = memoryFixture(fixture.file)
+      const before = rowCounts(source)
 
-      const result = runCoreMigrations(db, coreMigrations, 'fixture-test')
+      const { sqlite } = await prepareDatabase({ userDataPath: directory, appVersion: 'fixture-test' })
+      openDatabases.push(sqlite)
 
-      expect(result.applied).toEqual(
-        Array.from({ length: 8 - revision }, (_, index) => revision + index + 1),
-      )
-      expect(schemaState(db)).toEqual({ epoch: 1, revision: 8 })
-      expect(applicationSchemaFingerprint(db)).toBe(fingerprint)
-      expect(tableData(db)).toEqual(expectedData[`revision-${revision}`])
-      expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
-      expect(db.pragma('foreign_key_check')).toEqual([])
+      expect(sqlite.prepare('SELECT epoch, revision FROM app_schema').get())
+        .toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: CURRENT_SCHEMA_REVISION })
+      expect(applicationSchemaFingerprint(sqlite)).toBe(fingerprint)
+      expect(sqlite.pragma('integrity_check', { simple: true })).toBe('ok')
+      expect(sqlite.pragma('foreign_key_check')).toEqual([])
+      const after = rowCounts(sqlite)
+      for (const [table, count] of Object.entries(before)) {
+        if (!(table in after) || fixture.allowRowLoss?.includes(table)) continue
+        expect({ table, count: after[table] }).toEqual({ table, count })
+      }
+    })
+  }
+})
+
+// The legacy module is frozen, so its output is checked against what the
+// released runner produced no matter how far the current schema has moved.
+describe('released epoch-0 fixtures through the legacy module', () => {
+  for (const fixture of fixtures.filter(({ epoch, expectedData }) => epoch === 0 && expectedData)) {
+    it(`reproduces the released upgrade of ${fixture.file}`, () => {
+      const db = memoryFixture(fixture.file)
+
+      const applied = upgradeUnstampedDatabase(db, 'fixture-test')
+
+      if (fixture.journaled !== false) {
+        expect(applied).toEqual(Array.from({ length: 8 - fixture.revision }, (_, index) => fixture.revision + index + 1))
+      }
+      expect(db.prepare('SELECT epoch, revision FROM app_schema').get()).toEqual(LEGACY_UPGRADE_TARGET)
+      expect(tableData(db)).toEqual(readExpectedData(fixture.expectedData!))
     })
   }
 
   it('keeps the released legacy journal as diagnostics after stamping', () => {
-    const db = loadFixture('revision-3')
+    const db = memoryFixture('epoch-0/revision-3.sql')
     const before = db.prepare('SELECT id, name, checksum, applied_at FROM app_migrations ORDER BY id').all()
 
-    runCoreMigrations(db, coreMigrations, 'fixture-test')
+    upgradeUnstampedDatabase(db, 'fixture-test')
 
-    const after = db.prepare('SELECT id, name, checksum, applied_at FROM app_migrations WHERE id <= 3 ORDER BY id').all()
-    expect(after).toEqual(before)
-    expect(db.prepare('SELECT id FROM app_migrations ORDER BY id').pluck().all()).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(db.prepare('SELECT id, name, checksum, applied_at FROM app_migrations WHERE id <= 3 ORDER BY id').all()).toEqual(before)
   })
+})
 
-  it('is idempotent on restart after a released upgrade', () => {
-    const db = loadFixture('revision-1')
-    runCoreMigrations(db, coreMigrations, 'fixture-test')
-    const data = tableData(db)
+describe('restart after a released upgrade', () => {
+  it('is idempotent', async () => {
+    const directory = fileFixture('epoch-0/revision-1.sql')
+    const first = await prepareDatabase({ userDataPath: directory, appVersion: 'fixture-test' })
+    const data = tableData(first.sqlite)
+    first.sqlite.close()
 
-    expect(runCoreMigrations(db, coreMigrations, 'fixture-test').applied).toEqual([])
-    expect(tableData(db)).toEqual(data)
-  })
+    const second = await prepareDatabase({ userDataPath: directory, appVersion: 'fixture-test' })
+    openDatabases.push(second.sqlite)
 
-  it('adopts a released pre-release schema without a migration journal', () => {
-    const db = loadFixture('prerelease-unjournaled')
-
-    const result = runCoreMigrations(db, coreMigrations, 'fixture-test')
-
-    expect(result.applied).toEqual([])
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 8 })
-    expect(applicationSchemaFingerprint(db)).toBe(fingerprint)
-    expect(tableData(db)).toEqual(expectedData['revision-8'])
+    expect(second.result.applied).toEqual([])
+    expect(tableData(second.sqlite)).toEqual(data)
   })
 })

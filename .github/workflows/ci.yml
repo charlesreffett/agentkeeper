@@ -39,3 +39,28 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+  database:
+    name: Database migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Release tags and merged history are part of the check: released
+      # migrations and bridges are compared against every desktop-v* tag.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.0.10
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check database migrations
+        run: pnpm db:check

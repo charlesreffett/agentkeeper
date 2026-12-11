@@ -1,6 +1,7 @@
 import type { Migration } from './Migration'
 
-// The active registry contains only migrations newer than the current epoch
-// checkpoint. Revisions 1-8 are retained as a single legacy compatibility
-// module and are not replayed for a fresh database.
+// Only migrations newer than the current epoch checkpoint live here; fresh
+// databases use the snapshot instead. Add entries with
+// `pnpm db:new-migration` so the revision constant, lockfile, and fixtures
+// stay in step (docs/database-migrations.md).
 export const coreMigrations: readonly Migration[] = []

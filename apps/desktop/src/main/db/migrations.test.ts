@@ -5,7 +5,6 @@ import {
   CURRENT_SCHEMA_EPOCH,
   CURRENT_SCHEMA_REVISION,
 } from './core-migrations/current-schema'
-import { applicationSchemaFingerprint } from './core-migrations/fingerprint'
 import {
   legacyEpoch0Migrations,
   legacyGithubRemote,
@@ -14,6 +13,8 @@ import { LEGACY_EPOCH_0_MANIFEST } from './core-migrations/legacy-epoch-0-manife
 import { coreMigrations } from './core-migrations/registry'
 import { defineMigration } from './core-migrations/Migration'
 import {
+  LEGACY_UPGRADE_TARGET,
+  upgradeUnstampedDatabase,
   executeMigration,
   migrationChecksum,
   runCoreMigrations,
@@ -24,34 +25,40 @@ import { SqliteSchema } from './core-migrations/Schema'
 
 const openDatabases: Database.Database[] = []
 
-const syntheticActiveMigration9 = defineMigration({
-  id: 9,
-  name: 'synthetic-active-9',
+// Runner mechanics are exercised with synthetic registries placed directly
+// after the checkpoint baseline, so these tests do not depend on how many real
+// active migrations exist.
+const BASE = CURRENT_EPOCH_BASELINE_REVISION
+const NEXT = BASE + 1
+
+const syntheticNext = defineMigration({
+  id: NEXT,
+  name: 'synthetic-next',
   revision: 1,
-  checksumSource: 'synthetic active migration 9',
+  checksumSource: 'synthetic first active migration',
   up(schema) {
-    schema.exec('CREATE TABLE synthetic_active_9 (id INTEGER PRIMARY KEY)')
+    schema.exec('CREATE TABLE synthetic_next (id INTEGER PRIMARY KEY)')
   },
 })
 
-const syntheticActiveMigration10 = defineMigration({
-  id: 10,
-  name: 'synthetic-active-10',
+const syntheticAfterNext = defineMigration({
+  id: NEXT + 1,
+  name: 'synthetic-after-next',
   revision: 1,
-  checksumSource: 'synthetic active migration 10',
+  checksumSource: 'synthetic second active migration',
   up(schema) {
-    schema.exec('CREATE TABLE synthetic_active_10 (id INTEGER PRIMARY KEY)')
+    schema.exec('CREATE TABLE synthetic_after_next (id INTEGER PRIMARY KEY)')
   },
 })
 
-const syntheticManualMigration9 = defineMigration({
-  ...syntheticActiveMigration9,
-  name: 'synthetic-manual-9',
-  checksumSource: 'synthetic manual migration 9',
+const syntheticManualNext = defineMigration({
+  ...syntheticNext,
+  name: 'synthetic-manual-next',
+  checksumSource: 'synthetic manual migration',
   transaction: 'manual',
 })
 
-function appliedRow(migration: typeof syntheticActiveMigration9) {
+function appliedRow(migration: typeof syntheticNext) {
   return {
     id: migration.id,
     name: migration.name,
@@ -59,12 +66,12 @@ function appliedRow(migration: typeof syntheticActiveMigration9) {
   }
 }
 
-function snapshotContainedMigration9(onUp: () => void) {
+function snapshotContainedNext(onUp: () => void) {
   return defineMigration({
-    id: 9,
-    name: 'snapshot-contained-9',
+    id: NEXT,
+    name: 'snapshot-contained-next',
     revision: 1,
-    checksumSource: 'synthetic revision 9 already represented by the current snapshot',
+    checksumSource: 'synthetic revision already represented by the current snapshot',
     up() {
       onUp()
     },
@@ -101,6 +108,10 @@ function applyLegacyMigrations(db: Database.Database, through: number): void {
   }
 }
 
+function bootstrapAtBaseline(db: Database.Database): void {
+  runCoreMigrations(db, [], 'test', BASE)
+}
+
 function schemaState(db: Database.Database): { epoch: number; revision: number } {
   return db.prepare('SELECT epoch, revision FROM app_schema WHERE singleton = 1').get() as {
     epoch: number
@@ -113,74 +124,66 @@ afterEach(() => {
 })
 
 describe('database migrations', () => {
-  it('keeps only post-checkpoint migrations in the active registry', () => {
-    expect(() => validateMigrations(coreMigrations, CURRENT_EPOCH_BASELINE_REVISION)).not.toThrow()
-    expect(coreMigrations).toEqual([])
-    expect(CURRENT_SCHEMA_REVISION).toBe(CURRENT_EPOCH_BASELINE_REVISION)
+  it('keeps the active registry contiguous after the checkpoint', () => {
+    expect(() => validateMigrations(coreMigrations, BASE)).not.toThrow()
+    expect(CURRENT_SCHEMA_REVISION).toBe(BASE + coreMigrations.length)
   })
 
-  it('accepts a contiguous active revision 9 journal', () => {
+  it('accepts a contiguous active journal', () => {
+    expect(() => validateActiveMigrationState([appliedRow(syntheticNext)], [syntheticNext], NEXT)).not.toThrow()
+  })
+
+  it('rejects an active journal that skips the first post-checkpoint revision', () => {
     expect(() => validateActiveMigrationState(
-      [appliedRow(syntheticActiveMigration9)],
-      [syntheticActiveMigration9],
-      9,
-    )).not.toThrow()
+      [appliedRow(syntheticAfterNext)],
+      [syntheticNext, syntheticAfterNext],
+      NEXT + 1,
+    )).toThrow(`expected ${NEXT}, found ${NEXT + 1}`)
   })
 
-  it('rejects an active journal that begins at revision 10', () => {
-    expect(() => validateActiveMigrationState(
-      [appliedRow(syntheticActiveMigration10)],
-      [syntheticActiveMigration9, syntheticActiveMigration10],
-      10,
-    )).toThrow('expected 9, found 10')
+  it('rejects metadata ahead of an empty active journal', () => {
+    expect(() => validateActiveMigrationState([], [syntheticNext], NEXT))
+      .toThrow(`journal ends at revision ${BASE}`)
   })
 
-  it('rejects revision 9 metadata with an empty active journal', () => {
-    expect(() => validateActiveMigrationState([], [syntheticActiveMigration9], 9))
-      .toThrow('journal ends at revision 8')
-  })
-
-  it('materializes snapshot-contained revision 9 on fresh bootstrap and restarts without executing it', () => {
+  it('materializes snapshot-contained migrations on fresh bootstrap and restarts without executing them', () => {
     const db = memoryDatabase()
     let upCalls = 0
-    const migration = snapshotContainedMigration9(() => { upCalls += 1 })
+    const migration = snapshotContainedNext(() => { upCalls += 1 })
 
-    expect(runCoreMigrations(db, [migration], 'test', 9)).toEqual({ applied: [] })
+    expect(runCoreMigrations(db, [migration], 'test', NEXT)).toEqual({ applied: [] })
     expect(upCalls).toBe(0)
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 9 })
+    expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: NEXT })
     expect(db.prepare('SELECT id, name, checksum, duration_ms, app_version FROM app_migrations').get()).toEqual({
-      id: 9,
+      id: NEXT,
       name: migration.name,
       checksum: migrationChecksum(migration),
       duration_ms: 0,
       app_version: 'test',
     })
 
-    expect(runCoreMigrations(db, [migration], 'test', 9)).toEqual({ applied: [] })
+    expect(runCoreMigrations(db, [migration], 'test', NEXT)).toEqual({ applied: [] })
     expect(upCalls).toBe(0)
   })
 
-  it('executes revision 9 when a legacy baseline database still needs it', () => {
+  it('executes pending active migrations on a database stamped at the baseline', () => {
     const db = memoryDatabase()
-    applyLegacyMigrations(db, 8)
+    bootstrapAtBaseline(db)
     let upCalls = 0
-    const migration = snapshotContainedMigration9(() => { upCalls += 1 })
+    const migration = snapshotContainedNext(() => { upCalls += 1 })
 
-    expect(runCoreMigrations(db, [migration], 'test', 9)).toEqual({ applied: [9] })
+    expect(runCoreMigrations(db, [migration], 'test', NEXT)).toEqual({ applied: [NEXT] })
     expect(upCalls).toBe(1)
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 9 })
-    expect(db.prepare('SELECT id, name FROM app_migrations WHERE id = 9').get()).toEqual({
-      id: 9,
-      name: migration.name,
-    })
+    expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: NEXT })
+    expect(db.prepare('SELECT id, name FROM app_migrations WHERE id = ?').get(NEXT)).toEqual({ id: NEXT, name: migration.name })
   })
 
   it('runs post-checkpoint migrations before verifying the latest schema', () => {
     const db = memoryDatabase()
-    applyLegacyMigrations(db, 8)
+    bootstrapAtBaseline(db)
     db.exec('ALTER TABLE agents DROP COLUMN model')
     const restoreCurrentSchema = defineMigration({
-      id: 9,
+      id: NEXT,
       name: 'restore-current-schema',
       revision: 1,
       checksumSource: 'restore agents.model for migration ordering test',
@@ -189,26 +192,23 @@ describe('database migrations', () => {
       },
     })
 
-    expect(runCoreMigrations(db, [restoreCurrentSchema], 'test', 9)).toEqual({ applied: [9] })
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 9 })
+    expect(runCoreMigrations(db, [restoreCurrentSchema], 'test', NEXT)).toEqual({ applied: [NEXT] })
+    expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: NEXT })
   })
 
   it('records and stamps a successful manual migration together', () => {
     const db = memoryDatabase()
-    runCoreMigrations(db, coreMigrations, 'test')
+    bootstrapAtBaseline(db)
 
-    executeMigration(db, new SqliteSchema(db), syntheticManualMigration9, 'test', true)
+    executeMigration(db, new SqliteSchema(db), syntheticManualNext, 'test', true)
 
-    expect(db.prepare('SELECT id, name FROM app_migrations WHERE id = 9').get()).toEqual({
-      id: 9,
-      name: 'synthetic-manual-9',
-    })
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 9 })
+    expect(db.prepare('SELECT id, name FROM app_migrations WHERE id = ?').get(NEXT)).toEqual({ id: NEXT, name: 'synthetic-manual-next' })
+    expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: NEXT })
   })
 
   it('rolls back the manual journal insert when its schema stamp fails', () => {
     const db = memoryDatabase()
-    runCoreMigrations(db, coreMigrations, 'test')
+    bootstrapAtBaseline(db)
     db.exec(`
       CREATE TRIGGER reject_schema_stamp
       BEFORE UPDATE ON app_schema
@@ -217,16 +217,10 @@ describe('database migrations', () => {
       END
     `)
 
-    expect(() => executeMigration(
-      db,
-      new SqliteSchema(db),
-      syntheticManualMigration9,
-      'test',
-      true,
-    )).toThrow('reject stamp')
-    expect(db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'synthetic_active_9'").get()).toEqual({ 1: 1 })
+    expect(() => executeMigration(db, new SqliteSchema(db), syntheticManualNext, 'test', true)).toThrow('reject stamp')
+    expect(db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'synthetic_next'").get()).toEqual({ 1: 1 })
     expect(db.prepare('SELECT COUNT(*) AS count FROM app_migrations').get()).toEqual({ count: 0 })
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 8 })
+    expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: BASE })
   })
 
   it('freezes the released legacy migration identities and checksums', () => {
@@ -237,13 +231,12 @@ describe('database migrations', () => {
     }))).toEqual(LEGACY_EPOCH_0_MANIFEST)
   })
 
-  it('creates an empty database directly at the current checkpoint', () => {
+  it('creates an empty database directly at the current revision', () => {
     const db = memoryDatabase()
 
     expect(runCoreMigrations(db, coreMigrations, 'test')).toEqual({ applied: [] })
     expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: CURRENT_SCHEMA_REVISION })
-    expect(db.prepare('SELECT COUNT(*) AS count FROM app_migrations').get()).toEqual({ count: 0 })
-    expect(db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'queued_messages'").get()).toEqual({ 1: 1 })
+    expect(db.prepare('SELECT id FROM app_migrations ORDER BY id').pluck().all()).toEqual(coreMigrations.map(({ id }) => id))
   })
 
   it('upgrades a partial released history and preserves transformed user data', () => {
@@ -270,8 +263,8 @@ describe('database migrations', () => {
       VALUES ('plugin-1', 'Plugin', '1.0.0', '{"permissions":["read"]}', 'bundled', 10)
     `).run()
 
-    expect(runCoreMigrations(db, coreMigrations, 'test').applied).toEqual([2, 3, 4, 5, 6, 7, 8])
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 8 })
+    expect(upgradeUnstampedDatabase(db, 'test')).toEqual([2, 3, 4, 5, 6, 7, 8])
+    expect(schemaState(db)).toEqual(LEGACY_UPGRADE_TARGET)
     expect(JSON.parse((db.prepare("SELECT remotes FROM projects WHERE path = '/repo'").get() as { remotes: string }).remotes)).toEqual([
       legacyGithubRemote('owner/repo'),
     ])
@@ -289,36 +282,32 @@ describe('database migrations', () => {
     })
   })
 
-  it('produces the same application schema by bootstrap and released upgrade', () => {
-    const fresh = memoryDatabase()
-    const upgraded = memoryDatabase()
-    runCoreMigrations(fresh, coreMigrations, 'test')
-    applyLegacyMigrations(upgraded, 8)
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('resumes a legacy history recorded through revision %s', (revision) => {
+    const db = memoryDatabase()
+    applyLegacyMigrations(db, revision)
 
-    expect(runCoreMigrations(upgraded, coreMigrations, 'test')).toEqual({ applied: [] })
-    expect(applicationSchemaFingerprint(upgraded)).toBe(applicationSchemaFingerprint(fresh))
+    expect(upgradeUnstampedDatabase(db, 'test')).toEqual(
+      legacyEpoch0Migrations.filter(({ id }) => id > revision).map(({ id }) => id),
+    )
+    expect(schemaState(db)).toEqual(LEGACY_UPGRADE_TARGET)
   })
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
-    'upgrades a released revision %s fixture to the checkpoint',
-    (revision) => {
-      const db = memoryDatabase()
-      applyLegacyMigrations(db, revision)
-
-      expect(runCoreMigrations(db, coreMigrations, 'test').applied).toEqual(
-        legacyEpoch0Migrations.filter(({ id }) => id > revision).map(({ id }) => id),
-      )
-      expect(schemaState(db)).toEqual({ epoch: 1, revision: 8 })
-    },
-  )
-
-  it('adopts a verified unjournaled current schema', () => {
+  it('rejects a legacy database that diverged from the released checkpoint shape', () => {
     const db = memoryDatabase()
-    runCoreMigrations(db, coreMigrations, 'test')
-    db.exec('DROP TABLE app_schema; DROP TABLE app_migrations;')
+    applyLegacyMigrations(db, 8)
+    db.exec('ALTER TABLE agents DROP COLUMN model')
 
-    expect(runCoreMigrations(db, coreMigrations, 'test')).toEqual({ applied: [] })
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 8 })
+    expect(() => upgradeUnstampedDatabase(db, 'test')).toThrow('did not reach the epoch 1 checkpoint schema')
+    expect(db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'app_schema'").get()).toBeUndefined()
+  })
+
+  it('adopts an unjournaled database only when it matches the legacy checkpoint', () => {
+    const db = memoryDatabase()
+    applyLegacyMigrations(db, 8)
+    db.exec('DROP TABLE app_migrations')
+
+    expect(upgradeUnstampedDatabase(db, 'test')).toEqual([])
+    expect(schemaState(db)).toEqual(LEGACY_UPGRADE_TARGET)
   })
 
   it('rejects a changed released checksum before adding schema metadata', () => {
@@ -326,7 +315,7 @@ describe('database migrations', () => {
     applyLegacyMigrations(db, 1)
     db.prepare("UPDATE app_migrations SET checksum = 'changed' WHERE id = 1").run()
 
-    expect(() => runCoreMigrations(db, coreMigrations, 'test')).toThrow('released migrations are immutable')
+    expect(() => upgradeUnstampedDatabase(db, 'test')).toThrow('released migrations are immutable')
     expect(db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'app_schema'").get()).toBeUndefined()
   })
 
@@ -335,26 +324,27 @@ describe('database migrations', () => {
     applyLegacyMigrations(db, 2)
     db.prepare('DELETE FROM app_migrations WHERE id = 1').run()
 
-    expect(() => runCoreMigrations(db, coreMigrations, 'test')).toThrow('not contiguous')
+    expect(() => upgradeUnstampedDatabase(db, 'test')).toThrow('not contiguous')
   })
 
   it('rejects a database from a newer revision without changing its metadata', () => {
     const db = memoryDatabase()
     runCoreMigrations(db, coreMigrations, 'test')
-    db.prepare('UPDATE app_schema SET revision = 9').run()
+    const journal = db.prepare('SELECT COUNT(*) AS count FROM app_migrations').get()
+    db.prepare('UPDATE app_schema SET revision = ?').run(CURRENT_SCHEMA_REVISION + 1)
 
     expect(() => runCoreMigrations(db, coreMigrations, 'test')).toThrow("newer than this build's revision")
-    expect(schemaState(db)).toEqual({ epoch: 1, revision: 9 })
-    expect(db.prepare('SELECT COUNT(*) AS count FROM app_migrations').get()).toEqual({ count: 0 })
+    expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: CURRENT_SCHEMA_REVISION + 1 })
+    expect(db.prepare('SELECT COUNT(*) AS count FROM app_migrations').get()).toEqual(journal)
   })
 
   it('rejects a newer schema epoch without changing its metadata', () => {
     const db = memoryDatabase()
     runCoreMigrations(db, coreMigrations, 'test')
-    db.prepare('UPDATE app_schema SET epoch = 2').run()
+    db.prepare('UPDATE app_schema SET epoch = ?').run(CURRENT_SCHEMA_EPOCH + 1)
 
-    expect(() => runCoreMigrations(db, coreMigrations, 'test')).toThrow('epoch 2 is newer')
-    expect(schemaState(db)).toEqual({ epoch: 2, revision: 8 })
+    expect(() => runCoreMigrations(db, coreMigrations, 'test')).toThrow(`epoch ${CURRENT_SCHEMA_EPOCH + 1} is newer`)
+    expect(schemaState(db)).toEqual({ epoch: CURRENT_SCHEMA_EPOCH + 1, revision: CURRENT_SCHEMA_REVISION })
   })
 
   it('converts legacy GitHub repo slugs to provider-neutral remote metadata', () => {

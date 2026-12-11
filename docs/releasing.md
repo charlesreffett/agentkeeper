@@ -85,34 +85,29 @@ checkpoint must retain bridges for at most the two previous epochs; databases
 older than that floor require the designated bridge release and must be left
 untouched by newer builds.
 
-For every ordinary schema revision:
+Schema changes follow [`database-migrations.md`](database-migrations.md) and
+use the `pnpm db:*` commands. `pnpm db:check` runs in CI and as the
+`database-check` job that every production build depends on, so a release
+cannot build while a migration, bridge, lockfile entry, or fixture is missing
+or a released one has changed.
 
-1. Add the next contiguous active migration and keep its name and checksum
-   input immutable after release.
-2. Update the complete current-schema snapshot in the same change.
-3. Add upgrade, fresh-bootstrap, restart, data-preservation, and schema
-   fingerprint tests.
-4. Confirm migration journal insertion and `app_schema` stamping are atomic.
-5. Run the desktop tests, typecheck, and production build on a copy of a real
-   user database before publishing.
+Before tagging a release that changes the schema:
 
-Cut a new checkpoint when the active window reaches 25 migrations, or sooner
-for a major table rewrite:
+1. Confirm `pnpm db:check` passed on the release commit.
+2. After the tag exists, build its fixture with `pnpm db:fixture <tag>` if the
+   next schema change has not already done so. `db:check` reports any release
+   whose schema no fixture covers.
 
-1. Choose the globally increasing baseline revision and increment the epoch.
-2. Implement and fixture-test the previous-epoch adapter, including explicit
-   source shapes, preserved entity counts, relationship invariants, and any
-   declared disposable data.
-3. Update the current snapshot, supported epoch constants, bridge registry,
-   schema fingerprint fixtures, and recovery tests together.
-4. Exercise interruption recovery at `prepared`, `source-moved`, and
-   `published`, including WAL sidecars and an invalid published target.
-5. Verify the disk-space preflight, retained rollback database, five-backup
-   retention policy, and recovery diagnostics on macOS and Windows.
-6. Record the oldest supported epoch and the designated bridge release in the
-   release notes before removing an older embedded bridge.
-7. Never edit a released bridge. Ship repairs as a new preflight repair or a
-   later migration.
+When cutting a checkpoint (`pnpm db:cut-epoch`), also:
+
+1. Exercise the rebuilt database on copies of real user databases on macOS
+   and Windows, including interruption recovery at `prepared`,
+   `source-moved`, and `published`.
+2. When the support floor moves, record the oldest supported epoch and the
+   designated bridge release in the release notes, and publish that bridge
+   release before shipping the build that drops it.
+3. Never edit a released bridge or checkpoint. Ship repairs as a new
+   migration or preflight repair.
 
 Do not remove an epoch bridge until its replacement fixtures pass and the
 designated downloadable bridge release exists. Publishing that release and

@@ -14,8 +14,8 @@ and fixtures are in place.
 
 ## Implementation status
 
-Phases 1 through 5 are implemented. Phase 6 is implemented in the repository
-except for the external release operations it names.
+Phases 1 through 6 are implemented in the repository, together with tooling
+that enforces the process for every schema change.
 
 | Responsibility | Location |
 | --- | --- |
@@ -26,12 +26,31 @@ except for the external release operations it names.
 | Epoch-0 manifest and compatibility module | `db/core-migrations/legacy-epoch-0-manifest.ts`, `legacy-epoch-0.ts` |
 | Rebuild engine and recoverable swap | `db/epoch-upgrades/rebuild.ts`, `swap-journal.ts` |
 | Startup recovery guidance | `db/startup-errors.ts` |
-| Released historical fixtures | `db/fixtures/epoch-0/` |
+| Packaged bridges and startup bridge routing | `db/epoch-upgrades/registry.ts`, `db/index.ts` |
+| Released historical fixtures | `db/fixtures/` (indexed by `fixtures/index.json`) |
+| Migration and bridge lockfile | `db/migrations.lock.json` |
+| Policy and release-history checks | `db/policy.test.ts`, `scripts/db/check.mjs` |
+| Scaffolding and fixture tooling | `scripts/db/` (`pnpm db:*`) |
+| Working guide | `docs/database-migrations.md` |
 | Checkpoint checklist | `docs/releasing.md` |
 
-Remaining work outside the repository: designate and retain the first bridge
-release when epoch 2 is cut. An epoch bridge registry is deferred until that
-first adapter exists.
+Two refinements came out of building the tooling:
+
+- Each bridge carries a frozen copy of its target checkpoint schema, because
+  with two packaged bridges the older bridge must produce the newer bridge's
+  input rather than the current schema.
+- The epoch-0 module always stamps epoch 1 revision 8 and is verified against
+  the schema its own frozen migrations produce, so it stays correct after
+  later checkpoints. Startup runs it before crossing bridges.
+
+The tooling was rehearsed end to end in an isolated clone: adding revision 9,
+shipping it under a tag, tampering with it after release, and cutting epoch 2
+with a working bridge. Every skipped step failed `pnpm db:check` with a message
+naming it.
+
+Remaining work outside the repository: make the CI `Database migrations` job a
+required check, and designate and retain the first bridge release when the
+support floor first moves.
 
 ---
 

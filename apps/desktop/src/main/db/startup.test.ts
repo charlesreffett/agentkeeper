@@ -5,15 +5,21 @@ import path from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  CURRENT_EPOCH_BASELINE_REVISION,
   CURRENT_SCHEMA_EPOCH,
+  CURRENT_SCHEMA_REVISION,
   MAX_ACTIVE_MIGRATIONS,
   OLDEST_SUPPORTED_SCHEMA_EPOCH,
   SUPPORTED_PREVIOUS_EPOCHS,
 } from './core-migrations/current-schema'
 import { coreMigrations } from './core-migrations/registry'
-import { DatabaseCompatibilityError, runCoreMigrations } from './core-migrations/runner'
+import { DatabaseCompatibilityError, migrationChecksum, runCoreMigrations } from './core-migrations/runner'
 import { EpochSwapRecoveryError, epochSwapJournalPath } from './epoch-upgrades/swap-journal'
-import { initDb } from './index'
+import { createCurrentSchema } from './core-migrations/current-schema'
+import { applicationSchemaFingerprint } from './core-migrations/fingerprint'
+import type { EpochBridge } from './epoch-upgrades/registry'
+import { initDb, prepareDatabase } from './index'
+import { readFixtureSql } from './tooling/fixtures'
 import { describeDatabaseStartupFailure } from './startup-errors'
 
 const directories: string[] = []
@@ -44,9 +50,20 @@ function sha256(file: string): string {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
 
-async function startupError(directory: string): Promise<unknown> {
+function bootstrapFingerprint(): string {
+  const db = new Database(':memory:')
   try {
-    await initDb(directory, 'test')
+    createCurrentSchema(db, 'test')
+    return applicationSchemaFingerprint(db)
+  } finally {
+    db.close()
+  }
+}
+
+async function startupError(directory: string, bridges?: readonly EpochBridge[]): Promise<unknown> {
+  try {
+    if (bridges) (await prepareDatabase({ userDataPath: directory, appVersion: 'test', bridges })).sqlite.close()
+    else await initDb(directory, 'test')
   } catch (error) {
     return error
   }
@@ -59,16 +76,17 @@ describe('database startup compatibility', () => {
     expect(coreMigrations.length).toBeLessThanOrEqual(MAX_ACTIVE_MIGRATIONS)
   })
 
+  // An older epoch without a packaged bridge is below the support floor.
   it.each([
-    ['newer epoch', CURRENT_SCHEMA_EPOCH + 1, 8, 'newer'],
-    ['newer revision', CURRENT_SCHEMA_EPOCH, 99, 'newer'],
-    ['older stamped epoch', CURRENT_SCHEMA_EPOCH - 1, 8, 'unsupported-old'],
-  ] as const)('leaves a %s database byte-for-byte untouched', async (_label, epoch, revision, reason) => {
+    ['newer epoch', CURRENT_SCHEMA_EPOCH + 1, CURRENT_SCHEMA_REVISION, 'newer', undefined],
+    ['newer revision', CURRENT_SCHEMA_EPOCH, CURRENT_SCHEMA_REVISION + 1, 'newer', undefined],
+    ['unbridged older epoch', CURRENT_SCHEMA_EPOCH - 1, CURRENT_EPOCH_BASELINE_REVISION, 'unsupported-old', []],
+  ] as const)('leaves a %s database byte-for-byte untouched', async (_label, epoch, revision, reason, bridges) => {
     const directory = userDataDirectory()
     const file = createStampedDatabase(directory, epoch, revision)
     const before = sha256(file)
 
-    const error = await startupError(directory)
+    const error = await startupError(directory, bridges)
 
     expect(error).toBeInstanceOf(DatabaseCompatibilityError)
     expect((error as DatabaseCompatibilityError).reason).toBe(reason)
@@ -79,7 +97,7 @@ describe('database startup compatibility', () => {
 
   it('classifies metadata that disagrees with the journal as damaged', async () => {
     const directory = userDataDirectory()
-    createStampedDatabase(directory, CURRENT_SCHEMA_EPOCH, 7)
+    createStampedDatabase(directory, CURRENT_SCHEMA_EPOCH, CURRENT_EPOCH_BASELINE_REVISION - 1)
 
     const error = await startupError(directory)
 
@@ -127,6 +145,91 @@ describe('database startup compatibility', () => {
     expect(error).toBeInstanceOf(EpochSwapRecoveryError)
     expect(failure?.title).toContain('could not finish a database upgrade')
     expect(fs.existsSync(file)).toBe(false)
+  })
+
+  it('creates a fresh database on disk at the current checkpoint without a backup', async () => {
+    const directory = userDataDirectory()
+
+    const { sqlite, result } = await prepareDatabase({ userDataPath: directory, appVersion: 'test' })
+    try {
+      expect(result.applied).toEqual([])
+      expect(sqlite.prepare('SELECT epoch, revision FROM app_schema').get()).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: CURRENT_SCHEMA_REVISION })
+      expect(sqlite.pragma('journal_mode', { simple: true })).toBe('wal')
+      expect(applicationSchemaFingerprint(sqlite)).toBe(bootstrapFingerprint())
+    } finally {
+      sqlite.close()
+    }
+    expect(fs.existsSync(path.join(directory, 'backups'))).toBe(false)
+  })
+
+  it('backs up a released database on disk before upgrading it and keeps five backups', async () => {
+    const directory = userDataDirectory()
+    const backups = path.join(directory, 'backups')
+    fs.mkdirSync(backups)
+    for (let index = 0; index < 6; index += 1) {
+      fs.writeFileSync(path.join(backups, `agentkeeper-before-migration-2000-01-0${index}.db`), '')
+    }
+    const file = path.join(directory, 'agentkeeper.db')
+    const fixture = new Database(file)
+    fixture.exec(readFixtureSql('epoch-0/revision-3.sql'))
+    fixture.close()
+
+    const { sqlite, result } = await prepareDatabase({ userDataPath: directory, appVersion: 'test' })
+    sqlite.close()
+
+    expect(result.applied).toEqual([4, 5, 6, 7, 8, ...coreMigrations.map(({ id }) => id)])
+    const retained = fs.readdirSync(backups).sort()
+    expect(retained).toHaveLength(5)
+    const newest = new Database(path.join(backups, retained.at(-1)!), { readonly: true })
+    try {
+      expect(newest.prepare('SELECT MAX(id) AS id FROM app_migrations').get()).toEqual({ id: 3 })
+    } finally {
+      newest.close()
+    }
+  })
+
+  it('crosses a packaged epoch bridge by rebuild before running active migrations', async () => {
+    const directory = userDataDirectory()
+    const file = createStampedDatabase(directory, CURRENT_SCHEMA_EPOCH - 1, 8)
+    const seed = new Database(file)
+    seed.prepare("INSERT INTO app_state (key, value) VALUES ('kept', 'yes')").run()
+    seed.close()
+    const bridge: EpochBridge = {
+      targetRevision: CURRENT_SCHEMA_REVISION,
+      createTarget: (target, appVersion) => createCurrentSchema(target, appVersion, {
+        revision: CURRENT_SCHEMA_REVISION,
+        snapshotMigrations: coreMigrations.map((migration) => ({
+          id: migration.id,
+          name: migration.name,
+          checksum: migrationChecksum(migration),
+        })),
+      }),
+      upgrade: {
+        fromEpoch: CURRENT_SCHEMA_EPOCH - 1,
+        toEpoch: CURRENT_SCHEMA_EPOCH,
+        minimumRevision: 8,
+        inspect: (source) => source.prepare('SELECT key, value FROM app_state').all(),
+        copy(source, target) {
+          const insert = target.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)')
+          for (const row of source.prepare('SELECT key, value FROM app_state').all() as Array<{ key: string; value: string }>) {
+            insert.run(row.key, row.value)
+          }
+        },
+        validate(_source, target, description) {
+          expect(target.prepare('SELECT key, value FROM app_state').all()).toEqual(description)
+        },
+      },
+    }
+
+    const { sqlite } = await prepareDatabase({ userDataPath: directory, appVersion: 'test', bridges: [bridge] })
+    try {
+      expect(sqlite.prepare('SELECT epoch, revision FROM app_schema').get()).toEqual({ epoch: CURRENT_SCHEMA_EPOCH, revision: CURRENT_SCHEMA_REVISION })
+      expect(sqlite.prepare("SELECT value FROM app_state WHERE key = 'kept'").pluck().get()).toBe('yes')
+    } finally {
+      sqlite.close()
+    }
+    expect(fs.readdirSync(directory).some((name) => name.startsWith('agentkeeper.db.pre-epoch-'))).toBe(true)
+    expect(fs.readdirSync(path.join(directory, 'backups'))).toHaveLength(1)
   })
 
   it('leaves unrelated startup errors to the generic handler', () => {
