@@ -77,6 +77,48 @@ separate per-workflow runner allowlist.
 If either platform fails, the release remains a draft. Fix the problem and run
 `Build Production Release` manually with the existing tag and tag ref.
 
+## Database checkpoint checklist
+
+The current database checkpoint is epoch 1, revision 8. The desktop app accepts
+unstamped legacy epoch-0 databases and stamped epoch-1 databases. A future
+checkpoint must retain bridges for at most the two previous epochs; databases
+older than that floor require the designated bridge release and must be left
+untouched by newer builds.
+
+For every ordinary schema revision:
+
+1. Add the next contiguous active migration and keep its name and checksum
+   input immutable after release.
+2. Update the complete current-schema snapshot in the same change.
+3. Add upgrade, fresh-bootstrap, restart, data-preservation, and schema
+   fingerprint tests.
+4. Confirm migration journal insertion and `app_schema` stamping are atomic.
+5. Run the desktop tests, typecheck, and production build on a copy of a real
+   user database before publishing.
+
+Cut a new checkpoint when the active window reaches 25 migrations, or sooner
+for a major table rewrite:
+
+1. Choose the globally increasing baseline revision and increment the epoch.
+2. Implement and fixture-test the previous-epoch adapter, including explicit
+   source shapes, preserved entity counts, relationship invariants, and any
+   declared disposable data.
+3. Update the current snapshot, supported epoch constants, bridge registry,
+   schema fingerprint fixtures, and recovery tests together.
+4. Exercise interruption recovery at `prepared`, `source-moved`, and
+   `published`, including WAL sidecars and an invalid published target.
+5. Verify the disk-space preflight, retained rollback database, five-backup
+   retention policy, and recovery diagnostics on macOS and Windows.
+6. Record the oldest supported epoch and the designated bridge release in the
+   release notes before removing an older embedded bridge.
+7. Never edit a released bridge. Ship repairs as a new preflight repair or a
+   later migration.
+
+Do not remove an epoch bridge until its replacement fixtures pass and the
+designated downloadable bridge release exists. Publishing that release and
+updating an external support channel remain explicit release operations, not
+automated repository changes.
+
 ## Update delivery
 
 Electron Builder publishes these files with every release:

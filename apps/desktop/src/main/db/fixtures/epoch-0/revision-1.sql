@@ -1,15 +1,25 @@
-import { defineMigration } from './Migration'
-
-export const currentSchemaSql = `
-CREATE TABLE IF NOT EXISTS projects (
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE app_migrations (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      checksum TEXT NOT NULL,
+      applied_at INTEGER NOT NULL,
+      duration_ms INTEGER NOT NULL,
+      app_version TEXT
+    );
+INSERT INTO app_migrations VALUES(1,'current-schema-baseline','98391cf89e1716330c46947163779c3b95496c3c5686f38559793e7c55197902',1760000000000,0,'released-fixture');
+CREATE TABLE projects (
   path TEXT PRIMARY KEY NOT NULL,
   name TEXT NOT NULL,
   repo TEXT,
   last_opened_at INTEGER NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0
 );
-
-CREATE TABLE IF NOT EXISTS sessions (
+INSERT INTO projects VALUES('/work/alpha','alpha','acme/alpha',1760000000000,0);
+INSERT INTO projects VALUES('/work/beta','beta',NULL,1760000000001,1);
+INSERT INTO projects VALUES('/work/gamma','gamma','acme/gamma-"quoted"',1760000000002,2);
+CREATE TABLE sessions (
   local_id TEXT PRIMARY KEY NOT NULL,
   project_path TEXT,
   worktree_path TEXT,
@@ -31,8 +41,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_activity_at INTEGER NOT NULL,
   last_user_message_at INTEGER
 );
-
-CREATE TABLE IF NOT EXISTS agents (
+INSERT INTO sessions VALUES('s-1','/work/alpha','/work/alpha--wt/a','feat/a','opus',NULL,NULL,'claude-code','build it',NULL,NULL,NULL,'First','ABC-1','Ticket one',NULL,'idle',1760000000000,1760000000010,1760000000005);
+INSERT INTO sessions VALUES('s-2','/work/beta',NULL,NULL,NULL,NULL,NULL,'codex','','delivery-team',NULL,NULL,NULL,NULL,NULL,NULL,'running',1760000000020,1760000000030,NULL);
+INSERT INTO sessions VALUES('s-3',NULL,NULL,NULL,'sonnet',NULL,NULL,'claude-code','general',NULL,NULL,NULL,'General',NULL,NULL,NULL,'idle',1760000000040,1760000000041,NULL);
+CREATE TABLE agents (
   local_id TEXT PRIMARY KEY NOT NULL,
   session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
   sdk_session_id TEXT,
@@ -45,8 +57,10 @@ CREATE TABLE IF NOT EXISTS agents (
   started_at INTEGER NOT NULL,
   last_activity_at INTEGER NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS agency_handoffs (
+INSERT INTO agents VALUES('a-1','s-1','sdk-1',NULL,NULL,NULL,'build it',1,'idle',1760000000000,1760000000010);
+INSERT INTO agents VALUES('a-2','s-2','sdk-2','planner','Planner',0,'plan',1,'running',1760000000020,1760000000030);
+INSERT INTO agents VALUES('a-3','s-2',NULL,'developer','Developer',1,'',0,'idle',1760000000021,1760000000029);
+CREATE TABLE agency_handoffs (
   id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
   agency_instance_id TEXT NOT NULL,
   role_id TEXT NOT NULL,
@@ -54,10 +68,11 @@ CREATE TABLE IF NOT EXISTS agency_handoffs (
   summary TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-
-CREATE TABLE IF NOT EXISTS cost_entries (
+INSERT INTO agency_handoffs VALUES(1,'s-2','planner',0,'handed off',1760000000025);
+CREATE TABLE app_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+INSERT INTO app_state VALUES('focusedProjectPath','"/work/alpha"');
+INSERT INTO app_state VALUES('legacyImportDone','true');
+CREATE TABLE cost_entries (
   key TEXT PRIMARY KEY NOT NULL,
   date TEXT NOT NULL,
   model TEXT NOT NULL,
@@ -72,15 +87,15 @@ CREATE TABLE IF NOT EXISTS cost_entries (
   cost_usd REAL NOT NULL DEFAULT 0,
   recorded_at TEXT NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS drafts (
+INSERT INTO cost_entries VALUES('2026-01-01|opus','2026-01-01','opus',1200,340,0,0,0.0,0.0,0.0,0.0,0.5125,'2026-01-01T00:00:00.000Z');
+CREATE TABLE drafts (
   session_local_id TEXT PRIMARY KEY NOT NULL,
   text TEXT NOT NULL DEFAULT '',
   attachments TEXT NOT NULL DEFAULT '[]',
   updated_at INTEGER NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS session_stats (
+INSERT INTO drafts VALUES('s-1','draft text','[{"name":"a.png"}]',1760000000011);
+CREATE TABLE session_stats (
   session_local_id TEXT PRIMARY KEY NOT NULL,
   agent_local_id TEXT,
   total_tokens INTEGER NOT NULL DEFAULT 0,
@@ -89,8 +104,8 @@ CREATE TABLE IF NOT EXISTS session_stats (
   in_progress_tokens INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS model_pricing (
+INSERT INTO session_stats VALUES('s-1','a-1',1540,0.5125,3,0,1760000000012);
+CREATE TABLE model_pricing (
   model_id TEXT PRIMARY KEY NOT NULL,
   input_per_m REAL NOT NULL,
   output_per_m REAL NOT NULL,
@@ -100,8 +115,8 @@ CREATE TABLE IF NOT EXISTS model_pricing (
   source TEXT NOT NULL DEFAULT 'bundled',
   updated_at INTEGER NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS plans (
+INSERT INTO model_pricing VALUES('opus',15.0,75.0,18.75,30.0,1.5,'bundled',1760000000000);
+CREATE TABLE plans (
   id TEXT PRIMARY KEY NOT NULL,
   project_id TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
   session_id TEXT REFERENCES sessions(local_id) ON DELETE SET NULL,
@@ -119,8 +134,9 @@ CREATE TABLE IF NOT EXISTS plans (
   updated_at INTEGER NOT NULL,
   completed_at INTEGER
 );
-
-CREATE TABLE IF NOT EXISTS plan_steps (
+INSERT INTO plans VALUES('p-1','/work/alpha','s-1','ABC-1','plans/p1.md','Linked plan','do it','in_progress','opus',30,NULL,NULL,1760000000000,1760000000001,1760000000050,NULL);
+INSERT INTO plans VALUES('p-2','/work/beta',NULL,NULL,NULL,'Unlinked plan',NULL,'planned',NULL,0,NULL,NULL,1760000000002,NULL,1760000000060,NULL);
+CREATE TABLE plan_steps (
   id TEXT PRIMARY KEY NOT NULL,
   plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
   position INTEGER NOT NULL,
@@ -140,15 +156,16 @@ CREATE TABLE IF NOT EXISTS plan_steps (
   completed_at INTEGER,
   failed_at INTEGER
 );
-
-CREATE TABLE IF NOT EXISTS plugin_storage (
+INSERT INTO plan_steps VALUES('st-1','p-1',0,'Step one',NULL,NULL,'["a.ts"]','opus','developer',10,NULL,'done',0,0,NULL,NULL,NULL,NULL);
+INSERT INTO plan_steps VALUES('st-2','p-1',1,'Step two',NULL,NULL,'[]','sonnet','reviewer',5,NULL,'pending',1,1,NULL,NULL,NULL,NULL);
+CREATE TABLE plugin_storage (
   plugin_id TEXT NOT NULL,
   key TEXT NOT NULL,
   value TEXT NOT NULL,
   PRIMARY KEY (plugin_id, key)
 );
-
-CREATE TABLE IF NOT EXISTS plugin_registry (
+INSERT INTO plugin_storage VALUES('jira','site','"acme.atlassian.net"');
+CREATE TABLE plugin_registry (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   version TEXT NOT NULL,
@@ -158,27 +175,22 @@ CREATE TABLE IF NOT EXISTS plugin_registry (
   installed_at INTEGER NOT NULL,
   dev_path TEXT
 );
-
-CREATE TABLE IF NOT EXISTS jira_ticket_activity (
+INSERT INTO plugin_registry VALUES('github','GitHub','0.2.0',1,'{"permissions":["shell","network","shell"],"network":{"hosts":["api.github.com"]},"environment":{"variables":["GH_TOKEN"]}}','bundled',1760000000000,NULL);
+INSERT INTO plugin_registry VALUES('jira','Jira','0.1.0',1,'{"permissions":["shell"]}','installed',1760000000001,NULL);
+INSERT INTO plugin_registry VALUES('broken','Broken','0.0.1',1,'{not json','bundled',1760000000002,'/dev/broken');
+CREATE TABLE jira_ticket_activity (
   id TEXT PRIMARY KEY,
   ticket_ref TEXT NOT NULL,
   actor TEXT NOT NULL,
   message TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
-
-CREATE INDEX IF NOT EXISTS jira_ticket_activity_ticket_ref
+INSERT INTO jira_ticket_activity VALUES('j-1','ABC-1','agent','commented',1760000000003);
+PRAGMA writable_schema=ON;
+CREATE TABLE IF NOT EXISTS sqlite_sequence(name,seq);
+DELETE FROM sqlite_sequence;
+INSERT INTO sqlite_sequence VALUES('agency_handoffs',1);
+CREATE INDEX jira_ticket_activity_ticket_ref
   ON jira_ticket_activity(ticket_ref);
-
-DROP TABLE IF EXISTS __drizzle_migrations;
-`
-
-export default defineMigration({
-  id: 1,
-  name: 'current-schema-baseline',
-  revision: 1,
-  checksumSource: currentSchemaSql,
-  up(schema) {
-    schema.exec(currentSchemaSql)
-  },
-})
+PRAGMA writable_schema=OFF;
+COMMIT;

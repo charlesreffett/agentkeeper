@@ -27,6 +27,7 @@ import { setWorkItemRegistry } from './agent'
 import { initPricing } from './pricing'
 import { init as initCostLedger, flush as flushCostLedger } from './cost-ledger'
 import { initDb } from './db/index'
+import { describeDatabaseStartupFailure } from './db/startup-errors'
 import { startUsageScanner, stopUsageScanner } from './usage/scanner'
 import { runLegacyImport } from './db/legacy-import'
 import { pruneOrphanedDrafts } from './drafts'
@@ -365,10 +366,14 @@ app.whenReady().then(async () => {
 }).catch((error: unknown) => {
   const message = error instanceof Error ? error.stack ?? error.message : String(error)
   console.error('[startup] Failed to initialize AgentKeeper:', error)
-  dialog.showErrorBox(
-    'AgentKeeper could not start',
-    `The application failed during startup.\n\n${message}`,
-  )
+  const databaseFailure = describeDatabaseStartupFailure(error, app.getPath('userData'))
+  if (databaseFailure) dialog.showErrorBox(databaseFailure.title, databaseFailure.detail)
+  else {
+    dialog.showErrorBox(
+      'AgentKeeper could not start',
+      `The application failed during startup.\n\n${message}`,
+    )
+  }
   app.quit()
 })
 

@@ -1,0 +1,360 @@
+import type Database from 'better-sqlite3'
+
+export const CURRENT_SCHEMA_EPOCH = 1
+export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
+export const CURRENT_EPOCH_BASELINE_REVISION = 8
+export const CURRENT_SCHEMA_REVISION = 8
+export const MAX_ACTIVE_MIGRATIONS = 25
+export const SUPPORTED_PREVIOUS_EPOCHS = 2
+
+export interface SnapshotMigrationRecord {
+  readonly id: number
+  readonly name: string
+  readonly checksum: string
+}
+
+export interface CurrentSchemaBootstrapOptions {
+  readonly revision?: number
+  readonly snapshotMigrations?: readonly SnapshotMigrationRecord[]
+}
+
+export const currentSchemaSql = `
+CREATE TABLE projects (
+  path TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  last_opened_at INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  remotes TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE sessions (
+  local_id TEXT PRIMARY KEY NOT NULL,
+  project_path TEXT,
+  worktree_path TEXT,
+  branch TEXT,
+  model TEXT,
+  effort TEXT,
+  permission_mode TEXT,
+  harness_id TEXT NOT NULL DEFAULT 'claude-code',
+  initial_prompt TEXT NOT NULL DEFAULT '',
+  agency_name TEXT,
+  agency_id TEXT,
+  agency_scope TEXT,
+  title TEXT,
+  work_item_title TEXT,
+  plan_state TEXT,
+  status TEXT NOT NULL DEFAULT 'idle',
+  started_at INTEGER NOT NULL,
+  last_activity_at INTEGER NOT NULL,
+  last_user_message_at INTEGER,
+  work_item_source_id TEXT,
+  work_item_id TEXT,
+  work_item_external_ref TEXT
+);
+
+CREATE TABLE agents (
+  local_id TEXT PRIMARY KEY NOT NULL,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  sdk_session_id TEXT,
+  role_id TEXT,
+  role_name TEXT,
+  role_instance_index INTEGER,
+  initial_prompt TEXT NOT NULL DEFAULT '',
+  is_entry_point INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'idle',
+  started_at INTEGER NOT NULL,
+  last_activity_at INTEGER NOT NULL,
+  harness_id TEXT,
+  model TEXT
+);
+
+CREATE TABLE agency_handoffs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+  agency_instance_id TEXT NOT NULL,
+  role_id TEXT NOT NULL,
+  instance_index INTEGER NOT NULL,
+  summary TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE app_state (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE cost_entries (
+  key TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
+  input_cost_usd REAL NOT NULL DEFAULT 0,
+  output_cost_usd REAL NOT NULL DEFAULT 0,
+  cache_read_cost_usd REAL NOT NULL DEFAULT 0,
+  cache_creation_cost_usd REAL NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0,
+  recorded_at TEXT NOT NULL
+);
+
+CREATE TABLE drafts (
+  session_local_id TEXT PRIMARY KEY NOT NULL,
+  text TEXT NOT NULL DEFAULT '',
+  attachments TEXT NOT NULL DEFAULT '[]',
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE session_stats (
+  session_local_id TEXT PRIMARY KEY NOT NULL,
+  agent_local_id TEXT,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  total_cost_usd REAL NOT NULL DEFAULT 0,
+  turn_count INTEGER NOT NULL DEFAULT 0,
+  in_progress_tokens INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE model_pricing (
+  model_id TEXT PRIMARY KEY NOT NULL,
+  input_per_m REAL NOT NULL,
+  output_per_m REAL NOT NULL,
+  cache_write_5m_per_m REAL NOT NULL,
+  cache_write_1h_per_m REAL NOT NULL,
+  cache_read_per_m REAL NOT NULL,
+  source TEXT NOT NULL DEFAULT 'bundled',
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE plans (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
+  session_id TEXT REFERENCES sessions(local_id) ON DELETE SET NULL,
+  work_item_id TEXT,
+  plan_ref TEXT,
+  title TEXT NOT NULL,
+  prompt TEXT,
+  status TEXT NOT NULL DEFAULT 'planned',
+  planning_model TEXT,
+  estimated_minutes INTEGER NOT NULL DEFAULT 0,
+  agency_id TEXT,
+  agency_scope TEXT,
+  created_at INTEGER NOT NULL,
+  started_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER,
+  work_item_source_id TEXT,
+  work_item_external_ref TEXT,
+  work_item_title TEXT,
+  brief TEXT
+);
+
+CREATE TABLE plan_steps (
+  id TEXT PRIMARY KEY NOT NULL,
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT,
+  instructions TEXT,
+  files_in_scope TEXT NOT NULL DEFAULT '[]',
+  model TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  estimated_minutes INTEGER NOT NULL DEFAULT 0,
+  actual_minutes INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending',
+  parallel INTEGER NOT NULL DEFAULT 0,
+  requires_approval INTEGER NOT NULL DEFAULT 0,
+  context TEXT,
+  started_at INTEGER,
+  completed_at INTEGER,
+  failed_at INTEGER
+);
+
+CREATE TABLE plugin_storage (
+  plugin_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (plugin_id, key)
+);
+
+CREATE TABLE plugin_registry (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  manifest TEXT NOT NULL,
+  source TEXT NOT NULL,
+  installed_at INTEGER NOT NULL,
+  dev_path TEXT,
+  granted_authority TEXT NOT NULL DEFAULT '{"permissions":[],"networkHosts":[],"environmentVariables":[]}',
+  action_required INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE plan_sessions (
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  step_id TEXT,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (plan_id, session_local_id)
+);
+CREATE INDEX plan_sessions_session_idx ON plan_sessions(session_local_id);
+
+CREATE TABLE progress_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  agent_local_id TEXT NOT NULL,
+  step_id TEXT,
+  state TEXT NOT NULL,
+  note TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX progress_reports_session_idx ON progress_reports(session_local_id, created_at);
+CREATE INDEX progress_reports_plan_idx ON progress_reports(plan_id, created_at);
+
+CREATE TABLE push_reviews (
+  id TEXT PRIMARY KEY,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  agent_local_id TEXT NOT NULL,
+  plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  branch TEXT,
+  base_sha TEXT NOT NULL,
+  head_sha TEXT NOT NULL,
+  verdict TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  findings TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX push_reviews_session_idx ON push_reviews(session_local_id, created_at);
+
+CREATE TABLE usage_scan_files (
+  path TEXT PRIMARY KEY,
+  harness_id TEXT NOT NULL,
+  ino INTEGER NOT NULL,
+  size INTEGER NOT NULL,
+  mtime_ms INTEGER NOT NULL,
+  offset INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT '{}',
+  scanned_at INTEGER NOT NULL
+);
+
+CREATE TABLE usage_seen (
+  key TEXT PRIMARY KEY,
+  hour INTEGER NOT NULL,
+  uncached_input INTEGER NOT NULL DEFAULT 0,
+  cache_read INTEGER NOT NULL DEFAULT 0,
+  cache_write_5m INTEGER NOT NULL DEFAULT 0,
+  cache_write_1h INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  reasoning INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+CREATE INDEX usage_seen_hour_idx ON usage_seen(hour);
+
+CREATE TABLE usage_hourly (
+  hour INTEGER NOT NULL,
+  harness_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  project_key TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
+  role_key TEXT NOT NULL DEFAULT '',
+  agency_key TEXT NOT NULL DEFAULT '',
+  origin TEXT NOT NULL DEFAULT 'transcript',
+  uncached_input INTEGER NOT NULL DEFAULT 0,
+  cache_read INTEGER NOT NULL DEFAULT 0,
+  cache_write_5m INTEGER NOT NULL DEFAULT 0,
+  cache_write_1h INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  reasoning INTEGER NOT NULL DEFAULT 0,
+  requests INTEGER NOT NULL DEFAULT 0,
+  reported_cost_usd REAL NOT NULL DEFAULT 0,
+  computed_cost_usd REAL NOT NULL DEFAULT 0,
+  unpriced_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (hour, harness_id, model, project_key, source, role_key, agency_key, origin)
+) WITHOUT ROWID;
+CREATE INDEX usage_hourly_model_idx ON usage_hourly(model, hour);
+
+CREATE TABLE usage_sessions (
+  harness_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  project_key TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
+  cwd TEXT,
+  first_ts INTEGER NOT NULL,
+  last_ts INTEGER NOT NULL,
+  uncached_input INTEGER NOT NULL DEFAULT 0,
+  cache_read INTEGER NOT NULL DEFAULT 0,
+  cache_write_5m INTEGER NOT NULL DEFAULT 0,
+  cache_write_1h INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  reasoning INTEGER NOT NULL DEFAULT 0,
+  requests INTEGER NOT NULL DEFAULT 0,
+  reported_cost_usd REAL NOT NULL DEFAULT 0,
+  computed_cost_usd REAL NOT NULL DEFAULT 0,
+  unpriced_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (harness_id, session_id, model)
+) WITHOUT ROWID;
+CREATE INDEX usage_sessions_last_idx ON usage_sessions(last_ts);
+
+CREATE TABLE queued_messages (
+  id TEXT PRIMARY KEY,
+  agent_local_id TEXT NOT NULL,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  attachments TEXT NOT NULL DEFAULT '[]',
+  position INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX queued_messages_agent_idx ON queued_messages(agent_local_id, position);
+`
+
+export function createCurrentSchema(
+  db: Database.Database,
+  appVersion: string,
+  options: CurrentSchemaBootstrapOptions = {},
+): void {
+  const revision = options.revision ?? CURRENT_SCHEMA_REVISION
+  const snapshotMigrations = options.snapshotMigrations ?? []
+  const create = db.transaction(() => {
+    db.exec(currentSchemaSql)
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS app_migrations (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        checksum TEXT NOT NULL,
+        applied_at INTEGER NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        app_version TEXT
+      );
+      CREATE TABLE IF NOT EXISTS app_schema (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        epoch INTEGER NOT NULL,
+        revision INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        app_version TEXT
+      );
+    `)
+    db.prepare(`
+      INSERT INTO app_schema (singleton, epoch, revision, updated_at, app_version)
+      VALUES (1, ?, ?, ?, ?)
+    `).run(CURRENT_SCHEMA_EPOCH, revision, Date.now(), appVersion)
+    const recordSnapshotMigration = db.prepare(`
+      INSERT INTO app_migrations (id, name, checksum, applied_at, duration_ms, app_version)
+      VALUES (?, ?, ?, ?, 0, ?)
+    `)
+    for (const migration of snapshotMigrations) {
+      recordSnapshotMigration.run(
+        migration.id,
+        migration.name,
+        migration.checksum,
+        Date.now(),
+        appVersion,
+      )
+    }
+    const violations = db.pragma('foreign_key_check') as unknown[]
+    if (violations.length > 0) {
+      throw new Error(`Fresh schema caused ${violations.length} foreign-key violation(s)`)
+    }
+  })
+  create()
+}
