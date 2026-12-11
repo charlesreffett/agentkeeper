@@ -7,6 +7,7 @@ const props = defineProps<{
   align?: 'start' | 'center' | 'end'
   side?: 'top' | 'right' | 'bottom' | 'left'
   sideOffset?: number
+  collisionPadding?: number
 }>()
 </script>
 
@@ -15,6 +16,7 @@ const props = defineProps<{
     :align="align ?? 'start'"
     :side="side"
     :side-offset="sideOffset ?? 4"
+    :collision-padding="collisionPadding ?? 0"
     :class="
       cn(
         'z-50 w-72 rounded-md border border-popover-border bg-popover p-1 text-popover-foreground shadow-overlay',
