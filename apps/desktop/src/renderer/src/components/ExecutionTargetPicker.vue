@@ -168,15 +168,15 @@ function chooseAgency(agency: Agency) {
         <ChevronDown class="size-3 shrink-0" />
       </button>
     </PopoverTrigger>
-    <PopoverContent align="start" class="w-[460px] border-muted-foreground/40 p-0">
-      <Tabs v-if="canSelectAgency" v-model="tab" class="border-b border-border p-1.5 dark:border-white/30">
+    <PopoverContent align="start" :collision-padding="8" class="flex w-[min(460px,calc(100vw-1rem))] max-h-[var(--reka-popover-content-available-height)] flex-col overflow-hidden border-muted-foreground/40 p-0">
+      <Tabs v-if="canSelectAgency" v-model="tab" class="shrink-0 border-b border-border p-1.5 dark:border-white/30">
         <TabsList class="grid w-full grid-cols-2">
           <TabsTrigger value="models">Models</TabsTrigger>
           <TabsTrigger value="agencies">Agencies</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <div v-if="tab === 'models'" class="flex h-[380px] flex-col">
+      <div v-if="tab === 'models'" class="flex h-[380px] min-h-0 flex-col">
         <div class="flex items-center gap-2 border-b border-border dark:border-white/30 px-3 py-2">
           <Search class="size-4 shrink-0 text-muted-foreground" />
           <input ref="searchInput" v-model="query" class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search models" />
@@ -216,7 +216,7 @@ function chooseAgency(agency: Agency) {
           </div>
         </div>
       </div>
-      <div v-if="tab !== 'models'" class="flex h-[380px] flex-col">
+      <div v-if="tab !== 'models'" class="flex h-[380px] min-h-0 flex-col">
         <div class="flex items-center gap-2 border-b border-border dark:border-white/30 px-3 py-2">
           <Search class="size-4 shrink-0 text-muted-foreground" />
           <input ref="searchInput" v-model="query" class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search agencies" />
@@ -231,7 +231,7 @@ function chooseAgency(agency: Agency) {
           <div v-if="!filteredAgencies.length" class="py-12 text-center text-xs text-muted-foreground">No matching agencies</div>
         </div>
       </div>
-      <div v-if="explanatoryReason" class="border-t border-border px-3 py-2 text-xs text-muted-foreground">{{ explanatoryReason }}</div>
+      <div v-if="explanatoryReason" class="shrink-0 border-t border-border px-3 py-2 text-xs text-muted-foreground">{{ explanatoryReason }}</div>
     </PopoverContent>
   </Popover>
 </template>

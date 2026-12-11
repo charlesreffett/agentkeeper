@@ -34,8 +34,9 @@ import { PROVIDER_UNAVAILABLE_LABEL, useProviderWorkItems } from '@/composables/
 import { projectColor } from '@/lib/projectColor'
 import PlanBriefPanel from '@/components/planner/PlanBriefPanel.vue'
 import PlanJobsPanel from '@/components/planner/PlanJobsPanel.vue'
+import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
+import { defaultModelFor, rememberModel } from '@/composables/useModelMemory'
 import type { Plan, PlanStep, PlanStepStatus, Session } from '@shared/ipc-contract'
-import type { AgencyScope } from '@shared/ipc-contract'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,8 +51,6 @@ const { projects } = useProjectsQuery()
 const sessionStore = useSessionStore()
 const { resolvedLabelFor } = useModelsQuery()
 const { agenciesCapable } = useHarnessCapabilities()
-// Planner starts agencies on the active harness (no per-run harness picker).
-const agenciesUnsupported = computed(() => !agenciesCapable())
 
 const planId = computed(() => route.params.id as string)
 const plan = ref<Plan | null>(null)
@@ -96,9 +95,28 @@ const canEditPrompt = computed(() =>
   plan.value?.status !== 'running' && plan.value?.status !== 'complete',
 )
 
-// Start-plan modal state
-const showStartModal = ref(false)
-const startModalAgencyId = ref('')
+// Run target chosen inline next to the Start button
+const runAgencyKey = ref('')
+const runModel = ref('')
+const runHarnessId = ref<string | undefined>()
+const runAgency = computed(() =>
+  agencies.value.find(a => `${a.scope}:${a.id}` === runAgencyKey.value) ?? null,
+)
+const runAgencyBlocked = computed(() =>
+  Boolean(runAgency.value) && !agenciesCapable(runHarnessId.value),
+)
+// Seed once per plan: the plan object is replaced on every poll/update and
+// must not clobber a pick the user just made.
+let runTargetSeededFor: string | null = null
+watch(plan, async (p) => {
+  if (!p || runTargetSeededFor === p.id) return
+  runTargetSeededFor = p.id
+  runAgencyKey.value = p.agencyId && p.agencyScope ? `${p.agencyScope}:${p.agencyId}` : ''
+  const settings = await window.agentkeeper.settings.get()
+  if (runTargetSeededFor !== p.id) return
+  runHarnessId.value = settings.harnessId
+  runModel.value = defaultModelFor(settings, settings.harnessId)
+}, { immediate: true })
 
 
 async function loadLastSession() {
@@ -254,6 +272,9 @@ const isInterrupted = computed(() => {
 })
 
 const isSessionDeleted = computed(() => isInterrupted.value && lastSession.value === null)
+const canPickRunTarget = computed(() =>
+  plan.value?.status === 'planned' || isSessionDeleted.value,
+)
 
 const lastSessionId = computed(() => {
   const ids = plan.value?.sessionIds
@@ -488,31 +509,9 @@ function buildStepsText(steps: PlanStep[]): { text: string; hasGates: boolean } 
 
 // ── Actions ──────────────────────────────────────────────────────────────────
 
-function openStartModal() {
-  startModalAgencyId.value = plan.value?.agencyId ?? ''
-  showStartModal.value = true
-}
-
-async function confirmStart() {
-  if (!plan.value || !planProjectPath.value) return
-  showStartModal.value = false
-  const chosenAgency = startModalAgencyId.value
-    ? agencies.value.find(a => a.id === startModalAgencyId.value) ?? null
-    : null
-  // Persist the last-used agency choice
-  const saved = await window.agentkeeper.plans.update(planProjectPath.value, planId.value, {
-    agencyId: chosenAgency?.id ?? null,
-    agencyScope: chosenAgency?.scope ?? null,
-  })
-  if (saved) plan.value = saved
-  await startAllSteps(chosenAgency?.id ?? null, chosenAgency?.scope ?? null)
-}
-
-async function startAllSteps(agencyId: string | null, agencyScope: AgencyScope | null) {
-  if (!plan.value || !planProjectPath.value) return
-  const project = { path: planProjectPath.value }
+function startAllSteps() {
   const cur = plan.value
-  starting.value = true
+  if (!cur) return
   const { text: stepsText, hasGates } = buildStepsText(cur.steps)
   const gateNote = hasGates
     ? '\n\nIMPORTANT: Steps marked with ⚠ Approval gate require you to stop after completing them. Mark the step complete, call update_plan with status="planned", then stop. The user will review and manually resume.'
@@ -525,41 +524,54 @@ Steps:
 ${stepsText}
 
 Execute each step in sequence (run parallel:true steps concurrently where safe). Mark steps complete as you finish each one using the update_plan MCP tool with id "${cur.id}". Before any git push, call review_push and push only a HEAD it approved.${gateNote}`
+  void launchPlanRun(prompt)
+}
+
+async function launchPlanRun(prompt: string) {
+  if (!plan.value || !planProjectPath.value || runAgencyBlocked.value) return
+  const projectPath = planProjectPath.value
+  const cur = plan.value
+  const agency = runAgency.value
+  const model = runModel.value || undefined
+  const harnessId = runHarnessId.value
+  if (!agency && model) void rememberModel(model, harnessId)
+  starting.value = true
   try {
-    const updated = await window.agentkeeper.plans.update(project.path, planId.value, { status: 'running' })
+    const updated = await window.agentkeeper.plans.update(projectPath, planId.value, {
+      status: 'running',
+      agencyId: agency?.id ?? null,
+      agencyScope: agency?.scope ?? null,
+    })
     if (updated) plan.value = updated
 
-    if (agencyId && agencyScope) {
-      const instance = await window.agentkeeper.agencies.start({
-        projectPath: project.path,
-        agencyId,
-        agencyScope,
-        initialPrompt: prompt,
-        useWorktree: false,
-        workItem: cur.workItem ?? null,
-      })
-      if (instance.instanceId) {
-        const withSession = await window.agentkeeper.plans.update(project.path, planId.value, {
-          sessionIds: [...(plan.value?.sessionIds ?? []), instance.instanceId],
+    const sessionId = agency
+      ? (await window.agentkeeper.agencies.start({
+          projectPath,
+          agencyId: agency.id,
+          agencyScope: agency.scope,
+          initialPrompt: prompt,
+          useWorktree: false,
+          model,
+          harnessId,
+          workItem: cur.workItem ?? null,
+        })).instanceId
+      : await sessionStore.start({
+          projectPath,
+          initialPrompt: prompt,
+          model,
+          harnessId,
+          workItem: cur.workItem ?? null,
         })
-        if (withSession) plan.value = withSession
-      }
-      void router.push(`/sessions/${instance.instanceId}`)
-    } else {
-      const localId = await sessionStore.start({
-        projectPath: project.path,
-        initialPrompt: prompt,
-        workItem: cur.workItem ?? null,
-      })
-      const withSession = await window.agentkeeper.plans.update(project.path, planId.value, {
-        sessionIds: [...(plan.value?.sessionIds ?? []), localId],
+    if (sessionId) {
+      const withSession = await window.agentkeeper.plans.update(projectPath, planId.value, {
+        sessionIds: [...(plan.value?.sessionIds ?? []), sessionId],
       })
       if (withSession) plan.value = withSession
-      void router.push(`/sessions/${localId}`)
     }
+    void router.push(`/sessions/${sessionId}`)
   } catch (err) {
     console.error('Failed to start plan:', err)
-    await window.agentkeeper.plans.update(project.path, planId.value, { status: 'planned' }).catch(() => {})
+    await window.agentkeeper.plans.update(projectPath, planId.value, { status: 'planned' }).catch(() => {})
     if (plan.value) plan.value = { ...plan.value, status: 'planned' }
   } finally {
     starting.value = false
@@ -590,10 +602,9 @@ async function resumePlanSession() {
   }
 }
 
-async function startNewPlanSession() {
-  if (!plan.value || !planProjectPath.value) return
-  const project = { path: planProjectPath.value }
+function startNewPlanSession() {
   const cur = plan.value
+  if (!cur) return
 
   const incompleteSteps = cur.steps.filter(s => s.status !== 'complete' && s.status !== 'skipped')
   const { text: stepsText, hasGates } = buildStepsText(incompleteSteps)
@@ -609,28 +620,7 @@ Remaining Steps:
 ${stepsText}
 
 Execute each step in sequence. Mark steps complete using the update_plan MCP tool with id "${cur.id}".${gateNote}`
-
-  starting.value = true
-  try {
-    const updated = await window.agentkeeper.plans.update(project.path, planId.value, { status: 'running' })
-    if (updated) plan.value = updated
-    const newLocalId = await sessionStore.start({
-      projectPath: project.path,
-      initialPrompt: prompt,
-      workItem: cur.workItem ?? null,
-    })
-    const withSession = await window.agentkeeper.plans.update(project.path, planId.value, {
-      sessionIds: [...(plan.value?.sessionIds ?? []), newLocalId],
-    })
-    if (withSession) plan.value = withSession
-    void router.push(`/sessions/${newLocalId}`)
-  } catch (err) {
-    console.error('Failed to start new plan session:', err)
-    await window.agentkeeper.plans.update(project.path, planId.value, { status: 'planned' }).catch(() => {})
-    if (plan.value) plan.value = { ...plan.value, status: 'planned' }
-  } finally {
-    starting.value = false
-  }
+  void launchPlanRun(prompt)
 }
 
 async function replan() {
@@ -740,6 +730,20 @@ Guidelines:
           <div class="flex items-center gap-2 shrink-0">
             <span v-if="replanError" class="text-xs text-destructive max-w-48 truncate">{{ replanError }}</span>
 
+            <template v-if="canPickRunTarget">
+              <span v-if="runAgencyBlocked" class="text-[11px] text-destructive">
+                Agencies unsupported on this harness
+              </span>
+              <ExecutionTargetPicker
+                v-model="runModel"
+                v-model:harness-id="runHarnessId"
+                v-model:agency-key="runAgencyKey"
+                :agencies="agencies"
+                allow-agencies
+                harness-switchable
+              />
+            </template>
+
             <!-- Running state, session active: Open session + Pause -->
             <template v-if="plan.status === 'running' && plan.sessionIds.length > 0 && !isInterrupted">
               <button
@@ -782,12 +786,12 @@ Guidelines:
             <template v-else-if="isInterrupted && isSessionDeleted">
               <button
                 class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                :disabled="starting"
+                :disabled="starting || runAgencyBlocked"
                 @click="startNewPlanSession"
               >
                 <Loader2 v-if="starting" :size="14" class="animate-spin" />
                 <Play v-else :size="14" />
-                {{ starting ? 'Starting…' : 'Start new session' }}
+                {{ starting ? 'Starting…' : runAgency ? 'Start new agency run' : 'Start new session' }}
               </button>
               <button
                 class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors"
@@ -802,8 +806,8 @@ Guidelines:
             <button
               v-if="plan.status === 'planned'"
               class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="starting"
-              @click="openStartModal"
+              :disabled="starting || runAgencyBlocked"
+              @click="startAllSteps"
             >
               <Loader2 v-if="starting" :size="14" class="animate-spin" />
               <Play v-else :size="14" />
@@ -1336,50 +1340,6 @@ Guidelines:
               </div>
             </div>
           </div>
-        </div>
-      </div>
-      <!-- Start plan modal -->
-      <div
-        v-if="showStartModal"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-        @click.self="showStartModal = false"
-      >
-        <div class="bg-popover border border-popover-border rounded-lg shadow-dialog w-full max-w-sm mx-4 p-5 flex flex-col gap-4">
-          <h2 class="text-sm font-semibold">Start plan</h2>
-
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium text-foreground" for="start-agency">Run with</label>
-            <select
-              id="start-agency"
-              v-model="startModalAgencyId"
-              class="w-full bg-background border border-border rounded px-3 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
-            >
-              <option value="">Solo (no agency)</option>
-              <option v-for="agency in agencies" :key="agency.id" :value="agency.id">
-                {{ agency.name }}
-              </option>
-            </select>
-          </div>
-
-          <div class="flex justify-end gap-2 pt-1">
-            <button
-              class="px-3 py-1.5 text-sm rounded-md border border-border hover:bg-muted/60 transition-colors"
-              @click="showStartModal = false"
-            >
-              Cancel
-            </button>
-            <button
-              class="px-3 py-1.5 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="agenciesUnsupported"
-              :title="agenciesUnsupported ? `The active harness can't run agencies — needs MCP coordination + tool restriction. Switch harness in Settings.` : undefined"
-              @click="void confirmStart()"
-            >
-              Start
-            </button>
-          </div>
-          <p v-if="agenciesUnsupported" class="text-xs text-destructive text-right pt-1">
-            Active harness can't run agencies — switch harness in Settings.
-          </p>
         </div>
       </div>
     </template>
