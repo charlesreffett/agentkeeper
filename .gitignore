@@ -36,3 +36,6 @@ xcuserdata/
 
 # Local reference fixtures (downloaded pages)
 /fixtures/
+
+# Temporary checkouts used by scripts/db/fixture.mjs
+apps/desktop/.fixture-build/

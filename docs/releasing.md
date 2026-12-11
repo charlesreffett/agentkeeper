@@ -77,6 +77,43 @@ separate per-workflow runner allowlist.
 If either platform fails, the release remains a draft. Fix the problem and run
 `Build Production Release` manually with the existing tag and tag ref.
 
+## Database checkpoint checklist
+
+The current database checkpoint is epoch 1, revision 8. The desktop app accepts
+unstamped legacy epoch-0 databases and stamped epoch-1 databases. A future
+checkpoint must retain bridges for at most the two previous epochs; databases
+older than that floor require the designated bridge release and must be left
+untouched by newer builds.
+
+Schema changes follow [`database-migrations.md`](database-migrations.md) and
+use the `pnpm db:*` commands. `pnpm db:check` runs in the CI `Tests` job and in the release
+`tests` job that every production build depends on, so a release
+cannot build while a migration, bridge, lockfile entry, or fixture is missing
+or a released one has changed.
+
+Before tagging a release that changes the schema:
+
+1. Confirm `pnpm db:check` passed on the release commit.
+2. After the tag exists, build its fixture with `pnpm db:fixture <tag>` if the
+   next schema change has not already done so. `db:check` reports any release
+   whose schema no fixture covers.
+
+When cutting a checkpoint (`pnpm db:cut-epoch`), also:
+
+1. Exercise the rebuilt database on copies of real user databases on macOS
+   and Windows, including interruption recovery at `prepared`,
+   `source-moved`, and `published`.
+2. When the support floor moves, record the oldest supported epoch and the
+   designated bridge release in the release notes, and publish that bridge
+   release before shipping the build that drops it.
+3. Never edit a released bridge or checkpoint. Ship repairs as a new
+   migration or preflight repair.
+
+Do not remove an epoch bridge until its replacement fixtures pass and the
+designated downloadable bridge release exists. Publishing that release and
+updating an external support channel remain explicit release operations, not
+automated repository changes.
+
 ## Update delivery
 
 Electron Builder publishes these files with every release:

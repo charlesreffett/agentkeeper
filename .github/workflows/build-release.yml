@@ -41,8 +41,36 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag_name }}
         run: gh release edit "$RELEASE_TAG" --repo "${{ github.repository }}" --draft
 
+  # A release must never ship with failing tests or a migration, bridge, or
+  # fixture gap that the database release checks reject.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.0.10
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Database release checks
+        run: pnpm db:check --no-tests
+
+      - name: Run tests
+        run: pnpm test
+
   build-mac:
-    needs: prepare-release
+    needs: [prepare-release, tests]
     runs-on: macos-26
     timeout-minutes: 45
     environment: production-signing
@@ -131,7 +159,7 @@ jobs:
           retention-days: 1
 
   build-win:
-    needs: prepare-release
+    needs: [prepare-release, tests]
     runs-on: windows-latest
     timeout-minutes: 45
     environment: production-signing

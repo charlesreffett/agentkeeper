@@ -3,32 +3,28 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as schema from './schema'
+import { CURRENT_SCHEMA_EPOCH } from './core-migrations/current-schema'
+import type { Migration } from './core-migrations/Migration'
 import { coreMigrations } from './core-migrations/registry'
-import { runCoreMigrations, type MigrationResult } from './core-migrations/runner'
+import {
+  DatabaseCompatibilityError,
+  hasApplicationTables,
+  hasPendingCoreMigrations,
+  readSchemaState,
+  runCoreMigrations,
+  upgradeUnstampedDatabase,
+  type MigrationResult,
+} from './core-migrations/runner'
 import { SqliteSchema } from './core-migrations/Schema'
 import { verifyCurrentSchema } from './core-migrations/verify'
+import { epochBridges, type EpochBridge } from './epoch-upgrades/registry'
+import { runEpochRebuild } from './epoch-upgrades/rebuild'
+import { recoverEpochSwap } from './epoch-upgrades/swap-journal'
 
 export type AppDb = BetterSQLite3Database<typeof schema>
 
 let _db: AppDb | null = null
 let _sqlite: InstanceType<typeof Database> | null = null
-
-function hasApplicationTables(sqlite: InstanceType<typeof Database>): boolean {
-  return sqlite.prepare(`
-    SELECT 1 FROM sqlite_master
-    WHERE type = 'table'
-      AND name NOT LIKE 'sqlite_%'
-      AND name NOT IN ('app_migrations', '__drizzle_migrations')
-    LIMIT 1
-  `).get() !== undefined
-}
-
-function migrationsPending(sqlite: InstanceType<typeof Database>): boolean {
-  const exists = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_migrations'").get()
-  if (!exists) return true
-  const row = sqlite.prepare('SELECT MAX(id) AS id FROM app_migrations').get() as { id: number | null }
-  return (row.id ?? 0) < coreMigrations[coreMigrations.length - 1]!.id
-}
 
 async function backupBeforeMigration(sqlite: InstanceType<typeof Database>, userDataPath: string): Promise<void> {
   const backupDirectory = path.join(userDataPath, 'backups')
@@ -44,37 +40,96 @@ async function backupBeforeMigration(sqlite: InstanceType<typeof Database>, user
   }
 }
 
-export async function initDb(userDataPath: string, appVersion = 'development'): Promise<void> {
-  const sqlite = new Database(path.join(userDataPath, 'agentkeeper.db'))
+function openConfigured(databasePath: string): InstanceType<typeof Database> {
+  const sqlite = new Database(databasePath)
   try {
     sqlite.pragma('journal_mode = WAL')
     sqlite.pragma('foreign_keys = ON')
     sqlite.pragma('busy_timeout = 5000')
-
-    const hadApplicationTables = hasApplicationTables(sqlite)
-    const hadCoreHistory = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_migrations'").get() !== undefined
-    if (hadApplicationTables && (!hadCoreHistory || migrationsPending(sqlite))) {
-      await backupBeforeMigration(sqlite, userDataPath)
-    }
-
-    // Pre-release builds used Drizzle's migration history. Adopt those
-    // databases based on their actual schema rather than retaining the old
-    // journal and SQL files solely for bookkeeping compatibility.
-    if (hadApplicationTables && !hadCoreHistory) {
-      try {
-        verifyCurrentSchema(new SqliteSchema(sqlite))
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error)
-        throw new Error(`Existing database is incompatible with the current schema: ${detail}`)
-      }
-    }
-
-    runCoreMigrations(sqlite, coreMigrations, appVersion)
-    verifyCurrentSchema(new SqliteSchema(sqlite))
-    _sqlite = sqlite
-    _db = drizzle(sqlite, { schema })
+    return sqlite
   } catch (error) {
     sqlite.close()
+    throw error
+  }
+}
+
+export interface PrepareDatabaseOptions {
+  readonly userDataPath: string
+  readonly appVersion: string
+  readonly migrations?: readonly Migration[]
+  readonly bridges?: readonly EpochBridge[]
+}
+
+/**
+ * Recovers interrupted swaps, crosses every packaged epoch bridge, runs the
+ * active migrations, and returns a verified connection. Nothing else may open
+ * the database until this returns.
+ */
+export async function prepareDatabase(options: PrepareDatabaseOptions): Promise<{
+  sqlite: InstanceType<typeof Database>
+  result: MigrationResult
+}> {
+  const databasePath = path.join(options.userDataPath, 'agentkeeper.db')
+  const migrations = options.migrations ?? coreMigrations
+  const bridges = options.bridges ?? epochBridges
+
+  const recovery = recoverEpochSwap(databasePath)
+  if (recovery !== 'none') console.info(`[db-migration] startup swap recovery=${recovery}`)
+
+  let sqlite = openConfigured(databasePath)
+  try {
+    let backedUp = false
+    const legacyApplied: number[] = []
+    if (hasApplicationTables(sqlite) && !readSchemaState(sqlite)) {
+      await backupBeforeMigration(sqlite, options.userDataPath)
+      backedUp = true
+      legacyApplied.push(...upgradeUnstampedDatabase(sqlite, options.appVersion))
+    }
+    for (;;) {
+      const state = readSchemaState(sqlite)
+      if (!state || state.epoch >= CURRENT_SCHEMA_EPOCH) break
+      const bridge = bridges.find(({ upgrade }) => upgrade.fromEpoch === state.epoch)
+      // Without a bridge the runner reports the database as below the floor.
+      if (!bridge) break
+      if (!backedUp) {
+        await backupBeforeMigration(sqlite, options.userDataPath)
+        backedUp = true
+      }
+      sqlite.pragma('wal_checkpoint(TRUNCATE)')
+      sqlite.close()
+      runEpochRebuild({
+        sourcePath: databasePath,
+        targetRevision: bridge.targetRevision,
+        appVersion: options.appVersion,
+        upgrade: bridge.upgrade,
+        createTarget: bridge.createTarget,
+      })
+      sqlite = openConfigured(databasePath)
+    }
+
+    if (!backedUp && hasApplicationTables(sqlite) && hasPendingCoreMigrations(sqlite, migrations)) {
+      await backupBeforeMigration(sqlite, options.userDataPath)
+    }
+
+    const active = runCoreMigrations(sqlite, migrations, options.appVersion)
+    verifyCurrentSchema(new SqliteSchema(sqlite))
+    return { sqlite, result: { applied: [...legacyApplied, ...active.applied] } }
+  } catch (error) {
+    if (sqlite.open) sqlite.close()
+    throw error
+  }
+}
+
+export async function initDb(userDataPath: string, appVersion = 'development'): Promise<void> {
+  const started = Date.now()
+  try {
+    const { sqlite, result } = await prepareDatabase({ userDataPath, appVersion })
+    _sqlite = sqlite
+    _db = drizzle(sqlite, { schema })
+    console.info(`[db-migration] startup outcome=ok applied=${result.applied.length} durationMs=${Date.now() - started}`)
+  } catch (error) {
+    const reason = error instanceof DatabaseCompatibilityError ? error.reason : error instanceof Error ? error.name : 'unknown'
+    console.error(`[db-migration] startup outcome=failed reason=${reason} durationMs=${Date.now() - started}`)
     throw error
   }
 }

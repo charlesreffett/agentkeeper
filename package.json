@@ -19,6 +19,13 @@
     "typecheck": "pnpm -r typecheck",
     "dist:mac": "pnpm build && pnpm --filter desktop dist:mac",
     "dist:win": "pnpm build && pnpm --filter desktop dist:win",
+    "test": "pnpm --filter @agentkeeper/sdk build && pnpm -r test",
+    "db:test": "node scripts/electron-vitest.mjs src/main/db",
+    "db:check": "node scripts/db/check.mjs",
+    "db:lock": "node scripts/db/lock.mjs",
+    "db:fixture": "node scripts/db/fixture.mjs",
+    "db:new-migration": "node scripts/db/new-migration.mjs",
+    "db:cut-epoch": "node scripts/db/cut-epoch.mjs",
     "postinstall": "node -e \"const {execSync}=require('child_process');try{execSync('find node_modules/.pnpm -name spawn-helper -path \\\"*/node-pty/*\\\" -exec chmod +x {} \\\\;')}catch(e){}\""
   },
   "devDependencies": {

@@ -1,0 +1,3629 @@
+{
+  "revision-1": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": null,
+        "model": null
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [],
+    "queued_messages": [],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [],
+    "usage_scan_files": [],
+    "usage_seen": [],
+    "usage_sessions": []
+  },
+  "revision-2": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": null,
+        "model": null
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [],
+    "queued_messages": [],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": "jira",
+        "work_item_id": "ABC-2",
+        "work_item_external_ref": "https://acme/ABC-2"
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [],
+    "usage_scan_files": [],
+    "usage_seen": [],
+    "usage_sessions": []
+  },
+  "revision-3": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": null,
+        "model": null
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "linear",
+        "name": "Linear",
+        "version": "1.0.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"network\"]}",
+        "source": "installed",
+        "installed_at": 1760000000004,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\"],\"networkHosts\":[\"api.linear.app\"],\"environmentVariables\":[]}",
+        "action_required": 0
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [],
+    "queued_messages": [],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": "jira",
+        "work_item_id": "ABC-2",
+        "work_item_external_ref": "https://acme/ABC-2"
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [],
+    "usage_scan_files": [],
+    "usage_seen": [],
+    "usage_sessions": []
+  },
+  "revision-4": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": null,
+        "model": null
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      },
+      {
+        "plan_id": "p-3",
+        "session_local_id": "s-3",
+        "step_id": null,
+        "added_at": 1760000000071
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-3",
+        "project_id": "/work/delta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Second linked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000070,
+        "started_at": null,
+        "updated_at": 1760000000071,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "linear",
+        "name": "Linear",
+        "version": "1.0.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"network\"]}",
+        "source": "installed",
+        "installed_at": 1760000000004,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\"],\"networkHosts\":[\"api.linear.app\"],\"environmentVariables\":[]}",
+        "action_required": 0
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/delta",
+        "name": "delta",
+        "last_opened_at": 1760000000003,
+        "sort_order": 3,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"git@gitlab.com:acme/delta.git\",\"provider\":\"gitlab\",\"repository\":\"acme/delta\"}]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [],
+    "queued_messages": [],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": "jira",
+        "work_item_id": "ABC-2",
+        "work_item_external_ref": "https://acme/ABC-2"
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [],
+    "usage_scan_files": [],
+    "usage_seen": [],
+    "usage_sessions": []
+  },
+  "revision-5": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": null,
+        "model": null
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      },
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-2",
+        "step_id": "st-2",
+        "added_at": 1760000000080
+      },
+      {
+        "plan_id": "p-3",
+        "session_local_id": "s-3",
+        "step_id": null,
+        "added_at": 1760000000071
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": "# Brief"
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-3",
+        "project_id": "/work/delta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Second linked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000070,
+        "started_at": null,
+        "updated_at": 1760000000071,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "linear",
+        "name": "Linear",
+        "version": "1.0.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"network\"]}",
+        "source": "installed",
+        "installed_at": 1760000000004,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\"],\"networkHosts\":[\"api.linear.app\"],\"environmentVariables\":[]}",
+        "action_required": 0
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [
+      {
+        "id": 1,
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "step_id": "st-1",
+        "state": "done",
+        "note": "finished",
+        "created_at": 1760000000081
+      },
+      {
+        "id": 2,
+        "plan_id": null,
+        "session_local_id": "s-3",
+        "agent_local_id": "a-x",
+        "step_id": null,
+        "state": "working",
+        "note": "general",
+        "created_at": 1760000000082
+      }
+    ],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/delta",
+        "name": "delta",
+        "last_opened_at": 1760000000003,
+        "sort_order": 3,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"git@gitlab.com:acme/delta.git\",\"provider\":\"gitlab\",\"repository\":\"acme/delta\"}]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [
+      {
+        "id": "r-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "plan_id": "p-1",
+        "branch": "feat/a",
+        "base_sha": "aaa",
+        "head_sha": "bbb",
+        "verdict": "approve",
+        "summary": "ok",
+        "findings": "[]",
+        "created_at": 1760000000083
+      }
+    ],
+    "queued_messages": [],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": "jira",
+        "work_item_id": "ABC-2",
+        "work_item_external_ref": "https://acme/ABC-2"
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [],
+    "usage_scan_files": [],
+    "usage_seen": [],
+    "usage_sessions": []
+  },
+  "revision-6": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": null,
+        "model": null
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      },
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-2",
+        "step_id": "st-2",
+        "added_at": 1760000000080
+      },
+      {
+        "plan_id": "p-3",
+        "session_local_id": "s-3",
+        "step_id": null,
+        "added_at": 1760000000071
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": "# Brief"
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-3",
+        "project_id": "/work/delta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Second linked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000070,
+        "started_at": null,
+        "updated_at": 1760000000071,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "linear",
+        "name": "Linear",
+        "version": "1.0.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"network\"]}",
+        "source": "installed",
+        "installed_at": 1760000000004,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\"],\"networkHosts\":[\"api.linear.app\"],\"environmentVariables\":[]}",
+        "action_required": 0
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [
+      {
+        "id": 1,
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "step_id": "st-1",
+        "state": "done",
+        "note": "finished",
+        "created_at": 1760000000081
+      },
+      {
+        "id": 2,
+        "plan_id": null,
+        "session_local_id": "s-3",
+        "agent_local_id": "a-x",
+        "step_id": null,
+        "state": "working",
+        "note": "general",
+        "created_at": 1760000000082
+      }
+    ],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/delta",
+        "name": "delta",
+        "last_opened_at": 1760000000003,
+        "sort_order": 3,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"git@gitlab.com:acme/delta.git\",\"provider\":\"gitlab\",\"repository\":\"acme/delta\"}]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [
+      {
+        "id": "r-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "plan_id": "p-1",
+        "branch": "feat/a",
+        "base_sha": "aaa",
+        "head_sha": "bbb",
+        "verdict": "approve",
+        "summary": "ok",
+        "findings": "[]",
+        "created_at": 1760000000083
+      }
+    ],
+    "queued_messages": [],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": "jira",
+        "work_item_id": "ABC-2",
+        "work_item_external_ref": "https://acme/ABC-2"
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [
+      {
+        "hour": 488888,
+        "harness_id": "claude-code",
+        "model": "opus",
+        "project_key": "/work/alpha",
+        "source": "app",
+        "role_key": "",
+        "agency_key": "",
+        "origin": "transcript",
+        "uncached_input": 100,
+        "cache_read": 2000,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0.01,
+        "unpriced_tokens": 0
+      },
+      {
+        "hour": 488889,
+        "harness_id": "codex",
+        "model": "gpt",
+        "project_key": "",
+        "source": "cli",
+        "role_key": "developer",
+        "agency_key": "delivery-team",
+        "origin": "transcript",
+        "uncached_input": 10,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 5,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0,
+        "unpriced_tokens": 15
+      }
+    ],
+    "usage_scan_files": [
+      {
+        "path": "/home/.claude/projects/x/1.jsonl",
+        "harness_id": "claude-code",
+        "ino": 42,
+        "size": 9000,
+        "mtime_ms": 1760000000000,
+        "offset": 8800,
+        "state": "{\"lastModel\":\"opus\"}",
+        "scanned_at": 1760000000090
+      }
+    ],
+    "usage_seen": [
+      {
+        "key": "msg_1",
+        "hour": 488888,
+        "uncached_input": 100,
+        "cache_read": 2000,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0
+      },
+      {
+        "key": "msg_2",
+        "hour": 488889,
+        "uncached_input": 10,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 5,
+        "reasoning": 0
+      }
+    ],
+    "usage_sessions": [
+      {
+        "harness_id": "claude-code",
+        "session_id": "sdk-1",
+        "model": "opus",
+        "project_key": "/work/alpha",
+        "source": "app",
+        "cwd": "/work/alpha",
+        "first_ts": 1760000000000,
+        "last_ts": 1760000000090,
+        "uncached_input": 100,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0,
+        "unpriced_tokens": 0
+      }
+    ]
+  },
+  "revision-7": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": null,
+        "model": null
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      },
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-2",
+        "step_id": "st-2",
+        "added_at": 1760000000080
+      },
+      {
+        "plan_id": "p-3",
+        "session_local_id": "s-3",
+        "step_id": null,
+        "added_at": 1760000000071
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": "# Brief"
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-3",
+        "project_id": "/work/delta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Second linked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000070,
+        "started_at": null,
+        "updated_at": 1760000000071,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "linear",
+        "name": "Linear",
+        "version": "1.0.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"network\"]}",
+        "source": "installed",
+        "installed_at": 1760000000004,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\"],\"networkHosts\":[\"api.linear.app\"],\"environmentVariables\":[]}",
+        "action_required": 0
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [
+      {
+        "id": 1,
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "step_id": "st-1",
+        "state": "done",
+        "note": "finished",
+        "created_at": 1760000000081
+      },
+      {
+        "id": 2,
+        "plan_id": null,
+        "session_local_id": "s-3",
+        "agent_local_id": "a-x",
+        "step_id": null,
+        "state": "working",
+        "note": "general",
+        "created_at": 1760000000082
+      }
+    ],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/delta",
+        "name": "delta",
+        "last_opened_at": 1760000000003,
+        "sort_order": 3,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"git@gitlab.com:acme/delta.git\",\"provider\":\"gitlab\",\"repository\":\"acme/delta\"}]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [
+      {
+        "id": "r-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "plan_id": "p-1",
+        "branch": "feat/a",
+        "base_sha": "aaa",
+        "head_sha": "bbb",
+        "verdict": "approve",
+        "summary": "ok",
+        "findings": "[]",
+        "created_at": 1760000000083
+      }
+    ],
+    "queued_messages": [
+      {
+        "id": "q-1",
+        "agent_local_id": "a-2",
+        "session_local_id": "s-2",
+        "text": "next please",
+        "attachments": "[]",
+        "position": 0,
+        "created_at": 1760000000095
+      },
+      {
+        "id": "q-2",
+        "agent_local_id": "a-2",
+        "session_local_id": "s-2",
+        "text": "and then",
+        "attachments": "[]",
+        "position": 1,
+        "created_at": 1760000000096
+      }
+    ],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": "jira",
+        "work_item_id": "ABC-2",
+        "work_item_external_ref": "https://acme/ABC-2"
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [
+      {
+        "hour": 488888,
+        "harness_id": "claude-code",
+        "model": "opus",
+        "project_key": "/work/alpha",
+        "source": "app",
+        "role_key": "",
+        "agency_key": "",
+        "origin": "transcript",
+        "uncached_input": 100,
+        "cache_read": 2000,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0.01,
+        "unpriced_tokens": 0
+      },
+      {
+        "hour": 488889,
+        "harness_id": "codex",
+        "model": "gpt",
+        "project_key": "",
+        "source": "cli",
+        "role_key": "developer",
+        "agency_key": "delivery-team",
+        "origin": "transcript",
+        "uncached_input": 10,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 5,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0,
+        "unpriced_tokens": 15
+      }
+    ],
+    "usage_scan_files": [
+      {
+        "path": "/home/.claude/projects/x/1.jsonl",
+        "harness_id": "claude-code",
+        "ino": 42,
+        "size": 9000,
+        "mtime_ms": 1760000000000,
+        "offset": 8800,
+        "state": "{\"lastModel\":\"opus\"}",
+        "scanned_at": 1760000000090
+      }
+    ],
+    "usage_seen": [
+      {
+        "key": "msg_1",
+        "hour": 488888,
+        "uncached_input": 100,
+        "cache_read": 2000,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0
+      },
+      {
+        "key": "msg_2",
+        "hour": 488889,
+        "uncached_input": 10,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 5,
+        "reasoning": 0
+      }
+    ],
+    "usage_sessions": [
+      {
+        "harness_id": "claude-code",
+        "session_id": "sdk-1",
+        "model": "opus",
+        "project_key": "/work/alpha",
+        "source": "app",
+        "cwd": "/work/alpha",
+        "first_ts": 1760000000000,
+        "last_ts": 1760000000090,
+        "uncached_input": 100,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0,
+        "unpriced_tokens": 0
+      }
+    ]
+  },
+  "revision-8": {
+    "agency_handoffs": [
+      {
+        "id": 1,
+        "agency_instance_id": "s-2",
+        "role_id": "planner",
+        "instance_index": 0,
+        "summary": "handed off",
+        "created_at": 1760000000025
+      }
+    ],
+    "agents": [
+      {
+        "local_id": "a-1",
+        "session_local_id": "s-1",
+        "sdk_session_id": "sdk-1",
+        "role_id": null,
+        "role_name": null,
+        "role_instance_index": null,
+        "initial_prompt": "build it",
+        "is_entry_point": 1,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-2",
+        "session_local_id": "s-2",
+        "sdk_session_id": "sdk-2",
+        "role_id": "planner",
+        "role_name": "Planner",
+        "role_instance_index": 0,
+        "initial_prompt": "plan",
+        "is_entry_point": 1,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "harness_id": null,
+        "model": null
+      },
+      {
+        "local_id": "a-3",
+        "session_local_id": "s-2",
+        "sdk_session_id": null,
+        "role_id": "developer",
+        "role_name": "Developer",
+        "role_instance_index": 1,
+        "initial_prompt": "",
+        "is_entry_point": 0,
+        "status": "idle",
+        "started_at": 1760000000021,
+        "last_activity_at": 1760000000029,
+        "harness_id": "codex",
+        "model": "gpt"
+      }
+    ],
+    "app_state": [
+      {
+        "key": "focusedProjectPath",
+        "value": "\"/work/alpha\""
+      },
+      {
+        "key": "legacyImportDone",
+        "value": "true"
+      }
+    ],
+    "cost_entries": [
+      {
+        "key": "2026-01-01|opus",
+        "date": "2026-01-01",
+        "model": "opus",
+        "input_tokens": 1200,
+        "output_tokens": 340,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "input_cost_usd": 0,
+        "output_cost_usd": 0,
+        "cache_read_cost_usd": 0,
+        "cache_creation_cost_usd": 0,
+        "cost_usd": 0.5125,
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "drafts": [
+      {
+        "session_local_id": "s-1",
+        "text": "draft text",
+        "attachments": "[{\"name\":\"a.png\"}]",
+        "updated_at": 1760000000011
+      }
+    ],
+    "model_pricing": [
+      {
+        "model_id": "opus",
+        "input_per_m": 15,
+        "output_per_m": 75,
+        "cache_write_5m_per_m": 18.75,
+        "cache_write_1h_per_m": 30,
+        "cache_read_per_m": 1.5,
+        "source": "bundled",
+        "updated_at": 1760000000000
+      }
+    ],
+    "plan_sessions": [
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "step_id": null,
+        "added_at": 1760000000050
+      },
+      {
+        "plan_id": "p-1",
+        "session_local_id": "s-2",
+        "step_id": "st-2",
+        "added_at": 1760000000080
+      },
+      {
+        "plan_id": "p-3",
+        "session_local_id": "s-3",
+        "step_id": null,
+        "added_at": 1760000000071
+      }
+    ],
+    "plan_steps": [
+      {
+        "id": "st-1",
+        "plan_id": "p-1",
+        "position": 0,
+        "title": "Step one",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[\"a.ts\"]",
+        "model": "opus",
+        "agent": "developer",
+        "estimated_minutes": 10,
+        "actual_minutes": null,
+        "status": "done",
+        "parallel": 0,
+        "requires_approval": 0,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      },
+      {
+        "id": "st-2",
+        "plan_id": "p-1",
+        "position": 1,
+        "title": "Step two",
+        "summary": null,
+        "instructions": null,
+        "files_in_scope": "[]",
+        "model": "sonnet",
+        "agent": "reviewer",
+        "estimated_minutes": 5,
+        "actual_minutes": null,
+        "status": "pending",
+        "parallel": 1,
+        "requires_approval": 1,
+        "context": null,
+        "started_at": null,
+        "completed_at": null,
+        "failed_at": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "p-1",
+        "project_id": "/work/alpha",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": "plans/p1.md",
+        "title": "Linked plan",
+        "prompt": "do it",
+        "status": "in_progress",
+        "planning_model": "opus",
+        "estimated_minutes": 30,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000000,
+        "started_at": 1760000000001,
+        "updated_at": 1760000000050,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": "# Brief"
+      },
+      {
+        "id": "p-2",
+        "project_id": "/work/beta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Unlinked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000002,
+        "started_at": null,
+        "updated_at": 1760000000060,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      },
+      {
+        "id": "p-3",
+        "project_id": "/work/delta",
+        "session_id": null,
+        "work_item_id": null,
+        "plan_ref": null,
+        "title": "Second linked plan",
+        "prompt": null,
+        "status": "planned",
+        "planning_model": null,
+        "estimated_minutes": 0,
+        "agency_id": null,
+        "agency_scope": null,
+        "created_at": 1760000000070,
+        "started_at": null,
+        "updated_at": 1760000000071,
+        "completed_at": null,
+        "work_item_source_id": null,
+        "work_item_external_ref": null,
+        "work_item_title": null,
+        "brief": null
+      }
+    ],
+    "plugin_registry": [
+      {
+        "id": "broken",
+        "name": "Broken",
+        "version": "0.0.1",
+        "enabled": 0,
+        "manifest": "{not json",
+        "source": "bundled",
+        "installed_at": 1760000000002,
+        "dev_path": "/dev/broken",
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "version": "0.2.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"shell\",\"network\",\"shell\"],\"network\":{\"hosts\":[\"api.github.com\"]},\"environment\":{\"variables\":[\"GH_TOKEN\"]}}",
+        "source": "bundled",
+        "installed_at": 1760000000000,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\",\"shell\"],\"networkHosts\":[\"api.github.com\"],\"environmentVariables\":[\"GH_TOKEN\"]}",
+        "action_required": 0
+      },
+      {
+        "id": "jira",
+        "name": "Jira",
+        "version": "0.1.0",
+        "enabled": 0,
+        "manifest": "{\"permissions\":[\"shell\"]}",
+        "source": "installed",
+        "installed_at": 1760000000001,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[],\"networkOrigins\":[],\"environmentNames\":[]}",
+        "action_required": 1
+      },
+      {
+        "id": "linear",
+        "name": "Linear",
+        "version": "1.0.0",
+        "enabled": 1,
+        "manifest": "{\"permissions\":[\"network\"]}",
+        "source": "installed",
+        "installed_at": 1760000000004,
+        "dev_path": null,
+        "granted_authority": "{\"version\":1,\"permissions\":[\"network\"],\"networkHosts\":[\"api.linear.app\"],\"environmentVariables\":[]}",
+        "action_required": 0
+      }
+    ],
+    "plugin_storage": [
+      {
+        "plugin_id": "jira",
+        "key": "site",
+        "value": "\"acme.atlassian.net\""
+      }
+    ],
+    "progress_reports": [
+      {
+        "id": 1,
+        "plan_id": "p-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "step_id": "st-1",
+        "state": "done",
+        "note": "finished",
+        "created_at": 1760000000081
+      },
+      {
+        "id": 2,
+        "plan_id": null,
+        "session_local_id": "s-3",
+        "agent_local_id": "a-x",
+        "step_id": null,
+        "state": "working",
+        "note": "general",
+        "created_at": 1760000000082
+      }
+    ],
+    "projects": [
+      {
+        "path": "/work/alpha",
+        "name": "alpha",
+        "last_opened_at": 1760000000000,
+        "sort_order": 0,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/alpha\",\"provider\":\"github\",\"repository\":\"acme/alpha\"}]"
+      },
+      {
+        "path": "/work/beta",
+        "name": "beta",
+        "last_opened_at": 1760000000001,
+        "sort_order": 1,
+        "remotes": "[]"
+      },
+      {
+        "path": "/work/delta",
+        "name": "delta",
+        "last_opened_at": 1760000000003,
+        "sort_order": 3,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"git@gitlab.com:acme/delta.git\",\"provider\":\"gitlab\",\"repository\":\"acme/delta\"}]"
+      },
+      {
+        "path": "/work/gamma",
+        "name": "gamma",
+        "last_opened_at": 1760000000002,
+        "sort_order": 2,
+        "remotes": "[{\"name\":\"origin\",\"url\":\"https://github.com/acme/gamma-\\\"quoted\\\"\",\"provider\":\"github\",\"repository\":\"acme/gamma-\\\"quoted\\\"\"}]"
+      }
+    ],
+    "push_reviews": [
+      {
+        "id": "r-1",
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "plan_id": "p-1",
+        "branch": "feat/a",
+        "base_sha": "aaa",
+        "head_sha": "bbb",
+        "verdict": "approve",
+        "summary": "ok",
+        "findings": "[]",
+        "created_at": 1760000000083
+      }
+    ],
+    "queued_messages": [
+      {
+        "id": "q-1",
+        "agent_local_id": "a-2",
+        "session_local_id": "s-2",
+        "text": "next please",
+        "attachments": "[]",
+        "position": 0,
+        "created_at": 1760000000095
+      },
+      {
+        "id": "q-2",
+        "agent_local_id": "a-2",
+        "session_local_id": "s-2",
+        "text": "and then",
+        "attachments": "[]",
+        "position": 1,
+        "created_at": 1760000000096
+      }
+    ],
+    "session_stats": [
+      {
+        "session_local_id": "s-1",
+        "agent_local_id": "a-1",
+        "total_tokens": 1540,
+        "total_cost_usd": 0.5125,
+        "turn_count": 3,
+        "in_progress_tokens": 0,
+        "updated_at": 1760000000012
+      }
+    ],
+    "sessions": [
+      {
+        "local_id": "s-1",
+        "project_path": "/work/alpha",
+        "worktree_path": "/work/alpha--wt/a",
+        "branch": "feat/a",
+        "model": "opus",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "build it",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "First",
+        "work_item_title": "Ticket one",
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000000,
+        "last_activity_at": 1760000000010,
+        "last_user_message_at": 1760000000005,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      },
+      {
+        "local_id": "s-2",
+        "project_path": "/work/beta",
+        "worktree_path": null,
+        "branch": null,
+        "model": null,
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "codex",
+        "initial_prompt": "",
+        "agency_name": "delivery-team",
+        "agency_id": null,
+        "agency_scope": null,
+        "title": null,
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "running",
+        "started_at": 1760000000020,
+        "last_activity_at": 1760000000030,
+        "last_user_message_at": null,
+        "work_item_source_id": "jira",
+        "work_item_id": "ABC-2",
+        "work_item_external_ref": "https://acme/ABC-2"
+      },
+      {
+        "local_id": "s-3",
+        "project_path": null,
+        "worktree_path": null,
+        "branch": null,
+        "model": "sonnet",
+        "effort": null,
+        "permission_mode": null,
+        "harness_id": "claude-code",
+        "initial_prompt": "general",
+        "agency_name": null,
+        "agency_id": null,
+        "agency_scope": null,
+        "title": "General",
+        "work_item_title": null,
+        "plan_state": null,
+        "status": "idle",
+        "started_at": 1760000000040,
+        "last_activity_at": 1760000000041,
+        "last_user_message_at": null,
+        "work_item_source_id": null,
+        "work_item_id": null,
+        "work_item_external_ref": null
+      }
+    ],
+    "usage_hourly": [
+      {
+        "hour": 488888,
+        "harness_id": "claude-code",
+        "model": "opus",
+        "project_key": "/work/alpha",
+        "source": "app",
+        "role_key": "",
+        "agency_key": "",
+        "origin": "transcript",
+        "uncached_input": 100,
+        "cache_read": 2000,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0.01,
+        "unpriced_tokens": 0
+      },
+      {
+        "hour": 488889,
+        "harness_id": "codex",
+        "model": "gpt",
+        "project_key": "",
+        "source": "cli",
+        "role_key": "developer",
+        "agency_key": "delivery-team",
+        "origin": "transcript",
+        "uncached_input": 10,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 5,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0,
+        "unpriced_tokens": 15
+      }
+    ],
+    "usage_scan_files": [
+      {
+        "path": "/home/.claude/projects/x/1.jsonl",
+        "harness_id": "claude-code",
+        "ino": 42,
+        "size": 9000,
+        "mtime_ms": 1760000000000,
+        "offset": 8800,
+        "state": "{\"lastModel\":\"opus\"}",
+        "scanned_at": 1760000000090
+      }
+    ],
+    "usage_seen": [
+      {
+        "key": "msg_1",
+        "hour": 488888,
+        "uncached_input": 100,
+        "cache_read": 2000,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0
+      },
+      {
+        "key": "msg_2",
+        "hour": 488889,
+        "uncached_input": 10,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 5,
+        "reasoning": 0
+      }
+    ],
+    "usage_sessions": [
+      {
+        "harness_id": "claude-code",
+        "session_id": "sdk-1",
+        "model": "opus",
+        "project_key": "/work/alpha",
+        "source": "app",
+        "cwd": "/work/alpha",
+        "first_ts": 1760000000000,
+        "last_ts": 1760000000090,
+        "uncached_input": 100,
+        "cache_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": 0,
+        "output": 50,
+        "reasoning": 0,
+        "requests": 1,
+        "reported_cost_usd": 0,
+        "computed_cost_usd": 0,
+        "unpriced_tokens": 0
+      }
+    ]
+  }
+}
