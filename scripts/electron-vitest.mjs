@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Runs vitest for the desktop database under Electron's Node runtime, because
+// Runs the desktop vitest suite under Electron's Node runtime, because
 // better-sqlite3 is compiled for Electron's ABI by the desktop postinstall.
+// Arguments are passed to `vitest run`; with none, the whole suite runs.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const desktop = path.join(root, 'apps/desktop')
 
 function electronBinary() {
@@ -23,7 +24,7 @@ function electronBinary() {
 const args = process.argv.slice(2)
 const result = spawnSync(
   electronBinary(),
-  [path.join(desktop, 'node_modules/vitest/vitest.mjs'), 'run', ...(args.length ? args : ['src/main/db'])],
+  [path.join(desktop, 'node_modules/vitest/vitest.mjs'), 'run', ...args],
   { cwd: desktop, stdio: 'inherit', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } },
 )
 process.exit(result.status ?? 1)

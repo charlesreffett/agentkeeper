@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Release-history checks for the desktop database that need git, followed by
-// the database test suite. CI and the release workflow run this; run it
-// locally before pushing any schema change.
+// the database test suite. CI runs the checks with --no-tests before the full
+// test suite; run it locally before pushing any schema change.
 //
 //   pnpm db:check [--no-tests]
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -97,6 +97,6 @@ if (failures.length) {
 console.log(`Database release checks passed (${tags.length} release tags, ${fixtures.length} fixtures).`)
 
 if (!process.argv.includes('--no-tests')) {
-  const run = spawnSync(process.execPath, [path.join(root, 'scripts/db/vitest.mjs')], { cwd: root, stdio: 'inherit' })
+  const run = spawnSync(process.execPath, [path.join(root, 'scripts/electron-vitest.mjs'), 'src/main/db'], { cwd: root, stdio: 'inherit' })
   process.exit(run.status ?? 1)
 }

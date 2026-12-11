@@ -48,8 +48,7 @@ shipping it under a tag, tampering with it after release, and cutting epoch 2
 with a working bridge. Every skipped step failed `pnpm db:check` with a message
 naming it.
 
-Remaining work outside the repository: make the CI `Database migrations` job a
-required check, and designate and retain the first bridge release when the
+Remaining work outside the repository: designate and retain the first bridge release when the
 support floor first moves.
 
 ---

@@ -40,13 +40,13 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-  database:
-    name: Database migrations
+  tests:
+    name: Tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # Release tags and merged history are part of the check: released
-      # migrations and bridges are compared against every desktop-v* tag.
+      # Full history and tags: the database release checks compare released
+      # migrations and bridges against every desktop-v* tag.
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
@@ -62,5 +62,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check database migrations
-        run: pnpm db:check
+      - name: Database release checks
+        run: pnpm db:check --no-tests
+
+      - name: Run tests
+        run: pnpm test

@@ -77,7 +77,7 @@ export function hasFixture(epoch, revision) {
 }
 
 export function runLock() {
-  const result = spawnSync(process.execPath, [path.join(root, 'scripts/db/vitest.mjs'), 'src/main/db/policy.test.ts', '-t', 'lockfile'], {
+  const result = spawnSync(process.execPath, [path.join(root, 'scripts/electron-vitest.mjs'), 'src/main/db/policy.test.ts', '-t', 'lockfile'], {
     cwd: root,
     stdio: 'inherit',
     env: { ...process.env, AGENTKEEPER_DB_LOCK_WRITE: '1' },

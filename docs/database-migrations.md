@@ -5,8 +5,8 @@ applies to people and to coding agents in any harness. The design rationale is
 in [`plans/sqlite-migration-checkpoints.md`](plans/sqlite-migration-checkpoints.md);
 the release checklist is in [`releasing.md`](releasing.md#database-checkpoint-checklist).
 
-Every rule below is enforced by `pnpm db:check`, which runs in CI on every pull
-request and gates every production release. If a check fails, its message
+Every rule below is enforced by `pnpm db:check`, which runs in the required CI
+`Tests` check on every pull request and gates every production release. If a check fails, its message
 names the step that was skipped. Fix the step; never weaken or skip the check.
 
 ## Commands
@@ -18,7 +18,7 @@ names the step that was skipped. Fix the step; never weaken or skip the check.
 | `pnpm db:fixture <ref>` | Build a fixture database with the code at a tag or merged commit |
 | `pnpm db:lock` | Record migration and bridge identities in `migrations.lock.json` |
 | `pnpm db:check` | Run the release-history checks and the database test suite |
-| `pnpm db:test [files]` | Run database tests only |
+| `pnpm db:test [files]` | Run database tests only (`pnpm test` runs every suite) |
 
 The database tests run under Electron's Node runtime because `better-sqlite3`
 is built for Electron. Set `ELECTRON_PATH` if `require('electron')` cannot find

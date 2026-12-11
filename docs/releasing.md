@@ -86,8 +86,8 @@ older than that floor require the designated bridge release and must be left
 untouched by newer builds.
 
 Schema changes follow [`database-migrations.md`](database-migrations.md) and
-use the `pnpm db:*` commands. `pnpm db:check` runs in CI and as the
-`database-check` job that every production build depends on, so a release
+use the `pnpm db:*` commands. `pnpm db:check` runs in the CI `Tests` job and in the release
+`tests` job that every production build depends on, so a release
 cannot build while a migration, bridge, lockfile entry, or fixture is missing
 or a released one has changed.
 

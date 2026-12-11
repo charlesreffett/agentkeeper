@@ -58,7 +58,7 @@ try {
     output,
     seed: seedPath ? fs.readFileSync(seedPath, 'utf8') : null,
   }))
-  const run = spawnSync(process.execPath, [path.join(root, 'scripts/db/vitest.mjs'), path.relative(desktop, path.join(dbDirectory, 'generate-fixture.test.ts'))], {
+  const run = spawnSync(process.execPath, [path.join(root, 'scripts/electron-vitest.mjs'), path.relative(desktop, path.join(dbDirectory, 'generate-fixture.test.ts'))], {
     cwd: root,
     stdio: 'inherit',
   })
