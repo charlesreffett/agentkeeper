@@ -5,6 +5,7 @@ import providerNeutralProjectRemotes from './004_provider_neutral_project_remote
 import planOrchestration from './005_plan_orchestration'
 import usage from './006_usage'
 import queuedMessages from './007_queued_messages'
+import agentHarness from './008_agent_harness'
 import type { Migration } from './Migration'
 
 export const coreMigrations: readonly Migration[] = [
@@ -15,4 +16,5 @@ export const coreMigrations: readonly Migration[] = [
   planOrchestration,
   usage,
   queuedMessages,
+  agentHarness,
 ]

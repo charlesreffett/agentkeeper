@@ -16,7 +16,7 @@ describe('started session harness affinity', () => {
     ['ensureSession', 'async function pushEntry'],
     ['resumeSession', 'async function scheduledReconnect'],
   ])('%s forwards the persisted harness when it restarts a session', (name, nextDeclaration) => {
-    expect(functionBody(name, nextDeclaration)).toContain('harnessId: persistedSession.harnessId')
+    expect(functionBody(name, nextDeclaration)).toContain('...agentRunConfig(agent, persistedSession)')
   })
 
   it('keeps the persisted harness when reconnecting after a crash', () => {
@@ -24,7 +24,7 @@ describe('started session harness affinity', () => {
     const end = source.indexOf('function reportDetachedError', start + 1)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(end).toBeGreaterThan(start)
-    expect(source.slice(start, end)).toContain('harnessId: persistedSession.harnessId')
+    expect(source.slice(start, end)).toContain('...agentRunConfig(agent, persistedSession)')
   })
 
   it('keeps the persisted harness when restarting after a model change', () => {
@@ -32,6 +32,7 @@ describe('started session harness affinity', () => {
     const end = source.indexOf('export async function setModel', start + 1)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(end).toBeGreaterThan(start)
-    expect(source.slice(start, end)).toContain('harnessId: persistedSession.harnessId')
+    expect(source.slice(start, end)).toContain('agentRunConfig(agent, persistedSession)')
+    expect(source.slice(start, end)).toContain('harnessId: run.harnessId')
   })
 })

@@ -53,6 +53,8 @@ function rowToAgent(row: typeof agents.$inferSelect): Agent {
     localId: row.localId,
     sessionLocalId: row.sessionLocalId,
     sdkSessionId: row.sdkSessionId ?? null,
+    harnessId: row.harnessId ?? null,
+    model: row.model ?? null,
     roleId: row.roleId ?? null,
     roleName: row.roleName ?? null,
     roleInstanceIndex: row.roleInstanceIndex ?? null,
@@ -233,6 +235,8 @@ export function registerAgent(agent: Agent): void {
     localId: agent.localId,
     sessionLocalId: agent.sessionLocalId,
     sdkSessionId: agent.sdkSessionId ?? null,
+    harnessId: agent.harnessId ?? null,
+    model: agent.model ?? null,
     roleId: agent.roleId ?? null,
     roleName: agent.roleName ?? null,
     roleInstanceIndex: agent.roleInstanceIndex ?? null,
@@ -254,6 +258,8 @@ export function registerAgent(agent: Agent): void {
 export function updateAgent(localId: string, partial: Partial<Agent>): void {
   const dbSet: Partial<typeof agents.$inferInsert> = {}
   if (partial.sdkSessionId !== undefined) dbSet.sdkSessionId = partial.sdkSessionId
+  if (partial.harnessId !== undefined) dbSet.harnessId = partial.harnessId
+  if (partial.model !== undefined) dbSet.model = partial.model
   if (partial.status !== undefined) dbSet.status = partial.status
   if (partial.lastActivityAt !== undefined) dbSet.lastActivityAt = partial.lastActivityAt
   if (partial.roleId !== undefined) dbSet.roleId = partial.roleId
