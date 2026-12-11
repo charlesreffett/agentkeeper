@@ -1,5 +1,6 @@
 import os from 'node:os'
 import path from 'node:path'
+import fs from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { HarnessLimitSnapshot, HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
@@ -11,6 +12,16 @@ import { codexUsageReader, readCodexLimits } from './codex-usage'
 
 const execFileAsync = promisify(execFile)
 const CODEX_BIN: BinConfig = { harnessId: 'codex', fallbackBins: ['codex'], envVar: 'CODEX_BIN' }
+
+interface CodexImageInput {
+  mediaType: string
+  data: string
+}
+
+interface CodexTurnInput {
+  prompt: string
+  images: CodexImageInput[]
+}
 
 export class CodexHarnessAdapter implements HarnessAdapter {
   readonly id = 'codex'
@@ -37,7 +48,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     return bin
   }
 
-  private args(prompt: string, options: HarnessSessionOptions): string[] {
+  private args(prompt: string, options: HarnessSessionOptions, imagePaths: string[] = []): string[] {
     const args = ['exec']
     if (options.resume) args.push('resume', options.resume)
     args.push('--json', '--skip-git-repo-check')
@@ -49,6 +60,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     const model = options.model && sanitizeCustomModel(options.model)
     if (model && model !== 'default') args.push('--model', model)
     if (options.effort) args.push('--config', `model_reasoning_effort=${JSON.stringify(options.effort)}`)
+    for (const imagePath of imagePaths) args.push('--image', imagePath)
     const composed = options.systemPrompt ? `${options.systemPrompt}\n\n${prompt}` : prompt
     args.push(composed)
     return args
@@ -56,63 +68,69 @@ export class CodexHarnessAdapter implements HarnessAdapter {
 
   async *runSession(prompt: string, options: HarnessSessionOptions): AsyncIterable<HarnessEvent> {
     const env = await resolveHarnessEnvironment(this, options.env)
-    let turnPrompt = options.messageQueue
-      ? await nextPromptForTurn(options.messageQueue)
-      : prompt
-    if (turnPrompt === undefined) return
+    let turn = options.messageQueue
+      ? await nextCodexTurnForTurn(options.messageQueue)
+      : { prompt, images: [] }
+    if (turn === undefined) return
     let resume = options.resume
 
     // Codex exec is one process per turn. Keep the adapter iterable alive
     // across queued turns and resume each new process onto the same thread so
     // its messageQueue contract matches the long-lived harnesses.
     while (!options.abortController?.signal.aborted) {
-      const child = spawnHarnessProcess(this.bin(), this.args(turnPrompt, { ...options, resume }), { cwd: options.cwd, env, signal: options.abortController?.signal })
-      // A prompt is always supplied as an argument. Closing stdin prevents the
-      // CLI from silently waiting for input if the prompt is empty or rejected.
-      child.stdin.end()
+      const stagedImages = await stageCodexImages(turn.images)
       let stderr = ''
-      child.stderr.setEncoding('utf8')
-      child.stderr.on('data', (chunk: string) => { stderr += chunk })
-      // Attach exit listeners before reading stdout: short-lived failures can
-      // otherwise exit before waitForExit subscribes and leave the UI hanging.
-      const exit = waitForExit(child).then(
-        () => ({ error: null as Error | null }),
-        (error: unknown) => ({ error: error instanceof Error ? error : new Error(String(error)) }),
-      )
       let sessionId = resume
       let finalText = ''
       let providerError: string | undefined
+      let outcome: { error: Error | null } | undefined
       // Codex also emits `error` while it retries a dropped stream, so only a
       // `turn.failed` or a non-zero exit means the turn actually failed.
       let turnFailed = false
-      for await (const raw of jsonLines(child.stdout)) {
-        const event = raw as { type?: string; thread_id?: string; message?: string; error?: { message?: string }; item?: { type?: string; text?: string } }
-        const failure = codexFailureMessage(event)
-        if (failure && (event.type === 'turn.failed' || !providerError)) providerError = failure
-        if (event.type === 'turn.failed') turnFailed = true
-        if (event.type === 'thread.started') {
-          sessionId = event.thread_id
-          yield { type: 'system', subtype: 'init', session_id: sessionId }
-        } else if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
-          finalText = event.item.text ?? ''
-          yield { type: 'assistant', session_id: sessionId, message: { role: 'assistant', content: [{ type: 'text', text: finalText }], model: options.model } }
-        } else {
-          yield { type: 'stream_event', provider: 'codex', event: raw }
+      try {
+        const child = spawnHarnessProcess(this.bin(), this.args(turn.prompt, { ...options, resume }, stagedImages.paths), { cwd: options.cwd, env, signal: options.abortController?.signal })
+        // A prompt is always supplied as an argument. Closing stdin prevents the
+        // CLI from silently waiting for input if the prompt is empty or rejected.
+        child.stdin.end()
+        child.stderr.setEncoding('utf8')
+        child.stderr.on('data', (chunk: string) => { stderr += chunk })
+        // Attach exit listeners before reading stdout: short-lived failures can
+        // otherwise exit before waitForExit subscribes and leave the UI hanging.
+        const exit = waitForExit(child).then(
+          () => ({ error: null as Error | null }),
+          (error: unknown) => ({ error: error instanceof Error ? error : new Error(String(error)) }),
+        )
+        for await (const raw of jsonLines(child.stdout)) {
+          const event = raw as { type?: string; thread_id?: string; message?: string; error?: { message?: string }; item?: { type?: string; text?: string } }
+          const failure = codexFailureMessage(event)
+          if (failure && (event.type === 'turn.failed' || !providerError)) providerError = failure
+          if (event.type === 'turn.failed') turnFailed = true
+          if (event.type === 'thread.started') {
+            sessionId = event.thread_id
+            yield { type: 'system', subtype: 'init', session_id: sessionId }
+          } else if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
+            finalText = event.item.text ?? ''
+            yield { type: 'assistant', session_id: sessionId, message: { role: 'assistant', content: [{ type: 'text', text: finalText }], model: options.model } }
+          } else {
+            yield { type: 'stream_event', provider: 'codex', event: raw }
+          }
         }
+        outcome = await exit
+      } finally {
+        await stagedImages.cleanup()
       }
-      const outcome = await exit
-      if (outcome.error || turnFailed) {
+      if (!outcome || outcome.error || turnFailed) {
         const detail = providerError ?? meaningfulStderr(stderr)
-        const base = outcome.error?.message ?? 'Codex turn failed'
+        const base = outcome?.error?.message ?? 'Codex turn failed'
         throw new Error(detail ? `${base}: ${detail}` : base)
       }
       yield { type: 'result', subtype: 'success', session_id: sessionId, result: finalText }
 
       if (!options.messageQueue) return
       resume = sessionId
-      const nextPrompt = await nextPromptForTurn(options.messageQueue)
-      if (nextPrompt === undefined) return
-      turnPrompt = nextPrompt
+      const nextTurn = await nextCodexTurnForTurn(options.messageQueue)
+      if (nextTurn === undefined) return
+      turn = nextTurn
     }
   }
 
@@ -179,22 +197,69 @@ export async function promptForTurn(
 export async function nextPromptForTurn(
   messageQueue: NonNullable<HarnessSessionOptions['messageQueue']>,
 ): Promise<string | undefined> {
-  const next = await messageQueue[Symbol.asyncIterator]().next()
-  return next.done ? undefined : extractText(next.value.message?.content)
+  const turn = await nextCodexTurnForTurn(messageQueue)
+  return turn?.prompt
 }
 
 export function extractText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  return content
-    .flatMap((block) => {
-      if (!block || typeof block !== 'object') return []
-      const value = block as Record<string, unknown>
-      return value['type'] === 'text' && typeof value['text'] === 'string'
-        ? [value['text']]
-        : []
-    })
+  return extractCodexTurn(content).prompt
+}
+
+export function extractCodexTurn(content: unknown): CodexTurnInput {
+  if (typeof content === 'string') return { prompt: content, images: [] }
+  if (!Array.isArray(content)) return { prompt: '', images: [] }
+  const prompt = content.flatMap((block) => {
+    if (!block || typeof block !== 'object') return []
+    const value = block as Record<string, unknown>
+    return value['type'] === 'text' && typeof value['text'] === 'string'
+      ? [value['text']]
+      : []
+  })
     .join('\n')
+  const images = content.flatMap((block): CodexImageInput[] => {
+    if (!block || typeof block !== 'object') return []
+    const value = block as Record<string, unknown>
+    if (value['type'] !== 'image' || !value['source'] || typeof value['source'] !== 'object') return []
+    const source = value['source'] as Record<string, unknown>
+    if (source['type'] !== 'base64' || typeof source['media_type'] !== 'string' || typeof source['data'] !== 'string') return []
+    return [{ mediaType: source['media_type'], data: source['data'] }]
+  })
+  return { prompt, images }
+}
+
+export async function nextCodexTurnForTurn(
+  messageQueue: NonNullable<HarnessSessionOptions['messageQueue']>,
+): Promise<CodexTurnInput | undefined> {
+  const next = await messageQueue[Symbol.asyncIterator]().next()
+  return next.done ? undefined : extractCodexTurn(next.value.message?.content)
+}
+
+function imageExtension(mediaType: string): string {
+  switch (mediaType.toLowerCase()) {
+    case 'image/jpeg': return 'jpg'
+    case 'image/gif': return 'gif'
+    case 'image/webp': return 'webp'
+    default: return 'png'
+  }
+}
+
+async function stageCodexImages(images: CodexImageInput[]): Promise<{ paths: string[]; cleanup: () => Promise<void> }> {
+  if (images.length === 0) return { paths: [], cleanup: async () => {} }
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agentkeeper-codex-images-'))
+  try {
+    const paths = await Promise.all(images.map(async (image, index) => {
+      const filePath = path.join(directory, `image-${index + 1}.${imageExtension(image.mediaType)}`)
+      await fs.writeFile(filePath, Buffer.from(image.data, 'base64'))
+      return filePath
+    }))
+    return {
+      paths,
+      cleanup: () => fs.rm(directory, { recursive: true, force: true }),
+    }
+  } catch (error) {
+    await fs.rm(directory, { recursive: true, force: true })
+    throw error
+  }
 }
 
 /** Codex reports the real failure (usage limits, auth, API errors) as JSON

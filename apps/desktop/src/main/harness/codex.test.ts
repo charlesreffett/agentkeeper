@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CodexHarnessAdapter, codexFailureMessage, extractText, meaningfulStderr, promptForTurn } from './codex'
+import { CodexHarnessAdapter, codexFailureMessage, extractCodexTurn, extractText, meaningfulStderr, promptForTurn } from './codex'
 import type { HarnessSessionOptions } from '@agentkeeper/core'
 
 describe('Codex harness input', () => {
@@ -22,6 +22,16 @@ describe('Codex harness input', () => {
       { type: 'text', text: 'Please investigate' },
     ])).toBe('Attached context\nPlease investigate')
   })
+
+  it('preserves base64 image blocks for Codex CLI image arguments', () => {
+    expect(extractCodexTurn([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aW1hZ2U=' } },
+      { type: 'text', text: 'What is shown?' },
+    ])).toEqual({
+      prompt: 'What is shown?',
+      images: [{ mediaType: 'image/png', data: 'aW1hZ2U=' }],
+    })
+  })
 })
 
 describe('Codex failure reporting', () => {
@@ -40,12 +50,23 @@ describe('Codex failure reporting', () => {
 describe('Codex prediction isolation', () => {
   it('uses a supported ephemeral read-only exec instead of bypass mode', () => {
     const adapter = new CodexHarnessAdapter() as unknown as {
-      args: (prompt: string, options: HarnessSessionOptions) => string[]
+      args: (prompt: string, options: HarnessSessionOptions, imagePaths?: string[]) => string[]
     }
     const args = adapter.args('predict', { cwd: '/tmp', purpose: 'composer-prediction' })
 
     expect(args).toContain('--ephemeral')
     expect(args).toContain('read-only')
     expect(args).not.toContain('--dangerously-bypass-approvals-and-sandbox')
+  })
+
+  it('passes every staged image through the native Codex image flag', () => {
+    const adapter = new CodexHarnessAdapter() as unknown as {
+      args: (prompt: string, options: HarnessSessionOptions, imagePaths?: string[]) => string[]
+    }
+    const args = adapter.args('inspect', { cwd: '/tmp' }, ['/tmp/one.png', '/tmp/two.jpg'])
+
+    expect(args).toEqual(expect.arrayContaining([
+      '--image', '/tmp/one.png', '--image', '/tmp/two.jpg', 'inspect',
+    ]))
   })
 })
