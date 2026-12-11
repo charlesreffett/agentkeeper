@@ -62,6 +62,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # keytar loads libsecret on Linux; modules that reach the secrets store
+      # fail to import without it.
+      - name: Install libsecret
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-0
+
       - name: Database release checks
         run: pnpm db:check --no-tests
 
