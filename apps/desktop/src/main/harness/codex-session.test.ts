@@ -13,9 +13,6 @@ send({ type: 'item.completed', item: { type: 'agent_message', text: 'echo:' + pr
 `, { mode: 0o755 })
 
 vi.mock('./bin', () => ({ resolveBin: () => fakeCodex }))
-// Harness configuration reads secrets from the OS keychain; tests must never
-// touch the real keychain, and CI runners have none.
-vi.mock('../secrets', () => ({ harnessSecrets: { get: async () => null } }))
 
 const { CodexHarnessAdapter } = await import('./codex')
 
