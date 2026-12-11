@@ -50,12 +50,12 @@ accept a prompt while busy, but our adapter doesn't use it.)
 
 ## Decisions
 
-- **One action, not two.** A message sent while a run is in progress is always
-  "queued"; where it lands is decided by the harness, and the row label says
-  which: Claude → "Claude will see this at its next step"; everyone else →
-  "Sends after this turn". No separate "steer now" button — no next-turn
-  harness can steer, and for Claude holding a message back until turn end
-  would just be a worse version of what the CLI already does.
+- **Queue and mobile steer are distinct actions.** Queue preserves the harness's
+  normal delivery timing: Claude sees it at its next step; next-turn harnesses
+  see it after the active turn. The mobile Steer action uses that native
+  next-step delivery for Claude. For a next-turn harness it interrupts the
+  active process, resumes with the steering message first, and requeues older
+  follow-ups behind the steering turn.
 - Capability `inputDelivery: 'next-step' | 'next-turn'` on the harness drives
   the label and the delivery-tracking strategy.
 - Main owns the queue (id per message, persisted in SQLite). Delivered =

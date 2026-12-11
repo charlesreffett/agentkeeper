@@ -50,7 +50,7 @@ vi.mock('./session-registry', () => ({
   computeSessionStatus: () => 'idle',
 }))
 
-import { interruptSession, listQueued, removeQueued, sendInput, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
+import { interruptSession, listQueued, removeQueued, sendInput, steerInput, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -173,6 +173,23 @@ describe('queued input on a next-turn harness', () => {
     expect(getActiveSession('nt-1')?.input.isClosed).toBe(false)
   })
 
+  it('steers by replacing the active turn and keeps older follow-ups behind it', async () => {
+    const harness = await start('next-turn', 'nt-steer')
+    await sendInput('nt-steer', 'queued follow-up')
+    await steerInput('nt-steer', 'change direction')
+    await flush()
+
+    expect(harness.received).toEqual(['first', 'change direction'])
+    expect(userEvents()).toEqual(['first', 'change direction'])
+    expect(listQueued('nt-steer').map((m) => [m.text, m.state])).toEqual([
+      ['queued follow-up', 'pending'],
+    ])
+
+    harness.endTurn()
+    await flush()
+    expect(harness.received).toEqual(['first', 'change direction', 'queued follow-up'])
+  })
+
   it('edits and removes buffered messages, and refuses once delivered', async () => {
     const harness = await start('next-turn', 'nt-2')
     await sendInput('nt-2', 'a')
@@ -251,6 +268,19 @@ describe('status updates for the mobile companion', () => {
 })
 
 describe('queued input on a next-step harness', () => {
+  it('steers through the active harness without interrupting it', async () => {
+    const harness = await start('next-step', 'ns-steer')
+    const activeBefore = getActiveSession('ns-steer')
+    await steerInput('ns-steer', 'change direction')
+    await flush()
+
+    expect(getActiveSession('ns-steer')).toBe(activeBefore)
+    expect(listQueued('ns-steer').map((m) => m.text)).toEqual(['change direction'])
+    harness.step()
+    await flush()
+    expect(harness.received).toEqual(['first', 'change direction'])
+  })
+
   it('applies an edit or removal made while the message is still being prepared', async () => {
     const harness = await start('next-step', 'ns-0')
     const editing = sendInput('ns-0', 'draft')

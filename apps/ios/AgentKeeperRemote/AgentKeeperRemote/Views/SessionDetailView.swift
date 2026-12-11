@@ -38,6 +38,7 @@ struct SessionDetailView: View {
     @State private var queueError: String? = nil
     @State private var editingQueued: QueuedMessage? = nil
     @State private var editText = ""
+    @State private var showingDeliveryChoices = false
     @FocusState private var inputFocused: Bool
 
     // `events` now holds only a fetched window — the latest page on open, grown
@@ -295,6 +296,17 @@ struct SessionDetailView: View {
                 if let message = editingQueued { saveQueuedEdit(message) }
             }
         }
+        .confirmationDialog(
+            "Send while the agent is working",
+            isPresented: $showingDeliveryChoices,
+            titleVisibility: .visible
+        ) {
+            Button("Steer current turn") { sendInput(delivery: .steer) }
+            Button("Queue after current turn") { sendInput(delivery: .queue) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Steer redirects the active work. Queue waits for it to finish.")
+        }
     }
 
     private var queueSection: some View {
@@ -383,7 +395,7 @@ struct SessionDetailView: View {
                     .lineLimit(1...4)
                     .textFieldStyle(.roundedBorder)
                     .focused($inputFocused)
-                    .onSubmit { sendInput() }
+                    .onSubmit { submitDraft() }
                     .onChange(of: inputText) { old, new in
                         // First keystroke that starts a slash command refreshes the
                         // list so newly-added host commands show without reopening.
@@ -398,14 +410,14 @@ struct SessionDetailView: View {
                             .foregroundStyle(.red)
                     }
                 }
-                // Mid-run sends join the agent's queue, the same as on desktop.
                 if !isRunning || hasDraft {
-                    Button(action: sendInput) {
-                        Image(systemName: isRunning ? "text.badge.plus" : "arrow.up.circle.fill")
+                    Button(action: submitDraft) {
+                        Image(systemName: "arrow.up.circle.fill")
                             .font(.title2)
                     }
                     .disabled(!hasDraft)
-                    .accessibilityLabel(isRunning ? "Queue message" : "Send")
+                    .accessibilityLabel(isRunning ? "Choose how to send" : "Send")
+                    .accessibilityHint(isRunning ? "Choose whether to steer the current turn or queue the message" : "")
                 }
             }
             .padding(.horizontal, 16)
@@ -709,7 +721,16 @@ struct SessionDetailView: View {
         wsState = .disconnected
     }
 
-    private func sendInput() {
+    private func submitDraft() {
+        guard hasDraft else { return }
+        if isRunning {
+            showingDeliveryChoices = true
+        } else {
+            sendInput()
+        }
+    }
+
+    private func sendInput(delivery: InputDelivery = .queue) {
         let text = inputText.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty || !attachments.isEmpty else { return }
         let toSend = attachments
@@ -718,7 +739,12 @@ struct SessionDetailView: View {
         if !isRunning { awaitingRunStart = true }
         Task {
             do {
-                try await client.sendInput(sessionId: session.localId, text: text, attachments: toSend)
+                try await client.sendInput(
+                    sessionId: session.localId,
+                    text: text,
+                    attachments: toSend,
+                    delivery: delivery
+                )
             } catch {
                 awaitingRunStart = false
                 self.error = error.localizedDescription

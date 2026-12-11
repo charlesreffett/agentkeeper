@@ -1155,6 +1155,29 @@ export async function sendInput(
   markRunning(s)
 }
 
+/** Redirect active work with a user message.
+ *
+ * Next-step harnesses already accept input inside the current turn, so their
+ * normal send path is genuine steering. Next-turn harnesses cannot consume
+ * input until the current process exits; stop that turn, start the steering
+ * message first, then requeue any older follow-ups behind it.
+ */
+export async function steerInput(
+  sessionId: string,
+  text: string,
+  attachments?: Attachment[],
+): Promise<void> {
+  const current = openSession(sessionId)
+  if (!current || !isBusy(current) || current.inputDelivery === 'next-step') {
+    await sendInput(sessionId, text, attachments)
+    return
+  }
+
+  await interruptSession(sessionId)
+  await sendInput(sessionId, text, attachments, { flushHeld: false })
+  await sendQueuedNow(sessionId)
+}
+
 export function listQueued(sessionId: string): QueuedMessage[] {
   return inputQueue.listForSession(sessionId).map(toQueuedMessage)
 }
