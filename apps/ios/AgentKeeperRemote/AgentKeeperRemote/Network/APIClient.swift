@@ -1,5 +1,10 @@
 import Foundation
 
+enum InputDelivery: String {
+    case queue
+    case steer
+}
+
 enum APIError: LocalizedError {
     case unauthorized, notFound, serverError(Int), decodingError(Error), networkError(Error)
     // The request lost a race with the desktop, e.g. a queued message was
@@ -132,8 +137,13 @@ actor APIClient {
         return try JSONDecoder().decode([SlashCommand].self, from: data)
     }
 
-    func sendInput(sessionId: String, text: String, attachments: [AttachmentPayload] = []) async throws {
-        var payload: [String: Any] = ["text": text]
+    func sendInput(
+        sessionId: String,
+        text: String,
+        attachments: [AttachmentPayload] = [],
+        delivery: InputDelivery = .queue
+    ) async throws {
+        var payload: [String: Any] = ["text": text, "delivery": delivery.rawValue]
         if !attachments.isEmpty {
             payload["attachments"] = attachments.map { $0.asJSON }
         }

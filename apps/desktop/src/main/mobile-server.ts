@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import * as sessionRegistry from './session-registry'
-import { sendInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
+import { sendInput, steerInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readSession } from './sessions'
 import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
 import { getUsageSummary } from './usage/summary'
@@ -416,12 +416,18 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const body = await parseBody(req)
       const text = typeof body.text === 'string' ? body.text : ''
       const attachments = parseAttachments(body.attachments)
+      const delivery = body.delivery === undefined ? 'queue' : body.delivery
       if (!text && attachments.length === 0) { send(res, 400, { error: 'text or attachments required' }); return }
+      if (delivery !== 'queue' && delivery !== 'steer') { send(res, 400, { error: 'delivery must be queue or steer' }); return }
       const session = resolveSession(id)
       const agents = session ? sessionRegistry.listAgentsBySession(session.localId) : []
       const entry = agents.find(a => a.isEntryPoint) ?? agents[0]
       if (!entry) { send(res, 404, { error: 'entry-point agent not found' }); return }
-      await sendInput(entry.localId, text, attachments)
+      if (delivery === 'steer') {
+        await steerInput(entry.localId, text, attachments)
+      } else {
+        await sendInput(entry.localId, text, attachments)
+      }
       send(res, 200, { ok: true })
       return
     }
