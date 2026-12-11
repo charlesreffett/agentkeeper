@@ -325,7 +325,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
         send(res, 200, [])
         return
       }
-      const transcript = await readSession(session.worktreePath ?? session.projectPath, entry.sdkSessionId, session.harnessId)
+      const transcript = await readSession(session.worktreePath ?? session.projectPath, entry.sdkSessionId, entry.harnessId ?? session.harnessId)
       const rawCount = transcript?.events.length ?? 0
       // Prose plus one collapsed entry per run of tool calls, oldest first.
       // Pagination walks this list from the tail backwards: `before` is a uuid

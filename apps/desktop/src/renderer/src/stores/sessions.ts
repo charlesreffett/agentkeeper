@@ -632,7 +632,7 @@ export const useSessionStore = defineStore('sessions', () => {
       const transcript = await window.agentkeeper.sessions.read(
         s.worktreePath ?? projectPath,
         sdkSessionId,
-        s.harnessId,
+        s.agents.find((a) => a.localId === agentLocalId)?.harnessId ?? s.harnessId,
       )
       if (!transcript?.events.length) return
       // Re-check after async gap — live streaming may have populated by now.

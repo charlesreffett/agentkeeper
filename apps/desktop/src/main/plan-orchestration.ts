@@ -53,8 +53,8 @@ export function resolveCaller(callerId: string): McpCaller {
     sessionLocalId,
     cwd: session?.worktreePath ?? session?.projectPath ?? null,
     projectPath: session?.projectPath ?? null,
-    harnessId: session?.harnessId,
-    model: session?.model ?? null,
+    harnessId: agent?.harnessId ?? session?.harnessId,
+    model: agent?.harnessId && agent.harnessId !== session?.harnessId ? agent.model ?? null : session?.model ?? null,
   }
 }
 

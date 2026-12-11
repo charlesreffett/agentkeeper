@@ -10,6 +10,7 @@ import { getCapabilities } from './capabilities'
 import { validateCustomModel } from './models'
 import { modelSelectionRejection } from './model-mutability'
 import { withSessionModel } from './session-event-model'
+import { agentRunConfig as resolveAgentRun } from './agent-run-config'
 import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, type HarnessFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
 import type { HarnessEvent, HarnessInputControl } from '@agentkeeper/core'
 import * as costLedger from './cost-ledger'
@@ -818,12 +819,15 @@ export async function startSession(
   const isNewSession = !params.sessionLocalId
   const now = Date.now()
 
-  // Pin the harness for this session: explicit param > the harness the session
-  // already ran on (resume) > the active harness. Routing later JSONL reads and
-  // message-uuid lookups through this id keeps them correct even if the active
-  // harness changes.
+  // Pin the harness for this session: explicit param > the harness the agent
+  // or session already ran on (resume) > the active harness. Routing later JSONL
+  // reads and message-uuid lookups through this id keeps them correct even if
+  // the active harness changes.
   const harnessId =
-    params.harnessId ?? registry.getSession(sessionLocalId)?.harnessId ?? getHarness().id
+    params.harnessId
+    ?? registry.getAgent(agentLocalId)?.harnessId
+    ?? registry.getSession(sessionLocalId)?.harnessId
+    ?? getHarness().id
 
   const controller = new AbortController()
   // Record a turn when the harness actually consumes it. Recording at push
@@ -887,6 +891,8 @@ export async function startSession(
       localId: agentLocalId,
       sessionLocalId,
       sdkSessionId: null,
+      harnessId,
+      model: params.model ?? null,
       roleId: params.roleId ?? null,
       roleName: params.roleName ?? null,
       roleInstanceIndex: params.roleInstanceIndex ?? null,
@@ -897,7 +903,7 @@ export async function startSession(
       lastActivityAt: now,
     })
   } else {
-    registry.updateAgent(agentLocalId, { status: 'starting', lastActivityAt: now })
+    registry.updateAgent(agentLocalId, { status: 'starting', lastActivityAt: now, harnessId, model: params.model ?? null })
   }
 
   // Resolve the agentkeeper MCP server for this session. Resume paths don't
@@ -1041,6 +1047,10 @@ function isBusy(s: ActiveSession): boolean {
   return (s.status === 'running' || s.status === 'starting') && !s.backgroundParked
 }
 
+function agentRunConfig(agent: Agent | null | undefined, session: Session): { harnessId: string; model: string | undefined } {
+  return resolveAgentRun(agent, session, getHarness().id)
+}
+
 async function ensureSession(sessionId: string): Promise<ActiveSession> {
   const existing = openSession(sessionId)
   if (existing) return existing
@@ -1055,8 +1065,7 @@ async function ensureSession(sessionId: string): Promise<ActiveSession> {
     projectPath: persistedSession.projectPath,
     worktreePath: persistedSession.worktreePath ?? undefined,
     initialPrompt: persistedSession.initialPrompt,
-    model: persistedSession.model ?? undefined,
-    harnessId: persistedSession.harnessId,
+    ...agentRunConfig(agent, persistedSession),
     effort: persistedSession.effort ?? undefined,
     permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
     resumeSdkSessionId: agent.sdkSessionId,
@@ -1332,8 +1341,7 @@ export async function resumeSession(localId: string): Promise<string> {
     projectPath: persistedSession.projectPath,
     worktreePath: persistedSession.worktreePath ?? undefined,
     initialPrompt: persistedSession.initialPrompt,
-    model: persistedSession.model ?? undefined,
-    harnessId: persistedSession.harnessId,
+    ...agentRunConfig(agent, persistedSession),
     effort: persistedSession.effort ?? undefined,
     permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
     agencyName: persistedSession.agencyName ?? undefined,
@@ -1368,8 +1376,7 @@ async function scheduledReconnect(
         projectPath: persistedSession.projectPath,
         worktreePath: persistedSession.worktreePath ?? undefined,
         initialPrompt: persistedSession.initialPrompt,
-        harnessId: persistedSession.harnessId,
-        model: persistedSession.model ?? undefined,
+        ...agentRunConfig(agent, persistedSession),
         effort: (persistedSession.effort as RoleEffort) ?? undefined,
         permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
         resumeSdkSessionId: agent.sdkSessionId,
@@ -1448,10 +1455,17 @@ async function restartIdle(
       if ('effort' in overrides) s.effort = overrides.effort
     }
 
-    const newModel = overrides.model ?? persistedSession.model ?? undefined
+    const run = agentRunConfig(agent, persistedSession)
+    const crossHarness = run.harnessId !== persistedSession.harnessId
+    const newModel = overrides.model ?? run.model
     const newEffort = (overrides.effort ?? persistedSession.effort) as RoleEffort | undefined
     const newPermissionMode = (overrides.permissionMode ?? persistedSession.permissionMode ?? undefined) as PermissionMode | undefined
-    registry.updateSession(persistedSession.localId, { model: newModel ?? null, effort: newEffort ?? null, permissionMode: newPermissionMode ?? null })
+    // A cross-harness agent's model is meaningless to the session's harness.
+    registry.updateSession(persistedSession.localId, {
+      ...(crossHarness ? {} : { model: newModel ?? null }),
+      effort: newEffort ?? null,
+      permissionMode: newPermissionMode ?? null,
+    })
 
     await startSession({
       localId,
@@ -1461,7 +1475,7 @@ async function restartIdle(
       worktreePath: persistedSession.worktreePath ?? undefined,
       initialPrompt: persistedSession.initialPrompt,
       model: newModel,
-      harnessId: persistedSession.harnessId,
+      harnessId: run.harnessId,
       effort: newEffort,
       permissionMode: newPermissionMode,
       resumeSdkSessionId: agent?.sdkSessionId ?? undefined,
@@ -1544,6 +1558,7 @@ export async function editAndRerun(
   if (!agent?.sdkSessionId) throw new Error(`agent ${agentLocalId} has no sdkSessionId`)
   const session = registry.getSession(agent.sessionLocalId)
   if (!session) throw new Error(`session not found for agent ${agentLocalId}`)
+  const run = agentRunConfig(agent, session)
   await interruptSession(agentLocalId)
   active.delete(agentLocalId)
   // Transcripts live under the cwd the harness ran in (the worktree if any).
@@ -1553,12 +1568,12 @@ export async function editAndRerun(
     agent.sdkSessionId,
     truncateFromUuid,
     originalText,
-    session.harnessId,
+    run.harnessId,
   )
   undoBuffers.set(agentLocalId, {
     projectPath: transcriptCwd,
     sdkSessionId: agent.sdkSessionId,
-    harnessId: session.harnessId ?? getHarness().id,
+    harnessId: run.harnessId,
     keptCount,
     removedLines,
   })
@@ -1578,10 +1593,9 @@ export async function editAndRerun(
     worktreePath: session.worktreePath ?? undefined,
     initialPrompt: newText,
     initialAttachments: attachments,
-    model: session.model ?? undefined,
+    ...run,
     effort: session.effort ?? undefined,
     permissionMode: (session.permissionMode as PermissionMode) ?? undefined,
-    harnessId: session.harnessId,
     roleId: agent.roleId ?? undefined,
     roleName: agent.roleName ?? undefined,
     agencyName: session.agencyName ?? undefined,

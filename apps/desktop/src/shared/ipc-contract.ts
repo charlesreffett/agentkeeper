@@ -253,6 +253,9 @@ export interface Agent {
   localId: string
   sessionLocalId: string
   sdkSessionId: string | null
+  /** Agency roles may pin a harness/model that differs from the session's. */
+  harnessId?: string | null
+  model?: string | null
   roleId: string | null
   roleName: string | null
   roleInstanceIndex: number | null
