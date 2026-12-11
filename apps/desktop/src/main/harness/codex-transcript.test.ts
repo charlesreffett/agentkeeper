@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { normalizeCodexTranscriptEvent, readCodexTranscript } from './codex-transcript'
+import { codexImagesFromResponseItem, normalizeCodexTranscriptEvent, readCodexTranscript } from './codex-transcript'
 
 const temporaryRoots: string[] = []
 
@@ -42,6 +42,16 @@ describe('Codex transcript reader', () => {
     }, 't:4')).toBeNull()
   })
 
+  it('normalizes persisted Codex input images', () => {
+    expect(codexImagesFromResponseItem({
+      type: 'response_item',
+      payload: {
+        type: 'message', role: 'user',
+        content: [{ type: 'input_image', image_url: 'data:image/png;base64,aW1hZ2U=' }],
+      },
+    })).toEqual([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aW1hZ2U=' } }])
+  })
+
   it('finds a date-partitioned rollout and restores its conversation', async () => {
     const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'agentkeeper-codex-transcript-'))
     temporaryRoots.push(root)
@@ -62,5 +72,30 @@ describe('Codex transcript reader', () => {
       ['user', { type: 'text', text: 'Test' }],
       ['assistant', { type: 'text', text: 'Ready' }],
     ])
+  })
+
+  it('reattaches persisted images to the restored user message', async () => {
+    const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'agentkeeper-codex-transcript-'))
+    temporaryRoots.push(root)
+    const day = path.join(root, '2026', '09', '09')
+    await fs.promises.mkdir(day, { recursive: true })
+    const sessionId = '01a08847-7b0e-7f02-a69e-2b80852e8c44'
+    const file = path.join(day, `rollout-2026-09-09T12-00-00-${sessionId}.jsonl`)
+    await fs.promises.writeFile(file, [
+      JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [
+        { type: 'input_text', text: 'Inspect this' },
+        { type: 'input_image', image_url: 'data:image/png;base64,aW1hZ2U=' },
+      ] } }),
+      JSON.stringify({ timestamp: '2026-09-09T12:00:01Z', type: 'event_msg', payload: {
+        type: 'item_completed', item: { type: 'UserMessage', content: [{ type: 'text', text: 'Inspect this' }] },
+      } }),
+    ].join('\n'))
+
+    const transcript = await readCodexTranscript(root, '/workspace/project', sessionId)
+
+    expect(transcript?.events[0]).toMatchObject({ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aW1hZ2U=' } },
+      { type: 'text', text: 'Inspect this' },
+    ] })
   })
 })

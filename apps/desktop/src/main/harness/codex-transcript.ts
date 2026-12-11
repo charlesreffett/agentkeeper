@@ -17,6 +17,26 @@ function textContent(value: unknown): ContentBlock[] {
   })
 }
 
+export function codexImagesFromResponseItem(raw: unknown): ContentBlock[] {
+  if (!raw || typeof raw !== 'object') return []
+  const record = raw as Record<string, unknown>
+  if (record['type'] !== 'response_item' || !record['payload'] || typeof record['payload'] !== 'object') return []
+  const payload = record['payload'] as Record<string, unknown>
+  if (payload['type'] !== 'message' || payload['role'] !== 'user' || !Array.isArray(payload['content'])) return []
+  return payload['content'].flatMap((rawBlock): ContentBlock[] => {
+    if (!rawBlock || typeof rawBlock !== 'object') return []
+    const block = rawBlock as Record<string, unknown>
+    if (block['type'] !== 'input_image' || typeof block['image_url'] !== 'string') return []
+    const imageUrl = block['image_url']
+    const separator = imageUrl.indexOf(';base64,')
+    if (!imageUrl.startsWith('data:image/') || separator === -1) return []
+    const mediaType = imageUrl.slice(5, separator)
+    const data = imageUrl.slice(separator + ';base64,'.length)
+    if (!data) return []
+    return [{ type: 'image', source: { type: 'base64', media_type: mediaType, data } }]
+  })
+}
+
 // Older Codex wrote `user_message`/`agent_message` events; current builds log
 // `item_completed` with a `UserMessage`/`AgentMessage` item instead. Both carry
 // the text the user saw, without the context Codex injects into the prompt.
@@ -96,6 +116,7 @@ export async function readCodexTranscript(
   const events: TranscriptEvent[] = []
   const versions = new Set<string>()
   let gitBranch: string | null = null
+  let pendingUserImages: ContentBlock[] = []
   let ordinal = 0
   const lines = readline.createInterface({
     input: fs.createReadStream(filePath, { encoding: 'utf8' }),
@@ -114,8 +135,16 @@ export async function readCodexTranscript(
         if (typeof git?.['branch'] === 'string') gitBranch = git['branch']
       }
     }
+    const persistedImages = codexImagesFromResponseItem(parsed)
+    if (persistedImages.length > 0) pendingUserImages.push(...persistedImages)
     const event = normalizeCodexTranscriptEvent(parsed, `${sessionId}:${ordinal++}`)
-    if (event) events.push(event)
+    if (event) {
+      if (event.role === 'user' && pendingUserImages.length > 0) {
+        event.content = [...pendingUserImages, ...event.content]
+        pendingUserImages = []
+      }
+      events.push(event)
+    }
   }
   return {
     id: sessionId,
