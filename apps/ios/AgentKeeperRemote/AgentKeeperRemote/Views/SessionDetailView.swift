@@ -141,33 +141,7 @@ struct SessionDetailView: View {
                     .background(Color.red.opacity(0.08))
             }
 
-            if let solo = detail?.agents.first(where: { $0.handoff?.solo == true }) {
-                Button("Team paused · \(solo.roleName ?? "Solo") · \(solo.harnessId ?? "Switch harness")") { targetAgent = solo }
-                    .font(.caption)
-                    .disabled(isRunning)
-            }
-            if !usageHolds.isEmpty {
-                UsageLimitBanner(
-                    holds: usageHolds.values.sorted { $0.agentLocalId < $1.agentLocalId },
-                    agentLabel: agentLabel,
-                    onSwitch: detail?.supportsHandoff == true ? { hold in
-                        targetAgent = detail?.agents.first { $0.localId == hold.agentLocalId }
-                    } : nil,
-                    busyAgent: usageBusyAgent,
-                    error: usageError,
-                    onToggle: { hold, enabled in
-                        runUsageAction(hold.agentLocalId) {
-                            let updated = try await client.setUsageLimitAutoContinue(agentLocalId: hold.agentLocalId, enabled: enabled)
-                            usageHolds[updated.agentLocalId] = updated
-                        }
-                    },
-                    onContinue: { hold in
-                        runUsageAction(hold.agentLocalId) {
-                            try await client.continueAfterUsageLimit(agentLocalId: hold.agentLocalId)
-                        }
-                    }
-                )
-            }
+            handoffBanners
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -321,6 +295,43 @@ struct SessionDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Steer redirects the active work. Queue waits for it to finish.")
+        }
+    }
+
+    @ViewBuilder
+    private var handoffBanners: some View {
+        if let solo = detail?.agents.first(where: { $0.handoff?.solo == true }) {
+            Button("Team paused · \(solo.roleName ?? "Solo") · \(solo.harnessId ?? "Switch harness")") { targetAgent = solo }
+                .font(.caption)
+                .disabled(isRunning)
+        }
+        if !usageHolds.isEmpty {
+            UsageLimitBanner(
+                holds: usageHolds.values.sorted { $0.agentLocalId < $1.agentLocalId },
+                agentLabel: agentLabel,
+                onSwitch: usageSwitchAction,
+                busyAgent: usageBusyAgent,
+                error: usageError,
+                onToggle: { hold, enabled in
+                    runUsageAction(hold.agentLocalId) {
+                        let updated = try await client.setUsageLimitAutoContinue(agentLocalId: hold.agentLocalId, enabled: enabled)
+                        usageHolds[updated.agentLocalId] = updated
+                    }
+                },
+                onContinue: { hold in
+                    runUsageAction(hold.agentLocalId) {
+                        try await client.continueAfterUsageLimit(agentLocalId: hold.agentLocalId)
+                    }
+                }
+            )
+        }
+    }
+
+    // Typed separately: an inline optional-closure ternary inside `body` blew the type checker's time budget.
+    private var usageSwitchAction: ((UsageLimitHold) -> Void)? {
+        guard detail?.supportsHandoff == true else { return nil }
+        return { hold in
+            targetAgent = detail?.agents.first { $0.localId == hold.agentLocalId }
         }
     }
 
