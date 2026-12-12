@@ -112,3 +112,22 @@ describe('codexLimitsFromRateLimits', () => {
     expect(snap?.windows.map((w) => [w.label, w.usedPercent, w.resetsAt])).toEqual([['5-hour', 16, 1796707262000], ['Weekly', 3, 1797294205000]])
   })
 })
+
+describe('codexLimitsFromAppServer', () => {
+  it('prefers the codex limit and maps camelCase windows', async () => {
+    const { codexLimitsFromAppServer } = await import('./codex-usage')
+    const window = (usedPercent: number, windowDurationMins: number, resetsAt: number) => ({ usedPercent, windowDurationMins, resetsAt })
+    const snap = codexLimitsFromAppServer({
+      rateLimits: { limitId: 'premium', primary: null, secondary: null, planType: 'plus' },
+      rateLimitsByLimitId: { codex: { limitId: 'codex', primary: window(0, 300, 1797071326), secondary: window(12, 10080, 1797658126), planType: 'plus' } },
+    }, 1)
+    expect(snap).toMatchObject({ available: true, plan: 'Plus', capturedAt: 1 })
+    expect(snap?.windows.map((w) => [w.label, w.usedPercent, w.resetsAt])).toEqual([['5-hour', 0, 1797071326000], ['Weekly', 12, 1797658126000]])
+  })
+
+  it('reports no limits when the login has none', async () => {
+    const { codexLimitsFromAppServer } = await import('./codex-usage')
+    expect(codexLimitsFromAppServer({ rateLimits: { primary: null, secondary: null } }, 1)).toMatchObject({ available: false, windows: [] })
+    expect(codexLimitsFromAppServer({}, 1)).toBeNull()
+  })
+})

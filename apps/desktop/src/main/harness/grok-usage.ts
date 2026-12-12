@@ -106,16 +106,10 @@ export function grokAuthDetail(home = grokHome()): HarnessAuthDetail {
   return { type: 'cli', status: 'authenticated', detail: email ? `Signed in as ${email}.` : 'Signed in to Grok.' }
 }
 
-/** Grok serves plan limits only through its background service, which the
- *  CLI AgentKeeper runs never starts; say so instead of showing nothing. */
-export function grokLimits(): HarnessLimitSnapshot {
-  const auth = grokAuthDetail()
-  return {
-    available: false,
-    reason: auth.status === 'unauthenticated'
-      ? 'Not signed in to Grok.'
-      : 'Grok shows plan limits only inside the Grok app. Open it and run /usage.',
-    windows: [],
-    capturedAt: Date.now(),
-  }
+/** Not wired: `grok usage --json` is the intended source, but it still
+ *  refuses outside the Grok app ("can't show your plan's usage here yet"),
+ *  even with a leader running. Once it answers, map its JSON here and set
+ *  `readLimits: readGrokLimits` on grokHarness so the card appears. */
+export async function readGrokLimits(_runCLI: (args: string[]) => Promise<string>): Promise<HarnessLimitSnapshot> {
+  throw new Error('Grok does not report plan limits outside its app yet.')
 }

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { HarnessLimitSnapshot, HarnessLimitWindow, HarnessUsageReader, HarnessUsageRecord } from '@agentkeeper/core'
+import { jsonLines, spawnHarnessProcess } from './cli-process'
 
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
@@ -132,10 +133,59 @@ export function codexLimitsFromRateLimits(raw: unknown, capturedAt: number): Har
   }
 }
 
+/** Maps an app-server `account/rateLimits/read` result onto the rollout-log
+ *  shape so both sources share one window mapping. */
+export function codexLimitsFromAppServer(result: unknown, capturedAt: number): HarnessLimitSnapshot | null {
+  const r = record(result)
+  const limits = record(record(r?.['rateLimitsByLimitId'])?.['codex']) ?? record(r?.['rateLimits'])
+  if (!limits) return null
+  const window = (raw: unknown) => {
+    const w = record(raw)
+    return w && { used_percent: w['usedPercent'], window_minutes: w['windowDurationMins'], resets_at: w['resetsAt'] }
+  }
+  return codexLimitsFromRateLimits({
+    primary: window(limits['primary']),
+    secondary: window(limits['secondary']),
+    plan_type: limits['planType'],
+  }, capturedAt)
+}
+
+const APP_SERVER_TIMEOUT_MS = 20_000
+
+/** Asks the Codex app server for the account's current limits. Unlike the
+ *  rollout logs this sees server-side changes such as early resets, without
+ *  starting a thread or spending tokens. */
+export async function requestCodexRateLimits(bin: string, env: Record<string, string>, timeoutMs = APP_SERVER_TIMEOUT_MS): Promise<unknown> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const child = spawnHarnessProcess(bin, ['app-server'], { env, signal: controller.signal })
+  let spawnError: Error | null = null
+  child.on('error', (error) => { spawnError ??= error })
+  child.stderr.resume()
+  const send = (message: Record<string, unknown>) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+  try {
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'agentkeeper', version: '0' } } })
+    for await (const raw of jsonLines(child.stdout)) {
+      const message = record(raw)
+      if (!message || (message['id'] !== 1 && message['id'] !== 2)) continue
+      const error = record(message['error'])
+      if (error) throw new Error(typeof error['message'] === 'string' ? error['message'] : 'Codex rejected the request.')
+      if (message['id'] === 2) return message['result']
+      send({ method: 'initialized' })
+      send({ id: 2, method: 'account/rateLimits/read' })
+    }
+    if (controller.signal.aborted) throw new Error('Codex did not report plan limits in time.')
+    throw spawnError ?? new Error('Codex app-server exited before reporting plan limits.')
+  } finally {
+    clearTimeout(timer)
+    child.kill()
+  }
+}
+
 const TAIL_BYTES = 512 * 1024
 
-/** Codex only reports limits inside rollout files as calls happen, so the
- *  newest rollout's last snapshot is the freshest reading available. */
+/** Fallback for Codex builds without the app-server read: rollout files only
+ *  record limits as calls happen, so this can lag server-side resets. */
 export async function readCodexLimits(root: string): Promise<HarnessLimitSnapshot> {
   const unavailable = (reason: string): HarnessLimitSnapshot => ({ available: false, reason, windows: [], capturedAt: Date.now() })
   let files: string[]
