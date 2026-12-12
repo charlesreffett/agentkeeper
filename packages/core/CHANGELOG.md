@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/core-v0.2.0...core-v0.3.0) (2026-12-12)
+
+
+### Features
+
+* check for and install harness CLI updates (desktop + iOS) ([#152](https://github.com/charlesreffett/agentkeeper/issues/152)) ([5dabd5b](https://github.com/charlesreffett/agentkeeper/commit/5dabd5b46044764ede97f21e39416cd291e432b4))
+* source models, effort, and permission modes from each harness ([#153](https://github.com/charlesreffett/agentkeeper/issues/153)) ([2a9ac07](https://github.com/charlesreffett/agentkeeper/commit/2a9ac0780678a2bb7b4811cc658acb7502ed9a26))
+* visible message queue while a run is in progress ([#129](https://github.com/charlesreffett/agentkeeper/issues/129)) ([b9c0745](https://github.com/charlesreffett/agentkeeper/commit/b9c074558e11812a46000614b4ffa1a6b241fd2f))
+
 ## [0.2.0](https://github.com/charlesreffett/agentkeeper/compare/core-v0.1.0...core-v0.2.0) (2026-12-10)
 
 
