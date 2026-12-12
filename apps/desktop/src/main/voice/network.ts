@@ -1,10 +1,17 @@
 import { secrets } from '../secrets'
 import type { EngineConfig } from '../../shared/voice'
 export async function ready(id: string, c: EngineConfig, cloud: boolean) {
-  if (cloud)
-    return (await secrets.has(`voice:${id}`))
-      ? { ok: true }
-      : { ok: false, reason: 'Add an API key in Voice settings' }
+  if (cloud) {
+    try {
+      return (await secrets.has(`voice:${id}`))
+        ? { ok: true }
+        : { ok: false, reason: 'Add an API key in Voice settings' }
+    } catch {
+      // A locked credential store makes the engine unavailable. Let the
+      // resolver try local speech without forwarding native keychain errors.
+      return { ok: false, reason: 'Cannot access the voice API key in the system keychain' }
+    }
+  }
   if (!c.endpoint || !/^https?:\/\//i.test(c.endpoint))
     return { ok: false, reason: 'Enter an HTTP or HTTPS server address' }
   return { ok: true }

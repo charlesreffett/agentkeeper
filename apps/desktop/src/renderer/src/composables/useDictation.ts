@@ -86,7 +86,7 @@ export function useDictation(
     }
   }
   async function stop() {
-    if (state.value === 'starting' || !frames.length) {
+    if (state.value === 'starting' || (state.value === 'listening' && !frames.length)) {
       cancel()
       return
     }
@@ -109,6 +109,7 @@ export function useDictation(
       fail(id, e)
     }
   }
+  function hasAudio() { return frames.length > 0 }
   function trim() {
     if (frames.length > 30) frames = frames.slice(-15)
   }
@@ -116,7 +117,7 @@ export function useDictation(
     if (e.key === 'Escape') cancel()
   }
   window.addEventListener('keydown', escape)
-  watch(() => route?.fullPath, cancel)
+  watch(() => route?.path, cancel)
   onUnmounted(() => {
     cancel()
     window.removeEventListener('keydown', escape)
@@ -129,6 +130,7 @@ export function useDictation(
     stop,
     cancel,
     trim,
+    hasAudio,
     toggle: () => (state.value === 'idle' ? start() : stop()),
   }
 }

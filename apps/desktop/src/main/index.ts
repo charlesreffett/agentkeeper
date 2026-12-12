@@ -371,7 +371,7 @@ app.whenReady().then(async () => {
   syncMobileServer(settingsStore.get())
   startUsageScanner()
   const win = createWindow()
-  registerIpcHandlers(registry, win.webContents)
+  const replaceMainRenderer = registerIpcHandlers(registry, win.webContents)
   wirePluginEventRelay(win)
   await activatePlugins(registry, win.webContents)
   initializeAppUpdater()
@@ -398,7 +398,10 @@ app.whenReady().then(async () => {
   }
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) {
+      const reopened = createWindow()
+      replaceMainRenderer(reopened.webContents)
+    }
   })
 }).catch((error: unknown) => {
   const message = error instanceof Error ? error.stack ?? error.message : String(error)

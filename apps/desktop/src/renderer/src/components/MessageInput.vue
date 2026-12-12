@@ -11,6 +11,7 @@ import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
 const props = defineProps<{
+  voiceTarget?: string
   conversation?: boolean
   disabled?: boolean
   isRunning?: boolean
@@ -56,6 +57,12 @@ function insertTranscript(value: string) {
   syncCaret()
 }
 const mic = useDictation(insertTranscript)
+watch(() => props.voiceTarget, () => mic.cancel())
+watch(text, () => {
+  // A pending result must never replace a new draft or a selection made
+  // after the original message was sent.
+  if (mic.state.value === 'transcribing') mic.cancel()
+}, { flush: 'sync' })
 let held = false
 function releaseKey(event?: KeyboardEvent) {
   if (held && (!event || event.code === 'Space')) {
@@ -200,7 +207,8 @@ function applyInvocable(item: Invocable) {
 
 function deliver(mode: 'send' | 'steer') {
   const v = text.value.trim()
-  if ((!v && attachments.value.length === 0) || props.disabled || sending.value) return
+  if ((!v && attachments.value.length === 0) || props.disabled || sending.value) return false
+  mic.cancel()
   const sentAttachments = attachments.value.map(toRaw)
   sending.value = true
   const settle = (successful: boolean) => {
@@ -209,10 +217,11 @@ function deliver(mode: 'send' | 'steer') {
   }
   if (mode === 'steer') emit('steer', v, sentAttachments, settle)
   else emit('send', v, sentAttachments, settle)
+  return true
 }
 
 function send() {
-  deliver('send')
+  return deliver('send')
 }
 
 function deliverDefault() {

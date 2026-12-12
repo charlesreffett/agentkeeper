@@ -1,5 +1,5 @@
 import { systemSpeech, remoteSpeech } from './tts'
-import { Menu, ipcMain } from 'electron'
+import { Menu } from 'electron'
 import type { VoiceApi } from '../../shared/voice'
 import { settingsStore } from '../settings'
 import { secrets } from '../secrets'
@@ -119,7 +119,7 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
     cancel: async (id) => jobs.get(id)?.abort(),
   }
   for (const [name, handler] of Object.entries(api))
-    ipcMain.handle('voice:' + name, (event, ...args) => {
+    wc.ipc.handle('voice:' + name, (event, ...args) => {
       check(event)
       return Reflect.apply(handler, undefined, args)
     })

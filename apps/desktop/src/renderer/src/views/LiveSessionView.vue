@@ -977,7 +977,7 @@ const streamingEventUuid = computed((): string | undefined => {
 
       <VoiceConversationBar
         v-if="!isDraft && selectedAgentLocalId===(rootSession?.agents.find(a=>a.isEntryPoint)?.localId??props.liveId)"
-        :enabled="!!conversation.config.value?.dictationEnabled"
+        :enabled="!!conversation.config.value?.dictationEnabled && (!isTerminal || conversation.active.value)"
         :active="conversation.active.value"
         :label="conversation.label.value"
         v-model:auto="conversation.auto.value"
@@ -987,6 +987,7 @@ const streamingEventUuid = computed((): string | undefined => {
       <!-- Message input -->
       <MessageInput
         ref="messageInputRef"
+        :voice-target="selectedAgentLocalId"
         :conversation="conversation.active.value"
         :disabled="switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
         :is-running="!isDraft && session.status === 'running'"

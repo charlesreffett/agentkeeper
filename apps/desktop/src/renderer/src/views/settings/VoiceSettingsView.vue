@@ -17,6 +17,12 @@ const devices = ref<MediaDeviceInfo[]>([]),
   voices = ref<Voice[]>([])
 const progress = ref(0),
   sample = ref('')
+function stopPreview() {
+  mic.cancel()
+  player.stop()
+}
+window.addEventListener('blur', stopPreview)
+onUnmounted(() => window.removeEventListener('blur', stopPreview))
 onUnmounted(api.onModelProgress((p) => (progress.value = p)))
 async function refreshDevices() {
   devices.value = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput')
@@ -26,6 +32,8 @@ const mic = useDictation((t) => {
   sample.value = t
   void refreshDevices()
 })
+watch(() => v.value?.sttEngineId, () => mic.cancel())
+watch(() => v.value?.ttsEngineId, () => player.stop())
 const sections = computed(() => [
   { title: 'Input', key: 'sttEngineId' as const, list: input.value, id: v.value?.sttEngineId ?? '' },
   { title: 'Output', key: 'ttsEngineId' as const, list: output.value, id: v.value?.ttsEngineId ?? '' },

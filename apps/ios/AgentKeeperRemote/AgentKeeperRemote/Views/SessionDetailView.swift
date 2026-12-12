@@ -392,6 +392,15 @@ struct SessionDetailView: View {
     }
 
     // Mirrors the new-session composer: text row, icon row, expanding drawer.
+    private func stopPlayback() {
+        if conversation {
+            playback.stop()
+            listen()
+        } else {
+            endVoice()
+        }
+    }
+
     private func endVoice(){
         conversation = false
         dictation.continuous = false
@@ -415,7 +424,7 @@ struct SessionDetailView: View {
     }
 
     private func listen(){
-        guard conversation,!dictation.busy else {return}
+        guard conversation, !dictation.busy, scenePhase != .background || backgroundVoice else {return}
         if playback.speaking {dictation.bargeIn = { [weak playback] in playback?.stop() }}
         let prefix = inputText
         let engine:SpeechToTextEngine = desktopInput ? DesktopInput(client) : SystemInput()
@@ -462,15 +471,25 @@ struct SessionDetailView: View {
         .font(.caption)
         .padding(.horizontal)
         .onDisappear {endVoice()}
-        .onChange(of:scenePhase){_,phase in if phase == .background && !backgroundVoice {endVoice()} }
+        .onChange(of: scenePhase) { _, phase in
+            // Background consent applies only to a running conversation.
+            if phase == .background && !(conversation && backgroundVoice) { endVoice() }
+        }
         .onChange(of:isRunning){_,running in
-            if running {dictation.cancel();review = "";listen()}
+            if running {
+                if conversation { dictation.cancel(); review = ""; listen() }
+            }
             else if conversation && (sessionStatus == .blocked || sessionStatus == .error) {
                 endVoice()
                 speak(["Please check the session."])
             }
-            else if !reply.isEmpty {let chunks = reply;reply = [];speak(chunks)}
-            else {dictation.cancel();listen()}
+            else if !reply.isEmpty {
+                let chunks = reply
+                reply = []
+                if conversation || (autoRead && scenePhase == .active && !dictation.busy) {
+                    speak(chunks)
+                }
+            } else if conversation { dictation.cancel(); listen() }
         }
         .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){_ in endVoice()}
         .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.routeChangeNotification)){ note in
@@ -497,12 +516,22 @@ struct SessionDetailView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    if playback.speaking {playback.stop();listen();return}
+                    if playback.speaking { stopPlayback(); return }
                     if dictation.listening {dictation.finish();return}
                     if conversation {listen();return}
                     let prefix = inputText
                     let engine: SpeechToTextEngine = desktopInput ? DesktopInput(client) : SystemInput()
-                    Task {await dictation.start(engine) { value,_ in inputText = prefix + value }}
+                    Task {
+                        guard scenePhase != .background, !conversation else { return }
+                        var expected = prefix
+                        let separator = prefix.isEmpty || prefix.last?.isWhitespace == true ? "" : " "
+                        await dictation.start(engine) { value, _ in
+                            // Only replace the last partial we inserted, never intervening edits.
+                            guard inputText == expected else { dictation.cancel(); return }
+                            expected = prefix + separator + value
+                            inputText = expected
+                        }
+                    }
                 } label: {Image(systemName:dictation.listening ? "stop.circle" : "mic")}
                 .disabled(dictation.busy && !dictation.listening)
                 .onDisappear {dictation.cancel()}
@@ -512,7 +541,7 @@ struct SessionDetailView: View {
                     .textFieldStyle(.roundedBorder)
                     .focused($inputFocused)
                     .onSubmit { submitDraft() }
-                    .onChange(of:inputText) {_,_ in if playback.speaking {playback.stop();listen()} }
+                    .onChange(of: inputText) { _, _ in if playback.speaking { stopPlayback() } }
                     .onChange(of: inputText) { old, new in
                         // First keystroke that starts a slash command refreshes the
                         // list so newly-added host commands show without reopening.
@@ -832,13 +861,14 @@ struct SessionDetailView: View {
             // REST history we already loaded. Skip dupes so the count doesn't churn
             // (which would re-trigger scrolling and flicker rows).
             guard !event.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            if events.contains(where: { $0.dedupKey == event.dedupKey }) { continue }
-            events.append(event)
+            // Replay envelopes have no speech. Two real turns can have identical prose.
             let entry = detail?.agents.first(where:{$0.isEntryPoint})?.localId ?? session.localId
-            if (conversation || (autoRead && scenePhase == .active)),event.agentLocalId == entry,
+            if (conversation || (autoRead && scenePhase == .active && !dictation.busy)), event.agentLocalId == entry,
                let chunks = event.speakable,!chunks.isEmpty {
                 if isRunning {reply += chunks} else {speak(chunks)}
             }
+            if events.contains(where: { $0.dedupKey == event.dedupKey }) { continue }
+            events.append(event)
         }
         wsState = .disconnected
     }
@@ -856,6 +886,7 @@ struct SessionDetailView: View {
         let text = inputText.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty || !attachments.isEmpty else { return }
         let toSend = attachments
+        dictation.cancel()
         inputText = ""
         attachments = []
         if !isRunning { awaitingRunStart = true }

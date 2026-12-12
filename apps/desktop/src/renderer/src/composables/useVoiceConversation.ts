@@ -23,9 +23,11 @@ export function useVoiceConversation(
     epoch = 0,
     reply: string[] = [],
     review = ''
+  let held = false
   const running = () => ['running', 'starting'].includes(status() ?? '')
   function listen() {
     if (!active.value || phase.value === 'paused') return
+    if (status() === 'completed' || status() === 'error') return exit()
     if (running()) {
       working()
       return
@@ -36,6 +38,7 @@ export function useVoiceConversation(
   }
   function exit() {
     epoch++
+    held = false
     phase.value = 'off'
     reply = []
     review = ''
@@ -71,7 +74,7 @@ export function useVoiceConversation(
       return
     }
     if (command === 'send' && review && review === box.getText() && !box.getAttachments().length) {
-      box.send()
+      if (!box.send()) listen()
       return
     }
     if (!text || command === 'send') return listen()
@@ -79,12 +82,13 @@ export function useVoiceConversation(
     box.insertTranscript(text)
     review = box.getText()
     if (clean && auto.value && review.trim() === text) {
-      box.send()
+      if (!box.send()) listen()
       return
     }
     listen()
   }
   function level(value: number) {
+    if (held) return
     if (voiced === 0) mic.trim()
     if (phase.value === 'speaking' && performance.now() - started < 300) return
     if (value > 0.022) {
@@ -131,6 +135,7 @@ export function useVoiceConversation(
     mic.cancel()
     player.stop()
     review = ''
+    held = false
     phase.value = 'working'
     silence = voiced = 0
     void mic.start()
@@ -142,6 +147,8 @@ export function useVoiceConversation(
     } else if (s === 'blocked' || s === 'error') {
       exit()
       void player.speak(['Please check the session.'])
+    } else if (s === 'completed' && phase.value !== 'working') {
+      exit()
     } else if (phase.value === 'working') {
       mic.cancel()
       if (reply.length) void speak()
@@ -153,6 +160,7 @@ export function useVoiceConversation(
       if (!document.hasFocus() || document.hidden) player.stop()
       return
     }
+    if (!document.hasFocus() || document.hidden) held = false
     if (config.value?.backgroundConversation) return
     if (document.hidden || !document.hasFocus()) {
       epoch++
@@ -165,17 +173,29 @@ export function useVoiceConversation(
       listen()
     }
   }
-  let held = false
   function key(e: KeyboardEvent) {
     if (!active.value) return
-    if (e.key === 'Escape') exit()
+    if (e.key === 'Escape') return exit()
+    if (e.code !== 'Space') return
     const modifier = config.value?.pushToTalkShortcut === 'Control+Space' ? e.ctrlKey : e.altKey
-    if (e.code === 'Space' && (modifier || held)) {
-      held = e.type === 'keydown'
-      e.preventDefault()
-      e.stopPropagation()
-      if (e.type === 'keyup' && mic.state.value === 'listening') void mic.stop()
+    if (e.type === 'keydown') {
+      if (!modifier && !held) return
+      if (!e.repeat && mic.state.value === 'listening') {
+        held = true
+        // A deliberate interruption must invalidate the old playback completion.
+        if (phase.value === 'speaking') {
+          epoch++
+          player.stop()
+          phase.value = 'listening'
+        }
+      }
+    } else {
+      if (!held) return
+      held = false
+      if (mic.state.value === 'listening' && mic.hasAudio()) void mic.stop()
     }
+    e.preventDefault()
+    e.stopPropagation()
   }
   const unsubscribe = window.agentkeeper.voice.onStop(exit)
   window.addEventListener('keydown', key, true)

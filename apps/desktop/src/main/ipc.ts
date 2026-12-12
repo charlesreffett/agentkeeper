@@ -66,7 +66,7 @@ import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
 import { interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
 import { harnessSecrets } from './secrets'
-import {registerVoice} from './voice'
+import { registerVoice } from './voice'
 import { settingsStore } from './settings'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
 import { isKnownSearchRoot, searchFiles } from './fs-search'
@@ -144,7 +144,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       throw new Error('Unauthorized plugin IPC sender')
     }
   }
-  registerVoice(assertTrustedMainRenderer,mainWebContents)
+  registerVoice(assertTrustedMainRenderer, mainWebContents)
   ipcMain.handle(IPC_CHANNELS.appUpdatesGetState, () => getAppUpdateState())
   ipcMain.handle(IPC_CHANNELS.appUpdatesCheck, () => checkForAppUpdate())
   ipcMain.handle(IPC_CHANNELS.appUpdatesDownload, () => downloadAppUpdate())
@@ -1685,6 +1685,14 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     }
     return '127.0.0.1'
   })
+
+  // macOS can recreate the main window without restarting the process.
+  // Keep the global handler checks bound to exactly one live renderer.
+  return (replacement: Electron.WebContents) => {
+    if (!mainWebContents.isDestroyed()) throw new Error('Main window is still active')
+    mainWebContents = replacement
+    registerVoice(assertTrustedMainRenderer, replacement)
+  }
 }
 
 function broadcastCommandsChanged(): void {

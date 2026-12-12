@@ -174,7 +174,42 @@ const server = http
       assert.deepEqual(await w.evaluate(() => utter), ['fixture entry.'])
     await w.keyboard.press('Escape')
     assert(await w.evaluate(() => tracks.every((t) => t.readyState === 'ended')))
+    // Holding push-to-talk must suppress the silence cutoff until keyup.
+    await w.evaluate(() => { window.playNext = true })
+    await toggle('Start voice')
+    await w.waitForFunction(() => tracks.at(-1)?.readyState === 'live')
+    await w.waitForTimeout(500)
+    await w.keyboard.down('Alt')
+    await w.keyboard.down('Space')
+    await w.waitForTimeout(3200)
+    assert.equal(calls, 2)
+    await w.keyboard.up('Alt')
+    await w.keyboard.up('Space')
+    await w.waitForFunction(() =>
+      Array.from(document.querySelectorAll('textarea')).some((t) => t.value.includes('Fixture transcript 3')),
+    )
+    assert.equal(await w.evaluate(() => sent.length), 2)
+    await w.evaluate(() => { s.status = 'completed' })
+    await w.waitForFunction(() => tracks.every(t => t.readyState === 'ended'))
+    assert.equal(await w.getByText('Start voice', { exact: true }).count(), 0)
     assert.deepEqual(errors, [])
+    if (process.platform === 'darwin') {
+      const next = app.waitForEvent('window', { timeout: 10000 })
+      await app.evaluate(({ BrowserWindow }) => new Promise((resolve) => {
+        const win = BrowserWindow.getAllWindows()[0]
+        win.webContents.once('destroyed', () => resolve())
+        win.destroy()
+      }))
+      await app.evaluate(({ app }) => app.emit('activate'))
+      const reopened = await next
+      await reopened.waitForLoadState('domcontentloaded')
+      const directions = await reopened.evaluate(async () => {
+        const { voice } = await agentkeeper.settings.get()
+        await agentkeeper.settings.set({ voice })
+        return Promise.all(['stt', 'tts'].map(async (d) => (await agentkeeper.voice.listEngines(d)).length))
+      })
+      assert(directions.every((count) => count > 0))
+    }
     console.log('Voice conversation passed')
   } finally {
     await app.close()

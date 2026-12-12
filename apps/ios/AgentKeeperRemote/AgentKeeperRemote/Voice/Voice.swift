@@ -45,7 +45,18 @@ import SwiftUI
   let client: APIClient
   var result: ((String, Bool) -> Void)?
   var upload: Task<Void, Never>?
-  final class Recording { var data = Data() }
+  // The input tap runs on the audio thread. Snapshot under the same lock
+  // when finish() races the last callback.
+  final class Recording {
+    private var data = Data()
+    private let lock = NSLock()
+    func append(_ bytes: Data) {
+      lock.withLock {
+        if data.count + bytes.count <= 9_600_000 { data.append(bytes) }
+      }
+    }
+    func snapshot() -> Data { lock.withLock { data } }
+  }
   let recording = Recording()
   init(_ client: APIClient) { self.client = client }
   func begin(_ result: @escaping (String, Bool) -> Void) async throws -> (AVAudioPCMBuffer) -> Void
@@ -67,14 +78,16 @@ import SwiftUI
         supplied = true
         return input
       }
-      if store.data.count < 9_600_000, let samples = output.int16ChannelData {
-        store.data.append(Data(bytes: samples[0], count: Int(output.frameLength) * 2))
+      if let samples = output.int16ChannelData {
+        store.append(Data(bytes: samples[0], count: Int(output.frameLength) * 2))
       }
     }
   }
   func finish() {
+    let pcm = recording.snapshot()
     upload = Task {
-      let text = try? await client.transcribe(recording.data)
+      guard !Task.isCancelled else { return }
+      let text = try? await client.transcribe(pcm)
       if !Task.isCancelled { result?(text ?? "", true) }
     }
   }
@@ -191,6 +204,7 @@ import SwiftUI
 @MainActor final class SystemOutput: TextToSpeechEngine {
   let speaker = AVSpeechSynthesizer()
   func speak(_ chunks: [String]) async throws {
+    try Task.checkCancellation()
     for chunk in chunks { speaker.speak(AVSpeechUtterance(string: chunk)) }
     try await Task.sleep(for: .milliseconds(150))
     while speaker.isSpeaking { try await Task.sleep(for: .milliseconds(80)) }
@@ -225,6 +239,7 @@ import SwiftUI
     speaking = true
     playback = Task {
       do {
+        try Task.checkCancellation()
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(
           .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
