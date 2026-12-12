@@ -72,7 +72,9 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     if (options.effort) args.push('--config', `model_reasoning_effort=${JSON.stringify(options.effort)}`)
     for (const imagePath of imagePaths) args.push('--image', imagePath)
     const composed = options.systemPrompt ? `${options.systemPrompt}\n\n${prompt}` : prompt
-    args.push(composed)
+    // `codex exec --image` accepts one or more paths, so without an option
+    // terminator it consumes the positional prompt as another image path.
+    args.push('--', composed)
     return args
   }
 
