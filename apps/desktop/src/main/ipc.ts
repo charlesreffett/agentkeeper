@@ -63,7 +63,7 @@ import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitR
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { interruptSession, terminateSession, resumeSession, sendInput, steerInput, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
+import { interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
 import { harnessSecrets } from './secrets'
 import { settingsStore } from './settings'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
@@ -411,6 +411,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
   ipcMain.handle(IPC_CHANNELS.sessionListQueued, (_event, sessionId: string) => listQueued(sessionId))
   ipcMain.handle(IPC_CHANNELS.sessionRemoveQueued, (_event, id: string) => removeQueued(id))
+  ipcMain.handle(IPC_CHANNELS.sessionSteerQueued, async (_event, id: string) => {
+    const sessionLocalId = await steerQueued(id)
+    sessionRegistry.touchSessionUserMessage(sessionLocalId)
+  })
   ipcMain.handle(IPC_CHANNELS.sessionUpdateQueued, (_event, id: string, text: string) => updateQueued(id, text))
   ipcMain.handle(IPC_CHANNELS.sessionSendQueuedNow, async (_event, sessionId: string) => {
     const target = await resolveInputTarget(sessionId)

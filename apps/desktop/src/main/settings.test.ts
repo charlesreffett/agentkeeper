@@ -41,6 +41,28 @@ describe('plugin developer-mode settings', () => {
   })
 })
 
+describe('mid-turn delivery settings', () => {
+  beforeEach(() => {
+    state.userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-settings-'))
+  })
+
+  afterEach(() => {
+    fs.rmSync(state.userDataPath, { recursive: true, force: true })
+  })
+
+  it('defaults to queue and persists steer', () => {
+    expect(settingsStore.get().midTurnDelivery).toBe('queue')
+    settingsStore.set({ midTurnDelivery: 'steer' })
+    expect(settingsStore.get().midTurnDelivery).toBe('steer')
+  })
+
+  it('falls back to queue for malformed persisted values', () => {
+    const settingsPath = path.join(state.userDataPath, 'settings.json')
+    fs.writeFileSync(settingsPath, JSON.stringify({ midTurnDelivery: 'later' }))
+    expect(settingsStore.get().midTurnDelivery).toBe('queue')
+  })
+})
+
 describe('theme settings persistence', () => {
   beforeEach(() => {
     state.userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-settings-'))

@@ -8,6 +8,7 @@ function memory(initial: PersistedQueueEntry[] = []): QueuePersistence & { rows:
     loadAll: () => [...rows.values()],
     insert: (row) => { rows.set(row.id, { ...row }) },
     updateText: (id, text) => { const row = rows.get(id); if (row) row.text = text },
+    updatePosition: (id, position) => { const row = rows.get(id); if (row) row.position = position },
     delete: (id) => { rows.delete(id) },
   }
 }
@@ -43,6 +44,20 @@ describe('InputQueueStore', () => {
     expect(entry.state).toBe('held')
     expect(entry.message).toBeNull()
     expect(store.hasPending('agent')).toBe(false)
+  })
+
+  it('promotes an entry and persists the new order', () => {
+    const persistence = memory()
+    const store = new InputQueueStore(persistence)
+    const first = store.add({ ...base, text: 'first', state: 'pending' })
+    store.add({ agentLocalId: 'other', sessionLocalId: 'session', text: 'other', state: 'pending' })
+    const second = store.add({ ...base, text: 'second', state: 'pending' })
+
+    store.promote(second.id)
+
+    expect(store.listForAgent('agent').map((entry) => entry.text)).toEqual(['second', 'first'])
+    expect([...persistence.rows.values()].sort((a, b) => a.position - b.position).map((entry) => entry.text))
+      .toEqual(['second', 'other', 'first'])
   })
 
   it('reloads persisted rows as held after a restart and keeps ordering', () => {

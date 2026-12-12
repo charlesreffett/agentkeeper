@@ -12,9 +12,8 @@ const DEFAULTS: AppSettings = {
   defaultModel: 'default',
   defaultEffort: 'medium',
   defaultUseWorktree: false,
-  enterToSend: false,
   composerPredictionsEnabled: false,
-  sendModifier: 'auto' as const,
+  midTurnDelivery: 'queue' as const,
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
   usageRetentionDays: 90,
@@ -37,7 +36,7 @@ const DEFAULTS: AppSettings = {
   lastUsedModels: {},
 }
 
-const SEND_MODIFIER_VALUES: AppSettings['sendModifier'][] = ['auto', 'meta', 'ctrl', 'alt', 'shift']
+const MID_TURN_DELIVERY_VALUES: AppSettings['midTurnDelivery'][] = ['queue', 'steer']
 const THEME_VALUES: AppSettings['theme'][] = ['system', 'light', 'dark']
 const NOTIFICATIONS_VALUES: AppSettings['notifications'][] = ['all', 'notification-only', 'sound-only', 'toast', 'disabled']
 const NOTIFICATION_SOUND_VALUES: AppSettings['notificationSound'][] = ['chime', 'bell', 'ping', 'ding', 'pulse']
@@ -60,8 +59,8 @@ function read(): AppSettings {
     if (!ROLE_EFFORT_VALUES.includes(merged.defaultEffort)) {
       merged.defaultEffort = DEFAULTS.defaultEffort
     }
-    if (!SEND_MODIFIER_VALUES.includes(merged.sendModifier)) {
-      merged.sendModifier = DEFAULTS.sendModifier
+    if (!MID_TURN_DELIVERY_VALUES.includes(merged.midTurnDelivery)) {
+      merged.midTurnDelivery = DEFAULTS.midTurnDelivery
     }
     if (!THEME_VALUES.includes(merged.theme)) {
       merged.theme = DEFAULTS.theme

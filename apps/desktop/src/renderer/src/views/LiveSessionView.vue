@@ -41,8 +41,7 @@ const rewriteError = ref<string | null>(null)
 
 const props = defineProps<{
   liveId: string
-  enterToSend?: boolean
-  sendModifier?: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
+  midTurnDelivery?: 'queue' | 'steer'
   composerPredictionsEnabled?: boolean
 }>()
 
@@ -953,8 +952,7 @@ const streamingEventUuid = computed((): string | undefined => {
         ref="messageInputRef"
         :disabled="(!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
         :is-running="!isDraft && session.status === 'running'"
-        :enter-to-send="props.enterToSend"
-        :send-modifier="props.sendModifier"
+        :mid-turn-delivery="props.midTurnDelivery"
         :project-path="session.projectPath"
         :worktree-path="session.worktreePath"
         :harness-id="session.harnessId"

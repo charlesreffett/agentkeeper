@@ -11,13 +11,18 @@ import { NOTIFICATION_SOUND_LABELS, NOTIFICATION_SOUND_VALUES, playNotificationS
 
 type GeneralDraft = Pick<AppSettings,
   'defaultUseWorktree' | 'gitSwitchWithoutSoftReject' | 'sessionExpiryEnabled' |
-  'sessionExpiryDays' | 'notifications' | 'notificationSound' | 'enterToSend' |
-  'composerPredictionsEnabled' | 'sendModifier'>
+  'sessionExpiryDays' | 'notifications' | 'notificationSound' |
+  'composerPredictionsEnabled' | 'midTurnDelivery'>
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<GeneralDraft | null>(null)
 const baseline = ref<GeneralDraft | null>(null)
 const saving = ref(false)
+const isMac = /Mac/i.test(navigator.platform)
+
+const alternateDeliveryShortcut = computed(() => {
+  return `${isMac ? 'Command' : 'Control'}+Enter`
+})
 
 function selectGeneral(settings: AppSettings): GeneralDraft {
   return {
@@ -27,9 +32,8 @@ function selectGeneral(settings: AppSettings): GeneralDraft {
     sessionExpiryDays: settings.sessionExpiryDays,
     notifications: settings.notifications,
     notificationSound: settings.notificationSound,
-    enterToSend: settings.enterToSend,
     composerPredictionsEnabled: settings.composerPredictionsEnabled,
-    sendModifier: settings.sendModifier,
+    midTurnDelivery: settings.midTurnDelivery,
   }
 }
 
@@ -106,9 +110,24 @@ useSettingsLeavePrompt(isDirty, save)
       <section class="space-y-3" aria-labelledby="message-heading">
         <h2 id="message-heading" class="text-sm font-semibold">Message sending</h2>
         <div class="divide-y rounded-lg border">
-          <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">Enter to send</span><span class="mt-0.5 block text-xs text-muted-foreground">When off, modifier+Enter sends and Enter inserts a newline.</span></span><Switch v-model="draft.enterToSend" aria-label="Enter to send" /></label>
           <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">Suggested replies</span><span class="mt-0.5 block text-xs text-muted-foreground">Use one additional request through the session's configured harness after each reply. Never calls vendor-private prediction endpoints.</span></span><Switch v-model="draft.composerPredictionsEnabled" aria-label="Suggested replies" /></label>
-          <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">Send modifier</span><span class="mt-0.5 block text-xs text-muted-foreground">Modifier used with Enter when Enter-to-send is disabled.</span></span><select v-model="draft.sendModifier" class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-52"><option value="auto">System default</option><option value="meta">Command / Meta</option><option value="ctrl">Control</option><option value="alt">Alt / Option</option><option value="shift">Shift</option></select></label>
+          <fieldset class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+            <legend class="sr-only">Default delivery while an agent is working</legend>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-medium">While the agent is working</span>
+              <span class="mt-0.5 block text-xs text-muted-foreground">Enter uses the primary action. {{ alternateDeliveryShortcut }} uses the other action. Shift+Enter starts a new line.</span>
+            </span>
+            <div class="grid w-full grid-cols-2 gap-2 sm:w-auto">
+              <label class="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm focus-within:ring-2 focus-within:ring-ring">
+                <input v-model="draft.midTurnDelivery" type="radio" name="mid-turn-delivery" value="queue" class="accent-primary" />
+                Queue
+              </label>
+              <label class="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm focus-within:ring-2 focus-within:ring-ring">
+                <input v-model="draft.midTurnDelivery" type="radio" name="mid-turn-delivery" value="steer" class="accent-primary" />
+                Steer
+              </label>
+            </div>
+          </fieldset>
         </div>
       </section>
     </template>

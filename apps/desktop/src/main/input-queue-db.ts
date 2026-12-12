@@ -29,6 +29,9 @@ export const queuePersistence: QueuePersistence = {
   updateText(id, text) {
     getDb().update(queuedMessages).set({ text }).where(eq(queuedMessages.id, id)).run()
   },
+  updatePosition(id, position) {
+    getDb().update(queuedMessages).set({ position }).where(eq(queuedMessages.id, id)).run()
+  },
   delete(id) {
     getDb().delete(queuedMessages).where(eq(queuedMessages.id, id)).run()
   },

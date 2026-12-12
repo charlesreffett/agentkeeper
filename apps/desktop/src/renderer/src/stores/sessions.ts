@@ -1637,6 +1637,10 @@ export const useSessionStore = defineStore('sessions', () => {
     await window.agentkeeper.sessions.removeQueued(id)
   }
 
+  async function steerQueued(id: string): Promise<void> {
+    await window.agentkeeper.sessions.steerQueued(id)
+  }
+
   async function updateQueued(id: string, text: string): Promise<void> {
     await window.agentkeeper.sessions.updateQueued(id, text)
   }
@@ -1779,6 +1783,7 @@ export const useSessionStore = defineStore('sessions', () => {
     queuedFor,
     loadQueued,
     removeQueued,
+    steerQueued,
     updateQueued,
     sendQueuedNow,
     agencyCapacities,

@@ -53,9 +53,8 @@ const settings = ref<AppSettings>({
   defaultModel: 'default',
   defaultEffort: 'medium',
   defaultUseWorktree: false,
-  enterToSend: false,
   composerPredictionsEnabled: false,
-  sendModifier: 'auto',
+  midTurnDelivery: 'queue',
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
   usageRetentionDays: 90,
@@ -158,9 +157,8 @@ onUnmounted(() => {
       <LiveSessionView
         v-if="sessionExists"
         :live-id="id"
-        :enter-to-send="settings.enterToSend"
         :composer-predictions-enabled="settings.composerPredictionsEnabled"
-        :send-modifier="settings.sendModifier"
+        :mid-turn-delivery="settings.midTurnDelivery"
       />
       <div
         v-else-if="loading"
