@@ -72,6 +72,28 @@ describe('UsageLimitHolds', () => {
     expect(t.holds.list()).toEqual([])
   })
 
+  it('does not resurrect a stopped or deleted session after an in-flight failure', async () => {
+    const t = setup(); current = t.holds
+    t.holds.hold({ ...base, resetsAt: null })
+    t.resume.mockRejectedValueOnce(new Error('stopped'))
+    const attempt = t.holds.continueNow('a1')
+    t.holds.release('s1')
+    await expect(attempt).rejects.toThrow('stopped')
+    expect(t.holds.list()).toEqual([])
+  })
+
+  it('restores a failed retry without rearming the timer or losing the payload', async () => {
+    const t = setup(); current = t.holds
+    t.holds.hold({ ...base, resetsAt: null })
+    t.holds.setAutoContinue('a1', true)
+    t.resume.mockRejectedValueOnce(new Error('spawn failed'))
+    await expect(t.holds.continueNow('a1')).rejects.toThrow('spawn failed')
+    expect(t.holds.get('a1')).toMatchObject({ autoContinue: false, nextAttemptAt: null })
+    await t.holds.continueNow('a1')
+    expect(t.resume).toHaveBeenLastCalledWith('a1', 'replay')
+    expect(t.holds.list()).toEqual([])
+  })
+
   it('continues immediately on demand', async () => {
     const t = setup(); current = t.holds
     t.holds.hold({ ...base, resetsAt: t.at() + 3_600_000 })

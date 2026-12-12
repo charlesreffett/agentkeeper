@@ -1,0 +1,90 @@
+import { getCapabilities } from './capabilities'
+import { getAgent, getSession } from './session-registry'
+import { getAvailableModels } from './models'
+import { permissionModeFor } from './permission-modes'
+import { readSession } from './sessions'
+import { captureImages, digest, readContext, storedImages, writeContext } from './context-store'
+import { composeHistory, readAgentEvents, recentHistory, visibleText } from '../shared/transcript-history'
+import { contextText, suggestSummary, type ContextChoice, type ContextNotes, type ContextPreview } from '../shared/session-context'
+
+export function fallbackPermission(target: string) {
+  if (target === 'codex' || target === 'claude-code') return 'Full access (no approval prompts)'
+  return 'Harness defaults'
+}
+
+export async function sessionPreview(id: string, harness?: string, model?: string, held = false, pendingImages: string[] = []): Promise<ContextPreview> {
+  const agent = getAgent(id)
+  const session = agent && getSession(agent.sessionLocalId)
+  if (!agent || !session) throw new Error('Session no longer exists.')
+  const target = harness ?? agent.harnessId ?? session.harnessId ?? 'claude-code'
+  const agencyMode = session.agencyId ? ((await getCapabilities(target)).agencies ? 'team' : 'solo') : undefined
+  const permission = await permissionModeFor(target, agencyMode ? undefined : session.permissionMode)
+    ?? fallbackPermission(target)
+  const catalog = await getAvailableModels(target)
+  const window = catalog.models.find(m => m.value === (model ?? session.model))?.contextWindow
+  // This is a conservative text estimate. Model catalogs do not expose tokenizers.
+  const budget = Math.min(40_000, window ? Math.floor(window * 1.5) : 40_000)
+  let missing = 0
+  const events = await readAgentEvents({ ...agent, harnessId: agent.harnessId ?? session.harnessId },
+    session.worktreePath ?? session.projectPath, readSession, () => missing++)
+  const lines: string[] = []
+  for (const event of events) {
+    const text = visibleText(event)
+    if (text) lines.push(event.role + ': ' + text)
+    if (event.role !== 'user' || event.isMeta || event.isSidechain || event.parentToolUseId || event.kind === 'progress') continue
+    for (const block of event.content) {
+      if (block.type !== 'image') continue
+      const source = block.source as { data?: string; media_type?: string } | null
+      if (!source?.data || !source.media_type) { missing++; continue }
+      captureImages(id, event.harnessId ?? session.harnessId ?? 'unknown', [{ name: 'Image · ' + event.timestamp, mimeType: source.media_type, content: source.data }])
+    }
+  }
+  const checkpoint = readContext(id, 'checkpoint')
+  const tasks = agencyMode ? [] : session.planState?.map(task => task.status + ' · ' + task.content) ?? []
+  const suggested = suggestSummary([...new Set([...(checkpoint?.lines ?? []), ...lines, ...tasks])])
+  const saved = readContext(id, 'notes')
+  const notes = saved ?? { summary: suggested, pins: [], captions: {}, images: [], search: false }
+  const objective = (agencyMode ? agent.initialPrompt : session.initialPrompt).slice(0, 3000)
+  const recent = recentHistory(events, Math.min(24_000, Math.max(0, budget - objective.length - 8000)))
+  const images = storedImages(id)
+  const revision = digest(JSON.stringify([agent, agencyMode, objective, session.model, target, model, permission, held, pendingImages, notes, recent,
+    images.map(i => i.digest), missing, checkpoint?.updated, budget]))
+  return {
+    revision, agencyMode, role: agent.roleName ?? undefined, notes, suggested, objective, recent,
+    sources: lines, images, missing, updated: checkpoint?.updated ?? null, permission,
+    imageInput: target === 'claude-code' || target === 'codex', held, pendingImages, budget,
+  }
+}
+
+export function prepareChoice(preview: ContextPreview, choice: ContextChoice, switching: boolean) {
+  if (preview.revision !== choice.revision) throw new Error('Session changed. Refresh the preview and try again.')
+  const images = [...new Set(choice.images)]
+  const captions: Record<string, string> = {}
+  let size = 0
+  for (const key of images) {
+    const image = preview.images.find(i => i.digest === key)
+    if (!image) throw new Error('Image unavailable.')
+    if (choice.captions[key]) captions[key] = choice.captions[key]!.trim().slice(0, 500)
+    if (!preview.imageInput && !captions[key] && switching) throw new Error('Describe or deselect images for this text-only adapter.')
+    size += image.size
+  }
+  if (switching && !preview.imageInput && preview.pendingImages.some(key => !captions[key])) {
+    throw new Error('Select and describe each interrupted image or choose an image-capable harness.')
+  }
+  if (images.length > 8 || size > 16_000_000) throw new Error('Select up to 8 images totaling 12 MB.')
+  const notes: ContextNotes = {
+    summary: choice.summary.trim(), images, captions, pins: [...new Set(choice.pins)],
+    search: !preview.agencyMode && choice.search === true,
+  }
+  const prefix = composeHistory(preview.objective, preview.recent, contextText(notes))
+  if (contextText(notes).length > 6500 || prefix.length > preview.budget) throw new Error('Shorten your notes or remove some pins to fit the context budget.')
+  const descriptions = preview.imageInput ? undefined : preview.pendingImages.filter(key => captions[key])
+  return { notes, pending: { prefix, images: preview.imageInput ? images : [], descriptions } }
+}
+
+export async function saveSessionNotes(id: string, choice: ContextChoice, held: boolean, pendingImages: string[]) {
+  const preview = await sessionPreview(id, undefined, undefined, held, pendingImages)
+  const { notes, pending } = prepareChoice(preview, choice, false)
+  writeContext(id, 'notes', notes)
+  if (readContext(id, 'pending')) writeContext(id, 'pending', pending)
+}

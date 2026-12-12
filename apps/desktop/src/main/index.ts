@@ -24,7 +24,7 @@ import { pruneExpiredIfEnabled } from './session-registry'
 import { activatePlugins, pruneLegacyBundledPlugins, WorkItemRegistryImpl } from './plugins'
 import { unloadDevPlugin, clearDevPluginRegistry } from './plugin-manager.js'
 import { setWebContentsOnActiveHosts } from './plugin-loader.js'
-import { setWorkItemRegistry } from './agent'
+import { restoreUsageHolds, setWorkItemRegistry } from './agent'
 import { initPricing } from './pricing'
 import { init as initCostLedger, flush as flushCostLedger } from './cost-ledger'
 import { initDb } from './db/index'
@@ -376,6 +376,7 @@ app.whenReady().then(async () => {
   startUsageScanner()
   const win = createWindow()
   const replaceMainRenderer = registerIpcHandlers(registry, win.webContents)
+  restoreUsageHolds()
   wirePluginEventRelay(win)
   await activatePlugins(registry, win.webContents)
   initializeAppUpdater()
