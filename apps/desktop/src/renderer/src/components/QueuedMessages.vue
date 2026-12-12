@@ -128,13 +128,14 @@ function sendNow() {
         <button
           v-if="editingId !== message.id"
           type="button"
-          class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+          class="flex min-h-7 items-center gap-1 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           title="Steer with this message"
           :aria-label="`Steer with queued message: ${message.text || message.attachmentNames.join(', ')}`"
           :disabled="busyId === message.id"
           @click="run(message.id, () => store.steerQueued(message.id))"
         >
           <Zap :size="14" />
+          Steer
         </button>
         <button
           v-if="editingId !== message.id"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, toRaw } from 'vue'
-import { OctagonX, Plus, SquareSlash, SendHorizontal, Zap } from '@/components/icons/app-icons'
+import { OctagonX, Plus, SquareSlash, SendHorizontal } from '@/components/icons/app-icons'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useCommandAutocomplete } from '@/composables/useCommandAutocomplete'
 import { useFileMentions } from '@/composables/useFileMentions'
@@ -171,10 +171,6 @@ function deliver(mode: 'send' | 'steer') {
 
 function send() {
   deliver('send')
-}
-
-function steer() {
-  deliver('steer')
 }
 
 function deliverDefault() {
@@ -488,29 +484,14 @@ defineExpose({
                 v-if="props.isRunning"
                 v-show="text.trim() || attachments.length > 0"
                 type="button"
-                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
-                :class="defaultMidTurnDelivery === 'steer' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'"
-                :title="defaultMidTurnDelivery === 'steer' ? `Steer — default action (${defaultShortcutLabel})` : `Steer — alternate action (${oppositeShortcutLabel})`"
+                class="flex items-center gap-1 rounded bg-primary px-1.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+                :title="`${defaultMidTurnDelivery === 'steer' ? 'Steer' : 'Queue'} message (${defaultShortcutLabel}); ${oppositeMidTurnDelivery === 'steer' ? 'steer' : 'queue'} instead with ${oppositeShortcutLabel}`"
                 :disabled="disabled || sending"
                 @mousedown.prevent
-                @click="steer"
-              >
-                <Zap :size="15" />
-                Steer
-              </button>
-              <button
-                v-if="props.isRunning"
-                v-show="text.trim() || attachments.length > 0"
-                type="button"
-                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
-                :class="defaultMidTurnDelivery === 'queue' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'"
-                :title="defaultMidTurnDelivery === 'queue' ? `Queue — default action (${defaultShortcutLabel})` : `Queue — alternate action (${oppositeShortcutLabel})`"
-                :disabled="disabled || sending"
-                @mousedown.prevent
-                @click="send"
+                @click="deliverDefault"
               >
                 <SendHorizontal :size="16" />
-                Queue
+                Send
               </button>
               <button
                 v-else
