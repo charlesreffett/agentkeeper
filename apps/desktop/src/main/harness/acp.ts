@@ -4,7 +4,7 @@ import readline from 'node:readline'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessLimitSnapshot, HarnessUsageReader, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessMaintenanceDescriptor, HarnessLimitSnapshot, HarnessUsageReader, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { spawnHarnessProcess } from './cli-process'
@@ -100,6 +100,8 @@ type AcpHarnessConfig = {
   usage?: HarnessUsageReader
   readLimits?: (runCLI: (args: string[]) => Promise<string>) => Promise<HarnessLimitSnapshot>
   probeAuth?: (runCLI: (args: string[]) => Promise<string>) => Promise<HarnessAuthDetail>
+  selfUpdate: { args: string[]; owns(realPath: string): boolean }
+  latestSelfVersion?: (runCLI: (args: string[]) => Promise<string>) => Promise<string | null>
 }
 
 // Strips terminal colour codes so status text can be matched.
@@ -136,6 +138,15 @@ export function modelsFromAcp(value: unknown, fallback: HarnessModelInfo): Harne
   }).filter((model) => !!model.value)
 }
 
+export function grokLatestFromCheck(output: string): string | null {
+  try {
+    const parsed = JSON.parse(output) as { latestVersion?: unknown }
+    return typeof parsed.latestVersion === 'string' && parsed.latestVersion ? parsed.latestVersion : null
+  } catch {
+    return null
+  }
+}
+
 export class AcpHarnessAdapter implements HarnessAdapter {
   readonly id: string
   readonly name: string
@@ -146,12 +157,19 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     skillInvocation: 'none',
   }
   readonly authentication: HarnessAdapter['authentication']
+  readonly maintenance: HarnessMaintenanceDescriptor
   readonly usage?: HarnessUsageReader
   readonly readLimits?: () => Promise<HarnessLimitSnapshot>
   constructor(private config: AcpHarnessConfig) {
     this.id = config.id
     this.name = config.name
     this.authentication = { login: { ...config.login, label: 'Authenticate' } }
+    const latestSelfVersion = config.latestSelfVersion
+    this.maintenance = {
+      binary: () => resolveBin(config.bin),
+      selfUpdate: config.selfUpdate,
+      latestSelfVersion: latestSelfVersion ? () => latestSelfVersion((args) => this.runCLI(args, { timeout: 15_000 })) : undefined,
+    }
     this.usage = config.usage
     const readLimits = config.readLimits
     if (readLimits) this.readLimits = () => readLimits((args) => this.runCLI(args, { timeout: 15_000 }))
@@ -349,8 +367,13 @@ export class AcpHarnessAdapter implements HarnessAdapter {
 export const cursorHarness = new AcpHarnessAdapter({ id: 'cursor', name: 'Cursor', bin: { harnessId: 'cursor', fallbackBins: ['cursor-agent'], envVar: 'CURSOR_AGENT_BIN' }, args: ['acp'], authMethod: 'cursor_login', defaultModel: 'default', provider: 'Cursor', login: { command: 'cursor-agent', args: ['login'] },
   // Read the status text even when the command exits non-zero.
   probeAuth: async (runCLI) => cursorAuthFromStatus(await runCLI(['status']).catch((e: { stdout?: string }) => e.stdout ?? '')),
+  // Cursor publishes no version feed, so its updater runs blind.
+  selfUpdate: { args: ['update'], owns: (realPath) => realPath.includes('/cursor-agent/') },
 })
 export const grokHarness = new AcpHarnessAdapter({ id: 'grok', name: 'Grok', bin: { harnessId: 'grok', fallbackBins: ['grok'], envVar: 'GROK_BIN' }, args: ['agent', 'stdio'], authMethod: 'cached_token', defaultModel: 'grok-build', provider: 'xAI', login: { command: 'grok', args: ['login'] },
   usage: grokUsageReader(),
   probeAuth: async () => grokAuthDetail(),
+  // `grok update` routes through whichever installer laid the CLI down.
+  selfUpdate: { args: ['update'], owns: () => true },
+  latestSelfVersion: async (runCLI) => grokLatestFromCheck(await runCLI(['update', '--check', '--json'])),
   updatesFile: (sessionId, cwd) => path.join(process.env['GROK_HOME'] || path.join(os.homedir(), '.grok'), 'sessions', encodeURIComponent(cwd), sessionId, 'updates.jsonl') })

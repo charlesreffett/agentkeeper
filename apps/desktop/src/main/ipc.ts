@@ -83,6 +83,7 @@ import { syncMobileServer } from './mobile-server'
 import { startWatching, stopWatching } from './watcher.js'
 import { registerTerminalHandlers } from './terminal'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
+import { checkHarnessUpdates, getHarnessUpdatesState, onHarnessUpdateSettingsChanged, updateHarness } from './harness-updates'
 import { cancelComposerPrediction, generateComposerPrediction } from './composer-predictions'
 import type {
   AgencyDraft,
@@ -145,6 +146,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.appUpdatesCheck, () => checkForAppUpdate())
   ipcMain.handle(IPC_CHANNELS.appUpdatesDownload, () => downloadAppUpdate())
   ipcMain.handle(IPC_CHANNELS.appUpdatesInstall, () => installAppUpdate())
+  ipcMain.handle(IPC_CHANNELS.harnessUpdatesGetState, () => getHarnessUpdatesState())
+  ipcMain.handle(IPC_CHANNELS.harnessUpdatesCheck, () => checkHarnessUpdates())
+  ipcMain.handle(IPC_CHANNELS.harnessUpdatesRun, (event, harnessId: string) => { assertTrustedMainRenderer(event); return updateHarness(String(harnessId)) })
 
   // Every session — including ones revived via resume/auto-resume paths that
   // don't pass an mcpFactory — gets the agentkeeper MCP server. General chats
@@ -465,6 +469,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
           void refreshAvailableModels(id)
         }
       }
+      if (safePartial.harnessBins || safePartial.harnessUpdateChecks !== undefined) onHarnessUpdateSettingsChanged()
       return updated
     },
   )

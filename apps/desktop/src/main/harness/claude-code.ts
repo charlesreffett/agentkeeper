@@ -4,7 +4,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import type { HarnessLimitSnapshot, HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPluginInvocable, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessLimitSnapshot, HarnessAdapter, HarnessMaintenanceDescriptor, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPluginInvocable, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveClaudeAuth, harnessSecrets } from '../secrets'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
@@ -58,6 +58,21 @@ function externalClaudeOptions() {
   } as const
 }
 
+/** The native updater follows the user's `autoUpdatesChannel`, so the version
+ *  worth advertising is the head of that channel, not npm's `latest` tag. */
+async function fetchClaudeNativeLatest(): Promise<string | null> {
+  const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
+  let channel = 'latest'
+  try {
+    const settings = JSON.parse(await fs.readFile(path.join(configDir, 'settings.json'), 'utf8')) as { autoUpdatesChannel?: unknown }
+    if (settings.autoUpdatesChannel === 'stable') channel = 'stable'
+  } catch { /* no settings file: default channel */ }
+  const response = await fetch(`https://downloads.claude.ai/claude-code-releases/${channel}`, { signal: AbortSignal.timeout(5_000) })
+  if (!response.ok) throw new Error(`Claude Code release feed answered ${response.status}`)
+  const version = (await response.text()).trim()
+  return /^\d+\.\d+\.\d+$/.test(version) ? version : null
+}
+
 export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   readonly id = 'claude-code'
   readonly name = 'Claude Code'
@@ -84,6 +99,17 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   }
   readonly authentication = {
     login: { command: 'claude', args: ['auth', 'login'], label: 'Authenticate' },
+  }
+  readonly maintenance: HarnessMaintenanceDescriptor = {
+    binary: () => resolveBin(CLAUDE_BIN),
+    npmPackage: '@anthropic-ai/claude-code',
+    selfUpdate: {
+      args: ['update'],
+      // A plain file at ~/.local/bin/claude can be a wrapper the native
+      // updater doesn't own; only the versioned store proves a native install.
+      owns: (realPath) => /\/\.local\/share\/claude\/|\/claude\/versions\//i.test(realPath),
+    },
+    latestSelfVersion: () => fetchClaudeNativeLatest(),
   }
 
   private async resolvedAuth() {

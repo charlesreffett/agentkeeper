@@ -53,6 +53,10 @@ export const queryKeys = {
     list: () => ['plugins', 'list'] as const,
     updates: () => ['plugins', 'updates'] as const,
   },
+  updates: {
+    app: () => ['updates', 'app'] as const,
+    harnesses: () => ['updates', 'harnesses'] as const,
+  },
   harness: {
     list: () => ['harness', 'list'] as const,
     active: () => ['harness', 'active'] as const,

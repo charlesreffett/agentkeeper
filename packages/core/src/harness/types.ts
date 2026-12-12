@@ -59,6 +59,27 @@ export interface HarnessAuthenticationDescriptor {
   login?: { command: string; args: string[]; label?: string }
 }
 
+/** What the app needs to keep a harness's CLI current. Package-manager installs
+ *  (npm, pnpm, bun, Homebrew) are recognized from the binary's real path; the
+ *  descriptor covers what only the adapter knows. */
+export interface HarnessMaintenanceDescriptor {
+  /** The binary the adapter would spawn right now, or null when none resolves. */
+  binary(): string | null
+  /** npm package that ships this CLI — enables npm-family install detection
+   *  and registry version lookups. */
+  npmPackage?: string
+  /** The CLI's own updater, for installs it manages (native installers). */
+  selfUpdate?: {
+    args: string[]
+    /** True when the binary's real path belongs to an install the updater can see. */
+    owns(realPath: string): boolean
+    env?(realPath: string): Record<string, string>
+  }
+  /** Version the self-updater would install; null when it can't be learned.
+   *  Absent falls back to the npm registry. */
+  latestSelfVersion?(): Promise<string | null>
+}
+
 export interface HarnessCLIOptions {
   cwd?: string
   env?: Record<string, string>
@@ -305,6 +326,10 @@ export interface HarnessAdapter {
   readonly capabilities: HarnessCapabilities
   readonly configuration?: HarnessConfigurationDescriptor
   readonly authentication?: HarnessAuthenticationDescriptor
+  readonly maintenance?: HarnessMaintenanceDescriptor
+  /** Called after the binary was replaced, so long-lived child processes can
+   *  restart onto the new version. Per-turn spawners need nothing. */
+  onBinaryUpdated?(): void
 
   /** Optional runtime refinement of {@link capabilities}. This is the
    *  CLI-wrapping seam: a harness that shells out to a binary parses its

@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/sidebar'
 import { openSettings } from '@/lib/settingsNavigation'
 import UsageLimitRing from '@/components/usage/UsageLimitRing.vue'
+import UpdatesPill from '@/components/UpdatesPill.vue'
 import { useUsageLimits } from '@/composables/useUsage'
 import { shortWindowLabel, tightestWindow } from '@/lib/usagePace'
 import { useSessionStore } from '@/stores/sessions'
@@ -225,6 +226,7 @@ function openAppSettings() {
 
     <SidebarFooter class="border-t border-sidebar-border">
       <SidebarMenu>
+        <UpdatesPill />
         <SidebarMenuItem>
           <SidebarMenuButton
             size="sm"
