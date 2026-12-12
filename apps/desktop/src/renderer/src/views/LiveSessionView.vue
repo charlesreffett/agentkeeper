@@ -372,6 +372,27 @@ async function onSend(
   }
 }
 
+async function onSteer(
+  text: string,
+  attachments: Attachment[],
+  settle: (successful: boolean) => void,
+) {
+  clearPrediction()
+  if (isDraft.value) {
+    settle(false)
+    return
+  }
+  try {
+    await store.steer(props.liveId, text, attachments)
+    store.setDraftMessage(props.liveId, '')
+    settle(true)
+  } catch {
+    // The store surfaces the error in the session UI. Leave the composer
+    // untouched so the user can retry the exact message.
+    settle(false)
+  }
+}
+
 async function onStop() {
   await store.interrupt(selectedAgentLocalId.value)
 }
@@ -954,6 +975,7 @@ const streamingEventUuid = computed((): string | undefined => {
                   : undefined
         "
         @send="onSend"
+        @steer="onSteer"
         @stop="onStop"
         @draft-change="onDraftChange"
         @suggestion-dismissed="clearPrediction()"

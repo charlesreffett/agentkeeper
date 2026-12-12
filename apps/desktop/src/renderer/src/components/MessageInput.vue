@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, toRaw } from 'vue'
-import { OctagonX, Plus, SquareSlash, SendHorizontal } from '@/components/icons/app-icons'
+import { OctagonX, Plus, SquareSlash, SendHorizontal, Zap } from '@/components/icons/app-icons'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useCommandAutocomplete } from '@/composables/useCommandAutocomplete'
 import { useFileMentions } from '@/composables/useFileMentions'
@@ -29,6 +29,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   send: [text: string, attachments: Attachment[], settle: (successful: boolean) => void]
+  steer: [text: string, attachments: Attachment[], settle: (successful: boolean) => void]
   stop: []
   draftChange: [text: string]
   suggestionDismissed: []
@@ -157,15 +158,25 @@ function applyInvocable(item: Invocable) {
   })
 }
 
-async function send() {
+function deliver(mode: 'send' | 'steer') {
   const v = text.value.trim()
   if ((!v && attachments.value.length === 0) || props.disabled || sending.value) return
   const sentAttachments = attachments.value.map(toRaw)
   sending.value = true
-  emit('send', v, sentAttachments, (successful) => {
+  const settle = (successful: boolean) => {
     if (successful) clearIfMatches(v, sentAttachments)
     sending.value = false
-  })
+  }
+  if (mode === 'steer') emit('steer', v, sentAttachments, settle)
+  else emit('send', v, sentAttachments, settle)
+}
+
+function send() {
+  deliver('send')
+}
+
+function steer() {
+  deliver('steer')
 }
 
 /**
@@ -472,8 +483,21 @@ defineExpose({
                 v-if="props.isRunning"
                 v-show="text.trim() || attachments.length > 0"
                 type="button"
-                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                title="Queue — the agent is still working"
+                class="flex items-center gap-1 rounded bg-primary px-1.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+                title="Steer — redirect the current turn now"
+                :disabled="disabled || sending"
+                @mousedown.prevent
+                @click="steer"
+              >
+                <Zap :size="15" />
+                Steer
+              </button>
+              <button
+                v-if="props.isRunning"
+                v-show="text.trim() || attachments.length > 0"
+                type="button"
+                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+                title="Queue — send after the current turn"
                 :disabled="disabled || sending"
                 @mousedown.prevent
                 @click="send"

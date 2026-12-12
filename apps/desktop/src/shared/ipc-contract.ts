@@ -1203,6 +1203,7 @@ export interface AgentKeeperApi {
     ) => Promise<SessionTranscript | null>
     start: (params: StartSessionParams) => Promise<string>
     sendInput: (sessionId: string, text: string, attachments?: Attachment[]) => Promise<void>
+    steerInput: (sessionId: string, text: string, attachments?: Attachment[]) => Promise<void>
     interrupt: (sessionId: string) => Promise<boolean>
     terminate: (sessionId: string) => Promise<void>
     onEvent: (callback: (event: LiveSessionEvent) => void) => () => void
@@ -1497,6 +1498,7 @@ export const IPC_CHANNELS = {
   sessionsRead: 'sessions:read',
   sessionStart: 'session:start',
   sessionInput: 'session:input',
+  sessionSteerInput: 'session:steer-input',
   sessionInterrupt: 'session:interrupt',
   sessionTerminate: 'session:terminate',
   sessionEvent: 'session:event',

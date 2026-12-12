@@ -458,6 +458,21 @@ export const useSessionStore = defineStore('sessions', () => {
     }
   }
 
+  async function steer(id: string, text: string, attachments?: Attachment[]): Promise<void> {
+    const s = sessions[id]
+    if (!s) throw new Error(`Session ${id} not found`)
+    try {
+      await window.agentkeeper.sessions.steerInput(id, text, attachments)
+      s.error = null
+      s.interruptedAt = null
+      s.lastActivityAt = Date.now()
+      s.lastUserMessageAt = Date.now()
+    } catch (err) {
+      s.error = err instanceof Error ? err.message : String(err)
+      throw err
+    }
+  }
+
   async function interrupt(id: string): Promise<void> {
     const s = sessions[id]
     if (!s) return
@@ -1779,6 +1794,7 @@ export const useSessionStore = defineStore('sessions', () => {
     getSession,
     start,
     send,
+    steer,
     interrupt,
     terminate,
     dismiss,

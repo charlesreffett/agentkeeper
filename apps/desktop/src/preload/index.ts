@@ -182,6 +182,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionStart, params) as Promise<string>,
     sendInput: (sessionId: string, text: string, attachments?: Attachment[]) =>
       invoke(IPC_CHANNELS.sessionInput, sessionId, text, attachments) as Promise<void>,
+    steerInput: (sessionId: string, text: string, attachments?: Attachment[]) =>
+      invoke(IPC_CHANNELS.sessionSteerInput, sessionId, text, attachments) as Promise<void>,
     interrupt: (sessionId: string) =>
       invoke(IPC_CHANNELS.sessionInterrupt, sessionId) as Promise<boolean>,
     terminate: (sessionId: string) =>
