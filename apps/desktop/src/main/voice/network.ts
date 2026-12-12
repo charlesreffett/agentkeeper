@@ -1,4 +1,5 @@
 import { secrets } from '../secrets'
+import { VoiceError } from './registry'
 import type { EngineConfig } from '../../shared/voice'
 export async function ready(id: string, c: EngineConfig, cloud: boolean) {
   if (cloud) {
@@ -42,10 +43,10 @@ export async function request(
     redirect: 'error',
   }).catch(() => {
     signal.throwIfAborted()
-    throw Error('Cannot reach speech server. Check the address and connection.')
+    throw new VoiceError('Cannot reach speech server. Check the address and connection.')
   })
   if (!response.ok)
-    throw Error(
+    throw new VoiceError(
       [401, 403].includes(response.status)
         ? 'Speech server rejected the API key'
         : 'Speech server returned HTTP ' + response.status,

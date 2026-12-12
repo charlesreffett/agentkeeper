@@ -3,7 +3,7 @@ import { Menu } from 'electron'
 import type { VoiceApi } from '../../shared/voice'
 import { settingsStore } from '../settings'
 import { secrets } from '../secrets'
-import { Registry } from './registry'
+import { Registry, VoiceError } from './registry'
 import { local, downloadModel, deleteModel } from './stt/local'
 import { httpStt } from './stt/http'
 import { macSpeech } from './stt/os-macos'
@@ -29,7 +29,7 @@ export async function transcribe(audio: ArrayBuffer, signal: AbortSignal, langua
     audio.byteLength % 2 ||
     audio.byteLength > 9600000
   )
-    throw Error('Expected up to five minutes of mono PCM16')
+    throw new VoiceError('Expected up to five minutes of mono PCM16')
   const { engine, cfg, reason } = await registry.resolve('stt', settings())
   const { text } = await engine.transcribe(audio, {
     ...cfg,
@@ -38,7 +38,7 @@ export async function transcribe(audio: ArrayBuffer, signal: AbortSignal, langua
     localOnly: !!reason,
   })
   signal.throwIfAborted()
-  if (typeof text !== 'string') throw Error('Invalid speech response')
+  if (typeof text !== 'string') throw new VoiceError('Invalid speech response')
   return { text: text.trim(), reason }
 }
 export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => void, wc: Electron.WebContents) {

@@ -17,6 +17,7 @@ import { getUsageLimits } from './usage/limits'
 import { listCommands } from './commands'
 import { listInvocables } from './invocables'
 import { settingsStore } from './settings'
+import { VoiceError } from './voice/registry'
 import { startAgency, generateAndPersistSessionTitle } from './orchestrator'
 import { listRoles } from './roles'
 import { getPlan, removeSessionFromPlans } from './plans'
@@ -176,9 +177,10 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
           if (!res.write(Buffer.from(chunk.bytes))) await once(res, 'drain', { signal: controller.signal })
         }
         res.end()
-      } catch {
+      } catch (err) {
         if (res.headersSent) res.destroy()
-        else if (!res.destroyed) send(res, 400, { error: 'Speech synthesis failed' })
+        else if (!res.destroyed)
+          send(res, 400, { error: err instanceof VoiceError ? err.message : 'Speech synthesis failed' })
       }
       return
     }
@@ -198,8 +200,11 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
         }
         const { transcribe } = await import('./voice')
         send(res, 200, await transcribe(new Uint8Array(Buffer.concat(chunks)).buffer, controller.signal))
-      } catch {
-        if (!res.destroyed) send(res, 400, { error: 'Transcription failed. Check desktop Voice settings.' })
+      } catch (err) {
+        if (!res.destroyed)
+          send(res, 400, {
+            error: err instanceof VoiceError ? err.message : 'Transcription failed. Check desktop Voice settings.',
+          })
       }
       return
     }

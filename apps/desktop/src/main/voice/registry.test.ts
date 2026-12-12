@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { Registry } from './registry'
+import { Registry, VoiceError } from './registry'
 import type { VoiceSettings } from '../../shared/voice'
 const s = { sttEngineId: 'a', engines: {} } as VoiceSettings
 const r = new Registry()
@@ -26,4 +26,8 @@ it('reports fallback', async () =>
 it('explains failure', async () =>
   expect(r.resolve('stt', { ...s, engines: { a: { model: 'x' }, b: { model: 'x' } } })).rejects.toThrow(
     'b: missing',
+  ))
+it('marks failure as user-readable', async () =>
+  expect(r.resolve('stt', { ...s, engines: { a: { model: 'x' }, b: { model: 'x' } } })).rejects.toBeInstanceOf(
+    VoiceError,
   ))

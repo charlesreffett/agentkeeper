@@ -33,6 +33,7 @@ export interface EngineDescriptor {
     needsModelDownload: boolean
   }
   configFields: (keyof EngineConfig)[]
+  disclosure?: string
 }
 export interface Voice {
   id: string
