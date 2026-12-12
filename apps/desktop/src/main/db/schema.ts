@@ -30,6 +30,7 @@ export const agents = sqliteTable('agents', {
   localId: text('local_id').primaryKey(),
   sessionLocalId: text('session_local_id').notNull().references(() => sessions.localId, { onDelete: 'cascade' }),
   sdkSessionId: text('sdk_session_id'),
+  transcriptHistory: text('transcript_history', { mode: 'json' }).$type<Array<{ harnessId: string; sdkSessionId: string }>>(),
   /** null = inherit the session's harness/model. */
   harnessId: text('harness_id'),
   model: text('model'),

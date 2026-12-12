@@ -1100,7 +1100,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
   ipcMain.handle(
     IPC_CHANNELS.sessionsSetModel,
-    (_event, localId: string, model: string) => setModel(localId, model),
+    (_event, localId: string, model: string, harnessId?: string) => setModel(localId, model, harnessId),
   )
   ipcMain.handle(
     IPC_CHANNELS.sessionsSetEffort,

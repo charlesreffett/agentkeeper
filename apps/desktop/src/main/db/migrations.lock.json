@@ -54,6 +54,14 @@
       "name": "agent-harness",
       "epoch": 0,
       "checksum": "4614822ccf2a01787cbe080de0026ca1199fef2968249cbc4b32847a0eaaca00"
+    },
+    {
+      "id": 9,
+      "name": "agent-transcript-history",
+      "epoch": 1,
+      "checksum": "a0ae6734077b3eebeb22b8a03395a0f6885f68c4be95fd47d3212b9488c23071",
+      "file": "core-migrations/009_agent_transcript_history.ts",
+      "sha256": "5409b45765b71aed89fa822ce968df38b1831bb1132de679de644f55f26f00d2"
     }
   ],
   "bridges": [

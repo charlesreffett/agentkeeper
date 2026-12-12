@@ -154,8 +154,8 @@ do not generate new structured information by parsing that string.
   whether model selection is enabled and why.
 - Show disabled explanatory text for immutable states instead of removing the
   picker.
-- Verify that harness switching and agency selection remain draft-only even
-  when model switching is allowed live.
+- Verify that agency selection remains draft-only and solo sessions can
+  switch harnesses and models between turns.
 
 ### Phase 3 — Shared picker completion
 
@@ -216,9 +216,9 @@ staleness concerns without solving an observed startup problem.
 | Catalog refresh succeeds | Rows update without app restart |
 | Catalog refresh fails | Last-known-good rows remain; error is visible |
 | Draft model change | Allowed for every model-capable harness |
-| Idle live model change | Allowed only for `idle` or `turn` capability |
-| Running live model change | Allowed only for `turn` capability |
-| Harness switch on live session | Rejected; harness remains fixed |
+| Idle live model change | Resume the native thread when supported, otherwise transfer to a fresh thread |
+| Running live model change | Wait for turn completion |
+| Harness switch on live session | Allowed between turns for solo sessions, including a usage-limit pause |
 | Agency selected | Session-level controls follow agency ownership rules |
 | Explicit custom model | Shown only for a harness that supports it |
 

@@ -212,6 +212,8 @@ export type ContentBlock =
   | { type: 'unknown'; raw: unknown }
 
 export interface TranscriptEvent {
+  /** Source harness when a session spans several native transcripts. */
+  harnessId?: string
   uuid: string
   parentUuid: string | null
   timestamp: string
@@ -257,7 +259,12 @@ export type LiveSessionStatus =
   | 'inactive'
   | 'error'
 
+export function canSwitchTarget(status?: LiveSessionStatus): boolean {
+  return status === 'idle' || status === 'suspended' || status === 'inactive' || status === 'error'
+}
+
 export interface Agent {
+  transcriptHistory?: Array<{ harnessId: string; sdkSessionId: string }>
   localId: string
   sessionLocalId: string
   sdkSessionId: string | null
@@ -624,6 +631,7 @@ export interface QueuedMessagesUpdate {
 }
 
 export interface LiveSessionStatusUpdate {
+  target?: Pick<Session, 'harnessId' | 'model' | 'effort' | 'permissionMode'> & Pick<Agent, 'sdkSessionId' | 'transcriptHistory'>
   sessionId: string
   /** Present = agent-level status update; absent = session-level update. */
   agentLocalId?: string
@@ -1290,7 +1298,7 @@ export interface AgentKeeperApi {
     resume: (localId: string) => Promise<string>
     deletePersisted: (localId: string) => Promise<void>
     touchPersisted: (localId: string) => Promise<void>
-    setModel: (localId: string, model: string) => Promise<SetModelResult>
+    setModel: (localId: string, model: string, harnessId?: string) => Promise<SetModelResult>
     setEffort: (localId: string, effort: RoleEffort) => Promise<void>
     setPermissionMode: (localId: string, mode: PermissionMode) => Promise<void>
     listUsageLimitHolds: () => Promise<UsageLimitHold[]>

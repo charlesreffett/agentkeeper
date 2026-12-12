@@ -1,3 +1,4 @@
+import { readAgentEvents } from '@shared/transcript-history'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref, toRaw, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -636,7 +637,7 @@ export const useSessionStore = defineStore('sessions', () => {
     sessionLocalId: string,
     agentLocalId: string,
     projectPath: string | null,
-    sdkSessionId: string,
+    sdkSessionId: string | null,
   ): Promise<void> {
     const s = sessions[sessionLocalId]
     if (!s) return
@@ -644,18 +645,17 @@ export const useSessionStore = defineStore('sessions', () => {
     try {
       // The harness keys transcripts by the cwd it ran in, which is the
       // worktree when there is one — not the parent project.
-      const transcript = await window.agentkeeper.sessions.read(
-        s.worktreePath ?? projectPath,
-        sdkSessionId,
-        s.agents.find((a) => a.localId === agentLocalId)?.harnessId ?? s.harnessId,
-      )
-      if (!transcript?.events.length) return
+      const agent = s.agents.find(a => a.localId === agentLocalId)
+      const events = await readAgentEvents({
+        sdkSessionId, harnessId: agent?.harnessId ?? s.harnessId, transcriptHistory: agent?.transcriptHistory,
+      }, s.worktreePath ?? projectPath, window.agentkeeper.sessions.read)
+      if (!events.length) return
       // Re-check after async gap — live streaming may have populated by now.
       const s2 = sessions[sessionLocalId]
       if (!s2 || (s2.agentEvents[agentLocalId]?.length ?? 0) > 0) return
       if (!s2.agentEvents[agentLocalId]) s2.agentEvents[agentLocalId] = []
-      s2.agentEvents[agentLocalId].push(...transcript.events)
-      s2.events.push(...transcript.events)
+      s2.agentEvents[agentLocalId].push(...events)
+      s2.events.push(...events)
     } catch {
       // Non-fatal — JSONL may not exist for a session that never ran.
     }
@@ -692,7 +692,7 @@ export const useSessionStore = defineStore('sessions', () => {
         s.agents = agentList
         for (const a of agentList) {
           if (!s.agentEvents[a.localId]) s.agentEvents[a.localId] = []
-          if (a.sdkSessionId) {
+          if (a.sdkSessionId || a.transcriptHistory) {
             void loadAgentTranscriptFromDisk(localId, a.localId, s.projectPath, a.sdkSessionId)
           }
         }
@@ -727,7 +727,7 @@ export const useSessionStore = defineStore('sessions', () => {
       s.agents = agentList
       for (const a of agentList) {
         if (!s.agentEvents[a.localId]) s.agentEvents[a.localId] = []
-        if (a.sdkSessionId) {
+        if (a.sdkSessionId || a.transcriptHistory) {
           void loadAgentTranscriptFromDisk(localId, a.localId, s.projectPath, a.sdkSessionId)
         }
       }
@@ -1502,6 +1502,15 @@ export const useSessionStore = defineStore('sessions', () => {
     const s = sessions[update.sessionId]
     if (s) {
       const prevStatus = s.status
+      if (update.target) {
+        const { harnessId, model, effort, permissionMode, sdkSessionId, transcriptHistory } = update.target
+        if (s.harnessId !== harnessId) {
+          for (const event of s.agentEvents[s.localId] ?? []) event.harnessId ??= s.harnessId
+        }
+        Object.assign(s, { harnessId, model, effort, permissionMode, error: null })
+        const agent = s.agents.find(a => a.localId === update.agentLocalId)
+        if (agent) Object.assign(agent, { harnessId, model, sdkSessionId, transcriptHistory })
+      }
       if (update.agentLocalId) {
         // Agent-level update
         const agent = s.agents.find(a => a.localId === update.agentLocalId)
@@ -1774,7 +1783,7 @@ export const useSessionStore = defineStore('sessions', () => {
     const s = sessions[id]
     if (!s) return
     for (const agent of s.agents) {
-      if (agent.sdkSessionId && !s.agentEvents[agent.localId]?.length) {
+      if ((agent.sdkSessionId || agent.transcriptHistory) && !s.agentEvents[agent.localId]?.length) {
         void loadAgentTranscriptFromDisk(id, agent.localId, s.projectPath, agent.sdkSessionId)
       }
     }

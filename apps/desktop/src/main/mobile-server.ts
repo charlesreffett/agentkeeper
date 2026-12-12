@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import * as sessionRegistry from './session-registry'
 import { sendInput, steerInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
+import { readAgentEvents } from '../shared/transcript-history'
 import { readSession } from './sessions'
 import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
 import { getUsageSummary } from './usage/summary'
@@ -359,17 +360,17 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const agents = sessionRegistry.listAgentsBySession(session.localId)
       const entry = agents.find(a => a.isEntryPoint) ?? agents[0]
       console.log(`[mobile-server] events: reqId=${id} resolved=${session.localId} agents=${agents.length} entry=${entry?.localId ?? 'none'} sdkSessionId=${entry?.sdkSessionId ?? 'none'} project=${session.projectPath} harness=${session.harnessId}`)
-      if (!entry?.sdkSessionId) {
+      if (!entry?.sdkSessionId && !entry?.transcriptHistory) {
         console.warn(`[mobile-server] events: no sdkSessionId for session ${id} — returning []`)
         send(res, 200, [])
         return
       }
-      const transcript = await readSession(session.worktreePath ?? session.projectPath, entry.sdkSessionId, entry.harnessId ?? session.harnessId)
-      const rawCount = transcript?.events.length ?? 0
+      const timeline = await readAgentEvents({ ...entry, harnessId: entry.harnessId ?? session.harnessId }, session.worktreePath ?? session.projectPath, readSession)
+      const rawCount = timeline.length
       // Prose plus one collapsed entry per run of tool calls, oldest first.
       // Pagination walks this list from the tail backwards: `before` is a uuid
       // cursor, `limit` the page size.
-      const filtered = buildMobileTimeline(transcript?.events ?? [], id, entry.localId)
+      const filtered = buildMobileTimeline(timeline, id, entry.localId)
       const limitParam = Number(url.searchParams.get('limit'))
       const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 200) : 25
       const before = url.searchParams.get('before')
@@ -380,7 +381,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       }
       const startIdx = Math.max(0, endIdx - limit)
       const events = filtered.slice(startIdx, endIdx)
-      console.log(`[mobile-server] events: transcript=${transcript ? 'found' : 'null'} rawEvents=${rawCount} filtered=${filtered.length} limit=${limit} before=${before ?? 'none'} window=[${startIdx},${endIdx}) returned=${events.length}`)
+      console.log(`[mobile-server] events: rawEvents=${rawCount} filtered=${filtered.length} limit=${limit} before=${before ?? 'none'} window=[${startIdx},${endIdx}) returned=${events.length}`)
       send(res, 200, events)
       return
     }

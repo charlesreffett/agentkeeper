@@ -571,7 +571,7 @@ const isAgencySession = computed(() => {
   return !!session.value?.agencyName
 })
 
-const { agenciesCapable, capabilities, permissionModes } = useHarnessCapabilities()
+const { agenciesCapable, permissionModes } = useHarnessCapabilities()
 // Every choice below comes from the harness. Its plan mode, if any, is offered
 // as Build/Plan rather than as a permission policy.
 const harnessModes = computed(() => permissionModes(session.value?.harnessId))
@@ -591,14 +591,14 @@ const interactionModeOptions = computed(() => planMode.value
     ]
   : [])
 const modelSelectionState = computed(() => resolveModelSelectionState(
-  capabilities(session.value?.harnessId)?.modelSelection,
   isDraft.value,
   session.value?.status,
 ))
+const switchingTarget = ref(false)
 const targetPickerCapabilities = computed(() => ({
-  canSwitchHarness: isDraft.value,
+  canSwitchHarness: isDraft.value || (!isAgencySession.value && modelSelectionState.value.enabled && !switchingTarget.value),
   canSelectAgency: isDraft.value,
-  canSwitchModel: modelSelectionState.value.enabled && !isAgencySession.value,
+  canSwitchModel: modelSelectionState.value.enabled && !isAgencySession.value && !switchingTarget.value,
   disabledReason: isAgencySession.value && !isDraft.value
     ? 'Model selection is owned by this agency.'
     : modelSelectionState.value.reason,
@@ -656,33 +656,42 @@ watch([availableModels, () => session.value?.model], () => {
   }
 }, { immediate: true })
 
-async function changeModel(model: string) {
-  if (!session.value) return
+async function changeModel(model: string, harnessId?: string) {
+  const current = session.value
+  if (!current || switchingTarget.value) return
   if (isDraft.value) {
-    session.value.model = model
+    current.model = model
   } else if (isAgencySession.value) {
-    const result = await window.agentkeeper.agencies.setFallbackModel(session.value.localId, model)
+    const result = await window.agentkeeper.agencies.setFallbackModel(current.localId, model)
     if (!result.ok) {
       rewriteError.value = result.message
       return
     }
-    session.value.model = model
+    current.model = model
     return // agency fallback is per-session; never the global default
   } else {
-    const result = await window.agentkeeper.sessions.setModel(session.value.localId, model)
-    if (!result.ok) {
-      rewriteError.value = result.message
+    switchingTarget.value = true
+    rewriteError.value = null
+    try {
+      const result = await window.agentkeeper.sessions.setModel(current.localId, model, harnessId)
+      if (!result.ok) {
+        rewriteError.value = result.message
+        return
+      }
+    } catch (error) {
+      rewriteError.value = error instanceof Error ? error.message : String(error)
       return
+    } finally {
+      switchingTarget.value = false
     }
-    session.value.model = model
   }
   // Remember the pick per harness so future new drafts on this harness start
   // here — but never touch the global default, which would leak a model picked
   // on one harness into every other harness's next draft.
-  void rememberModel(model, session.value.harnessId)
+  void rememberModel(model, harnessId ?? current.harnessId)
 }
 
-// Harness is fixed once a session starts, so this only mutates the draft.
+// Live sessions commit both choices together through setModel.
 // changeModel fires right after with a model from the new harness's catalog.
 // Persist as the active harness so future new sessions default to it.
 function changeHarness(id: string) {
@@ -911,7 +920,7 @@ const streamingEventUuid = computed((): string | undefined => {
             :harness-id="sessionHarnessId"
             :assistant-name="assistantName"
             :streaming-event-uuid="streamingEventUuid"
-            :can-rewrite="!isDraft"
+            :can-rewrite="!isDraft && !session.agents.some(a => a.transcriptHistory)"
             :active="session.status === 'running' || session.status === 'starting'"
             :turn-started-at="turnStartedAt"
             :turn-ended-at="turnEndedAt"
@@ -957,7 +966,7 @@ const streamingEventUuid = computed((): string | undefined => {
       <!-- Message input -->
       <MessageInput
         ref="messageInputRef"
-        :disabled="(!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
+        :disabled="switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
         :is-running="!isDraft && session.status === 'running'"
         :mid-turn-delivery="props.midTurnDelivery"
         :project-path="session.projectPath"
@@ -1006,10 +1015,11 @@ const streamingEventUuid = computed((): string | undefined => {
           <ExecutionTargetPicker
             :model-value="session.model ?? ''"
             :harness-id="session.harnessId"
+            :permission-mode="session.permissionMode"
+            :held="usageLimitHolds.length > 0"
             :agency-key="draftCfg?.agencyKey ?? ''"
             :agencies="draftAgencies"
             :allow-agencies="isDraft"
-            :harness-switchable="isDraft"
             :capabilities="targetPickerCapabilities"
             @update:model-value="changeModel"
             @update:harness-id="changeHarness"

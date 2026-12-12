@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 8
+export const CURRENT_SCHEMA_REVISION = 9
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -65,7 +65,8 @@ CREATE TABLE agents (
   started_at INTEGER NOT NULL,
   last_activity_at INTEGER NOT NULL,
   harness_id TEXT,
-  model TEXT
+  model TEXT,
+  transcript_history TEXT
 );
 
 CREATE TABLE agency_handoffs (

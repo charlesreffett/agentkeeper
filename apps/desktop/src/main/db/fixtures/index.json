@@ -76,6 +76,12 @@
       "epoch": 0,
       "revision": 6,
       "source": "release:desktop-v0.3.0"
+    },
+    {
+      "file": "releases/commit-2a9ac0780678.sql",
+      "epoch": 1,
+      "revision": 8,
+      "source": "commit:2a9ac0780678"
     }
   ]
 }

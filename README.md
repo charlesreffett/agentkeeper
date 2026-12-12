@@ -6,6 +6,14 @@ Claude Code, OpenCode, Codex, Cursor, and Grok through a shared harness interfac
 Available models and features depend on the selected harness.
 
 - Run live sessions with streaming output, tool activity, and session history.
+- Switch harnesses and models from the desktop model picker between turns in
+  a solo session. Choosing a model during a usage-limit pause resumes the turn
+  immediately. Otherwise the switch takes effect on your next message.
+  The new harness gets the same worktree, the original request and recent
+  conversation text (up to 3,000 and 24,000 characters respectively). Check
+  its permissions in the picker. Earlier transcripts stay in their native
+  stores and appear together in AgentKeeper. Editing and regenerating past
+  messages are disabled after a harness switch.
 - Organize projects and worktrees, configure reusable roles, and coordinate
   agencies with message routing and a monitor grid.
 - Manage plans, skills, slash commands, and external MCP servers.

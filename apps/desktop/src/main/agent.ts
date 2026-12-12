@@ -10,6 +10,7 @@ import { getCapabilities } from './capabilities'
 import { effortForModel, validateCustomModel } from './models'
 import { permissionModeFor } from './permission-modes'
 import { modelSelectionRejection } from './model-mutability'
+import { withHistory } from './session-transfer'
 import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
 import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, type HarnessFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
@@ -22,7 +23,7 @@ import { resolveLimitReset, type LimitReset } from './usage-limit-reset'
 import { UsageLimitHolds } from './usage-limit-holds'
 import { truncateSessionJsonl, restoreSessionJsonl } from './sessions'
 import { calculateCost, calculateCostBreakdown } from './pricing'
-import { isGeneralProject, IPC_CHANNELS } from '../shared/ipc-contract'
+import { canSwitchTarget, isGeneralProject, IPC_CHANNELS } from '../shared/ipc-contract'
 import type {
   Agent,
   AgencyScope,
@@ -87,6 +88,7 @@ export interface ActiveSession {
    *  only if the input stream stays open. */
   backgroundParked: boolean
   backgroundParkTimer: NodeJS.Timeout | null
+  superseded?: boolean
   interrupted: boolean
   turnCount: number
   /** The user message driving the current turn. Harnesses consume it from the
@@ -624,6 +626,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         break
       }
     }
+    if (session.superseded) return
     if (session.status !== 'suspended' && session.status !== 'idle') {
       setStatus(session, 'completed')
       if (session.workItem && workItemRegistry) {
@@ -694,6 +697,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     }
   } finally {
     clearBackgroundPark(session)
+    if (session.superseded) return
     const now = Date.now()
     // Guard against clobbering a replacement session started by editAndRerun.
     // active.delete + sendInput in editAndRerun can race with this finally block:
@@ -873,7 +877,12 @@ export async function startSession(
     session.turnProgressed = false
     if (queued) markDelivered(session, queued)
   })
-  const isResume = !!params.resumeSdkSessionId
+  const existingAgent = registry.getAgent(agentLocalId)
+  const transfer = !params.resumeSdkSessionId && existingAgent?.transcriptHistory && !existingAgent.sdkSessionId
+    ? registry.getSession(sessionLocalId) : null
+  // A transfer starts a fresh native thread but waits for a real input, just
+  // like a resume. Never submit the original task again as a new request.
+  const isResume = !!params.resumeSdkSessionId || !!transfer
   // General chats have no project — run from home so the agent can reach the
   // whole user directory. Project sessions use the worktree (when present).
   const cwd = params.worktreePath ?? (isGeneralProject(params.projectPath) ? os.homedir() : params.projectPath)
@@ -972,7 +981,7 @@ export async function startSession(
       ? { preset: 'claude_code', systemPrompt: systemPromptAppend }
       : isResume ? {}
       : { preset: 'claude_code' }),
-    messageQueue: input,
+    messageQueue: transfer && existingAgent ? withHistory(input, existingAgent, transfer) : input,
     inputControl,
     ...(params.resumeSdkSessionId ? { resume: params.resumeSdkSessionId } : {}),
     ...(harnessEffort ? { effort: harnessEffort } : {}),
@@ -1081,29 +1090,35 @@ function agentRunConfig(agent: Agent | null | undefined, session: Session): { ha
 async function ensureSession(sessionId: string): Promise<ActiveSession> {
   const existing = openSession(sessionId)
   if (existing) return existing
+  if (restartingIds.has(sessionId)) throw new Error('Session is restarting. Try again in a moment.')
   const agent = registry.getAgent(sessionId)
-  if (!agent?.sdkSessionId) throw new Error(`session ${sessionId} not found`)
+  if (!agent?.sdkSessionId && !agent?.transcriptHistory) throw new Error(`session ${sessionId} not found`)
   const persistedSession = registry.getSession(agent.sessionLocalId)
   if (!persistedSession) throw new Error(`session data for ${sessionId} not found`)
-  await startSession({
-    localId: sessionId,
-    agentLocalId: sessionId,
-    sessionLocalId: agent.sessionLocalId !== sessionId ? agent.sessionLocalId : undefined,
-    projectPath: persistedSession.projectPath,
-    worktreePath: persistedSession.worktreePath ?? undefined,
-    initialPrompt: persistedSession.initialPrompt,
-    ...agentRunConfig(agent, persistedSession),
-    effort: persistedSession.effort ?? undefined,
-    permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
-    resumeSdkSessionId: agent.sdkSessionId,
-    roleId: agent.roleId ?? undefined,
-    roleName: agent.roleName ?? undefined,
-    agencyName: persistedSession.agencyName ?? undefined,
-    agencyId: persistedSession.agencyId ?? undefined,
-    agencyScope: persistedSession.agencyScope ?? undefined,
-    isEntryPoint: agent.isEntryPoint,
-  }, { inputPending: true })
-  return active.get(sessionId)!
+  restartingIds.add(sessionId)
+  try {
+    await startSession({
+      localId: sessionId,
+      agentLocalId: sessionId,
+      sessionLocalId: agent.sessionLocalId !== sessionId ? agent.sessionLocalId : undefined,
+      projectPath: persistedSession.projectPath,
+      worktreePath: persistedSession.worktreePath ?? undefined,
+      initialPrompt: persistedSession.initialPrompt,
+      ...agentRunConfig(agent, persistedSession),
+      effort: persistedSession.effort ?? undefined,
+      permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
+      resumeSdkSessionId: agent.sdkSessionId ?? undefined,
+      roleId: agent.roleId ?? undefined,
+      roleName: agent.roleName ?? undefined,
+      agencyName: persistedSession.agencyName ?? undefined,
+      agencyId: persistedSession.agencyId ?? undefined,
+      agencyScope: persistedSession.agencyScope ?? undefined,
+      isEntryPoint: agent.isEntryPoint,
+    }, { inputPending: true })
+    return active.get(sessionId)!
+  } finally {
+    restartingIds.delete(sessionId)
+  }
 }
 
 /** Hand an entry to the harness. Returns false when the session closed while
@@ -1437,7 +1452,7 @@ async function scheduledReconnect(
   try {
     const agent = registry.getAgent(agentLocalId)
     const persistedSession = registry.getSession(agent?.sessionLocalId ?? agentLocalId)
-    if (!persistedSession || !agent?.sdkSessionId) {
+    if (!persistedSession || (!agent?.sdkSessionId && !agent?.transcriptHistory)) {
       throw new Error('session has no resumable harness id')
     }
     await startSession(
@@ -1451,7 +1466,7 @@ async function scheduledReconnect(
         ...agentRunConfig(agent, persistedSession),
         effort: (persistedSession.effort as RoleEffort) ?? undefined,
         permissionMode: (persistedSession.permissionMode as PermissionMode) ?? undefined,
-        resumeSdkSessionId: agent.sdkSessionId,
+        resumeSdkSessionId: agent.sdkSessionId ?? undefined,
         roleId: agent.roleId ?? undefined,
         roleName: agent.roleName ?? undefined,
         agencyName: persistedSession.agencyName ?? undefined,
@@ -1563,27 +1578,70 @@ async function restartIdle(
   }
 }
 
-export async function setModel(localId: string, model: string): Promise<SetModelResult> {
+export async function setModel(localId: string, model: string, requestedHarness?: string): Promise<SetModelResult> {
   const agent = registry.getAgent(localId)
   const persisted = registry.getSession(agent?.sessionLocalId ?? localId)
   if (!persisted) return { ok: false, reason: 'session-not-found', message: `Session ${localId} was not found.` }
-  if (persisted.agencyName) {
+  if (persisted.agencyName || persisted.agencyId || (agent && agent.sessionLocalId !== localId)) {
     return { ok: false, reason: 'agency-owned', message: 'Model selection is owned by this agency.' }
   }
 
-  const harnessId = persisted.harnessId ?? getHarness().id
-  const capability = (await getCapabilities(harnessId)).modelSelection
-  const currentStatus = active.get(localId)?.status ?? persisted.status
-  const rejection = modelSelectionRejection(capability, currentStatus)
-  if (rejection) return rejection
-  if (currentStatus === 'running' || currentStatus === 'starting') {
-    return { ok: false, reason: 'model-selection-unsupported', message: 'This adapter does not yet implement in-turn model changes.' }
+  if (!agent) return { ok: false, reason: 'session-not-found', message: 'The session has no agent.' }
+  if (!canSwitchTarget(active.get(localId)?.status ?? agent.status)) {
+    return { ok: false, reason: 'session-running', message: 'Wait for the current turn to finish before switching.' }
   }
-
+  const previous = agentRunConfig(agent, persisted)
+  const harnessId = requestedHarness ?? previous.harnessId
+  const switching = harnessId !== previous.harnessId
+  if (!harnessId) return { ok: false, reason: 'model-invalid', message: 'Choose a harness.' }
+  let adapter
+  try {
+    adapter = getHarness(harnessId)
+  } catch {
+    return { ok: false, reason: 'model-invalid', message: 'Unknown harness.' }
+  }
+  if (switching) {
+    const availability = await adapter.probeAvailability()
+    if (!availability.available) return { ok: false, reason: 'model-invalid', message: availability.reason ?? 'Harness unavailable.' }
+  }
   const validated = await validateCustomModel(harnessId, model)
   if (!validated) return { ok: false, reason: 'model-invalid', message: 'The selected model is not available for this harness.' }
+  const capability = (await getCapabilities(harnessId)).modelSelection
+  const effort = await effortForModel(harnessId, validated, persisted.effort ?? undefined) ?? null
+  const permissionMode = switching
+    ? await permissionModeFor(harnessId, persisted.permissionMode) ?? null
+    : persisted.permissionMode
 
-  await restartIdle(localId, { model: validated })
+  // Recheck after asynchronous discovery. No await between this check and
+  // committing both rows, including when an auto-continue timer is due.
+  const live = active.get(localId)
+  const latest = registry.getAgent(localId)
+  const status = live?.status ?? latest?.status
+  if (!latest || latest.sdkSessionId !== agent.sdkSessionId || latest.harnessId !== agent.harnessId ||
+      restartingIds.has(localId) || reconnectAttempts.has(localId) || live?.backgroundParked ||
+      !status || !canSwitchTarget(status)) {
+    return { ok: false, reason: 'session-running', message: 'Wait for the current turn to finish before switching.' }
+  }
+  // A native thread with a fixed model can still move to a fresh thread
+  // within the same AgentKeeper session.
+  const fixedModel = modelSelectionRejection(capability, status)?.reason === 'model-selection-unsupported'
+  const fresh = switching || !agent.sdkSessionId || fixedModel
+  const history = [...(agent.transcriptHistory ?? [])]
+  if (fresh && agent.sdkSessionId) history.push({ harnessId: previous.harnessId, sdkSessionId: agent.sdkSessionId })
+  const native = fresh ? { sdkSessionId: null, transcriptHistory: history }
+    : { sdkSessionId: agent.sdkSessionId, transcriptHistory: agent.transcriptHistory }
+  const target = { harnessId, model: validated, effort, permissionMode }
+  registry.changeSoloTarget(localId, target, native)
+  if (live) {
+    live.superseded = true
+    live.interrupted = true
+    active.delete(localId)
+    live.input.close()
+    live.abortController.abort()
+  }
+  undoBuffers.delete(localId)
+  broadcastStatus({ sessionId: localId, agentLocalId: localId, status: 'idle', target: { ...target, ...native } })
+  if (usageLimitHolds.get(localId)) await usageLimitHolds.continueNow(localId)
   return { ok: true }
 }
 
@@ -1628,6 +1686,7 @@ export async function editAndRerun(
 ): Promise<void> {
   const agent = registry.getAgent(agentLocalId)
   if (!agent?.sdkSessionId) throw new Error(`agent ${agentLocalId} has no sdkSessionId`)
+  if (agent.transcriptHistory) throw new Error('Editing across harness switches is unavailable.')
   const session = registry.getSession(agent.sessionLocalId)
   if (!session) throw new Error(`session not found for agent ${agentLocalId}`)
   const run = agentRunConfig(agent, session)

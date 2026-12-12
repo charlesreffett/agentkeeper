@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { agencyHandoffs, agents, sessions } from './db/schema'
 import type { Agent, AgencyScope, LiveSessionStatus, PlanTodo, RoleEffort, Session } from '../shared/ipc-contract'
@@ -53,6 +53,7 @@ function rowToAgent(row: typeof agents.$inferSelect): Agent {
     localId: row.localId,
     sessionLocalId: row.sessionLocalId,
     sdkSessionId: row.sdkSessionId ?? null,
+    transcriptHistory: row.transcriptHistory ?? undefined,
     harnessId: row.harnessId ?? null,
     model: row.model ?? null,
     roleId: row.roleId ?? null,
@@ -257,6 +258,7 @@ export function registerAgent(agent: Agent): void {
 
 export function updateAgent(localId: string, partial: Partial<Agent>): void {
   const dbSet: Partial<typeof agents.$inferInsert> = {}
+  if (partial.transcriptHistory) dbSet.transcriptHistory = partial.transcriptHistory
   if (partial.sdkSessionId !== undefined) dbSet.sdkSessionId = partial.sdkSessionId
   if (partial.harnessId !== undefined) dbSet.harnessId = partial.harnessId
   if (partial.model !== undefined) dbSet.model = partial.model
@@ -269,6 +271,18 @@ export function updateAgent(localId: string, partial: Partial<Agent>): void {
   if (partial.isEntryPoint !== undefined) dbSet.isEntryPoint = partial.isEntryPoint ? 1 : 0
   if (Object.keys(dbSet).length === 0) return
   getDb().update(agents).set(dbSet).where(eq(agents.localId, localId)).run()
+}
+
+export function changeSoloTarget(
+  localId: string,
+  target: Pick<Session, 'harnessId' | 'model' | 'effort' | 'permissionMode'>,
+  native: Pick<Agent, 'sdkSessionId' | 'transcriptHistory'>,
+): void {
+  getDb().transaction(() => {
+    const common = { status: 'idle' as const, lastActivityAt: Date.now() }
+    updateSession(localId, { ...common, ...target })
+    updateAgent(localId, { ...common, ...native, harnessId: target.harnessId, model: target.model })
+  })
 }
 
 export function getAgent(localId: string): Agent | null {
@@ -293,12 +307,12 @@ export function listAgentsBySession(sessionLocalId: string): Agent[] {
 export function listTrackedSdkIds(projectPath: string | null): string[] {
   const db = getDb()
   return db
-    .selectDistinct({ sdkSessionId: agents.sdkSessionId })
+    .select({ sdkSessionId: agents.sdkSessionId, history: agents.transcriptHistory })
     .from(agents)
     .innerJoin(sessions, eq(agents.sessionLocalId, sessions.localId))
-    .where(and(projectPathCondition(projectPath), isNotNull(agents.sdkSessionId)))
+    .where(projectPathCondition(projectPath))
     .all()
-    .map((r) => r.sdkSessionId!)
+    .flatMap(r => [...(r.history ?? []).map(segment => segment.sdkSessionId), ...(r.sdkSessionId ? [r.sdkSessionId] : [])])
 }
 
 // ── Handoffs ──────────────────────────────────────────────────────────────────
