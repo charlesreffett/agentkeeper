@@ -694,12 +694,10 @@ export interface AppSettings {
   defaultEffort: RoleEffort
   /** When true, new sessions default to creating an isolated git worktree. Default false. */
   defaultUseWorktree: boolean
-  /** When true: Enter sends, modifier+Enter inserts a newline. Default false. */
-  enterToSend: boolean
   /** Generate an optional next-message draft through the selected harness. */
   composerPredictionsEnabled: boolean
-  /** Which modifier triggers send. 'auto' = platform default (meta on Mac, ctrl elsewhere). */
-  sendModifier: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
+  /** Delivery used by the primary send action while an agent is running. */
+  midTurnDelivery: 'queue' | 'steer'
   /** When true, persisted sessions older than sessionExpiryDays are pruned on app startup and shutdown. Opt-in; default false. */
   sessionExpiryEnabled: boolean
   /** Days of inactivity before a persisted session is auto-pruned, when sessionExpiryEnabled. null = never expire. */
@@ -1214,6 +1212,8 @@ export interface AgentKeeperApi {
     listQueued: (sessionId: string) => Promise<QueuedMessage[]>
     /** Rejects when the harness already consumed the message. */
     removeQueued: (id: string) => Promise<void>
+    /** Promote a queued message to steer the active turn. */
+    steerQueued: (id: string) => Promise<void>
     /** Rejects when the harness already consumed the message. */
     updateQueued: (id: string, text: string) => Promise<void>
     /** Send held messages now instead of waiting for the next message. */
@@ -1505,6 +1505,7 @@ export const IPC_CHANNELS = {
   sessionQueue: 'session:queue',
   sessionListQueued: 'session:list-queued',
   sessionRemoveQueued: 'session:remove-queued',
+  sessionSteerQueued: 'session:steer-queued',
   sessionUpdateQueued: 'session:update-queued',
   sessionSendQueuedNow: 'session:send-queued-now',
   sessionStatus: 'session:status',

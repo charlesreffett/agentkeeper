@@ -33,6 +33,7 @@ vi.mock('./input-queue-db', () => ({
     loadAll: () => [...h.rows.values()],
     insert: (row: { id: string }) => { h.rows.set(row.id, row) },
     updateText: (id: string, text: string) => { const row = h.rows.get(id) as { text: string } | undefined; if (row) row.text = text },
+    updatePosition: (id: string, position: number) => { const row = h.rows.get(id) as { position: number } | undefined; if (row) row.position = position },
     delete: (id: string) => { h.rows.delete(id) },
   },
 }))
@@ -50,7 +51,7 @@ vi.mock('./session-registry', () => ({
   computeSessionStatus: () => 'idle',
 }))
 
-import { interruptSession, listQueued, removeQueued, sendInput, steerInput, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
+import { interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -190,6 +191,22 @@ describe('queued input on a next-turn harness', () => {
     expect(harness.received).toEqual(['first', 'change direction', 'queued follow-up'])
   })
 
+  it('promotes a selected queued follow-up into the steering turn', async () => {
+    const harness = await start('next-turn', 'nt-promote')
+    await sendInput('nt-promote', 'older follow-up')
+    await sendInput('nt-promote', 'steer with this')
+    const selected = listQueued('nt-promote')[1]!
+
+    await expect(steerQueued(selected.id)).resolves.toBe('nt-promote')
+    await flush()
+
+    expect(harness.received).toEqual(['first', 'steer with this'])
+    expect(listQueued('nt-promote').map((message) => message.text)).toEqual(['older follow-up'])
+    harness.endTurn()
+    await flush()
+    expect(harness.received).toEqual(['first', 'steer with this', 'older follow-up'])
+  })
+
   it('edits and removes buffered messages, and refuses once delivered', async () => {
     const harness = await start('next-turn', 'nt-2')
     await sendInput('nt-2', 'a')
@@ -279,6 +296,23 @@ describe('queued input on a next-step harness', () => {
     harness.step()
     await flush()
     expect(harness.received).toEqual(['first', 'change direction'])
+  })
+
+  it('promotes any queued message ahead of other next-step input', async () => {
+    const harness = await start('next-step', 'ns-promote')
+    await sendInput('ns-promote', 'one')
+    await sendInput('ns-promote', 'two')
+    await sendInput('ns-promote', 'three')
+    await flush()
+    const selected = listQueued('ns-promote')[1]!
+
+    await expect(steerQueued(selected.id)).resolves.toBe('ns-promote')
+    await flush()
+
+    expect(listQueued('ns-promote').map((message) => message.text)).toEqual(['two', 'one', 'three'])
+    harness.step()
+    await flush()
+    expect(harness.received).toEqual(['first', 'two', 'one', 'three'])
   })
 
   it('applies an edit or removal made while the message is still being prepared', async () => {

@@ -33,6 +33,7 @@ export interface QueuePersistence {
   loadAll(): PersistedQueueEntry[]
   insert(entry: PersistedQueueEntry): void
   updateText(id: string, text: string): void
+  updatePosition(id: string, position: number): void
   delete(id: string): void
 }
 
@@ -126,6 +127,25 @@ export class InputQueueStore {
     entry.text = text
     this.persistence.updateText(id, text)
     this.changed(entry)
+  }
+
+  /** Move one entry ahead of this agent's other messages without disturbing
+   *  the global position range used by other agents. */
+  promote(id: string): QueueEntry | undefined {
+    const entry = this.get(id)
+    if (!entry) return undefined
+    const ordered = this.listForAgent(entry.agentLocalId)
+    const index = ordered.indexOf(entry)
+    if (index <= 0) return entry
+    const positions = ordered.map((item) => item.position)
+    ordered.splice(index, 1)
+    ordered.unshift(entry)
+    ordered.forEach((item, nextIndex) => {
+      item.position = positions[nextIndex]!
+      this.persistence.updatePosition(item.id, item.position)
+    })
+    this.changed(entry)
+    return entry
   }
 
   markPending(id: string, message: QueuedUserInput): void {

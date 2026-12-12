@@ -7,6 +7,7 @@ import { useFileMentions } from '@/composables/useFileMentions'
 import CommandAutocomplete from '@/components/CommandAutocomplete.vue'
 import FileMentionList from '@/components/FileMentionList.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
+import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
 const props = defineProps<{
@@ -14,14 +15,12 @@ const props = defineProps<{
   isRunning?: boolean
   placeholder?: string
   autofocus?: boolean
-  /** When true: Enter sends; modifier+Enter inserts newline. */
-  enterToSend?: boolean
   projectPath?: string | null
   /** Session worktree; `@` file search is rooted here when set. */
   worktreePath?: string | null
   /** Harness the session runs on; decides which skills the `/` menu offers. */
   harnessId?: string | null
-  sendModifier?: 'auto' | 'meta' | 'ctrl' | 'alt' | 'shift'
+  midTurnDelivery?: 'queue' | 'steer'
   roleName?: string | null
   agencyName?: string | null
   suggestion?: string | null
@@ -61,14 +60,13 @@ const { projects } = useProjectsQuery()
 const resolvedProjectPath = computed(() => props.projectPath ?? '')
 
 const isMac = /Mac/i.test(navigator.platform)
+const defaultMidTurnDelivery = computed(() => props.midTurnDelivery ?? 'queue')
+const oppositeMidTurnDelivery = computed<'queue' | 'steer'>(() =>
+  defaultMidTurnDelivery.value === 'queue' ? 'steer' : 'queue',
+)
 
-const modKey = computed<'meta' | 'ctrl' | 'alt' | 'shift'>(() => {
-  if (props.sendModifier === 'meta') return 'meta'
-  if (props.sendModifier === 'ctrl') return 'ctrl'
-  if (props.sendModifier === 'alt') return 'alt'
-  if (props.sendModifier === 'shift') return 'shift'
-  return isMac ? 'meta' : 'ctrl'
-})
+const defaultShortcutLabel = 'Enter'
+const oppositeShortcutLabel = `${isMac ? 'Command' : 'Control'}+Enter`
 
 const ac = useCommandAutocomplete(text, resolvedProjectPath, computed(() => props.harnessId))
 
@@ -179,6 +177,16 @@ function steer() {
   deliver('steer')
 }
 
+function deliverDefault() {
+  if (props.isRunning) deliver(defaultMidTurnDelivery.value === 'queue' ? 'send' : 'steer')
+  else send()
+}
+
+function deliverOpposite() {
+  if (!props.isRunning) return
+  deliver(oppositeMidTurnDelivery.value === 'queue' ? 'send' : 'steer')
+}
+
 /**
  * Clear the payload that was just delivered, but only if the composer still
  * contains that exact payload. The parent calls this after its async send has
@@ -259,22 +267,19 @@ function onKeyDown(event: KeyboardEvent) {
     emit('suggestionDismissed')
     return
   }
-  const mod =
-    modKey.value === 'meta'  ? event.metaKey  :
-    modKey.value === 'ctrl'  ? event.ctrlKey  :
-    modKey.value === 'alt'   ? event.altKey   :
-    event.shiftKey
-  if (props.enterToSend) {
-    if (!mod && event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      void send()
-    }
-  } else {
-    if (mod && event.key === 'Enter') {
-      event.preventDefault()
-      void send()
-    }
-  }
+  const shortcut = deliveryShortcut({
+    key: event.key,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    shiftKey: event.shiftKey,
+    isRunning: props.isRunning ?? false,
+    platformModifier: isMac ? 'meta' : 'ctrl',
+  })
+  if (!shortcut) return
+  event.preventDefault()
+  if (shortcut === 'opposite') deliverOpposite()
+  else deliverDefault()
 }
 
 const projectName = computed(() => {
@@ -483,8 +488,9 @@ defineExpose({
                 v-if="props.isRunning"
                 v-show="text.trim() || attachments.length > 0"
                 type="button"
-                class="flex items-center gap-1 rounded bg-primary px-1.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
-                title="Steer — redirect the current turn now"
+                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+                :class="defaultMidTurnDelivery === 'steer' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'"
+                :title="defaultMidTurnDelivery === 'steer' ? `Steer — default action (${defaultShortcutLabel})` : `Steer — alternate action (${oppositeShortcutLabel})`"
                 :disabled="disabled || sending"
                 @mousedown.prevent
                 @click="steer"
@@ -496,8 +502,9 @@ defineExpose({
                 v-if="props.isRunning"
                 v-show="text.trim() || attachments.length > 0"
                 type="button"
-                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
-                title="Queue — send after the current turn"
+                class="flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+                :class="defaultMidTurnDelivery === 'queue' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'"
+                :title="defaultMidTurnDelivery === 'queue' ? `Queue — default action (${defaultShortcutLabel})` : `Queue — alternate action (${oppositeShortcutLabel})`"
                 :disabled="disabled || sending"
                 @mousedown.prevent
                 @click="send"

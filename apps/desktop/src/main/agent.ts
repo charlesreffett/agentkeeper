@@ -1247,6 +1247,51 @@ export async function removeQueued(id: string): Promise<void> {
   inputQueue.remove(id)
 }
 
+/** Promote one queued message into steering input while preserving its
+ * attachments and keeping every other follow-up behind it. */
+export async function steerQueued(id: string): Promise<string> {
+  const target = inputQueue.get(id)
+  if (!target) throw new Error(ALREADY_DELIVERED)
+  const sessionLocalId = target.sessionLocalId
+  const s = active.get(target.agentLocalId)
+
+  if (s && isBusy(s) && s.inputDelivery === 'next-step' && target.state === 'pending') {
+    const pending = inputQueue.listForAgent(target.agentLocalId).filter((entry) => entry.state === 'pending')
+    const withdrawn: QueueEntry[] = []
+    for (const entry of pending) {
+      if (!entry.message) throw new Error('This message is still being prepared. Try steering it again.')
+      if (!(await withdrawPending(s, entry))) {
+        for (const restore of withdrawn) {
+          restore.deliveryId = randomUUID()
+          await pushEntry(s, restore)
+        }
+        throw new Error(ALREADY_DELIVERED)
+      }
+      withdrawn.push(entry)
+    }
+
+    inputQueue.promote(id)
+    const withdrawnIds = new Set(withdrawn.map((entry) => entry.id))
+    const reordered = inputQueue.listForAgent(target.agentLocalId).filter((entry) => withdrawnIds.has(entry.id))
+    for (let i = 0; i < reordered.length; i++) {
+      const entry = reordered[i]!
+      entry.deliveryId = randomUUID()
+      try {
+        if (!(await pushEntry(s, entry))) throw new Error('The session ended before the message could steer it.')
+      } catch (err) {
+        for (const rest of reordered.slice(i + 1)) inputQueue.hold(rest.id)
+        throw err
+      }
+    }
+    return sessionLocalId
+  }
+
+  const { agentLocalId, text, attachments } = target
+  await removeQueued(id)
+  await steerInput(agentLocalId, text, attachments)
+  return sessionLocalId
+}
+
 export async function updateQueued(id: string, text: string): Promise<void> {
   const entry = inputQueue.get(id)
   if (!entry) throw new Error(ALREADY_DELIVERED)

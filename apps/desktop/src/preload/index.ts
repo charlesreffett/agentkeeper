@@ -195,6 +195,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionListQueued, sessionId) as Promise<QueuedMessage[]>,
     removeQueued: (id: string) =>
       invoke(IPC_CHANNELS.sessionRemoveQueued, id) as Promise<void>,
+    steerQueued: (id: string) =>
+      invoke(IPC_CHANNELS.sessionSteerQueued, id) as Promise<void>,
     updateQueued: (id: string, text: string) =>
       invoke(IPC_CHANNELS.sessionUpdateQueued, id, text) as Promise<void>,
     sendQueuedNow: (sessionId: string) =>

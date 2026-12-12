@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Pencil, X } from '@/components/icons/app-icons'
+import { Pencil, X, Zap } from '@/components/icons/app-icons'
 import { useSessionStore } from '@/stores/sessions'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
 import { useHarnessList } from '@/composables/useHarness'
@@ -128,8 +128,20 @@ function sendNow() {
         <button
           v-if="editingId !== message.id"
           type="button"
-          class="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+          class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+          title="Steer with this message"
+          :aria-label="`Steer with queued message: ${message.text || message.attachmentNames.join(', ')}`"
+          :disabled="busyId === message.id"
+          @click="run(message.id, () => store.steerQueued(message.id))"
+        >
+          <Zap :size="14" />
+        </button>
+        <button
+          v-if="editingId !== message.id"
+          type="button"
+          class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           title="Edit queued message"
+          aria-label="Edit queued message"
           :disabled="busyId === message.id"
           @click="startEdit(message)"
         >
@@ -137,8 +149,9 @@ function sendNow() {
         </button>
         <button
           type="button"
-          class="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+          class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           title="Remove from queue"
+          aria-label="Remove from queue"
           :disabled="busyId === message.id"
           @click="run(message.id, () => store.removeQueued(message.id))"
         >
