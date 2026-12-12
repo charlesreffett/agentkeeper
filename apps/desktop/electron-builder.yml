@@ -32,6 +32,16 @@ electronLanguages:
 npmRebuild: true
 
 mac:
+  extraResources:
+    - from: out/native/speech-helper
+      to: speech-helper
+  binaries:
+    - Contents/Resources/speech-helper
+  entitlements: build/voice.plist
+  entitlementsInherit: build/voice.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Record speech for dictation and voice conversations.
+    NSSpeechRecognitionUsageDescription: Turn dictated speech into messages.
   target:
     - target: dmg
       arch:

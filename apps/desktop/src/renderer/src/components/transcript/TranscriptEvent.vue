@@ -12,6 +12,9 @@ import { computed, ref, toRaw } from 'vue'
 import { useHarnessList } from '@/composables/useHarness'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 
+import { speakable } from '@shared/speakable'
+import { player } from '@/voice/player'
+const speech = computed(() => (props.streaming ? [] : speakable(props.event)))
 const props = defineProps<{
   event: TranscriptEvent
   /** Display name for the agent that produced this event. Used for sub-agent progress events. */
@@ -314,6 +317,7 @@ function onEditKeydown(e: KeyboardEvent) {
         <span class="ml-auto tabular-nums text-muted-foreground/50">
           {{ formatTimestamp(event.timestamp) }}
         </span>
+        <button v-if="speech.length" @click="player.speak(speech)">Read aloud</button>
         <!-- Edit button — only for user messages that can be rewritten -->
         <button
           v-if="isUser && canRewrite !== false"

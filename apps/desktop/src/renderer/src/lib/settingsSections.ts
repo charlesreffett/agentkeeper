@@ -12,6 +12,7 @@ export const settingsSections: readonly SettingsSection[] = [
   { path: '/settings/models', label: 'Models & Harnesses', icon: 'Bot', group: 'Settings' },
   { path: '/settings/appearance', label: 'Appearance', icon: 'Palette', group: 'Settings' },
   { path: '/settings/plugins', label: 'Plugins', icon: 'Puzzle', group: 'Settings' },
+  { path: "/settings/voice", label: "Voice", icon: "Radio", group: "Settings" },
   { path: '/settings/remote', label: 'Remote', icon: 'Radio', group: 'Settings' },
   { path: '/settings/mcp', label: 'MCP Servers', icon: 'Plug', group: 'Integrations' },
   { path: '/settings/updates', label: 'Updates', icon: 'Download', group: 'System' },

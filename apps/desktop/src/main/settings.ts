@@ -1,3 +1,4 @@
+import {normalizeVoice} from "../shared/voice-settings"
 import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,6 +9,7 @@ import {
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE, clampFontSize, normalizeThemeSettings } from '../shared/theme'
 
 const DEFAULTS: AppSettings = {
+ voice:normalizeVoice(),
   pluginDeveloperMode: false,
   defaultModel: 'default',
   defaultEffort: 'medium',
@@ -51,6 +53,7 @@ function read(): AppSettings {
     const raw = fs.readFileSync(filePath(), 'utf8')
     const parsed = JSON.parse(raw) as Partial<AppSettings>
     const merged = { ...DEFAULTS, ...parsed }
+ merged.voice=normalizeVoice(parsed.voice)
     // Developer mode is enabled only by the dedicated, native-confirmed setter.
     // Missing or malformed persisted values must never become truthy by coercion.
     merged.pluginDeveloperMode = parsed.pluginDeveloperMode === true
@@ -116,6 +119,7 @@ export const settingsStore = {
   },
   set(partial: Partial<AppSettings>): AppSettings {
     const next = { ...read(), ...partial }
+ next.voice=normalizeVoice(next.voice)
     if (partial.themes) next.themes = normalizeThemeSettings(partial.themes)
     next.uiFontSize = clampFontSize(next.uiFontSize, UI_FONT_SIZE)
     next.codeFontSize = clampFontSize(next.codeFontSize, CODE_FONT_SIZE)

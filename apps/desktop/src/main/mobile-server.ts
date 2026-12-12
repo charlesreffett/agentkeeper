@@ -1,3 +1,5 @@
+import {once} from 'node:events'
+import {speakable} from '../shared/speakable'
 import http from 'node:http'
 import { app } from 'electron'
 import crypto from 'node:crypto'
@@ -148,6 +150,59 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
     const url = reqUrl
     const pathname = url.pathname
 
+    if (req.method === 'POST' && pathname === '/api/voice/synthesize') {
+      const controller = new AbortController()
+      res.once('close', () => controller.abort())
+      try {
+        const data: Buffer[] = []
+        let length = 0
+        for await (const part of req) {
+          if ((length += part.length) > 16384) {
+            send(res, 413, { error: 'Text too long' })
+            return
+          }
+          data.push(part)
+        }
+        const { text } = JSON.parse(Buffer.concat(data).toString())
+        if (typeof text !== 'string' || !text.trim() || text.length > 4000) throw Error()
+        const { registry } = await import('./voice')
+        const { engine, cfg } = await registry.resolve('tts', settingsStore.get().voice)
+        if (engine.descriptor.runsIn === 'renderer') {
+          send(res, 400, { error: 'Choose a server speech engine on the desktop.' })
+          return
+        }
+        for await (const chunk of engine.synthesize(text, { ...cfg, signal: controller.signal })) {
+          if (!res.headersSent) res.setHeader('Content-Type', chunk.mime)
+          if (!res.write(Buffer.from(chunk.bytes))) await once(res, 'drain', { signal: controller.signal })
+        }
+        res.end()
+      } catch {
+        if (res.headersSent) res.destroy()
+        else if (!res.destroyed) send(res, 400, { error: 'Speech synthesis failed' })
+      }
+      return
+    }
+    if (req.method === 'POST' && pathname === '/api/voice/transcribe') {
+      const controller = new AbortController()
+      res.once('close', () => controller.abort())
+      try {
+        const chunks: Buffer[] = []
+        let size = 0
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > 9600000) {
+            send(res, 413, { error: 'Recording too long' })
+            return
+          }
+          chunks.push(chunk)
+        }
+        const { transcribe } = await import('./voice')
+        send(res, 200, await transcribe(new Uint8Array(Buffer.concat(chunks)).buffer, controller.signal))
+      } catch {
+        if (!res.destroyed) send(res, 400, { error: 'Transcription failed. Check desktop Voice settings.' })
+      }
+      return
+    }
     if (req.method === 'GET' && pathname === '/api/health') {
       send(res, 200, { ok: true, version: app.getVersion() })
       return
@@ -698,7 +753,15 @@ function scheduleSessionsChanged(): void {
 export function notifyMobileSubscribers(sessionId: string, event: unknown): void {
   const set = subscribers.get(sessionId)
   if (!set) return
-  const payloads = [JSON.stringify(event)]
+  const message = (
+    event as { message?: { type?: string; parent_tool_use_id?: string; message?: { content?: unknown } } }
+  )?.message
+  const content = message?.message?.content
+  const speech =
+    message?.type === 'assistant' && !message.parent_tool_use_id && Array.isArray(content)
+      ? speakable({ kind: 'assistant', content })
+      : []
+  const payloads = [JSON.stringify(speech.length ? { ...(event as object), speakable: speech } : event)]
   // Live tool calls carry no prose, so the phone would show nothing while an
   // agent works; a one-line label stands in until the turn's history reloads.
   const live = event as { agentLocalId?: string; message?: unknown } | null

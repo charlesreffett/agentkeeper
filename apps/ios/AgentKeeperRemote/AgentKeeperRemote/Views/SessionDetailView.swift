@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import PhotosUI
 import UIKit
 
@@ -9,6 +10,18 @@ struct SessionDetailView: View {
 
     @State private var detail: SessionDetail? = nil
     @State private var events: [LiveEvent] = []
+    @AppStorage("desktopInput") var desktopInput = false
+    @Environment(\.scenePhase) var scenePhase
+    @AppStorage("desktopOutput") var desktopOutput = false
+    @AppStorage("autoSendTranscripts") var autoSend = false
+    @AppStorage("backgroundConversation") var backgroundVoice = false
+    @AppStorage("autoReadReplies") var autoRead = false
+    @StateObject private var playback = VoicePlayback()
+    @State private var conversation = false
+    @State private var fluent = false
+    @State private var review = ""
+    @State private var reply:[String] = []
+    @StateObject private var dictation = Dictation()
     @State private var inputText = ""
     @State private var wsState: WSState = .connecting
     @State private var error: String? = nil
@@ -170,6 +183,11 @@ struct SessionDetailView: View {
                                 ActivityRow(activity: activity)
                             } else {
                                 EventBubble(event: event)
+                                    .contextMenu {
+                                        if let chunks = event.speakable,!chunks.isEmpty {
+                                            Button("Read aloud"){speak(chunks)}
+                                        }
+                                    }
                             }
                         }
                         if isRunning, let liveActivity {
@@ -400,8 +418,114 @@ struct SessionDetailView: View {
     }
 
     // Mirrors the new-session composer: text row, icon row, expanding drawer.
+    private func stopPlayback() {
+        if conversation {
+            playback.stop()
+            listen()
+        } else {
+            endVoice()
+        }
+    }
+
+    private func endVoice(){
+        conversation = false
+        dictation.continuous = false
+        dictation.cancel()
+        playback.stop()
+        playback.indicator(false)
+        reply = []
+        review = ""
+        try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+    }
+
+    private func speak(_ chunks:[String]){
+        dictation.cancel()
+        let output:TextToSpeechEngine = desktopOutput ? DesktopOutput(client) : SystemOutput()
+        playback.play(output,chunks:chunks){ failure in
+            if let failure {error = failure;endVoice()}
+            else if conversation {dictation.cancel();listen()}
+            else {try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)}
+        }
+        if conversation {listen()}
+    }
+
+    private func listen(){
+        guard conversation, !dictation.busy, scenePhase != .background || backgroundVoice else {return}
+        if playback.speaking {dictation.bargeIn = { [weak playback] in playback?.stop() }}
+        let prefix = inputText
+        let engine:SpeechToTextEngine = desktopInput ? DesktopInput(client) : SystemInput()
+        Task {
+            guard conversation else {return}
+            await dictation.start(engine){ value,final in
+                guard conversation else {return}
+                guard final else {return}
+                let command = value.lowercased().trimmingCharacters(in:.punctuationCharacters.union(.whitespacesAndNewlines))
+                if command == "exit voice" || command == "stop" {endVoice();return}
+                if command == "cancel" {endVoice();Task {try? await client.interrupt(sessionId:session.localId)};return}
+                if playback.speaking || isRunning {listen();return}
+                if command == "send" {
+                    if !review.isEmpty && review == inputText && attachments.isEmpty {submitDraft()}
+                    else {listen()}
+                    return
+                }
+                let clean = prefix.isEmpty && inputText.isEmpty && attachments.isEmpty
+                inputText += (inputText.isEmpty ? "" : " ") + value
+                review = inputText
+                if fluent && clean {submitDraft()} else {listen()}
+            }
+        }
+    }
+
+    private var voiceControls:some View {
+        HStack {
+            Button(conversation ? "End voice" : "Start voice"){
+                if conversation {endVoice();return}
+                dictation.cancel()
+                fluent = autoSend
+                conversation = true
+                dictation.continuous = true
+                playback.indicator(backgroundVoice)
+                listen()
+            }
+            if conversation {
+                if isRunning {Text("Working…")}
+                else if playback.speaking {Button("Stop speech"){playback.stop();listen()}}
+                else {Text(review.isEmpty ? "Listening…" : "Review or say “send”")}
+                Toggle("Auto-send",isOn:$fluent)
+            } else if playback.speaking {Button("Stop speech"){endVoice()}}
+        }
+        .font(.caption)
+        .padding(.horizontal)
+        .onDisappear {endVoice()}
+        .onChange(of: scenePhase) { _, phase in
+            // Background consent applies only to a running conversation.
+            if phase == .background && !(conversation && backgroundVoice) { endVoice() }
+        }
+        .onChange(of:isRunning){_,running in
+            if running {
+                if conversation { dictation.cancel(); review = ""; listen() }
+            }
+            else if conversation && (sessionStatus == .blocked || sessionStatus == .error) {
+                endVoice()
+                speak(["Please check the session."])
+            }
+            else if !reply.isEmpty {
+                let chunks = reply
+                reply = []
+                if conversation || (autoRead && scenePhase == .active && !dictation.busy) {
+                    speak(chunks)
+                }
+            } else if conversation { dictation.cancel(); listen() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){_ in endVoice()}
+        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.routeChangeNotification)){ note in
+            if let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+               AVAudioSession.RouteChangeReason(rawValue:raw) == .oldDeviceUnavailable {endVoice()}
+        }
+    }
     private var composerBar: some View {
         VStack(spacing: 0) {
+            voiceControls
             if !attachments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -417,11 +541,33 @@ struct SessionDetailView: View {
             }
 
             HStack(spacing: 8) {
+                Button {
+                    if playback.speaking { stopPlayback(); return }
+                    if dictation.listening {dictation.finish();return}
+                    if conversation {listen();return}
+                    let prefix = inputText
+                    let engine: SpeechToTextEngine = desktopInput ? DesktopInput(client) : SystemInput()
+                    Task {
+                        guard scenePhase != .background, !conversation else { return }
+                        var expected = prefix
+                        let separator = prefix.isEmpty || prefix.last?.isWhitespace == true ? "" : " "
+                        await dictation.start(engine) { value, _ in
+                            // Only replace the last partial we inserted, never intervening edits.
+                            guard inputText == expected else { dictation.cancel(); return }
+                            expected = prefix + separator + value
+                            inputText = expected
+                        }
+                    }
+                } label: {Image(systemName:dictation.listening ? "stop.circle" : "mic")}
+                .disabled(dictation.busy && !dictation.listening)
+                .onDisappear {dictation.cancel()}
+                .onChange(of:dictation.failure){_,value in if let value {error = value;endVoice()}}
                 TextField("Message…", text: $inputText, axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.roundedBorder)
                     .focused($inputFocused)
                     .onSubmit { submitDraft() }
+                    .onChange(of: inputText) { _, _ in if playback.speaking { stopPlayback() } }
                     .onChange(of: inputText) { old, new in
                         // First keystroke that starts a slash command refreshes the
                         // list so newly-added host commands show without reopening.
@@ -755,6 +901,12 @@ struct SessionDetailView: View {
             // REST history we already loaded. Skip dupes so the count doesn't churn
             // (which would re-trigger scrolling and flicker rows).
             guard !event.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            // Replay envelopes have no speech. Two real turns can have identical prose.
+            let entry = detail?.agents.first(where:{$0.isEntryPoint})?.localId ?? session.localId
+            if (conversation || (autoRead && scenePhase == .active && !dictation.busy)), event.agentLocalId == entry,
+               let chunks = event.speakable,!chunks.isEmpty {
+                if isRunning {reply += chunks} else {speak(chunks)}
+            }
             if events.contains(where: { $0.dedupKey == event.dedupKey }) { continue }
             events.append(event)
         }
@@ -774,6 +926,7 @@ struct SessionDetailView: View {
         let text = inputText.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty || !attachments.isEmpty else { return }
         let toSend = attachments
+        dictation.cancel()
         inputText = ""
         attachments = []
         if !isRunning { awaitingRunStart = true }

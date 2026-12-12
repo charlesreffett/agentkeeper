@@ -80,3 +80,9 @@ describe('theme settings persistence', () => {
     expect(settingsStore.get().themes).toEqual({ light: DEFAULT_THEMES.light, dark: custom })
   })
 })
+import {normalizeVoice} from '../shared/voice-settings'
+it('requires explicit opt in and drops secret fields',()=>{
+ const voice=normalizeVoice(JSON.parse('{"autoSendTranscripts":"true","engines":{"example":{"apiKey":"secret","endpoint":"https://secret@host"}}}'))
+ expect(voice).toMatchObject({dictationEnabled:false,autoSendTranscripts:false,backgroundConversation:false,autoReadReplies:false})
+ expect(JSON.stringify(voice)).not.toContain('secret')
+})

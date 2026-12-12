@@ -54,6 +54,15 @@ actor APIClient {
 
     init(config: AppConfig) { self.config = config }
 
+    func synthesize(_ text:String) async throws -> Data {
+        try await request("/api/voice/synthesize",method:"POST",body:JSONEncoder().encode(["text":text]),timeout:100)
+    }
+    func transcribe(_ pcm:Data) async throws -> String {
+        struct Transcript:Decodable {let text:String}
+        let data = try await request("/api/voice/transcribe",method:"POST",body:pcm,timeout:100)
+        return try JSONDecoder().decode(Transcript.self,from:data).text
+    }
+
     private func request(_ path: String, method: String = "GET", body: Data? = nil, timeout: TimeInterval = 10) async throws -> Data {
         let fullURL = await config.baseURL + path
         guard let url = URL(string: fullURL) else {
@@ -63,12 +72,12 @@ actor APIClient {
         var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue("Bearer \(await config.secretKey)", forHTTPHeaderField: "Authorization")
-        if let body { req.httpBody = body; req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if let body { req.httpBody = body; req.setValue(path.hasSuffix("/transcribe") ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type") }
         print("[Companion] -> \(method) \(fullURL)")
         do {
             let (data, resp) = try await session.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            let preview = String(data: data.prefix(200), encoding: .utf8) ?? "<\(data.count) bytes>"
+            let preview = path.hasPrefix("/api/voice/") ? "[voice]" : String(data: data.prefix(200), encoding: .utf8) ?? "<\(data.count) bytes>"
             print("[Companion] <- \(code) \(method) \(path) bytes=\(data.count) body=\(preview)")
             if code == 401 { throw APIError.unauthorized }
             if code == 404 { throw APIError.notFound }

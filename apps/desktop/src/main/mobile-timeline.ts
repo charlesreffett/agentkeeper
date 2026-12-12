@@ -1,3 +1,4 @@
+import {speakable} from '../shared/speakable'
 import type { ContentBlock, TranscriptEvent } from '../shared/ipc-contract'
 import { activityGroupLabel, describeActivity, describeToolCall, groupTranscript } from '../shared/transcript-grouping'
 
@@ -9,6 +10,7 @@ export interface MobileActivityItem {
 /** One entry of the companion's conversation view: prose (`message`) or a
  *  collapsed run of tool calls (`activity`). `uuid` is the pagination cursor. */
 export interface MobileTimelineEntry {
+  speakable?:string[]
   uuid: string
   sessionId: string
   agentLocalId: string
@@ -41,7 +43,13 @@ export function buildMobileTimeline(events: TranscriptEvent[], sessionId: string
     const content = proseText(blocks)
     if (!content) return
     const role = event.role === 'user' || event.kind === 'user' ? 'user' : 'assistant'
-    out.push({ uuid: cursor(event.uuid), sessionId, agentLocalId, message: { type: role, message: { role, content } } })
+    out.push({
+      ...(role === 'assistant' ? { speakable: speakable({ ...event, content: blocks }) } : {}),
+      uuid: cursor(event.uuid),
+      sessionId,
+      agentLocalId,
+      message: { type: role, message: { role, content } },
+    })
   }
 
   for (const item of groupTranscript(events.filter((e) => !e.isSidechain))) {
