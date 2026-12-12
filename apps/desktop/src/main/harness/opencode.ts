@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
 import { createOpencodeClient } from '@opencode-ai/sdk'
 import type { OpencodeClient } from '@opencode-ai/sdk/client'
-import type { HarnessAdapter, HarnessAuth, HarnessLimitSnapshot, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessAdapter, HarnessAuth, HarnessLimitSnapshot, HarnessMaintenanceDescriptor, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { secrets, SECRET_KEYS } from '../secrets'
 import { resolveBin, type BinConfig } from './bin'
@@ -74,6 +74,13 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
   readonly authentication = {
     login: { command: 'opencode', args: ['auth', 'login'], label: 'Authenticate' },
   }
+  readonly maintenance: HarnessMaintenanceDescriptor = {
+    binary: () => resolveBin(OPENCODE_BIN),
+    npmPackage: 'opencode-ai',
+    selfUpdate: { args: ['upgrade'], owns: (realPath) => realPath.includes('/.opencode/bin/') },
+  }
+  private activeRuns = 0
+  private restartWhenIdle = false
 
   /** Singleton server — lazily started, shared across all runSession calls. */
   private singleton: { url: string; client: OpencodeClient; close(): void } | null = null
@@ -125,6 +132,26 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
 
   async *runSession(prompt: string, options: HarnessSessionOptions): AsyncIterable<HarnessEvent> {
     const abortController = options.abortController ?? new AbortController()
+    this.activeRuns++
+    try {
+      yield* this.runSessionOnServer(prompt, options, abortController)
+    } finally {
+      this.activeRuns--
+      if (this.activeRuns === 0 && this.restartWhenIdle) {
+        this.restartWhenIdle = false
+        this.close()
+      }
+    }
+  }
+
+  /** The shared server runs the binary that was current when it started; an
+   *  update takes effect once no session depends on the old one. */
+  onBinaryUpdated(): void {
+    if (this.activeRuns === 0) this.close()
+    else this.restartWhenIdle = true
+  }
+
+  private async *runSessionOnServer(prompt: string, options: HarnessSessionOptions, abortController: AbortController): AsyncIterable<HarnessEvent> {
     const { client } = await this.getOrCreateServer()
     const mcpBridges: Array<{ close(): Promise<void> }> = []
     let ownMcpToolIds: string[] = []

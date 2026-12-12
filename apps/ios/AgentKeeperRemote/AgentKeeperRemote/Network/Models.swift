@@ -483,3 +483,53 @@ struct ReviewSummary: Codable {
     let createdAt: String
 }
 
+
+// MARK: - Harness updates
+
+struct HarnessUpdateResult: Codable {
+    // updated | unchanged | failed
+    let outcome: String
+    let fromVersion: String?
+    let toVersion: String?
+    let message: String
+    let output: String?
+    let finishedAt: Double
+}
+
+struct HarnessVersionState: Codable, Identifiable {
+    let harnessId: String
+    let harnessName: String
+    // missing | current | outdated | unknown
+    let status: String
+    // idle | checking | updating
+    let activity: String
+    let currentVersion: String?
+    let latestVersion: String?
+    // self | npm | pnpm | bun | homebrew | unknown
+    let source: String
+    let updateCommand: String?
+    let canUpdate: Bool
+    let checkedAt: Double?
+    let checkError: String?
+    let lastResult: HarnessUpdateResult?
+    var id: String { harnessId }
+
+    var isOutdated: Bool { status == "outdated" }
+    var isUpdating: Bool { activity == "updating" }
+
+    var sourceLabel: String {
+        switch source {
+        case "self": return "Native installer"
+        case "npm": return "npm global"
+        case "pnpm": return "pnpm global"
+        case "bun": return "Bun global"
+        case "homebrew": return "Homebrew"
+        default: return "Unrecognized install"
+        }
+    }
+}
+
+struct HarnessUpdatesSnapshot: Codable {
+    let harnesses: [HarnessVersionState]
+    let autoCheck: Bool
+}

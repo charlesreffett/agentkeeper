@@ -34,6 +34,7 @@ const DEFAULTS: AppSettings = {
   mobileServer: { enabled: false, port: 57372, secretKey: '' },
   gitSwitchWithoutSoftReject: false,
   lastUsedModels: {},
+  harnessUpdateChecks: true,
 }
 
 const MID_TURN_DELIVERY_VALUES: AppSettings['midTurnDelivery'][] = ['queue', 'steer']
@@ -71,6 +72,7 @@ function read(): AppSettings {
     merged.translucentSidebar = merged.translucentSidebar === true
     merged.pointerCursors = merged.pointerCursors !== false
     merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
+    merged.harnessUpdateChecks = parsed.harnessUpdateChecks !== false
     if (!NOTIFICATIONS_VALUES.includes(merged.notifications)) {
       merged.notifications = DEFAULTS.notifications
     }

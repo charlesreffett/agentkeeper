@@ -70,6 +70,8 @@ import {
   type PluginRecord,
   type UpdateAvailable,
   type AppUpdateState,
+  type HarnessUpdatesSnapshot,
+  type HarnessVersionState,
 } from '../shared/ipc-contract'
 
 /**
@@ -139,6 +141,13 @@ const api: AgentKeeperApi = {
     install: () => invoke(IPC_CHANNELS.appUpdatesInstall) as Promise<void>,
     onStateChanged: (callback) =>
       onChannel<AppUpdateState>(IPC_CHANNELS.appUpdatesStateChanged, callback),
+  },
+  harnessUpdates: {
+    getState: () => invoke(IPC_CHANNELS.harnessUpdatesGetState) as Promise<HarnessUpdatesSnapshot>,
+    check: () => invoke(IPC_CHANNELS.harnessUpdatesCheck) as Promise<HarnessUpdatesSnapshot>,
+    update: (harnessId: string) => invoke(IPC_CHANNELS.harnessUpdatesRun, harnessId) as Promise<HarnessVersionState>,
+    onStateChanged: (callback) =>
+      onChannel<HarnessUpdatesSnapshot>(IPC_CHANNELS.harnessUpdatesStateChanged, callback),
   },
   projects: {
     add: (projectPath: string) =>

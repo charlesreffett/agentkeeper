@@ -3,7 +3,7 @@ import path from 'node:path'
 import fs from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import type { HarnessLimitSnapshot, HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessLimitSnapshot, HarnessAdapter, HarnessMaintenanceDescriptor, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { jsonLines, spawnHarnessProcess, waitForExit } from './cli-process'
@@ -21,6 +21,11 @@ interface CodexImageInput {
 interface CodexTurnInput {
   prompt: string
   images: CodexImageInput[]
+}
+
+export function codexStandaloneHome(realPath: string): string | null {
+  const index = realPath.indexOf('/packages/standalone/')
+  return index > 0 ? realPath.slice(0, index) : null
 }
 
 export class CodexHarnessAdapter implements HarnessAdapter {
@@ -51,6 +56,17 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     ],
   }
   readonly authentication = { login: { command: 'codex', args: ['login'], label: 'Authenticate' } }
+  readonly maintenance: HarnessMaintenanceDescriptor = {
+    binary: () => resolveBin(CODEX_BIN),
+    npmPackage: '@openai/codex',
+    selfUpdate: {
+      args: ['update'],
+      owns: (realPath) => codexStandaloneHome(realPath) !== null,
+      // The standalone updater finds its install through CODEX_HOME; a profile
+      // home configured for sessions may not be the one that owns the binary.
+      env: (realPath) => ({ CODEX_HOME: codexStandaloneHome(realPath)! }),
+    },
+  }
 
   private bin(): string {
     const bin = resolveBin(CODEX_BIN)

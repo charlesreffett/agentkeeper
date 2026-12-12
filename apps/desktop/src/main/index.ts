@@ -33,6 +33,7 @@ import { runLegacyImport } from './db/legacy-import'
 import { pruneOrphanedDrafts } from './drafts'
 import { stopAllWatchers, removeSubscriber } from './watcher.js'
 import { checkForAppUpdate, initializeAppUpdater } from './app-updater'
+import { initializeHarnessUpdates } from './harness-updates'
 import { isTrustedRendererNavigation, normalizeExternalUrl } from './navigation-policy'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
 import { uiZoomFactor } from '../shared/theme'
@@ -339,6 +340,7 @@ app.whenReady().then(async () => {
   wirePluginEventRelay(win)
   await activatePlugins(registry, win.webContents)
   initializeAppUpdater()
+  initializeHarnessUpdates()
   setWebContentsOnActiveHosts(win.webContents)
   // win and its webContents are already destroyed when this fires; reading
   // their ids then throws, so capture them up front.

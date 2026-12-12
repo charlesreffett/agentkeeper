@@ -42,3 +42,8 @@ export function warmCapabilities(): void {
     void getCapabilities(adapter.id).catch(() => { /* falls back to baseline */ })
   }
 }
+
+/** A replaced binary may accept different flags, so its probe is stale. */
+export function invalidateCapabilities(harnessId: string): void {
+  cache.delete(harnessId)
+}

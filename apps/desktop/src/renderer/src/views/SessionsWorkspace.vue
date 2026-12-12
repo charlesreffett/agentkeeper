@@ -68,6 +68,7 @@ const settings = ref<AppSettings>({
   notifications: 'all',
   notificationSound: 'chime',
   mcpServers: [],
+  harnessUpdateChecks: true,
 })
 
 const loading = ref(false)

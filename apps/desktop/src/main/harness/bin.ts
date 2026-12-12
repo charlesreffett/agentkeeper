@@ -54,7 +54,7 @@ function isExecutable(p: string): boolean {
 }
 
 /** Resolve a binary name (PATH search) or an explicit path (existence + X_OK). */
-function which(bin: string): string | null {
+export function findExecutable(bin: string): string | null {
   if (bin.includes('/') || bin.includes('\\')) {
     return isExecutable(bin) ? bin : null
   }
@@ -75,18 +75,18 @@ function which(bin: string): string | null {
 export function resolveBin(config: BinConfig): string | null {
   const override = settingsStore.get().harnessBins?.[config.harnessId]
   if (override) {
-    if (which(override)) return override
+    if (findExecutable(override)) return override
     console.warn(`[harness] configured bin for "${config.harnessId}" not executable: ${override} — falling back to PATH`)
   }
 
   const envBin = process.env[config.envVar]
   if (envBin) {
-    if (which(envBin)) return envBin
+    if (findExecutable(envBin)) return envBin
     console.warn(`[harness] ${config.envVar} not executable: ${envBin} — falling back to PATH`)
   }
 
   for (const bin of config.fallbackBins) {
-    const resolved = which(bin)
+    const resolved = findExecutable(bin)
     if (resolved) return resolved
   }
   return null

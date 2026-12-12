@@ -734,6 +734,8 @@ export interface AppSettings {
   mobileServer?: { enabled: boolean; port: number; secretKey: string }
   /** Skip the dirty-tree warning when switching branches (changes are carried over, never lost). Default false. */
   gitSwitchWithoutSoftReject?: boolean
+  /** Look up newer harness CLI releases in the background. Default true. */
+  harnessUpdateChecks: boolean
   /** Last model the user picked, keyed by harness id. New drafts on a harness
    *  start from this when present, before falling back to `defaultModel` — a
    *  pick made while browsing another harness must not leak into it. */
@@ -1160,6 +1162,48 @@ export interface AppUpdateState {
   message?: string
 }
 
+/** How the installed CLI got onto the machine — decides who may update it. */
+export type HarnessInstallSource = 'self' | 'npm' | 'pnpm' | 'bun' | 'homebrew' | 'unknown'
+
+export interface HarnessUpdateResult {
+  outcome: 'updated' | 'unchanged' | 'failed'
+  fromVersion: string | null
+  toVersion: string | null
+  message: string
+  /** Tail of the updater's combined output, for failures. */
+  output: string | null
+  finishedAt: number
+}
+
+export interface HarnessVersionState {
+  harnessId: string
+  harnessName: string
+  /** `outdated` only when a newer release is known; `unknown` when the latest
+   *  version can't be learned for this install. */
+  status: 'missing' | 'current' | 'outdated' | 'unknown'
+  activity: 'idle' | 'checking' | 'updating'
+  currentVersion: string | null
+  latestVersion: string | null
+  source: HarnessInstallSource
+  /** Real path of the resolved binary. */
+  binaryPath: string | null
+  /** Shell form of the update command, shown to the user. Null when the
+   *  install's owner can't be determined. */
+  updateCommand: string | null
+  /** True when AgentKeeper can run `updateCommand` itself. */
+  canUpdate: boolean
+  checkedAt: number | null
+  /** Why the latest version lookup failed, when it did. */
+  checkError: string | null
+  lastResult: HarnessUpdateResult | null
+}
+
+export interface HarnessUpdatesSnapshot {
+  harnesses: HarnessVersionState[]
+  /** Mirrors `AppSettings.harnessUpdateChecks`. */
+  autoCheck: boolean
+}
+
 // ─── IPC API exposed to renderer as window.agentkeeper ──────────────────────
 
 export interface AgentKeeperApi {
@@ -1169,6 +1213,14 @@ export interface AgentKeeperApi {
     download: () => Promise<void>
     install: () => Promise<void>
     onStateChanged: (callback: (state: AppUpdateState) => void) => () => void
+  }
+  harnessUpdates: {
+    getState: () => Promise<HarnessUpdatesSnapshot>
+    /** Re-resolves every harness, bypassing the latest-version cache. */
+    check: () => Promise<HarnessUpdatesSnapshot>
+    /** Runs the install's update command; resolves when it finishes. */
+    update: (harnessId: string) => Promise<HarnessVersionState>
+    onStateChanged: (callback: (snapshot: HarnessUpdatesSnapshot) => void) => () => void
   }
   projects: {
     add: (path: string) => Promise<RecentProject>
@@ -1478,6 +1530,10 @@ export const IPC_CHANNELS = {
   appUpdatesDownload: 'appUpdates:download',
   appUpdatesInstall: 'appUpdates:install',
   appUpdatesStateChanged: 'appUpdates:stateChanged',
+  harnessUpdatesGetState: 'harnessUpdates:getState',
+  harnessUpdatesCheck: 'harnessUpdates:check',
+  harnessUpdatesRun: 'harnessUpdates:run',
+  harnessUpdatesStateChanged: 'harnessUpdates:stateChanged',
   projectsAdd: 'projects:add',
   projectsRemove: 'projects:remove',
   projectsList: 'projects:list',
