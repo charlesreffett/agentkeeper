@@ -3,11 +3,13 @@ import path from 'node:path'
 import fs from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import type { HarnessLimitSnapshot, HarnessAdapter, HarnessMaintenanceDescriptor, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessLimitSnapshot, HarnessAdapter, HarnessMaintenanceDescriptor, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPermissionMode, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { jsonLines, spawnHarnessProcess, waitForExit } from './cli-process'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
+import { withCodexAppServer } from './codex-app-server'
+import { cliFlagChoices } from './cli-help'
 import { codexLimitsFromAppServer, codexUsageReader, readCodexLimits, requestCodexRateLimits } from './codex-usage'
 
 const execFileAsync = promisify(execFile)
@@ -80,7 +82,10 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     args.push('--json', '--skip-git-repo-check')
     if (options.purpose === 'composer-prediction') {
       args.push('--sandbox', 'read-only', '--ephemeral')
+    } else if (options.permissionMode && options.permissionMode !== CODEX_FULL_ACCESS) {
+      args.push('--sandbox', options.permissionMode)
     } else {
+      // `exec` cannot surface approval prompts, so full access also skips them.
       args.push('--dangerously-bypass-approvals-and-sandbox')
     }
     const model = options.model && sanitizeCustomModel(options.model)
@@ -171,13 +176,21 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   }
 
   async getSupportedModels(): Promise<HarnessModelInfo[]> {
-    return [
-      { value: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', provider: 'OpenAI', supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], isDefault: true },
-      { value: 'gpt-5.6-terra', label: 'GPT-5.6 Terra', provider: 'OpenAI', supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
-      { value: 'gpt-5.6-luna', label: 'GPT-5.6 Luna', provider: 'OpenAI', supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
-      { value: 'gpt-5.5', label: 'GPT-5.5', provider: 'OpenAI', supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'xhigh'] },
-      { value: 'gpt-5.4', label: 'GPT-5.4', provider: 'OpenAI', supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'xhigh'] },
-    ]
+    const env = await resolveHarnessEnvironment(this)
+    return withCodexAppServer(this.bin(), env, async (call) => {
+      const pages: unknown[] = []
+      let cursor: string | null = null
+      do {
+        const result = await call('model/list', cursor ? { cursor } : {}) as { data?: unknown[]; nextCursor?: string | null } | undefined
+        pages.push(...(result?.data ?? []))
+        cursor = result?.nextCursor ?? null
+      } while (cursor)
+      return codexModelsFromList(pages)
+    })
+  }
+
+  async getPermissionModes(): Promise<HarnessPermissionMode[]> {
+    return codexPermissionModes(await this.runCLI(['exec', '--help'], { timeout: 10_000 }))
   }
 
   getSessionsRoot(): string { return path.join(resolveHarnessPath(this, 'home', path.join(os.homedir(), '.codex')), 'sessions') }
@@ -209,6 +222,50 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     try { await this.runCLI(['--version']); return { available: true } }
     catch (error) { return { available: false, reason: error instanceof Error ? error.message : String(error) } }
   }
+}
+
+const CODEX_FULL_ACCESS = 'danger-full-access'
+const CODEX_SANDBOX_TEXT: Record<string, { label: string; description: string }> = {
+  'read-only': { label: 'Read only', description: 'Commands run sandboxed and cannot write files.' },
+  'workspace-write': { label: 'Workspace write', description: 'Commands may write inside the workspace only.' },
+  [CODEX_FULL_ACCESS]: { label: 'Full access', description: 'No sandbox and no approval prompts.' },
+}
+
+/** Sandbox policies from `codex exec --help`. Full access is the default to
+ *  match how AgentKeeper ran Codex before the choice existed. */
+export function codexPermissionModes(help: string): HarnessPermissionMode[] {
+  return cliFlagChoices(help, '--sandbox').map((value) => ({
+    value,
+    label: CODEX_SANDBOX_TEXT[value]?.label ?? value,
+    ...(CODEX_SANDBOX_TEXT[value] ? { description: CODEX_SANDBOX_TEXT[value].description } : {}),
+    ...(value === CODEX_FULL_ACCESS ? { isDefault: true } : {}),
+  }))
+}
+
+/** Maps the app-server `model/list` catalog — the same list `codex`'s own
+ *  /model picker shows, including each model's effort levels and default. */
+export function codexModelsFromList(entries: unknown[]): HarnessModelInfo[] {
+  return entries.flatMap((entry): HarnessModelInfo[] => {
+    const m = entry && typeof entry === 'object' ? entry as Record<string, unknown> : null
+    const value = typeof m?.['model'] === 'string' ? m['model'] : typeof m?.['id'] === 'string' ? m['id'] : null
+    if (!m || !value || m['hidden'] === true) return []
+    const effortLevels = (Array.isArray(m['supportedReasoningEfforts']) ? m['supportedReasoningEfforts'] : [])
+      .map((e) => (e && typeof e === 'object' ? (e as Record<string, unknown>)['reasoningEffort'] : undefined))
+      .filter((e): e is string => typeof e === 'string' && e.length > 0)
+    const defaultEffort = typeof m['defaultReasoningEffort'] === 'string' && effortLevels.includes(m['defaultReasoningEffort'])
+      ? m['defaultReasoningEffort']
+      : undefined
+    return [{
+      value,
+      label: typeof m['displayName'] === 'string' && m['displayName'] ? m['displayName'] : value,
+      ...(typeof m['description'] === 'string' && m['description'] ? { description: m['description'] } : {}),
+      provider: 'OpenAI',
+      supportsEffort: effortLevels.length > 0,
+      ...(effortLevels.length ? { effortLevels } : {}),
+      ...(defaultEffort ? { defaultEffort } : {}),
+      ...(m['isDefault'] === true ? { isDefault: true } : {}),
+    }]
+  })
 }
 
 /** AgentKeeper feeds live-session turns through messageQueue. Each Codex exec

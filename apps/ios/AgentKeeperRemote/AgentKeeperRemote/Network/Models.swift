@@ -47,6 +47,8 @@ struct HarnessOption: Codable, Identifiable {
     let unavailableReason: String?
     let effort: Bool
     let permissionModes: Bool
+    // Optional so desktops that predate harness-reported modes still decode.
+    let permissionModeOptions: [PermissionModeOption]?
     let agencies: Bool
     let models: [ModelOption]
     let defaultModel: String
@@ -59,9 +61,19 @@ struct RecentProject: Codable, Identifiable {
     var id: String { path }
 }
 
+struct PermissionModeOption: Codable, Identifiable {
+    let value: String
+    let label: String
+    let isDefault: Bool
+    var id: String { value }
+}
+
 struct ModelOption: Codable, Identifiable {
     let value: String
     let label: String
+    // Optional so desktops that predate per-model effort still decode.
+    let effortLevels: [String]?
+    let defaultEffort: String?
     var id: String { value }
 }
 

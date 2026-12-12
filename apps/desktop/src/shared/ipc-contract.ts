@@ -5,9 +5,9 @@ import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
-import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, SessionControlDescriptor } from '@agentkeeper/core'
+import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
 export type { HarnessLimitSnapshot, HarnessLimitWindow } from '@agentkeeper/core'
-export type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
+export type { HarnessCapabilities, HarnessPermissionMode, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
 
 // ─── General (no-project) sessions ─────────────────────────────────────────
 
@@ -237,7 +237,15 @@ export interface SessionTranscript {
 
 // ─── Live sessions (Agent SDK–driven) ───────────────────────────────────────
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan'
+/** Harness-defined; valid values come from `HarnessInfo.permissionModes`. */
+export type PermissionMode = string
+
+/** Whether a mode may be offered for selection. AgentKeeper has no approval
+ *  prompt UI yet, so a mode that waits on approvals would stall or block the
+ *  agent. Sessions already in such a mode keep it; it just isn't offered. */
+export function isOfferedPermissionMode(mode: HarnessPermissionMode): boolean {
+  return !mode.requiresApproval
+}
 
 export type LiveSessionStatus =
   | 'starting'
@@ -452,15 +460,14 @@ export interface Invocable {
 
 export type RoleScope = 'project' | 'global'
 
-export type RoleEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+/** Harness-defined effort id; valid values come from the selected model's
+ *  `AvailableModel.effortLevels`, never from a fixed list. */
+export type RoleEffort = string
 
-export const ROLE_EFFORT_VALUES: RoleEffort[] = [
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-]
+/** Shape guard only — whether a level applies is the harness's call. */
+export function isEffortId(value: unknown): value is RoleEffort {
+  return typeof value === 'string' && /^[\w.-]{1,40}$/.test(value)
+}
 
 export interface Role {
   id: string
@@ -754,6 +761,8 @@ export interface HarnessInfo {
   authentication?: HarnessAuthenticationDescriptor
   /** Adapter-owned session controls such as permission policy and mode. */
   controls?: SessionControlDescriptor[]
+  /** Permission modes the harness reports; empty when it takes none. */
+  permissionModes: HarnessPermissionMode[]
 }
 
 /** Per-harness auth status for the diagnostics surface. `ready` means a usable
@@ -1066,7 +1075,8 @@ export interface ModelPricing {
   cacheRead: number
 }
 
-export type ModelEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+/** Harness-defined; see `AvailableModel.effortLevels`. */
+export type ModelEffortLevel = string
 
 /** A model the active harness reports as runnable. The harness is the sole
  *  authority; the app never invents or cross-references this list. */
@@ -1083,6 +1093,7 @@ export interface AvailableModel {
   isCustom?: boolean
   supportsEffort?: boolean
   effortLevels?: ModelEffortLevel[]
+  defaultEffort?: ModelEffortLevel
   supportsFastMode?: boolean
   supportsAutoMode?: boolean
   isDefault?: boolean

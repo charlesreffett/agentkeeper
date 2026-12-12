@@ -18,15 +18,20 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
-const { effortLevelsFor } = useModelsQuery(() => props.harnessId)
+const { effortLevelsFor, isLoading } = useModelsQuery(() => props.harnessId)
+const levels = computed(() => effortLevelsFor(props.model))
 const options = computed(() => [
   ...(props.includeDefault ? [{ value: '', label: 'default' }] : []),
-  ...effortLevelsFor(props.model).map(value => ({ value, label: value })),
+  ...levels.value.map(value => ({ value, label: value })),
 ])
 </script>
 
 <template>
+  <p v-if="!levels.length && !isLoading && display === 'field'" class="text-xs text-muted-foreground">
+    Not supported by this model
+  </p>
   <div
+    v-else-if="levels.length"
     class="flex items-center shrink-0"
     :class="display === 'field' ? 'h-10 w-full gap-2 rounded-md border border-input bg-background px-3' : 'gap-0.5'"
   >

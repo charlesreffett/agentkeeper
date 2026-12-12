@@ -95,6 +95,23 @@ export async function getDefaultModel(harnessId?: string): Promise<string> {
   return value !== undefined && sanitizeCustomModel(value) !== null ? value : 'default'
 }
 
+/** The effort to hand the harness for `model`. A level the model doesn't
+ *  report (a stale global default, a role written for another harness) is
+ *  swapped for the model's own default, or dropped when it takes no effort.
+ *  Unknown models (custom ids, list unavailable) pass the request through. */
+export async function effortForModel(harnessId: string | undefined, model: string | undefined, effort: string | undefined): Promise<string | undefined> {
+  if (!effort) return undefined
+  let models: AvailableModel[]
+  try { models = (await getAvailableModels(harnessId)).models } catch { return effort }
+  const target = model && model !== 'default' ? model : models.find((m) => m.isDefault)?.value
+  const entry = models.find((m) => m.value === target)
+  if (!entry) return effort
+  const levels = entry.effortLevels ?? []
+  if (levels.includes(effort)) return effort
+  if (!levels.length) return undefined
+  return entry.defaultEffort
+}
+
 /** Validate a free-text model id against the harness's cached live list when
  *  one is available, otherwise against the pattern guard. Returns the model
  *  when acceptable, null when not. */

@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 vi.mock('./harness', () => ({ getHarness: () => adapter }))
 vi.mock('./settings', () => ({ settingsStore: { get: () => settings } }))
 
-import { getAvailableModels, refreshAvailableModels, resetModelSnapshotsForTest } from './models'
+import { effortForModel, getAvailableModels, refreshAvailableModels, resetModelSnapshotsForTest } from './models'
 
 describe('model snapshots', () => {
   beforeEach(() => {
@@ -62,5 +62,36 @@ describe('model snapshots', () => {
       value: 'vendor/model', label: 'vendor/model', resolvedModel: 'vendor/model', isCustom: true,
     }])
     delete settings.customModels.test
+  })
+})
+
+describe('effortForModel', () => {
+  beforeEach(() => {
+    resetModelSnapshotsForTest()
+    adapter.getSupportedModels.mockReset()
+    adapter.getSupportedModels.mockResolvedValue([
+      { value: 'big', label: 'Big', isDefault: true, effortLevels: ['low', 'ultra'], defaultEffort: 'low' },
+      { value: 'plain', label: 'Plain' },
+      { value: 'nodefault', label: 'No default', effortLevels: ['minimal', 'high'] },
+    ])
+  })
+
+  it('keeps a level the model reports', async () => {
+    expect(await effortForModel('test', 'big', 'ultra')).toBe('ultra')
+  })
+
+  it('swaps an unreported level for the model default, resolving the default model', async () => {
+    expect(await effortForModel('test', 'big', 'medium')).toBe('low')
+    expect(await effortForModel('test', 'default', 'medium')).toBe('low')
+    expect(await effortForModel('test', undefined, 'medium')).toBe('low')
+  })
+
+  it('drops effort for models that take none, or whose default is unknown', async () => {
+    expect(await effortForModel('test', 'plain', 'high')).toBeUndefined()
+    expect(await effortForModel('test', 'nodefault', 'medium')).toBeUndefined()
+  })
+
+  it('passes through for models the harness does not list', async () => {
+    expect(await effortForModel('test', 'custom-model', 'medium')).toBe('medium')
   })
 })

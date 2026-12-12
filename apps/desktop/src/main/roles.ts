@@ -4,7 +4,7 @@ import os from 'node:os'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import {
   isGeneralProject,
-  ROLE_EFFORT_VALUES,
+  isEffortId,
   type Role,
   type RoleEffort,
   type RolesGenerateResult,
@@ -66,11 +66,7 @@ function parseRoleFile(
     typeof parsed['model'] === 'string' ? (parsed['model'] as string) : null
   const harnessId =
     typeof parsed['harnessId'] === 'string' ? (parsed['harnessId'] as string) : null
-  const effort: RoleEffort | null =
-    typeof parsed['effort'] === 'string' &&
-    (ROLE_EFFORT_VALUES as string[]).includes(parsed['effort'] as string)
-      ? (parsed['effort'] as RoleEffort)
-      : null
+  const effort: RoleEffort | null = isEffortId(parsed['effort']) ? parsed['effort'] : null
   const icon = typeof parsed['icon'] === 'string' ? parsed['icon'] : undefined
   const accent = typeof parsed['accent'] === 'string' ? parsed['accent'] : undefined
   return {

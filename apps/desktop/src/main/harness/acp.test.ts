@@ -26,7 +26,7 @@ rl.on('line', (line) => {
 
 vi.mock('./bin', () => ({ resolveBin: () => fakeAgent }))
 
-const { cursorHarness, modelsFromAcp } = await import('./acp')
+const { acpEffortConfigId, acpPermissionModes, cursorHarness, modelsFromAcp } = await import('./acp')
 
 afterAll(() => fs.rmSync(fakeAgentDir, { recursive: true, force: true }))
 
@@ -80,8 +80,8 @@ describe('ACP model discovery', () => {
         { modelId: 'grok-4', name: 'Grok 4' },
       ],
     }, { ...fallback, provider: 'xAI' })).toEqual([
-      { value: 'grok-build', label: 'Grok Build', description: 'Coding agent', provider: 'xAI', isDefault: true },
-      { value: 'grok-4', label: 'Grok 4', description: undefined, provider: 'xAI', isDefault: false },
+      { value: 'grok-build', label: 'Grok Build', description: 'Coding agent', provider: 'xAI', isDefault: true, supportsEffort: false },
+      { value: 'grok-4', label: 'Grok 4', description: undefined, provider: 'xAI', isDefault: false, supportsEffort: false },
     ])
   })
 
@@ -90,11 +90,52 @@ describe('ACP model discovery', () => {
       currentValue: 'gpt-5.4',
       models: [{ value: 'gpt-5.4', name: 'GPT-5.4' }],
     }, fallback)).toEqual([
-      { value: 'gpt-5.4', label: 'GPT-5.4', description: undefined, provider: 'Cursor', isDefault: true },
+      { value: 'gpt-5.4', label: 'GPT-5.4', description: undefined, provider: 'Cursor', isDefault: true, supportsEffort: false },
     ])
+  })
+
+  it('reads the per-model effort levels and default Grok publishes in _meta', () => {
+    expect(modelsFromAcp({
+      currentModelId: 'grok-4.7',
+      availableModels: [{
+        modelId: 'grok-4.7', name: 'Grok 4.7',
+        _meta: { reasoningEffort: 'high', reasoningEfforts: [
+          { id: 'xhigh', value: 'xhigh', default: false },
+          { id: 'high', value: 'high', default: true },
+          { id: 'low', value: 'low', default: false },
+        ] },
+      }],
+    }, { ...fallback, provider: 'xAI' })).toEqual([
+      { value: 'grok-4.7', label: 'Grok 4.7', description: undefined, provider: 'xAI', isDefault: true, supportsEffort: true, effortLevels: ['xhigh', 'high', 'low'], defaultEffort: 'high' },
+    ])
+  })
+
+  it('finds the thought_level config option, preferring the first source that has one', () => {
+    const setup = { configOptions: [{ id: 'model', category: 'model' }, { id: 'reasoning_effort', category: 'thought_level' }] }
+    expect(acpEffortConfigId(null, setup)).toBe('reasoning_effort')
+    expect(acpEffortConfigId({ configOptions: [{ id: 'effort', category: 'thought_level' }] }, setup)).toBe('effort')
+    expect(acpEffortConfigId({ configOptions: [{ id: 'mode', category: 'mode' }] })).toBeUndefined()
   })
 
   it('uses a harness-owned fallback when discovery is unavailable', () => {
     expect(modelsFromAcp({}, fallback)).toEqual([fallback])
+  })
+})
+
+describe('ACP permission modes', () => {
+  it('maps session modes, marking the current one default and plan as plan', () => {
+    expect(acpPermissionModes({ modes: { currentModeId: 'agent', availableModes: [
+      { id: 'agent', name: 'Agent', description: 'Full agent capabilities' },
+      { id: 'plan', name: 'Plan' },
+      { id: 'ask', name: '' },
+    ] } })).toEqual([
+      { value: 'agent', label: 'Agent', description: 'Full agent capabilities', isDefault: true },
+      { value: 'plan', label: 'Plan', plan: true },
+      { value: 'ask', label: 'ask' },
+    ])
+  })
+
+  it('reports none when the agent has no session modes', () => {
+    expect(acpPermissionModes({ configOptions: [] })).toEqual([])
   })
 })

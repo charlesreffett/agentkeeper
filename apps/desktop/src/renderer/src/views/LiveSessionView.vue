@@ -26,7 +26,7 @@ import { defaultModelFor, rememberModel } from '@/composables/useModelMemory'
 import { resolveModelSelectionState, useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
 import { buildComposerPredictionRequest } from '@/lib/composerPrediction'
 import { useHarnessList } from '@/composables/useHarness'
-import type { Agency, Attachment, PermissionMode, RoleEffort, TranscriptEvent } from '@shared/ipc-contract'
+import { isOfferedPermissionMode, type Agency, type Attachment, type PermissionMode, type RoleEffort, type TranscriptEvent } from '@shared/ipc-contract'
 
 interface UndoBuf {
   agentLocalId: string
@@ -553,19 +553,10 @@ function removeFromList() {
 // Scope to the session's own harness — a draft on opencode must validate its
 // model against opencode's catalog, not the active harness's, or the reset
 // watcher below would clobber a valid cross-harness pick.
-const { models: availableModels, defaultValue: defaultModel } = useModelsQuery(
+const { models: availableModels, defaultValue: defaultModel, effortLevelsFor } = useModelsQuery(
   () => session.value?.harnessId,
 )
 
-const permissionOptions = [
-  { value: 'default', label: 'Supervised', description: 'Ask before commands and file changes.' },
-  { value: 'acceptEdits', label: 'Auto-accept edits', description: 'Approve edits, ask before other actions.' },
-  { value: 'bypassPermissions', label: 'Full access', description: 'Allow commands and edits without prompts.', isDefault: true },
-]
-const interactionModeOptions = [
-  { value: 'build', label: 'Build', description: 'Work directly on the request.', isDefault: true },
-  { value: 'plan', label: 'Plan', description: 'Create a plan before making changes.' },
-]
 
 const canEditParams = computed(() => {
   if (isDraft.value) return true
@@ -580,7 +571,25 @@ const isAgencySession = computed(() => {
   return !!session.value?.agencyName
 })
 
-const { agenciesCapable, capabilities } = useHarnessCapabilities()
+const { agenciesCapable, capabilities, permissionModes } = useHarnessCapabilities()
+// Every choice below comes from the harness. Its plan mode, if any, is offered
+// as Build/Plan rather than as a permission policy.
+const harnessModes = computed(() => permissionModes(session.value?.harnessId))
+const planMode = computed(() => harnessModes.value.find((m) => m.plan))
+// A session already in a mode that isn't offered keeps showing it, so the
+// picker reflects what runs and the user can move off it.
+const permissionOptions = computed(() => harnessModes.value.filter((m) =>
+  !m.plan && (isOfferedPermissionMode(m) || m.value === session.value?.permissionMode)))
+const defaultPolicy = computed(() => {
+  const offered = permissionOptions.value.filter(isOfferedPermissionMode)
+  return (offered.find((m) => m.isDefault) ?? offered[0])?.value
+})
+const interactionModeOptions = computed(() => planMode.value
+  ? [
+      { value: 'build', label: 'Build', description: 'Work directly on the request.', isDefault: true },
+      { value: 'plan', label: planMode.value.label, description: planMode.value.description },
+    ]
+  : [])
 const modelSelectionState = computed(() => resolveModelSelectionState(
   capabilities(session.value?.harnessId)?.modelSelection,
   isDraft.value,
@@ -594,7 +603,8 @@ const targetPickerCapabilities = computed(() => ({
     ? 'Model selection is owned by this agency.'
     : modelSelectionState.value.reason,
 }))
-const supportsSessionPolicies = computed(() => capabilities(session.value?.harnessId)?.permissionModes ?? true)
+const showEffort = computed(() => !isAgencySession.value && effortLevelsFor(session.value?.model).length > 0)
+const supportsSessionPolicies = computed(() => permissionOptions.value.length > 0)
 
 // A draft with an agency selected on a harness that can't run agencies (no MCP
 // coordination / tool removal) — block send and explain why. Backstopped in the
@@ -623,12 +633,6 @@ watch(isDraft, (v) => { if (v) void loadDraftAgencies() })
 
 const draftCfg = computed(() => session.value?.draftConfig ?? null)
 
-const PERM_SHORT: Record<PermissionMode, string> = {
-  bypassPermissions: 'bypass',
-  acceptEdits: 'accept-edits',
-  default: 'default',
-  plan: 'plan',
-}
 
 const draftConfigSummary = computed(() => {
   const s = session.value
@@ -638,7 +642,7 @@ const draftConfigSummary = computed(() => {
   return [
     s.model ?? 'claude-code',
     s.effort ?? 'medium',
-    PERM_SHORT[s.permissionMode ?? 'bypassPermissions'],
+    harnessModes.value.find((m) => m.value === s.permissionMode)?.label ?? s.permissionMode ?? 'default',
     worktreePart,
   ].join(' · ')
 })
@@ -701,16 +705,18 @@ async function changePermissionMode(mode: PermissionMode) {
   session.value.permissionMode = mode
 }
 
-const selectedPermissionPolicy = computed(() =>
-  session.value?.permissionMode === 'plan' ? 'bypassPermissions' : (session.value?.permissionMode ?? 'bypassPermissions'),
-)
+const isPlanMode = (mode: string | null | undefined) => !!mode && (mode === planMode.value?.value || mode === 'plan')
+const selectedPermissionPolicy = computed(() => {
+  const mode = session.value?.permissionMode
+  return mode && !isPlanMode(mode) && permissionOptions.value.some((m) => m.value === mode) ? mode : (defaultPolicy.value ?? '')
+})
 const selectedInteractionMode = computed<'build' | 'plan'>(() => {
   if (isDraft.value) return draftCfg.value?.interactionMode ?? 'build'
-  return session.value?.permissionMode === 'plan' ? 'plan' : 'build'
+  return isPlanMode(session.value?.permissionMode) ? 'plan' : 'build'
 })
 
 async function changePermissionPolicy(value: string) {
-  await changePermissionMode(value as Exclude<PermissionMode, 'plan'>)
+  await changePermissionMode(value)
 }
 
 async function changeInteractionMode(value: string) {
@@ -719,7 +725,8 @@ async function changeInteractionMode(value: string) {
     if (draftCfg.value) draftCfg.value.interactionMode = mode
     return
   }
-  await changePermissionMode(mode === 'plan' ? 'plan' : 'bypassPermissions')
+  const target = mode === 'plan' ? planMode.value?.value : defaultPolicy.value
+  if (target) await changePermissionMode(target)
 }
 
 // ─── Side panel collapse (persisted via localStorage) ────────────────────────
@@ -1011,9 +1018,9 @@ const streamingEventUuid = computed((): string | undefined => {
           <span v-if="agenciesBlocked" class="text-[11px] text-destructive shrink-0">
             agencies unsupported on {{ session.harnessId }}
           </span>
-          <span v-if="!isAgencySession" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <span v-if="showEffort" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
           <EffortPicker
-            v-if="!isAgencySession"
+            v-if="showEffort"
             :model-value="session.effort ?? ''"
             :model="session.model ?? ''"
             :harness-id="session.harnessId"
@@ -1032,9 +1039,9 @@ const streamingEventUuid = computed((): string | undefined => {
           >
             <template #icon><ShieldCheck class="size-3.5 shrink-0" /></template>
           </SessionControlPicker>
-          <span v-if="!isAgencySession && supportsSessionPolicies" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <span v-if="!isAgencySession && planMode" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
           <SessionControlPicker
-            v-if="!isAgencySession && supportsSessionPolicies"
+            v-if="!isAgencySession && planMode"
             :model-value="selectedInteractionMode"
             label="Interaction mode"
             :options="interactionModeOptions"

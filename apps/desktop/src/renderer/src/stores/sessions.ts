@@ -915,7 +915,8 @@ export const useSessionStore = defineStore('sessions', () => {
       model: params.defaultModel,
       harnessId: params.defaultHarnessId,
       effort: params.defaultEffort,
-      permissionMode: 'bypassPermissions',
+      // Null lets the main process apply the harness's own default mode.
+      permissionMode: null,
       status: 'idle',
       events: [],
       agentEvents: {},
@@ -992,9 +993,10 @@ export const useSessionStore = defineStore('sessions', () => {
       throw new Error('Not a draft session')
     }
     const cfg = draft.draftConfig
-    const launchPermissionMode: PermissionMode = cfg.interactionMode === 'plan'
+    // `plan` is a generic request; main maps it to the harness's plan mode.
+    const launchPermissionMode: PermissionMode | undefined = cfg.interactionMode === 'plan'
       ? 'plan'
-      : (draft.permissionMode ?? 'bypassPermissions')
+      : (draft.permissionMode ?? undefined)
     const projectPath = draft.projectPath
     const trimmedPrompt = prompt.trim()
     const branchSlug = trimmedPrompt
@@ -1153,7 +1155,7 @@ export const useSessionStore = defineStore('sessions', () => {
       ...(draft.model ? { model: draft.model } : {}),
       ...(draft.harnessId ? { harnessId: draft.harnessId } : {}),
       ...(draft.effort ? { effort: draft.effort } : {}),
-      permissionMode: launchPermissionMode,
+      ...(launchPermissionMode ? { permissionMode: launchPermissionMode } : {}),
       ...(role?.name ? { roleName: role.name } : {}),
       ...(attachments && attachments.length > 0 ? { initialAttachments: attachments } : {}),
       ...(cfg.mcpServerIds.length > 0 ? { mcpServerIds: cfg.mcpServerIds } : {}),
