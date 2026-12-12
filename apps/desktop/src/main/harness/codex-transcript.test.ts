@@ -79,6 +79,14 @@ describe('Codex transcript reader', () => {
     }, 't:4')).toMatchObject({ kind: 'system', systemSubtype: 'interrupted' })
   })
 
+  it('tolerates id-less items and malformed file URLs', () => {
+    const item = (item: Record<string, unknown>) => ({ type: 'event_msg', payload: { type: 'item_completed', item } })
+    expect(normalizeCodexTranscriptEvent(item({ type: 'ImageView', path: 'file:///tmp/100%.png' }), 't:9')?.content).toEqual([
+      { type: 'tool_use', id: 't:9', name: 'Read', input: { file_path: '/tmp/100%.png' } },
+      { type: 'tool_result', tool_use_id: 't:9', content: '' },
+    ])
+  })
+
   it('keeps the work of a turn cut off by a usage limit after a reload', async () => {
     const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'agentkeeper-codex-transcript-'))
     temporaryRoots.push(root)
