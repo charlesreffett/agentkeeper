@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-12-12)
+
+
+### Features
+
+* preserve session context across harness switches ([#155](https://github.com/charlesreffett/agentkeeper/issues/155)) ([5aea9e1](https://github.com/charlesreffett/agentkeeper/commit/5aea9e1724e7ac6e7bf8b4fe1d0f0ea8cf9a5832))
+* **voice:** dictation, read-aloud, and conversation mode on desktop and iOS ([#159](https://github.com/charlesreffett/agentkeeper/issues/159)) ([9b727af](https://github.com/charlesreffett/agentkeeper/commit/9b727afcad41711c35024b72d9d347c9be19dfba))
+
+
+### Bug Fixes
+
+* restore Codex turn activity when reopening a session ([#156](https://github.com/charlesreffett/agentkeeper/issues/156)) ([0fdca4c](https://github.com/charlesreffett/agentkeeper/commit/0fdca4c7937d97d2a9bb07a2573251049e7b6cd8))
+* tolerate malformed paths and id-less Codex items on reload ([#158](https://github.com/charlesreffett/agentkeeper/issues/158)) ([421b9e0](https://github.com/charlesreffett/agentkeeper/commit/421b9e0214d0a71fdcb31d863a3cf25e870b5a60))
+
 ## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.3.0...desktop-v0.4.0) (2026-12-12)
 
 
