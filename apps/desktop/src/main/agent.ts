@@ -387,6 +387,22 @@ function clearBackgroundPark(session: ActiveSession): void {
   }
 }
 
+// The CLI's own marker is an empty result (no model turns) tagged as a
+// notification; T3 Code and Claude desktop drop it on the same signal. The
+// session checks guard against a real notification turn (background park
+// resume), which has no user message in flight and produces output.
+function isOrphanNotificationResult(msg: { type: string }, session: ActiveSession): boolean {
+  if (msg.type !== 'result') return false
+  const result = msg as { origin?: { kind?: string }; num_turns?: number; result?: unknown }
+  return (
+    result.origin?.kind === 'task-notification' &&
+    result.num_turns === 0 &&
+    (result.result ?? '') === '' &&
+    session.turnMessage !== null &&
+    !session.turnProgressed
+  )
+}
+
 async function consumeStream(session: ActiveSession): Promise<void> {
   let restartScheduled = false
   try {
@@ -394,6 +410,13 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       if (session.interrupted) break
 
       const msg = withSessionModel(harnessEvent, session.model)
+
+      // On resume, Claude's CLI reports a background task orphaned by the
+      // previous process with a task_notification and an empty result before
+      // it starts the user's turn. Treating that as the turn end closes input
+      // and kills the CLI mid-turn; the next resume then papers over the cut
+      // turn with a synthetic "No response requested." reply.
+      if (isOrphanNotificationResult(msg, session)) continue
 
       session.events.push(msg)
       if (msg.type === 'assistant' || msg.type === 'user' || msg.type === 'stream_event') {

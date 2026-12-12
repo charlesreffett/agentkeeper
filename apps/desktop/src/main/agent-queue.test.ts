@@ -338,6 +338,50 @@ describe('queued input on a next-step harness', () => {
   })
 })
 
+describe('orphaned background task on resume', () => {
+  const resultEvents = () =>
+    h.sent.filter((s) => s.channel === 'session:event' && (s.payload as { message: Event }).message['type'] === 'result')
+
+  it('ignores the empty notification result the CLI emits before the user turn', async () => {
+    const harness = await start('next-step', 'orphan-1')
+    harness.push({ type: 'system', subtype: 'task_notification' })
+    harness.push({ type: 'result', subtype: 'success', result: '', num_turns: 0, origin: { kind: 'task-notification' } })
+    await flush()
+    const session = getActiveSession('orphan-1')!
+    expect(session.input.isClosed).toBe(false)
+    expect(session.status).toBe('running')
+    expect(resultEvents()).toHaveLength(0)
+
+    harness.push({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] } })
+    harness.endTurn()
+    await flush()
+    expect(session.input.isClosed).toBe(true)
+    expect(resultEvents()).toHaveLength(1)
+  })
+
+  it('still ends a background-park notification turn that produced output', async () => {
+    const harness = await start('next-step', 'orphan-2')
+    harness.push({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'bg-1' }] })
+    harness.endTurn()
+    await flush()
+    expect(getActiveSession('orphan-2')!.backgroundParked).toBe(true)
+    harness.push({ type: 'system', subtype: 'task_notification' })
+    harness.push({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'task done' }] } })
+    harness.push({ type: 'result', subtype: 'success', result: 'task done', num_turns: 1, origin: { kind: 'task-notification' } })
+    await flush()
+    expect(resultEvents()).toHaveLength(2)
+  })
+
+  it('ends the turn on a notification result that ran a model turn', async () => {
+    const harness = await start('next-step', 'orphan-3')
+    const session = getActiveSession('orphan-3')!
+    harness.push({ type: 'result', subtype: 'success', result: '', num_turns: 1, origin: { kind: 'task-notification' } })
+    await flush()
+    expect(session.input.isClosed).toBe(true)
+    expect(resultEvents()).toHaveLength(1)
+  })
+})
+
 describe('preparation failures', () => {
   it('drops an entry whose message cannot be prepared instead of leaving it pending', async () => {
     const harness = await start('next-step', 'fail-1')
