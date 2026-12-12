@@ -8,7 +8,7 @@ import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { jsonLines, spawnHarnessProcess, waitForExit } from './cli-process'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
-import { codexUsageReader, readCodexLimits } from './codex-usage'
+import { codexLimitsFromAppServer, codexUsageReader, readCodexLimits, requestCodexRateLimits } from './codex-usage'
 
 const execFileAsync = promisify(execFile)
 const CODEX_BIN: BinConfig = { harnessId: 'codex', fallbackBins: ['codex'], envVar: 'CODEX_BIN' }
@@ -27,7 +27,17 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   readonly id = 'codex'
   readonly name = 'Codex'
   readonly usage = codexUsageReader(() => this.getSessionsRoot())
-  readLimits(): Promise<HarnessLimitSnapshot> { return readCodexLimits(this.getSessionsRoot()) }
+  async readLimits(): Promise<HarnessLimitSnapshot> {
+    try {
+      const live = codexLimitsFromAppServer(await requestCodexRateLimits(this.bin(), await resolveHarnessEnvironment(this)), Date.now())
+      if (live) return live
+      throw new Error('Codex returned no plan limits.')
+    } catch (error) {
+      // Builds without `account/rateLimits/read` only report limits in rollout logs.
+      const logged = await readCodexLimits(this.getSessionsRoot())
+      return logged.available ? logged : { ...logged, reason: error instanceof Error ? error.message : String(error) }
+    }
+  }
   readonly capabilities: HarnessCapabilities = {
     mcpServers: false, disallowedTools: false, systemPromptAppend: true,
     permissionModes: true, effort: true, commands: false, skills: true,

@@ -39,6 +39,8 @@ const request = computed(() => ({ rangeDays: prefs.value.rangeDays, groupBy: pre
 const { data: summary, isPending, isFetching } = useUsageSummary(request)
 const { status: scan, rescan } = useUsageScan()
 const { limits, refresh: refreshLimits } = useUsageLimits('ifStale')
+// Only harnesses that can report plan limits for this login get a card.
+const limitCards = computed(() => (limits.value ?? []).filter((e) => e.snapshot?.available))
 const limitsRefreshing = computed(() => refreshLimits.isPending.value || (limits.value ?? []).some((e) => e.refreshing))
 
 const RANGES: Array<{ value: UsageRangeDays; label: string; title: string }> = [
@@ -226,8 +228,8 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
         </div>
 
         <UsageLimitsStrip
-          v-if="limits?.length"
-          :entries="limits"
+          v-if="limitCards.length"
+          :entries="limitCards"
           :refreshing="limitsRefreshing"
           @refresh="refreshLimits.mutate()"
         />

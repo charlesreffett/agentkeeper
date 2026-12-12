@@ -10,7 +10,7 @@ import { resolveBin, type BinConfig } from './bin'
 import { spawnHarnessProcess } from './cli-process'
 import { nextPromptForTurn } from './codex'
 import { readAcpUpdatesFile } from './acp-transcript'
-import { grokAuthDetail, grokLimits, grokUsageReader } from './grok-usage'
+import { grokAuthDetail, grokUsageReader } from './grok-usage'
 
 const execFileAsync = promisify(execFile)
 
@@ -98,12 +98,19 @@ type AcpHarnessConfig = {
   // directly so history loads without spawning (or authenticating) the agent.
   updatesFile?: (sessionId: string, cwd: string) => string
   usage?: HarnessUsageReader
-  readLimits?: () => Promise<HarnessLimitSnapshot>
+  readLimits?: (runCLI: (args: string[]) => Promise<string>) => Promise<HarnessLimitSnapshot>
   probeAuth?: (runCLI: (args: string[]) => Promise<string>) => Promise<HarnessAuthDetail>
 }
 
 // Strips terminal colour codes so status text can be matched.
 const ANSI = /\u001b\[[0-9;]*m/g
+
+/** Not wired: the Cursor CLI has no usage command yet; `about --format json`
+ *  only gives `subscriptionTier`. Once it reports usage, map it here and set
+ *  `readLimits: readCursorLimits` on cursorHarness so the card appears. */
+export async function readCursorLimits(_runCLI: (args: string[]) => Promise<string>): Promise<HarnessLimitSnapshot> {
+  throw new Error('Cursor CLI does not report plan limits yet.')
+}
 
 /** `cursor-agent status` prints "✓ Logged in as <email>" when signed in. */
 export function cursorAuthFromStatus(output: string): HarnessAuthDetail {
@@ -146,7 +153,8 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     this.name = config.name
     this.authentication = { login: { ...config.login, label: 'Authenticate' } }
     this.usage = config.usage
-    this.readLimits = config.readLimits
+    const readLimits = config.readLimits
+    if (readLimits) this.readLimits = () => readLimits((args) => this.runCLI(args, { timeout: 15_000 }))
   }
 
   private bin(): string {
@@ -344,6 +352,5 @@ export const cursorHarness = new AcpHarnessAdapter({ id: 'cursor', name: 'Cursor
 })
 export const grokHarness = new AcpHarnessAdapter({ id: 'grok', name: 'Grok', bin: { harnessId: 'grok', fallbackBins: ['grok'], envVar: 'GROK_BIN' }, args: ['agent', 'stdio'], authMethod: 'cached_token', defaultModel: 'grok-build', provider: 'xAI', login: { command: 'grok', args: ['login'] },
   usage: grokUsageReader(),
-  readLimits: async () => grokLimits(),
   probeAuth: async () => grokAuthDetail(),
   updatesFile: (sessionId, cwd) => path.join(process.env['GROK_HOME'] || path.join(os.homedir(), '.grok'), 'sessions', encodeURIComponent(cwd), sessionId, 'updates.jsonl') })

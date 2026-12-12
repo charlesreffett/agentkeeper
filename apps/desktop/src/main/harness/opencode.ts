@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
 import { createOpencodeClient } from '@opencode-ai/sdk'
 import type { OpencodeClient } from '@opencode-ai/sdk/client'
-import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessAdapter, HarnessAuth, HarnessLimitSnapshot, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { secrets, SECRET_KEYS } from '../secrets'
 import { resolveBin, type BinConfig } from './bin'
@@ -43,6 +43,13 @@ const SERVER_START_TIMEOUT_MS = 15_000
  * set, a new session is created with `parentID` pointing to the previous
  * session, preserving its context.
  */
+/** Not wired: OpenCode bills through each model's provider and exposes no
+ *  plan-limit reading of its own. Once its server reports one, map it here
+ *  and add `readLimits()` to OpenCodeHarnessAdapter so the card appears. */
+export async function readOpenCodeLimits(): Promise<HarnessLimitSnapshot> {
+  throw new Error('OpenCode does not report plan limits yet.')
+}
+
 export class OpenCodeHarnessAdapter implements HarnessAdapter {
   readonly id = 'opencode'
   readonly name = 'OpenCode'
