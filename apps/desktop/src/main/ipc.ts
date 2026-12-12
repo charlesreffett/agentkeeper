@@ -63,7 +63,7 @@ import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitR
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { interruptSession, terminateSession, resumeSession, sendInput, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
+import { interruptSession, terminateSession, resumeSession, sendInput, steerInput, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
 import { harnessSecrets } from './secrets'
 import { settingsStore } from './settings'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
@@ -392,6 +392,19 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         sessionRegistry.touchSessionUserMessage(target.touchId)
       } catch (err) {
         console.error('[ipc] session:input failed:', err)
+        throw new Error(err instanceof Error ? err.message : String(err))
+      }
+    },
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.sessionSteerInput,
+    async (_event, sessionId: string, text: string, attachments?: Attachment[]) => {
+      try {
+        const target = await resolveInputTarget(sessionId)
+        await steerInput(target.agentLocalId, text, attachments)
+        sessionRegistry.touchSessionUserMessage(target.touchId)
+      } catch (err) {
+        console.error('[ipc] session:steer-input failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },
