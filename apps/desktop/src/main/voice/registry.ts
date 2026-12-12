@@ -8,6 +8,9 @@ import type {
   Status,
   Model,
 } from '../../shared/voice'
+// Messages written for users. Only these may leave the process, e.g. to the
+// mobile companion; anything else can carry URLs or provider response text.
+export class VoiceError extends Error {}
 // Built-ins only. A future SDK contributes.voiceEngines adapter can implement these contracts.
 interface Base<D extends Direction> {
   descriptor: EngineDescriptor & { direction: D }
@@ -54,6 +57,6 @@ export class Registry {
       if (status.ok) return { engine, cfg, reason: reasons.join('. ') || undefined }
       reasons.push(d.label + ': ' + (status.reason ?? 'Unavailable'))
     }
-    throw Error(reasons.join('. ') || 'No available engine')
+    throw new VoiceError(reasons.join('. ') || 'No available engine')
   }
 }

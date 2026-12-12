@@ -1,4 +1,4 @@
-import type { TextToSpeechEngine } from '../registry'
+import { VoiceError, type TextToSpeechEngine } from '../registry'
 import { deadline, ready, request } from '../network'
 import type { EngineConfig, Voice } from '../../../shared/voice'
 export const systemSpeech: TextToSpeechEngine = {
@@ -84,7 +84,7 @@ export function remoteSpeech(id: string, label: string, endpoint?: string): Text
         'application/json',
         eleven ? 'xi' : 'Bearer',
       )
-      if (!res.body) throw Error('Empty speech response')
+      if (!res.body) throw new VoiceError('Empty speech response')
       const reader = res.body.getReader()
       try {
         while (true) {

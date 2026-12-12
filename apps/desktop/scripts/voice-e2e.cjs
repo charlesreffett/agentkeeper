@@ -19,7 +19,8 @@ wav.write('data', 36)
 wav.writeUInt32LE(wav.length - 44, 40)
 for (let i = 44; i < wav.length; i += 2) wav.writeInt16LE(Math.round(4000 * Math.sin(i * 0.08)), i)
 let calls = 0,
-  spoken = []
+  spoken = [],
+  said = []
 const server = http
   .createServer(async (req, res) => {
     let data = []
@@ -34,9 +35,8 @@ const server = http
       part.writeUInt32LE(16000, 40)
       res.end(part)
     } else {
-      calls++
       res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ text: 'Fixture transcript ' + calls }))
+      res.end(JSON.stringify({ text: said.shift() ?? 'Fixture transcript ' + ++calls }))
     }
   })
   .listen(0, '127.0.0.1')
@@ -116,8 +116,23 @@ const server = http
       Array.from(document.querySelectorAll('textarea')).some((t) => t.value.includes('Fixture')),
     )
     assert.deepEqual(await w.evaluate(() => sent), [])
-    await w.locator('button[title="Send"]').click()
+    // Spoken "send" must commit review edits rather than silently relisten.
+    await w.evaluate(() => {
+      const t = Array.from(document.querySelectorAll('textarea')).find((t) => t.value.includes('Fixture'))
+      t.focus()
+      t.setSelectionRange(t.value.length, t.value.length)
+    })
+    await w.keyboard.type(' edited')
+    said.push('Send.')
+    await w.evaluate(() => {
+      window.playNext = true
+      document.hasFocus = () => false
+      dispatchEvent(new Event('blur'))
+      document.hasFocus = () => true
+      dispatchEvent(new Event('focus'))
+    })
     await w.waitForFunction(() => sent.length === 1)
+    assert.match(await w.evaluate(() => sent[0]), /^Fixture transcript 1\s*edited$/)
     async function reply() {
       await app.evaluate(({ BrowserWindow }) => {
         const wc = BrowserWindow.getAllWindows()[0].webContents
@@ -157,7 +172,7 @@ const server = http
       dispatchEvent(new Event('focus'))
     })
     await w.waitForFunction(() => sent.length === 2)
-    assert.deepEqual(await w.evaluate(() => sent), ['Fixture transcript 1', 'Fixture transcript 2'])
+    assert.equal(await w.evaluate(() => sent[1]), 'Fixture transcript 2')
     await w.evaluate(async () => {
       const { voice } = await agentkeeper.settings.get()
       await agentkeeper.settings.set({ voice: { ...voice, ttsEngineId: 'os-speech' } })

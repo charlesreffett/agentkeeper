@@ -73,9 +73,12 @@ export function useVoiceConversation(
       working()
       return
     }
-    if (command === 'send' && review && review === box.getText() && !box.getAttachments().length) {
-      if (!box.send()) listen()
-      return
+    // Edits and attachments made during review are the user's own, visible in
+    // the composer, so "send" commits whatever is there now.
+    if (command === 'send' && review) {
+      if (box.send()) return
+      if (!box.getText().trim() && !box.getAttachments().length) review = ''
+      return listen()
     }
     if (!text || command === 'send') return listen()
     const clean = !box.getText().trim() && !box.getAttachments().length

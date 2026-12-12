@@ -127,6 +127,7 @@ const toggles = [
           </select></label
         >
         <template v-for="e in s.list?.filter((e) => e.id === s.id)" :key="e.id">
+          <small v-if="e.disclosure" class="block text-muted-foreground">{{ e.disclosure }}</small>
           <label v-for="k in e.configFields" :key="k"
             >{{ k }}
             <select
