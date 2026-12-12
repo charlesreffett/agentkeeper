@@ -106,18 +106,23 @@ async function save() {
     )
     const harnessId = draft.value.harnessId
     if (harnessId) {
-      await window.agentkeeper.harness.setConfiguration(harnessId, configValues.value)
+      await window.agentkeeper.harness.setConfiguration(harnessId, { ...configValues.value })
       for (const [fieldId, value] of Object.entries(secretInputs.value)) {
         if (value.trim()) await window.agentkeeper.harness.setSecret(harnessId, fieldId, value.trim())
       }
       await setActiveHarness.mutateAsync(harnessId)
     }
-    await saveSettings({ ...draft.value, harnessBins })
+    // New session drafts prefer lastUsedModels, so update that entry as well.
+    const lastUsedModels = { ...storedSettings.value?.lastUsedModels }
+    if (harnessId) lastUsedModels[harnessId] = draft.value.defaultModel
+    await saveSettings({ ...draft.value, harnessBins, lastUsedModels })
     draft.value.harnessBins = { ...harnessBins }
     baseline.value = { ...draft.value, harnessBins: { ...harnessBins } }
     configBaseline.value = { ...configValues.value }
     secretInputs.value = {}
     toast.success('Models and harnesses saved')
+  } catch (error) {
+    toast.error('Could not save models and harnesses', { description: error instanceof Error ? error.message : String(error) })
   } finally {
     saving.value = false
   }
