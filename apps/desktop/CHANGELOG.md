@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.5.0...desktop-v0.5.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **voice:** spoken send after edits, mobile error reasons, Apple Speech disclosure ([#160](https://github.com/charlesreffett/agentkeeper/issues/160)) ([5813c3c](https://github.com/charlesreffett/agentkeeper/commit/5813c3cc1f02f652e4d18568ae5a7a33bd1e2e9d))
+
 ## [0.5.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-12-12)
 
 

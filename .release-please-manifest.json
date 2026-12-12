@@ -1,5 +1,5 @@
 {
-  "apps/desktop": "0.5.0",
+  "apps/desktop": "0.5.1",
   "apps/ios": "0.5.0",
   "packages/core": "0.3.0",
   "packages/sdk": "0.2.0",
