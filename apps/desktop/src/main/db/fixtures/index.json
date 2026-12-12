@@ -82,6 +82,12 @@
       "epoch": 1,
       "revision": 8,
       "source": "commit:2a9ac0780678"
+    },
+    {
+      "file": "releases/desktop-v0.4.0.sql",
+      "epoch": 1,
+      "revision": 9,
+      "source": "release:desktop-v0.4.0"
     }
   ]
 }

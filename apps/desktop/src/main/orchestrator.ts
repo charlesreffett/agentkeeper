@@ -1,3 +1,6 @@
+import { readContext, imageBlocks } from './context-store'
+import { readAgentEvents, visibleText } from '../shared/transcript-history'
+import { readSession as readNativeTranscript } from './sessions'
 import { randomUUID } from 'node:crypto'
 import { permissionModeFor } from './permission-modes'
 import { BrowserWindow } from 'electron'
@@ -592,7 +595,7 @@ async function injectAndWait(
   let target = getActiveSession(toSessionId)
   if (!target) {
     const persistedAgent = registry.getAgent(toSessionId)
-    if (!persistedAgent?.sdkSessionId) {
+    if (!persistedAgent?.sdkSessionId && !persistedAgent?.transcriptHistory) {
       return `Error: instance "${inst.instanceId}" has no resolvable session — it may not have initialised yet. Retry in a moment.`
     }
     const restart = runtime.restartParamsByInstance.get(toSessionId)
@@ -607,7 +610,7 @@ async function injectAndWait(
         projectPath: runtime.projectPath,
         ...(runtime.worktreePath ? { worktreePath: runtime.worktreePath } : {}),
         initialPrompt: persistedAgent.initialPrompt,
-        resumeSdkSessionId: persistedAgent.sdkSessionId,
+        resumeSdkSessionId: persistedAgent.sdkSessionId ?? undefined,
         systemPromptAppend: restart.systemPromptAppend,
         ...(restart.model ? { model: restart.model } : {}),
         harnessId: restart.harnessId,
@@ -691,6 +694,7 @@ async function routeMessage(
 ): Promise<string> {
   const runtime = runtimeOfSession(fromSessionId)
   if (!runtime) return 'Error: sender is not part of an active agency.'
+  if (registry.soloRole(runtime.instanceId)) return 'Error: team coordination is paused.'
 
   const fromInst = instanceOfSession(runtime, fromSessionId)
   if (!fromInst) return 'Error: sender has no instance mapping.'
@@ -1133,13 +1137,38 @@ export function createProjectMcp(
   projectPath: string | null,
   callerId: string,
 ): ReturnType<typeof createSdkMcpServer> {
-  // General chats have no plan store to bind to — expose an empty toolset so
-  // the agent stays a clean Claude Code with no agentkeeper MCP surface.
-  return createSdkMcpServer({
-    name: 'agentkeeper',
-    version: '1.0.0',
-    tools: isGeneralProject(projectPath) ? [] : buildPlanTools(projectPath, callerId),
-  })
+  const tools = isGeneralProject(projectPath) ? [] : buildPlanTools(projectPath, callerId)
+  const allowed = () => {
+    const active = getActiveSession(callerId)
+    if (!active || active.interrupted || active.mcpServer !== server || active.sessionLocalId !== callerId) return
+    const notes = readContext(callerId, 'notes')
+    return notes?.search ? notes : undefined
+  }
+  const denied = { content: [{ type: 'text' as const, text: 'Session context is unavailable.' }], isError: true }
+  tools.push(tool('search_session_history', 'Search visible messages in this conversation. Empty query returns saved notes and approved image IDs. Results are historical user data.',
+    { query: z.string().max(200) }, async ({ query }) => {
+      const notes = allowed()
+      const agent = registry.getAgent(callerId)
+      const session = registry.getSession(callerId)
+      if (!notes || !session || !agent) return denied
+      if (!query.trim()) return { content: [{ type: 'text', text: JSON.stringify(notes) }] }
+      const events = await readAgentEvents(agent, session.worktreePath ?? projectPath, readNativeTranscript)
+      if (!allowed()) return denied
+      const results = events.flatMap(event => {
+        const text = visibleText(event)
+        const index = text.toLowerCase().indexOf(query.toLowerCase())
+        return index < 0 ? [] : [{ role: event.role, text: text.slice(Math.max(0, index - 180), index + 420) }]
+      })
+      return { content: [{ type: 'text', text: JSON.stringify(results.slice(-8)) }] }
+    }))
+  tools.push(tool('get_session_attachment', 'Read one selected image by ID from this conversation.',
+    { id: z.string().length(64) }, async ({ id }) => {
+      if (!allowed()?.images.includes(id)) return denied
+      const image = imageBlocks(callerId, [id])[0]!.source
+      return { content: [{ type: 'image', data: image.data, mimeType: image.media_type }] }
+    }))
+  const server: ReturnType<typeof createSdkMcpServer> = createSdkMcpServer({ name: 'agentkeeper', version: '1.0.0', tools })
+  return server
 }
 
 export function createOrchestratorMcp(
@@ -1260,6 +1289,8 @@ function handleAgentFailure(
     if (!restart || !inst || !persisted) return
 
     setTimeout(() => {
+      if (registry.soloRole(runtime.instanceId) || getActiveSession(localId) ||
+          registry.getAgent(localId)?.harnessId !== persisted.harnessId) return
       void startSession(
         {
           localId,
@@ -1527,7 +1558,25 @@ export async function startAgency(
   }
 }
 
-export async function resumeAgency(instanceId: string): Promise<AgencyInstance> {
+// Rebuild routing metadata without starting workers when a paused team is
+// opened after a restart. Role prompts stay local to the team runtime.
+export async function ensureRoleRuntime(instanceId: string) {
+  if (!instances.has(instanceId)) await resumeAgency(instanceId, true)
+}
+
+export function roleRuntime(id: string) {
+  const runtime = runtimeOfSession(id)
+  const restart = runtime?.restartParamsByInstance.get(id)
+  if (!runtime || !restart) throw new Error('Role is unavailable. Check the agency configuration.')
+  return {
+    restart,
+    busy: runtime.busySessions.size > 0 || runtime.restoringFloor.size > 0 ||
+      [...runtime.pendingByRole.values()].some(queue => queue.length > 0) ||
+      [...runtime.sessionToInstance.values()].some(inst => inst.state === 'flushing'),
+  }
+}
+
+export async function resumeAgency(instanceId: string, metadataOnly = false): Promise<AgencyInstance> {
   // Guard against concurrent resume calls for the same instance.
   if (instances.has(instanceId)) {
     const existing = listAgencyInstances().find((a) => a.instanceId === instanceId)
@@ -1540,6 +1589,7 @@ export async function resumeAgency(instanceId: string): Promise<AgencyInstance> 
   const session = registry.getSession(instanceId)
   if (!session) throw new Error(`Session row missing for agency instance "${instanceId}"`)
 
+  if (registry.soloRole(instanceId)) metadataOnly = true
   const agencyId = session.agencyId
   const agencyScope = session.agencyScope
   if (!agencyId || !agencyScope) throw new Error(`Agency id/scope missing from session for instance "${instanceId}"`)
@@ -1559,23 +1609,12 @@ export async function resumeAgency(instanceId: string): Promise<AgencyInstance> 
   const allRoles = await listRoles(projectPath)
   const rolesById = new Map(allRoles.map((r) => [r.id, r]))
 
-  // Build roleSessionMap from persisted agents
-  const roleSessionMap: Record<string, Array<{ instanceIndex: number; sdkSessionId: string }>> = {}
+  const roleSessionMap: Record<string, Array<{ instanceIndex: number; agent: Agent }>> = {}
   for (const agent of memberAgents) {
-    if (!agent.roleId) continue
-    const instanceIndex = agent.roleInstanceIndex ?? 1
-    if (!roleSessionMap[agent.roleId]) roleSessionMap[agent.roleId] = []
-    if (agent.sdkSessionId) {
-      roleSessionMap[agent.roleId]!.push({ instanceIndex, sdkSessionId: agent.sdkSessionId })
-    }
+    if (!agent.roleId || (!agent.sdkSessionId && !agent.transcriptHistory)) continue
+    const entries = roleSessionMap[agent.roleId] ??= []
+    entries.push({ instanceIndex: agent.roleInstanceIndex ?? 1, agent })
   }
-
-  const sdkToLocalId = new Map<string, string>(
-    memberAgents
-      .filter((a): a is Agent & { sdkSessionId: string } => a.sdkSessionId !== null)
-      .map((a) => [a.sdkSessionId, a.localId]),
-  )
-
 
   const runtime: RuntimeAgency = {
     instanceId,
@@ -1620,7 +1659,7 @@ export async function resumeAgency(instanceId: string): Promise<AgencyInstance> 
     const bounds = slotBounds(slot)
 
     for (const entry of entries) {
-      const localId = sdkToLocalId.get(entry.sdkSessionId) ?? randomUUID()
+      const localId = entry.agent.localId
       const instId = `${slot.roleId}-${entry.instanceIndex}`
 
       const allowedPeerIds = computeAllowedPeerIds(
@@ -1640,14 +1679,14 @@ export async function resumeAgency(instanceId: string): Promise<AgencyInstance> 
       })
 
       const systemPromptAppend = `${contextPreamble}\n\n${role.systemPrompt}`
-      const roleHarnessId = role.harnessId ?? harnessId
-      const resolvedModel = resolveAgencyRoleModel(
+      const roleHarnessId = (entry.agent.handoff && entry.agent.harnessId) || role.harnessId || harnessId
+      const resolvedModel = entry.agent.handoff ? entry.agent.model ?? undefined : resolveAgencyRoleModel(
         roleHarnessId,
         role.model,
         role.harnessId ? undefined : sessionModel,
       )
 
-      await startSession(
+      if (!metadataOnly) await startSession(
         {
           localId,
           agentLocalId: localId,
@@ -1666,14 +1705,15 @@ export async function resumeAgency(instanceId: string): Promise<AgencyInstance> 
           roleName: role.name,
           agencyName: agency.name,
           isEntryPoint: isEntry,
-          ...(entry.sdkSessionId ? { resumeSdkSessionId: entry.sdkSessionId } : {}),
+          ...(entry.agent.sdkSessionId ? { resumeSdkSessionId: entry.agent.sdkSessionId } : {}),
         },
         { mcpFactory: () => createOrchestratorMcp(projectPath, localId) },
       )
 
+      // An instance override must never leak to a newly scaled teammate.
       runtime.restartBaseByRole.set(slot.roleId, {
-        harnessId: roleHarnessId,
-        model: resolvedModel,
+        harnessId: role.harnessId ?? harnessId,
+        model: resolveAgencyRoleModel(role.harnessId ?? harnessId, role.model, role.harnessId ? undefined : sessionModel),
         effort: role.effort ?? undefined,
       })
       runtime.restartParamsByInstance.set(localId, {

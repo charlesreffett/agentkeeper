@@ -126,7 +126,24 @@ struct SlashCommand: Codable, Identifiable {
 }
 
 // GET /api/sessions/:id returns the session row spread flat with `agents` added.
+struct HandoffPreview: Decodable {
+    let agencyMode: String?
+    let role: String?
+    let revision: String
+    let harnessId: String
+    let model: String
+    let permission: String
+    let history: String
+    let held: Bool
+    let missing: Int
+    let images: [String]
+    let pendingImages: Int
+    let imageInput: Bool
+    let search: Bool
+}
+
 struct SessionDetail: Codable {
+    let supportsHandoff: Bool?
     let localId: String
     let projectPath: String?
     let title: String?
@@ -143,6 +160,10 @@ struct SessionDetail: Codable {
 }
 
 struct AgentSummary: Codable, Identifiable {
+    struct Handoff: Codable { let solo: Bool }
+    let handoff: Handoff?
+    let harnessId: String?
+    let model: String?
     let localId: String
     let roleName: String?
     let status: String
@@ -293,6 +314,7 @@ enum SessionStreamItem {
 
 // An agent stopped by a plan usage limit. Times are epoch milliseconds.
 struct UsageLimitHold: Codable, Identifiable, Equatable {
+    let uncertain: Bool?
     let sessionId: String
     let agentLocalId: String
     let resetsAt: Double?
@@ -315,6 +337,7 @@ struct UsageLimitUpdate: Codable {
 // Agent-level when `agentLocalId` is set; otherwise a session-level change
 // such as a generated title.
 struct StatusUpdate: Codable {
+    let targetChanged: Bool?
     let sessionId: String
     let agentLocalId: String?
     let status: String?

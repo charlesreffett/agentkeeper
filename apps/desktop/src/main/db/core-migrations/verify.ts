@@ -3,8 +3,10 @@ import type { Schema } from './Schema'
 const requiredSchema: Readonly<Record<string, readonly string[]>> = {
   projects: ['path', 'name', 'remotes', 'last_opened_at', 'sort_order'],
   sessions: ['local_id', 'project_path', 'harness_id', 'initial_prompt', 'status', 'last_activity_at', 'last_user_message_at'],
-  agents: ['local_id', 'session_local_id', 'sdk_session_id', 'transcript_history', 'harness_id', 'model', 'is_entry_point', 'status'],
+  agents: ['local_id', 'session_local_id', 'sdk_session_id', 'transcript_history', 'handoff', 'harness_id', 'model', 'is_entry_point', 'status'],
   agency_handoffs: ['id', 'agency_instance_id', 'role_id', 'instance_index', 'summary', 'created_at'],
+  session_context: ['agent_id', 'notes', 'checkpoint', 'pending', 'recovery'],
+  session_images: ['agent_id', 'digest', 'name', 'mime', 'data', 'source'],
   app_state: ['key', 'value'],
   cost_entries: ['key', 'input_tokens', 'output_tokens', 'cost_usd', 'recorded_at'],
   drafts: ['session_local_id', 'text', 'attachments', 'updated_at'],
