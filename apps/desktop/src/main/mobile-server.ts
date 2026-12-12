@@ -4,7 +4,9 @@ import crypto from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import * as sessionRegistry from './session-registry'
-import { sendInput, steerInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
+import { contextText } from '../shared/session-context'
+import { composeHistory } from '../shared/transcript-history'
+import { previewContext, setModel, sendInput, steerInput, interruptSession, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, listQueued, removeQueued, updateQueued, sendQueuedNow, setMobileEventNotifier, setMobileSessionsNotifier, getActiveSessionsBySessionLocalId, startSession } from './agent'
 import { readAgentEvents } from '../shared/transcript-history'
 import { readSession } from './sessions'
 import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
@@ -330,7 +332,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       if (!session) { send(res, 404, { error: 'not found' }); return }
       const agents = sessionRegistry.listAgentsBySession(session.localId)
       const usageLimitHolds = holdsBySession().get(session.localId) ?? []
-      send(res, 200, { ...session, agents, usageLimitHolds })
+      send(res, 200, { ...session, agents, usageLimitHolds, supportsHandoff: true })
       return
     }
 
@@ -358,7 +360,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
         return
       }
       const agents = sessionRegistry.listAgentsBySession(session.localId)
-      const entry = agents.find(a => a.isEntryPoint) ?? agents[0]
+      const entry = agents.find(a => a.handoff?.solo) ?? agents.find(a => a.isEntryPoint) ?? agents[0]
       console.log(`[mobile-server] events: reqId=${id} resolved=${session.localId} agents=${agents.length} entry=${entry?.localId ?? 'none'} sdkSessionId=${entry?.sdkSessionId ?? 'none'} project=${session.projectPath} harness=${session.harnessId}`)
       if (!entry?.sdkSessionId && !entry?.transcriptHistory) {
         console.warn(`[mobile-server] events: no sdkSessionId for session ${id} — returning []`)
@@ -450,6 +452,36 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       return
     }
 
+    const targetMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/target$/)
+    if (targetMatch && req.method === 'POST') {
+      const session = resolveSession(targetMatch[1]!)
+      if (!session) { send(res, 404, { error: 'Session not found' }); return }
+      const { harnessId, model, revision } = await parseBody(req)
+      if (typeof harnessId !== 'string' || !harnessRegistry.get(harnessId) || typeof model !== 'string' || !model) {
+        send(res, 400, { error: 'Choose an available harness and model.' })
+        return
+      }
+      const id = targetMatch[1]!
+      const agent = sessionRegistry.getAgent(id)
+      if (!agent || agent.sessionLocalId !== session.localId) { send(res, 400, { error: 'Select a session agent.' }); return }
+      const p = await previewContext(id, harnessId, model)
+      if (revision === undefined) {
+        send(res, 200, { revision: p.revision, agencyMode: p.agencyMode, role: p.role, harnessId, model, permission: p.permission, held: p.held,
+          history: composeHistory(p.objective, p.recent, contextText(p.notes)), missing: p.missing, search: p.notes.search,
+          images: p.images.filter(i => p.notes.images.includes(i.digest)).map(i => i.name),
+          imageInput: p.imageInput, pendingImages: p.pendingImages.length })
+        return
+      }
+      if (revision !== p.revision) { send(res, 409, { error: 'Session changed. Review the target again.' }); return }
+      try {
+        const result = await setModel(id, model, harnessId, { ...p.notes, revision })
+        send(res, result.ok ? 200 : 409, result.ok ? result : { error: result.message })
+      } catch (error) {
+        send(res, 409, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+
     const inputMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/input$/)
     if (inputMatch && req.method === 'POST') {
       const id = inputMatch[1]!
@@ -461,7 +493,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       if (delivery !== 'queue' && delivery !== 'steer') { send(res, 400, { error: 'delivery must be queue or steer' }); return }
       const session = resolveSession(id)
       const agents = session ? sessionRegistry.listAgentsBySession(session.localId) : []
-      const entry = agents.find(a => a.isEntryPoint) ?? agents[0]
+      const entry = agents.find(a => a.handoff?.solo) ?? agents.find(a => a.isEntryPoint) ?? agents[0]
       if (!entry) { send(res, 404, { error: 'entry-point agent not found' }); return }
       if (delivery === 'steer') {
         await steerInput(entry.localId, text, attachments)

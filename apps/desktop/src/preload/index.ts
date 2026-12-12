@@ -224,8 +224,13 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsDeletePersisted, localId) as Promise<void>,
     touchPersisted: (localId: string) =>
       invoke(IPC_CHANNELS.sessionsTouchPersisted, localId) as Promise<void>,
-    setModel: (localId: string, model: string, harnessId?: string) =>
-      invoke(IPC_CHANNELS.sessionsSetModel, localId, model, harnessId) as Promise<SetModelResult>,
+    reopen: (id, source) => invoke(IPC_CHANNELS.sessionsReopen, id, source) as Promise<import('../shared/ipc-contract').Agent>,
+    contextImage: (id, key) => invoke(IPC_CHANNELS.sessionsContextImage, id, key) as Promise<string>,
+    previewContext: (id, harness, model) =>
+      invoke(IPC_CHANNELS.sessionsPreviewContext, id, harness, model) as Promise<import('../shared/session-context').ContextPreview>,
+    saveContext: (id, choice) => invoke(IPC_CHANNELS.sessionsSaveContext, id, choice) as Promise<void>,
+    setModel: (localId, model, harnessId, choice) =>
+      invoke(IPC_CHANNELS.sessionsSetModel, localId, model, harnessId, choice) as Promise<SetModelResult>,
     setEffort: (localId: string, effort: RoleEffort) =>
       invoke(IPC_CHANNELS.sessionsSetEffort, localId, effort) as Promise<void>,
     setPermissionMode: (localId: string, mode: PermissionMode) =>

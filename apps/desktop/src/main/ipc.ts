@@ -58,20 +58,21 @@ import {
   getPluginRendererBundle,
 } from './plugin-manager.js'
 import { getActiveHost } from './plugin-loader.js'
+import { imageBlocks } from './context-store'
 import { getRawSqlite } from './db/index'
 import { detectProjectRemotes, recentProjectsStore } from './store'
 import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitRepo, listBranches, pull, push, stageFiles, switchBranch, switchBranchCreate, unstageFiles } from './git'
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
+import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
 import { harnessSecrets } from './secrets'
 import { settingsStore } from './settings'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
 import { isKnownSearchRoot, searchFiles } from './fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
 import { deleteAgency, listAgencies, saveAgency } from './agencies'
-import { generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
+import { roleRuntime, ensureRoleRuntime, generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
 import * as sessionRegistry from './session-registry'
 import { executeReset } from './reset'
 import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkills, removeSkill, removeSkills, saveSkill } from './skills'
@@ -155,6 +156,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   // don't pass an mcpFactory — gets the agentkeeper MCP server. General chats
   // skip it entirely: no project means no plan store, so the agent stays a
   // clean Claude Code.
+  setTeamResolver({ roleRuntime, ensureRoleRuntime })
   setDefaultMcpFactoryResolver(({ projectPath, agentLocalId, isAgency }) => {
     if (isGeneralProject(projectPath)) return undefined
     return isAgency
@@ -368,6 +370,8 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
 
     const session = sessionRegistry.getSession(sessionId)
     if (session?.agencyId) {
+      const solo = sessionRegistry.soloRole(sessionId)
+      if (solo) return { agentLocalId: solo.localId, touchId: sessionId }
       // sessionId is the agency session UUID — find the entry-point agent
       agencySessionId = sessionId
       const agents = sessionRegistry.listAgentsBySession(sessionId)
@@ -1098,10 +1102,54 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       sessionRegistry.touchSession(localId)
     },
   )
-  ipcMain.handle(
-    IPC_CHANNELS.sessionsSetModel,
-    (_event, localId: string, model: string, harnessId?: string) => setModel(localId, model, harnessId),
-  )
+  ipcMain.handle(IPC_CHANNELS.sessionsReopen, async (event, id: string, source?: {
+    sdkSessionId: string; projectPath: string | null; harnessId: string
+  }) => {
+    assertTrustedMainRenderer(event)
+    if (source) {
+      const { sdkSessionId, projectPath, harnessId } = source
+      const summary = (await listSessions(projectPath)).find(s => s.id === sdkSessionId && s.harnessId === harnessId)
+      if (!summary || !summary.messageCount) throw new Error('The original conversation is unavailable.')
+      if (sessionRegistry.getSession(id) || sessionRegistry.getAgent(id) ||
+          sessionRegistry.listTrackedSdkIds(projectPath).includes(sdkSessionId)) throw new Error('Open the existing tracked session instead.')
+      const common = { localId: id, harnessId, initialPrompt: summary.firstUserMessage ?? '', model: summary.model,
+        status: 'idle' as const, startedAt: summary.startedAt, lastActivityAt: Date.now() }
+      getRawSqlite().transaction(() => {
+        sessionRegistry.registerSession({ ...common, projectPath, worktreePath: null, branch: summary.gitBranch,
+          title: null, effort: null, permissionMode: null, agencyId: null, agencyScope: null, agencyName: null,
+          lastUserMessageAt: null, workItem: null, planState: null })
+        sessionRegistry.registerAgent({ ...common, sessionLocalId: id, sdkSessionId: null,
+          roleId: null, roleName: null, roleInstanceIndex: null, isEntryPoint: true })
+        sessionRegistry.updateAgent(id, { transcriptHistory: [{ harnessId, sdkSessionId }] })
+      })()
+    } else {
+      const agent = sessionRegistry.getAgent(id)
+      if (!agent || agent.sessionLocalId !== id || agent.status !== 'completed' || isSessionActive(id)) {
+        throw new Error('Only completed solo conversations can be reopened.')
+      }
+      sessionRegistry.updateAgent(id, { status: 'idle' })
+      sessionRegistry.updateSession(id, { status: 'idle' })
+    }
+    broadcastStatus({ sessionId: id, agentLocalId: id, status: 'idle' })
+    return sessionRegistry.getAgent(id)
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsContextImage, (event, id: string, key: string) => {
+    assertTrustedMainRenderer(event)
+    const image = imageBlocks(id, [key])[0]!.source
+    return 'data:' + image.media_type + ';base64,' + image.data
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsPreviewContext, (event, id, harness, model) => {
+    assertTrustedMainRenderer(event)
+    return previewContext(id, harness, model)
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsSaveContext, (event, id, choice) => {
+    assertTrustedMainRenderer(event)
+    return saveContext(id, choice)
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsSetModel, (event, localId, model, harnessId, choice) => {
+    assertTrustedMainRenderer(event)
+    return setModel(localId, model, harnessId, choice)
+  })
   ipcMain.handle(
     IPC_CHANNELS.sessionsSetEffort,
     async (_event, localId: string, effort: RoleEffort) => {

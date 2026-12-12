@@ -1,3 +1,4 @@
+import { writeContext } from './context-store'
 import { desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { agencyHandoffs, agents, sessions } from './db/schema'
@@ -53,6 +54,7 @@ function rowToAgent(row: typeof agents.$inferSelect): Agent {
     localId: row.localId,
     sessionLocalId: row.sessionLocalId,
     sdkSessionId: row.sdkSessionId ?? null,
+    handoff: row.handoff ?? undefined,
     transcriptHistory: row.transcriptHistory ?? undefined,
     harnessId: row.harnessId ?? null,
     model: row.model ?? null,
@@ -258,6 +260,7 @@ export function registerAgent(agent: Agent): void {
 
 export function updateAgent(localId: string, partial: Partial<Agent>): void {
   const dbSet: Partial<typeof agents.$inferInsert> = {}
+  if (partial.handoff) dbSet.handoff = partial.handoff
   if (partial.transcriptHistory) dbSet.transcriptHistory = partial.transcriptHistory
   if (partial.sdkSessionId !== undefined) dbSet.sdkSessionId = partial.sdkSessionId
   if (partial.harnessId !== undefined) dbSet.harnessId = partial.harnessId
@@ -273,12 +276,30 @@ export function updateAgent(localId: string, partial: Partial<Agent>): void {
   getDb().update(agents).set(dbSet).where(eq(agents.localId, localId)).run()
 }
 
+export function soloRole(sessionId: string) {
+  return listAgentsBySession(sessionId).find(agent => agent.handoff?.solo)
+}
+
+export function changeRoleTarget(agent: Agent, target: Partial<Agent>, prepared: ReturnType<typeof import('./session-context').prepareChoice>) {
+  getDb().transaction(() => {
+    writeContext(agent.localId, 'notes', prepared.notes)
+    writeContext(agent.localId, 'pending', prepared.pending)
+    updateAgent(agent.localId, { ...target, status: 'idle', lastActivityAt: Date.now() })
+    updateSession(agent.sessionLocalId, { status: computeSessionStatus(listAgentsBySession(agent.sessionLocalId)), lastActivityAt: Date.now() })
+  })
+}
+
 export function changeSoloTarget(
   localId: string,
   target: Pick<Session, 'harnessId' | 'model' | 'effort' | 'permissionMode'>,
   native: Pick<Agent, 'sdkSessionId' | 'transcriptHistory'>,
+  prepared?: ReturnType<typeof import('./session-context').prepareChoice>,
 ): void {
   getDb().transaction(() => {
+    if (prepared) {
+      writeContext(localId, 'notes', prepared.notes)
+      writeContext(localId, 'pending', prepared.pending)
+    }
     const common = { status: 'idle' as const, lastActivityAt: Date.now() }
     updateSession(localId, { ...common, ...target })
     updateAgent(localId, { ...common, ...native, harnessId: target.harnessId, model: target.model })

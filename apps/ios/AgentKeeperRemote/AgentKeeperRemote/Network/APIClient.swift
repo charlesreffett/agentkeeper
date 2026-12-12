@@ -103,6 +103,17 @@ actor APIClient {
         return try JSONDecoder().decode(SessionDetail.self, from: data)
     }
 
+    func previewHandoff(id: String, harness: String, model: String) async throws -> HandoffPreview {
+        let body = try JSONEncoder().encode(["harnessId": harness, "model": model])
+        let data = try await request("/api/sessions/\(id)/target", method: "POST", body: body)
+        return try JSONDecoder().decode(HandoffPreview.self, from: data)
+    }
+
+    func confirmHandoff(id: String, preview: HandoffPreview) async throws {
+        let body = try JSONEncoder().encode(["harnessId": preview.harnessId, "model": preview.model, "revision": preview.revision])
+        _ = try await request("/api/sessions/\(id)/target", method: "POST", body: body)
+    }
+
     func deleteSession(id: String) async throws {
         _ = try await request("/api/sessions/\(id)", method: "DELETE")
     }

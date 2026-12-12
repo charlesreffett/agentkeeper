@@ -15,6 +15,7 @@ import SessionLaunchContext from '@/components/SessionLaunchContext.vue'
 import SessionControlPicker from '@/components/SessionControlPicker.vue'
 import EffortPicker from '@/components/EffortPicker.vue'
 import ContextPanel from '@/components/session/ContextPanel.vue'
+import SessionContextDialog from '@/components/session/SessionContextDialog.vue'
 import UsageLimitBanner from '@/components/session/UsageLimitBanner.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
 import type { ScopeOption } from '@/composables/usePageScope'
@@ -56,7 +57,9 @@ const rootSession = computed(() => store.getSession(props.liveId))
 const { data: harnesses } = useHarnessList()
 // Assistant author label + model resolution follow the session's harness, so an
 // opencode session doesn't render as "Claude" or resolve to a Claude model.
-const sessionHarnessId = computed(() => rootSession.value?.harnessId ?? null)
+const soloRole = computed(() => rootSession.value?.agents.find(a => a.handoff?.solo))
+const selectedRole = computed(() => rootSession.value?.agents.find(a => a.localId === selectedAgentLocalId.value))
+const sessionHarnessId = computed(() => selectedRole.value?.harnessId ?? rootSession.value?.harnessId ?? null)
 const assistantName = computed(
   () => harnesses.value?.find((h) => h.id === sessionHarnessId.value)?.name ?? null,
 )
@@ -72,6 +75,14 @@ const session = computed(
   // For agency sessions: agentLocalId is not a session key → falls back to rootSession.
   () => store.getSession(selectedAgentLocalId.value) ?? rootSession.value,
 )
+
+watch(() => soloRole.value?.localId, id => { if (id) selectedAgentLocalId.value = id }, { immediate: true })
+
+watch(() => rootSession.value?.agents, agents => {
+  if (!agents?.some(a => a.localId === selectedAgentLocalId.value)) {
+    selectedAgentLocalId.value = soloRole.value?.localId ?? agents?.find(a => a.isEntryPoint)?.localId ?? props.liveId
+  }
+}, { immediate: true })
 
 const usageLimitHolds = computed(() => store.usageLimitHoldsFor(props.liveId))
 const usageLimitDetail = computed(() => session.value?.error?.replace(/^Usage limit reached — /, '') ?? null)
@@ -475,10 +486,33 @@ const canSend = computed(
 
 const wasInterrupted = computed(() => !!session.value?.interruptedAt)
 
+const canReopen = computed(() => !!session.value?.historical ||
+  (session.value?.status === 'completed' && !session.value.agencyId))
+
+async function reopen() {
+  const s = session.value
+  if (!s || switchingTarget.value) return
+  switchingTarget.value = true
+  try {
+    const sdkSessionId = s.agents[0]?.sdkSessionId
+    if (s.historical && (!sdkSessionId || !s.harnessId)) throw new Error('Source harness is unknown.')
+    const agent = await window.agentkeeper.sessions.reopen(s.localId, s.historical
+      ? { sdkSessionId: sdkSessionId!, harnessId: s.harnessId!, projectPath: s.projectPath } : undefined)
+    s.agents = [agent]
+    s.historical = false
+    s.status = 'idle'
+    s.error = null
+  } catch (err) {
+    s.error = err instanceof Error ? err.message : String(err)
+  } finally {
+    switchingTarget.value = false
+  }
+}
+
 const isTerminal = computed(
   () =>
-    session.value?.status === 'completed' ||
-    session.value?.status === 'error',
+    canReopen.value || session.value?.status === 'completed' ||
+    (session.value?.status === 'error' && (!soloRole.value || soloRole.value.status === 'error')),
 )
 
 // Short label shown in the header status badge — always reflects the root session.
@@ -596,12 +630,10 @@ const modelSelectionState = computed(() => resolveModelSelectionState(
 ))
 const switchingTarget = ref(false)
 const targetPickerCapabilities = computed(() => ({
-  canSwitchHarness: isDraft.value || (!isAgencySession.value && modelSelectionState.value.enabled && !switchingTarget.value),
+  canSwitchHarness: isDraft.value || (!canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value),
   canSelectAgency: isDraft.value,
-  canSwitchModel: modelSelectionState.value.enabled && !isAgencySession.value && !switchingTarget.value,
-  disabledReason: isAgencySession.value && !isDraft.value
-    ? 'Model selection is owned by this agency.'
-    : modelSelectionState.value.reason,
+  canSwitchModel: !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value,
+  disabledReason: modelSelectionState.value.reason,
 }))
 const showEffort = computed(() => !isAgencySession.value && effortLevelsFor(session.value?.model).length > 0)
 const supportsSessionPolicies = computed(() => permissionOptions.value.length > 0)
@@ -656,20 +688,19 @@ watch([availableModels, () => session.value?.model], () => {
   }
 }, { immediate: true })
 
+const picker = ref<InstanceType<typeof ExecutionTargetPicker>>()
+const contextDialog = ref<InstanceType<typeof SessionContextDialog>>()
+
 async function changeModel(model: string, harnessId?: string) {
   const current = session.value
   if (!current || switchingTarget.value) return
   if (isDraft.value) {
     current.model = model
-  } else if (isAgencySession.value) {
-    const result = await window.agentkeeper.agencies.setFallbackModel(current.localId, model)
-    if (!result.ok) {
-      rewriteError.value = result.message
+  } else {
+    if (harnessId && (isAgencySession.value || harnessId !== current.harnessId)) {
+      contextDialog.value?.show(harnessId, model)
       return
     }
-    current.model = model
-    return // agency fallback is per-session; never the global default
-  } else {
     switchingTarget.value = true
     rewriteError.value = null
     try {
@@ -821,6 +852,16 @@ const streamingEventUuid = computed((): string | undefined => {
             {{ statusBadgeLabel }}
           </span>
 
+          <button v-if="canReopen" class="rounded border px-2 py-1 text-xs" :disabled="switchingTarget" @click="reopen">
+            Continue conversation
+          </button>
+          <template v-else-if="!isDraft">
+            <button class="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              @click="contextDialog?.show()">Session context</button>
+            <SessionContextDialog ref="contextDialog" :key="selectedAgentLocalId" :id="selectedRole?.localId ?? session.localId"
+              @busy="switchingTarget = $event" @switched="(model, harness) => !isAgencySession && rememberModel(model, harness)" />
+          </template>
+
           <!-- Three-dot action menu -->
           <Popover v-model:open="actionsMenuOpen">
             <PopoverTrigger as-child>
@@ -888,12 +929,22 @@ const streamingEventUuid = computed((): string | undefined => {
       <!-- Transcript area -->
       <div class="flex-1 relative min-h-0">
         <div class="h-full flex flex-col overflow-hidden">
+          <div v-if="soloRole" class="mx-auto flex w-full max-w-4xl items-center gap-3 border-b p-3 text-xs">
+            <span class="flex-1">Team paused · Messages go to {{ soloRole.roleName }} working solo on {{ soloRole.harnessId }}.</span>
+            <button class="underline" @click="selectedAgentLocalId = soloRole.localId; nextTick(() => picker?.show())">Choose a team harness</button>
+          </div>
           <div v-if="usageLimitHolds.length" class="max-w-4xl mx-auto p-6 w-full shrink-0">
             <UsageLimitBanner
               :holds="usageLimitHolds"
               :detail="usageLimitDetail"
               :agent-label="heldAgentLabel"
-            />
+            >
+              <template #default="{ agentId }">
+                <button v-if="targetPickerCapabilities.canSwitchHarness && (!soloRole || agentId === soloRole.localId)"
+                  class="rounded border px-3 py-1 text-xs font-medium hover:bg-muted"
+                  @click="selectedAgentLocalId = agentId; nextTick(() => picker?.show())">Switch harness</button>
+              </template>
+            </UsageLimitBanner>
           </div>
           <div v-else-if="session.error || promoteError" class="max-w-4xl mx-auto p-6 w-full shrink-0">
             <div
@@ -1012,11 +1063,11 @@ const streamingEventUuid = computed((): string | undefined => {
           />
         </template>
         <template #toolbar-left>
-          <ExecutionTargetPicker
-            :model-value="session.model ?? ''"
-            :harness-id="session.harnessId"
+          <ExecutionTargetPicker ref="picker"
+            :model-value="selectedRole?.model ?? session.model ?? ''"
+            :harness-id="sessionHarnessId ?? undefined"
             :permission-mode="session.permissionMode"
-            :held="usageLimitHolds.length > 0"
+            :held="usageLimitHolds.some(h => h.agentLocalId === selectedAgentLocalId)"
             :agency-key="draftCfg?.agencyKey ?? ''"
             :agencies="draftAgencies"
             :allow-agencies="isDraft"

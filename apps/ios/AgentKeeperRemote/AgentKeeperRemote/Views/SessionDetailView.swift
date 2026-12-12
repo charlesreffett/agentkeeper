@@ -24,6 +24,7 @@ struct SessionDetailView: View {
     @State private var awaitingRunStart = false
     @State private var liveActivity: String? = nil
     @State private var sessionPlan: SessionPlan? = nil
+    @State private var targetAgent: AgentSummary?
     @State private var showingPlan = false
     @State private var commands: [Invocable] = []
     @State private var attachments: [AttachmentPayload] = []
@@ -140,10 +141,18 @@ struct SessionDetailView: View {
                     .background(Color.red.opacity(0.08))
             }
 
+            if let solo = detail?.agents.first(where: { $0.handoff?.solo == true }) {
+                Button("Team paused · \(solo.roleName ?? "Solo") · \(solo.harnessId ?? "Switch harness")") { targetAgent = solo }
+                    .font(.caption)
+                    .disabled(isRunning)
+            }
             if !usageHolds.isEmpty {
                 UsageLimitBanner(
                     holds: usageHolds.values.sorted { $0.agentLocalId < $1.agentLocalId },
                     agentLabel: agentLabel,
+                    onSwitch: detail?.supportsHandoff == true ? { hold in
+                        targetAgent = detail?.agents.first { $0.localId == hold.agentLocalId }
+                    } : nil,
                     busyAgent: usageBusyAgent,
                     error: usageError,
                     onToggle: { hold, enabled in
@@ -280,6 +289,12 @@ struct SessionDetailView: View {
         .task {
             await loadDetail()
             await startWebSocket()
+        }
+        .sheet(item: $targetAgent) { agent in
+            SwitchHarnessView(client: client, sessionID: agent.localId, current: agent.harnessId ?? detail?.harnessId) {
+                activePanel = nil
+                await loadDetail()
+            }
         }
         .sheet(isPresented: $showingPlan) {
             if let sessionPlan {
@@ -526,7 +541,16 @@ struct SessionDetailView: View {
                 infoRow("Harness", OptionsStore.shared.harnessName(harnessId))
             }
             infoRow("Model", detail?.model ?? session.model ?? "Default")
-            fixedAtStartFootnote
+            if detail?.supportsHandoff == true {
+                ForEach(detail?.agents ?? []) { agent in
+                    Button(agent.roleName.map { "Switch \($0) · \(agent.harnessId ?? "harness")" } ?? "Switch harness") {
+                        targetAgent = agent
+                    }
+                    .disabled(isRunning || sessionStatus == .blocked || sessionStatus == .completed)
+                }
+            } else {
+                fixedAtStartFootnote
+            }
         case .tuning:
             ComposerPanelHeader(text: "Tuning")
             infoRow("Effort", (detail?.effort ?? "default").capitalized)
@@ -674,6 +698,8 @@ struct SessionDetailView: View {
         if let fresh = try? await client.getSession(id: session.localId) {
             detail = fresh
             applyAgents(fresh.agents)
+            usageHolds = Dictionary(uniqueKeysWithValues: (fresh.usageLimitHolds ?? []).map { ($0.agentLocalId, $0) })
+            await reloadCommands()
         }
         for await item in stream {
             let event: LiveEvent
@@ -691,6 +717,9 @@ struct SessionDetailView: View {
                 liveActivity = update.label
                 continue
             case .status(let update):
+                if update.targetChanged == true {
+                    await loadDetail()
+                }
                 if let title = update.title { liveTitle = title }
                 let wasActive = sessionStatus.isActive
                 defer {
@@ -860,6 +889,7 @@ enum UsageLimitFormat {
     }
 
     static func resetLine(_ hold: UsageLimitHold, now: Date = Date()) -> String {
+        if hold.uncertain == true { return "Check for completed work before retrying." }
         guard let reset = hold.resetDate else { return "Reset time unknown" }
         let what = hold.windowLabel.map { "\($0) limit resets" } ?? "Resets"
         return "\(what) \(clock(reset, now: now)) (\(countdown(to: reset, now: now)))"
@@ -874,6 +904,7 @@ enum UsageLimitFormat {
 private struct UsageLimitBanner: View {
     let holds: [UsageLimitHold]
     let agentLabel: (String) -> String?
+    let onSwitch: ((UsageLimitHold) -> Void)?
     let busyAgent: String?
     let error: String?
     let onToggle: (UsageLimitHold, Bool) -> Void
@@ -883,7 +914,7 @@ private struct UsageLimitBanner: View {
         // Countdowns only need minute precision.
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(alignment: .leading, spacing: 10) {
-                Label("Usage limit reached", systemImage: "hourglass")
+                Label(holds.contains { $0.uncertain == true } ? "Check interrupted work" : "Usage limit reached", systemImage: "hourglass")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.orange)
                 ForEach(holds) { hold in
@@ -926,7 +957,8 @@ private struct UsageLimitBanner: View {
                     }
                 }
             }
-            .disabled(busy)
+            .disabled(busy || hold.uncertain == true)
+            if let onSwitch { Button("Switch harness") { onSwitch(hold) }.disabled(busy) }
             Button {
                 onContinue(hold)
             } label: {
@@ -1009,5 +1041,87 @@ private struct ActivityRow: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
+    }
+}
+
+private struct SwitchHarnessView: View {
+    let client: APIClient
+    let sessionID: String
+    let current: String?
+    let switched: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var options: [HarnessOption] = []
+    @State private var preview: HandoffPreview?
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if busy { ProgressView() }
+                if let error { Text(error).foregroundStyle(.red) }
+                if let preview {
+                    Section("Destination") {
+                        Text("\(preview.harnessId) · \(preview.model)")
+                        Text("Permissions · \(preview.permission)")
+                        if let mode = preview.agencyMode {
+                            Text(mode == "solo" ? "Pause the team and continue solo as \(preview.role ?? "this role")." : "Enable team coordination for \(preview.role ?? "this role").")
+                        }
+                        if preview.held {
+                            Text("Switching resumes the paused turn with its pending input and \(preview.pendingImages) images.")
+                        }
+                        if preview.search { Text("Session history search is enabled for supported project harnesses.") }
+                        if !preview.images.isEmpty {
+                            Text(preview.imageInput ? "Selected images · " + preview.images.joined(separator: ", ") : "Image descriptions only")
+                        }
+                        if preview.missing > 0 { Text("Some history is unavailable.").foregroundStyle(.orange) }
+                    }
+                    DisclosureGroup("Outgoing history") { Text(preview.history).font(.caption) }
+                    Button(preview.held ? "Switch and continue" : "Switch harness") {
+                        run {
+                            try await client.confirmHandoff(id: sessionID, preview: preview)
+                            await switched()
+                            dismiss()
+                        }
+                    }
+                    Button("Choose another model") { self.preview = nil; error = nil }
+                } else {
+                    ForEach(options) { harness in
+                        Section(harness.name) {
+                            if !harness.available {
+                                Text(harness.unavailableReason ?? "Unavailable").foregroundStyle(.secondary)
+                            } else {
+                                ForEach(harness.models) { model in
+                                    Button(model.label) {
+                                        run {
+                                            preview = try await client.previewHandoff(id: sessionID, harness: harness.id, model: model.value)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .disabled(busy)
+            .navigationTitle("Switch harness")
+            .toolbar { Button("Cancel") { dismiss() }.disabled(busy) }
+            .task {
+                run {
+                    let available = try await client.newSessionOptions()
+                    options = (available.harnesses ?? []).filter { $0.id != current }
+                }
+            }
+        }
+    }
+
+    private func run(_ action: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do { try await action() } catch { self.error = error.localizedDescription }
+        }
     }
 }

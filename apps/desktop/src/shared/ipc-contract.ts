@@ -177,6 +177,7 @@ export interface PlanTodo {
 // ─── Sessions (historical, JSONL-backed) ────────────────────────────────────
 
 export interface SessionSummary {
+  harnessId?: string
   id: string
   path: string
   startedAt: number
@@ -263,7 +264,14 @@ export function canSwitchTarget(status?: LiveSessionStatus): boolean {
   return status === 'idle' || status === 'suspended' || status === 'inactive' || status === 'error'
 }
 
+export interface RoleHandoff {
+  solo: boolean
+  permissionMode: PermissionMode | null
+  effort: RoleEffort | null
+}
+
 export interface Agent {
+  handoff?: RoleHandoff
   transcriptHistory?: Array<{ harnessId: string; sdkSessionId: string }>
   localId: string
   sessionLocalId: string
@@ -631,7 +639,7 @@ export interface QueuedMessagesUpdate {
 }
 
 export interface LiveSessionStatusUpdate {
-  target?: Pick<Session, 'harnessId' | 'model' | 'effort' | 'permissionMode'> & Pick<Agent, 'sdkSessionId' | 'transcriptHistory'>
+  target?: Pick<Session, 'harnessId' | 'model' | 'effort' | 'permissionMode'> & Pick<Agent, 'sdkSessionId' | 'transcriptHistory' | 'handoff'>
   sessionId: string
   /** Present = agent-level status update; absent = session-level update. */
   agentLocalId?: string
@@ -645,6 +653,8 @@ export interface LiveSessionStatusUpdate {
 
 /** An agent stopped by a plan usage limit, waiting to be continued. */
 export interface UsageLimitHold {
+  /** The previous process exited after dispatch, before acknowledging completion. */
+  uncertain?: boolean
   sessionId: string
   agentLocalId: string
   /** Null when neither the harness nor the last limits reading named a time. */
@@ -1298,7 +1308,11 @@ export interface AgentKeeperApi {
     resume: (localId: string) => Promise<string>
     deletePersisted: (localId: string) => Promise<void>
     touchPersisted: (localId: string) => Promise<void>
-    setModel: (localId: string, model: string, harnessId?: string) => Promise<SetModelResult>
+    reopen: (id: string, source?: { sdkSessionId: string; projectPath: string | null; harnessId: string }) => Promise<Agent>
+    contextImage: (id: string, key: string) => Promise<string>
+    previewContext: (id: string, harness?: string, model?: string) => Promise<import('./session-context').ContextPreview>
+    saveContext: (id: string, choice: import('./session-context').ContextChoice) => Promise<void>
+    setModel: (localId: string, model: string, harnessId?: string, choice?: import('./session-context').ContextChoice) => Promise<SetModelResult>
     setEffort: (localId: string, effort: RoleEffort) => Promise<void>
     setPermissionMode: (localId: string, mode: PermissionMode) => Promise<void>
     listUsageLimitHolds: () => Promise<UsageLimitHold[]>
@@ -1653,6 +1667,10 @@ export const IPC_CHANNELS = {
   modelsList: 'models:list',
   modelsRefresh: 'models:refresh',
   modelsChanged: 'models:changed',
+  sessionsReopen: 'sessions:reopen',
+  sessionsContextImage: 'sessions:contextImage',
+  sessionsPreviewContext: 'sessions:previewContext',
+  sessionsSaveContext: 'sessions:saveContext',
   sessionsSetModel: 'sessions:setModel',
   sessionsSetEffort: 'sessions:setEffort',
   sessionsSetPermissionMode: 'sessions:setPermissionMode',

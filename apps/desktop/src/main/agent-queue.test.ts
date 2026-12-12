@@ -11,14 +11,17 @@ const h = vi.hoisted(() => {
   return { sent, agents, sessions, rows, harness: null as unknown }
 })
 
+vi.mock('./context-store', () => ({
+  storedImages: () => [], digest: (s: string) => s, readContext: () => null, writeContext: vi.fn(), rememberLine: vi.fn(), captureImages: vi.fn(), imageIds: () => [],
+}))
 vi.mock('electron', () => ({
   webContents: {
     getAllWebContents: () => [{ isDestroyed: () => false, send: (channel: string, payload: unknown) => h.sent.push({ channel, payload }) }],
   },
 }))
 vi.mock('./harness/index', () => ({ getHarness: () => h.harness }))
-vi.mock('./capabilities', () => ({ getCapabilities: async () => ({ agencies: true }) }))
-vi.mock('./models', () => ({ validateCustomModel: async (_h: string, m: string) => m, effortForModel: async (_h: string, _m: string, e?: string) => e }))
+vi.mock('./capabilities', () => ({ getCapabilities: async (id: string) => ({ agencies: id !== 'codex' }) }))
+vi.mock('./models', () => ({ getAvailableModels: async () => ({ models: [] }), validateCustomModel: async (_h: string, m: string) => m, effortForModel: async (_h: string, _m: string, e?: string) => e }))
 vi.mock('./usage/scanner', () => ({ scheduleUsageScan: () => {} }))
 vi.mock('./usage/limits', () => ({ getStoredLimitSnapshot: () => null, recordClaudeRateLimitEvent: () => {} }))
 vi.mock('./cost-ledger', () => ({ hasEntry: () => true, recordEntry: () => {}, getAgentTurnCount: () => 0 }))
@@ -38,6 +41,11 @@ vi.mock('./input-queue-db', () => ({
   },
 }))
 vi.mock('./session-registry', () => ({
+  soloRole: (id: string) => [...h.agents.values()].find(a =>
+    a.sessionLocalId === id && (a.handoff as { solo?: boolean })?.solo),
+  changeRoleTarget: (agent: { localId: string }, target: object) => {
+    Object.assign(h.agents.get(agent.localId)!, target, { status: 'idle' })
+  },
   changeSoloTarget: (id: string, target: object, native: object) => {
     Object.assign(h.sessions.get(id)!, target, { status: 'idle' })
     Object.assign(h.agents.get(id)!, target, native, { status: 'idle' })
@@ -55,7 +63,7 @@ vi.mock('./session-registry', () => ({
   computeSessionStatus: () => 'idle',
 }))
 
-import { setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
+import { previewContext, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -539,6 +547,94 @@ describe('switching execution targets', () => {
         { harnessId: 'other', sdkSessionId: 'sdk-1' },
       ],
     })
+  })
+
+  it('pauses peers for solo work and restores the selected role on a team harness', async () => {
+    const id = 'handoff-role'
+    const sessionId = 'handoff-team'
+    h.sessions.set(sessionId, { localId: sessionId, initialPrompt: 'team', agencyId: 'team', harnessId: 'fake' })
+    for (const localId of [id, 'handoff-peer']) {
+      h.agents.set(localId, { localId, sessionLocalId: sessionId, sdkSessionId: 'old-' + localId,
+        status: 'idle', initialPrompt: 'role task', roleId: 'dev', harnessId: 'fake' })
+    }
+    const restart = { systemPromptAppend: 'Team instructions', harnessId: 'fake', model: undefined, effort: undefined }
+    setTeamResolver({ ensureRoleRuntime: async () => {}, roleRuntime: () => ({ restart, busy: false }) })
+    async function switchRole(harness: string) {
+      const p = await previewContext(id, harness, 'model')
+      return setModel(id, 'model', harness, { ...p.notes, revision: p.revision })
+    }
+    const solo = new FakeHarness('next-turn')
+    const soloRuns = vi.spyOn(solo, 'runSession')
+    h.harness = solo
+    expect(await switchRole('codex')).toEqual({ ok: true })
+    await expect(sendInput('handoff-peer', 'peer')).rejects.toThrow(/paused/)
+    await sendInput(id, 'solo work')
+    await flush()
+    expect(soloRuns.mock.calls[0]?.[1]).not.toHaveProperty('systemPrompt')
+    expect(solo.received[0]).toMatch(/solo work$/)
+    solo.endTurn()
+    await flush()
+    const coordinated = new FakeHarness('next-turn')
+    const runs = vi.spyOn(coordinated, 'runSession')
+    h.harness = coordinated
+    expect(await switchRole('opencode')).toEqual({ ok: true })
+    await sendInput(id, 'return to team')
+    await flush()
+    expect(runs.mock.calls[0]?.[1]).toMatchObject({ systemPrompt: 'Team instructions', disallowedTools: ['Agent'] })
+    expect(h.sessions.get(sessionId)?.harnessId).toBe('fake')
+    coordinated.endTurn()
+    await flush()
+  })
+
+  it('serializes competing selections during asynchronous discovery', async () => {
+    const id = 'switch-race'
+    const source = await start('next-turn', id)
+    source.endTurn()
+    await flush()
+    const outcomes = await Promise.all([setModel(id, 'one', 'codex'), setModel(id, 'two', 'cursor')])
+    expect(outcomes.filter(result => result.ok)).toHaveLength(1)
+    expect(h.agents.get(id)?.transcriptHistory).toHaveLength(1)
+  })
+
+  it('continues from progress instead of reissuing a completed action', async () => {
+    const id = 'transfer-progress'
+    const source = await start('next-turn', id)
+    source.push({ type: 'assistant', message: { content: [{ type: 'text', text: 'Changed the parser' }] } })
+    source.push({ type: 'result', is_error: true, result: '5-hour limit reached' })
+    await flush()
+    const target = new FakeHarness('next-turn')
+    h.harness = target
+    await setModel(id, 'new', 'other')
+    await flush()
+    expect(target.received[0]).toMatch(/continue the task from where you left off\.$/)
+    target.endTurn()
+    await flush()
+  })
+
+  it('retains one request on a weekly limit before native init and a failed destination launch', async () => {
+    const id = 'early-limit'
+    const source = new FakeHarness('next-turn')
+    h.harness = source
+    vi.spyOn(source, 'runSession').mockImplementationOnce(() => (async function* () {
+      throw new Error('weekly limit reached')
+    })())
+    await startSession({ localId: id, projectPath: '/tmp/project', initialPrompt: 'first' } as never)
+    await flush()
+    expect(h.agents.get(id)?.transcriptHistory).toEqual([])
+    expect(listUsageLimitHolds().some(hold => hold.agentLocalId === id)).toBe(true)
+    const broken = new FakeHarness('next-turn')
+    h.harness = broken
+    vi.spyOn(broken, 'runSession').mockImplementationOnce(() => { throw new Error('spawn failed') })
+    await expect(setModel(id, 'new', 'broken')).rejects.toThrow('spawn failed')
+    expect(listUsageLimitHolds().some(hold => hold.agentLocalId === id)).toBe(true)
+    const target = new FakeHarness('next-turn')
+    h.harness = target
+    await setModel(id, 'other', 'other')
+    await flush()
+    target.endTurn()
+    await flush()
+    expect(target.received).toHaveLength(1)
+    expect(target.received[0]).toMatch(/first$/)
   })
 
   it('continues a limited turn once on the new harness, ahead of queued messages', async () => {
