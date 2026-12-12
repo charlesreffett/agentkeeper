@@ -42,43 +42,141 @@ export function codexImagesFromResponseItem(raw: unknown): ContentBlock[] {
 // the text the user saw, without the context Codex injects into the prompt.
 function conversationalMessage(
   payload: Record<string, unknown>,
-): { role: 'user' | 'assistant'; phase: unknown; content: unknown } | null {
+): { role: 'user' | 'assistant'; content: unknown } | null {
   const type = payload['type']
-  if (type === 'user_message') return { role: 'user', phase: null, content: payload['message'] }
-  if (type === 'agent_message') return { role: 'assistant', phase: payload['phase'], content: payload['message'] }
+  if (type === 'user_message') return { role: 'user', content: payload['message'] }
+  if (type === 'agent_message') return { role: 'assistant', content: payload['message'] }
   if (type !== 'item_completed' || !payload['item'] || typeof payload['item'] !== 'object') return null
   const item = payload['item'] as Record<string, unknown>
-  if (item['type'] === 'UserMessage') return { role: 'user', phase: null, content: item['content'] }
-  if (item['type'] === 'AgentMessage') return { role: 'assistant', phase: item['phase'], content: item['content'] }
+  if (item['type'] === 'UserMessage') return { role: 'user', content: item['content'] }
+  if (item['type'] === 'AgentMessage') return { role: 'assistant', content: item['content'] }
   return null
 }
 
-export function normalizeCodexTranscriptEvent(raw: unknown, fallbackId: string): TranscriptEvent | null {
-  if (!raw || typeof raw !== 'object') return null
-  const record = raw as Record<string, unknown>
-  if (record['type'] !== 'event_msg' || !record['payload'] || typeof record['payload'] !== 'object') return null
-  const payload = record['payload'] as Record<string, unknown>
-  const message = conversationalMessage(payload)
-  if (!message) return null
-  // Commentary is represented by completed activity items during a live run.
-  // Only the final response belongs in the restored conversational transcript.
-  if (message.role === 'assistant' && message.phase && message.phase !== 'final_answer') return null
-  const content = textContent(message.content)
-  if (!content.length) return null
-  const role = message.role
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+}
+
+function localPath(value: unknown): string {
+  const raw = typeof value === 'string' ? value : ''
+  return raw.startsWith('file://') ? decodeURI(raw.slice('file://'.length)) : raw
+}
+
+// The live stream reports a command as the string Codex ran; the rollout keeps
+// argv, so rebuild the same `/bin/zsh -lc '…'` form the renderer unwraps.
+function commandText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (!Array.isArray(value)) return ''
+  const parts = value.map(String)
+  if (parts.length === 3 && /^-l?c$/.test(parts[1]!)) return `${parts[0]} ${parts[1]} '${parts[2]!.replaceAll("'", `'\\''`)}'`
+  return parts.join(' ')
+}
+
+function itemDuration(payload: Record<string, unknown>): number | undefined {
+  const started = payload['started_at_ms']
+  const completed = payload['completed_at_ms']
+  return typeof started === 'number' && typeof completed === 'number' && completed >= started ? completed - started : undefined
+}
+
+// Mirrors the live `codex exec --json` mapping in the renderer so a restored
+// turn renders the same "Worked for …" activity it showed while running.
+function activityBlocks(item: Record<string, unknown>, payload: Record<string, unknown>): ContentBlock[] {
+  const id = String(item['id'] ?? '')
+  const duration = itemDuration(payload)
+  const timing = duration === undefined ? {} : { duration_ms: duration }
+  switch (item['type']) {
+    case 'Reasoning': {
+      const summary = Array.isArray(item['summary_text']) ? item['summary_text'].filter((part): part is string => typeof part === 'string') : []
+      const text = summary.join('\n\n')
+      return text.trim() ? [{ type: 'thinking', thinking: text }] : []
+    }
+    case 'CommandExecution': {
+      const exitCode = typeof item['exit_code'] === 'number' ? item['exit_code'] : null
+      return [
+        { type: 'tool_use', id, name: 'Bash', input: { command: commandText(item['command']) } },
+        {
+          type: 'tool_result', tool_use_id: id, content: item['aggregated_output'] ?? '',
+          is_error: item['status'] === 'failed' || (exitCode !== null && exitCode !== 0),
+          ...(exitCode !== null ? { exit_code: exitCode } : {}),
+          ...timing,
+        },
+      ]
+    }
+    case 'FileChange': {
+      const changes = record(item['changes']) ?? {}
+      return Object.entries(changes).flatMap(([file, rawChange], index): ContentBlock[] => {
+        const change = record(rawChange) ?? {}
+        const kind = String(change['type'] ?? change['kind'] ?? '').toLowerCase()
+        const name = kind === 'add' ? 'Create' : kind === 'delete' ? 'Delete' : 'Edit'
+        const changeId = `${id}:${index}`
+        return [
+          { type: 'tool_use', id: changeId, name, input: { file_path: file, change } },
+          { type: 'tool_result', tool_use_id: changeId, content: item['status'] ?? 'completed', is_error: item['status'] === 'failed', ...timing },
+        ]
+      })
+    }
+    case 'McpToolCall': {
+      const result = record(item['result'])
+      return [
+        { type: 'tool_use', id, name: `mcp__${String(item['server'] ?? 'codex')}__${String(item['tool'] ?? 'tool')}`, input: item['arguments'] ?? {} },
+        {
+          type: 'tool_result', tool_use_id: id, content: result?.['content'] ?? item['result'] ?? '',
+          is_error: item['status'] === 'failed' || result?.['isError'] === true,
+          ...timing,
+        },
+      ]
+    }
+    case 'ImageView':
+      return [
+        { type: 'tool_use', id, name: 'Read', input: { file_path: localPath(item['path']) } },
+        { type: 'tool_result', tool_use_id: id, content: '' },
+      ]
+    default:
+      return []
+  }
+}
+
+function transcriptEvent(
+  record: Record<string, unknown>,
+  uuid: string,
+  role: TranscriptEvent['role'],
+  content: ContentBlock[],
+  systemSubtype: string | null = null,
+): TranscriptEvent {
   return {
-    uuid: fallbackId,
+    uuid,
     parentUuid: null,
     timestamp: typeof record['timestamp'] === 'string' ? record['timestamp'] : '',
-    kind: role,
+    kind: role === 'system' ? 'system' : role === 'user' ? 'user' : 'assistant',
     role,
     isMeta: false,
     isSidechain: false,
     model: null,
     content,
     parentToolUseId: null,
-    systemSubtype: null,
+    systemSubtype,
   }
+}
+
+export function normalizeCodexTranscriptEvent(raw: unknown, fallbackId: string): TranscriptEvent | null {
+  const line = record(raw)
+  if (!line || line['type'] !== 'event_msg') return null
+  const payload = record(line['payload'])
+  if (!payload) return null
+  // Matches the marker the renderer adds on Stop, so the turn keeps its
+  // "You stopped after …" footer after a reload.
+  if (payload['type'] === 'turn_aborted' && payload['reason'] === 'interrupted') {
+    return transcriptEvent(line, fallbackId, 'system', [{ type: 'text', text: 'Interrupted.' }], 'interrupted')
+  }
+  const message = conversationalMessage(payload)
+  if (message) {
+    const content = textContent(message.content)
+    return content.length ? transcriptEvent(line, fallbackId, message.role, content) : null
+  }
+  const item = payload['type'] === 'item_completed' ? record(payload['item']) : null
+  if (!item) return null
+  const blocks = activityBlocks(item, payload)
+  return blocks.length ? transcriptEvent(line, fallbackId, 'assistant', blocks) : null
 }
 
 async function findRollout(root: string, sessionId: string): Promise<string | null> {
