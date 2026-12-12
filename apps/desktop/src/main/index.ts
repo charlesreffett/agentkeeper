@@ -1,4 +1,4 @@
-import { allowAudio } from './renderer-security-policy'
+import { allowPermission } from './renderer-security-policy'
 import { systemPreferences, app, BrowserWindow, shell, Menu, dialog } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
@@ -196,22 +196,26 @@ function createWindow(): BrowserWindow {
   const wc = win.webContents
   wc.session.setPermissionCheckHandler(
     (sender, permission, origin, details) =>
-      sender === wc &&
-      details.isMainFrame === true &&
-      allowAudio(rendererEntryUrl, details.requestingUrl || origin, permission, [details.mediaType ?? '']),
+      allowPermission(
+        rendererEntryUrl,
+        sender === wc && details.isMainFrame === true,
+        details.requestingUrl || origin,
+        permission,
+        [details.mediaType ?? ''],
+      ),
   )
   wc.session.setPermissionRequestHandler((sender, permission, callback, details) => {
     if (
-      sender !== wc ||
-      !details.isMainFrame ||
-      !allowAudio(
+      !allowPermission(
         rendererEntryUrl,
+        sender === wc && details.isMainFrame,
         details.requestingUrl,
         permission,
         'mediaTypes' in details ? details.mediaTypes : undefined,
       )
     )
       return callback(false)
+    if (permission !== 'media') return callback(true)
     if (process.platform === 'darwin')
       void systemPreferences.askForMediaAccess('microphone').then(callback, () => callback(false))
     else callback(true)

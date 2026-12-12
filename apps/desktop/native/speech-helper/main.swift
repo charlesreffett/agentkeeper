@@ -7,6 +7,7 @@ func emit(_ text:String, final:Bool) {
     if final { exit(0) }
 }
 let data = FileHandle.standardInput.readDataToEndOfFile()
+guard data.count >= 2 else { exit(6) }
 let locale = CommandLine.arguments.count > 1 && !CommandLine.arguments[1].isEmpty ? Locale(identifier: CommandLine.arguments[1]) : Locale.current
 guard let recognizer = SFSpeechRecognizer(locale:locale) else { exit(2) }
 let request = SFSpeechAudioBufferRecognitionRequest()

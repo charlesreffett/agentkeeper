@@ -15,7 +15,7 @@ describe('renderer process security policy', () => {
     })
   })
 })
-import { allowAudio } from './renderer-security-policy'
+import { allowAudio, allowPermission } from './renderer-security-policy'
 it('limits media to app audio', () => {
   const app = 'file:///app/index.html'
   expect(allowAudio(app, app + '#/session', 'media', ['audio'])).toBe(true)
@@ -24,4 +24,13 @@ it('limits media to app audio', () => {
   for (const url of ['file:///other', 'https://bad.test', 'about:srcdoc'])
     expect(allowAudio(app, url, 'media', ['audio'])).toBe(false)
   expect(allowAudio(app, app, 'notifications', ['audio'])).toBe(false)
+})
+
+it('narrows only microphone access in the main session', () => {
+  const app = 'file:///app/index.html'
+  for (const permission of ['clipboard-sanitized-write', 'clipboard-read', 'notifications', 'fullscreen'])
+    expect(allowPermission(app, false, 'https://bad.test', permission)).toBe(true)
+  expect(allowPermission(app, true, app, 'media', ['audio'])).toBe(true)
+  expect(allowPermission(app, false, app, 'media', ['audio'])).toBe(false)
+  expect(allowPermission(app, true, app, 'media', ['video'])).toBe(false)
 })
