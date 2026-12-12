@@ -66,6 +66,15 @@ const assistantName = computed(
 const selectedAgentLocalId = ref(
   rootSession.value?.agents.find(a => a.isEntryPoint)?.localId ?? props.liveId,
 )
+import VoiceConversationBar from '@/components/VoiceConversationBar.vue'
+import { useVoiceConversation } from '@/composables/useVoiceConversation'
+const conversation = useVoiceConversation(
+  () => props.liveId,
+  () => selectedAgentLocalId.value,
+  () => rootSession.value?.status,
+  () => messageInputRef.value,
+  onStop,
+)
 const prevLiveId = ref(props.liveId)
 const session = computed(
   // For solo sessions: getSession(agentLocalId) === rootSession.
@@ -361,10 +370,12 @@ async function onSend(
     return
   }
   try {
+    conversation.working()
     await store.send(props.liveId, text, attachments)
     store.setDraftMessage(props.liveId, '')
     settle(true)
   } catch {
+    conversation.exit()
     // The store surfaces the error in the session UI. Leave the composer
     // untouched so the user can retry the exact message.
     settle(false)
@@ -386,6 +397,7 @@ async function onSteer(
     store.setDraftMessage(props.liveId, '')
     settle(true)
   } catch {
+    conversation.exit()
     // The store surfaces the error in the session UI. Leave the composer
     // untouched so the user can retry the exact message.
     settle(false)
@@ -963,9 +975,19 @@ const streamingEventUuid = computed((): string | undefined => {
         </Transition>
       </div>
 
+      <VoiceConversationBar
+        v-if="!isDraft && selectedAgentLocalId===(rootSession?.agents.find(a=>a.isEntryPoint)?.localId??props.liveId)"
+        :enabled="!!conversation.config.value?.dictationEnabled"
+        :active="conversation.active.value"
+        :label="conversation.label.value"
+        v-model:auto="conversation.auto.value"
+        v-model:read="conversation.autoRead.value"
+        @toggle="conversation.toggle"
+      />
       <!-- Message input -->
       <MessageInput
         ref="messageInputRef"
+        :conversation="conversation.active.value"
         :disabled="switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
         :is-running="!isDraft && session.status === 'running'"
         :mid-turn-delivery="props.midTurnDelivery"

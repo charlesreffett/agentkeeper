@@ -64,10 +64,12 @@ export function useDictation(
         return
       }
       stream = mic
+      for (const track of mic.getAudioTracks()) track.onended = () => fail(id, 'Microphone disconnected')
       const ctx = (context = new AudioContext())
       await ctx.audioWorklet.addModule(capture)
       if (id !== generation) return
       const node = new AudioWorkletNode(ctx, 'capture')
+      node.onprocessorerror = () => fail(id, 'Audio processing failed')
       node.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
         if (id !== generation || state.value !== 'listening') return
         frames.push(data)
@@ -107,6 +109,9 @@ export function useDictation(
       fail(id, e)
     }
   }
+  function trim() {
+    if (frames.length > 30) frames = frames.slice(-15)
+  }
   function escape(e: KeyboardEvent) {
     if (e.key === 'Escape') cancel()
   }
@@ -123,6 +128,7 @@ export function useDictation(
     start,
     stop,
     cancel,
+    trim,
     toggle: () => (state.value === 'idle' ? start() : stop()),
   }
 }

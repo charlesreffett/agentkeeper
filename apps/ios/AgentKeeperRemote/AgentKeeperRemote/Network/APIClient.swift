@@ -54,6 +54,9 @@ actor APIClient {
 
     init(config: AppConfig) { self.config = config }
 
+    func synthesize(_ text:String) async throws -> Data {
+        try await request("/api/voice/synthesize",method:"POST",body:JSONEncoder().encode(["text":text]),timeout:100)
+    }
     func transcribe(_ pcm:Data) async throws -> String {
         struct Transcript:Decodable {let text:String}
         let data = try await request("/api/voice/transcribe",method:"POST",body:pcm,timeout:100)

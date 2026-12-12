@@ -11,6 +11,7 @@ import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
 const props = defineProps<{
+  conversation?: boolean
   disabled?: boolean
   isRunning?: boolean
   placeholder?: string
@@ -37,30 +38,47 @@ const emit = defineEmits<{
 
 const text = ref('')
 const textarea = ref<HTMLTextAreaElement | null>(null)
-import {Mic} from 'lucide-vue-next'
-import {onUnmounted} from 'vue'
-import {useDictation} from '@/composables/useDictation'
-import {useSettingsQuery} from '@/composables/useSettingsQuery'
-const {settings:voiceSettings}=useSettingsQuery()
-const voice=computed(()=>voiceSettings.value?.voice)
-function insertTranscript(value:string){
- const el=textarea.value
- if(!el||!value)return
- el.setRangeText(value,el.selectionStart,el.selectionEnd,'end')
- text.value=el.value
- el.focus()
- syncCaret()
+import { Mic } from 'lucide-vue-next'
+import { onUnmounted } from 'vue'
+import { useDictation } from '@/composables/useDictation'
+import { useSettingsQuery } from '@/composables/useSettingsQuery'
+const { settings: voiceSettings } = useSettingsQuery()
+const voice = computed(() => voiceSettings.value?.voice)
+function insertTranscript(value: string) {
+  const el = textarea.value
+  if (!el || !value) return
+  const before = el.value.slice(0, el.selectionStart)
+  const after = el.value.slice(el.selectionEnd)
+  const insertion = (/\S$/.test(before) ? ' ' : '') + value + (/^\w/.test(after) ? ' ' : '')
+  el.setRangeText(insertion, el.selectionStart, el.selectionEnd, 'end')
+  text.value = el.value
+  el.focus()
+  syncCaret()
 }
-const mic=useDictation(insertTranscript)
-let held=false
-function releaseKey(event?:KeyboardEvent){
- if(held&&(!event||event.code==='Space')){held=false;void mic.stop()}
+const mic = useDictation(insertTranscript)
+let held = false
+function releaseKey(event?: KeyboardEvent) {
+  if (held && (!event || event.code === 'Space')) {
+    held = false
+    void mic.stop()
+  }
 }
-window.addEventListener('keyup',releaseKey)
-const blur=()=>releaseKey()
-window.addEventListener('blur',blur)
-onUnmounted(()=>{window.removeEventListener('keyup',releaseKey);window.removeEventListener('blur',blur)})
-watch(()=>voice.value?.dictationEnabled,enabled=>{if(!enabled)mic.cancel()})
+window.addEventListener('keyup', releaseKey)
+const blur = () => {
+  held = false
+  mic.cancel()
+}
+window.addEventListener('blur', blur)
+onUnmounted(() => {
+  window.removeEventListener('keyup', releaseKey)
+  window.removeEventListener('blur', blur)
+})
+watch(
+  () => voice.value?.dictationEnabled,
+  (enabled) => {
+    if (!enabled) mic.cancel()
+  },
+)
 const attachments = ref<Attachment[]>([])
 const sending = ref(false)
 const lightboxOpen = ref(false)
@@ -239,11 +257,19 @@ function acceptSuggestion() {
 }
 
 function onKeyDown(event: KeyboardEvent) {
- if(voice.value?.dictationEnabled&&event.code==='Space'&&(voice.value.pushToTalkShortcut==='Control+Space'?event.ctrlKey:event.altKey)){
- event.preventDefault()
- if(!event.repeat&&mic.state.value==='idle'){held=true;void mic.start()}
- return
- }
+  if (
+    !props.conversation &&
+    voice.value?.dictationEnabled &&
+    event.code === 'Space' &&
+    (voice.value.pushToTalkShortcut === 'Control+Space' ? event.ctrlKey : event.altKey)
+  ) {
+    event.preventDefault()
+    if (!event.repeat && mic.state.value === 'idle') {
+      held = true
+      void mic.start()
+    }
+    return
+  }
   if (event.isComposing) return
   if (!ac.isOpen.value && mentions.isOpen.value && onMentionKeyDown(event)) return
   if (ac.isOpen.value) {
@@ -374,6 +400,7 @@ async function handlePaste(event: ClipboardEvent) {
 }
 
 defineExpose({
+  send, insertTranscript, cancelMic: mic.cancel,
   getText: () => text.value,
   setText: (v: string) => { text.value = v },
   getAttachments: () => attachments.value.map(toRaw),
@@ -499,11 +526,23 @@ defineExpose({
               >
                 <SquareSlash :size="20" />
               </button>
-              <template v-if="voice?.dictationEnabled">
- <span v-if="mic.state.value==='listening'" class="text-xs tabular-nums"><meter :value="mic.level.value" max="0.25" class="w-12"/> {{mic.seconds.value}}s</span>
- <span v-else-if="mic.state.value!=='idle'" class="text-xs">{{mic.state.value}}…</span>
- <button type="button" class="rounded p-1 hover:bg-muted" :class="{'text-destructive':mic.state.value==='listening'}" :disabled="disabled||mic.state.value==='transcribing'" :title="'Dictate · '+voice.pushToTalkShortcut" @mousedown.prevent @click="mic.toggle"><Mic :size="18"/></button>
- </template>
+              <template v-if="voice?.dictationEnabled&&!conversation">
+                <span v-if="mic.state.value==='listening'" class="text-xs tabular-nums"
+                  ><meter :value="mic.level.value" max="0.25" class="w-12" /> {{mic.seconds.value}}s</span
+                >
+                <span v-else-if="mic.state.value!=='idle'" class="text-xs">{{mic.state.value}}…</span>
+                <button
+                  type="button"
+                  class="rounded p-1 hover:bg-muted"
+                  :class="{'text-destructive':mic.state.value==='listening'}"
+                  :disabled="disabled||mic.state.value==='transcribing'"
+                  :title="'Dictate · '+voice.pushToTalkShortcut"
+                  @mousedown.prevent
+                  @click="mic.toggle"
+                >
+                  <Mic :size="18" />
+                </button>
+              </template>
               <button
                 v-if="props.isRunning"
                 type="button"

@@ -50,6 +50,11 @@ export interface Status {
   reason?: string
 }
 export interface VoiceApi {
+  resolveOutput(): Promise<{ descriptor: EngineDescriptor; cfg: EngineConfig; reason?: string }>
+  synthesize(id: string, text: string, engineId: string): Promise<void>
+  onAudio(cb: (data: AudioChunk & { id: string }) => void): () => void
+  onStop(cb: () => void): () => void
+  indicator(active: boolean): Promise<void>
   listEngines(direction: Direction): Promise<EngineDescriptor[]>
   getEngineStatus(id: string): Promise<Status>
   testEngine(id: string): Promise<Status>

@@ -1,4 +1,5 @@
-import { ipcMain } from 'electron'
+import { systemSpeech, remoteSpeech } from './tts'
+import { Menu, ipcMain } from 'electron'
 import type { VoiceApi } from '../../shared/voice'
 import { settingsStore } from '../settings'
 import { secrets } from '../secrets'
@@ -8,6 +9,10 @@ import { httpStt } from './stt/http'
 import { macSpeech } from './stt/os-macos'
 export const registry = new Registry()
 for (const engine of [
+  systemSpeech,
+  remoteSpeech('openai-compatible-speech', 'OpenAI-compatible'),
+  remoteSpeech('openai-speech', 'OpenAI', 'https://api.openai.com'),
+  remoteSpeech('elevenlabs', 'ElevenLabs', 'https://api.elevenlabs.io'),
   local,
   macSpeech,
   httpStt('openai-compatible-http', 'OpenAI-compatible'),
@@ -26,17 +31,26 @@ export async function transcribe(audio: ArrayBuffer, signal: AbortSignal, langua
   )
     throw Error('Expected up to five minutes of mono PCM16')
   const { engine, cfg, reason } = await registry.resolve('stt', settings())
-  const { text } = await engine.transcribe(audio, { ...cfg, language: language || cfg.language, signal })
+  const { text } = await engine.transcribe(audio, {
+    ...cfg,
+    language: language || cfg.language,
+    signal,
+    localOnly: !!reason,
+  })
   signal.throwIfAborted()
   if (typeof text !== 'string') throw Error('Invalid speech response')
   return { text: text.trim(), reason }
 }
 export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => void, wc: Electron.WebContents) {
   const jobs = new Map<string, AbortController>()
-  wc.once('destroyed', () => {
+  function clearJobs() {
+    const indicator = Menu.getApplicationMenu()?.getMenuItemById('voice-stop')
+    if (indicator) indicator.visible = false
     for (const job of jobs.values()) job.abort()
     jobs.clear()
-  })
+  }
+  wc.once('destroyed', clearJobs)
+  wc.on('render-process-gone', clearJobs)
   async function run<T>(id: string, fn: (signal: AbortSignal) => Promise<T>) {
     if (jobs.has(id)) throw Error('Duplicate voice request')
     const job = new AbortController()
@@ -48,7 +62,25 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
     }
   }
   const status = async (id: string) => registry.get(id).isAvailable(cfg(id))
-  const api: Omit<VoiceApi, 'onModelProgress'> = {
+  const api: Omit<VoiceApi, 'onModelProgress' | 'onAudio' | 'onStop'> = {
+    indicator: async (active) => {
+      const item = Menu.getApplicationMenu()?.getMenuItemById('voice-stop')
+      if (item) item.visible = active
+    },
+    resolveOutput: async () => {
+      const { engine, cfg, reason } = await registry.resolve('tts', settings())
+      return { descriptor: engine.descriptor, cfg, reason }
+    },
+    synthesize: (id, text, engineId) =>
+      run(id, async (signal) => {
+        const { engine, cfg } = await registry.resolve('tts', settings())
+        if (engine.descriptor.id !== engineId || text.length > 4000)
+          throw Error('Voice configuration changed or text too long')
+        for await (const chunk of engine.synthesize(text, { ...cfg, signal })) {
+          signal.throwIfAborted()
+          wc.send('voice:audio', { id, ...chunk })
+        }
+      }),
     listEngines: async (d) => registry.list(d),
     getEngineStatus: status,
     testEngine: status,
@@ -71,8 +103,13 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
       await deleteModel(m)
     },
     setEngineSecret: async (id, key) => {
-      registry.get(id)
-      await secrets.set(`voice:${id}`, key)
+      const { needsEndpoint, needsApiKey } = registry.get(id).descriptor.capabilities
+      if (!needsApiKey && !needsEndpoint) throw Error('This engine does not use an API key')
+      if (typeof key !== 'string' || !key.trim()) throw Error('Enter an API key')
+      const endpoint = cfg(id).endpoint
+      if (needsEndpoint && !endpoint) throw Error('Set the server address before saving the key')
+      const value = needsEndpoint ? JSON.stringify({ origin: new URL(endpoint!).origin, key }) : key
+      await secrets.set(`voice:${id}`, value)
     },
     clearEngineSecret: async (id) => {
       registry.get(id)

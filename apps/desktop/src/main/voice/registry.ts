@@ -17,7 +17,7 @@ export interface SpeechToTextEngine extends Base<'stt'> {
   listModels?(cfg: EngineConfig): Promise<Model[]>
   transcribe(
     pcm16leMono16k: ArrayBuffer,
-    opts: EngineConfig & { signal: AbortSignal },
+    opts: EngineConfig & { signal: AbortSignal; localOnly?: boolean },
   ): Promise<{ text: string }>
 }
 export interface TextToSpeechEngine extends Base<'tts'> {

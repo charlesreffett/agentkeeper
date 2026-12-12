@@ -12,7 +12,12 @@ export const macSpeech: SpeechToTextEngine = {
     direction: 'stt',
     kind: 'os',
     runsIn: 'main',
-    capabilities: { needsApiKey: false, needsEndpoint: false, needsModelDownload: false },
+    capabilities: {
+      streamingPartials: true,
+      needsApiKey: false,
+      needsEndpoint: false,
+      needsModelDownload: false,
+    },
     configFields: ['language'],
   },
   isAvailable: () =>
@@ -25,7 +30,7 @@ export const macSpeech: SpeechToTextEngine = {
     return new Promise((resolve, reject) => {
       const child = execFile(
         helper(),
-        c.language ? [c.language] : [],
+        [c.language || '', c.localOnly ? 'local' : 'default'],
         { signal: c.signal, timeout: 60000 },
         (error, out) => {
           if (error)

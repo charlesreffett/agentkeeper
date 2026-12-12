@@ -83,7 +83,11 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
     companion and migration only — the renderer never reads it.
   - ✅ Sessions view — global list (all projects + General); per-session
     context badge and per-context filter pills
-
+- Voice conversation — optional desktop and iOS dictation, read-aloud, and
+  session voice controls. Engine contracts live in desktop `shared/voice.ts`.
+  Desktop keys use the OS keychain. Review is the default and background
+  capture requires opt-in. After building, run `node scripts/voice-e2e.cjs`
+  from `apps/desktop` to exercise the loop with synthetic audio.
 
 ## Commands
 

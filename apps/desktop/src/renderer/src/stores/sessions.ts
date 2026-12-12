@@ -1,3 +1,4 @@
+import {speakable} from '@shared/speakable'
 import { readAgentEvents } from '@shared/transcript-history'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref, toRaw, watch } from 'vue'
@@ -1405,6 +1406,17 @@ export const useSessionStore = defineStore('sessions', () => {
         }
       }
 
+      const entry = s.agents.find((a) => a.isEntryPoint)
+      if (
+        currentLiveId.value === sessionId &&
+        evt.kind === 'assistant' &&
+        !evt.isSidechain &&
+        (entry ? entry.localId === agentKey : (payload.isEntryPoint ?? agentKey === sessionId))
+      ) {
+        window.dispatchEvent(
+          new CustomEvent('voice-reply', { detail: { session: sessionId, chunks: speakable(evt) } }),
+        )
+      }
       const partialIdx = streamingPartials[agentKey]
       if (partialIdx !== undefined && evt.role === 'assistant') {
         agentEvts.splice(partialIdx, 1, evt)

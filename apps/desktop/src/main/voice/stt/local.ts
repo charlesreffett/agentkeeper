@@ -60,7 +60,7 @@ export const local: SpeechToTextEngine = {
     capabilities: { needsApiKey: false, needsEndpoint: false, needsModelDownload: true },
   },
   isAvailable: (c) =>
-    existsSync(file(c.model || 'tiny'))
+    (!c.model || c.model === 'tiny') && existsSync(file())
       ? { ok: true }
       : { ok: false, reason: 'Download a model in Voice settings' },
   async listModels() {

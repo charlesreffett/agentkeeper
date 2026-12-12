@@ -1,4 +1,4 @@
-import {allowAudio} from './renderer-security-policy'
+import { allowAudio } from './renderer-security-policy'
 import { systemPreferences, app, BrowserWindow, shell, Menu, dialog } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
@@ -194,12 +194,26 @@ function createWindow(): BrowserWindow {
   })
 
   const wc = win.webContents
-  wc.session.setPermissionCheckHandler((sender,permission,origin,details) =>
-    sender===wc && details.isMainFrame===true &&
-    allowAudio(rendererEntryUrl,details.requestingUrl || origin,permission,[details.mediaType ?? '']))
-  wc.session.setPermissionRequestHandler((sender,permission,callback,details)=>{
-    if(sender!==wc || !details.isMainFrame || !allowAudio(rendererEntryUrl,details.requestingUrl,permission,'mediaTypes' in details ? details.mediaTypes : undefined))return callback(false)
-    if(process.platform==='darwin') void systemPreferences.askForMediaAccess('microphone').then(callback,()=>callback(false))
+  wc.session.setPermissionCheckHandler(
+    (sender, permission, origin, details) =>
+      sender === wc &&
+      details.isMainFrame === true &&
+      allowAudio(rendererEntryUrl, details.requestingUrl || origin, permission, [details.mediaType ?? '']),
+  )
+  wc.session.setPermissionRequestHandler((sender, permission, callback, details) => {
+    if (
+      sender !== wc ||
+      !details.isMainFrame ||
+      !allowAudio(
+        rendererEntryUrl,
+        details.requestingUrl,
+        permission,
+        'mediaTypes' in details ? details.mediaTypes : undefined,
+      )
+    )
+      return callback(false)
+    if (process.platform === 'darwin')
+      void systemPreferences.askForMediaAccess('microphone').then(callback, () => callback(false))
     else callback(true)
   })
   win.on('ready-to-show', () => win.show())
@@ -291,6 +305,15 @@ app.on('before-quit', () => {
 
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return
+  const stopVoice = {
+    id: 'voice-stop',
+    label: '● Voice active',
+    visible: false,
+    submenu: [{
+      label: 'Stop Voice Conversation',
+      click: () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('voice:stop')),
+    }],
+  }
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {
@@ -313,6 +336,7 @@ app.whenReady().then(async () => {
       },
       { role: 'editMenu' },
       viewMenu(),
+      stopVoice,
       { role: 'windowMenu' },
     ]))
   } else {
@@ -320,6 +344,7 @@ app.whenReady().then(async () => {
       { role: 'fileMenu' },
       { role: 'editMenu' },
       viewMenu(),
+      stopVoice,
       { role: 'windowMenu' },
     ]))
     app.setAboutPanelOptions({

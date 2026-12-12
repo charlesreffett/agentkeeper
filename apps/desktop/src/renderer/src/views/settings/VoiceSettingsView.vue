@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { player, systemVoices } from '@/voice/player'
 import { computed, ref, onUnmounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
@@ -50,9 +51,19 @@ async function attempt(fn: () => Promise<unknown>) {
 async function refresh() {
   if (!v.value) return
   const { sttEngineId, ttsEngineId } = v.value
-  models.value = await api.listModels(sttEngineId)
+  const current = v.value
+  const result = await api.listModels(sttEngineId)
+  if (v.value !== current) return
+  models.value = result
   voices.value = []
-  if (output.value?.length) voices.value = await api.listVoices(ttsEngineId)
+  if (output.value?.find((e) => e.id === ttsEngineId)?.runsIn === 'renderer') {
+    voices.value = systemVoices()
+    return
+  }
+  if (output.value?.length) {
+    const options = await api.listVoices(ttsEngineId)
+    if (v.value === current) voices.value = options
+  }
 }
 watch([v, output], () => attempt(refresh), { immediate: true })
 async function store(id: string, event: Event) {
@@ -61,6 +72,14 @@ async function store(id: string, event: Event) {
   el.value = ''
   if (key) await attempt(() => api.setEngineSecret(id, key).then(refresh))
 }
+function reload() {
+  void attempt(refresh)
+}
+speechSynthesis.addEventListener('voiceschanged', reload)
+onUnmounted(() => {
+  speechSynthesis.removeEventListener('voiceschanged', reload)
+  player.stop()
+})
 const toggles = [
   ['autoSendTranscripts', 'Send transcripts automatically', 'Skip review in conversation mode.'],
   [
@@ -103,7 +122,7 @@ const toggles = [
           <label v-for="k in e.configFields" :key="k"
             >{{ k }}
             <select
-              v-if="k === 'model' && models.length"
+              v-if="k === 'model' && e.capabilities.needsModelDownload && models.length"
               :value="v.engines[e.id]?.model || models[0]?.id"
               @change="field(e.id, k, ($event.target as HTMLSelectElement).value)"
             >
@@ -194,6 +213,7 @@ const toggles = [
           </button>
           {{ sample }}
         </template>
+        <button v-else @click="player.speak(['This is how your replies will sound.'])">Preview voice</button>
       </section>
       <h2 class="font-semibold">Conversation</h2>
       <label v-for="[key, title, hint] in toggles" :key="key"

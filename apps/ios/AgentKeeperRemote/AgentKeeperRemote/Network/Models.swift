@@ -151,6 +151,7 @@ struct AgentSummary: Codable, Identifiable {
 }
 
 struct LiveEvent: Codable, Identifiable {
+    let speakable:[String]?
     let uuid: String?
     let sessionId: String?
     let agentLocalId: String?
@@ -162,7 +163,7 @@ struct LiveEvent: Codable, Identifiable {
     // identity stable for them too.
     private let localId = UUID()
 
-    enum CodingKeys: String, CodingKey { case uuid, sessionId, agentLocalId, message, activity }
+    enum CodingKeys: String, CodingKey { case uuid, sessionId, agentLocalId, message, activity, speakable }
 
     // Transcript uuid when present (also the pagination cursor); else the fallback.
     var id: String { uuid ?? localId.uuidString }

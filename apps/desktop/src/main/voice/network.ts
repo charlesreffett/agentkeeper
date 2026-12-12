@@ -17,7 +17,13 @@ export async function request(
   contentType?: string,
   auth = 'Bearer',
 ) {
-  const key = await secrets.get(`voice:${id}`)
+  let key = await secrets.get(`voice:${id}`)
+  // A self-hosted engine's optional credential is valid only at the origin
+  // configured when the user saved it, even across profiles and runtime swaps.
+  if (key?.startsWith('{')) {
+    const saved = JSON.parse(key)
+    key = saved.origin === new URL(url).origin ? saved.key : null
+  }
   const headers = new Headers()
   if (key) headers.set(auth === 'xi' ? 'xi-api-key' : 'Authorization', auth === 'xi' ? key : auth + ' ' + key)
   if (contentType) headers.set('Content-Type', contentType)
