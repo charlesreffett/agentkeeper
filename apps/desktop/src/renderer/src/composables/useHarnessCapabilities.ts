@@ -1,4 +1,4 @@
-import type { HarnessCapabilities } from '@shared/ipc-contract'
+import type { HarnessCapabilities, HarnessPermissionMode } from '@shared/ipc-contract'
 import { useHarnessList, useActiveHarness } from './useHarness'
 import type { LiveSessionStatus } from '@shared/ipc-contract'
 
@@ -39,5 +39,11 @@ export function useHarnessCapabilities() {
   const agenciesCapable = (harnessId?: string): boolean =>
     capabilities(harnessId)?.agencies ?? true
 
-  return { capabilities, agenciesCapable }
+  /** Modes the harness reports; empty while loading or when it takes none. */
+  function permissionModes(harnessId?: string): HarnessPermissionMode[] {
+    const id = harnessId ?? active.value?.id
+    return harnesses.value?.find((h) => h.id === id)?.permissionModes ?? []
+  }
+
+  return { capabilities, agenciesCapable, permissionModes }
 }

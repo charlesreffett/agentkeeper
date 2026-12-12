@@ -7,7 +7,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { getHarness } from './harness/index'
 import { getCapabilities } from './capabilities'
-import { validateCustomModel } from './models'
+import { effortForModel, validateCustomModel } from './models'
+import { permissionModeFor } from './permission-modes'
 import { modelSelectionRejection } from './model-mutability'
 import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
@@ -61,7 +62,7 @@ export interface ActiveSession {
   harnessId: string
   model: string | undefined
   effort: RoleEffort | undefined
-  permissionMode: PermissionMode
+  permissionMode: PermissionMode | undefined
   stream: AsyncIterable<HarnessEvent>
   input: AsyncQueue<UserInput>
   /** Where input pushed mid-run lands; decides how delivery is detected. */
@@ -851,6 +852,8 @@ export async function startSession(
     ?? registry.getAgent(agentLocalId)?.harnessId
     ?? registry.getSession(sessionLocalId)?.harnessId
     ?? getHarness().id
+  // Resolved up front so the stored session shows the mode the harness actually runs.
+  const permissionMode = await permissionModeFor(harnessId, params.permissionMode)
 
   const controller = new AbortController()
   // Record a turn when the harness actually consumes it. Recording at push
@@ -890,7 +893,7 @@ export async function startSession(
       branch: params.worktreePath ? path.basename(params.worktreePath) : null,
       model: params.model ?? null,
       effort: params.effort ?? null,
-      permissionMode: params.permissionMode ?? 'bypassPermissions',
+      permissionMode: permissionMode ?? null,
       harnessId,
       initialPrompt: params.initialPrompt ?? '',
       agencyName: params.agencyName ?? null,
@@ -961,6 +964,7 @@ export async function startSession(
     }
   }
 
+  const harnessEffort = await effortForModel(harnessId, params.model, params.effort)
   const stream = getHarness(harnessId).runSession('', {
     model: params.model,
     cwd,
@@ -971,9 +975,9 @@ export async function startSession(
     messageQueue: input,
     inputControl,
     ...(params.resumeSdkSessionId ? { resume: params.resumeSdkSessionId } : {}),
-    ...(params.effort ? { effort: params.effort } : {}),
+    ...(harnessEffort ? { effort: harnessEffort } : {}),
     abortController: controller,
-    permissionMode: params.permissionMode ?? 'bypassPermissions',
+    ...(permissionMode ? { permissionMode } : {}),
     settingSources: ['user', 'project'],
     includePartialMessages: true,
     ...(disallowedTools.length ? { disallowedTools } : {}),
@@ -990,7 +994,7 @@ export async function startSession(
     harnessId,
     model: params.model,
     effort: params.effort,
-    permissionMode: params.permissionMode ?? 'bypassPermissions',
+    permissionMode,
     stream,
     input,
     inputDelivery,

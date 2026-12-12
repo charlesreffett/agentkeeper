@@ -37,6 +37,7 @@ import { getUsageModelDetail, getUsageSummary } from './usage/summary'
 import { getUsageLimits } from './usage/limits'
 import { getAvailableModels, refreshAvailableModels, getDefaultModel, invalidateAvailableModels, validateCustomModel } from './models'
 import { getCapabilities } from './capabilities'
+import { getPermissionModes } from './permission-modes'
 import type { WorkItemRegistryFull } from './plugins'
 import { getPluginConfig, getPluginEventBus, setPluginConfig } from './plugins'
 import {
@@ -1566,6 +1567,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         unavailableReason: avail.reason,
         defaultModel: await getDefaultModel(a.id),
       capabilities: await getCapabilities(a.id),
+      permissionModes: await getPermissionModes(a.id),
       configuration: a.configuration,
       authentication: a.authentication,
       }
@@ -1582,6 +1584,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       unavailableReason: avail.reason,
       defaultModel: await getDefaultModel(active.id),
       capabilities: await getCapabilities(active.id),
+      permissionModes: await getPermissionModes(active.id),
       configuration: active.configuration,
       authentication: active.authentication,
     }

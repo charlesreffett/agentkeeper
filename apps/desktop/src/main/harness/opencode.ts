@@ -63,7 +63,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     disallowedTools: true,
     systemPromptAppend: true,
     permissionModes: false,
-    effort: false,
+    effort: true,
     commands: true,
     skills: true,
     agencies: true,
@@ -277,6 +277,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
           body: {
             parts,
             ...(modelId ? { model: parseModelId(modelId) } : {}),
+            ...(options.effort ? { variant: options.effort } : {}),
             // System prompt + tool removal are per-prompt in OpenCode, so they
             // must ride along on every turn, not just the first.
             ...((options.systemPrompt || ownMcpToolIds.length) ? {
@@ -580,13 +581,15 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     const concrete: HarnessModelInfo[] = []
     for (const provider of data.providers) {
       for (const model of Object.values(provider.models)) {
+        const effortLevels = opencodeVariants(model)
         concrete.push({
           value: `${provider.id}/${model.id}`,
           label: model.name,
           contextWindow: model.limit?.context,
           provider: provider.name,
           resolvedModel: `${provider.id}/${model.id}`,
-          supportsEffort: model.capabilities?.reasoning ?? false,
+          supportsEffort: effortLevels.length > 0,
+          ...(effortLevels.length ? { effortLevels } : {}),
         })
       }
     }
@@ -868,6 +871,13 @@ function extractText(content: unknown): string {
     }
   }
   return ''
+}
+
+/** OpenCode expresses effort as named per-model variants (`low`, `high`,
+ *  `minimal`, …) selected per prompt. The bundled SDK types predate the field. */
+export function opencodeVariants(model: unknown): string[] {
+  const variants = (model as { variants?: unknown } | null)?.variants
+  return variants && typeof variants === 'object' && !Array.isArray(variants) ? Object.keys(variants) : []
 }
 
 /**

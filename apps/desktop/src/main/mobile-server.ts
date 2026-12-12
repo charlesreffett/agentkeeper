@@ -20,13 +20,13 @@ import { listAgencies } from './agencies'
 import { createWorktree } from './worktrees'
 import { recentProjectsStore } from './store'
 import { getAvailableModels, getDefaultModel } from './models'
+import { getPermissionModes } from './permission-modes'
 import { getCapabilities } from './capabilities'
 import { harnessRegistry, getHarness } from './harness/index'
 import { checkHarnessUpdates, getHarnessUpdatesState, subscribeHarnessUpdates, updateHarness } from './harness-updates'
-import { ROLE_EFFORT_VALUES } from '../shared/ipc-contract'
+import { isOfferedPermissionMode, type AvailableModel } from '../shared/ipc-contract'
 import type { UsageGroupBy, UsageRangeDays, UsageLimitHold, AppSettings, Attachment, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
 
-const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions', 'plan']
 const USAGE_RANGES: UsageRangeDays[] = [1, 7, 30, 90, 365]
 const USAGE_GROUPS: UsageGroupBy[] = ['model', 'harness', 'project', 'source', 'role', 'agency']
 
@@ -53,6 +53,10 @@ function holdsBySession(): Map<string, UsageLimitHold[]> {
   return out
 }
 
+function mobileModel(m: AvailableModel) {
+  return { value: m.value, label: m.label, effortLevels: m.effortLevels ?? [], defaultEffort: m.defaultEffort ?? null }
+}
+
 // Every harness ships with its own models and capabilities so the phone can
 // switch harness from cached options without another round trip.
 async function listHarnessOptions(lastUsedModels: Record<string, string> | undefined): Promise<unknown[]> {
@@ -60,7 +64,7 @@ async function listHarnessOptions(lastUsedModels: Record<string, string> | undef
     const availability = await adapter.probeAvailability()
     const capabilities = await getCapabilities(adapter.id)
     const models = availability.available
-      ? (await getAvailableModels(adapter.id)).models.map((m) => ({ value: m.value, label: m.label }))
+      ? (await getAvailableModels(adapter.id)).models.map(mobileModel)
       : []
     return {
       id: adapter.id,
@@ -69,6 +73,7 @@ async function listHarnessOptions(lastUsedModels: Record<string, string> | undef
       unavailableReason: availability.reason ?? null,
       effort: capabilities.effort,
       permissionModes: capabilities.permissionModes,
+      permissionModeOptions: (await getPermissionModes(adapter.id)).filter(isOfferedPermissionMode).map((m) => ({ value: m.value, label: m.label, isDefault: m.isDefault ?? false })),
       agencies: capabilities.agencies,
       models,
       defaultModel: lastUsedModels?.[adapter.id] ?? (availability.available ? await getDefaultModel(adapter.id) : 'default'),
@@ -217,12 +222,14 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       const payload: Record<string, unknown> = {
         projects: recentProjectsStore.list(),
         focusedProjectPath: recentProjectsStore.getFocused(),
-        models: availableModels.models.map((m) => ({ value: m.value, label: m.label })),
+        models: availableModels.models.map(mobileModel),
         defaultModel: settings.lastUsedModels?.[settings.harnessId ?? ''] ?? settings.defaultModel,
         defaultEffort: settings.defaultEffort,
         defaultUseWorktree: settings.defaultUseWorktree,
-        efforts: ROLE_EFFORT_VALUES,
-        permissionModes: PERMISSION_MODES,
+        // Pre-per-model iOS builds read one list; give them the default model's.
+        efforts: (availableModels.models.find((m) => m.isDefault) ?? availableModels.models[0])?.effortLevels ?? [],
+        // Pre-per-harness iOS builds read one list; give them the default harness's.
+        permissionModes: (await getPermissionModes()).filter(isOfferedPermissionMode).map((m) => m.value),
         harnesses: await listHarnessOptions(settings.lastUsedModels),
         defaultHarnessId: getHarness().id,
       }

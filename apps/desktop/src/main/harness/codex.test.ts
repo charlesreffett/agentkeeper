@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CodexHarnessAdapter, codexFailureMessage, extractCodexTurn, extractText, meaningfulStderr, promptForTurn } from './codex'
+import { CodexHarnessAdapter, codexModelsFromList, codexPermissionModes, codexFailureMessage, extractCodexTurn, extractText, meaningfulStderr, promptForTurn } from './codex'
 import type { HarnessSessionOptions } from '@agentkeeper/core'
 
 describe('Codex harness input', () => {
@@ -77,5 +77,45 @@ describe('Codex prediction isolation', () => {
     const args = adapter.args('inspect this image', { cwd: '/tmp' }, ['/tmp/one.png'])
 
     expect(args.slice(-2)).toEqual(['--', 'inspect this image'])
+  })
+})
+
+describe('Codex model catalog', () => {
+  it('maps app-server model/list entries with every reported effort and drops hidden models', () => {
+    expect(codexModelsFromList([
+      { id: 'gpt-6.3-astra', model: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', description: 'Most capable.', hidden: false, isDefault: true,
+        defaultReasoningEffort: 'low',
+        supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'max' }, { reasoningEffort: 'ultra' }, { reasoningEffort: 'persistent' }] },
+      { id: 'secret', model: 'secret', displayName: 'Secret', hidden: true, supportedReasoningEfforts: [] },
+      { id: 'gpt-6-luna', model: 'gpt-6-luna', displayName: '', hidden: false, defaultReasoningEffort: 'medium', supportedReasoningEfforts: [] },
+      null,
+    ])).toEqual([
+      { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', description: 'Most capable.', provider: 'OpenAI', supportsEffort: true,
+        effortLevels: ['low', 'max', 'ultra', 'persistent'], defaultEffort: 'low', isDefault: true },
+      { value: 'gpt-6-luna', label: 'gpt-6-luna', provider: 'OpenAI', supportsEffort: false },
+    ])
+  })
+})
+
+describe('Codex sandbox modes', () => {
+  const adapter = new CodexHarnessAdapter() as unknown as {
+    args: (prompt: string, options: HarnessSessionOptions) => string[]
+  }
+
+  it('lists the sandbox values from exec --help with full access as default', () => {
+    expect(codexPermissionModes(`  -s, --sandbox <SANDBOX_MODE>
+          Select the sandbox policy
+          [possible values: read-only, workspace-write, danger-full-access]
+      --approve-for-me`).map((m) => [m.value, m.isDefault ?? false])).toEqual([
+      ['read-only', false], ['workspace-write', false], ['danger-full-access', true],
+    ])
+  })
+
+  it('passes a chosen sandbox and keeps bypass for full access', () => {
+    const sandboxed = adapter.args('x', { cwd: '/tmp', permissionMode: 'workspace-write' })
+    expect(sandboxed).toEqual(expect.arrayContaining(['--sandbox', 'workspace-write']))
+    expect(sandboxed).not.toContain('--dangerously-bypass-approvals-and-sandbox')
+    expect(adapter.args('x', { cwd: '/tmp', permissionMode: 'danger-full-access' })).toContain('--dangerously-bypass-approvals-and-sandbox')
+    expect(adapter.args('x', { cwd: '/tmp' })).toContain('--dangerously-bypass-approvals-and-sandbox')
   })
 })

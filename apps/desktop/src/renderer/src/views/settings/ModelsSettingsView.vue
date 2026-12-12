@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
-import { ROLE_EFFORT_VALUES, type AppSettings, type RoleEffort } from '@shared/ipc-contract'
+import { isEffortId, type AppSettings } from '@shared/ipc-contract'
 import { Button } from '@/components/ui/button'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
@@ -31,7 +31,7 @@ watch(storedSettings, (value) => {
   if (!value || draft.value) return
   const next = {
     defaultModel: value.defaultModel,
-    defaultEffort: ROLE_EFFORT_VALUES.includes(value.defaultEffort) ? value.defaultEffort : 'medium',
+    defaultEffort: isEffortId(value.defaultEffort) ? value.defaultEffort : 'medium',
     harnessId: value.harnessId,
     harnessBins: { ...value.harnessBins },
   }
@@ -69,8 +69,7 @@ const isDirty = computed(() => {
 })
 
 function changeDefaultEffort(value: string) {
-  const effort = value as RoleEffort
-  if (draft.value && ROLE_EFFORT_VALUES.includes(effort)) draft.value.defaultEffort = effort
+  if (draft.value && isEffortId(value)) draft.value.defaultEffort = value
 }
 
 function authFor(id: string) {

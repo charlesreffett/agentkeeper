@@ -4,7 +4,7 @@ import readline from 'node:readline'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessMaintenanceDescriptor, HarnessLimitSnapshot, HarnessUsageReader, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessMaintenanceDescriptor, HarnessLimitSnapshot, HarnessUsageReader, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPermissionMode, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { spawnHarnessProcess } from './cli-process'
@@ -134,8 +134,60 @@ export function modelsFromAcp(value: unknown, fallback: HarnessModelInfo): Harne
   const current = String(state.currentModelId ?? state.currentValue ?? '')
   return list.map((model) => {
     const value = String(model.modelId ?? model.value ?? '')
-    return { value, label: String(model.name ?? model.label ?? value), description: typeof model.description === 'string' ? model.description : undefined, provider: fallback.provider, isDefault: value === current }
+    const effort = acpModelEfforts(model)
+    return {
+      value, label: String(model.name ?? model.label ?? value), description: typeof model.description === 'string' ? model.description : undefined, provider: fallback.provider, isDefault: value === current,
+      supportsEffort: effort.levels.length > 0,
+      ...(effort.levels.length ? { effortLevels: effort.levels } : {}),
+      ...(effort.defaultEffort ? { defaultEffort: effort.defaultEffort } : {}),
+    }
   }).filter((model) => !!model.value)
+}
+
+/** ACP has no standard per-model effort list; Grok publishes one in the
+ *  model's `_meta.reasoningEfforts`. Models without it take no effort. */
+export function acpModelEfforts(model: Record<string, unknown>): { levels: string[]; defaultEffort?: string } {
+  const meta = model._meta && typeof model._meta === 'object' ? model._meta as Record<string, unknown> : null
+  const entries = Array.isArray(meta?.reasoningEfforts) ? meta.reasoningEfforts as Array<Record<string, unknown> | null> : []
+  const levels: string[] = []
+  let defaultEffort: string | undefined
+  for (const entry of entries) {
+    const value = typeof entry?.value === 'string' ? entry.value : typeof entry?.id === 'string' ? entry.id : null
+    if (!value) continue
+    levels.push(value)
+    if (entry?.default === true) defaultEffort = value
+  }
+  if (!defaultEffort && typeof meta?.reasoningEffort === 'string' && levels.includes(meta.reasoningEffort)) defaultEffort = meta.reasoningEffort
+  return { levels, ...(defaultEffort ? { defaultEffort } : {}) }
+}
+
+/** ACP session modes (`modes.availableModes`) as permission modes. ACP has
+ *  no plan marker, so a mode whose id is `plan` is treated as the plan mode. */
+export function acpPermissionModes(setup: unknown): HarnessPermissionMode[] {
+  const modes = (setup as { modes?: { currentModeId?: unknown; availableModes?: unknown } } | null)?.modes
+  if (!modes || !Array.isArray(modes.availableModes)) return []
+  return (modes.availableModes as Array<Record<string, unknown> | null>).flatMap((mode): HarnessPermissionMode[] => {
+    const value = typeof mode?.id === 'string' ? mode.id : null
+    if (!value) return []
+    return [{
+      value,
+      label: typeof mode?.name === 'string' && mode.name ? mode.name : value,
+      ...(typeof mode?.description === 'string' && mode.description ? { description: mode.description } : {}),
+      ...(value === modes.currentModeId ? { isDefault: true } : {}),
+      ...(value === 'plan' ? { plan: true } : {}),
+    }]
+  })
+}
+
+/** The standard ACP session config option that carries reasoning effort. */
+export function acpEffortConfigId(...sources: unknown[]): string | undefined {
+  for (const source of sources) {
+    const options = (source as { configOptions?: unknown } | null)?.configOptions
+    if (!Array.isArray(options)) continue
+    const option = options.find((o) => o && typeof o === 'object' && (o as Record<string, unknown>).category === 'thought_level') as Record<string, unknown> | undefined
+    if (typeof option?.id === 'string') return option.id
+  }
+  return undefined
 }
 
 export function grokLatestFromCheck(output: string): string | null {
@@ -152,7 +204,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
   readonly name: string
   readonly capabilities: HarnessCapabilities = {
     mcpServers: true, disallowedTools: false, systemPromptAppend: true,
-    permissionModes: true, effort: false, commands: false, skills: true,
+    permissionModes: true, effort: true, commands: false, skills: true,
     agencies: false, modelSelection: 'turn', customModels: true,
     skillInvocation: 'none',
   }
@@ -214,7 +266,17 @@ export class AcpHarnessAdapter implements HarnessAdapter {
       const sessionId = options.resume ?? (typeof setup.sessionId === 'string' ? setup.sessionId : undefined)
       if (!sessionId) throw new Error(`${this.name} did not return a session id`)
       const model = options.model && sanitizeCustomModel(options.model)
-      if (model && model !== 'default') await connection.request('session/set_model', { sessionId, modelId: model })
+      const modelChange = model && model !== 'default'
+        ? await connection.request('session/set_model', { sessionId, modelId: model })
+        : null
+      if (options.effort) {
+        // The model change can replace the option set, so prefer its answer.
+        const configId = acpEffortConfigId(modelChange, setup)
+        if (configId) await connection.request('session/set_config_option', { sessionId, configId, value: options.effort })
+      }
+      if (options.permissionMode && acpPermissionModes(setup).some((m) => m.value === options.permissionMode)) {
+        await connection.request('session/set_mode', { sessionId, modeId: options.permissionMode })
+      }
       yield { type: 'system', subtype: 'init', session_id: sessionId }
       let firstTurn = true
       while (!options.abortController?.signal.aborted) {
@@ -272,6 +334,13 @@ export class AcpHarnessAdapter implements HarnessAdapter {
       return modelsFromAcp(setup.models ?? initialized.models, fallback)
     } finally { child.kill() }
   }
+  async getPermissionModes(): Promise<HarnessPermissionMode[]> {
+    const { child, connection } = await this.connect(process.cwd())
+    try {
+      return acpPermissionModes(await connection.request('session/new', { cwd: process.cwd(), mcpServers: [] }))
+    } finally { child.kill() }
+  }
+
   // ACP defines no on-disk transcript format, but session/load obliges the
   // agent to replay the whole conversation as session/update notifications
   // before it responds — so history comes from the agent, whatever its storage.

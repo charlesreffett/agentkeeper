@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { permissionModeFor } from './permission-modes'
 import { BrowserWindow } from 'electron'
 import { createSdkMcpServer, tool, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
 import { getHarness } from './harness/index'
@@ -1344,7 +1345,8 @@ export async function startAgency(
     branch: branch ?? null,
     model: params.model ?? null,
     effort: null,
-    permissionMode: 'bypassPermissions',
+    // Agencies run unattended; adapters mark the mode that needs no approvals as default.
+    permissionMode: (await permissionModeFor(harnessId, undefined)) ?? null,
     harnessId,
     initialPrompt: params.initialPrompt ?? '',
     agencyName: agency.name,

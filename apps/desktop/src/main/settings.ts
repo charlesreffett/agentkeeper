@@ -2,7 +2,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  ROLE_EFFORT_VALUES,
+  isEffortId,
   type AppSettings,
 } from '../shared/ipc-contract'
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE, clampFontSize, normalizeThemeSettings } from '../shared/theme'
@@ -57,7 +57,7 @@ function read(): AppSettings {
     // Guard against stale / malformed data on disk (e.g. an older
     // settings.json written before `defaultEffort` existed, or a manual
     // edit). Fall back to the default for any invalid effort value.
-    if (!ROLE_EFFORT_VALUES.includes(merged.defaultEffort)) {
+    if (!isEffortId(merged.defaultEffort)) {
       merged.defaultEffort = DEFAULTS.defaultEffort
     }
     if (!MID_TURN_DELIVERY_VALUES.includes(merged.midTurnDelivery)) {

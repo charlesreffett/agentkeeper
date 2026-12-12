@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('./harness/index', () => ({ getHarness: () => h.harness }))
 vi.mock('./capabilities', () => ({ getCapabilities: async () => ({ agencies: true }) }))
-vi.mock('./models', () => ({ validateCustomModel: async (_h: string, m: string) => m }))
+vi.mock('./models', () => ({ validateCustomModel: async (_h: string, m: string) => m, effortForModel: async (_h: string, _m: string, e?: string) => e }))
 vi.mock('./usage/scanner', () => ({ scheduleUsageScan: () => {} }))
 vi.mock('./usage/limits', () => ({ recordClaudeRateLimitEvent: () => {} }))
 vi.mock('./cost-ledger', () => ({ hasEntry: () => true, recordEntry: () => {}, getAgentTurnCount: () => 0 }))

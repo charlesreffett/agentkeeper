@@ -4,7 +4,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import type { HarnessLimitSnapshot, HarnessAdapter, HarnessMaintenanceDescriptor, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPluginInvocable, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessLimitSnapshot, HarnessAdapter, HarnessMaintenanceDescriptor, HarnessAuth, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPermissionMode, HarnessPluginInvocable, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveClaudeAuth, harnessSecrets } from '../secrets'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
@@ -13,6 +13,7 @@ import { isMissingBinary } from './diagnostics'
 import { claudeUsageReader } from './claude-usage'
 import { claudeLimitsFromUsage } from './claude-limits'
 import { parseSkillFrontmatter } from '../skill-frontmatter'
+import { cliFlagChoices } from './cli-help'
 
 const execFileAsync = promisify(execFile)
 
@@ -51,6 +52,35 @@ const spawnClaudeCodeProcess: NonNullable<NonNullable<Parameters<typeof query>[0
  * that optional package before our custom spawn hook gets a chance to select
  * the configured/PATH binary.
  */
+// Display text for modes the CLI lists by id only. The set of modes still
+// comes from the CLI; an id missing here is shown as-is.
+const CLAUDE_MODE_TEXT: Record<string, { label: string; description?: string }> = {
+  bypassPermissions: { label: 'Full access', description: 'Allow commands and edits without prompts.' },
+  acceptEdits: { label: 'Auto-accept edits', description: 'Approve edits; other actions follow your permission rules.' },
+  manual: { label: 'Supervised', description: 'Actions not allowed by your permission rules need approval.' },
+  dontAsk: { label: "Don't ask", description: 'Deny anything your permission rules do not allow.' },
+  auto: { label: 'Auto', description: 'Claude decides which actions need approval.' },
+  plan: { label: 'Plan', description: 'Create a plan before making changes.' },
+}
+
+// Modes that can stop and ask before acting.
+const CLAUDE_APPROVAL_MODES = new Set(['manual', 'acceptEdits', 'auto'])
+
+/** Modes from `claude --help`. Full access is the default because
+ *  AgentKeeper has no approval prompt yet, so it keeps unattended runs
+ *  working. `default` is the id the CLI used before it renamed it to `manual`. */
+export function claudePermissionModes(help: string): HarnessPermissionMode[] {
+  return cliFlagChoices(help, '--permission-mode').map((value) => ({
+    value,
+    label: CLAUDE_MODE_TEXT[value]?.label ?? value,
+    ...(CLAUDE_MODE_TEXT[value]?.description ? { description: CLAUDE_MODE_TEXT[value].description } : {}),
+    ...(value === 'bypassPermissions' ? { isDefault: true } : {}),
+    ...(value === 'plan' ? { plan: true } : {}),
+    ...(value === 'manual' ? { aliases: ['default'] } : {}),
+    ...(CLAUDE_APPROVAL_MODES.has(value) ? { requiresApproval: true } : {}),
+  }))
+}
+
 function externalClaudeOptions() {
   return {
     pathToClaudeCodeExecutable: resolveBin(CLAUDE_BIN) ?? 'claude',
@@ -194,6 +224,9 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       ...(options.resume ? { resume: options.resume } : {}),
       abortController: sdkAbort,
       env: childEnv,
+      // Ids come from the CLI's own --help and it validates them. Without one
+      // (discovery failed) stay on full access: the CLI default would wait on
+      // approvals AgentKeeper cannot answer yet.
       permissionMode: (options.permissionMode ?? 'bypassPermissions') as 'bypassPermissions',
       settingSources: (options.settingSources ?? ['user', 'project']) as ['user', 'project'],
       includePartialMessages: options.includePartialMessages ?? true,
@@ -370,6 +403,10 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       result.push(...await readPluginCommands(pluginName, path.join(installPath, 'commands')))
     }
     return result.sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  async getPermissionModes(): Promise<HarnessPermissionMode[]> {
+    return claudePermissionModes(await this.runCLI(['--help'], { timeout: 10_000 }))
   }
 
   async runCLI(args: string[], options?: HarnessCLIOptions): Promise<string> {

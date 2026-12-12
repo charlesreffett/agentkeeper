@@ -108,6 +108,17 @@ export type SessionControlDescriptor = {
   | { type: 'boolean'; defaultValue?: boolean }
 )
 
+/** A permission mode the harness itself offers (CLI flag choices, ACP session
+ *  modes, …). The list is the harness's; AgentKeeper never adds to it. */
+export interface HarnessPermissionMode extends SessionControlChoice {
+  /** Read-only planning mode: offered as Build/Plan, not as a permission policy. */
+  plan?: boolean
+  /** Ids AgentKeeper persisted before the harness renamed this mode. */
+  aliases?: string[]
+  /** Stops for approval prompts someone must answer. */
+  requiresApproval?: boolean
+}
+
 export interface SessionControlSelection {
   id: string
   value: SessionControlValue
@@ -150,7 +161,10 @@ export interface HarnessInputControl {
   cancelQueued?: (uuid: string) => Promise<boolean>
 }
 
-export type HarnessEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+/** Harness-defined effort identifier (`high`, `ultra`, an OpenCode variant, …).
+ *  Deliberately open: each harness reports its own set per model, and a fixed
+ *  union silently drops levels the harness adds. */
+export type HarnessEffortLevel = string
 
 /** Normalized model descriptor every harness adapter reports. The harness is the
  *  only authority for which models exist — never cross-referenced against an
@@ -170,6 +184,8 @@ export interface HarnessModelInfo {
   isCustom?: boolean
   supportsEffort?: boolean
   effortLevels?: HarnessEffortLevel[]
+  /** Effort the harness applies when none is chosen. */
+  defaultEffort?: HarnessEffortLevel
   supportsFastMode?: boolean
   supportsAutoMode?: boolean
   isDefault?: boolean
@@ -337,6 +353,9 @@ export interface HarnessAdapter {
    *  overriding the baseline. SDK-backed harnesses omit this — their
    *  capabilities are known from the SDK's types and never drift. */
   probeCapabilities?(): Promise<Partial<HarnessCapabilities>>
+  /** Permission modes this harness honors. Absent or empty means it takes no
+   *  permission setting, and the session controls for it are hidden. */
+  getPermissionModes?(): Promise<HarnessPermissionMode[]>
 
   runSession(prompt: string, options: HarnessSessionOptions): AsyncIterable<HarnessEvent>
   /** One-shot prompt → text. Harness-agnostic replacement for callers that used

@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
-import { ROLE_EFFORT_VALUES, type AvailableModel, type RoleEffort } from '@shared/ipc-contract'
+import type { AvailableModel, RoleEffort } from '@shared/ipc-contract'
 
 export type { AvailableModel }
 
@@ -140,13 +140,18 @@ export function useModelsQuery(harnessId?: MaybeRefOrGetter<string | undefined>)
     return 'Default'
   }
 
-  /** Effort levels the selected model supports, falling back to the full set
-   *  when the harness reports none (e.g. legacy value or unspecified). */
+  /** Effort levels the harness reports for the model. Empty means the model
+   *  takes no effort setting, so callers hide the control. */
+  function modelFor(value?: string | null): AvailableModel | undefined {
+    const eff = effectiveValueFor(value)
+    return models.value.find((x) => x.value === eff)
+  }
   function effortLevelsFor(value?: string | null): RoleEffort[] {
-    const m = models.value.find((x) => x.value === value)
-    if (m?.effortLevels?.length) return m.effortLevels as RoleEffort[]
-    return ROLE_EFFORT_VALUES
+    return modelFor(value)?.effortLevels ?? []
+  }
+  function defaultEffortFor(value?: string | null): RoleEffort | undefined {
+    return modelFor(value)?.defaultEffort
   }
 
-  return { models, error, status, isLoading, isEmpty, defaultValue, refresh, refreshIfStale, isRefreshing, optionsFor, optionsWithDefaultFor, effortLevelsFor, resolvedLabelFor, effectiveValueFor }
+  return { models, error, status, isLoading, isEmpty, defaultValue, refresh, refreshIfStale, isRefreshing, optionsFor, optionsWithDefaultFor, effortLevelsFor, defaultEffortFor, resolvedLabelFor, effectiveValueFor }
 }

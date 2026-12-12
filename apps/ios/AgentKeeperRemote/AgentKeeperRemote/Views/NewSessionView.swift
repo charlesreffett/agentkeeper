@@ -32,7 +32,8 @@ struct NewSessionView: View {
     @State private var roleId = ""
     @State private var agencyKey = ""
     @State private var effort = ""
-    @State private var permissionMode = "bypassPermissions"
+    // Empty lets the desktop apply the harness's default mode.
+    @State private var permissionMode = ""
     @State private var useWorktree = false
     @State private var branch = ""
     @State private var attachments: [AttachmentPayload] = []
@@ -89,8 +90,27 @@ struct NewSessionView: View {
     }
 
     private var supportsAgencies: Bool { selectedHarness?.agencies ?? true }
-    private var supportsEffort: Bool { selectedHarness?.effort ?? true }
-    private var supportsPermissionModes: Bool { selectedHarness?.permissionModes ?? true }
+    // The harness reports effort per model; older desktops send one global list.
+    private var effortOptions: [String] {
+        modelOptions.first { $0.value == model }?.effortLevels ?? options?.efforts ?? []
+    }
+    private var supportsEffort: Bool { (selectedHarness?.effort ?? true) && !effortOptions.isEmpty }
+
+    private func reconcileEffort() {
+        guard !effortOptions.isEmpty, !effortOptions.contains(effort) else { return }
+        effort = modelOptions.first { $0.value == model }?.defaultEffort ?? effortOptions.first ?? ""
+    }
+    // The harness reports its modes; older desktops send one list of ids.
+    private var permissionModeOptions: [PermissionModeOption] {
+        selectedHarness?.permissionModeOptions
+            ?? (options?.permissionModes ?? []).map { PermissionModeOption(value: $0, label: $0, isDefault: false) }
+    }
+    private var supportsPermissionModes: Bool { (selectedHarness?.permissionModes ?? true) && !permissionModeOptions.isEmpty }
+    private var effectivePermissionMode: String {
+        permissionModeOptions.contains { $0.value == permissionMode }
+            ? permissionMode
+            : permissionModeOptions.first { $0.isDefault }?.value ?? ""
+    }
 
     private func selectHarness(_ harness: HarnessOption) {
         guard harness.available, harness.id != harnessId else { return }
@@ -206,6 +226,7 @@ struct NewSessionView: View {
                 invocables = nil
                 invocables = try? await client.listInvocables(projectPath: projectPath, harnessId: harnessId)
             }
+            .onChange(of: model) { _, _ in reconcileEffort() }
             .onChange(of: photoItems) { _, items in
                 guard !items.isEmpty else { return }
                 Task { await appendPhotos(items) }
@@ -425,16 +446,16 @@ struct NewSessionView: View {
         case .tuning:
             panelHeader("Effort")
             if supportsEffort {
-                ForEach(options?.efforts ?? [], id: \.self) { e in
+                ForEach(effortOptions, id: \.self) { e in
                     optionRow(e.capitalized, selected: effort == e) { effort = e }
                 }
             } else {
-                panelFootnote("Not supported by \(selectedHarness?.name ?? "this harness")")
+                panelFootnote("Not supported by this model")
             }
             panelHeader("Permission Mode")
             if supportsPermissionModes {
-                ForEach(options?.permissionModes ?? [], id: \.self) { p in
-                    optionRow(p, selected: permissionMode == p) { permissionMode = p }
+                ForEach(permissionModeOptions) { p in
+                    optionRow(p.label, selected: effectivePermissionMode == p.value) { permissionMode = p.value }
                 }
             } else {
                 panelFootnote("Not supported by \(selectedHarness?.name ?? "this harness")")
@@ -573,6 +594,7 @@ struct NewSessionView: View {
         }
         if model.isEmpty { model = selectedHarness?.defaultModel ?? opts.defaultModel }
         if effort.isEmpty { effort = opts.defaultEffort }
+        reconcileEffort()
         if isFirstLoad && existingDraft == nil { useWorktree = opts.defaultUseWorktree }
     }
 
@@ -664,7 +686,7 @@ struct NewSessionView: View {
             if !harnessId.isEmpty { body["harnessId"] = harnessId }
             if !roleId.isEmpty { body["roleId"] = roleId }
             if supportsEffort && !effort.isEmpty { body["effort"] = effort }
-            if supportsPermissionModes && !permissionMode.isEmpty { body["permissionMode"] = permissionMode }
+            if supportsPermissionModes && !effectivePermissionMode.isEmpty { body["permissionMode"] = effectivePermissionMode }
         } else {
             body["agencyKey"] = agencyKey
         }

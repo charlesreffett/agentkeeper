@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 export interface SessionControlOption {
   value: string
   label: string
-  description: string
+  description?: string
   isDefault?: boolean
 }
 
@@ -43,7 +43,7 @@ function select(value: string) {
             {{ option.label }}
             <span v-if="option.isDefault" class="rounded border border-muted-foreground/40 px-1 py-px text-[9px] font-normal uppercase text-muted-foreground">Default</span>
           </span>
-          <span class="block text-xs leading-relaxed text-muted-foreground">{{ option.description }}</span>
+          <span v-if="option.description" class="block text-xs leading-relaxed text-muted-foreground">{{ option.description }}</span>
         </span>
         <Check v-if="option.value === modelValue" class="mt-0.5 size-4 shrink-0 text-primary" />
       </button>
