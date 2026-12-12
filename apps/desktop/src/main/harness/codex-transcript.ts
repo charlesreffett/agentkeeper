@@ -59,7 +59,14 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function localPath(value: unknown): string {
   const raw = typeof value === 'string' ? value : ''
-  return raw.startsWith('file://') ? decodeURI(raw.slice('file://'.length)) : raw
+  if (!raw.startsWith('file://')) return raw
+  const path = raw.slice('file://'.length)
+  try {
+    return decodeURI(path)
+  } catch {
+    // One malformed escape must not abort the whole transcript read.
+    return path
+  }
 }
 
 // The live stream reports a command as the string Codex ran; the rollout keeps
@@ -80,8 +87,9 @@ function itemDuration(payload: Record<string, unknown>): number | undefined {
 
 // Mirrors the live `codex exec --json` mapping in the renderer so a restored
 // turn renders the same "Worked for …" activity it showed while running.
-function activityBlocks(item: Record<string, unknown>, payload: Record<string, unknown>): ContentBlock[] {
-  const id = String(item['id'] ?? '')
+function activityBlocks(item: Record<string, unknown>, payload: Record<string, unknown>, fallbackId: string): ContentBlock[] {
+  // Results pair with calls by id, so id-less items need a unique stand-in.
+  const id = typeof item['id'] === 'string' && item['id'] ? item['id'] : fallbackId
   const duration = itemDuration(payload)
   const timing = duration === undefined ? {} : { duration_ms: duration }
   switch (item['type']) {
@@ -175,7 +183,7 @@ export function normalizeCodexTranscriptEvent(raw: unknown, fallbackId: string):
   }
   const item = payload['type'] === 'item_completed' ? record(payload['item']) : null
   if (!item) return null
-  const blocks = activityBlocks(item, payload)
+  const blocks = activityBlocks(item, payload, fallbackId)
   return blocks.length ? transcriptEvent(line, fallbackId, 'assistant', blocks) : null
 }
 
