@@ -42,6 +42,7 @@ export interface DraftSessionConfig {
 }
 
 export interface LiveSession extends Session {
+  historical?: boolean
   // Runtime-only — not persisted, not IPC-transferable
   /** All events in chronological order — used by ContextPanel. */
   events: TranscriptEvent[]
@@ -748,6 +749,8 @@ export const useSessionStore = defineStore('sessions', () => {
       localId,
       projectPath,
       worktreePath: null,
+      historical: true,
+      harnessId: summary.harnessId,
       branch: summary.gitBranch,
       agencyName: null,
       agencyId: null,
@@ -765,6 +768,7 @@ export const useSessionStore = defineStore('sessions', () => {
         localId,
         sessionLocalId: localId,
         sdkSessionId: summary.id,
+        harnessId: summary.harnessId,
         roleId: null,
         roleName: null,
         roleInstanceIndex: null,
@@ -1504,12 +1508,14 @@ export const useSessionStore = defineStore('sessions', () => {
       const prevStatus = s.status
       if (update.target) {
         const { harnessId, model, effort, permissionMode, sdkSessionId, transcriptHistory } = update.target
-        if (s.harnessId !== harnessId) {
-          for (const event of s.agentEvents[s.localId] ?? []) event.harnessId ??= s.harnessId
-        }
-        Object.assign(s, { harnessId, model, effort, permissionMode, error: null })
         const agent = s.agents.find(a => a.localId === update.agentLocalId)
-        if (agent) Object.assign(agent, { harnessId, model, sdkSessionId, transcriptHistory })
+        const previous = agent?.harnessId ?? s.harnessId
+        if (previous !== harnessId) {
+          for (const event of s.agentEvents[agent?.localId ?? s.localId] ?? []) event.harnessId ??= previous
+        }
+        if (!update.target.handoff) Object.assign(s, { harnessId, model, effort, permissionMode })
+        s.error = null
+        if (agent) Object.assign(agent, { harnessId, model, sdkSessionId, transcriptHistory, handoff: update.target.handoff })
       }
       if (update.agentLocalId) {
         // Agent-level update

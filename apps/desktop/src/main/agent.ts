@@ -10,6 +10,9 @@ import { getCapabilities } from './capabilities'
 import { effortForModel, validateCustomModel } from './models'
 import { permissionModeFor } from './permission-modes'
 import { modelSelectionRejection } from './model-mutability'
+import { captureImages, imageBlocks, imageIds, readContext, recoveries, rememberLine, writeContext } from './context-store'
+import { fallbackPermission, sessionPreview, prepareChoice, saveSessionNotes } from './session-context'
+import type { ContextChoice } from '../shared/session-context'
 import { withHistory } from './session-transfer'
 import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
@@ -100,6 +103,7 @@ export interface ActiveSession {
   /** Latest plan-limit rejection streamed by the harness. Its failure text
    *  ("Harness turn failed") may not say "limit", so this is the tiebreaker. */
   limitRejection: (LimitReset & { type: string | undefined }) | null
+  mcpServer?: InternalStartExtras['mcpServer']
   mcpFactory?: NonNullable<InternalStartExtras['mcpFactory']>
   additionalMcpServers?: Record<string, ExternalMcpConfig>
   onTerminalError?: () => void
@@ -133,6 +137,7 @@ export interface InternalStartExtras {
    *  resume must not report a transient idle/suspended — the renderer treats
    *  that as a finished turn and fires the completion notification. */
   inputPending?: boolean
+  recovering?: boolean
 }
 
 type DefaultMcpFactoryResolver = (args: {
@@ -146,6 +151,12 @@ type DefaultMcpFactoryResolver = (args: {
 // session must carry the agentkeeper MCP server even when a resume path
 // (sendInput auto-resume, resumeSession, restartIdle, editAndRerun) doesn't
 // pass one explicitly.
+let team: Pick<typeof import('./orchestrator'), 'roleRuntime' | 'ensureRoleRuntime'> | undefined
+
+export function setTeamResolver(resolver: NonNullable<typeof team>) {
+  team = resolver
+}
+
 let defaultMcpFactoryResolver: DefaultMcpFactoryResolver | null = null
 
 export function setDefaultMcpFactoryResolver(fn: DefaultMcpFactoryResolver): void {
@@ -223,22 +234,59 @@ interface HeldTurn {
 }
 
 const usageLimitHolds = new UsageLimitHolds<HeldTurn>({
+  persist: (id, entry, dispatching) => {
+    writeContext(id, 'recovery', entry ? { info: entry.info, replay: entry.payload.replay, dispatching } : null)
+  },
   resume: async (agentLocalId, held) => {
     reconnectAttempts.delete(agentLocalId)
     await scheduledReconnect(agentLocalId, held.extras, held.replay, { announce: true })
     const s = active.get(agentLocalId)
-    if (s && (await pushHeld(s)) > 0) markRunning(s)
+    // Once dispatch has begun, a follow-up queue error must never cause a
+    // second replay of the interrupted request.
+    if (s) {
+      try {
+        if ((await pushHeld(s)) > 0) markRunning(s)
+      } catch (error) {
+        inputQueue.holdAll(agentLocalId)
+        console.warn('[agent] follow-up messages remain queued', error)
+      }
+    }
   },
   publish: ({ sessionId, agentLocalId }, hold) => {
     broadcastStatus({ sessionId, agentLocalId, usageLimit: hold })
   },
 })
 
+export function restoreUsageHolds() {
+  for (const { info, replay, dispatching } of recoveries()) {
+    const id = info.agentLocalId
+    registry.updateAgent(id, { status: 'error' })
+    registry.updateSession(info.sessionId, { status: 'error' })
+    usageLimitHolds.hold({ ...info, uncertain: dispatching || info.uncertain, payload: { replay, extras: {} } })
+    if (info.autoContinue && !dispatching && info.sessionId === id) usageLimitHolds.setAutoContinue(id, true)
+  }
+}
+
+function pendingImages(id: string) {
+  return usageLimitHolds.payload(id)?.replay.flatMap(turn => imageIds(turn.message.content)) ?? []
+}
+
+export function previewContext(id: string, harness?: string, model?: string) {
+  return sessionPreview(id, harness, model, !!usageLimitHolds.get(id), pendingImages(id))
+}
+
+export function saveContext(id: string, choice: ContextChoice) {
+  return saveSessionNotes(id, choice, !!usageLimitHolds.get(id), pendingImages(id))
+}
+
 export function listUsageLimitHolds(): UsageLimitHold[] {
   return usageLimitHolds.list()
 }
 
 export function setUsageLimitAutoContinue(agentLocalId: string, enabled: boolean): UsageLimitHold | null {
+  const agent = registry.getAgent(agentLocalId)
+  const owner = agent && agent.sessionLocalId !== agentLocalId && registry.soloRole(agent.sessionLocalId)
+  if (enabled && owner && owner.localId !== agentLocalId) throw new Error('Team is paused for solo work.')
   return usageLimitHolds.setAutoContinue(agentLocalId, enabled)
 }
 
@@ -265,7 +313,8 @@ function takeReplay(session: ActiveSession, failure: HarnessFailure, options: { 
   }
   // Queued entries go back in their own order: next-turn harnesses still
   // had them buffered, Claude lost them with the process.
-  replay.push(...session.input.drain().filter((m) => !m.uuid || !inputQueue.findByDelivery(session.agentLocalId, m.uuid)))
+  replay.push(...session.input.drain().filter((m) => m !== session.turnMessage &&
+    (!m.uuid || !inputQueue.findByDelivery(session.agentLocalId, m.uuid))))
   if (options.includeQueued) {
     for (const entry of inputQueue.listForAgent(session.agentLocalId)) {
       if (entry.state === 'pending' && entry.message) replay.push(entry.message)
@@ -328,6 +377,7 @@ export function broadcastStatus(update: LiveSessionStatusUpdate): void {
       status: update.status ?? null,
       error: update.error ?? null,
       title: update.title ?? null,
+      ...(update.target ? { targetChanged: true } : {}),
     })
   }
   if (update.agentLocalId && update.usageLimit !== undefined) {
@@ -422,8 +472,19 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       if (isOrphanNotificationResult(msg, session)) continue
 
       session.events.push(msg)
-      if (msg.type === 'assistant' || msg.type === 'user' || msg.type === 'stream_event') {
+      // Codex announces turn.started and errors as stream events. Neither
+      // establishes that any of the interrupted request actually ran.
+      const stream = msg as { provider?: string; event?: { type?: string } }
+      const progress = msg.type === 'assistant' || msg.type === 'user' ||
+        (msg.type === 'stream_event' && (stream.provider !== 'codex' || stream.event?.type?.startsWith('item.')))
+      if (progress && !session.turnProgressed) {
         session.turnProgressed = true
+        writeContext(session.agentLocalId, 'pending', null)
+        const recovery = readContext(session.agentLocalId, 'recovery')
+        if (recovery?.dispatching) {
+          const resume = continuationTurn({ kind: 'transient', retryable: true, message: 'Interrupted during recovery' })
+          writeContext(session.agentLocalId, 'recovery', { ...recovery, replay: [resume, ...recovery.replay.slice(1)] })
+        }
       }
 
       // The CLI resumes a parked turn on its own after background completion
@@ -494,6 +555,11 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       if (rawMsg['type'] === 'assistant') {
         const content = (rawMsg['message'] as Record<string, unknown> | undefined)?.['content'] as unknown[] | undefined
         if (Array.isArray(content)) {
+          if (!rawMsg['parent_tool_use_id'] && !rawMsg['isMeta'] && !rawMsg['isSidechain']) {
+            for (const block of content as Array<{ type: string; text?: string }>) {
+              if (block.type === 'text' && block.text) rememberLine(session.agentLocalId, 'assistant', block.text)
+            }
+          }
           const todoBlock = content.find((b) => {
             const block = b as Record<string, unknown>
             return block['type'] === 'tool_use' && block['name'] === 'TodoWrite'
@@ -536,6 +602,8 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         session.limitRejection = null
         reconnectAttempts.delete(session.agentLocalId)
         usageLimitHolds.settled(session.agentLocalId)
+        writeContext(session.agentLocalId, 'pending', null)
+        writeContext(session.agentLocalId, 'recovery', null)
         const resultMsg = msg as unknown as {
           usage?: {
             input_tokens?: number
@@ -627,6 +695,9 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       }
     }
     if (session.superseded) return
+    if (!session.interrupted && readContext(session.agentLocalId, 'recovery')?.dispatching) {
+      throw new Error('The destination closed before acknowledging the turn.')
+    }
     if (session.status !== 'suspended' && session.status !== 'idle') {
       setStatus(session, 'completed')
       if (session.workItem && workItemRegistry) {
@@ -649,7 +720,10 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         failure = { kind: 'usage_limit', retryable: false, message: `Usage limit reached — ${failure.message}` }
       }
       const attempt = reconnectAttempts.get(session.agentLocalId) ?? 0
-      if (failure.kind === 'usage_limit' && session.sdkSessionId) {
+      if (failure.kind === 'usage_limit') {
+        if (!session.sdkSessionId && !registry.getAgent(session.agentLocalId)?.sdkSessionId) {
+          registry.updateAgent(session.agentLocalId, { transcriptHistory: registry.getAgent(session.agentLocalId)?.transcriptHistory ?? [] })
+        }
         console.warn(`[agent] session ${session.agentLocalId} hit a usage limit, holding for continue:`, err)
         const reset = resolveLimitReset({
           event: session.limitRejection,
@@ -677,7 +751,8 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         })
       // Resume needs the harness's own session id; a crash before init has
       // nothing to resume, so a respawn would just start over silently.
-      } else if (failure.retryable && attempt < MAX_RECONNECT_ATTEMPTS && session.sdkSessionId) {
+      } else if (failure.retryable && attempt < MAX_RECONNECT_ATTEMPTS && session.sdkSessionId &&
+          !readContext(session.agentLocalId, 'recovery')?.dispatching) {
         reconnectAttempts.set(session.agentLocalId, attempt + 1)
         const delayMs = reconnectDelayMs(attempt)
         console.warn(`[agent] session ${session.agentLocalId} harness error, reconnecting (attempt ${attempt + 1}/${MAX_RECONNECT_ATTEMPTS}) in ${delayMs}ms:`, err)
@@ -688,6 +763,12 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         setTimeout(() => void scheduledReconnect(session.agentLocalId, restartExtras, replay), delayMs)
       } else {
         console.error(`[agent] session ${session.agentLocalId} stream error (${failure.kind}):`, err)
+        const recovery = readContext(session.agentLocalId, 'recovery')
+        if (recovery?.dispatching) {
+          restartScheduled = true
+          inputQueue.holdAll(session.agentLocalId)
+          usageLimitHolds.hold({ ...recovery.info, uncertain: true, payload: { replay: recovery.replay, extras: restartExtrasFor(session) } })
+        }
         const exhausted = failure.retryable && attempt >= MAX_RECONNECT_ATTEMPTS
         setStatus(session, 'error', exhausted
           ? `${failure.message} (gave up after ${MAX_RECONNECT_ATTEMPTS} reconnect attempts)`
@@ -845,6 +926,24 @@ export async function startSession(
   const agentLocalId = params.agentLocalId ?? params.localId ?? randomUUID()
   const sessionLocalId = params.sessionLocalId ?? agentLocalId
   const isNewSession = !params.sessionLocalId
+  const role = !isNewSession ? registry.getAgent(agentLocalId) : null
+  const override = role?.handoff
+  if (!isNewSession) {
+    const owner = registry.soloRole(sessionLocalId)
+    if (owner && owner.localId !== agentLocalId) throw new Error('Team is paused for solo work.')
+    if (team && !params.systemPromptAppend && !override?.solo && role?.roleId) {
+      await team.ensureRoleRuntime(sessionLocalId)
+      systemPromptAppend = team.roleRuntime(agentLocalId).restart.systemPromptAppend
+    }
+    if (override) {
+      params = { ...params, harnessId: role.harnessId ?? undefined, model: role.model ?? undefined,
+        permissionMode: override.permissionMode ?? undefined, effort: override.effort ?? undefined }
+      if (override.solo) {
+        systemPromptAppend = undefined
+        extras = { inputPending: extras.inputPending, recovering: extras.recovering }
+      }
+    }
+  }
   const now = Date.now()
 
   // Pin the harness for this session: explicit param > the harness the agent
@@ -873,12 +972,20 @@ export async function startSession(
     // pushed, mid-turn; that is neither delivery nor a new turn. With no turn
     // in flight it opens one, and command_lifecycle can't be relied on there.
     if (queued && inputDelivery === 'next-step' && session.turnMessage !== null) return
+    if (transfer && !readContext(agentLocalId, 'recovery') && readContext(agentLocalId, 'pending')) {
+      writeContext(agentLocalId, 'recovery', {
+        info: { agentLocalId, sessionId: sessionLocalId, windowLabel: null, resetsAt: null, nextAttemptAt: null, autoContinue: false },
+        replay: [message], dispatching: true,
+      })
+    }
     session.turnMessage = message
     session.turnProgressed = false
     if (queued) markDelivered(session, queued)
   })
+  if (extras.recovering && !usageLimitHolds.isRetrying(agentLocalId)) throw new Error('Recovery was cancelled.')
   const existingAgent = registry.getAgent(agentLocalId)
-  const transfer = !params.resumeSdkSessionId && existingAgent?.transcriptHistory && !existingAgent.sdkSessionId
+  const transfer = existingAgent && (readContext(agentLocalId, 'pending') ||
+    (!params.resumeSdkSessionId && existingAgent.transcriptHistory && !existingAgent.sdkSessionId))
     ? registry.getSession(sessionLocalId) : null
   // A transfer starts a fresh native thread but waits for a real input, just
   // like a resume. Never submit the original task again as a new request.
@@ -941,10 +1048,15 @@ export async function startSession(
     registry.updateAgent(agentLocalId, { status: 'starting', lastActivityAt: now, harnessId, model: params.model ?? null })
   }
 
+  if (initialUserMsg) {
+    captureImages(agentLocalId, harnessId, params.initialAttachments)
+    rememberLine(agentLocalId, 'user', params.initialPrompt)
+  }
+
   // Resolve the agentkeeper MCP server for this session. Resume paths don't
   // pass a factory, so fall back to the injected default — otherwise a resumed
   // agent silently loses plan tools and send_message.
-  const isAgency = !!(params.agencyId ?? registry.getSession(sessionLocalId)?.agencyId)
+  const isAgency = !override?.solo && !!(params.agencyId ?? registry.getSession(sessionLocalId)?.agencyId)
   const mcpFactory =
     extras.mcpFactory ??
     defaultMcpFactoryResolver?.({ projectPath: params.projectPath, agentLocalId, isAgency })
@@ -956,7 +1068,7 @@ export async function startSession(
   // send_message. sessionLocalId !== agentLocalId only for agency instances.
   const disallowedTools = [
     ...(params.disallowedTools ?? []),
-    ...(sessionLocalId !== agentLocalId ? ['Agent'] : []),
+    ...(sessionLocalId !== agentLocalId && !override?.solo ? ['Agent'] : []),
   ]
 
   // Backstop for non-UI entrypoints (CLI socket, iOS, orchestrator). The
@@ -974,6 +1086,11 @@ export async function startSession(
   }
 
   const harnessEffort = await effortForModel(harnessId, params.model, params.effort)
+  if (!isNewSession) {
+    const owner = registry.soloRole(sessionLocalId)
+    if (owner && owner.localId !== agentLocalId) throw new Error('Team is paused for solo work.')
+  }
+  if (extras.recovering && !usageLimitHolds.isRetrying(agentLocalId)) throw new Error('Recovery was cancelled.')
   const stream = getHarness(harnessId).runSession('', {
     model: params.model,
     cwd,
@@ -1024,6 +1141,7 @@ export async function startSession(
     turnMessage: initialUserMsg,
     turnProgressed: false,
     limitRejection: null,
+    mcpServer,
     mcpFactory,
     additionalMcpServers: extras.additionalMcpServers,
     onTerminalError: extras.onTerminalError,
@@ -1058,6 +1176,7 @@ function cwdFor(s: ActiveSession): string {
 }
 
 function prepareEntry(s: ActiveSession, text: string, attachments: Attachment[] | undefined): Promise<UserInput> {
+  captureImages(s.agentLocalId, s.harnessId, attachments)
   return messageFromInput(text, attachments, cwdFor(s), { projectPath: s.worktreePath ?? s.projectPath, harnessId: s.harnessId })
 }
 
@@ -1067,6 +1186,7 @@ function markDelivered(s: ActiveSession, entry: QueueEntry): void {
   const message = entry.message
   inputQueue.remove(entry.id)
   if (message) {
+    rememberLine(s.agentLocalId, 'user', entry.text)
     broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message })
   }
 }
@@ -1173,6 +1293,7 @@ export async function sendInput(
   attachments?: Attachment[],
   options: { flushHeld?: boolean } = {},
 ): Promise<void> {
+  if (usageLimitHolds.isRetrying(sessionId) && !openSession(sessionId)) throw new Error('The paused turn is resuming. Try again in a moment.')
   usageLimitHolds.release(sessionId)
   const busy = openSession(sessionId)
   if (busy && isBusy(busy)) {
@@ -1201,6 +1322,8 @@ export async function sendInput(
     return
   }
   const userMsg = await prepareEntry(s, text, attachments)
+  if (s.interrupted || openSession(sessionId) !== s) throw new Error('The session changed. Send your message again.')
+  rememberLine(s.agentLocalId, 'user', text)
   broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: userMsg })
   s.input.push(userMsg)
   markRunning(s)
@@ -1356,12 +1479,14 @@ export async function updateQueued(id: string, text: string): Promise<void> {
 
 export async function interruptSession(sessionId: string): Promise<boolean> {
   usageLimitHolds.release(sessionId)
+  writeContext(sessionId, 'recovery', null)
   const targets = [...active.values()].filter(
     s => s.agentLocalId === sessionId || s.sessionLocalId === sessionId
   )
   if (targets.length === 0) return false
   await Promise.all(targets.map(async s => {
     s.interrupted = true
+    writeContext(s.agentLocalId, 'recovery', null)
     // Kept, not sent: the user stopped the run and decides what goes next.
     inputQueue.holdAll(s.agentLocalId)
     setStatus(s, 'suspended')
@@ -1447,7 +1572,10 @@ async function scheduledReconnect(
   replay: UserInput[] = [],
   options: { announce?: boolean } = {},
 ): Promise<void> {
-  if (restartingIds.has(agentLocalId)) return
+  if (restartingIds.has(agentLocalId)) {
+    if (options.announce) throw new Error('Session is restarting.')
+    return
+  }
   restartingIds.add(agentLocalId)
   try {
     const agent = registry.getAgent(agentLocalId)
@@ -1474,7 +1602,7 @@ async function scheduledReconnect(
         agencyScope: (persistedSession.agencyScope as AgencyScope) ?? undefined,
         isEntryPoint: agent.isEntryPoint,
       },
-      { ...extras, inputPending: replay.length > 0 },
+      { ...extras, inputPending: replay.length > 0, recovering: options.announce },
     )
     const s = active.get(agentLocalId)
     if (s && replay.length) {
@@ -1488,10 +1616,12 @@ async function scheduledReconnect(
     }
   } catch (err) {
     console.error(`[agent] reconnect failed for ${agentLocalId}:`, err)
+    if (options.announce && !usageLimitHolds.isRetrying(agentLocalId)) return
     // The replay never reached a process; keep it for the user to resend.
     inputQueue.holdAll(agentLocalId)
     reportDetachedError(agentLocalId, `Reconnect failed — ${err instanceof Error ? err.message : String(err)}`)
     reconnectAttempts.delete(agentLocalId)
+    if (options.announce) throw err
     extras.onTerminalError?.()
   } finally {
     restartingIds.delete(agentLocalId)
@@ -1578,19 +1708,34 @@ async function restartIdle(
   }
 }
 
-export async function setModel(localId: string, model: string, requestedHarness?: string): Promise<SetModelResult> {
+function supersede(live: ActiveSession) {
+  live.superseded = true
+  live.interrupted = true
+  active.delete(live.agentLocalId)
+  live.input.close()
+  live.abortController.abort()
+}
+
+export async function setModel(localId: string, model: string, requestedHarness?: string, choice?: ContextChoice): Promise<SetModelResult> {
   const agent = registry.getAgent(localId)
   const persisted = registry.getSession(agent?.sessionLocalId ?? localId)
   if (!persisted) return { ok: false, reason: 'session-not-found', message: `Session ${localId} was not found.` }
-  if (persisted.agencyName || persisted.agencyId || (agent && agent.sessionLocalId !== localId)) {
-    return { ok: false, reason: 'agency-owned', message: 'Model selection is owned by this agency.' }
+  const agency = !!(persisted.agencyName || persisted.agencyId || (agent && agent.sessionLocalId !== localId))
+  if (agency && (!choice || !team || !persisted.agencyId || !agent?.roleId)) {
+    return { ok: false, reason: 'agency-owned', message: 'Select a team member and review its handoff.' }
   }
+  if (agency) await team!.ensureRoleRuntime(persisted.localId)
 
   if (!agent) return { ok: false, reason: 'session-not-found', message: 'The session has no agent.' }
   if (!canSwitchTarget(active.get(localId)?.status ?? agent.status)) {
     return { ok: false, reason: 'session-running', message: 'Wait for the current turn to finish before switching.' }
   }
-  const previous = agentRunConfig(agent, persisted)
+  const originalHold = usageLimitHolds.payload(localId)
+  const originalModel = agent.model
+  const originalHarness = agent.harnessId
+  const originalNativeId = agent.sdkSessionId
+  const previous = agency && agent.harnessId
+    ? { harnessId: agent.harnessId, model: agent.model ?? undefined } : agentRunConfig(agent, persisted)
   const harnessId = requestedHarness ?? previous.harnessId
   const switching = harnessId !== previous.harnessId
   if (!harnessId) return { ok: false, reason: 'model-invalid', message: 'Choose a harness.' }
@@ -1600,24 +1745,39 @@ export async function setModel(localId: string, model: string, requestedHarness?
   } catch {
     return { ok: false, reason: 'model-invalid', message: 'Unknown harness.' }
   }
-  if (switching) {
+  if (switching || agency) {
     const availability = await adapter.probeAvailability()
     if (!availability.available) return { ok: false, reason: 'model-invalid', message: availability.reason ?? 'Harness unavailable.' }
   }
   const validated = await validateCustomModel(harnessId, model)
   if (!validated) return { ok: false, reason: 'model-invalid', message: 'The selected model is not available for this harness.' }
-  const capability = (await getCapabilities(harnessId)).modelSelection
+  const capabilities = await getCapabilities(harnessId)
+  const capability = capabilities.modelSelection
   const effort = await effortForModel(harnessId, validated, persisted.effort ?? undefined) ?? null
-  const permissionMode = switching
-    ? await permissionModeFor(harnessId, persisted.permissionMode) ?? null
+  const permissionMode = switching || agency
+    ? await permissionModeFor(harnessId, agency ? undefined : persisted.permissionMode) ?? null
     : persisted.permissionMode
+
+  const preview = choice ? await previewContext(localId, harnessId, model) : undefined
+  if (preview && (preview.permission !== (permissionMode ?? fallbackPermission(harnessId)) ||
+    (agency && (preview.agencyMode === 'team') !== capabilities.agencies))) {
+    return { ok: false, reason: 'model-invalid', message: 'Harness capabilities changed. Reload the preview.' }
+  }
+  const prepared = choice && preview ? prepareChoice(preview, choice, true) : undefined
+
+  if (prepared?.pending.images.length) imageBlocks(localId, prepared.pending.images)
+  if (preview && !preview.imageInput && inputQueue.listForAgent(localId).some(entry =>
+    entry.attachments?.some(item => item.mimeType.startsWith('image/')))) {
+    throw new Error('A queued message has an image. Remove it or choose an image-capable harness.')
+  }
 
   // Recheck after asynchronous discovery. No await between this check and
   // committing both rows, including when an auto-continue timer is due.
   const live = active.get(localId)
   const latest = registry.getAgent(localId)
   const status = live?.status ?? latest?.status
-  if (!latest || latest.sdkSessionId !== agent.sdkSessionId || latest.harnessId !== agent.harnessId ||
+  if (!latest || latest.model !== originalModel || latest.sdkSessionId !== originalNativeId || latest.harnessId !== originalHarness ||
+      usageLimitHolds.payload(localId) !== originalHold || usageLimitHolds.isRetrying(localId) ||
       restartingIds.has(localId) || reconnectAttempts.has(localId) || live?.backgroundParked ||
       !status || !canSwitchTarget(status)) {
     return { ok: false, reason: 'session-running', message: 'Wait for the current turn to finish before switching.' }
@@ -1625,23 +1785,51 @@ export async function setModel(localId: string, model: string, requestedHarness?
   // A native thread with a fixed model can still move to a fresh thread
   // within the same AgentKeeper session.
   const fixedModel = modelSelectionRejection(capability, status)?.reason === 'model-selection-unsupported'
-  const fresh = switching || !agent.sdkSessionId || fixedModel
+  const fresh = agency || switching || !agent.sdkSessionId || fixedModel
   const history = [...(agent.transcriptHistory ?? [])]
   if (fresh && agent.sdkSessionId) history.push({ harnessId: previous.harnessId, sdkSessionId: agent.sdkSessionId })
   const native = fresh ? { sdkSessionId: null, transcriptHistory: history }
     : { sdkSessionId: agent.sdkSessionId, transcriptHistory: agent.transcriptHistory }
   const target = { harnessId, model: validated, effort, permissionMode }
-  registry.changeSoloTarget(localId, target, native)
-  if (live) {
-    live.superseded = true
-    live.interrupted = true
-    active.delete(localId)
-    live.input.close()
-    live.abortController.abort()
+  const handoff = agency ? { solo: !capabilities.agencies, permissionMode, effort } : undefined
+  if (handoff && prepared) {
+    const peers = registry.listAgentsBySession(persisted.localId)
+    const runtime = team!.roleRuntime(localId)
+    const conflict = peers.some(peer => {
+      const worker = active.get(peer.localId)
+      return (peer.handoff?.solo && peer.localId !== localId) || restartingIds.has(peer.localId) ||
+        usageLimitHolds.isRetrying(peer.localId) || reconnectAttempts.has(peer.localId) ||
+        (!worker && ['starting', 'running', 'blocked'].includes(peer.status)) || worker?.backgroundParked || worker?.backgroundTaskIds.size ||
+        (worker && !canSwitchTarget(worker.status))
+    })
+    if (runtime.busy || conflict) {
+      return { ok: false, reason: 'session-running', message: 'Wait for the team to settle or return the solo role to team mode first.' }
+    }
+    registry.changeRoleTarget(agent, { ...native, harnessId, model: validated, handoff }, prepared)
+    Object.assign(runtime.restart, { harnessId, model: validated, effort: effort ?? undefined })
+    if (handoff.solo) {
+      for (const peer of peers) {
+        if (peer.localId === localId) continue
+        usageLimitHolds.setAutoContinue(peer.localId, false)
+        const worker = active.get(peer.localId)
+        if (worker) supersede(worker)
+      }
+    }
+  } else {
+    registry.changeSoloTarget(localId, target, native, prepared)
   }
+  if (live) supersede(live)
   undoBuffers.delete(localId)
-  broadcastStatus({ sessionId: localId, agentLocalId: localId, status: 'idle', target: { ...target, ...native } })
-  if (usageLimitHolds.get(localId)) await usageLimitHolds.continueNow(localId)
+  broadcastStatus({ sessionId: persisted.localId, agentLocalId: localId, status: 'idle', target: { ...target, ...native, handoff } })
+  if (usageLimitHolds.get(localId)) {
+    // The previous provider's reset time is meaningless on the new target.
+    if (switching && originalHold) {
+      usageLimitHolds.hold({
+        agentLocalId: localId, sessionId: persisted.localId, resetsAt: null, windowLabel: null, payload: originalHold,
+      })
+    }
+    await usageLimitHolds.continueNow(localId)
+  }
   return { ok: true }
 }
 
@@ -1701,6 +1889,8 @@ export async function editAndRerun(
     originalText,
     run.harnessId,
   )
+  writeContext(agentLocalId, 'checkpoint', null)
+  writeContext(agentLocalId, 'notes', null)
   undoBuffers.set(agentLocalId, {
     projectPath: transcriptCwd,
     sdkSessionId: agent.sdkSessionId,
