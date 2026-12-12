@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.3.0...ios-v0.4.0) (2026-12-12)
+
+
+### Features
+
+* add a usage view to the iOS companion ([#140](https://github.com/charlesreffett/agentkeeper/issues/140)) ([a461c8a](https://github.com/charlesreffett/agentkeeper/commit/a461c8a4ad0d2c8a7ee6804be91f47cbb97ff184))
+* add mobile mid-turn steering ([#143](https://github.com/charlesreffett/agentkeeper/issues/143)) ([9e2b4f3](https://github.com/charlesreffett/agentkeeper/commit/9e2b4f3816bcb440ce47204c00f18f3f51f4f7ca))
+* check for and install harness CLI updates (desktop + iOS) ([#152](https://github.com/charlesreffett/agentkeeper/issues/152)) ([5dabd5b](https://github.com/charlesreffett/agentkeeper/commit/5dabd5b46044764ede97f21e39416cd291e432b4))
+* choose the harness for new sessions from the iOS companion ([#136](https://github.com/charlesreffett/agentkeeper/issues/136)) ([c9a4109](https://github.com/charlesreffett/agentkeeper/commit/c9a41096f225fc41b7bf5bad58b5ce90455b8c21))
+* drive the iOS companion from real session status ([#137](https://github.com/charlesreffett/agentkeeper/issues/137)) ([8bb54e5](https://github.com/charlesreffett/agentkeeper/commit/8bb54e5792b9277f7724582a13541d5138d98ddc))
+* offer skills in the iOS composer's slash menu per harness ([#138](https://github.com/charlesreffett/agentkeeper/issues/138)) ([c1d0e72](https://github.com/charlesreffett/agentkeeper/commit/c1d0e7239bfc719b8518b45bfc691983aeef9c58))
+* show and manage the message queue in the iOS companion ([#134](https://github.com/charlesreffett/agentkeeper/issues/134)) ([6adbd15](https://github.com/charlesreffett/agentkeeper/commit/6adbd15f436ca3611f4b1257377c43e35eedab78))
+* show plan progress in the iOS companion ([#141](https://github.com/charlesreffett/agentkeeper/issues/141)) ([3a90a58](https://github.com/charlesreffett/agentkeeper/commit/3a90a585bfdd809540e216ef4023281ab1caca79))
+* show tool activity in the iOS companion transcript ([#139](https://github.com/charlesreffett/agentkeeper/issues/139)) ([557dd33](https://github.com/charlesreffett/agentkeeper/commit/557dd333bd9ba33c52c97f9ede6143c029d947c3))
+* source models, effort, and permission modes from each harness ([#153](https://github.com/charlesreffett/agentkeeper/issues/153)) ([2a9ac07](https://github.com/charlesreffett/agentkeeper/commit/2a9ac0780678a2bb7b4811cc658acb7502ed9a26))
+* surface usage-limit holds in the iOS companion ([#135](https://github.com/charlesreffett/agentkeeper/issues/135)) ([ab59131](https://github.com/charlesreffett/agentkeeper/commit/ab5913171f6806aa7cac9aae8145193df028b396))
+
+
+### Bug Fixes
+
+* decode general sessions in iOS app ([#132](https://github.com/charlesreffett/agentkeeper/issues/132)) ([ca38d43](https://github.com/charlesreffett/agentkeeper/commit/ca38d43ee70e501d2729b94c56aa011006f2a4ad))
+
 ## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.2.0...ios-v0.3.0) (2026-12-10)
 
 

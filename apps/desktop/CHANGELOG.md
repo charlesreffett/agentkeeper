@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.3.0...desktop-v0.4.0) (2026-12-12)
+
+
+### Features
+
+* add a usage view to the iOS companion ([#140](https://github.com/charlesreffett/agentkeeper/issues/140)) ([a461c8a](https://github.com/charlesreffett/agentkeeper/commit/a461c8a4ad0d2c8a7ee6804be91f47cbb97ff184))
+* add desktop mid-turn steering ([#150](https://github.com/charlesreffett/agentkeeper/issues/150)) ([ee78899](https://github.com/charlesreffett/agentkeeper/commit/ee78899217442e4c74acf243c4c2160601aff072))
+* add mobile mid-turn steering ([#143](https://github.com/charlesreffett/agentkeeper/issues/143)) ([9e2b4f3](https://github.com/charlesreffett/agentkeeper/commit/9e2b4f3816bcb440ce47204c00f18f3f51f4f7ca))
+* auto-continue sessions when a plan usage limit resets ([#131](https://github.com/charlesreffett/agentkeeper/issues/131)) ([17b2a50](https://github.com/charlesreffett/agentkeeper/commit/17b2a50b7942fb9a73abf2139e9eb723527c3755))
+* bound desktop SQLite migrations with schema checkpoints ([#146](https://github.com/charlesreffett/agentkeeper/issues/146)) ([428094f](https://github.com/charlesreffett/agentkeeper/commit/428094f3fe19051e9b45dc07528ad2bbe45492b2))
+* check for and install harness CLI updates (desktop + iOS) ([#152](https://github.com/charlesreffett/agentkeeper/issues/152)) ([5dabd5b](https://github.com/charlesreffett/agentkeeper/commit/5dabd5b46044764ede97f21e39416cd291e432b4))
+* choose the harness for new sessions from the iOS companion ([#136](https://github.com/charlesreffett/agentkeeper/issues/136)) ([c9a4109](https://github.com/charlesreffett/agentkeeper/commit/c9a41096f225fc41b7bf5bad58b5ce90455b8c21))
+* configure mid-turn message delivery ([#151](https://github.com/charlesreffett/agentkeeper/issues/151)) ([56796cd](https://github.com/charlesreffett/agentkeeper/commit/56796cd34f5f4fd7977677bb8ea54242c579e2c3))
+* drive the iOS companion from real session status ([#137](https://github.com/charlesreffett/agentkeeper/issues/137)) ([8bb54e5](https://github.com/charlesreffett/agentkeeper/commit/8bb54e5792b9277f7724582a13541d5138d98ddc))
+* offer skills in the iOS composer's slash menu per harness ([#138](https://github.com/charlesreffett/agentkeeper/issues/138)) ([c1d0e72](https://github.com/charlesreffett/agentkeeper/commit/c1d0e7239bfc719b8518b45bfc691983aeef9c58))
+* pick harness, model, or agency inline when starting a plan ([#145](https://github.com/charlesreffett/agentkeeper/issues/145)) ([7107a3f](https://github.com/charlesreffett/agentkeeper/commit/7107a3f464a7639a5a8bd018bfd598b2f83c29a5))
+* show and manage the message queue in the iOS companion ([#134](https://github.com/charlesreffett/agentkeeper/issues/134)) ([6adbd15](https://github.com/charlesreffett/agentkeeper/commit/6adbd15f436ca3611f4b1257377c43e35eedab78))
+* show plan progress in the iOS companion ([#141](https://github.com/charlesreffett/agentkeeper/issues/141)) ([3a90a58](https://github.com/charlesreffett/agentkeeper/commit/3a90a585bfdd809540e216ef4023281ab1caca79))
+* show tool activity in the iOS companion transcript ([#139](https://github.com/charlesreffett/agentkeeper/issues/139)) ([557dd33](https://github.com/charlesreffett/agentkeeper/commit/557dd333bd9ba33c52c97f9ede6143c029d947c3))
+* source models, effort, and permission modes from each harness ([#153](https://github.com/charlesreffett/agentkeeper/issues/153)) ([2a9ac07](https://github.com/charlesreffett/agentkeeper/commit/2a9ac0780678a2bb7b4811cc658acb7502ed9a26))
+* surface usage-limit holds in the iOS companion ([#135](https://github.com/charlesreffett/agentkeeper/issues/135)) ([ab59131](https://github.com/charlesreffett/agentkeeper/commit/ab5913171f6806aa7cac9aae8145193df028b396))
+* switch harnesses and models in desktop solo sessions ([#154](https://github.com/charlesreffett/agentkeeper/issues/154)) ([6c5e245](https://github.com/charlesreffett/agentkeeper/commit/6c5e245bacb8f15748e2ab9451b4d27e876b1694))
+* visible message queue while a run is in progress ([#129](https://github.com/charlesreffett/agentkeeper/issues/129)) ([b9c0745](https://github.com/charlesreffett/agentkeeper/commit/b9c074558e11812a46000614b4ffa1a6b241fd2f))
+
+
+### Bug Fixes
+
+* **codex:** preserve image attachments ([#142](https://github.com/charlesreffett/agentkeeper/issues/142)) ([c55bb02](https://github.com/charlesreffett/agentkeeper/commit/c55bb02a11aedba7cd9b6f653ff0bcefd4880239))
+* **codex:** preserve prompts with image attachments ([#149](https://github.com/charlesreffett/agentkeeper/issues/149)) ([8678ddd](https://github.com/charlesreffett/agentkeeper/commit/8678ddd2ca70a70f2f6af4a3ff26d8e3e69caf33))
+* keep resumed turns alive past the orphan-task notification result ([#148](https://github.com/charlesreffett/agentkeeper/issues/148)) ([0f3f5dd](https://github.com/charlesreffett/agentkeeper/commit/0f3f5dd53fa5e33b02f7e6c1de6e0b75ed243317))
+* read plan limits live from the harness and hide harnesses without them ([#147](https://github.com/charlesreffett/agentkeeper/issues/147)) ([6005457](https://github.com/charlesreffett/agentkeeper/commit/6005457f0b6de4f14c495ca063410af8d436d191))
+* report the running app version from the mobile health endpoint ([#133](https://github.com/charlesreffett/agentkeeper/issues/133)) ([5ddb401](https://github.com/charlesreffett/agentkeeper/commit/5ddb4016740e30647ba6757682352d22f3d3dca9))
+* resume agency roles on their own harness ([#144](https://github.com/charlesreffett/agentkeeper/issues/144)) ([f6b85bd](https://github.com/charlesreffett/agentkeeper/commit/f6b85bd869d76221a9e5426e341c2a116aa3519b))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/core bumped to 0.3.0
+
 ## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-12-10)
 
 

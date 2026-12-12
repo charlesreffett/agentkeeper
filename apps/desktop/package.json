@@ -2,7 +2,7 @@
   "name": "desktop",
   "productName": "AgentKeeper",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
