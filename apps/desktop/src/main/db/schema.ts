@@ -30,6 +30,7 @@ export const agents = sqliteTable('agents', {
   localId: text('local_id').primaryKey(),
   sessionLocalId: text('session_local_id').notNull().references(() => sessions.localId, { onDelete: 'cascade' }),
   sdkSessionId: text('sdk_session_id'),
+  handoff: text('handoff', { mode: 'json' }).$type<import('../../shared/ipc-contract').RoleHandoff>(),
   transcriptHistory: text('transcript_history', { mode: 'json' }).$type<Array<{ harnessId: string; sdkSessionId: string }>>(),
   /** null = inherit the session's harness/model. */
   harnessId: text('harness_id'),
@@ -43,6 +44,23 @@ export const agents = sqliteTable('agents', {
   startedAt: integer('started_at').notNull(),
   lastActivityAt: integer('last_activity_at').notNull(),
 })
+
+export const sessionContext = sqliteTable('session_context', {
+  agentId: text('agent_id').primaryKey().references(() => agents.localId, { onDelete: 'cascade' }),
+  notes: text('notes'),
+  checkpoint: text('checkpoint'),
+  pending: text('pending'),
+  recovery: text('recovery'),
+})
+
+export const sessionImages = sqliteTable('session_images', {
+  agentId: text('agent_id').notNull().references(() => agents.localId, { onDelete: 'cascade' }),
+  digest: text('digest').notNull(),
+  name: text('name').notNull(),
+  mime: text('mime').notNull(),
+  data: text('data').notNull(),
+  source: text('source').notNull(),
+}, t => [primaryKey({ columns: [t.agentId, t.digest] })])
 
 export const agencyHandoffs = sqliteTable('agency_handoffs', {
   id: integer('id').primaryKey({ autoIncrement: true }),

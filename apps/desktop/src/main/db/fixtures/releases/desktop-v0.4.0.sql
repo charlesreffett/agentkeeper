@@ -1,0 +1,333 @@
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE projects (
+  path TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  last_opened_at INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  remotes TEXT NOT NULL DEFAULT '[]'
+);
+INSERT INTO "projects" VALUES('projects.path.1','projects.name.1',1,1,'[]');
+INSERT INTO "projects" VALUES('projects.path.2','projects.name.2',2,2,'[]');
+CREATE TABLE sessions (
+  local_id TEXT PRIMARY KEY NOT NULL,
+  project_path TEXT,
+  worktree_path TEXT,
+  branch TEXT,
+  model TEXT,
+  effort TEXT,
+  permission_mode TEXT,
+  harness_id TEXT NOT NULL DEFAULT 'claude-code',
+  initial_prompt TEXT NOT NULL DEFAULT '',
+  agency_name TEXT,
+  agency_id TEXT,
+  agency_scope TEXT,
+  title TEXT,
+  work_item_title TEXT,
+  plan_state TEXT,
+  status TEXT NOT NULL DEFAULT 'idle',
+  started_at INTEGER NOT NULL,
+  last_activity_at INTEGER NOT NULL,
+  last_user_message_at INTEGER,
+  work_item_source_id TEXT,
+  work_item_id TEXT,
+  work_item_external_ref TEXT
+);
+INSERT INTO "sessions" VALUES('sessions.local_id.1','sessions.project_path.1','sessions.worktree_path.1','sessions.branch.1','sessions.model.1','sessions.effort.1','sessions.permission_mode.1','sessions.harness_id.1','sessions.initial_prompt.1','sessions.agency_name.1','sessions.agency_id.1','sessions.agency_scope.1','sessions.title.1','sessions.work_item_title.1','sessions.plan_state.1','sessions.status.1',1,1,1,'sessions.work_item_source_id.1','sessions.work_item_id.1','sessions.work_item_external_ref.1');
+INSERT INTO "sessions" VALUES('sessions.local_id.2','sessions.project_path.2','sessions.worktree_path.2','sessions.branch.2','sessions.model.2','sessions.effort.2','sessions.permission_mode.2','sessions.harness_id.2','sessions.initial_prompt.2','sessions.agency_name.2','sessions.agency_id.2','sessions.agency_scope.2','sessions.title.2','sessions.work_item_title.2','sessions.plan_state.2','sessions.status.2',2,2,2,'sessions.work_item_source_id.2','sessions.work_item_id.2','sessions.work_item_external_ref.2');
+CREATE TABLE agents (
+  local_id TEXT PRIMARY KEY NOT NULL,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  sdk_session_id TEXT,
+  role_id TEXT,
+  role_name TEXT,
+  role_instance_index INTEGER,
+  initial_prompt TEXT NOT NULL DEFAULT '',
+  is_entry_point INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'idle',
+  started_at INTEGER NOT NULL,
+  last_activity_at INTEGER NOT NULL,
+  harness_id TEXT,
+  model TEXT,
+  transcript_history TEXT
+);
+INSERT INTO "agents" VALUES('agents.local_id.1','sessions.local_id.1','agents.sdk_session_id.1','agents.role_id.1','agents.role_name.1',1,'agents.initial_prompt.1',1,'agents.status.1',1,1,'agents.harness_id.1','agents.model.1','agents.transcript_history.1');
+INSERT INTO "agents" VALUES('agents.local_id.2','sessions.local_id.2','agents.sdk_session_id.2','agents.role_id.2','agents.role_name.2',2,'agents.initial_prompt.2',2,'agents.status.2',2,2,'agents.harness_id.2','agents.model.2','agents.transcript_history.2');
+CREATE TABLE agency_handoffs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+  agency_instance_id TEXT NOT NULL,
+  role_id TEXT NOT NULL,
+  instance_index INTEGER NOT NULL,
+  summary TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+INSERT INTO "agency_handoffs" VALUES(1,'agency_handoffs.agency_instance_id.1','agency_handoffs.role_id.1',1,'agency_handoffs.summary.1',1);
+INSERT INTO "agency_handoffs" VALUES(2,'agency_handoffs.agency_instance_id.2','agency_handoffs.role_id.2',2,'agency_handoffs.summary.2',2);
+CREATE TABLE app_state (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+);
+INSERT INTO "app_state" VALUES('app_state.key.1','app_state.value.1');
+INSERT INTO "app_state" VALUES('app_state.key.2','app_state.value.2');
+CREATE TABLE cost_entries (
+  key TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
+  input_cost_usd REAL NOT NULL DEFAULT 0,
+  output_cost_usd REAL NOT NULL DEFAULT 0,
+  cache_read_cost_usd REAL NOT NULL DEFAULT 0,
+  cache_creation_cost_usd REAL NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0,
+  recorded_at TEXT NOT NULL
+);
+INSERT INTO "cost_entries" VALUES('cost_entries.key.1','cost_entries.date.1','cost_entries.model.1',1,1,1,1,1.25,1.25,1.25,1.25,1.25,'cost_entries.recorded_at.1');
+INSERT INTO "cost_entries" VALUES('cost_entries.key.2','cost_entries.date.2','cost_entries.model.2',2,2,2,2,2.25,2.25,2.25,2.25,2.25,'cost_entries.recorded_at.2');
+CREATE TABLE drafts (
+  session_local_id TEXT PRIMARY KEY NOT NULL,
+  text TEXT NOT NULL DEFAULT '',
+  attachments TEXT NOT NULL DEFAULT '[]',
+  updated_at INTEGER NOT NULL
+);
+INSERT INTO "drafts" VALUES('drafts.session_local_id.1','drafts.text.1','[]',1);
+INSERT INTO "drafts" VALUES('drafts.session_local_id.2','drafts.text.2','[]',2);
+CREATE TABLE session_stats (
+  session_local_id TEXT PRIMARY KEY NOT NULL,
+  agent_local_id TEXT,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  total_cost_usd REAL NOT NULL DEFAULT 0,
+  turn_count INTEGER NOT NULL DEFAULT 0,
+  in_progress_tokens INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+INSERT INTO "session_stats" VALUES('session_stats.session_local_id.1','session_stats.agent_local_id.1',1,1.25,1,1,1);
+INSERT INTO "session_stats" VALUES('session_stats.session_local_id.2','session_stats.agent_local_id.2',2,2.25,2,2,2);
+CREATE TABLE model_pricing (
+  model_id TEXT PRIMARY KEY NOT NULL,
+  input_per_m REAL NOT NULL,
+  output_per_m REAL NOT NULL,
+  cache_write_5m_per_m REAL NOT NULL,
+  cache_write_1h_per_m REAL NOT NULL,
+  cache_read_per_m REAL NOT NULL,
+  source TEXT NOT NULL DEFAULT 'bundled',
+  updated_at INTEGER NOT NULL
+);
+INSERT INTO "model_pricing" VALUES('model_pricing.model_id.1',1.25,1.25,1.25,1.25,1.25,'model_pricing.source.1',1);
+INSERT INTO "model_pricing" VALUES('model_pricing.model_id.2',2.25,2.25,2.25,2.25,2.25,'model_pricing.source.2',2);
+CREATE TABLE plans (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
+  session_id TEXT REFERENCES sessions(local_id) ON DELETE SET NULL,
+  work_item_id TEXT,
+  plan_ref TEXT,
+  title TEXT NOT NULL,
+  prompt TEXT,
+  status TEXT NOT NULL DEFAULT 'planned',
+  planning_model TEXT,
+  estimated_minutes INTEGER NOT NULL DEFAULT 0,
+  agency_id TEXT,
+  agency_scope TEXT,
+  created_at INTEGER NOT NULL,
+  started_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER,
+  work_item_source_id TEXT,
+  work_item_external_ref TEXT,
+  work_item_title TEXT,
+  brief TEXT
+);
+INSERT INTO "plans" VALUES('plans.id.1','projects.path.1','sessions.local_id.1','plans.work_item_id.1','plans.plan_ref.1','plans.title.1','plans.prompt.1','plans.status.1','plans.planning_model.1',1,'plans.agency_id.1','plans.agency_scope.1',1,1,1,1,'plans.work_item_source_id.1','plans.work_item_external_ref.1','plans.work_item_title.1','plans.brief.1');
+INSERT INTO "plans" VALUES('plans.id.2','projects.path.2','sessions.local_id.2','plans.work_item_id.2','plans.plan_ref.2','plans.title.2','plans.prompt.2','plans.status.2','plans.planning_model.2',2,'plans.agency_id.2','plans.agency_scope.2',2,2,2,2,'plans.work_item_source_id.2','plans.work_item_external_ref.2','plans.work_item_title.2','plans.brief.2');
+CREATE TABLE plan_steps (
+  id TEXT PRIMARY KEY NOT NULL,
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT,
+  instructions TEXT,
+  files_in_scope TEXT NOT NULL DEFAULT '[]',
+  model TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  estimated_minutes INTEGER NOT NULL DEFAULT 0,
+  actual_minutes INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending',
+  parallel INTEGER NOT NULL DEFAULT 0,
+  requires_approval INTEGER NOT NULL DEFAULT 0,
+  context TEXT,
+  started_at INTEGER,
+  completed_at INTEGER,
+  failed_at INTEGER
+);
+INSERT INTO "plan_steps" VALUES('plan_steps.id.1','plans.id.1',1,'plan_steps.title.1','plan_steps.summary.1','plan_steps.instructions.1','[]','plan_steps.model.1','plan_steps.agent.1',1,1,'plan_steps.status.1',1,1,'plan_steps.context.1',1,1,1);
+INSERT INTO "plan_steps" VALUES('plan_steps.id.2','plans.id.2',2,'plan_steps.title.2','plan_steps.summary.2','plan_steps.instructions.2','[]','plan_steps.model.2','plan_steps.agent.2',2,2,'plan_steps.status.2',2,2,'plan_steps.context.2',2,2,2);
+CREATE TABLE plugin_storage (
+  plugin_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (plugin_id, key)
+);
+INSERT INTO "plugin_storage" VALUES('plugin_storage.plugin_id.1','plugin_storage.key.1','plugin_storage.value.1');
+INSERT INTO "plugin_storage" VALUES('plugin_storage.plugin_id.2','plugin_storage.key.2','plugin_storage.value.2');
+CREATE TABLE plugin_registry (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  manifest TEXT NOT NULL,
+  source TEXT NOT NULL,
+  installed_at INTEGER NOT NULL,
+  dev_path TEXT,
+  granted_authority TEXT NOT NULL DEFAULT '{"permissions":[],"networkHosts":[],"environmentVariables":[]}',
+  action_required INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO "plugin_registry" VALUES('plugin_registry.id.1','plugin_registry.name.1','plugin_registry.version.1',1,'plugin_registry.manifest.1','plugin_registry.source.1',1,'plugin_registry.dev_path.1','{"permissions":[],"networkHosts":[],"environmentVariables":[]}',1);
+INSERT INTO "plugin_registry" VALUES('plugin_registry.id.2','plugin_registry.name.2','plugin_registry.version.2',2,'plugin_registry.manifest.2','plugin_registry.source.2',2,'plugin_registry.dev_path.2','{"permissions":[],"networkHosts":[],"environmentVariables":[]}',2);
+CREATE TABLE plan_sessions (
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  step_id TEXT,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (plan_id, session_local_id)
+);
+INSERT INTO "plan_sessions" VALUES('plans.id.1','sessions.local_id.1','plan_sessions.step_id.1',1);
+INSERT INTO "plan_sessions" VALUES('plans.id.2','sessions.local_id.2','plan_sessions.step_id.2',2);
+CREATE TABLE progress_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  agent_local_id TEXT NOT NULL,
+  step_id TEXT,
+  state TEXT NOT NULL,
+  note TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+INSERT INTO "progress_reports" VALUES(1,'plans.id.1','sessions.local_id.1','progress_reports.agent_local_id.1','progress_reports.step_id.1','progress_reports.state.1','progress_reports.note.1',1);
+INSERT INTO "progress_reports" VALUES(2,'plans.id.2','sessions.local_id.2','progress_reports.agent_local_id.2','progress_reports.step_id.2','progress_reports.state.2','progress_reports.note.2',2);
+CREATE TABLE push_reviews (
+  id TEXT PRIMARY KEY,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  agent_local_id TEXT NOT NULL,
+  plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  branch TEXT,
+  base_sha TEXT NOT NULL,
+  head_sha TEXT NOT NULL,
+  verdict TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  findings TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL
+);
+INSERT INTO "push_reviews" VALUES('push_reviews.id.1','sessions.local_id.1','push_reviews.agent_local_id.1','plans.id.1','push_reviews.branch.1','push_reviews.base_sha.1','push_reviews.head_sha.1','push_reviews.verdict.1','push_reviews.summary.1','[]',1);
+INSERT INTO "push_reviews" VALUES('push_reviews.id.2','sessions.local_id.2','push_reviews.agent_local_id.2','plans.id.2','push_reviews.branch.2','push_reviews.base_sha.2','push_reviews.head_sha.2','push_reviews.verdict.2','push_reviews.summary.2','[]',2);
+CREATE TABLE usage_scan_files (
+  path TEXT PRIMARY KEY,
+  harness_id TEXT NOT NULL,
+  ino INTEGER NOT NULL,
+  size INTEGER NOT NULL,
+  mtime_ms INTEGER NOT NULL,
+  offset INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT '{}',
+  scanned_at INTEGER NOT NULL
+);
+INSERT INTO "usage_scan_files" VALUES('usage_scan_files.path.1','usage_scan_files.harness_id.1',1,1,1,1,'{}',1);
+INSERT INTO "usage_scan_files" VALUES('usage_scan_files.path.2','usage_scan_files.harness_id.2',2,2,2,2,'{}',2);
+CREATE TABLE usage_seen (
+  key TEXT PRIMARY KEY,
+  hour INTEGER NOT NULL,
+  uncached_input INTEGER NOT NULL DEFAULT 0,
+  cache_read INTEGER NOT NULL DEFAULT 0,
+  cache_write_5m INTEGER NOT NULL DEFAULT 0,
+  cache_write_1h INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  reasoning INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+INSERT INTO "usage_seen" VALUES('usage_seen.key.1',1,1,1,1,1,1,1);
+INSERT INTO "usage_seen" VALUES('usage_seen.key.2',2,2,2,2,2,2,2);
+CREATE TABLE usage_hourly (
+  hour INTEGER NOT NULL,
+  harness_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  project_key TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
+  role_key TEXT NOT NULL DEFAULT '',
+  agency_key TEXT NOT NULL DEFAULT '',
+  origin TEXT NOT NULL DEFAULT 'transcript',
+  uncached_input INTEGER NOT NULL DEFAULT 0,
+  cache_read INTEGER NOT NULL DEFAULT 0,
+  cache_write_5m INTEGER NOT NULL DEFAULT 0,
+  cache_write_1h INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  reasoning INTEGER NOT NULL DEFAULT 0,
+  requests INTEGER NOT NULL DEFAULT 0,
+  reported_cost_usd REAL NOT NULL DEFAULT 0,
+  computed_cost_usd REAL NOT NULL DEFAULT 0,
+  unpriced_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (hour, harness_id, model, project_key, source, role_key, agency_key, origin)
+) WITHOUT ROWID;
+INSERT INTO "usage_hourly" VALUES(1,'usage_hourly.harness_id.1','usage_hourly.model.1','usage_hourly.project_key.1','usage_hourly.source.1','usage_hourly.role_key.1','usage_hourly.agency_key.1','usage_hourly.origin.1',1,1,1,1,1,1,1,1.25,1.25,1);
+INSERT INTO "usage_hourly" VALUES(2,'usage_hourly.harness_id.2','usage_hourly.model.2','usage_hourly.project_key.2','usage_hourly.source.2','usage_hourly.role_key.2','usage_hourly.agency_key.2','usage_hourly.origin.2',2,2,2,2,2,2,2,2.25,2.25,2);
+CREATE TABLE usage_sessions (
+  harness_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  project_key TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
+  cwd TEXT,
+  first_ts INTEGER NOT NULL,
+  last_ts INTEGER NOT NULL,
+  uncached_input INTEGER NOT NULL DEFAULT 0,
+  cache_read INTEGER NOT NULL DEFAULT 0,
+  cache_write_5m INTEGER NOT NULL DEFAULT 0,
+  cache_write_1h INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  reasoning INTEGER NOT NULL DEFAULT 0,
+  requests INTEGER NOT NULL DEFAULT 0,
+  reported_cost_usd REAL NOT NULL DEFAULT 0,
+  computed_cost_usd REAL NOT NULL DEFAULT 0,
+  unpriced_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (harness_id, session_id, model)
+) WITHOUT ROWID;
+INSERT INTO "usage_sessions" VALUES('usage_sessions.harness_id.1','usage_sessions.session_id.1','usage_sessions.model.1','usage_sessions.project_key.1','usage_sessions.source.1','usage_sessions.cwd.1',1,1,1,1,1,1,1,1,1,1.25,1.25,1);
+INSERT INTO "usage_sessions" VALUES('usage_sessions.harness_id.2','usage_sessions.session_id.2','usage_sessions.model.2','usage_sessions.project_key.2','usage_sessions.source.2','usage_sessions.cwd.2',2,2,2,2,2,2,2,2,2,2.25,2.25,2);
+CREATE TABLE queued_messages (
+  id TEXT PRIMARY KEY,
+  agent_local_id TEXT NOT NULL,
+  session_local_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  attachments TEXT NOT NULL DEFAULT '[]',
+  position INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+INSERT INTO "queued_messages" VALUES('queued_messages.id.1','queued_messages.agent_local_id.1','sessions.local_id.1','queued_messages.text.1','[]',1,1);
+INSERT INTO "queued_messages" VALUES('queued_messages.id.2','queued_messages.agent_local_id.2','sessions.local_id.2','queued_messages.text.2','[]',2,2);
+CREATE TABLE app_migrations (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        checksum TEXT NOT NULL,
+        applied_at INTEGER NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        app_version TEXT
+      );
+INSERT INTO "app_migrations" VALUES(9,'agent-transcript-history','a0ae6734077b3eebeb22b8a03395a0f6885f68c4be95fd47d3212b9488c23071',1760000000000,0,'fixture');
+CREATE TABLE app_schema (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        epoch INTEGER NOT NULL,
+        revision INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        app_version TEXT
+      );
+INSERT INTO "app_schema" VALUES(1,1,9,1760000000000,'fixture');
+DELETE FROM sqlite_sequence;
+INSERT INTO sqlite_sequence VALUES('agency_handoffs',2);
+INSERT INTO sqlite_sequence VALUES('progress_reports',2);
+CREATE INDEX plan_sessions_session_idx ON plan_sessions(session_local_id);
+CREATE INDEX progress_reports_session_idx ON progress_reports(session_local_id, created_at);
+CREATE INDEX progress_reports_plan_idx ON progress_reports(plan_id, created_at);
+CREATE INDEX push_reviews_session_idx ON push_reviews(session_local_id, created_at);
+CREATE INDEX usage_seen_hour_idx ON usage_seen(hour);
+CREATE INDEX usage_hourly_model_idx ON usage_hourly(model, hour);
+CREATE INDEX usage_sessions_last_idx ON usage_sessions(last_ts);
+CREATE INDEX queued_messages_agent_idx ON queued_messages(agent_local_id, position);
+COMMIT;

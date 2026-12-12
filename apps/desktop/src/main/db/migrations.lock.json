@@ -62,6 +62,14 @@
       "checksum": "a0ae6734077b3eebeb22b8a03395a0f6885f68c4be95fd47d3212b9488c23071",
       "file": "core-migrations/009_agent_transcript_history.ts",
       "sha256": "5409b45765b71aed89fa822ce968df38b1831bb1132de679de644f55f26f00d2"
+    },
+    {
+      "id": 10,
+      "name": "session-context",
+      "epoch": 1,
+      "checksum": "7c82a36a9e0fedaa95664ef58aadb28b5ac24c1b765435cd11a0dd56c79fcd6e",
+      "file": "core-migrations/010_session_context.ts",
+      "sha256": "641094e81a3580a74b70493538c7fe40e114804a7052fea45273e1809bc67fa5"
     }
   ],
   "bridges": [

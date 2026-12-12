@@ -6,14 +6,34 @@ Claude Code, OpenCode, Codex, Cursor, and Grok through a shared harness interfac
 Available models and features depend on the selected harness.
 
 - Run live sessions with streaming output, tool activity, and session history.
-- Switch harnesses and models from the desktop model picker between turns in
-  a solo session. Choosing a model during a usage-limit pause resumes the turn
-  immediately. Otherwise the switch takes effect on your next message.
-  The new harness gets the same worktree, the original request and recent
-  conversation text (up to 3,000 and 24,000 characters respectively). Check
-  its permissions in the picker. Earlier transcripts stay in their native
-  stores and appear together in AgentKeeper. Editing and regenerating past
-  messages are disabled after a harness switch.
+- Switch harnesses from the model picker between turns, or choose **Switch
+  harness** when a plan limit interrupts work. Review the destination,
+  permissions and outgoing context before confirming. A paused turn resumes
+  immediately, ahead of queued messages. Otherwise the new thread waits for
+  your next message. The paired iOS app can review and confirm a switch too.
+- Open **Session context** on desktop to edit the suggested summary, pin
+  decisions, select images and review the outgoing history. Suggestions come
+  from local visible message excerpts. Saved edits remain until you replace
+  them. The history sent to another provider excludes private reasoning,
+  raw tool results and side conversations.
+- Each handoff keeps the same workspace. It sends up to 3,000 characters of
+  the original request, up to 24,000 characters of recent chat and up to
+  6,500 characters of notes in the first input. Limits may be lower for
+  small context windows. Native logs stay with their original harnesses.
+  Unavailable segments are flagged. Editing and regenerating past messages
+  are disabled once native threads are linked.
+- Claude Code and Codex can receive selected original images when the model
+  supports them. For other adapters, add descriptions on desktop. Images
+  attached to interrupted input travel with the retry on image-capable
+  adapters. Project chats can opt into MCP history search and selected image
+  retrieval on supported harnesses. Local context, image copies and pending
+  retries are stored in the app database and removed with the session.
+- For an agency, select a role and switch when the team is idle. Claude Code
+  and OpenCode support team coordination. Other targets pause peers and
+  route input to the selected role working solo. Switch that role to a team
+  harness to restore coordination. Role definitions stay unchanged.
+- After a restart, review any unconfirmed delivery before retrying. A
+  provider may have performed work even if it never reported completion.
 - Organize projects and worktrees, configure reusable roles, and coordinate
   agencies with message routing and a monitor grid.
 - Manage plans, skills, slash commands, and external MCP servers.

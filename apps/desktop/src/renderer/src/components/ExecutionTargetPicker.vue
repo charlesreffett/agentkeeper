@@ -45,6 +45,7 @@ const canSelectAgency = computed(() => props.capabilities?.canSelectAgency ?? pr
 const explanatoryReason = computed(() => props.capabilities?.disabledReason ?? props.disabledReason)
 
 const open = ref(false)
+defineExpose({ show: () => { if (canSwitchHarness.value) open.value = true } })
 const tab = ref<'models' | 'agencies'>(props.agencyKey ? 'agencies' : 'models')
 const query = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
@@ -196,7 +197,7 @@ function chooseAgency(agency: Agency) {
         </div>
         <p v-if="canSwitchHarness && !canSelectAgency" class="border-b border-border px-3 py-2 text-xs text-muted-foreground">
           Switching sends the original request and recent chat text to the new harness.
-          <strong v-if="held">Selecting a model resumes the paused turn.</strong>
+          <strong v-if="held">Confirming a switch resumes the paused turn.</strong>
           <span v-if="!query.trim() && permissionLabel(browsingHarnessId)" class="block font-medium text-foreground">
             Permissions · {{ permissionLabel(browsingHarnessId) }}
           </span>

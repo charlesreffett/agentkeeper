@@ -253,7 +253,8 @@ async function summarizeFile(fullPath: string): Promise<SessionSummary> {
 export async function listSessions(
   projectPath: string | null,
 ): Promise<SessionSummary[]> {
-  const dir = projectDir(projectPath)
+  const harnessId = getHarness().id
+  const dir = projectDir(projectPath, harnessId)
   let entries: string[]
   try {
     entries = await fs.promises.readdir(dir)
@@ -268,7 +269,7 @@ export async function listSessions(
   )
 
   summaries.sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-  return summaries
+  return summaries.map(summary => ({ ...summary, harnessId }))
 }
 
 export async function deleteHistoricalSession(

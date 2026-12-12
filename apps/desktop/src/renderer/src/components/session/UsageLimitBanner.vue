@@ -72,7 +72,7 @@ async function continueNow(hold: UsageLimitHold) {
       <Hourglass class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
       <div class="min-w-0 flex-1 space-y-3">
         <div>
-          <p class="font-medium text-foreground">Usage limit reached</p>
+          <p class="font-medium text-foreground">{{ holds.some(h => h.uncertain) ? 'Check interrupted work' : 'Usage limit reached' }}</p>
           <p v-if="detail" class="mt-0.5 text-xs text-muted-foreground break-words">{{ detail }}</p>
         </div>
         <div
@@ -83,9 +83,9 @@ async function continueNow(hold: UsageLimitHold) {
           <div class="min-w-0 flex-1 space-y-1.5">
             <p class="text-foreground">
               <span v-if="agentLabel?.(hold.agentLocalId)" class="font-medium">{{ agentLabel(hold.agentLocalId) }} · </span>
-              {{ resetLine(hold) }}
+              {{ hold.uncertain ? 'Delivery could not be confirmed. Check for completed work before retrying.' : resetLine(hold) }}
             </p>
-            <label class="flex items-center gap-2 text-muted-foreground cursor-pointer select-none">
+            <label v-if="!hold.uncertain" class="flex items-center gap-2 text-muted-foreground cursor-pointer select-none">
               <Checkbox
                 :model-value="hold.autoContinue"
                 :disabled="busy === hold.agentLocalId"
@@ -97,6 +97,7 @@ async function continueNow(hold: UsageLimitHold) {
               </span>
             </label>
           </div>
+          <slot :agent-id="hold.agentLocalId" />
           <Button
             size="sm"
             variant="outline"
