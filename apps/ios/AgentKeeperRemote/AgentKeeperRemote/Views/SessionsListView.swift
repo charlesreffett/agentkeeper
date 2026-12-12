@@ -12,6 +12,8 @@ struct SessionsListView: View {
     @State private var editingDraft: SessionDraft? = nil
     @State private var deleteError: String? = nil
     @State private var wsClient = WebSocketClient()
+    @State private var showingHarnessUpdates = false
+    @ObservedObject private var harnessUpdates = HarnessUpdatesStore.shared
 
     private var client: APIClient { APIClient(config: config) }
 
@@ -24,6 +26,14 @@ struct SessionsListView: View {
                     Label("Can't reach the desktop app", systemImage: "wifi.slash")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+            }
+            if !harnessUpdates.outdated.isEmpty || !harnessUpdates.updating.isEmpty {
+                Section {
+                    Button { showingHarnessUpdates = true } label: {
+                        HarnessUpdatesBanner(store: harnessUpdates)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             if !draftStore.drafts.isEmpty {
@@ -77,13 +87,21 @@ struct SessionsListView: View {
                 .accessibilityLabel("Usage")
             }
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("Settings") { showingSetup = true }
+                Menu("Settings") {
+                    Button("Desktop Connection", systemImage: "desktopcomputer") { showingSetup = true }
+                    Button("Harness Updates", systemImage: "arrow.up.circle") { showingHarnessUpdates = true }
+                }
             }
         }
         .refreshable { await loadSessions() }
         .task { await loadSessions() }
         .task { await watchSessions() }
         .task { await OptionsStore.shared.syncIfStale(client: client) }
+        .task { await harnessUpdates.load(client: client) }
+        .task { await harnessUpdates.watch(config: config) }
+        .navigationDestination(isPresented: $showingHarnessUpdates) {
+            HarnessUpdatesView(config: config)
+        }
         .overlay {
             if isLoading && isEmpty {
                 ProgressView()
@@ -189,6 +207,50 @@ struct SessionsListView: View {
         for await _ in stream {
             await loadSessions()
         }
+    }
+}
+
+private struct HarnessUpdatesBanner: View {
+    @ObservedObject var store: HarnessUpdatesStore
+
+    private var title: String {
+        if let first = store.updating.first { return "Updating \(first.harnessName)…" }
+        let outdated = store.outdated
+        if outdated.count == 1, let only = outdated.first {
+            return "\(only.harnessName) \(only.latestVersion ?? "") available"
+        }
+        return "\(outdated.count) harness updates available"
+    }
+
+    private var subtitle: String {
+        if !store.updating.isEmpty { return "New turns use the new version when it finishes." }
+        return store.outdated.map { "\($0.harnessName) \($0.currentVersion ?? "?") → \($0.latestVersion ?? "?")" }.joined(separator: ", ")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if store.updating.isEmpty {
+                Image(systemName: "arrow.up.circle.fill")
+                    .foregroundStyle(.tint)
+                    .font(.title3)
+            } else {
+                ProgressView()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.medium))
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens harness updates")
     }
 }
 

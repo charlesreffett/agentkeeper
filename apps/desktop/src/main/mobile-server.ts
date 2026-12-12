@@ -22,6 +22,7 @@ import { recentProjectsStore } from './store'
 import { getAvailableModels, getDefaultModel } from './models'
 import { getCapabilities } from './capabilities'
 import { harnessRegistry, getHarness } from './harness/index'
+import { checkHarnessUpdates, getHarnessUpdatesState, subscribeHarnessUpdates, updateHarness } from './harness-updates'
 import { ROLE_EFFORT_VALUES } from '../shared/ipc-contract'
 import type { UsageGroupBy, UsageRangeDays, UsageLimitHold, AppSettings, Attachment, StartSessionParams, AgencyScope, RoleEffort, PermissionMode } from '../shared/ipc-contract'
 
@@ -80,6 +81,8 @@ const subscribers = new Map<string, Set<WebSocket>>()
 // Reserved subscription topic for clients watching the whole session list
 // (e.g. the mobile sessions screen) rather than one conversation's events.
 const SESSIONS_TOPIC = '__sessions__'
+// Pushes carry the whole snapshot: it is small, and the phone renders it as is.
+const HARNESS_UPDATES_TOPIC = '__harness_updates__'
 
 function checkAuth(req: http.IncomingMessage, secretKey: string): boolean {
   const header = req.headers['authorization'] ?? ''
@@ -167,6 +170,35 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       }
       const { series: _series, ...summary } = getUsageSummary({ rangeDays, groupBy, projectPath: null })
       send(res, 200, summary)
+      return
+    }
+
+    if (req.method === 'GET' && pathname === '/api/harness-updates') {
+      send(res, 200, getHarnessUpdatesState())
+      return
+    }
+
+    if (req.method === 'POST' && pathname === '/api/harness-updates/check') {
+      send(res, 200, await checkHarnessUpdates())
+      return
+    }
+
+    // Updates can outlast any reasonable HTTP timeout, so the phone gets an
+    // immediate answer and follows progress on the harness-updates topic.
+    const harnessUpdateMatch = pathname.match(/^\/api\/harness-updates\/([^/]+)\/update$/)
+    if (harnessUpdateMatch && req.method === 'POST') {
+      const harnessId = decodeURIComponent(harnessUpdateMatch[1]!)
+      const state = getHarnessUpdatesState().harnesses.find((h) => h.harnessId === harnessId)
+      if (!state) { send(res, 400, { error: `Unknown harness: ${harnessId}` }); return }
+      if (!state.canUpdate) {
+        send(res, 400, { error: state.updateCommand
+          ? `${state.harnessName} can't be updated from AgentKeeper. Run \`${state.updateCommand}\` on the desktop.`
+          : `${state.harnessName} was installed by a tool AgentKeeper doesn't recognize.` })
+        return
+      }
+      if (state.activity === 'updating') { send(res, 409, { error: `${state.harnessName} is already updating.` }); return }
+      void updateHarness(harnessId).catch((error) => console.warn(`[mobile-server] ${harnessId} update failed:`, error))
+      send(res, 202, { ...state, activity: 'updating' })
       return
     }
 
@@ -543,6 +575,10 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
             console.log('[mobile-server] ws subscribe sessions-list topic')
             return
           }
+          if (msg.sessionId === HARNESS_UPDATES_TOPIC) {
+            if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'harness-updates', ...getHarnessUpdatesState() }))
+            return
+          }
           // Replay buffered events for any currently-active agents in this session
           const activeSessions = getActiveSessionsBySessionLocalId(msg.sessionId)
           let replayed = 0
@@ -640,9 +676,21 @@ export function notifyMobileSubscribers(sessionId: string, event: unknown): void
 let _server: http.Server | null = null
 let _serverPort = 0
 
+let unsubscribeHarnessUpdates: (() => void) | null = null
+
+function pushHarnessUpdates(snapshot: ReturnType<typeof getHarnessUpdatesState>): void {
+  const set = subscribers.get(HARNESS_UPDATES_TOPIC)
+  if (!set) return
+  const payload = JSON.stringify({ type: 'harness-updates', ...snapshot })
+  for (const ws of set) {
+    if (ws.readyState === ws.OPEN) ws.send(payload)
+  }
+}
+
 export function syncMobileServer(settings: AppSettings): void {
   setMobileEventNotifier(notifyMobileSubscribers)
   setMobileSessionsNotifier(scheduleSessionsChanged)
+  unsubscribeHarnessUpdates ??= subscribeHarnessUpdates(pushHarnessUpdates)
   const cfg = settings.mobileServer
   const shouldRun = !!(cfg?.enabled && cfg.secretKey)
   if (shouldRun) {

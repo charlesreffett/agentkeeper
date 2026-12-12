@@ -54,13 +54,13 @@ actor APIClient {
 
     init(config: AppConfig) { self.config = config }
 
-    private func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
+    private func request(_ path: String, method: String = "GET", body: Data? = nil, timeout: TimeInterval = 10) async throws -> Data {
         let fullURL = await config.baseURL + path
         guard let url = URL(string: fullURL) else {
             print("[Companion] request: bad URL \(fullURL)")
             throw APIError.serverError(0)
         }
-        var req = URLRequest(url: url, timeoutInterval: 10)
+        var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue("Bearer \(await config.secretKey)", forHTTPHeaderField: "Authorization")
         if let body { req.httpBody = body; req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
@@ -204,6 +204,23 @@ actor APIClient {
     func usageSummary(rangeDays: Int, groupBy: String) async throws -> UsageSummary {
         let data = try await request("/api/usage/summary" + queryString([("rangeDays", String(rangeDays)), ("groupBy", groupBy)]))
         return try JSONDecoder().decode(UsageSummary.self, from: data)
+    }
+
+    func harnessUpdates() async throws -> HarnessUpdatesSnapshot {
+        let data = try await request("/api/harness-updates")
+        return try JSONDecoder().decode(HarnessUpdatesSnapshot.self, from: data)
+    }
+
+    // A fresh check runs every harness's `--version` and release lookups.
+    func checkHarnessUpdates() async throws -> HarnessUpdatesSnapshot {
+        let data = try await request("/api/harness-updates/check", method: "POST", timeout: 60)
+        return try JSONDecoder().decode(HarnessUpdatesSnapshot.self, from: data)
+    }
+
+    // Returns once the desktop starts the updater; progress arrives over the socket.
+    func startHarnessUpdate(harnessId: String) async throws {
+        let id = harnessId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? harnessId
+        _ = try await request("/api/harness-updates/\(id)/update", method: "POST")
     }
 
     func sessionPlan(sessionId: String) async throws -> SessionPlan {

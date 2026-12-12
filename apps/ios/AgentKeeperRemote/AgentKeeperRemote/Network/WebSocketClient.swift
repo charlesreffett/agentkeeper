@@ -2,6 +2,7 @@ import Foundation
 
 // Server-reserved subscription topic for whole-session-list changes.
 let sessionsListTopic = "__sessions__"
+let harnessUpdatesTopic = "__harness_updates__"
 
 actor WebSocketClient {
     private var task: URLSessionWebSocketTask?
@@ -31,6 +32,52 @@ actor WebSocketClient {
             if let err { print("[Companion] ws: subscribe send error: \(err.localizedDescription)") }
         }
         Task { await self.signalLoop(task: t, continuation: cont) }
+        cont.onTermination = { [weak self] _ in Task { await self?.disconnect() } }
+        return stream
+    }
+
+    // Yields each harness-updates snapshot the desktop pushes, starting with
+    // the current one sent on subscribe.
+    func connectHarnessUpdates(baseURL: String, secretKey: String) -> AsyncStream<HarnessUpdatesSnapshot> {
+        let signals = connectRaw(baseURL: baseURL, secretKey: secretKey, topic: harnessUpdatesTopic)
+        return AsyncStream { continuation in
+            let task = Task {
+                for await data in signals {
+                    if let snapshot = try? JSONDecoder().decode(HarnessUpdatesSnapshot.self, from: data) {
+                        continuation.yield(snapshot)
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func connectRaw(baseURL: String, secretKey: String, topic: String) -> AsyncStream<Data> {
+        let wsURL = baseURL.replacingOccurrences(of: "http://", with: "ws://")
+                           .replacingOccurrences(of: "https://", with: "wss://")
+        guard let url = URL(string: wsURL + "/ws") else { return AsyncStream { $0.finish() } }
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(secretKey)", forHTTPHeaderField: "Authorization")
+        let t = URLSession.shared.webSocketTask(with: req)
+        self.task = t
+        let (stream, cont) = AsyncStream<Data>.makeStream()
+        t.resume()
+        t.send(.string(#"{"type":"subscribe","sessionId":"\#(topic)"}"#)) { err in
+            if let err { print("[Companion] ws: subscribe send error: \(err.localizedDescription)") }
+        }
+        Task {
+            while true {
+                do {
+                    if case .string(let str) = try await t.receive(), let data = str.data(using: .utf8) {
+                        cont.yield(data)
+                    }
+                } catch {
+                    cont.finish()
+                    break
+                }
+            }
+        }
         cont.onTermination = { [weak self] _ in Task { await self?.disconnect() } }
         return stream
     }

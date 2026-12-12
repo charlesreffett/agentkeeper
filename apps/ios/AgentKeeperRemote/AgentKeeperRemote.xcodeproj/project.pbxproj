@@ -19,6 +19,8 @@
 		BF10000A000000000000001A /* SessionsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000C000000000000001A /* SessionsListView.swift */; };
 		BF100020000000000000001A /* UsageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200020000000000000001A /* UsageView.swift */; };
 		BF100021000000000000001A /* PlanProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200021000000000000001A /* PlanProgressView.swift */; };
+		BF100022000000000000001A /* HarnessUpdatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200022000000000000001A /* HarnessUpdatesView.swift */; };
+		BF100023000000000000001A /* HarnessUpdatesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200023000000000000001A /* HarnessUpdatesStore.swift */; };
 		BF10000B000000000000001A /* SessionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000D000000000000001A /* SessionDetailView.swift */; };
 		BF10000C000000000000001A /* NewSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000E000000000000001A /* NewSessionView.swift */; };
 		BF10000D000000000000001A /* OptionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000F000000000000001A /* OptionsStore.swift */; };
@@ -40,6 +42,8 @@
 		BF20000C000000000000001A /* SessionsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsListView.swift; sourceTree = "<group>"; };
 		BF200020000000000000001A /* UsageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageView.swift; sourceTree = "<group>"; };
 		BF200021000000000000001A /* PlanProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanProgressView.swift; sourceTree = "<group>"; };
+		BF200022000000000000001A /* HarnessUpdatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessUpdatesView.swift; sourceTree = "<group>"; };
+		BF200023000000000000001A /* HarnessUpdatesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessUpdatesStore.swift; sourceTree = "<group>"; };
 		BF20000D000000000000001A /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailView.swift; sourceTree = "<group>"; };
 		BF20000E000000000000001A /* NewSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSessionView.swift; sourceTree = "<group>"; };
 		BF20000F000000000000001A /* OptionsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionsStore.swift; sourceTree = "<group>"; };
@@ -94,6 +98,7 @@
 				BF200002000000000000001A /* AppConfig.swift */,
 				BF200003000000000000001A /* ContentView.swift */,
 				BF20000F000000000000001A /* OptionsStore.swift */,
+				BF200023000000000000001A /* HarnessUpdatesStore.swift */,
 				BF200010000000000000001A /* DraftStore.swift */,
 			);
 			path = App;
@@ -124,6 +129,7 @@
 				BF20000C000000000000001A /* SessionsListView.swift */,
 				BF200020000000000000001A /* UsageView.swift */,
 				BF200021000000000000001A /* PlanProgressView.swift */,
+				BF200022000000000000001A /* HarnessUpdatesView.swift */,
 				BF20000D000000000000001A /* SessionDetailView.swift */,
 				BF20000E000000000000001A /* NewSessionView.swift */,
 			);
@@ -209,6 +215,8 @@
 				BF10000A000000000000001A /* SessionsListView.swift in Sources */,
 				BF100020000000000000001A /* UsageView.swift in Sources */,
 				BF100021000000000000001A /* PlanProgressView.swift in Sources */,
+				BF100022000000000000001A /* HarnessUpdatesView.swift in Sources */,
+				BF100023000000000000001A /* HarnessUpdatesStore.swift in Sources */,
 				BF10000B000000000000001A /* SessionDetailView.swift in Sources */,
 				BF10000C000000000000001A /* NewSessionView.swift in Sources */,
 				BF10000D000000000000001A /* OptionsStore.swift in Sources */,
