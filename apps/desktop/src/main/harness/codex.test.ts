@@ -69,4 +69,13 @@ describe('Codex prediction isolation', () => {
       '--image', '/tmp/one.png', '--image', '/tmp/two.jpg', 'inspect',
     ]))
   })
+
+  it('terminates image options before the positional prompt', () => {
+    const adapter = new CodexHarnessAdapter() as unknown as {
+      args: (prompt: string, options: HarnessSessionOptions, imagePaths?: string[]) => string[]
+    }
+    const args = adapter.args('inspect this image', { cwd: '/tmp' }, ['/tmp/one.png'])
+
+    expect(args.slice(-2)).toEqual(['--', 'inspect this image'])
+  })
 })
