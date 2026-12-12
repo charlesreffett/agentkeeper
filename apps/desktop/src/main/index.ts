@@ -1,4 +1,5 @@
-import { app, BrowserWindow, shell, Menu, dialog } from 'electron'
+import {allowAudio} from './renderer-security-policy'
+import { systemPreferences, app, BrowserWindow, shell, Menu, dialog } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
 // The port remains overridable so concurrent development instances can run.
@@ -192,6 +193,15 @@ function createWindow(): BrowserWindow {
     },
   })
 
+  const wc = win.webContents
+  wc.session.setPermissionCheckHandler((sender,permission,origin,details) =>
+    sender===wc && details.isMainFrame===true &&
+    allowAudio(rendererEntryUrl,details.requestingUrl || origin,permission,[details.mediaType ?? '']))
+  wc.session.setPermissionRequestHandler((sender,permission,callback,details)=>{
+    if(sender!==wc || !details.isMainFrame || !allowAudio(rendererEntryUrl,details.requestingUrl,permission,'mediaTypes' in details ? details.mediaTypes : undefined))return callback(false)
+    if(process.platform==='darwin') void systemPreferences.askForMediaAccess('microphone').then(callback,()=>callback(false))
+    else callback(true)
+  })
   win.on('ready-to-show', () => win.show())
   win.webContents.on('did-finish-load', () => {
     win.webContents.setZoomFactor(uiZoomFactor(settingsStore.get().uiFontSize))

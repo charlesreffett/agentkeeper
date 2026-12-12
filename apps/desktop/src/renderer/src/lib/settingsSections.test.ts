@@ -8,6 +8,7 @@ describe('Settings information architecture', () => {
       ['/settings/models', 'Models & Harnesses'],
       ['/settings/appearance', 'Appearance'],
       ['/settings/plugins', 'Plugins'],
+      ["/settings/voice", "Voice"],
       ['/settings/remote', 'Remote'],
     ]))
   })

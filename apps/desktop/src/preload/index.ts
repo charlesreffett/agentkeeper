@@ -134,6 +134,20 @@ function onChannel<P>(
 }
 
 const api: AgentKeeperApi = {
+ voice:{
+ onModelProgress:cb=>onChannel('voice:progress',cb),
+listEngines:(...args)=>ipcRenderer.invoke('voice:listEngines',...args),
+getEngineStatus:(...args)=>ipcRenderer.invoke('voice:getEngineStatus',...args),
+testEngine:(...args)=>ipcRenderer.invoke('voice:testEngine',...args),
+listModels:(...args)=>ipcRenderer.invoke('voice:listModels',...args),
+listVoices:(...args)=>ipcRenderer.invoke('voice:listVoices',...args),
+downloadModel:(...args)=>ipcRenderer.invoke('voice:downloadModel',...args),
+deleteModel:(...args)=>ipcRenderer.invoke('voice:deleteModel',...args),
+setEngineSecret:(...args)=>ipcRenderer.invoke('voice:setEngineSecret',...args),
+clearEngineSecret:(...args)=>ipcRenderer.invoke('voice:clearEngineSecret',...args),
+transcribe:(...args)=>ipcRenderer.invoke('voice:transcribe',...args),
+cancel:(...args)=>ipcRenderer.invoke('voice:cancel',...args),
+},
   appUpdates: {
     getState: () => invoke(IPC_CHANNELS.appUpdatesGetState) as Promise<AppUpdateState>,
     check: () => invoke(IPC_CHANNELS.appUpdatesCheck) as Promise<AppUpdateState>,

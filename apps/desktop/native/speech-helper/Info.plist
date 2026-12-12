@@ -1,0 +1,4 @@
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.agentkeeper.desktop.speech</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Turn dictated speech into messages.</string>
+</dict></plist>

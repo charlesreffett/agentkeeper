@@ -1,0 +1,44 @@
+import { secrets } from '../secrets'
+import type { EngineConfig } from '../../shared/voice'
+export async function ready(id: string, c: EngineConfig, cloud: boolean) {
+  if (cloud)
+    return (await secrets.has(`voice:${id}`))
+      ? { ok: true }
+      : { ok: false, reason: 'Add an API key in Voice settings' }
+  if (!c.endpoint || !/^https?:\/\//i.test(c.endpoint))
+    return { ok: false, reason: 'Enter an HTTP or HTTPS server address' }
+  return { ok: true }
+}
+export async function request(
+  id: string,
+  url: string,
+  body: BodyInit | null,
+  signal: AbortSignal,
+  contentType?: string,
+  auth = 'Bearer',
+) {
+  const key = await secrets.get(`voice:${id}`)
+  const headers = new Headers()
+  if (key) headers.set(auth === 'xi' ? 'xi-api-key' : 'Authorization', auth === 'xi' ? key : auth + ' ' + key)
+  if (contentType) headers.set('Content-Type', contentType)
+  const response = await fetch(url, {
+    body,
+    method: body ? 'POST' : 'GET',
+    headers,
+    signal,
+    redirect: 'error',
+  }).catch(() => {
+    signal.throwIfAborted()
+    throw Error('Cannot reach speech server. Check the address and connection.')
+  })
+  if (!response.ok)
+    throw Error(
+      [401, 403].includes(response.status)
+        ? 'Speech server rejected the API key'
+        : 'Speech server returned HTTP ' + response.status,
+    )
+  return response
+}
+export function deadline(signal: AbortSignal) {
+  return AbortSignal.any([signal, AbortSignal.timeout(90000)])
+}

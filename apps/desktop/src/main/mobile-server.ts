@@ -146,6 +146,22 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
     const url = reqUrl
     const pathname = url.pathname
 
+    if(req.method==='POST'&&pathname==='/api/voice/transcribe'){
+      const controller=new AbortController()
+      res.once('close',()=>controller.abort())
+      try{
+        const chunks:Buffer[]=[]
+        let size=0
+        for await(const chunk of req){
+          size+=chunk.length
+          if(size>9600000){send(res,413,{error:'Recording too long'});return}
+          chunks.push(chunk)
+        }
+        const {transcribe}=await import('./voice')
+        send(res,200,await transcribe(new Uint8Array(Buffer.concat(chunks)).buffer,controller.signal))
+      }catch{if(!res.destroyed)send(res,400,{error:'Transcription failed. Check desktop Voice settings.'})}
+      return
+    }
     if (req.method === 'GET' && pathname === '/api/health') {
       send(res, 200, { ok: true, version: app.getVersion() })
       return

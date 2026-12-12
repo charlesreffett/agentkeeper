@@ -1,4 +1,5 @@
 export const queryKeys = {
+ voice:(...parts:string[])=>['voice',...parts] as const,
   pricing: {
     table: () => ['pricing', 'table'] as const,
   },

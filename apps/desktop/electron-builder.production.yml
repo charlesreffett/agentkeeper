@@ -6,6 +6,11 @@ publish:
   repo: agentkeeper
 
 mac:
+  entitlements: build/voice.plist
+  entitlementsInherit: build/voice.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Record speech for dictation and voice conversations.
+    NSSpeechRecognitionUsageDescription: Turn dictated speech into messages.
   target:
     - target: dmg
       arch:

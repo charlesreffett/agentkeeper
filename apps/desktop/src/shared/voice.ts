@@ -1,0 +1,68 @@
+export type EngineKind = 'os' | 'self-hosted' | 'cloud'
+export type Direction = 'stt' | 'tts'
+export interface EngineConfig {
+  endpoint?: string
+  model?: string
+  voiceId?: string
+  rate?: number
+  language?: string
+}
+export interface VoiceSettings {
+  dictationEnabled: boolean
+  sttEngineId: string
+  ttsEngineId: string
+  engines: Record<string, EngineConfig>
+  inputDeviceId: string | null
+  pushToTalkShortcut: string
+  autoSendTranscripts: boolean
+  backgroundConversation: boolean
+  autoReadReplies: boolean
+}
+export interface EngineDescriptor {
+  id: string
+  direction: Direction
+  kind: EngineKind
+  label: string
+  runsIn: 'main' | 'renderer'
+  capabilities: {
+    streamingPartials?: boolean
+    streamingAudio?: boolean
+    languages?: string[]
+    needsApiKey: boolean
+    needsEndpoint: boolean
+    needsModelDownload: boolean
+  }
+  configFields: (keyof EngineConfig)[]
+}
+export interface Voice {
+  id: string
+  label: string
+}
+export interface Model extends Voice {
+  installed: boolean
+}
+export interface AudioChunk {
+  mime: string
+  bytes: ArrayBuffer
+}
+export interface Status {
+  ok: boolean
+  reason?: string
+}
+export interface VoiceApi {
+  listEngines(direction: Direction): Promise<EngineDescriptor[]>
+  getEngineStatus(id: string): Promise<Status>
+  testEngine(id: string): Promise<Status>
+  listModels(id: string): Promise<Model[]>
+  listVoices(id: string): Promise<Voice[]>
+  downloadModel(id: string, model: string): Promise<void>
+  deleteModel(id: string, model: string): Promise<void>
+  onModelProgress(cb: (percent: number) => void): () => void
+  setEngineSecret(id: string, key: string): Promise<void>
+  clearEngineSecret(id: string): Promise<void>
+  transcribe(
+    audio: ArrayBuffer,
+    opts: { requestId: string; language?: string },
+  ): Promise<{ text: string; reason?: string }>
+  cancel(requestId: string): Promise<void>
+}

@@ -15,3 +15,13 @@ describe('renderer process security policy', () => {
     })
   })
 })
+import { allowAudio } from './renderer-security-policy'
+it('limits media to app audio', () => {
+  const app = 'file:///app/index.html'
+  expect(allowAudio(app, app + '#/session', 'media', ['audio'])).toBe(true)
+  for (const types of [undefined, [], ['video'], ['audio', 'video']])
+    expect(allowAudio(app, app, 'media', types)).toBe(false)
+  for (const url of ['file:///other', 'https://bad.test', 'about:srcdoc'])
+    expect(allowAudio(app, url, 'media', ['audio'])).toBe(false)
+  expect(allowAudio(app, app, 'notifications', ['audio'])).toBe(false)
+})

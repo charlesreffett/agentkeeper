@@ -1,0 +1,226 @@
+<script setup lang="ts">
+import { computed, ref, onUnmounted, watch } from 'vue'
+import { toast } from 'vue-sonner'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
+import { useSettingsQuery } from '@/composables/useSettingsQuery'
+import { useVoiceEngines } from '@/composables/useVoiceEngines'
+import { useDictation } from '@/composables/useDictation'
+import type { VoiceSettings, EngineConfig, Model, Voice } from '@shared/voice'
+const { settings, saveSettings } = useSettingsQuery()
+const v = computed(() => settings.value?.voice)
+const input = useVoiceEngines('stt'),
+  output = useVoiceEngines('tts')
+const api = window.agentkeeper.voice
+const devices = ref<MediaDeviceInfo[]>([]),
+  models = ref<Model[]>([]),
+  voices = ref<Voice[]>([])
+const progress = ref(0),
+  sample = ref('')
+onUnmounted(api.onModelProgress((p) => (progress.value = p)))
+async function refreshDevices() {
+  devices.value = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput')
+}
+void refreshDevices()
+const mic = useDictation((t) => {
+  sample.value = t
+  void refreshDevices()
+})
+const sections = computed(() => [
+  { title: 'Input', key: 'sttEngineId' as const, list: input.value, id: v.value?.sttEngineId ?? '' },
+  { title: 'Output', key: 'ttsEngineId' as const, list: output.value, id: v.value?.ttsEngineId ?? '' },
+])
+function save(change: Partial<VoiceSettings>) {
+  return saveSettings({ voice: { ...v.value!, ...change } })
+}
+function field(id: string, key: keyof EngineConfig, value: string) {
+  return save({
+    engines: {
+      ...v.value!.engines,
+      [id]: { ...v.value!.engines[id], [key]: key === 'rate' ? Number(value) : value },
+    },
+  })
+}
+async function attempt(fn: () => Promise<unknown>) {
+  try {
+    await fn()
+  } catch (e) {
+    toast.error(String(e))
+  }
+}
+async function refresh() {
+  if (!v.value) return
+  const { sttEngineId, ttsEngineId } = v.value
+  models.value = await api.listModels(sttEngineId)
+  voices.value = []
+  if (output.value?.length) voices.value = await api.listVoices(ttsEngineId)
+}
+watch([v, output], () => attempt(refresh), { immediate: true })
+async function store(id: string, event: Event) {
+  const el = event.target as HTMLInputElement
+  const key = el.value
+  el.value = ''
+  if (key) await attempt(() => api.setEngineSecret(id, key).then(refresh))
+}
+const toggles = [
+  ['autoSendTranscripts', 'Send transcripts automatically', 'Skip review in conversation mode.'],
+  [
+    'backgroundConversation',
+    'Keep conversation running in background',
+    'Keep the microphone active while this window is in the background.',
+  ],
+  ['autoReadReplies', 'Read replies automatically', 'Speak new replies in the focused session.'],
+] as const
+</script>
+<template>
+  <SettingsPage
+    title="Voice"
+    description="Choose where speech is processed. Cloud and remote engines receive your audio or reply text."
+  >
+    <div v-if="v" class="space-y-6 text-sm">
+      <section v-for="s in sections" :key="s.key" class="space-y-3 rounded-lg border p-5">
+        <h2 class="font-semibold">{{ s.title }}</h2>
+        <label v-if="s.key === 'sttEngineId'"
+          ><input
+            type="checkbox"
+            :checked="v.dictationEnabled"
+            @change="save({ dictationEnabled: !v.dictationEnabled })"
+          />
+          Enable dictation</label
+        >
+        <label
+          >Engine<select
+            :value="s.id"
+            @change="save({ [s.key]: ($event.target as HTMLSelectElement).value })"
+          >
+            <optgroup v-for="kind in ['os', 'self-hosted', 'cloud']" :key="kind" :label="kind.toUpperCase()">
+              <option v-for="e in s.list?.filter((e) => e.kind === kind)" :key="e.id" :value="e.id">
+                {{ e.label }}
+              </option>
+            </optgroup>
+          </select></label
+        >
+        <template v-for="e in s.list?.filter((e) => e.id === s.id)" :key="e.id">
+          <label v-for="k in e.configFields" :key="k"
+            >{{ k }}
+            <select
+              v-if="k === 'model' && models.length"
+              :value="v.engines[e.id]?.model || models[0]?.id"
+              @change="field(e.id, k, ($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="m in models" :key="m.id" :value="m.id">{{ m.label }}</option>
+            </select>
+            <select
+              v-else-if="k === 'voiceId' && voices.length"
+              :value="v.engines[e.id]?.voiceId || ''"
+              @change="field(e.id, k, ($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">Default</option>
+              <option v-for="a in voices" :key="a.id" :value="a.id">{{ a.label }}</option>
+            </select>
+            <input
+              v-else
+              :type="k === 'rate' ? 'number' : 'text'"
+              min="0.5"
+              max="2"
+              step="0.1"
+              :value="v.engines[e.id]?.[k] ?? (k === 'rate' ? 1 : '')"
+              @change="field(e.id, k, ($event.target as HTMLInputElement).value)"
+            />
+          </label>
+          <div v-if="e.capabilities.needsApiKey || e.capabilities.needsEndpoint" class="flex gap-2">
+            <label class="flex-1"
+              >API key {{ e.capabilities.needsEndpoint ? '(optional)' : ''
+              }}<input
+                type="password"
+                autocomplete="off"
+                placeholder="Saved in keychain on change"
+                @change="store(e.id, $event)" /></label
+            ><button @click="attempt(() => api.clearEngineSecret(e.id))">Clear key</button>
+          </div>
+          <button
+            @click="
+              attempt(async () => {
+                const result = await api.testEngine(e.id)
+                toast(result.reason || 'Configured')
+              })
+            "
+          >
+            Check configuration
+          </button>
+        </template>
+        <template v-if="s.key === 'sttEngineId'">
+          <button
+            v-for="m in models"
+            :key="m.id"
+            @click="
+              attempt(async () => {
+                progress = 0
+                await (m.installed ? api.deleteModel : api.downloadModel)(s.id, m.id)
+                await refresh()
+              })
+            "
+          >
+            {{ m.installed ? 'Delete' : 'Download' }} {{ m.label }}
+            {{ !m.installed && progress ? progress + '%' : '' }}
+          </button>
+          <label
+            >Microphone<select
+              :value="v.inputDeviceId || ''"
+              @change="save({ inputDeviceId: ($event.target as HTMLSelectElement).value || null })"
+            >
+              <option value="">System default</option>
+              <option v-for="d in devices" :key="d.deviceId" :value="d.deviceId">
+                {{ d.label || 'Microphone' }}
+              </option>
+            </select></label
+          >
+          <label
+            >Hold to talk<select
+              :value="v.pushToTalkShortcut"
+              @change="save({ pushToTalkShortcut: ($event.target as HTMLSelectElement).value })"
+            >
+              <option>Alt+Space</option>
+              <option>Control+Space</option>
+            </select></label
+          >
+          <button :disabled="mic.state.value === 'transcribing'" @click="mic.toggle">
+            {{
+              mic.state.value === 'idle'
+                ? 'Test recording'
+                : mic.state.value === 'listening'
+                  ? 'Stop recording'
+                  : mic.state.value
+            }}
+          </button>
+          {{ sample }}
+        </template>
+      </section>
+      <h2 class="font-semibold">Conversation</h2>
+      <label v-for="[key, title, hint] in toggles" :key="key"
+        ><span
+          >{{ title }}<small class="block text-muted-foreground">{{ hint }}</small></span
+        ><input type="checkbox" :checked="v[key]" @change="save({ [key]: !v[key] })"
+      /></label>
+    </div>
+  </SettingsPage>
+</template>
+<style scoped>
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+select,
+input:not([type='checkbox']),
+button {
+  background: transparent;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  padding: 6px 10px;
+  max-width: 65%;
+}
+button:hover {
+  background: hsl(var(--muted));
+}
+</style>

@@ -7,7 +7,7 @@ export const SECRET_KEYS = {
   anthropicApiKey: 'anthropic-api-key',
 } as const
 
-export type SecretKey = (typeof SECRET_KEYS)[keyof typeof SECRET_KEYS]
+export type SecretKey = `voice:${string}` | (typeof SECRET_KEYS)[keyof typeof SECRET_KEYS]
 
 export const secrets = {
   async get(key: SecretKey): Promise<string | null> {

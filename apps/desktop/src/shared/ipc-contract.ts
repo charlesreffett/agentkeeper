@@ -703,6 +703,7 @@ export interface McpServerEntry {
 // ─── Settings & secrets ─────────────────────────────────────────────────────
 
 export interface AppSettings {
+ voice:import('./voice').VoiceSettings
   /** Explicit user consent for loading mutable unpacked plugins. Default false. */
   pluginDeveloperMode: boolean
   defaultModel: string
@@ -1226,6 +1227,7 @@ export interface HarnessUpdatesSnapshot {
 // ─── IPC API exposed to renderer as window.agentkeeper ──────────────────────
 
 export interface AgentKeeperApi {
+ voice:import('./voice').VoiceApi
   appUpdates: {
     getState: () => Promise<AppUpdateState>
     check: () => Promise<AppUpdateState>

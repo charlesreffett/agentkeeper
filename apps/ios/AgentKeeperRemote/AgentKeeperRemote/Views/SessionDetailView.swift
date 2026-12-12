@@ -9,6 +9,8 @@ struct SessionDetailView: View {
 
     @State private var detail: SessionDetail? = nil
     @State private var events: [LiveEvent] = []
+    @AppStorage("desktopInput") var desktopInput = false
+    @StateObject private var dictation = Dictation()
     @State private var inputText = ""
     @State private var wsState: WSState = .connecting
     @State private var error: String? = nil
@@ -391,6 +393,15 @@ struct SessionDetailView: View {
             }
 
             HStack(spacing: 8) {
+                Button {
+                    if dictation.listening {dictation.finish();return}
+                    let prefix = inputText
+                    let engine: SpeechToTextEngine = desktopInput ? DesktopInput(client) : SystemInput()
+                    Task {await dictation.start(engine) { value,_ in inputText = prefix + value }}
+                } label: {Image(systemName:dictation.listening ? "stop.circle" : "mic")}
+                .disabled(dictation.busy && !dictation.listening)
+                .onDisappear {dictation.cancel()}
+                .onChange(of:dictation.failure){_,value in if let value {error = value}}
                 TextField("Message…", text: $inputText, axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.roundedBorder)
