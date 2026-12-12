@@ -80,6 +80,28 @@ describe('theme settings persistence', () => {
     expect(settingsStore.get().themes).toEqual({ light: DEFAULT_THEMES.light, dark: custom })
   })
 })
+
+describe('model and voice settings persistence', () => {
+  beforeEach(() => {
+    state.userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-settings-'))
+  })
+
+  afterEach(() => {
+    fs.rmSync(state.userDataPath, { recursive: true, force: true })
+  })
+
+  it('round trips the selected default model and per-harness model memory', () => {
+    settingsStore.set({ harnessId: 'codex', defaultModel: 'gpt-5', lastUsedModels: { codex: 'gpt-5' } })
+    expect(settingsStore.get()).toMatchObject({
+      harnessId: 'codex', defaultModel: 'gpt-5', lastUsedModels: { codex: 'gpt-5' },
+    })
+  })
+
+  it('round trips the dictation opt in', () => {
+    settingsStore.set({ voice: { ...settingsStore.get().voice, dictationEnabled: true } })
+    expect(settingsStore.get().voice.dictationEnabled).toBe(true)
+  })
+})
 import {normalizeVoice} from '../shared/voice-settings'
 it('requires explicit opt in and drops secret fields',()=>{
  const voice=normalizeVoice(JSON.parse('{"autoSendTranscripts":"true","engines":{"example":{"apiKey":"secret","endpoint":"https://secret@host"}}}'))
