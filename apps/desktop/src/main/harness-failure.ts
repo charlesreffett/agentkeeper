@@ -58,7 +58,7 @@ export function continuationPrompt(failure: HarnessFailure): string {
   if (failure.kind === 'usage_limit') {
     return [
       'Your previous turn was interrupted because the plan usage limit was reached.',
-      'The limit has reset. Check what you already completed, then continue the task from where you left off.',
+      'Check what you already completed, then continue the task from where you left off.',
     ].join(' ')
   }
   return [

@@ -1,6 +1,6 @@
 import type { HarnessCapabilities, HarnessPermissionMode } from '@shared/ipc-contract'
 import { useHarnessList, useActiveHarness } from './useHarness'
-import type { LiveSessionStatus } from '@shared/ipc-contract'
+import { canSwitchTarget, type LiveSessionStatus } from '@shared/ipc-contract'
 
 export interface ModelSelectionState {
   enabled: boolean
@@ -8,18 +8,14 @@ export interface ModelSelectionState {
 }
 
 export function resolveModelSelectionState(
-  mutability: HarnessCapabilities['modelSelection'] | undefined,
   isDraft: boolean,
   status?: LiveSessionStatus,
 ): ModelSelectionState {
   if (isDraft) return { enabled: true }
-  if (mutability === 'draft-only') return { enabled: false, reason: 'This harness fixes the model when the session starts.' }
   if (status === 'running' || status === 'starting') {
-    return mutability === 'turn'
-      ? { enabled: true }
-      : { enabled: false, reason: 'Wait for the current turn to finish before changing models.' }
+    return { enabled: false, reason: 'Wait for the current turn to finish before changing models.' }
   }
-  if (status === 'idle' || status === 'suspended') return { enabled: true }
+  if (canSwitchTarget(status)) return { enabled: true }
   return { enabled: false, reason: 'Model selection is unavailable in this session state.' }
 }
 

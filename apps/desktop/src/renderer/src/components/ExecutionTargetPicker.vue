@@ -6,11 +6,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useActiveHarness, useHarnessList } from '@/composables/useHarness'
 import { formatContextWindow, useModelsQuery, type ModelOption } from '@/composables/useModelsQuery'
+import { resolvePermissionMode } from '@shared/permission-mode'
 import type { Agency, AvailableModel } from '@shared/ipc-contract'
 
 const props = withDefaults(defineProps<{
   modelValue: string
   harnessId?: string
+  permissionMode?: string | null
+  held?: boolean
   agencyKey?: string
   agencies?: Agency[]
   disabled?: boolean
@@ -32,7 +35,7 @@ const props = withDefaults(defineProps<{
   display: 'compact',
 })
 const emit = defineEmits<{
-  'update:modelValue': [value: string]
+  'update:modelValue': [value: string, harnessId?: string]
   'update:harnessId': [value: string]
   'update:agencyKey': [value: string]
 }>()
@@ -52,6 +55,14 @@ const { models, isLoading, error, status, refreshIfStale } = useModelsQuery(() =
 const { resolvedLabelFor } = useModelsQuery(() => props.harnessId)
 const allHarnessModels = ref<Array<{ harnessId: string; harnessName: string; model: AvailableModel }>>([])
 const isLoadingAllModels = ref(false)
+let searchGeneration = 0
+
+function permissionLabel(id?: string) {
+  if (!id || id === props.harnessId || canSelectAgency.value) return ''
+  const modes = harnesses.value?.find(h => h.id === id)?.permissionModes ?? []
+  const mode = resolvePermissionMode(modes, props.permissionMode)
+  return modes.find(m => m.value === mode)?.label ?? 'Harness defaults'
+}
 
 const selectedAgency = computed(() => props.agencies.find((a) => `${a.scope}:${a.id}` === props.agencyKey))
 const triggerLabel = computed(() => selectedAgency.value?.name ?? resolvedLabelFor(props.modelValue))
@@ -94,22 +105,26 @@ const filteredAgencies = computed(() => {
 async function loadAllHarnessModels() {
   if (!canSwitchHarness.value) return
   const available = (harnesses.value ?? []).filter((harness) => harness.available)
-  if (!available.length) return
+  const generation = ++searchGeneration
   isLoadingAllModels.value = true
-  try {
-    const catalogs = await Promise.all(available.map(async (harness) => {
-      let result = await window.agentkeeper.models.list(harness.id)
-      if (result.refreshedAt === null || Date.now() - result.refreshedAt >= 5 * 60 * 1000) {
-        result = await window.agentkeeper.models.refresh(harness.id)
-      }
-      return { harness, result }
-    }))
-    allHarnessModels.value = catalogs.flatMap(({ harness, result }) =>
-      result.models.map((model) => ({ harnessId: harness.id, harnessName: harness.name, model })),
-    )
-  } finally {
-    isLoadingAllModels.value = false
-  }
+  allHarnessModels.value = []
+  // A slow or unavailable CLI should not delay choosing a cached model
+  // from a different harness.
+  await Promise.allSettled(available.map(async (harness) => {
+    const publish = (models: AvailableModel[]) => {
+      if (generation !== searchGeneration) return
+      allHarnessModels.value = [
+        ...allHarnessModels.value.filter(row => row.harnessId !== harness.id),
+        ...models.map(model => ({ harnessId: harness.id, harnessName: harness.name, model })),
+      ]
+    }
+    const snapshot = await window.agentkeeper.models.list(harness.id)
+    publish(snapshot.models)
+    if (snapshot.refreshedAt === null || Date.now() - snapshot.refreshedAt >= 5 * 60 * 1000) {
+      publish((await window.agentkeeper.models.refresh(harness.id)).models)
+    }
+  }))
+  if (generation === searchGeneration) isLoadingAllModels.value = false
 }
 
 watch(open, (value) => {
@@ -134,16 +149,13 @@ function chooseModel(value: string) {
   const harnessId = browsingHarnessId.value ?? props.harnessId ?? activeHarness.value?.id
   if (harnessId) emit('update:harnessId', harnessId)
   emit('update:agencyKey', '')
-  emit('update:modelValue', value)
+  emit('update:modelValue', value, harnessId)
   open.value = false
 }
 function chooseModelFromHarness(harnessId: string, value: string) {
   if (!canSwitchModel.value) return
   browsingHarnessId.value = harnessId
-  emit('update:harnessId', harnessId)
-  emit('update:agencyKey', '')
-  emit('update:modelValue', value)
-  open.value = false
+  chooseModel(value)
 }
 function chooseAgency(agency: Agency) {
   emit('update:agencyKey', `${agency.scope}:${agency.id}`)
@@ -162,6 +174,7 @@ function chooseAgency(agency: Agency) {
           : 'h-7 max-w-48 rounded-lg px-2 text-xs'"
       >
         <Network v-if="selectedAgency" class="size-3.5 shrink-0" />
+        <HarnessIcon v-else-if="harnessId" :harness-id="harnessId" :harness-name="selectedHarnessName ?? harnessId" decorative class="size-3.5 shrink-0" />
         <Bot v-else class="size-3.5 shrink-0" />
         <span class="truncate">{{ displayedTriggerLabel }}</span>
         <span v-if="selectedAgency" class="shrink-0 text-[10px]">{{ selectedAgency.roles.length }} roles</span>
@@ -181,6 +194,13 @@ function chooseAgency(agency: Agency) {
           <Search class="size-4 shrink-0 text-muted-foreground" />
           <input ref="searchInput" v-model="query" class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search models" />
         </div>
+        <p v-if="canSwitchHarness && !canSelectAgency" class="border-b border-border px-3 py-2 text-xs text-muted-foreground">
+          Switching sends the original request and recent chat text to the new harness.
+          <strong v-if="held">Selecting a model resumes the paused turn.</strong>
+          <span v-if="!query.trim() && permissionLabel(browsingHarnessId)" class="block font-medium text-foreground">
+            Permissions · {{ permissionLabel(browsingHarnessId) }}
+          </span>
+        </p>
         <div class="flex min-h-0 flex-1">
           <div v-if="canSwitchHarness" class="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border dark:border-white/30 p-1.5">
           <button v-for="harness in harnesses" :key="harness.id" type="button" :disabled="!harness.available" :title="harness.available ? harness.name : harness.unavailableReason" :aria-label="harness.name" class="grid size-8 shrink-0 place-items-center rounded-md border text-xs font-semibold uppercase transition-colors disabled:opacity-40" :class="browsingHarnessId === harness.id ? 'border-primary bg-primary/10 text-primary' : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground'" @click="browsingHarnessId = harness.id; query = ''">
@@ -192,12 +212,12 @@ function chooseAgency(agency: Agency) {
             <div v-if="status === 'refreshing'" class="px-2 py-1 text-xs text-muted-foreground">Refreshing models…</div>
             <div v-if="error && models.length" class="mx-2 mb-1 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">Refresh failed: {{ error }}</div>
             <template v-if="query.trim() && canSwitchHarness">
-              <div v-if="isLoadingAllModels" class="py-12 text-center text-xs text-muted-foreground">Searching model catalogs…</div>
+              <div v-if="isLoadingAllModels && !globalSearchResults.length" class="py-12 text-center text-xs text-muted-foreground">Searching model catalogs…</div>
               <button v-for="result in globalSearchResults" v-else :key="`${result.harnessId}:${result.model.value}`" type="button" :disabled="!canSwitchModel" :aria-pressed="result.harnessId === harnessId && result.model.value === modelValue" class="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors disabled:opacity-50" :class="result.harnessId === harnessId && result.model.value === modelValue ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'" @click="chooseModelFromHarness(result.harnessId, result.model.value)">
                 <span class="mt-0.5 grid size-5 shrink-0 place-items-center rounded border border-muted-foreground/40"><HarnessIcon :harness-id="result.harnessId" :harness-name="result.harnessName" decorative class="size-3" /></span>
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center gap-1.5"><span class="truncate text-sm font-medium">{{ result.model.label }}</span><span v-if="result.model.isDefault" class="rounded border border-muted-foreground/40 px-1 text-[9px] uppercase text-muted-foreground">Default</span></span>
-                  <span class="block truncate text-xs text-muted-foreground">{{ result.harnessName }}<template v-if="result.model.provider"> · {{ result.model.provider }}</template><template v-if="formatContextWindow(result.model.contextWindow)"> · {{ formatContextWindow(result.model.contextWindow) }}</template></span>
+                  <span class="block truncate text-xs text-muted-foreground">{{ result.harnessName }}<template v-if="permissionLabel(result.harnessId)"> · {{ permissionLabel(result.harnessId) }}</template><template v-if="result.model.provider"> · {{ result.model.provider }}</template><template v-if="formatContextWindow(result.model.contextWindow)"> · {{ formatContextWindow(result.model.contextWindow) }}</template></span>
                 </span>
               </button>
               <div v-if="!isLoadingAllModels && !globalSearchResults.length" class="py-12 text-center text-xs text-muted-foreground">No matching models across any harness</div>

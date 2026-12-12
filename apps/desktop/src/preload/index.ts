@@ -224,8 +224,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsDeletePersisted, localId) as Promise<void>,
     touchPersisted: (localId: string) =>
       invoke(IPC_CHANNELS.sessionsTouchPersisted, localId) as Promise<void>,
-    setModel: (localId: string, model: string) =>
-      invoke(IPC_CHANNELS.sessionsSetModel, localId, model) as Promise<SetModelResult>,
+    setModel: (localId: string, model: string, harnessId?: string) =>
+      invoke(IPC_CHANNELS.sessionsSetModel, localId, model, harnessId) as Promise<SetModelResult>,
     setEffort: (localId: string, effort: RoleEffort) =>
       invoke(IPC_CHANNELS.sessionsSetEffort, localId, effort) as Promise<void>,
     setPermissionMode: (localId: string, mode: PermissionMode) =>

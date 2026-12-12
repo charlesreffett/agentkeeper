@@ -9,6 +9,7 @@ import UnknownBlock from './UnknownBlock.vue'
 import { CornerDownRight, Info, Pencil, Plus, RefreshCw } from '@/components/icons/app-icons'
 import { formatTimestamp } from '@/lib/format'
 import { computed, ref, toRaw } from 'vue'
+import { useHarnessList } from '@/composables/useHarness'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 
 const props = defineProps<{
@@ -32,7 +33,8 @@ const emit = defineEmits<{
   'regenerate': [uuid: string]
 }>()
 
-const { resolvedLabelFor } = useModelsQuery(() => props.harnessId ?? undefined)
+const { data: harnesses } = useHarnessList()
+const { resolvedLabelFor } = useModelsQuery(() => props.event.harnessId ?? props.harnessId ?? undefined)
 
 const isToolResultOnly = computed(
   () =>
@@ -63,7 +65,9 @@ const displayName = computed(() => {
   if (isToolResultOnly.value) return ''
   if (isUser.value) return 'you'
   if (isSubAgent.value) return props.agentName ?? 'agent'
-  return props.agentName ?? props.assistantName ?? 'Claude'
+  const source = props.event.harnessId
+  const name = source && source !== props.harnessId ? harnesses.value?.find(h => h.id === source)?.name ?? source : null
+  return props.agentName ?? name ?? props.assistantName ?? 'Claude'
 })
 
 const avatarLetter = computed(() =>

@@ -9,13 +9,16 @@ describe('model catalog presentation', () => {
     expect(formatContextWindow(undefined)).toBeUndefined()
   })
 
-  it('uses declared mutability instead of harness identity', () => {
-    expect(resolveModelSelectionState('idle', false, 'running')).toEqual({
+  it('allows switching between turns and after usage-limit errors', () => {
+    expect(resolveModelSelectionState(false, 'running')).toEqual({
       enabled: false,
       reason: 'Wait for the current turn to finish before changing models.',
     })
-    expect(resolveModelSelectionState('idle', false, 'idle')).toEqual({ enabled: true })
-    expect(resolveModelSelectionState('draft-only', true, 'running')).toEqual({ enabled: true })
+    expect(resolveModelSelectionState(false, 'idle')).toEqual({ enabled: true })
+    expect(resolveModelSelectionState(false, 'error')).toEqual({ enabled: true })
+    expect(resolveModelSelectionState(false, 'inactive')).toEqual({ enabled: true })
+    expect(resolveModelSelectionState(false, 'completed').enabled).toBe(false)
+    expect(resolveModelSelectionState(true, 'running')).toEqual({ enabled: true })
   })
 
   it('matches transcript model ids against a catalog row resolved model', () => {
