@@ -14,6 +14,12 @@ describe('createFormatters', () => {
     expect(createFormatters('fr-FR').currency(12.5)).toMatch(/^12,50\s\$US$/)
   })
 
+  it('uses day-month order and a 24-hour clock for Britain', () => {
+    const date = new Date(Date.UTC(2026, 0, 5, 18, 30))
+    expect(createFormatters('en-GB').date(date, { dateStyle: 'medium', timeZone: 'UTC' })).toBe('5 Jan 2026')
+    expect(createFormatters('en-GB').time(date, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })).toBe('18:30')
+  })
+
   it('formats lists and compact counts', () => {
     expect(createFormatters('en-US').list(['Claude', 'Codex', 'OpenCode'])).toBe('Claude, Codex, and OpenCode')
     expect(createFormatters('en-US').compact(1234)).toBe('1.2K')

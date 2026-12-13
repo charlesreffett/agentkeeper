@@ -1,0 +1,5 @@
+{
+  "rolesView": {
+    "systemPromptHint": "Appended to Claude Code's default system prompt — you don't need to repeat basic behaviour."
+  }
+}

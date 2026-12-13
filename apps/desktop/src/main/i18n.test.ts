@@ -35,10 +35,11 @@ describe('main-process locale', () => {
 
   it('seeds the locale from the system on first startup and passes --lang', async () => {
     state.languages = ['de-DE', 'en-GB']
-    const { initLocale, settingsStore } = await freshModules()
-    expect(initLocale()).toBe('en')
+    const { initLocale, settingsStore, t } = await freshModules()
+    expect(initLocale()).toBe('en-GB')
     expect(settingsStore.get().localeChosen).toBe(false)
-    expect(state.switches).toEqual([['lang', 'en-US']])
+    expect(state.switches).toEqual([['lang', 'en-GB']])
+    expect(t('native.menu.window.minimize')).toBe('Minimise')
   })
 
   it('stops re-detecting once the user picks a language', async () => {

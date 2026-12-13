@@ -24,10 +24,11 @@ files:
 asarUnpack:
   - "**/*.node"
 
-# Chromium ships dozens of locale packs by default. The UI currently has no
-# locale switching, so retain English only.
+# Chromium ships dozens of locale packs by default. Keep the packs used by
+# shipped UI languages so built-in menus and spellcheck follow the selection.
 electronLanguages:
   - en-US
+  - en-GB
 
 npmRebuild: true
 
