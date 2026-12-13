@@ -8,6 +8,7 @@ import {
   type EventBus,
   type HostToPluginMessage,
   type IssueTransition,
+  type PluginLocale,
   type PluginManifest,
   type PluginPermission,
   type PluginToHostMessage,
@@ -132,6 +133,10 @@ export class PluginHost {
   async activate(config: Record<string, unknown>): Promise<void> {
     await this.runLifecycle('activate', 'activated', { config }, 30_000)
     this.eventBus.emit('plugin.activated', { pluginId: this.manifest.id })
+  }
+
+  setLocale(locale: PluginLocale): void {
+    this.postToPlugin({ type: 'locale.changed', locale: { ...locale } })
   }
 
   setWebContents(webContents: Electron.WebContents): void {

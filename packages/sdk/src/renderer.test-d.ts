@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest'
-import type { PluginRendererApi, PluginRendererTheme, PluginWorkItemSession } from './index'
+import type { PluginLocale, PluginRendererApi, PluginRendererTheme, PluginWorkItemSession } from './index'
 
 describe('PluginRendererApi', () => {
   it('types theme access', () => {
@@ -8,9 +8,15 @@ describe('PluginRendererApi', () => {
     expectTypeOf<PluginRendererTheme['variant']>().toEqualTypeOf<'light' | 'dark'>()
   })
 
+  it('types locale access', () => {
+    expectTypeOf<ReturnType<PluginRendererApi['getLocale']>>().toEqualTypeOf<PluginLocale>()
+    expectTypeOf<Parameters<PluginRendererApi['onLocaleChanged']>[0]>().toEqualTypeOf<(locale: PluginLocale) => void>()
+  })
+
   it('returns unsubscribe functions from listeners', () => {
     expectTypeOf<ReturnType<PluginRendererApi['onRouteChanged']>>().toEqualTypeOf<() => void>()
     expectTypeOf<ReturnType<PluginRendererApi['onThemeChanged']>>().toEqualTypeOf<() => void>()
+    expectTypeOf<ReturnType<PluginRendererApi['onLocaleChanged']>>().toEqualTypeOf<() => void>()
   })
 
   it('types invoke results and session history', () => {

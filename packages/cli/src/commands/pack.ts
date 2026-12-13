@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
-import { PluginManifestSchema } from '@agentkeeper/sdk'
+import { manifestStringKeys, PluginManifestSchema, type PluginManifest } from '@agentkeeper/sdk'
 
 const DEFAULT_IGNORE = [
   'node_modules/',
@@ -47,6 +47,17 @@ export function requirePackagedFile(root: string, entry: string, label: string):
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
     throw new Error(`${label} does not exist. Build the plugin before packing: ${entry}`)
   }
+}
+
+/** `%key%` manifest values must resolve in English, the fallback for every other language. */
+export function requireManifestStrings(root: string, manifest: PluginManifest): void {
+  const keys = manifestStringKeys(manifest)
+  if (!keys.length) return
+  const catalogPath = path.join(root, 'l10n', 'en.json')
+  if (!fs.existsSync(catalogPath)) throw new Error(`manifest.json uses %key% strings but l10n/en.json is missing`)
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8')) as Record<string, unknown>
+  const missing = keys.filter(key => typeof catalog[key] !== 'string')
+  if (missing.length) throw new Error(`l10n/en.json is missing manifest strings: ${missing.join(', ')}`)
 }
 
 export function collectPackageFiles(root: string, extraIgnorePatterns: string[] = []): string[] {
@@ -96,6 +107,7 @@ export const packCommand = new Command('pack')
     try {
       requirePackagedFile(dir, manifest.entry, 'Plugin entry')
       if (manifest.renderer) requirePackagedFile(dir, manifest.renderer.entry, 'Renderer entry')
+      requireManifestStrings(dir, manifest)
     } catch (error) {
       console.error(`Error: ${error instanceof Error ? error.message : String(error)}`)
       process.exit(1)

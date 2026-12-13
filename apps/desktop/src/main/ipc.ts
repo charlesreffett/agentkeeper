@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
-import type { EventMap } from '@agentkeeper/sdk'
+import type { EventMap, PluginManifest } from '@agentkeeper/sdk'
 import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs/promises'
@@ -58,6 +58,7 @@ import {
   getPluginRendererBundle,
 } from './plugin-manager.js'
 import { getActiveHost } from './plugin-loader.js'
+import { installedPluginRoot, localizeManifestFromDirectory } from './plugin-l10n.js'
 import { imageBlocks } from './context-store'
 import { getRawSqlite } from './db/index'
 import { detectProjectRemotes, recentProjectsStore } from './store'
@@ -854,17 +855,20 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.pluginsList, (event) => {
     assertTrustedMainRenderer(event)
     const rows = listPlugins()
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      version: row.version,
-      enabled: row.enabled === 1,
-      source: row.source as PluginSource,
-      status: getActiveHost(row.id) ? 'active' : (row.enabled === 1 && row.source === 'bundled' ? 'active' : 'inactive'),
-      manifest: JSON.parse(row.manifest),
-      actionRequired: row.action_required === 1,
-      grantedAuthority: JSON.parse(row.granted_authority),
-      ...(row.dev_path ? { devPath: row.dev_path } : {}),
+    return Promise.all(rows.map(async (row) => {
+      const manifest = JSON.parse(row.manifest) as PluginManifest
+      return {
+        id: row.id,
+        name: row.name,
+        version: row.version,
+        enabled: row.enabled === 1,
+        source: row.source as PluginSource,
+        status: getActiveHost(row.id) ? 'active' : (row.enabled === 1 && row.source === 'bundled' ? 'active' : 'inactive'),
+        manifest: await localizeManifestFromDirectory(manifest, installedPluginRoot(manifest, row.dev_path)).catch(() => manifest),
+        actionRequired: row.action_required === 1,
+        grantedAuthority: JSON.parse(row.granted_authority),
+        ...(row.dev_path ? { devPath: row.dev_path } : {}),
+      }
     }))
   })
 

@@ -10,6 +10,7 @@ package with a sandboxed backend and, optionally, a self-contained browser rende
 - [Manifest reference](manifest.md)
 - [SDK and host APIs](sdk.md)
 - [Renderer bridge and communication](renderer.md)
+- [Localization](localization.md)
 - [Security, testing, and distribution](operations.md)
 - [Support matrix and troubleshooting](support.md)
 

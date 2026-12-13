@@ -1,3 +1,4 @@
+import type { PluginLocale } from './l10n.js'
 
 // ────────────────────────────────────────────────────────────────────────────
 // Domain primitives
@@ -112,6 +113,10 @@ export interface PluginContext<TSettings = unknown> {
   projects: ProjectRegistry
   process: NativeProcessApi
   fetch(url: string | URL, init?: RequestInit): Promise<Response>
+  /** The host's current language. Read it when building text; it changes at runtime. */
+  readonly locale: PluginLocale
+  /** Returns an unsubscribe function. */
+  onLocaleChanged(listener: (locale: PluginLocale) => void): () => void
 }
 
 export interface NativeProcessResult {
@@ -276,6 +281,9 @@ export interface PluginRendererApi {
   getTheme(): PluginRendererTheme
   /** Fires after the host has already updated the CSS custom properties. Returns an unsubscribe function. */
   onThemeChanged(listener: (theme: PluginRendererTheme) => void): () => void
+  getLocale(): PluginLocale
+  /** Fires when the user changes the UI language or regional format. Returns an unsubscribe function. */
+  onLocaleChanged(listener: (locale: PluginLocale) => void): () => void
 }
 
 export type UISlot =
@@ -322,3 +330,4 @@ export function definePlugin<TSettings>(plugin: Plugin<TSettings>): Plugin<TSett
 
 export * from './manifest.js'
 export * from './protocol.js'
+export * from './l10n.js'

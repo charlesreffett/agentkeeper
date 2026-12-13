@@ -4,5 +4,5 @@
     "noEmit": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
-  "include": ["renderer/**/*.ts"]
+  "include": ["renderer/**/*.ts", "src/l10n.ts", "l10n/*.json"]
 }

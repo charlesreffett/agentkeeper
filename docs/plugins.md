@@ -15,6 +15,7 @@ manifest.json
 package.json
 dist/index.js
 dist/renderer.js
+l10n/en.json        # optional; required when the manifest uses %key% strings
 ```
 
 Backend output must not depend on workspace packages or undeclared files outside the
@@ -109,6 +110,10 @@ The iframe receives `window.agentkeeperPlugin` (typed as `PluginRendererApi` in
 - `getTheme()` and `onThemeChanged(listener)` for the host theme; the same tokens are
   also applied as CSS custom properties on the iframe's `<html>` (see the
   [renderer guide](plugin-author/v1/renderer.md#theming))
+- `getLocale()` and `onLocaleChanged(listener)` for the UI language and regional
+  format. Plugins ship `l10n/<tag>.json` catalogs, and manifest labels may be
+  `%key%` references to them (see the
+  [localization guide](plugin-author/v1/localization.md))
 
 The host owns session creation, project/role/agency selection, worktrees, and session
 navigation. Plugins supply only the work-item ID and an optional suggested registered

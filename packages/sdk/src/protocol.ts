@@ -232,6 +232,7 @@ const HostToPluginMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('response'), id: requestId, result: z.unknown().optional(), error: boundedString(4_096).optional() }).strict(),
   z.object({ type: z.literal('events.dispatch'), listenerId: requestId, event: identifier, payload: z.unknown() }).strict(),
   z.object({ type: z.literal('background.tick'), taskId: requestId }).strict(),
+  z.object({ type: z.literal('locale.changed'), locale: z.object({ language: requiredString(64), format: requiredString(64) }).strict() }).strict(),
   z.object({ type: z.literal('workItems.list'), id: requestId, filter: z.unknown().optional() }).strict(),
   z.object({ type: z.literal('workItems.get'), id: requestId, itemId: identifier }).strict(),
   z.object({ type: z.literal('workItems.updateStatus'), id: requestId, itemId: identifier, status: WorkItemStatusSchema }).strict(),

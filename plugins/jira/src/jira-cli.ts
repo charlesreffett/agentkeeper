@@ -1,4 +1,5 @@
 import type { IssueTransition, PluginContext, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemStatus } from '@agentkeeper/sdk'
+import { currentLocale, t } from './l10n.js'
 
 // Jira statusCategory.key (platform constant) → SDK StatusCategory. Deterministic across
 // orgs/boards; the only reliable color source since status names are arbitrary.
@@ -15,13 +16,13 @@ function mapStatusCategory(key?: string): StatusCategory {
   }
 }
 
-const toStatusDisplayLabel: Record<WorkItemStatus, string> = {
-  backlog: 'Backlog',
-  open: 'Open',
-  in_progress: 'In Progress',
-  in_review: 'In Review',
-  done: 'Done',
-  closed: 'Closed',
+function toStatusDisplayLabel(status: WorkItemStatus): string {
+  return t(`status.${status}`)
+}
+
+/** Missing or rejected credentials, so settings can point at the connection form. */
+export class JiraCredentialsError extends Error {
+  override name = 'JiraCredentialsError'
 }
 
 let jiraFetch: PluginContext['fetch'] | null = null
@@ -51,26 +52,27 @@ async function jiraRequestWith<T>(credentials: {
   email: string
   apiToken: string
 }, path: string, init: RequestInit = {}): Promise<T> {
-  if (!credentials.instanceUrl || !credentials.email || !credentials.apiToken) throw new Error('Add your Jira site URL, email, and API token in Jira settings.')
+  if (!credentials.instanceUrl || !credentials.email || !credentials.apiToken) throw new JiraCredentialsError(t('error.missingCredentials'))
   const response = await credentials.fetch(`${credentials.instanceUrl}${path}`, {
     ...init,
     headers: {
       accept: 'application/json',
-      authorization: `Basic ${btoa(`${credentials.email}:${credentials.apiToken}`)}`,
+      authorization: `Basic ${btoa(`${credentials.email}:${credentials.apiToken}`)}`, // i18n-ignore: HTTP header
       ...(init.body ? { 'content-type': 'application/json' } : {}),
       ...(init.headers ?? {}),
     },
   })
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500)
-    throw new Error(`Jira API ${response.status}: ${detail || response.statusText}`)
+    const message = t('error.api', { status: response.status, detail: detail || response.statusText })
+    throw response.status === 401 || response.status === 403 ? new JiraCredentialsError(message) : new Error(message)
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
 
 async function jiraRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (!jiraFetch) throw new Error('Add your Jira site URL, email, and API token in Jira settings.')
+  if (!jiraFetch) throw new JiraCredentialsError(t('error.missingCredentials'))
   return jiraRequestWith({ fetch: jiraFetch, instanceUrl: jiraBaseUrl, email: jiraEmail, apiToken: jiraApiToken }, path, init)
 }
 
@@ -224,7 +226,7 @@ export async function createIssue(
 ): Promise<RawJiraIssue> {
   const fields: Record<string, unknown> = {
     project: { key: projectKey }, summary: params.summary,
-    issuetype: { name: params.issueType ?? 'Task' },
+    issuetype: { name: params.issueType ?? 'Task' }, // i18n-ignore: Jira issue type name
   }
   if (params.description) fields.description = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: params.description }] }] }
   if (params.priority) fields.priority = { name: params.priority }
@@ -245,7 +247,7 @@ export async function listIssues(
   while (true) {
     const limit = Math.min(LIST_PAGE_SIZE, maxItems - all.length)
     if (limit <= 0) break
-    const clauses = [projectKey ? `project = "${projectKey.replace(/["\\]/g, '')}"` : '', excludeDone ? 'statusCategory != Done' : ''].filter(Boolean)
+    const clauses = [projectKey ? `project = "${projectKey.replace(/["\\]/g, '')}"` : '', excludeDone ? 'statusCategory != Done' : ''].filter(Boolean) // i18n-ignore: JQL
     const result = await jiraRequest<{ issues: RawJiraIssue[]; nextPageToken?: string; isLast?: boolean }>('/rest/api/3/search/jql', {
       method: 'POST',
       body: JSON.stringify({
@@ -353,8 +355,8 @@ function adfToMarkdown(node: unknown, depth = 0): string {
 // Noise custom fields that should never surface in the body — internal sort keys,
 // dev-panel JSON, and scalars already shown elsewhere (sidebar / breadcrumb).
 const CUSTOM_FIELD_DENYLIST = new Set([
-  'Rank', 'Development', 'Sprint', 'Story Points', 'Story point estimate',
-  'Epic Link', 'Parent Link', 'Flagged',
+  'Rank', 'Development', 'Sprint', 'Story Points', 'Story point estimate', // i18n-ignore: Jira field names
+  'Epic Link', 'Parent Link', 'Flagged', // i18n-ignore: Jira field names
 ])
 
 function isAdfDoc(value: unknown): boolean {
@@ -383,7 +385,7 @@ export async function countIssues(
   projectKey?: string,
   options: { excludeDone?: boolean } = {},
 ): Promise<number | null> {
-  const clauses = [projectKey ? `project = "${projectKey.replace(/["\\]/g, '')}"` : '', options.excludeDone === false ? '' : 'statusCategory != Done'].filter(Boolean)
+  const clauses = [projectKey ? `project = "${projectKey.replace(/["\\]/g, '')}"` : '', options.excludeDone === false ? '' : 'statusCategory != Done'].filter(Boolean) // i18n-ignore: JQL
   try {
     const result = await jiraRequest<{ count: number }>('/rest/api/3/search/approximate-count', { method: 'POST', body: JSON.stringify({ jql: clauses.join(' AND ') }) })
     return result.count
@@ -411,7 +413,7 @@ export async function getIssueTransitions(id: string): Promise<JiraTransition[]>
 export async function transitionIssue(id: string, name: string): Promise<void> {
   const transitions = await getIssueTransitions(id)
   const transition = transitions.find(candidate => candidate.name === name)
-  if (!transition?.id) throw new Error(`Jira transition not available: ${name}`)
+  if (!transition?.id) throw new Error(t('error.transitionUnavailable', { name }))
   await jiraRequest(`/rest/api/3/issue/${encodeURIComponent(id)}/transitions`, { method: 'POST', body: JSON.stringify({ transition: { id: transition.id } }) })
 }
 
@@ -421,7 +423,7 @@ export async function updateIssueStatus(id: string, status: WorkItemStatus): Pro
   // No transitions → issue is likely in the backlog (not on the board).
   // Try common backlog-exit transition names to move it to 'open' first.
   if (transitions.length === 0) {
-    for (const name of ['To Do', 'Open', 'Reopen']) {
+    for (const name of ['To Do', 'Open', 'Reopen']) { // i18n-ignore: Jira transition names
       try {
         await transitionIssue(id, name)
         break
@@ -454,13 +456,10 @@ export async function updateIssueStatus(id: string, status: WorkItemStatus): Pro
   }
 
   if (transitions.length === 0) {
-    throw new Error(
-      `No transitions are available from the current status. This issue may need to be moved onto the board in Jira first.`,
-    )
+    throw new Error(t('error.noTransitions'))
   }
-  throw new Error(
-    `No direct path to '${status}'. Available: ${transitions.map((t) => t.toStatusLabel).join(', ')}. If '${status}' is reachable via an intermediate step, transition to an available status first.`,
-  )
+  const available = new Intl.ListFormat(currentLocale().format, { type: 'unit' }).format(transitions.map((transition) => transition.toStatusLabel))
+  throw new Error(t('error.noDirectPath', { status: toStatusDisplayLabel(status), available }))
 }
 
 export async function addComment(id: string, body: string): Promise<void> {

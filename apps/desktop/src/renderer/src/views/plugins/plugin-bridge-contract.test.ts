@@ -19,6 +19,8 @@ const MEMBERS: Record<keyof PluginRendererApi, true> = {
   openSession: true,
   getTheme: true,
   onThemeChanged: true,
+  getLocale: true,
+  onLocaleChanged: true,
 }
 
 describe('plugin renderer bridge', () => {

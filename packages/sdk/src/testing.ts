@@ -7,12 +7,14 @@ import type {
   UISlot,
   WorkItemProvider,
 } from './index'
+import { DEFAULT_PLUGIN_LOCALE, type PluginLocale } from './l10n.js'
 
 export interface MockContextOptions<TSettings = unknown> {
   config?: TSettings
   secrets?: Record<string, string>
   storage?: Record<string, unknown>
   environment?: Record<string, string>
+  locale?: PluginLocale
 }
 
 export interface MockContext<TSettings = unknown> extends PluginContext<TSettings> {
@@ -23,6 +25,7 @@ export interface MockContext<TSettings = unknown> extends PluginContext<TSetting
     eventHandlers: Map<keyof EventMap, Set<EventHandler<keyof EventMap>>>
     logs: Array<{ level: string; msg: string; meta?: unknown }>
     emit<K extends keyof EventMap>(event: K, payload: EventMap[K]): void
+    setLocale(locale: PluginLocale): void
   }
 }
 
@@ -43,6 +46,8 @@ export function createMockContext<TSettings = unknown>(
     Set<EventHandler<keyof EventMap>>
   >()
   const logs: Array<{ level: string; msg: string; meta?: unknown }> = []
+  let locale = options.locale ?? DEFAULT_PLUGIN_LOCALE
+  const localeListeners = new Set<(locale: PluginLocale) => void>()
 
   return {
     config: (options.config ?? undefined) as TSettings,
@@ -143,6 +148,13 @@ export function createMockContext<TSettings = unknown>(
       },
     },
     fetch: globalThis.fetch.bind(globalThis),
+    get locale() {
+      return locale
+    },
+    onLocaleChanged(listener) {
+      localeListeners.add(listener)
+      return () => localeListeners.delete(listener)
+    },
     _inspect: {
       uiContributions,
       commands,
@@ -155,6 +167,10 @@ export function createMockContext<TSettings = unknown>(
         for (const h of handlers) {
           void (h as EventHandler<K>)(payload)
         }
+      },
+      setLocale(next: PluginLocale) {
+        locale = next
+        for (const listener of localeListeners) listener(next)
       },
     },
   }

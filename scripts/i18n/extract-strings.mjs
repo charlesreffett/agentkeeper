@@ -197,6 +197,8 @@ function classify(node, sf) {
       if (/^(t|\$t|i18n\.t|translate)$/.test(name)) return null
       if (name === 'el' && cur.arguments.indexOf(child) >= 0 && cur.arguments.indexOf(child) < 2) return null
       if (SKIP_CALLEES.has(name) || SKIP_CALLEES.has(short)) return null
+      // The plugin host keeps only command ids; registered labels are never displayed.
+      if (/\bcommands\.register$/.test(name)) return null
       if (/Error$/.test(name)) { kind = 'error'; break }
       break
     }
@@ -285,6 +287,8 @@ function extractManifest(file) {
   const out = []
   let cursor = 0
   const push = (text, kind) => {
+    // `%key%` values resolve from the plugin's l10n/ catalogs.
+    if (/^%[\w.-]+%$/.test(text)) return
     const key = kind.split('.').pop().replace('manifest:', '')
     let index = raw.indexOf(`"${key}": ${JSON.stringify(text)}`, cursor)
     if (index < 0) index = raw.indexOf(JSON.stringify(text))
@@ -293,7 +297,11 @@ function extractManifest(file) {
   }
   if (json.description) push(json.description, 'manifest:description')
   for (const nav of json.contributes?.navigation ?? []) push(nav.label, 'manifest:navigation.label')
-  for (const s of json.contributes?.settings ?? []) { push(s.label, 'manifest:settings.label'); if (s.group) push(s.group, 'manifest:settings.group') }
+  // `group` is an enum id; the host supplies its label.
+  for (const s of json.contributes?.settings ?? []) push(s.label, 'manifest:settings.label')
+  for (const property of Object.values(json.settings_schema?.properties ?? {})) {
+    for (const field of ['title', 'description', 'placeholder']) if (property[field]) push(property[field], `manifest:settings_schema.${field}`)
+  }
   return out
 }
 

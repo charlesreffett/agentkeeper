@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { t } from '@/i18n'
+import { i18nState, t } from '@/i18n'
 import type { PluginRecord, WorkItem } from '@shared/ipc-contract'
 import WorkItemSessionModal from './WorkItemSessionModal.vue'
 import { useSessionStore } from '@/stores/sessions'
@@ -19,6 +19,10 @@ const router = useRouter()
 const sessionStore = useSessionStore()
 const layoutStore = useLayoutStore()
 const themePayload = computed(() => pluginThemePayload(layoutStore.resolvedTheme, layoutStore.cssVars))
+const localePayload = computed(() => ({
+  language: i18nState.value?.locale ?? 'en',
+  format: i18nState.value?.formatLocale ?? 'en-US',
+}))
 const frame = ref<HTMLIFrameElement | null>(null)
 const loading = ref(true)
 const unavailable = ref(false)
@@ -60,6 +64,7 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
     // development the parent is HTTP(S), so outbound messages can be scoped.
     hostTargetOrigin: ['http:', 'https:'].includes(window.location.protocol) ? window.location.origin : '*',
     theme: themePayload.value,
+    locale: localePayload.value,
   }).replaceAll('<', '\\u003c')
   const bridge = `
     (() => {
@@ -68,6 +73,9 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
       const routeListeners = new Set();
       const themeListeners = new Set();
       let theme = initial.theme;
+      const localeListeners = new Set();
+      let locale = Object.freeze({ ...initial.locale });
+      document.documentElement.lang = locale.language;
       const applyTheme = () => {
         const rootStyle = document.documentElement.style;
         for (const [name, value] of Object.entries(theme.tokens)) rootStyle.setProperty(name, value);
@@ -101,6 +109,8 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
         onRouteChanged(listener) { routeListeners.add(listener); return () => routeListeners.delete(listener); },
         getTheme: snapshot,
         onThemeChanged(listener) { themeListeners.add(listener); return () => themeListeners.delete(listener); },
+        getLocale: () => locale,
+        onLocaleChanged(listener) { localeListeners.add(listener); return () => localeListeners.delete(listener); },
         __signalReady() { send({ type: 'ready' }); },
       });
       addEventListener('message', (event) => {
@@ -118,6 +128,11 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
           applyTheme();
           const next = snapshot();
           for (const listener of themeListeners) listener(next);
+        }
+        if (message.type === 'locale.changed' && message.locale && typeof message.locale.language === 'string' && typeof message.locale.format === 'string') {
+          locale = Object.freeze({ language: message.locale.language, format: message.locale.format });
+          document.documentElement.lang = locale.language;
+          for (const listener of localeListeners) listener(locale);
         }
         if (message.type === 'route.changed') {
           initial.path = message.path;
@@ -245,6 +260,7 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
     }, requestToken)
     // The theme may have changed between building the document and `ready`.
     postToPlugin({ type: 'theme.changed', theme: JSON.parse(JSON.stringify(themePayload.value)) }, requestToken)
+    postToPlugin({ type: 'locale.changed', locale: { ...localePayload.value } }, requestToken)
     return
   }
   if (message.type === 'navigate') {
@@ -329,6 +345,10 @@ onBeforeUnmount(() => {
 
 watch(themePayload, theme => {
   if (readyToken === bridgeToken) postToPlugin({ type: 'theme.changed', theme: JSON.parse(JSON.stringify(theme)) })
+})
+
+watch(localePayload, locale => {
+  if (readyToken === bridgeToken) postToPlugin({ type: 'locale.changed', locale: { ...locale } })
 })
 
 watch([pluginId, pluginPath], ([nextId], [previousId]) => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { t } from '@/i18n'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { i18nState, t } from '@/i18n'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
 import AppLayout from '@/components/AppLayout.vue'
@@ -47,6 +47,11 @@ async function confirmOpenFileInstall() {
     confirmingOpenFile.value = false
   }
 }
+
+// Plugin manifests come back with `%key%` labels resolved for the current language.
+watch(() => i18nState.value?.locale, (locale, previous) => {
+  if (previous !== undefined && locale !== previous) void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all })
+})
 
 onMounted(async () => {
   const settings = await window.agentkeeper.settings.get()

@@ -281,13 +281,14 @@ and catalogs as the renderer, and switches locale in place. Its main uses:
 
 ### 4.6 Plugins
 
-Plugins import only from `@agentkeeper/sdk`, and that package is types-only.
-Localization therefore has to be a host contract, not a shared runtime:
+Plugins import only from `@agentkeeper/sdk` and never use host i18n, so localization is a host contract plus a small SDK helper. The author guide is `docs/plugin-author/v1/localization.md`.
 
-- **Locale API.** Add `getLocale(): string` and `onLocaleChanged(listener)` to `PluginRendererApi`, mirroring `getTheme()` and `onThemeChanged()`. Expose `ctx.locale` and `ctx.onLocaleChanged` to the plugin backend in `plugin-sandbox-runtime.ts`.
-- **Manifest strings.** Use the VS Code `package.nls.json` pattern. Manifest values may be `%key%`. The host resolves them from `l10n/<locale>.json` in the plugin package and follows the same variant → base → `en` chain (`l10n/fr-CA.json` → `l10n/fr.json` → `l10n/en.json`), then falls back to the literal. The renderer locale API gives plugins both the catalog variant and the `regionalFormat` tag. Add this to the manifest schema in `packages/sdk/src/manifest.ts` and document it in `docs/plugins.md`. It covers `description`, `contributes.navigation[].label`, `contributes.settings[].label`, and `contributes.settings[].group`.
-- **Plugin catalogs.** Plugins bundle their own catalogs and use a small `t()` helper with `Intl.PluralRules`. They must not import host i18n. GitHub and Jira are the reference implementations. Their hand-rolled `relativeTime()` functions become `Intl.RelativeTimeFormat` with the host locale.
-- **The settings group "Integrations"** is a host-owned string. The host should translate known group ids, so manifests carry an id and the host supplies the label.
+- **Locale API.** `PluginRendererApi` has `getLocale()` and `onLocaleChanged(listener)`, which mirror `getTheme()` and `onThemeChanged()`. The backend context has `ctx.locale` and `ctx.onLocaleChanged`. Both receive a `PluginLocale`, `{ language, format }`: the UI language decides the catalog and the regional format decides `Intl` formatting. The host sends the locale over the sandbox protocol (`locale.changed`) before `activate`, and again on every language or region change.
+- **One catalog per language.** `l10n/<tag>.json` at the plugin root is used by the manifest, the backend and the renderer. Keys are flat. Values are strings with `{name}` placeholders, or CLDR plural objects (`one`/`few`/`many`/`other`). `en.json` is complete; other languages may be partial and fall back variant → base → `en`.
+- **SDK helper.** `createPluginTranslator(catalogs, locale)` handles fallback, interpolation, plurals and regional number formatting, and pseudo-localizes for `en-XA`. `formatRelativeTime` replaces the hand-rolled `relativeTime()` functions. These are the only runtime additions, and they don't pull in zod.
+- **Manifest strings.** Manifest values may be `%key%`, following the VS Code `package.nls.json` pattern. The main process resolves them for the current language in `plugins.list`, in `.akp` install previews and in dev-plugin previews, and the renderer refetches the plugin list when the language changes. This covers `description`, `contributes.navigation[].label`, `contributes.settings[].label`, and the `title`, `description` and `placeholder` of `settings_schema` properties. `agentkeeper pack` rejects a `%key%` that `l10n/en.json` doesn't define.
+- **Settings group.** `contributes.settings[].group` is an enum id, so the host supplies and translates its label.
+- **Command labels** passed to `ctx.commands.register` are never shown by the host, so they stay English and the extractor skips them.
 
 ## 5. Guardrails
 
@@ -484,7 +485,7 @@ The order puts the most visible strings first. Each PR is
 | 2f | `renderer-usage`, including the formatter migration | ~137 |
 | 2g | `renderer-plugins`, `renderer-other`, `shared` | ~358 |
 | 2h | `main-native` remainder, main-process errors translated at throw time (§6.5) for `main-other` and the user-facing part of `main-llm`, voice engine messages | ~620 |
-| 2i | Plugin SDK contract (locale API, manifest `%key%` + `l10n/`), then the GitHub and Jira plugins | ~241 |
+| 2i | Plugin SDK contract (locale API, manifest `%key%` + `l10n/`, `createPluginTranslator`), then the GitHub and Jira plugins | ~241 |
 | 2j | `en-GB` overlay: spelling and vocabulary differences only (*colour*, *organise*, *cancelled*) | small |
 
 At the end of Phase 2 the ratchet baseline is 0 for every user-audience file.
@@ -496,7 +497,7 @@ These two languages ship together in one PR. They share the four-category
 plural work and the Cyrillic layout pass.
 
 - Add `glossary.md` entries for ru and uk.
-- Add the `ru` and `uk` catalogs, including the plugins' `l10n/ru.json` and `l10n/uk.json`.
+- Add the `ru` and `uk` catalogs, including the plugins' `l10n/ru.json` and `l10n/uk.json` (registered in each plugin's `src/l10n.ts`).
 - Add `InfoPlist.strings`, `electronLanguages`, and the voice locale mapping.
 - No catalog overlays are planned. Check regional formatting with `ru-RU`, `ru-KZ`, `ru-BY`, and `uk-UA`.
 - Do a layout pass with screenshots of every top-level view in both languages.
