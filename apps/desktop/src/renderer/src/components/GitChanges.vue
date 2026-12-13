@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import GitCommitPanel from '@/components/GitCommitPanel.vue'
+import { t } from '@/i18n'
 
 const props = defineProps<{ projectPath: string; autoAnalyze?: number }>()
 
@@ -157,10 +158,10 @@ function onCommitted() {
       @committed="onCommitted"
     />
 
-    <div v-if="loading" class="text-muted-foreground px-1 py-2">Loading…</div>
+    <div v-if="loading" class="text-muted-foreground px-1 py-2">{{ t('sessions.gitChanges.loading') }}</div>
 
     <template v-else>
-      <div v-if="empty" class="text-muted-foreground px-1 py-2">No changes</div>
+      <div v-if="empty" class="text-muted-foreground px-1 py-2">{{ t('sessions.gitChanges.empty') }}</div>
 
       <template v-else>
         <!-- Staged -->
@@ -169,7 +170,7 @@ function onCommitted() {
             class="flex items-center gap-1 pt-2 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest"
           >
             <span class="size-1.5 rounded-full bg-success shrink-0" />
-            Staged ({{ gitStatus.staged.length }})
+            {{ t('sessions.gitChanges.staged', { count: gitStatus.staged.length }) }}
           </div>
           <div
             v-for="node in staged"
@@ -197,7 +198,7 @@ function onCommitted() {
             class="flex items-center gap-1 pt-2 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest"
           >
             <span class="size-1.5 rounded-full bg-warning shrink-0" />
-            Unstaged ({{ gitStatus.unstaged.length }})
+            {{ t('sessions.gitChanges.unstaged', { count: gitStatus.unstaged.length }) }}
           </div>
           <div
             v-for="node in unstaged"
@@ -225,7 +226,7 @@ function onCommitted() {
             class="flex items-center gap-1 pt-2 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest"
           >
             <span class="size-1.5 rounded-full bg-muted-foreground/40 shrink-0" />
-            Untracked ({{ gitStatus.untracked.length }})
+            {{ t('sessions.gitChanges.untracked', { count: gitStatus.untracked.length }) }}
           </div>
           <div
             v-for="node in untracked"

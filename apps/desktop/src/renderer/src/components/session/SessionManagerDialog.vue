@@ -19,6 +19,7 @@ import { StatusDot, type StatusDotVariants } from '@/components/ui/status-dot'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
 import { formatRelativeTime } from '@/lib/format'
 import type { LiveSessionStatus } from '@shared/ipc-contract'
+import { t } from '@/i18n'
 
 const props = defineProps<{ open: boolean; activeId: string }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
@@ -39,7 +40,7 @@ const projects = computed(() => {
   const values = new Map<string, string>()
   for (const session of unifiedSessions.value) {
     const key = session.projectPath ?? 'general'
-    values.set(key, session.projectName || 'General')
+    values.set(key, session.projectName || t('sessions.general'))
   }
   return [...values.entries()]
     .map(([value, label]) => ({ value, label }))
@@ -64,7 +65,7 @@ const allVisibleSelected = computed(() =>
   visibleSessions.value.length > 0
   && visibleSessions.value.every(session => selectedIds.value.has(session.localId)),
 )
-const selectionLabel = computed(() => `${selectedIds.value.size} ${selectedIds.value.size === 1 ? 'session' : 'sessions'} selected`)
+const selectionLabel = computed(() => t('sessions.manager.selected', {}, selectedIds.value.size))
 
 watch(() => props.open, (open) => {
   if (!open) return
@@ -135,9 +136,9 @@ async function deleteSelected() {
     emit('update:open', false)
   } catch (error) {
     deleteTargets.value = sessions.slice(deletedCount.value)
-    const message = error instanceof Error ? error.message : 'Unable to delete all selected sessions.'
+    const message = error instanceof Error ? error.message : t('sessions.manager.deleteFailed')
     deleteError.value = deletedCount.value
-      ? `${deletedCount.value} deleted before an error occurred. ${message}`
+      ? t('sessions.manager.partialDelete', { count: deletedCount.value, message })
       : message
     deletedCount.value = 0
     deleteTotal.value = 0
@@ -151,23 +152,23 @@ async function deleteSelected() {
   <Dialog :open="props.open" @update:open="emit('update:open', $event)">
     <DialogContent class="flex h-[min(780px,calc(100vh-3rem))] w-[min(1040px,calc(100vw-3rem))] max-w-none flex-col gap-0 overflow-hidden p-0">
       <DialogHeader class="border-b border-border px-6 py-5">
-        <DialogTitle>Session manager</DialogTitle>
-        <DialogDescription>Select sessions and apply an action to all of them.</DialogDescription>
+        <DialogTitle>{{ t('sessions.manager.title') }}</DialogTitle>
+        <DialogDescription>{{ t('sessions.manager.description') }}</DialogDescription>
       </DialogHeader>
 
       <div class="flex flex-wrap items-center gap-3 border-b border-border px-6 py-4">
         <div class="relative min-w-64 flex-1">
           <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="query" class="pl-9" placeholder="Search sessions" aria-label="Search sessions" />
+          <Input v-model="query" class="pl-9" :placeholder="t('sessions.manager.search')" :aria-label="t('sessions.manager.search')" />
         </div>
         <label class="flex items-center gap-2 text-sm text-muted-foreground">
-          <span>Project</span>
+          <span>{{ t('sessions.manager.project') }}</span>
           <select
             v-model="projectFilter"
             class="h-10 min-w-40 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
-            aria-label="Filter by project"
+            :aria-label="t('sessions.manager.filterByProject')"
           >
-            <option value="all">All projects</option>
+            <option value="all">{{ t('sessions.manager.allProjects') }}</option>
             <option v-for="project in projects" :key="project.value" :value="project.value">{{ project.label }}</option>
           </select>
         </label>
@@ -176,7 +177,7 @@ async function deleteSelected() {
       <div class="flex items-center justify-between gap-4 border-b border-border px-6 py-3">
         <label class="flex cursor-pointer items-center gap-2 text-sm font-medium">
           <Checkbox :model-value="allVisibleSelected" @update:model-value="toggleVisible" />
-          Select all shown
+          {{ t('sessions.manager.selectAllShown') }}
         </label>
         <div class="flex items-center gap-3">
           <span class="text-sm tabular-nums text-muted-foreground">{{ selectionLabel }}</span>
@@ -188,7 +189,7 @@ async function deleteSelected() {
             @click="askToDeleteSelected"
           >
             <Trash2 class="size-4" />
-            Delete
+            {{ t('sessions.manager.delete') }}
           </Button>
         </div>
       </div>
@@ -211,25 +212,25 @@ async function deleteSelected() {
               <Checkbox
                 :model-value="selectedIds.has(session.localId)"
                 class="mt-0.5"
-                :aria-label="`Select ${session.title}`"
+                :aria-label="t('sessions.manager.selectItem', { title: session.title })"
                 @click.stop
                 @update:model-value="toggleSession(session.localId)"
               />
               <div class="min-w-0 flex-1">
                 <div class="line-clamp-2 text-sm font-medium leading-snug">{{ session.title }}</div>
-                <div class="mt-1 truncate text-xs text-muted-foreground">{{ session.projectName || 'General' }}</div>
+                <div class="mt-1 truncate text-xs text-muted-foreground">{{ session.projectName || t('sessions.general') }}</div>
               </div>
             </div>
             <div class="mt-auto flex items-center gap-2 pt-4 text-xs text-muted-foreground">
               <StatusDot :variant="statusDotVariant(session.status)" />
-              <span class="capitalize">{{ session.status }}</span>
+              <span>{{ t(`sessions.status.${session.status}`) }}</span>
               <span>·</span>
               <span>{{ formatRelativeTime(session.lastActivityAt) }}</span>
             </div>
           </div>
         </div>
         <div v-else class="flex h-full min-h-48 items-center justify-center text-sm text-muted-foreground">
-          {{ unifiedSessions.length ? 'No sessions match your filters.' : 'No sessions yet.' }}
+          {{ unifiedSessions.length ? t('sessions.manager.noMatches') : t('sessions.manager.empty') }}
         </div>
       </div>
     </DialogContent>
@@ -238,9 +239,9 @@ async function deleteSelected() {
   <AlertDialog :open="confirmDelete" @update:open="(open) => { if (!isDeleting) confirmDelete = open }">
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Delete {{ deleteTargets.length }} {{ deleteTargets.length === 1 ? 'session' : 'sessions' }}?</AlertDialogTitle>
+        <AlertDialogTitle>{{ t('sessions.manager.deleteTitle', {}, deleteTargets.length) }}</AlertDialogTitle>
         <AlertDialogDescription>
-          This permanently deletes the selected sessions and cannot be undone.
+          {{ t('sessions.manager.deleteBody') }}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <div class="max-h-40 overflow-y-auto rounded-md border border-border bg-background p-3">
@@ -249,7 +250,7 @@ async function deleteSelected() {
         </ul>
       </div>
       <div v-if="isDeleting || deletedCount" class="space-y-2">
-        <p class="text-sm tabular-nums text-muted-foreground">Deleted {{ deletedCount }} of {{ deleteTotal }} sessions</p>
+        <p class="text-sm tabular-nums text-muted-foreground">{{ t('sessions.manager.progress', { done: deletedCount }, deleteTotal) }}</p>
         <div class="h-2 overflow-hidden rounded-full bg-muted">
           <div
             class="h-full bg-primary transition-[width]"
@@ -259,9 +260,9 @@ async function deleteSelected() {
       </div>
       <p v-if="deleteError" class="text-sm text-destructive">{{ deleteError }}</p>
       <AlertDialogFooter>
-        <AlertDialogCancel :disabled="isDeleting">Cancel</AlertDialogCancel>
+        <AlertDialogCancel :disabled="isDeleting">{{ t('sessions.manager.cancel') }}</AlertDialogCancel>
         <Button variant="destructive" :disabled="isDeleting" @click="deleteSelected">
-          {{ isDeleting ? 'Deleting…' : 'Delete' }}
+          {{ isDeleting ? t('sessions.manager.deleting') : t('sessions.manager.delete') }}
         </Button>
       </AlertDialogFooter>
     </AlertDialogContent>

@@ -4,6 +4,7 @@ import { X, RotateCcw, Plus } from '@/components/icons/app-icons'
 import { useTerminalStore } from '@/stores/terminalStore'
 import { useSessionStore } from '@/stores/sessions'
 import { isGeneralProject } from '@shared/ipc-contract'
+import { t } from '@/i18n'
 import TerminalInstance from '@/components/TerminalInstance.vue'
 import {
   Tooltip,
@@ -44,8 +45,8 @@ function cancelRename(): void {
 
 function projectBase(): string {
   const active = sessionStore.currentSession?.projectPath
-  if (!active || isGeneralProject(active)) return 'Terminal'
-  return active.split('/').pop() ?? 'Terminal'
+  if (!active || isGeneralProject(active)) return t('sessions.terminal.title')
+  return active.split('/').pop() ?? t('sessions.terminal.title')
 }
 
 function onFocusIn(): void {
@@ -151,7 +152,7 @@ function stopResize() {
             </Tooltip>
             <span
               class="size-3.5 flex items-center justify-center rounded shrink-0 opacity-50 hover:opacity-100 hover:bg-accent"
-              title="Close tab (kills shell)"
+              :title="t('sessions.terminal.closeTab')"
               @click.stop="closeTab(tab.key)"
             >
               <X class="h-3 w-3" />
@@ -159,7 +160,7 @@ function stopResize() {
           </div>
           <button
             class="px-2 flex items-center shrink-0 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-            title="New terminal tab (⌘T)"
+            :title="t('sessions.terminal.newTab')"
             @click="newTab"
           >
             <Plus class="h-3.5 w-3.5" />
@@ -169,14 +170,14 @@ function stopResize() {
       <div class="flex items-center gap-1 px-3 shrink-0">
         <button
           class="size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-          title="Kill & restart active tab"
+          :title="t('sessions.terminal.restart')"
           @click="restartActive"
         >
           <RotateCcw class="h-3 w-3" />
         </button>
         <button
           class="size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-          title="Close panel (terminals keep running)"
+          :title="t('sessions.terminal.closePanel')"
           @click="terminalStore.toggle()"
         >
           <X class="h-3 w-3" />

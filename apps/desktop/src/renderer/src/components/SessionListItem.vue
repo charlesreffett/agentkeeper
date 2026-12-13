@@ -2,6 +2,7 @@
 import { Pencil } from '@/components/icons/app-icons'
 import { formatRelativeTime } from '@/lib/format'
 import { useModelsQuery } from '@/composables/useModelsQuery'
+import { t } from '@/i18n'
 
 const { resolvedLabelFor } = useModelsQuery()
 
@@ -70,7 +71,7 @@ const emit = defineEmits<{
         v-if="draftMessage"
         :size="11"
         class="text-warning shrink-0"
-        title="Has unsent message"
+        :title="t('sessions.listItem.unsent')"
       />
       <div class="text-sm font-medium truncate leading-snug flex-1 min-w-0">
         <span v-if="titlePrefix" class="text-muted-foreground mr-1">{{ titlePrefix }}</span
@@ -81,7 +82,7 @@ const emit = defineEmits<{
       <button
         v-if="canDismiss && !showCheckbox"
         class="text-xs px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:bg-destructive/10 hover:text-destructive hover:border-destructive/40 transition shrink-0"
-        title="Dismiss"
+        :title="t('sessions.listItem.dismiss')"
         @click.stop="emit('dismiss')"
       >
         ×
@@ -99,7 +100,7 @@ const emit = defineEmits<{
       </template>
       <template v-if="messageCount != null">
         <span>·</span>
-        <span>{{ messageCount }} msg</span>
+        <span>{{ t('sessions.listItem.messages', {}, messageCount) }}</span>
       </template>
       <template v-if="model">
         <span>·</span>

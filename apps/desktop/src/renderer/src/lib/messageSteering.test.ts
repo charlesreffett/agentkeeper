@@ -25,8 +25,8 @@ describe('desktop mid-turn steering', () => {
   it('lets any queued message become steering input', () => {
     const queue = source('components/QueuedMessages.vue')
 
-    expect(queue).toContain('Steer with this message')
-    expect(queue).toMatch(/<Zap[^>]*\/>\s*Steer/)
+    expect(queue).toContain("t('sessions.queue.steerTitle')")
+    expect(queue).toMatch(/<Zap[^>]*\/>\s*\{\{ t\('sessions\.queue\.steer'\) \}\}/)
     expect(queue).toContain('store.steerQueued(message.id)')
   })
 })

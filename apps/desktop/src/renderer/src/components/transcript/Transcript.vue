@@ -6,6 +6,7 @@ import TranscriptEventView from './TranscriptEvent.vue'
 import TurnActivityGroup from './TurnActivityGroup.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { groupTranscript } from '@shared/transcript-grouping'
+import { t } from '@/i18n'
 
 defineOptions({ inheritAttrs: false })
 
@@ -55,7 +56,7 @@ const transcriptLightboxImages = computed(() => {
     for (const block of event.content) {
       if (block.type === 'image') {
         const src = imageBlockSrc(block as ContentBlock & { type: 'image' })
-        if (src) images.push({ src, label: 'Image' })
+        if (src) images.push({ src, label: t('sessions.blocks.image') })
       }
     }
   }

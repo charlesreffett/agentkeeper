@@ -6,6 +6,7 @@ import { Brain, ChevronRight } from '@/components/icons/app-icons'
 import { transcriptComponents, transcriptPlugins } from '@/lib/comark-config'
 import { firstLine } from '@shared/transcript-grouping'
 import { formatElapsed } from '@/lib/toolResultText'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   block: Extract<ContentBlock, { type: 'thinking' }>
@@ -18,8 +19,8 @@ const props = defineProps<{
 const open = ref(false)
 
 const label = computed(() => {
-  if (props.live) return 'Thinking…'
-  return props.durationMs && props.durationMs >= 1000 ? `Thought for ${formatElapsed(props.durationMs)}` : 'Thought'
+  if (props.live) return t('sessions.thinking.live')
+  return props.durationMs && props.durationMs >= 1000 ? t('sessions.thinking.thoughtFor', { duration: formatElapsed(props.durationMs) }) : t('sessions.thinking.thought')
 })
 const preview = computed(() => firstLine(props.block.thinking))
 </script>

@@ -5,6 +5,7 @@ import { useSessionStore } from '@/stores/sessions'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
 import { useHarnessList } from '@/composables/useHarness'
 import type { QueuedMessage } from '@shared/ipc-contract'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   sessionId: string
@@ -21,13 +22,13 @@ const hasHeld = computed(() => messages.value.some((m) => m.state === 'held'))
 watch(() => props.sessionId, (id) => { void store.loadQueued(id) }, { immediate: true })
 
 const pendingLabel = computed(() => {
-  if (capabilities(props.harnessId ?? undefined)?.inputDelivery !== 'next-step') return 'Sends after this turn'
-  const name = harnesses.value?.find((h) => h.id === props.harnessId)?.name ?? 'The agent'
-  return `${name} sees this at its next step`
+  if (capabilities(props.harnessId ?? undefined)?.inputDelivery !== 'next-step') return t('sessions.queue.afterTurn')
+  const name = harnesses.value?.find((h) => h.id === props.harnessId)?.name ?? t('sessions.queue.theAgent')
+  return t('sessions.queue.nextStep', { name })
 })
 
 function label(message: QueuedMessage): string {
-  return message.state === 'held' ? 'Held — goes out with your next message' : pendingLabel.value
+  return message.state === 'held' ? t('sessions.queue.held') : pendingLabel.value
 }
 
 const editingId = ref<string | null>(null)
@@ -41,7 +42,7 @@ const error = ref<string | null>(null)
 watch(messages, (list) => {
   if (editingId.value && !list.some((m) => m.id === editingId.value)) {
     editingId.value = null
-    error.value = 'That message was delivered before your edit was saved.'
+    error.value = t('sessions.queue.deliveredBeforeEdit')
   }
 })
 
@@ -97,7 +98,7 @@ function sendNow() {
 </script>
 
 <template>
-  <div v-if="messages.length > 0 || error" class="mx-3 mb-2 space-y-1" aria-label="Queued messages">
+  <div v-if="messages.length > 0 || error" class="mx-3 mb-2 space-y-1" :aria-label="t('sessions.queue.label')">
     <div
       v-for="message in messages"
       :key="message.id"
@@ -110,7 +111,7 @@ function sendNow() {
           v-model="editText"
           rows="1"
           class="w-full [field-sizing:content] [max-block-size:160px] resize-none rounded border border-border bg-background px-2 py-1 text-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          aria-label="Edit queued message"
+          :aria-label="t('sessions.queue.edit')"
           @keydown="onEditKeyDown($event, message)"
         />
         <p v-else class="truncate text-foreground/90" :title="message.text">
@@ -119,9 +120,9 @@ function sendNow() {
         <p class="mt-0.5 text-xs text-muted-foreground">
           {{ label(message) }}
           <template v-if="message.attachmentNames.length">
-            · {{ message.attachmentNames.length }} {{ message.attachmentNames.length === 1 ? 'attachment' : 'attachments' }}
+            · {{ t('sessions.queue.attachments', {}, message.attachmentNames.length) }}
           </template>
-          <template v-if="editingId === message.id"> · Enter to save, Esc to cancel</template>
+          <template v-if="editingId === message.id"> · {{ t('sessions.queue.editHint') }}</template>
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-0.5 pt-0.5">
@@ -129,20 +130,20 @@ function sendNow() {
           v-if="editingId !== message.id"
           type="button"
           class="flex min-h-7 items-center gap-1 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-          title="Steer with this message"
-          :aria-label="`Steer with queued message: ${message.text || message.attachmentNames.join(', ')}`"
+          :title="t('sessions.queue.steerTitle')"
+          :aria-label="t('sessions.queue.steerAria', { message: message.text || message.attachmentNames.join(', ') })"
           :disabled="busyId === message.id"
           @click="run(message.id, () => store.steerQueued(message.id))"
         >
           <Zap :size="14" />
-          Steer
+          {{ t('sessions.queue.steer') }}
         </button>
         <button
           v-if="editingId !== message.id"
           type="button"
           class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-          title="Edit queued message"
-          aria-label="Edit queued message"
+          :title="t('sessions.queue.edit')"
+          :aria-label="t('sessions.queue.edit')"
           :disabled="busyId === message.id"
           @click="startEdit(message)"
         >
@@ -151,8 +152,8 @@ function sendNow() {
         <button
           type="button"
           class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-          title="Remove from queue"
-          aria-label="Remove from queue"
+          :title="t('sessions.queue.remove')"
+          :aria-label="t('sessions.queue.remove')"
           :disabled="busyId === message.id"
           @click="run(message.id, () => store.removeQueued(message.id))"
         >
@@ -170,7 +171,7 @@ function sendNow() {
         :disabled="busyId === 'send-now'"
         @click="sendNow"
       >
-        Send now
+        {{ t('sessions.queue.sendNow') }}
       </button>
     </div>
   </div>

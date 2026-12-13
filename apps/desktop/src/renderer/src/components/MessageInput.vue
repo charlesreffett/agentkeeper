@@ -44,6 +44,7 @@ import { Mic } from 'lucide-vue-next'
 import { onUnmounted } from 'vue'
 import { useDictation } from '@/composables/useDictation'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
+import { t } from '@/i18n'
 const { settings: voiceSettings } = useSettingsQuery()
 const voice = computed(() => voiceSettings.value?.voice)
 function insertTranscript(value: string) {
@@ -109,9 +110,9 @@ const oppositeMidTurnDelivery = computed<'queue' | 'steer'>(() =>
   defaultMidTurnDelivery.value === 'queue' ? 'steer' : 'queue',
 )
 
-const defaultShortcutLabel = 'Enter'
-const oppositeShortcutLabel = `${isMac ? 'Command' : 'Control'}+Enter`
-const deliveryLabel = (mode: 'queue' | 'steer') => mode === 'steer' ? 'Steer message' : 'Queue message'
+const defaultShortcutLabel = computed(() => t('sessions.composer.keyEnter'))
+const oppositeShortcutLabel = computed(() => `${isMac ? t('sessions.composer.keyCommand') : t('sessions.composer.keyControl')}+${t('sessions.composer.keyEnter')}`)
+const deliveryLabel = (mode: 'queue' | 'steer') => mode === 'steer' ? t('sessions.composer.steer') : t('sessions.composer.queue')
 const runningSendHints = computed(() => [
   { label: deliveryLabel(defaultMidTurnDelivery.value), shortcut: 'Enter' },
   { label: deliveryLabel(oppositeMidTurnDelivery.value), shortcut: 'Mod+Enter' },
@@ -349,7 +350,7 @@ const projectName = computed(() => {
 })
 
 const defaultPlaceholder = computed(() => {
-  const parts: string[] = ['Message']
+  const parts: string[] = [t('sessions.composer.message')]
   if (projectName.value) parts.push(projectName.value)
   if (props.agencyName) parts.push(props.agencyName)
   if (props.roleName) parts.push(props.roleName)
@@ -447,7 +448,7 @@ defineExpose({
             v-if="suggestion && !text && attachments.length === 0"
             type="button"
             class="flex w-full items-center gap-2 border-b border-border/70 px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-            title="Insert suggested reply"
+            :title="t('sessions.composer.insertSuggestion')"
             @mousedown.prevent
             @click="acceptSuggestion"
           >
@@ -455,7 +456,7 @@ defineExpose({
             <kbd class="rounded border bg-muted px-1.5 py-0.5 text-[10px] font-medium">Tab</kbd>
           </button>
           <span class="sr-only" aria-live="polite">
-            {{ suggestion ? 'Suggested reply available. Press Tab to insert it.' : '' }}
+            {{ suggestion ? t('sessions.composer.suggestionAvailable') : '' }}
           </span>
           <div v-if="attachments.length > 0" class="flex flex-wrap gap-1.5 px-3 pt-2">
             <template v-for="(a, i) in attachments" :key="i">
@@ -512,11 +513,11 @@ defineExpose({
           />
           <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5">
             <div class="flex items-center gap-1.5 min-w-0 overflow-x-auto">
-              <HintTooltip label="Attach files">
+              <HintTooltip :label="t('sessions.composer.attachFiles')">
                 <button
                   type="button"
                   class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
-                  aria-label="Attach files"
+                  :aria-label="t('sessions.composer.attachFiles')"
                   tabindex="-1"
                   @mousedown.prevent
                   @click="openFilePicker"
@@ -527,11 +528,11 @@ defineExpose({
               <slot name="toolbar-left" />
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <HintTooltip label="Commands and skills" shortcut="/">
+              <HintTooltip :label="t('sessions.composer.commandsAndSkills')" shortcut="/">
                 <button
                   type="button"
                   class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                  aria-label="Browse commands and skills"
+                  :aria-label="t('sessions.composer.browseCommands')"
                   tabindex="-1"
                   @mousedown.prevent
                   @click="ac.openAll()"
@@ -541,19 +542,19 @@ defineExpose({
               </HintTooltip>
               <template v-if="voice && !conversation">
                 <span v-if="mic.state.value==='listening'" class="text-xs tabular-nums"
-                  ><meter :value="mic.level.value" max="0.25" class="w-12" /> {{mic.seconds.value}}s</span
+                  ><meter :value="mic.level.value" max="0.25" class="w-12" /> {{ t('sessions.composer.seconds', { count: mic.seconds.value }) }}</span
                 >
-                <span v-else-if="mic.state.value!=='idle'" class="text-xs">{{mic.state.value}}…</span>
+                <span v-else-if="mic.state.value!=='idle'" class="text-xs">{{ t(`sessions.composer.micState.${mic.state.value}`) }}</span>
                 <HintTooltip
-                  :label="mic.state.value === 'listening' ? 'Stop dictation' : 'Dictate'"
-                  :rows="[{ label: 'Hold to talk', shortcut: voice.pushToTalkShortcut }]"
+                  :label="mic.state.value === 'listening' ? t('sessions.composer.stopDictation') : t('sessions.composer.dictate')"
+                  :rows="[{ label: t('sessions.composer.holdToTalk'), shortcut: voice.pushToTalkShortcut }]"
                 >
                   <button
                     type="button"
                     class="rounded p-1 hover:bg-muted"
                     :class="{'text-destructive':mic.state.value==='listening'}"
                     :disabled="disabled||mic.state.value==='transcribing'"
-                    :aria-label="mic.state.value === 'listening' ? 'Stop dictation' : 'Dictate'"
+                    :aria-label="mic.state.value === 'listening' ? t('sessions.composer.stopDictation') : t('sessions.composer.dictate')"
                     @mousedown.prevent
                     @click="mic.toggle"
                   >
@@ -561,11 +562,11 @@ defineExpose({
                   </button>
                 </HintTooltip>
               </template>
-              <HintTooltip v-if="props.isRunning" label="Stop agent">
+              <HintTooltip v-if="props.isRunning" :label="t('sessions.composer.stopAgent')">
                 <button
                   type="button"
                   class="rounded p-1 text-destructive hover:text-destructive/80 hover:bg-destructive/10 transition-colors"
-                  aria-label="Stop agent"
+                  :aria-label="t('sessions.composer.stopAgent')"
                   @mousedown.prevent
                   @click="emit('stop')"
                 >
@@ -577,20 +578,20 @@ defineExpose({
                   v-show="text.trim() || attachments.length > 0"
                   type="button"
                   class="flex items-center gap-1 rounded bg-primary px-1.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
-                  :aria-label="`${deliveryLabel(defaultMidTurnDelivery)} (${defaultShortcutLabel}); ${deliveryLabel(oppositeMidTurnDelivery).toLowerCase()} instead with ${oppositeShortcutLabel}`"
+                  :aria-label="t('sessions.composer.deliveryAria', { action: deliveryLabel(defaultMidTurnDelivery), shortcut: defaultShortcutLabel, alternative: deliveryLabel(oppositeMidTurnDelivery), alternativeShortcut: oppositeShortcutLabel })"
                   :disabled="disabled || sending"
                   @mousedown.prevent
                   @click="deliverDefault"
                 >
                   <SendHorizontal :size="16" />
-                  Send
+                  {{ t('sessions.composer.send') }}
                 </button>
               </HintTooltip>
-              <HintTooltip v-else label="Send message" shortcut="Enter">
+              <HintTooltip v-else :label="t('sessions.composer.sendMessage')" shortcut="Enter">
                 <button
                   type="button"
                   class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                  aria-label="Send message"
+                  :aria-label="t('sessions.composer.sendMessage')"
                   :disabled="disabled || sending || (!text.trim() && attachments.length === 0)"
                   @mousedown.prevent
                   @click="send"

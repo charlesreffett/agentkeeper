@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Check, ChevronDown } from '@/components/icons/app-icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { HintTooltip } from '@/components/ui/tooltip'
+import { t } from '@/i18n'
 
 export interface SessionControlOption {
   value: string
@@ -44,7 +45,7 @@ function select(value: string) {
         <span class="min-w-0 flex-1">
           <span class="flex items-center gap-1.5 text-sm font-medium">
             {{ option.label }}
-            <span v-if="option.isDefault" class="rounded border border-muted-foreground/40 px-1 py-px text-[9px] font-normal uppercase text-muted-foreground">Default</span>
+            <span v-if="option.isDefault" class="rounded border border-muted-foreground/40 px-1 py-px text-[9px] font-normal uppercase text-muted-foreground">{{ t('sessions.default') }}</span>
           </span>
           <span v-if="option.description" class="block text-xs leading-relaxed text-muted-foreground">{{ option.description }}</span>
         </span>

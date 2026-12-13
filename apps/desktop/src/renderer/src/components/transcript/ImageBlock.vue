@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 import type { ContentBlock } from '@shared/ipc-contract'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   block: ContentBlock & { type: 'image' }
@@ -26,7 +27,7 @@ const src = (() => {
     v-if="src"
     :src="src"
     class="w-20 h-20 object-cover rounded border border-border cursor-pointer"
-    alt="Attached image"
+    :alt="t('sessions.blocks.attachedImage')"
     @click="openTranscriptLightbox?.(src!)"
   />
 </template>
