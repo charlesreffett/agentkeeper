@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { PopoverPortal } from 'reka-ui'
 import { CircleArrowUp, Loader2 } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -42,41 +43,44 @@ function reviewInSettings() {
           <span class="flex-1 truncate">{{ label }}</span>
         </SidebarMenuButton>
       </PopoverTrigger>
-      <PopoverContent side="right" align="end" class="w-80 p-0">
-        <div class="border-b px-3 py-2">
-          <p class="text-sm font-medium">Updates</p>
-          <p class="text-xs text-muted-foreground">Running turns finish on the version they started with.</p>
-        </div>
-        <ul class="divide-y">
-          <li v-if="appPending && app" class="flex items-center gap-3 px-3 py-2.5">
-            <div class="min-w-0 flex-1">
-              <p class="text-sm">AgentKeeper</p>
-              <p class="text-xs tabular-nums text-muted-foreground">{{ app.currentVersion }} → {{ app.availableVersion }}</p>
-            </div>
-            <Button v-if="app.status === 'available'" size="sm" variant="outline" @click="download">Download</Button>
-            <Button v-else-if="app.status === 'downloaded'" size="sm" @click="install">Restart</Button>
-            <span v-else class="text-xs tabular-nums text-muted-foreground">{{ app.progressPercent ?? 0 }}%</span>
-          </li>
-          <li v-for="h in outdated" :key="h.harnessId" class="flex items-center gap-3 px-3 py-2.5">
-            <div class="min-w-0 flex-1">
-              <p class="text-sm">{{ h.harnessName }}</p>
-              <p class="text-xs tabular-nums text-muted-foreground">{{ h.currentVersion }} → {{ h.latestVersion }}</p>
-            </div>
-            <Button v-if="h.canUpdate" size="sm" variant="outline" :disabled="h.activity !== 'idle'" @click="update([h.harnessId])">
-              {{ h.activity === 'updating' ? 'Updating…' : 'Update' }}
-            </Button>
-            <Button v-else size="sm" variant="ghost" @click="reviewInSettings">How to</Button>
-          </li>
-          <li v-for="h in busy.filter((b) => b.status !== 'outdated')" :key="`busy-${h.harnessId}`" class="flex items-center gap-3 px-3 py-2.5">
-            <p class="min-w-0 flex-1 text-sm">{{ h.harnessName }}</p>
-            <span class="text-xs text-muted-foreground">Updating…</span>
-          </li>
-        </ul>
-        <div class="flex items-center justify-between gap-2 border-t px-3 py-2">
-          <Button size="sm" variant="ghost" @click="reviewInSettings">Settings</Button>
-          <Button v-if="updatable.length > 1" size="sm" :disabled="busy.length > 0" @click="update(updatable.map((h) => h.harnessId))">Update all</Button>
-        </div>
-      </PopoverContent>
+      <!-- Keep the panel above the composer and its project picker stacking context. -->
+      <PopoverPortal>
+        <PopoverContent side="right" align="end" class="w-80 p-0">
+          <div class="border-b px-3 py-2">
+            <p class="text-sm font-medium">Updates</p>
+            <p class="text-xs text-muted-foreground">Running turns finish on the version they started with.</p>
+          </div>
+          <ul class="divide-y">
+            <li v-if="appPending && app" class="flex items-center gap-3 px-3 py-2.5">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm">AgentKeeper</p>
+                <p class="text-xs tabular-nums text-muted-foreground">{{ app.currentVersion }} → {{ app.availableVersion }}</p>
+              </div>
+              <Button v-if="app.status === 'available'" size="sm" variant="outline" @click="download">Download</Button>
+              <Button v-else-if="app.status === 'downloaded'" size="sm" @click="install">Restart</Button>
+              <span v-else class="text-xs tabular-nums text-muted-foreground">{{ app.progressPercent ?? 0 }}%</span>
+            </li>
+            <li v-for="h in outdated" :key="h.harnessId" class="flex items-center gap-3 px-3 py-2.5">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm">{{ h.harnessName }}</p>
+                <p class="text-xs tabular-nums text-muted-foreground">{{ h.currentVersion }} → {{ h.latestVersion }}</p>
+              </div>
+              <Button v-if="h.canUpdate" size="sm" variant="outline" :disabled="h.activity !== 'idle'" @click="update([h.harnessId])">
+                {{ h.activity === 'updating' ? 'Updating…' : 'Update' }}
+              </Button>
+              <Button v-else size="sm" variant="ghost" @click="reviewInSettings">How to</Button>
+            </li>
+            <li v-for="h in busy.filter((b) => b.status !== 'outdated')" :key="`busy-${h.harnessId}`" class="flex items-center gap-3 px-3 py-2.5">
+              <p class="min-w-0 flex-1 text-sm">{{ h.harnessName }}</p>
+              <span class="text-xs text-muted-foreground">Updating…</span>
+            </li>
+          </ul>
+          <div class="flex items-center justify-between gap-2 border-t px-3 py-2">
+            <Button size="sm" variant="ghost" @click="reviewInSettings">Settings</Button>
+            <Button v-if="updatable.length > 1" size="sm" :disabled="busy.length > 0" @click="update(updatable.map((h) => h.harnessId))">Update all</Button>
+          </div>
+        </PopoverContent>
+      </PopoverPortal>
     </Popover>
   </SidebarMenuItem>
 </template>
