@@ -110,7 +110,7 @@ const form = ref<{
 function slugify(s: string): string {
   return s
     .toLowerCase()
-    .normalize('NFKD')
+    .normalize('NFKD') // i18n-ignore: normalization form
     .replace(/[^a-z0-9\s_-]/g, '')
     .replace(/[\s_]+/g, '-')
     .replace(/-+/g, '-')

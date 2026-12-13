@@ -310,6 +310,8 @@ export interface HarnessLimitWindow {
   /** Stable per harness, e.g. `five_hour`, `seven_day_opus`, `primary`. */
   id: string
   label: string
+  /** Model or product a weekly window is limited to, e.g. `Opus`. */
+  scope?: string
   /** 0–100; may exceed 100 when a plan allows overage. */
   usedPercent: number
   /** Rolling window length; null for non-rolling allowances such as monthly credits. */

@@ -1,4 +1,5 @@
 import type { PushReviewFinding, PushReviewVerdict } from '../shared/ipc-contract'
+import { t } from './translate'
 
 export function parseReviewResponse(text: string): {
   verdict: PushReviewVerdict
@@ -7,7 +8,7 @@ export function parseReviewResponse(text: string): {
 } {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('Reviewer did not return JSON.')
+  if (start < 0 || end <= start) throw new Error(t('errors.pushReviewPolicy.reviewerDidNotReturnJson'))
   const raw = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>
   const findings = Array.isArray(raw.findings)
     ? raw.findings.flatMap((f): PushReviewFinding[] => {

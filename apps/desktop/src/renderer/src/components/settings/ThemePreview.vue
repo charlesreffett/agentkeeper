@@ -32,6 +32,7 @@ const style = computed(() => ({
       <div class="flex min-w-0 flex-1 flex-col gap-2.5 p-3">
         <div class="flex items-center gap-2">
           <FolderGit2 class="size-3.5 text-muted-foreground" />
+          <!-- i18n-ignore: sample branch name -->
           <span class="truncate text-xs font-medium">feat/theme-engine</span>
           <span class="ml-auto rounded-full bg-success/15 px-1.5 py-0.5 text-[10px] font-medium text-success">{{ t('settings.preview.running') }}</span>
         </div>

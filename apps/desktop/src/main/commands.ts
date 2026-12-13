@@ -4,6 +4,7 @@ import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { isGeneralProject, type SlashCommand } from '../shared/ipc-contract'
 import { getHarness, harnessRegistry } from './harness/index'
+import { t } from './translate'
 
 const VALID_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const canonicalDir = (scope: 'project' | 'global', project: string) => scope === 'project' ? path.join(project, '.agents', 'commands') : path.join(os.homedir(), '.agents', 'commands')
@@ -109,7 +110,7 @@ export function resolveCommand(commands: SlashCommand[], id: string): SlashComma
   for (const scope of ['project', 'global'] as const) {
     const scoped = commands.filter(c => c.scope === scope && c.id === id); if (!scoped.length) continue
     const shared = scoped.filter(c => c.shared); if (shared.length === 1) return shared[0]!
-    if (shared.length > 1 || scoped.length > 1) throw new Error(`Command /${id} is ambiguous; choose a specific command source.`)
+    if (shared.length > 1 || scoped.length > 1) throw new Error(t('errors.commands.commandIsAmbiguousChooseASpecific', { id }))
     return scoped[0]!
   }
   // Plugin entries are expanded by their harness, never by AgentKeeper.
@@ -122,12 +123,12 @@ async function atomicWrite(file: string, content: string) {
 }
 
 export async function saveCommand(scope: 'project' | 'global', project: string, id: string, body: string, existing?: SlashCommand): Promise<SlashCommand> {
-  if (!VALID_ID.test(id)) throw new Error('Command ID must use lowercase letters, numbers, and single hyphens.')
+  if (!VALID_ID.test(id)) throw new Error(t('errors.commands.commandIdMustUseLowercaseLetters'))
   if (existing && !existing.shared) {
-    if (existing.scope === 'plugin' || existing.id !== id || existing.scope !== scope) throw new Error('Command identity cannot be changed while editing.')
+    if (existing.scope === 'plugin' || existing.id !== id || existing.scope !== scope) throw new Error(t('errors.commands.commandIdentityCannotBeChangedWhile'))
     const owner = scope === 'project' ? existing.projectPath ?? project : project
     const current = (await listCommands(owner)).find(c => c.scope === scope && c.path === path.resolve(existing.path))
-    if (!current) throw new Error('Command is no longer installed.')
+    if (!current) throw new Error(t('errors.commands.commandIsNoLongerInstalled'))
     await atomicWrite(current.path, body.trimEnd() + '\n')
     return { ...current, name: title(body, id), body: body.trimEnd() }
   }
@@ -136,32 +137,32 @@ export async function saveCommand(scope: 'project' | 'global', project: string, 
 }
 
 export async function removeCommand(project: string, selected: SlashCommand) {
-  if (selected.scope === 'plugin') throw new Error('Plugin commands are read-only.')
+  if (selected.scope === 'plugin') throw new Error(t('errors.commands.pluginCommandsAreReadOnly'))
   const owner = selected.scope === 'project' ? selected.projectPath ?? project : project
-  const found = (await listCommands(owner)).find(c => c.scope === selected.scope && c.path === path.resolve(selected.path)); if (!found) throw new Error('Command is no longer installed.')
+  const found = (await listCommands(owner)).find(c => c.scope === selected.scope && c.path === path.resolve(selected.path)); if (!found) throw new Error(t('errors.commands.commandIsNoLongerInstalled'))
   const allowed = roots(found.scope as 'project' | 'global', owner).map(r => r.path); const canonical = canonicalDir(found.scope as 'project' | 'global', owner)
   for (const location of [...found.locations].sort((a, b) => Number(within(canonical, a)) - Number(within(canonical, b)))) {
-    if (!allowed.some(root => within(root, location))) throw new Error('Refusing to remove a command outside registered command directories.')
+    if (!allowed.some(root => within(root, location))) throw new Error(t('errors.commands.refusingToRemoveACommandOutside'))
     await fs.unlink(location).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error })
   }
 }
 
 export async function adoptCommand(project: string, selected: SlashCommand, backupBase: string) {
-  if (selected.scope === 'plugin') throw new Error('Plugin commands are read-only.')
+  if (selected.scope === 'plugin') throw new Error(t('errors.commands.pluginCommandsAreReadOnly'))
   const owner = selected.scope === 'project' ? selected.projectPath ?? project : project
-  const found = (await listCommands(owner)).find(c => c.scope === selected.scope && c.path === path.resolve(selected.path)); if (!found) throw new Error('Command is no longer installed.')
-  if (found.shared) return; if (found.conflict) throw new Error('Resolve the same-ID conflict before making this command shared.')
-  const allowed = roots(found.scope as 'project' | 'global', owner).map(r => r.path); const source = found.locations.find(l => allowed.some(r => within(r, l))); if (!source) throw new Error('Command is outside registered command directories.')
+  const found = (await listCommands(owner)).find(c => c.scope === selected.scope && c.path === path.resolve(selected.path)); if (!found) throw new Error(t('errors.commands.commandIsNoLongerInstalled'))
+  if (found.shared) return; if (found.conflict) throw new Error(t('errors.commands.resolveTheSameIdConflictBefore'))
+  const allowed = roots(found.scope as 'project' | 'global', owner).map(r => r.path); const source = found.locations.find(l => allowed.some(r => within(r, l))); if (!source) throw new Error(t('errors.commands.commandIsOutsideRegisteredCommandDirectories'))
   const destination = path.join(canonicalDir(found.scope as 'project' | 'global', owner), `${found.id}.md`)
-  try { await fs.lstat(destination); throw new Error(`A shared command named '${found.id}' already exists.`) } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+  try { await fs.lstat(destination); throw new Error(t('errors.commands.aSharedCommandNamedAlreadyExists', { id: found.id })) } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   const token = `${Date.now()}-${randomUUID()}`; const backup = path.join(backupBase, 'command-backups', found.scope, token, `${found.id}.md`)
   await atomicWrite(destination, await fs.readFile(source, 'utf8')); let moved = false
-  try { await fs.mkdir(path.dirname(backup), { recursive: true }); await fs.rename(source, backup); moved = true; const linked = await reconcileCommandLinks(destination, [path.dirname(source)]); if (linked[0]?.status === 'conflict') throw new Error('Could not create compatibility link.'); await reconcile(found.scope as 'project' | 'global', owner) }
+  try { await fs.mkdir(path.dirname(backup), { recursive: true }); await fs.rename(source, backup); moved = true; const linked = await reconcileCommandLinks(destination, [path.dirname(source)]); if (linked[0]?.status === 'conflict') throw new Error(t('errors.commands.couldNotCreateCompatibilityLink')); await reconcile(found.scope as 'project' | 'global', owner) }
   catch (error) { if (moved) { await fs.unlink(source).catch(() => {}); await fs.rename(backup, source).catch(() => {}) }; await fs.unlink(destination).catch(() => {}); throw error }
 }
 
 const GENERATION_PROMPT = 'Generate an agent slash command as Markdown. Output only Markdown beginning with one H1. Use $ARGUMENTS for invocation arguments.'
 export async function generateCommandContent(prompt: string): Promise<string> {
   const output = (await getHarness().runPrompt(`${GENERATION_PROMPT}\n\n${prompt}`, { cwd: os.homedir() })).trim()
-  if (!output.startsWith('#')) throw new Error('Generation returned unexpected format — try rephrasing the prompt.'); return output
+  if (!output.startsWith('#')) throw new Error(t('errors.commands.generationReturnedUnexpectedFormatTryRephrasing')); return output
 }

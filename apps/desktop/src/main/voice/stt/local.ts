@@ -5,9 +5,10 @@ import { existsSync, promises as fs } from 'node:fs'
 import type { SpeechToTextEngine } from '../registry'
 import { deadline } from '../network'
 import { wav } from './http'
+import { InternalError, t } from '../../translate'
 const root = () => join(app.getPath('userData'), 'voice', 'models')
 function file(model = 'tiny') {
-  if (model !== 'tiny') throw Error('Unknown Whisper model')
+  if (model !== 'tiny') throw new InternalError('Unknown Whisper model')
   return join(root(), 'ggml-tiny.bin')
 }
 export async function deleteModel(model: string) {
@@ -19,7 +20,7 @@ export async function downloadModel(model: string, progress: (percent: number) =
   const res = await fetch('https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin', {
     signal: AbortSignal.timeout(600000),
   })
-  if (!res.ok || !res.body) throw Error('Could not download Whisper model')
+  if (!res.ok || !res.body) throw Error(t('errors.voice.downloadFailed'))
   const temp = target + randomUUID()
   const hash = createHash('sha256')
   let size = 0,
@@ -32,7 +33,7 @@ export async function downloadModel(model: string, progress: (percent: number) =
         const { done, value } = await reader.read()
         if (done) break
         size += value.length
-        if (size > 77691713) throw Error('Unexpected download size')
+        if (size > 77691713) throw new InternalError('Unexpected download size')
         hash.update(value)
         await handle.writeFile(value)
         const percent = Math.floor((size * 99) / 77691713)
@@ -42,7 +43,7 @@ export async function downloadModel(model: string, progress: (percent: number) =
       await handle.close()
     }
     if (hash.digest('hex') !== 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21')
-      throw Error('Model integrity check failed')
+      throw Error(t('errors.voice.integrityFailed'))
     await fs.rename(temp, target)
     progress(100)
   } finally {
@@ -52,7 +53,7 @@ export async function downloadModel(model: string, progress: (percent: number) =
 export const local: SpeechToTextEngine = {
   descriptor: {
     id: 'local-whisper',
-    label: 'Whisper · on this device',
+    get label() { return t('errors.voice.whisperLocal') },
     direction: 'stt',
     kind: 'self-hosted',
     runsIn: 'main',
@@ -62,9 +63,9 @@ export const local: SpeechToTextEngine = {
   isAvailable: (c) =>
     (!c.model || c.model === 'tiny') && existsSync(file())
       ? { ok: true }
-      : { ok: false, reason: 'Download a model in Voice settings' },
+      : { ok: false, reason: t('errors.voice.downloadModel') },
   async listModels() {
-    return [{ id: 'tiny', label: 'Tiny · multilingual (78 MB)', installed: existsSync(file()) }]
+    return [{ id: 'tiny', label: t('errors.voice.tinyModel'), installed: existsSync(file()) }]
   },
   async transcribe(pcm, c) {
     const signal = deadline(c.signal)

@@ -28,6 +28,7 @@ import type {
   PushReviewVerdict,
   SessionActivity,
 } from '../shared/ipc-contract'
+import { t } from './translate'
 
 const exec = promisify(execFile)
 
@@ -253,7 +254,7 @@ async function resolveBase(cwd: string): Promise<{ ref: string; sha: string }> {
       return { ref, sha }
     } catch { /* try next */ }
   }
-  throw new Error('Could not find a base branch (tried origin/HEAD, origin/main, origin/master, main, master).')
+  throw new Error(t('errors.planOrchestration.couldNotFindABaseBranch'))
 }
 
 function buildReviewPrompt(input: {
@@ -287,13 +288,13 @@ function buildReviewPrompt(input: {
 
 export async function reviewPush(caller: McpCaller): Promise<PushReview> {
   const cwd = caller.cwd
-  if (!cwd) throw new Error('This session has no working directory to review.')
+  if (!cwd) throw new Error(t('errors.planOrchestration.thisSessionHasNoWorkingDirectory'))
   const dirty = await git(cwd, ['status', '--porcelain', '--untracked-files=no'])
-  if (dirty) throw new Error('Uncommitted changes to tracked files. Commit first — a review receipt covers one exact commit.')
+  if (dirty) throw new Error(t('errors.planOrchestration.uncommittedChangesToTrackedFilesCommit'))
 
   const headSha = await git(cwd, ['rev-parse', 'HEAD'])
   const base = await resolveBase(cwd)
-  if (base.sha === headSha) throw new Error(`No commits ahead of ${base.ref}; nothing to review.`)
+  if (base.sha === headSha) throw new Error(t('errors.planOrchestration.noCommitsAheadOfNothingTo', { ref: base.ref }))
 
   const [stat, log, fullDiff] = await Promise.all([
     git(cwd, ['diff', '--stat', `${base.sha}..${headSha}`]),

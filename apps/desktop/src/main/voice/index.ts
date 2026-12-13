@@ -7,6 +7,7 @@ import { Registry, VoiceError } from './registry'
 import { local, downloadModel, deleteModel } from './stt/local'
 import { httpStt } from './stt/http'
 import { macSpeech } from './stt/os-macos'
+import { InternalError, t } from '../translate'
 export const registry = new Registry()
 for (const engine of [
   systemSpeech,
@@ -29,7 +30,7 @@ export async function transcribe(audio: ArrayBuffer, signal: AbortSignal, langua
     audio.byteLength % 2 ||
     audio.byteLength > 9600000
   )
-    throw new VoiceError('Expected up to five minutes of mono PCM16')
+    throw new VoiceError(t('errors.voice.audioTooLong'))
   const { engine, cfg, reason } = await registry.resolve('stt', settings())
   const { text } = await engine.transcribe(audio, {
     ...cfg,
@@ -38,7 +39,7 @@ export async function transcribe(audio: ArrayBuffer, signal: AbortSignal, langua
     localOnly: !!reason,
   })
   signal.throwIfAborted()
-  if (typeof text !== 'string') throw new VoiceError('Invalid speech response')
+  if (typeof text !== 'string') throw new VoiceError(t('errors.voice.invalidResponse'))
   return { text: text.trim(), reason }
 }
 export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => void, wc: Electron.WebContents) {
@@ -52,7 +53,7 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
   wc.once('destroyed', clearJobs)
   wc.on('render-process-gone', clearJobs)
   async function run<T>(id: string, fn: (signal: AbortSignal) => Promise<T>) {
-    if (jobs.has(id)) throw Error('Duplicate voice request')
+    if (jobs.has(id)) throw new InternalError('Duplicate voice request')
     const job = new AbortController()
     jobs.set(id, job)
     try {
@@ -75,7 +76,7 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
       run(id, async (signal) => {
         const { engine, cfg } = await registry.resolve('tts', settings())
         if (engine.descriptor.id !== engineId || text.length > 4000)
-          throw Error('Voice configuration changed or text too long')
+          throw Error(t('errors.voice.configChanged'))
         for await (const chunk of engine.synthesize(text, { ...cfg, signal })) {
           signal.throwIfAborted()
           wc.send('voice:audio', { id, ...chunk })
@@ -93,21 +94,21 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
       return 'listVoices' in e ? e.listVoices(cfg(id)) : []
     },
     downloadModel: async (id, m) => {
-      if (registry.get(id) !== local) throw Error('Unsupported engine')
+      if (registry.get(id) !== local) throw new InternalError('Unsupported engine')
       await downloadModel(m, (p) => {
         if (!wc.isDestroyed()) wc.send('voice:progress', p)
       })
     },
     deleteModel: async (id, m) => {
-      if (registry.get(id) !== local) throw Error('Unsupported engine')
+      if (registry.get(id) !== local) throw new InternalError('Unsupported engine')
       await deleteModel(m)
     },
     setEngineSecret: async (id, key) => {
       const { needsEndpoint, needsApiKey } = registry.get(id).descriptor.capabilities
-      if (!needsApiKey && !needsEndpoint) throw Error('This engine does not use an API key')
-      if (typeof key !== 'string' || !key.trim()) throw Error('Enter an API key')
+      if (!needsApiKey && !needsEndpoint) throw Error(t('errors.voice.noApiKeyNeeded'))
+      if (typeof key !== 'string' || !key.trim()) throw Error(t('errors.voice.enterApiKey'))
       const endpoint = cfg(id).endpoint
-      if (needsEndpoint && !endpoint) throw Error('Set the server address before saving the key')
+      if (needsEndpoint && !endpoint) throw Error(t('errors.voice.setServerFirst'))
       const value = needsEndpoint ? JSON.stringify({ origin: new URL(endpoint!).origin, key }) : key
       await secrets.set(`voice:${id}`, value)
     },

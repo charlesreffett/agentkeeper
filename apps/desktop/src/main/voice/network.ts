@@ -1,20 +1,21 @@
 import { secrets } from '../secrets'
 import { VoiceError } from './registry'
 import type { EngineConfig } from '../../shared/voice'
+import { t } from '../translate'
 export async function ready(id: string, c: EngineConfig, cloud: boolean) {
   if (cloud) {
     try {
       return (await secrets.has(`voice:${id}`))
         ? { ok: true }
-        : { ok: false, reason: 'Add an API key in Voice settings' }
+        : { ok: false, reason: t('errors.voice.addApiKey') }
     } catch {
       // A locked credential store makes the engine unavailable. Let the
       // resolver try local speech without forwarding native keychain errors.
-      return { ok: false, reason: 'Cannot access the voice API key in the system keychain' }
+      return { ok: false, reason: t('errors.voice.keychainUnavailable') }
     }
   }
   if (!c.endpoint || !/^https?:\/\//i.test(c.endpoint))
-    return { ok: false, reason: 'Enter an HTTP or HTTPS server address' }
+    return { ok: false, reason: t('errors.voice.enterServerAddress') }
   return { ok: true }
 }
 export async function request(
@@ -43,13 +44,13 @@ export async function request(
     redirect: 'error',
   }).catch(() => {
     signal.throwIfAborted()
-    throw new VoiceError('Cannot reach speech server. Check the address and connection.')
+    throw new VoiceError(t('errors.voice.unreachable'))
   })
   if (!response.ok)
     throw new VoiceError(
       [401, 403].includes(response.status)
-        ? 'Speech server rejected the API key'
-        : 'Speech server returned HTTP ' + response.status,
+        ? t('errors.voice.rejectedKey')
+        : t('errors.voice.httpStatus', { status: response.status }),
     )
   return response
 }

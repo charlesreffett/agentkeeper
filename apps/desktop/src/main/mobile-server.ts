@@ -181,7 +181,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       } catch (err) {
         if (res.headersSent) res.destroy()
         else if (!res.destroyed)
-          send(res, 400, { error: err instanceof VoiceError ? err.message : 'Speech synthesis failed' })
+          send(res, 400, { error: err instanceof VoiceError ? err.message : t('errors.voice.synthesisFailed') })
       }
       return
     }
@@ -204,7 +204,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       } catch (err) {
         if (!res.destroyed)
           send(res, 400, {
-            error: err instanceof VoiceError ? err.message : 'Transcription failed. Check desktop Voice settings.',
+            error: err instanceof VoiceError ? err.message : t('errors.voice.transcriptionFailed'),
           })
       }
       return
@@ -650,7 +650,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
     }
     if (!checkAuth(req, secretKey)) {
       console.warn('[mobile-server] ws upgrade 401 unauthorized')
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n') // i18n-ignore: protocol
       socket.destroy()
       return
     }

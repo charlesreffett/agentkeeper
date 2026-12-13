@@ -10,6 +10,7 @@ import type {
   ComposerPredictionRequest,
   ComposerPredictionResult,
 } from '../shared/ipc-contract'
+import { InternalError } from './translate'
 
 const MAX_MESSAGES = 12
 const MAX_MESSAGE_CHARS = 4_000
@@ -20,7 +21,7 @@ const DISALLOWED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'Agent', 'Web
 const active = new Map<string, AbortController>()
 
 function boundedMessages(input: unknown): ComposerPredictionMessage[] {
-  if (!Array.isArray(input)) throw new Error('Prediction messages must be an array')
+  if (!Array.isArray(input)) throw new InternalError('Prediction messages must be an array')
   const candidates = input
     .slice(-MAX_MESSAGES)
     .filter((message): message is ComposerPredictionMessage => {
@@ -102,14 +103,14 @@ export async function generateComposerPrediction(
     typeof request.sourceEventId !== 'string' ||
     request.sourceEventId.length === 0
   ) {
-    throw new Error('Invalid prediction request')
+    throw new InternalError('Invalid prediction request')
   }
   if (!settingsStore.get().composerPredictionsEnabled) {
     return { sourceEventId: request.sourceEventId, suggestion: null }
   }
 
   const session = resolveSession(request.agentLocalId)
-  if (!session?.harnessId) throw new Error('No persisted harness session for prediction')
+  if (!session?.harnessId) throw new InternalError('No persisted harness session for prediction')
   const messages = boundedMessages(request.messages)
   if (messages.length === 0 || messages.at(-1)?.role !== 'assistant') {
     return { sourceEventId: request.sourceEventId, suggestion: null }

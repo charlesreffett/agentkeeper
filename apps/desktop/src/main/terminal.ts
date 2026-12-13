@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
+import { t } from './translate'
 
 const terminals = new Map<string, pty.IPty>()
 const outputBuffers = new Map<string, string>()
@@ -31,7 +32,7 @@ export function registerTerminalHandlers(): void {
         env: process.env as Record<string, string>,
       })
     } catch (err) {
-      throw new Error(`Failed to spawn terminal: ${err}`)
+      throw new Error(t('errors.terminal.failedToSpawnTerminal', { err }))
     }
     outputBuffers.set(id, '')
     ptyProcess.onData(data => {

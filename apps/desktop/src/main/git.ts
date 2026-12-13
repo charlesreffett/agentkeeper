@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { BranchInfo, GitStatus, RemoteSource, SwitchBranchOptions, SwitchResult } from '../shared/ipc-contract'
+import { t } from './translate'
 
 // ─── Mutation helpers ────────────────────────────────────────────────────────
 
@@ -51,7 +52,7 @@ const MAX_DIFF_BYTES = 40_000
 export async function getDiff(projectPath: string): Promise<string> {
   try {
     const { stdout } = await execFileAsync('git', ['-C', projectPath, 'diff', 'HEAD'])
-    return stdout.length > MAX_DIFF_BYTES ? stdout.slice(0, MAX_DIFF_BYTES) + '\n…(truncated)' : stdout
+    return stdout.length > MAX_DIFF_BYTES ? stdout.slice(0, MAX_DIFF_BYTES) + '\n' + t('errors.git.truncated') : stdout
   } catch {
     return ''
   }
@@ -77,7 +78,7 @@ export async function push(projectPath: string): Promise<string> {
     return (stdout + stderr).trim()
   } catch (err: unknown) {
     const e = err as { stderr?: string; message?: string }
-    throw new Error(e.stderr?.trim() || e.message || 'git push failed')
+    throw new Error(e.stderr?.trim() || e.message || t('errors.git.pushFailed'))
   }
 }
 
@@ -87,7 +88,7 @@ export async function pull(projectPath: string): Promise<string> {
     return (stdout + stderr).trim()
   } catch (err: unknown) {
     const e = err as { stderr?: string; message?: string }
-    throw new Error(e.stderr?.trim() || e.message || 'git pull failed')
+    throw new Error(e.stderr?.trim() || e.message || t('errors.git.pullFailed'))
   }
 }
 
@@ -170,7 +171,7 @@ export async function isGitRepo(projectPath: string): Promise<boolean> {
 
 export async function listBranches(projectPath: string): Promise<BranchInfo[]> {
   const SEP = '\x1f'
-  const format = ['%(refname)', '%(HEAD)', '%(upstream:short)', '%(upstream:track)', '%(committerdate:iso8601)', '%(contents:subject)'].join(SEP)
+  const format = ['%(refname)', '%(HEAD)', '%(upstream:short)', '%(upstream:track)', '%(committerdate:iso8601)', '%(contents:subject)'].join(SEP) // i18n-ignore: git format
   const [{ stdout }, wtMap, recentRanks] = await Promise.all([
     execFileAsync('git', ['-C', projectPath, 'for-each-ref', `--format=${format}`, 'refs/heads', 'refs/remotes']),
     worktreeBranchMap(projectPath),
@@ -254,7 +255,7 @@ async function hasTrackedChanges(projectPath: string): Promise<boolean> {
 
 function classifyGitError(err: unknown): SwitchResult {
   const e = err as { stderr?: string; message?: string }
-  const reason = (e.stderr ?? e.message ?? 'git switch failed').trim()
+  const reason = (e.stderr ?? e.message ?? t('errors.git.switchFailed')).trim()
   if (reason.includes('would be overwritten by checkout')) {
     return { ok: false, blocked: 'conflict', reason }
   }
@@ -315,7 +316,7 @@ export async function switchBranchCreate(
   // No dirty gate: `git switch -c` targets a brand-new branch — nothing to overwrite.
   try {
     if (await refExists(projectPath, `refs/heads/${name}`)) {
-      return { ok: false, blocked: 'git-error', reason: `Branch "${name}" already exists` }
+      return { ok: false, blocked: 'git-error', reason: t('errors.git.branchExists', { branch: name }) }
     }
     const args = ['switch', '-c', name, ...(from ? [from] : [])]
     await execFileAsync('git', ['-C', projectPath, ...args])

@@ -362,14 +362,28 @@ relative times:
 
 ### 6.5 Errors that cross IPC
 
-Today the main process throws English `Error`s and the renderer shows
-`error.message`. Change this:
+The main process has its own vue-i18n instance on the same catalogs and knows
+the UI language, so it translates errors when it throws them. Electron passes
+only `error.message` across IPC, and the renderer already shows that message,
+so no error-code plumbing is needed.
 
-- Add an `AppError` class in `shared/errors.ts` with `code` and `params`. IPC handlers serialize `{ code, params, message }`. The English `message` stays for logs.
-- The renderer helper `errorText(e)` translates `errors.<code>` and falls back to `message`.
-- Only errors a user can see get codes. That is about 490 sites in the "main-other" inventory.
-- Internal invariants, such as plugin protocol and sandbox broker violations, stay in English. They are not user-actionable, and translating them makes bug reports harder to search.
-- Harness adapter errors (Claude Code, Codex, OpenCode) wrap the third-party text. The wrapper is translated and the inner text stays verbatim.
+- Main modules import `t` from `main/translate.ts`. That module does not
+  import `electron`, so unit tests can load it; they get English.
+  `main/i18n.ts` registers the real instance at startup.
+- User-visible messages live in the `errors` namespace, grouped by module
+  (`errors.pluginManager.*`, `errors.voice.*`). Harness display text
+  (permission modes, settings fields, sign-in status, limit windows) lives in
+  `harness`.
+- Internal invariants throw `InternalError` from `main/translate.ts` and stay
+  in English. They are not user-actionable, and English keeps bug reports
+  searchable. The extractor skips them.
+- The plugin runtime (host, brokers, sandbox, protocol policies, path checks)
+  answers plugin authors over the protocol, so it stays English. The
+  extractor classifies those files as developer audience.
+- Harness errors wrap third-party text: the wrapper is translated and the
+  inner text stays verbatim (`Usage limit reached — {detail}`).
+- Text built at module load would freeze the launch language, so adapters
+  expose labels through getters or message keys resolved on read.
 
 ### 6.6 Agent prompts stay in English
 
@@ -469,7 +483,7 @@ The order puts the most visible strings first. Each PR is
 | 2e | `renderer-agencies`, `renderer-skills-commands` | ~251 |
 | 2f | `renderer-usage`, including the formatter migration | ~137 |
 | 2g | `renderer-plugins`, `renderer-other`, `shared` | ~358 |
-| 2h | `main-native` remainder, coded errors (`AppError`) for `main-other` and the user-facing part of `main-llm`, voice engine messages | ~620 |
+| 2h | `main-native` remainder, main-process errors translated at throw time (§6.5) for `main-other` and the user-facing part of `main-llm`, voice engine messages | ~620 |
 | 2i | Plugin SDK contract (locale API, manifest `%key%` + `l10n/`), then the GitHub and Jira plugins | ~241 |
 | 2j | `en-GB` overlay: spelling and vocabulary differences only (*colour*, *organise*, *cancelled*) | small |
 
@@ -537,7 +551,7 @@ These checks apply to every variant in the PR.
 
 ## 9. Out of scope and later
 
-- **The iOS companion.** It needs its own pass with String Catalogs (`.xcstrings`). The desktop `mobile-timeline.ts` and `mobile-server.ts` send display labels to iOS. When iOS is localized, those should become codes plus params, using the same pattern as `AppError`. Until then they stay English, and the ratchet allowlists those two files.
+- **The iOS companion.** It needs its own pass with String Catalogs (`.xcstrings`). The desktop `mobile-timeline.ts` and `mobile-server.ts` send display labels and errors to iOS, which currently follow the desktop UI language. When iOS is localized, those should become codes plus params so they follow the phone's language instead.
 - **Translating user-authored content and agent output.**
 - **RTL support.**
 - **More regional catalogs** beyond those listed (§4.2), for example a separate `es-MX`, `fr-BE`, or `en-AU` catalog. These regions already get their own formatting through `regionalFormat`, and their text through the closest variant.

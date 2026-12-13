@@ -8,6 +8,7 @@ import { getAllPricing, litellmRefreshedAt, refreshFromLiteLLM } from '../pricin
 import { settingsStore } from '../settings'
 import { IPC_CHANNELS, type UsageRetentionInfo, type UsageScanStatus } from '../../shared/ipc-contract'
 import type { ScanReply, ScanRequest } from './scan-worker'
+import { t } from '../translate'
 
 const DAY_MS = 86_400_000
 const RESCAN_INTERVAL_MS = 5 * 60_000
@@ -54,7 +55,7 @@ async function runScan(): Promise<void> {
   await refreshPricingIfStale()
   if (!status.running) return
   await new Promise<void>((resolve, reject) => {
-    const worker = utilityProcess.fork(workerPath, [], { serviceName: 'Usage scanner' })
+    const worker = utilityProcess.fork(workerPath, [], { serviceName: 'Usage scanner' }) // i18n-ignore: process name
     child = worker
     let settled = false
     const send = (request: ScanRequest) => worker.postMessage(request)
@@ -80,7 +81,7 @@ async function runScan(): Promise<void> {
     })
     worker.once('exit', (code) => {
       if (child === worker) child = null
-      if (!settled) reject(new Error(`Usage scanner exited before finishing (code ${code})`))
+      if (!settled) reject(new Error(t('errors.scanner.usageScannerExitedBeforeFinishingCode', { code })))
     })
     send({ type: 'scan', dbPath: getRawSqlite().name, sources: sources(), prices: getAllPricing(), cutoffMs: usageCutoffMs() })
   })

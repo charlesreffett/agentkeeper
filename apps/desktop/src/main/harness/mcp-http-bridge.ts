@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { InternalError } from '../translate'
 
 interface ConnectableMcpServer {
   _registeredTools?: Record<string, unknown>
@@ -19,7 +20,7 @@ export async function bridgeSdkMcpServer(value: unknown): Promise<{
 }> {
   const instance = (value as { type?: string; instance?: ConnectableMcpServer })?.instance
   if (!instance || typeof instance.connect !== 'function') {
-    throw new Error('OpenCode can only bridge SDK MCP server objects')
+    throw new InternalError('OpenCode can only bridge SDK MCP server objects')
   }
 
   const transport = new StreamableHTTPServerTransport({
@@ -48,7 +49,7 @@ export async function bridgeSdkMcpServer(value: unknown): Promise<{
   if (!address || typeof address === 'string') {
     server.close()
     await transport.close()
-    throw new Error('Failed to bind the OpenCode MCP bridge')
+    throw new InternalError('Failed to bind the OpenCode MCP bridge')
   }
 
   return {

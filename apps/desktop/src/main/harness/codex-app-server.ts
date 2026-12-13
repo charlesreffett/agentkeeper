@@ -1,4 +1,5 @@
 import { jsonLines, spawnHarnessProcess } from './cli-process'
+import { t } from '../translate'
 
 export const APP_SERVER_TIMEOUT_MS = 20_000
 
@@ -43,12 +44,12 @@ export async function withCodexAppServer<T>(
       const waiter = pending.get(id)!
       pending.delete(id)
       const error = record(message!['error'])
-      if (error) waiter.reject(new Error(typeof error['message'] === 'string' ? error['message'] : 'Codex rejected the request.'))
+      if (error) waiter.reject(new Error(typeof error['message'] === 'string' ? error['message'] : t('harness.errors.codexRejected')))
       else waiter.resolve(message!['result'])
     }
     failAll(controller.signal.aborted
-      ? new Error('Codex app-server did not respond in time.')
-      : spawnError ?? new Error('Codex app-server exited before responding.'))
+      ? new Error(t('errors.codexAppServer.codexAppServerDidNotRespond'))
+      : spawnError ?? new Error(t('errors.codexAppServer.codexAppServerExitedBeforeResponding')))
   })()
   reader.catch((error: unknown) => failAll(error instanceof Error ? error : new Error(String(error))))
 

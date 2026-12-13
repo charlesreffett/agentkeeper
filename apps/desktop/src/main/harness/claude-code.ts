@@ -14,6 +14,8 @@ import { claudeUsageReader } from './claude-usage'
 import { claudeLimitsFromUsage } from './claude-limits'
 import { parseSkillFrontmatter } from '../skill-frontmatter'
 import { cliFlagChoices } from './cli-help'
+import { t } from '../translate'
+import type { MessageKey } from '../../shared/i18n/messages'
 
 const execFileAsync = promisify(execFile)
 
@@ -54,13 +56,13 @@ const spawnClaudeCodeProcess: NonNullable<NonNullable<Parameters<typeof query>[0
  */
 // Display text for modes the CLI lists by id only. The set of modes still
 // comes from the CLI; an id missing here is shown as-is.
-const CLAUDE_MODE_TEXT: Record<string, { label: string; description?: string }> = {
-  bypassPermissions: { label: 'Full access', description: 'Allow commands and edits without prompts.' },
-  acceptEdits: { label: 'Auto-accept edits', description: 'Approve edits; other actions follow your permission rules.' },
-  manual: { label: 'Supervised', description: 'Actions not allowed by your permission rules need approval.' },
-  dontAsk: { label: "Don't ask", description: 'Deny anything your permission rules do not allow.' },
-  auto: { label: 'Auto', description: 'Claude decides which actions need approval.' },
-  plan: { label: 'Plan', description: 'Create a plan before making changes.' },
+const CLAUDE_MODE_TEXT: Record<string, { label: MessageKey; description: MessageKey }> = {
+  bypassPermissions: { label: 'harness.permission.claude.bypassPermissions', description: 'harness.permission.claude.bypassPermissionsHint' },
+  acceptEdits: { label: 'harness.permission.claude.acceptEdits', description: 'harness.permission.claude.acceptEditsHint' },
+  manual: { label: 'harness.permission.claude.manual', description: 'harness.permission.claude.manualHint' },
+  dontAsk: { label: 'harness.permission.claude.dontAsk', description: 'harness.permission.claude.dontAskHint' },
+  auto: { label: 'harness.permission.claude.auto', description: 'harness.permission.claude.autoHint' },
+  plan: { label: 'harness.permission.claude.plan', description: 'harness.permission.claude.planHint' },
 }
 
 // Modes that can stop and ask before acting.
@@ -72,8 +74,8 @@ const CLAUDE_APPROVAL_MODES = new Set(['manual', 'acceptEdits', 'auto'])
 export function claudePermissionModes(help: string): HarnessPermissionMode[] {
   return cliFlagChoices(help, '--permission-mode').map((value) => ({
     value,
-    label: CLAUDE_MODE_TEXT[value]?.label ?? value,
-    ...(CLAUDE_MODE_TEXT[value]?.description ? { description: CLAUDE_MODE_TEXT[value].description } : {}),
+    label: CLAUDE_MODE_TEXT[value] ? t(CLAUDE_MODE_TEXT[value].label) : value,
+    ...(CLAUDE_MODE_TEXT[value] ? { description: t(CLAUDE_MODE_TEXT[value].description) } : {}),
     ...(value === 'bypassPermissions' ? { isDefault: true } : {}),
     ...(value === 'plan' ? { plan: true } : {}),
     ...(value === 'manual' ? { aliases: ['default'] } : {}),
@@ -98,7 +100,7 @@ async function fetchClaudeNativeLatest(): Promise<string | null> {
     if (settings.autoUpdatesChannel === 'stable') channel = 'stable'
   } catch { /* no settings file: default channel */ }
   const response = await fetch(`https://downloads.claude.ai/claude-code-releases/${channel}`, { signal: AbortSignal.timeout(5_000) })
-  if (!response.ok) throw new Error(`Claude Code release feed answered ${response.status}`)
+  if (!response.ok) throw new Error(t('errors.claudeCode.claudeCodeReleaseFeedAnswered', { status: response.status }))
   const version = (await response.text()).trim()
   return /^\d+\.\d+\.\d+$/.test(version) ? version : null
 }
@@ -121,14 +123,16 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     skillInvocation: 'slash',
     inputDelivery: 'next-step',
   }
-  readonly configuration = {
-    fields: [
-      { id: 'configDir', label: 'Config directory', type: 'path' as const, env: 'CLAUDE_CONFIG_DIR', placeholder: '~/.claude', description: 'Use a separate Claude Code profile without changing HOME.' },
-      { id: 'apiKey', label: 'Anthropic API key', type: 'secret' as const, secret: true as const, env: 'ANTHROPIC_API_KEY', placeholder: 'sk-ant-…', description: 'Optional Console API key stored in the OS keychain.' },
-    ],
+  get configuration() {
+    return {
+      fields: [
+        { id: 'configDir', label: t('harness.config.claudeConfigDir'), type: 'path' as const, env: 'CLAUDE_CONFIG_DIR', placeholder: '~/.claude', description: t('harness.config.claudeConfigDirHint') },
+        { id: 'apiKey', label: t('harness.config.anthropicApiKey'), type: 'secret' as const, secret: true as const, env: 'ANTHROPIC_API_KEY', placeholder: 'sk-ant-…', description: t('harness.config.anthropicApiKeyHint') }, // i18n-ignore: key format
+      ],
+    }
   }
-  readonly authentication = {
-    login: { command: 'claude', args: ['auth', 'login'], label: 'Authenticate' },
+  get authentication() {
+    return { login: { command: 'claude', args: ['auth', 'login'], label: t('harness.config.authenticate') } }
   }
   readonly maintenance: HarnessMaintenanceDescriptor = {
     binary: () => resolveBin(CLAUDE_BIN),
@@ -189,7 +193,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         const m = msg as { type?: string; subtype?: string; result?: string }
         if (m.type === 'result') {
           if (m.subtype === 'success') return m.result ?? out
-          throw new Error(`Prompt failed: ${m.subtype ?? 'error'}`)
+          throw new Error(t('errors.claudeCode.promptFailed', { detail: m.subtype ?? 'error' }))
         }
       }
     } finally {
@@ -260,7 +264,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       const cancellable = q as unknown as { cancelAsyncMessage?: (uuid: string) => Promise<boolean> }
       options.inputControl.cancelQueued = async (uuid) => {
         if (!cancellable.cancelAsyncMessage) {
-          throw new Error('This Claude Agent SDK version cannot withdraw queued messages.')
+          throw new Error(t('errors.claudeCode.thisClaudeAgentSdkVersionCannot'))
         }
         return cancellable.cancelAsyncMessage(uuid)
       }
@@ -287,7 +291,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   async readLimits(): Promise<HarnessLimitSnapshot> {
     const auth = await this.resolvedAuth()
     if (auth.type === 'api-key' && auth.key) {
-      return { available: false, reason: 'Plan limits apply only to Claude subscriptions; this login uses an API key, billed per token.', windows: [], capturedAt: Date.now() }
+      return { available: false, reason: t('harness.limits.apiKeyLogin'), windows: [], capturedAt: Date.now() }
     }
     const configuredEnv = await resolveHarnessEnvironment(this)
     const abortController = new AbortController()
@@ -412,9 +416,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   async runCLI(args: string[], options?: HarnessCLIOptions): Promise<string> {
     const bin = resolveBin(CLAUDE_BIN)
     if (!bin) {
-      throw new Error(
-        "Claude binary not found — install Claude Code, set CLAUDE_BIN, or configure a bin path in settings.",
-      )
+      throw new Error(t('harness.auth.claudeBinaryNotFound'))
     }
     const configuredEnv = await resolveHarnessEnvironment(this, options?.env)
     const { stdout } = await execFileAsync(bin, args, {
@@ -435,13 +437,13 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
 
   async probeAuthDetail(): Promise<HarnessAuthDetail> {
     if (await harnessSecrets.has(this.id, 'apiKey')) {
-      return { type: 'api-key', status: 'authenticated', detail: 'Anthropic API key stored in the keychain.' }
+      return { type: 'api-key', status: 'authenticated', detail: t('harness.auth.anthropicKeyStored') }
     }
     try {
       await this.runCLI(['auth', 'status'], { timeout: 5_000 })
-      return { type: 'cli', status: 'authenticated', detail: 'Claude Code login is configured.' }
+      return { type: 'cli', status: 'authenticated', detail: t('harness.auth.claudeLoginConfigured') }
     } catch {
-      return { type: 'cli', status: 'unauthenticated', detail: 'Not authenticated — run `claude auth login`.' }
+      return { type: 'cli', status: 'unauthenticated', detail: t('harness.auth.claudeNotAuthenticated') }
     }
   }
 
@@ -450,7 +452,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     if (!bin) {
       return {
         available: false,
-        reason: "`claude` not found on PATH — install Claude Code or set CLAUDE_BIN.",
+        reason: t('harness.auth.claudeNotOnPath'),
       }
     }
     try {
@@ -460,12 +462,12 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       if (isMissingBinary(error)) {
         return {
           available: false,
-          reason: "`claude` not found on PATH — install Claude Code or set CLAUDE_BIN.",
+          reason: t('harness.auth.claudeNotOnPath'),
         }
       }
       return {
         available: false,
-        reason: `\`claude --version\` failed: ${error instanceof Error ? error.message : String(error)}`,
+        reason: t('harness.auth.versionFailed', { command: 'claude --version', detail: error instanceof Error ? error.message : String(error) }),
       }
     }
   }

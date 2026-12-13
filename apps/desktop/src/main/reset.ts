@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { ResetRequest, ResetResult } from '../shared/ipc-contract'
 import { SECRET_KEYS, secrets, harnessSecrets, type SecretKey } from './secrets'
+import { t } from './translate'
 
 async function removeSafely(p: string): Promise<void> {
   try {
@@ -49,7 +50,7 @@ export async function executeReset(request: ResetRequest): Promise<ResetResult> 
       result.appSettingsCleared = true
     } catch (err) {
       errors.push(
-        `app settings: ${err instanceof Error ? err.message : String(err)}`,
+        t('errors.reset.appSettings', { detail: err instanceof Error ? err.message : String(err) }),
       )
     }
   }
@@ -59,7 +60,7 @@ export async function executeReset(request: ResetRequest): Promise<ResetResult> 
       result.projectDefinitionsCleared = true
     } catch (err) {
       errors.push(
-        `project definitions: ${err instanceof Error ? err.message : String(err)}`,
+        t('errors.reset.projectDefinitions', { detail: err instanceof Error ? err.message : String(err) }),
       )
     }
   }
@@ -69,7 +70,7 @@ export async function executeReset(request: ResetRequest): Promise<ResetResult> 
       result.globalDefinitionsCleared = true
     } catch (err) {
       errors.push(
-        `global definitions: ${err instanceof Error ? err.message : String(err)}`,
+        t('errors.reset.globalDefinitions', { detail: err instanceof Error ? err.message : String(err) }),
       )
     }
   }

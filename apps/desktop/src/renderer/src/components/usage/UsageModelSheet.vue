@@ -68,8 +68,8 @@ function sessionName(s: UsageSessionRow): string {
 }
 
 function resumeCommand(s: UsageSessionRow): string {
-  const cli = s.harnessId === 'codex' ? `codex resume ${s.sessionId}` : `claude --resume ${s.sessionId}`
-  return s.cwd ? `cd ${JSON.stringify(s.cwd)} && ${cli}` : cli
+  const cli = s.harnessId === 'codex' ? `codex resume ${s.sessionId}` : `claude --resume ${s.sessionId}` // i18n-ignore: command line
+  return s.cwd ? `cd ${JSON.stringify(s.cwd)} && ${cli}` : cli // i18n-ignore: command line
 }
 
 async function copyResume(s: UsageSessionRow) {

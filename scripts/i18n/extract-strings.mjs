@@ -62,7 +62,7 @@ function walk(dir) {
 }
 
 // Attributes whose static values are never user-visible.
-const NON_UI_ATTRS = new Set([
+const NON_UI_ATTRS = new Set(['shortcut', 
   'class', 'style', 'id', 'key', 'ref', 'name', 'type', 'as', 'as-child', 'variant', 'size', 'side', 'align',
   'href', 'src', 'to', 'role', 'icon', 'mode', 'orientation', 'position', 'method', 'target', 'rel', 'for',
   'autocomplete', 'inputmode', 'spellcheck', 'dir', 'lang', 'xmlns', 'viewBox', 'viewbox', 'd', 'fill', 'stroke',
@@ -125,9 +125,11 @@ function isProse(raw) {
   if (/^#?[0-9a-f]{3,8}$/i.test(s)) return false
   if (/^(var|rgb|rgba|hsl|hsla|oklch|oklab|color-mix|calc|translate|url|conic-gradient|linear-gradient|radial-gradient)\(/.test(s)) return false
   if (/;\s*path=\//.test(s)) return false // cookies
+  if (/@\w+|\bexcluded\.|^\s*SUM\(/.test(raw) && /\b(AND|SUM|MAX|AS)\b/.test(raw)) return false // SQL fragments
   if (raw.includes('${…}') && /^(\s*(deg|px|%|em|rem|ms|s))*\s*$/.test(bare)) return false // CSS values
+  if (raw.includes('${…}') && /^[A-Z]+-$/.test(bare)) return false // ticket ids such as `PL-${n}`
   // Generated ids such as `${id}-phase-${n}` or `agentkeeper@${v}`; `${n}-day` stays copy.
-  if (raw.includes('${…}') && /^[a-z0-9/._@-]+$/.test(bare) && (/[/.@\d]/.test(bare) || /^-.*-$/.test(bare) || raw.split('${…}').length > 2)) return false
+  if (raw.includes('${…}') && /^[a-z0-9/._@-]+$/.test(bare) && (/[/.@\d]/.test(bare) || /^-.*-$|^--|[a-z]-$/.test(bare) || raw.split('${…}').length > 2)) return false
   if (/^--?[a-z]/i.test(s)) return false
   if (/^(default|script|style|img|font|connect|frame|media|object|worker|child|base|form)-src\b|^frame-ancestors\b/.test(s)) return false // CSP directives
   if (/,\s*(sans-serif|serif|monospace|system-ui)$/.test(s)) return false // CSS font stacks
@@ -177,12 +179,14 @@ function classify(node, sf) {
     if (ts.isPropertyAssignment(cur) && cur.name === child) return null
     if (ts.isPropertyAssignment(cur) && depth === 0) {
       const key = cur.name && (ts.isIdentifier(cur.name) || ts.isStringLiteral(cur.name)) ? cur.name.text : ''
-      if (/^(id|key|type|kind|channel|event|icon|route|path|name|value|status|state|class|className|variant|cmd|command|args|cwd|mode|scope|role|level|format|encoding|accelerator|role|method|harness|model|provider|engine|sql|pattern|regex|tool|toolName|queryKey|component|tag|slug|ext|mime|mimeType|color|tone|align|side|size|group|field)$/i.test(key)) return null
+      if (/^(id|key|type|kind|channel|event|icon|route|path|name|value|status|state|class|className|variant|cmd|command|args|cwd|mode|scope|role|level|format|encoding|accelerator|shortcut|role|method|harness|model|provider|engine|sql|pattern|regex|tool|toolName|queryKey|component|tag|slug|ext|mime|mimeType|color|tone|align|side|size|group|field)$/i.test(key)) return null
       if (/^(label|title|description|placeholder|message|detail|body|text|hint|tooltip|help|summary|heading|subtitle|empty|emptyText|confirm|cancel|buttons|reason|error|caption|ariaLabel|subject|prompt|systemPrompt|instructions)$/i.test(key)) kind = `prop:${key}`
     }
     if (ts.isElementAccessExpression(cur) && cur.argumentExpression === child) return null
     if (ts.isCaseClause(cur) && cur.expression === child) return null
     if (ts.isBinaryExpression(cur) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.InKeyword, ts.SyntaxKind.InstanceOfKeyword].includes(cur.operatorToken.kind)) return null
+    // InternalError marks invariant violations that deliberately stay in English.
+    if (ts.isNewExpression(cur) && calleeName(cur.expression) === 'InternalError') return null
     if (ts.isNewExpression(cur) && /Error$/.test(calleeName(cur.expression))) { kind = 'error'; break }
     if (ts.isThrowStatement(cur)) { kind = 'error'; break }
     if (ts.isCallExpression(cur) && cur.expression !== child) {
@@ -257,7 +261,7 @@ function extractVue(code, file) {
           const value = prop.value?.content ?? ''
           if (NON_UI_ATTRS.has(name) || name.startsWith('data-') || name.startsWith('v-') || name.startsWith('@')) continue
           if (!value || !/[A-Za-z]/.test(value)) continue
-          const prose = /^(aria-label|aria-description|title|placeholder|label|alt|description|tooltip|heading|empty-text|confirm-label|cancel-label|aria-placeholder)$/.test(name) ? !/^https?:\/\/\S+$/.test(value) : isProse(value)
+          const prose = /^(aria-label|aria-description|title|placeholder|label|alt|description|tooltip|heading|empty-text|confirm-label|cancel-label|aria-placeholder)$/.test(name) ? !/^https?:\/\/\S+$|^[\w-]+:\S*$/.test(value) : isProse(value)
           if (prose) out.push({ file, line: prop.loc.start.line, kind: `attr:${name}`, text: value, confidence: prose === 'lowercase' ? 'low' : 'high' })
         } else if (prop.type === 7 && prop.exp && prop.exp.content) { // directive
           const arg = prop.arg?.content ?? ''
@@ -331,7 +335,7 @@ for (const manifest of ['plugins/github/manifest.json', 'plugins/jira/manifest.j
 entries.push(...extractStaticAssets())
 
 // Product names stay in English in every locale.
-const BRAND_NAMES = new Set(['AgentKeeper', 'Vue Query'])
+const BRAND_NAMES = new Set(['AgentKeeper', 'Vue Query', 'Claude', 'Claude Code', 'Codex', 'Deepgram', 'Apple Speech', 'Copyright © 2024'])
 const seen = new Set()
 entries = entries.filter((e) => {
   if (BRAND_NAMES.has(e.text.trim())) return false
@@ -340,12 +344,15 @@ entries = entries.filter((e) => {
   seen.add(k)
   return true
 })
+const PLUGIN_RUNTIME = /src\/(main\/(plugin-work-item-policy|plugin-host|plugin-native-process-broker|plugin-network-broker|plugin-sandbox|plugin-sandbox-runtime|plugin-paths|plugin-loader|plugin-authority|plugins|plugin-\w+-policy)|preload\/plugin-sandbox)\.ts$/
 // Agent-facing text is model input, not UI copy; the plan keeps it in English.
-const AGENT_TEXT = /^(You are|Analyze this task|Execute the following|Revise the steps)|\b(update_plan|create_plan|get_plan|report_progress|send_messages?|review_push|MCP tool)\b/
+const AGENT_TEXT = /^(You are|You generate|Analyze this task|Execute the following|Revise the steps|Generate an agent|Create an agent skill|Use the "|Your previous turn was interrupted|Check what you already completed)|\b(update_plan|create_plan|get_plan|report_progress|send_messages?|review_push|MCP tool)\b/
 for (const e of entries) {
   e.area = AREAS.find((a) => a.match(e.file)).id
   if (e.file.includes('/shared/prompts/') || e.file.endsWith('renderer/src/lib/composerPrediction.ts') || /\/shared\/(session-context|file-mentions|transcript-history)\.ts$/.test(e.file) || AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
   // The i18n machinery itself holds endonyms and model-facing language names.
+  // The plugin runtime's errors go to plugin authors over the protocol (§6.5).
+  else if (PLUGIN_RUNTIME.test(e.file)) e.audience = 'developer'
   else if (e.area === 'packages' || /^\[[\w-]+\]/.test(e.text) || /\/(shared\/i18n\/|main\/i18n\.ts$)/.test(e.file)) e.audience = 'developer'
   else e.audience = 'user'
 }

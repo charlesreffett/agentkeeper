@@ -11,6 +11,8 @@ import { spawnHarnessProcess } from './cli-process'
 import { nextPromptForTurn } from './codex'
 import { readAcpUpdatesFile } from './acp-transcript'
 import { grokAuthDetail, grokUsageReader } from './grok-usage'
+import { t } from '../translate'
+import { harnessExitText } from './limit-labels'
 
 const execFileAsync = promisify(execFile)
 
@@ -32,7 +34,7 @@ class AcpConnection {
         const pending = this.pending.get(message.id)
         if (!pending) return
         this.pending.delete(message.id)
-        if (message.error) pending.reject(new Error(message.error.message ?? 'ACP request failed'))
+        if (message.error) pending.reject(new Error(message.error.message ?? t('harness.errors.acpRequestFailed')))
         else pending.resolve(message.result)
         return
       }
@@ -60,7 +62,7 @@ class AcpConnection {
     // EPIPE from writing to a dead agent must not become an uncaught exception;
     // the exit handler already reports the failure.
     child.stdin.on('error', () => {})
-    child.once('exit', (code, signal) => fail(`Harness exited with ${signal ? `signal ${signal}` : `code ${code}`}`))
+    child.once('exit', (code, signal) => fail(harnessExitText(code, signal)))
     child.once('error', (error) => fail(error.message))
   }
 
@@ -111,15 +113,15 @@ const ANSI = /\u001b\[[0-9;]*m/g
  *  only gives `subscriptionTier`. Once it reports usage, map it here and set
  *  `readLimits: readCursorLimits` on cursorHarness so the card appears. */
 export async function readCursorLimits(_runCLI: (args: string[]) => Promise<string>): Promise<HarnessLimitSnapshot> {
-  throw new Error('Cursor CLI does not report plan limits yet.')
+  throw new Error(t('errors.acp.cursorCliDoesNotReportPlan'))
 }
 
 /** `cursor-agent status` prints "✓ Logged in as <email>" when signed in. */
 export function cursorAuthFromStatus(output: string): HarnessAuthDetail {
   const text = output.replace(ANSI, '').trim()
   const match = /Logged in as\s+(\S+)/i.exec(text)
-  if (match && !/not logged in/i.test(text)) return { type: 'cli', status: 'authenticated', detail: `Signed in as ${match[1]}.` }
-  return { type: 'cli', status: 'unauthenticated', detail: 'Not signed in to Cursor.' }
+  if (match && !/not logged in/i.test(text)) return { type: 'cli', status: 'authenticated', detail: t('harness.auth.signedInAs', { account: match[1] }) }
+  return { type: 'cli', status: 'unauthenticated', detail: t('harness.auth.notSignedInCursor') }
 }
 
 export function modelsFromAcp(value: unknown, fallback: HarnessModelInfo): HarnessModelInfo[] {
@@ -208,14 +210,15 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     agencies: false, modelSelection: 'turn', customModels: true,
     skillInvocation: 'none',
   }
-  readonly authentication: HarnessAdapter['authentication']
   readonly maintenance: HarnessMaintenanceDescriptor
   readonly usage?: HarnessUsageReader
   readonly readLimits?: () => Promise<HarnessLimitSnapshot>
+  get authentication(): HarnessAdapter['authentication'] {
+    return { login: { ...this.config.login, label: t('harness.config.authenticate') } }
+  }
   constructor(private config: AcpHarnessConfig) {
     this.id = config.id
     this.name = config.name
-    this.authentication = { login: { ...config.login, label: 'Authenticate' } }
     const latestSelfVersion = config.latestSelfVersion
     this.maintenance = {
       binary: () => resolveBin(config.bin),
@@ -229,7 +232,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
 
   private bin(): string {
     const bin = resolveBin(this.config.bin)
-    if (!bin) throw new Error(`${this.name} binary not found — install \`${this.config.bin.fallbackBins[0]}\` or configure its bin path in settings.`)
+    if (!bin) throw new Error(t('errors.acp.binaryNotFoundInstallOrConfigure', { name: this.name, binary: this.config.bin.fallbackBins[0] }))
     return bin
   }
   private async connect(cwd: string, env?: Record<string, string>, signal?: AbortSignal) {
@@ -264,7 +267,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
       // history is already in the transcript, so drop it.
       if (options.resume) connection.updates.length = 0
       const sessionId = options.resume ?? (typeof setup.sessionId === 'string' ? setup.sessionId : undefined)
-      if (!sessionId) throw new Error(`${this.name} did not return a session id`)
+      if (!sessionId) throw new Error(t('errors.acp.didNotReturnASessionId', { name: this.name }))
       const model = options.model && sanitizeCustomModel(options.model)
       const modelChange = model && model !== 'default'
         ? await connection.request('session/set_model', { sessionId, modelId: model })
@@ -323,7 +326,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     return result
   }
   async getSupportedModels(): Promise<HarnessModelInfo[]> {
-    const fallback = { value: this.config.defaultModel, label: this.config.defaultModel === 'grok-build' ? 'Grok Build' : 'Default', provider: this.config.provider, isDefault: true }
+    const fallback = { value: this.config.defaultModel, label: this.config.defaultModel === 'grok-build' ? 'Grok Build' /* i18n-ignore: product name */ : t('harness.errors.defaultModel'), provider: this.config.provider, isDefault: true }
     const { child, connection, initialized } = await this.connect(process.cwd())
     try {
       if (this.id === 'cursor') {
@@ -357,7 +360,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     let child: ChildProcessWithoutNullStreams | undefined
     let timer: NodeJS.Timeout | undefined
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${this.name} session/load timed out`)), ACP_LOAD_TIMEOUT_MS)
+      timer = setTimeout(() => reject(new Error(t('errors.acp.sessionLoadTimedOut', { name: this.name }))), ACP_LOAD_TIMEOUT_MS)
     })
     const load = async (): Promise<unknown[] | null> => {
       const connected = await this.connect(cwd)
@@ -423,7 +426,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
   async runCLI(args: string[], options?: HarnessCLIOptions) { return (await execFileAsync(this.bin(), args, { cwd: options?.cwd, env: { ...process.env, ...options?.env }, timeout: options?.timeout })).stdout }
   async resolveAuth(): Promise<HarnessAuth> { return { type: 'cli' } }
   async probeAuthDetail(): Promise<HarnessAuthDetail> {
-    if (!this.config.probeAuth) return { type: 'cli', status: 'unknown', detail: `Relies on ${this.name}’s own login.` }
+    if (!this.config.probeAuth) return { type: 'cli', status: 'unknown', detail: t('harness.auth.reliesOnOwnLogin', { name: this.name }) }
     try {
       return await this.config.probeAuth((args) => this.runCLI(args, { timeout: 10_000 }))
     } catch (error) {

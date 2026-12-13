@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { HarnessLimitSnapshot, HarnessLimitWindow, HarnessUsageReader, HarnessUsageRecord } from '@agentkeeper/core'
 import { APP_SERVER_TIMEOUT_MS, withCodexAppServer } from './codex-app-server'
+import { t } from '../translate'
+import { limitWindowLabel } from './limit-labels'
 
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
@@ -101,10 +103,7 @@ export function codexUsageReader(root: () => string): HarnessUsageReader {
 }
 
 function windowLabel(minutes: number | null): string {
-  if (minutes === 300) return '5-hour'
-  if (minutes === 10080) return 'Weekly'
-  if (minutes === null) return 'Usage limit'
-  return minutes % 1440 === 0 ? `${minutes / 1440}-day` : `${Math.round(minutes / 60)}-hour`
+  return limitWindowLabel(minutes)
 }
 
 export function codexLimitsFromRateLimits(raw: unknown, capturedAt: number): HarnessLimitSnapshot | null {
@@ -126,7 +125,7 @@ export function codexLimitsFromRateLimits(raw: unknown, capturedAt: number): Har
   const plan = typeof limits['plan_type'] === 'string' ? limits['plan_type'] : null
   return {
     available: windows.length > 0,
-    reason: windows.length ? undefined : 'Codex did not report plan limits for this login.',
+    reason: windows.length ? undefined : t('harness.limits.codexNotReported'),
     plan: plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : null,
     windows,
     capturedAt,
@@ -167,7 +166,7 @@ export async function readCodexLimits(root: string): Promise<HarnessLimitSnapsho
   try {
     files = (await fs.promises.readdir(root, { recursive: true }) as string[]).filter((f) => f.endsWith('.jsonl'))
   } catch {
-    return unavailable('No Codex sessions found.')
+    return unavailable(t('harness.limits.noCodexSessions'))
   }
   const stats = await Promise.all(files.map(async (rel) => {
     const file = path.join(root, rel)
@@ -197,5 +196,5 @@ export async function readCodexLimits(root: string): Promise<HarnessLimitSnapsho
       if (snapshot?.available) return snapshot
     }
   }
-  return unavailable('No recent Codex activity has reported plan limits yet.')
+  return unavailable(t('harness.limits.noRecentCodexActivity'))
 }

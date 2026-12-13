@@ -196,7 +196,7 @@ const vfNodes = computed<VFNode[]>(() =>
         label: n.label,
         roleId: n.id,
         name: (n.meta.name as string | undefined) ?? n.label,
-        icon: (n.meta.icon as string | undefined) ?? 'Layers',
+        icon: (n.meta.icon as string | undefined) ?? 'Layers', // i18n-ignore: icon name
         accent: (n.meta.accent as string | undefined) ?? 'blue',
         isEntryPoint: n.isEntryPoint,
         anyToAny: n.anyToAny,

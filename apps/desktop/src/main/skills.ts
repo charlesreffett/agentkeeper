@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import type { RemoveSkillsResult, Skill, SkillPreview } from '../shared/ipc-contract'
 import { getHarness, harnessRegistry } from './harness/index'
 import { parseSkillFrontmatter } from './skill-frontmatter'
+import { t } from './translate'
 
 const execFileAsync = promisify(execFile)
 // The skills CLI's hidden universal target uses `.agents/skills` for both
@@ -36,7 +37,7 @@ async function runSkills(
   cwd: string,
 ): Promise<{ stdout: string; stderr: string }> {
   const fullArgs = ['--yes', 'skills', ...args]
-  const cmdline = `npx ${fullArgs.join(' ')}`
+  const cmdline = `npx ${fullArgs.join(' ')}` // i18n-ignore: command line
   const startedAt = Date.now()
   console.log('[skills] exec', { cmdline, cwd })
   try {
@@ -77,7 +78,7 @@ async function runSkills(
       stderr: e.stderr,
       message: e.message,
     })
-    throw new Error(`skills CLI failed: ${stripAnsi(raw).trim()}`)
+    throw new Error(t('errors.skills.skillsCliFailed', { detail: stripAnsi(raw).trim() }))
   }
 }
 
@@ -406,7 +407,7 @@ async function resolveGithubShaUrl(url: string): Promise<string> {
     branch = bm ? bm[1]! : 'main'
   } catch {
     throw new Error(
-      `Could not contact ${owner}/${repo} to resolve the commit SHA — check your network connection.`,
+      t('errors.skills.couldNotContact', { repo: `${owner}/${repo}` }),
     )
   }
 
@@ -421,8 +422,7 @@ async function resolveGithubShaUrl(url: string): Promise<string> {
       })
       if (resp.status === 404) {
         throw new Error(
-          `"${cleanPath}" no longer exists on the "${branch}" branch of ${owner}/${repo}. ` +
-            `The repository may have changed since this link was created (${sha.slice(0, 7)}).`,
+          t('errors.skills.pathGone', { path: cleanPath, branch, repo: `${owner}/${repo}`, commit: sha.slice(0, 7) }),
         )
       }
       // If the path is a directory that contains a skills/ subdirectory, redirect
@@ -558,7 +558,7 @@ export async function removeSkills(projectPath: string, skills: Skill[]): Promis
   for (const skill of skills) {
     const owningProject = skill.scope === 'project' ? skill.projectPath ?? projectPath : projectPath
     if (skill.scope === 'project' && !owningProject) {
-      result.failed.push({ path: skill.path, error: 'The skill’s owning project is unknown.' })
+      result.failed.push({ path: skill.path, error: t('errors.skills.theSkillSOwningProjectIs') })
       continue
     }
     const group = byOwner.get(owningProject) ?? []
@@ -577,11 +577,11 @@ export async function removeSkills(projectPath: string, skills: Skill[]): Promis
     for (const skill of group) {
       try {
         const found = current.find((candidate) => candidate.scope === skill.scope && candidate.path === path.resolve(skill.path))
-        if (!found) throw new Error('Skill is no longer installed.')
+        if (!found) throw new Error(t('errors.skills.skillIsNoLongerInstalled'))
         const allowedRoots = skillRoots(found.scope, owningProject).map((root) => root.path)
         const locations = [...found.locations].sort((a, b) => Number(a === found.path) - Number(b === found.path))
         if (!locations.every((location) => allowedRoots.some((root) => isWithin(root, location)))) {
-          throw new Error('Refusing to remove a skill outside registered skill directories.')
+          throw new Error(t('errors.skills.refusingToRemoveASkillOutside'))
         }
         for (const location of locations) await fs.rm(location, { recursive: true, force: true })
         result.removed.push(skill.path)
@@ -602,12 +602,12 @@ export async function adoptSkill(
   backupBasePath: string,
 ): Promise<void> {
   const owningProject = skill.scope === 'project' ? skill.projectPath ?? projectPath : projectPath
-  if (skill.scope === 'project' && !owningProject) throw new Error('The skill’s owning project is unknown.')
+  if (skill.scope === 'project' && !owningProject) throw new Error(t('errors.skills.theSkillSOwningProjectIs'))
   const current = await listSkills(owningProject)
   const found = current.find((candidate) => candidate.scope === skill.scope && candidate.path === path.resolve(skill.path))
-  if (!found) throw new Error('Skill is no longer installed.')
+  if (!found) throw new Error(t('errors.skills.skillIsNoLongerInstalled'))
   if (found.managed) return
-  if (found.conflict) throw new Error('Resolve the same-name skill conflict before making this skill available everywhere.')
+  if (found.conflict) throw new Error(t('errors.skills.resolveTheSameNameSkillConflict'))
 
   const roots = skillRoots(found.scope, owningProject).map((root) => root.path)
   let source: string | undefined
@@ -621,13 +621,13 @@ export async function adoptSkill(
     } catch { /* stale registration */ }
   }
   if (!source || !roots.some((root) => isWithin(root, source))) {
-    throw new Error('This skill is linked from outside a registered skill directory and cannot be adopted safely.')
+    throw new Error(t('errors.skills.thisSkillIsLinkedFromOutside'))
   }
   const canonicalRoot = canonicalSkillsDir(found.scope, owningProject)
   const destination = path.join(canonicalRoot, found.id)
   try {
     await fs.lstat(destination)
-    throw new Error(`A canonical skill named '${found.id}' already exists.`)
+    throw new Error(t('errors.skills.aCanonicalSkillNamedAlreadyExists', { id: found.id }))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
@@ -650,7 +650,7 @@ export async function adoptSkill(
     await fs.rename(source, backup)
     sourceMoved = true
     const result = await reconcileSkillLinks(destination, [path.dirname(source)])
-    if (result[0]?.status === 'conflict') throw new Error(`Could not link the canonical skill at '${source}'.`)
+    if (result[0]?.status === 'conflict') throw new Error(t('errors.skills.couldNotLinkTheCanonicalSkill', { source }))
     await reconcileCanonicalScope(found.scope, owningProject)
   } catch (error) {
     if (sourceMoved) {
@@ -677,7 +677,7 @@ Instructions to the agent...`
 function validateGeneratedSkill(raw: string): string {
   const text = stripAnsi(raw).trim()
   if (!text.startsWith('---')) {
-    throw new Error('Generation returned unexpected format — try rephrasing the prompt.')
+    throw new Error(t('errors.skills.generationReturnedUnexpectedFormatTryRephrasing'))
   }
   return text
 }
@@ -691,10 +691,10 @@ export async function generateSkillContent(prompt: string): Promise<string> {
   } catch (err) {
     const e = err as NodeJS.ErrnoException & { stdout?: string; stderr?: string; code?: string }
     if (e.code === 'ENOENT') {
-      throw new Error('CLI not found in PATH — make sure the agent harness is installed.')
+      throw new Error(t('errors.skills.cliNotFoundInPathMake'))
     }
-    const raw = e.stderr?.trim() || e.stdout?.trim() || e.message || 'unknown error'
-    throw new Error(`Skill generation failed: ${stripAnsi(raw).trim()}`)
+    const raw = e.stderr?.trim() || e.stdout?.trim() || e.message || t('errors.roles.unknownError')
+    throw new Error(t('errors.skills.skillGenerationFailed', { detail: stripAnsi(raw).trim() }))
   }
 }
 
@@ -705,7 +705,7 @@ export async function saveSkill(
   content: string,
 ): Promise<Skill> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
-    throw new Error('Skill ID must use lowercase letters, numbers, and single hyphens.')
+    throw new Error(t('errors.skills.skillIdMustUseLowercaseLetters'))
   }
   const dir = canonicalSkillsDir(scope, projectPath)
   const skillDir = path.join(dir, id)

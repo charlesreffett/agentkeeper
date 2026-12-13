@@ -90,7 +90,7 @@ function toPlain<T>(value: T): T {
 function describeArg(a: unknown): string {
   if (a === null) return 'null'
   if (a === undefined) return 'undefined'
-  if (Array.isArray(a)) return `array(${a.length})`
+  if (Array.isArray(a)) return `array(${a.length})` // i18n-ignore: diagnostic
   if (typeof a === 'object') {
     const ctor = (a as object).constructor?.name ?? 'object'
     const keys = Object.keys(a as object).slice(0, 6).join(',')
@@ -117,7 +117,7 @@ function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
       plainArgs,
     })
     throw new Error(
-      `IPC ${channel}: args not structured-clone safe after toPlain [${shape}] — ${reason}`,
+      `IPC ${channel}: args not structured-clone safe after toPlain [${shape}] — ${reason}`, // i18n-ignore: developer diagnostic
     )
   }
   return ipcRenderer.invoke(channel, ...plainArgs)

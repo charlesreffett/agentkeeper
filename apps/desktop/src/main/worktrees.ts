@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import type { GitDiffStatFile, WorktreeInfo } from '../shared/ipc-contract'
+import { t } from './translate'
 
 const exec = promisify(execFile)
 
@@ -44,7 +45,7 @@ async function ensureGitRepo(projectPath: string): Promise<void> {
   try {
     await git(projectPath, ['rev-parse', '--is-inside-work-tree'])
   } catch {
-    throw new Error(`${projectPath} is not a git repository`)
+    throw new Error(t('errors.worktrees.isNotAGitRepository', { projectPath }))
   }
 }
 
@@ -91,7 +92,7 @@ async function findFreeBranch(
       return { branch: candidate, wtPath }
     }
   }
-  throw new Error(`Exhausted search for a free branch name starting with "${base}".`)
+  throw new Error(t('errors.worktrees.exhaustedSearchForAFreeBranch', { base }))
 }
 
 export async function createWorktree(
@@ -101,9 +102,9 @@ export async function createWorktree(
   await ensureGitRepo(projectPath)
   const baseRef = opts.baseRef?.trim() || 'HEAD'
   try {
-    await git(projectPath, ['rev-parse', '--verify', `${baseRef}^{commit}`])
+    await git(projectPath, ['rev-parse', '--verify', `${baseRef}^{commit}`]) // i18n-ignore: git revspec
   } catch {
-    throw new Error(`Cannot create worktree: base ref "${baseRef}" does not exist.`)
+    throw new Error(t('errors.worktrees.cannotCreateWorktreeBaseRefDoes', { baseRef }))
   }
   const base = sanitizeBranch(opts.branchRequest)
   const rootDir = worktreesRoot(projectPath)
@@ -116,7 +117,7 @@ export async function createWorktree(
     await git(projectPath, ['worktree', 'add', '-b', branch, wtPath, baseRef])
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    throw new Error(`git worktree add failed: ${message}`)
+    throw new Error(t('errors.worktrees.gitWorktreeAddFailed', { message }))
   }
 
   const head = (await git(wtPath, ['rev-parse', 'HEAD'])).trim()

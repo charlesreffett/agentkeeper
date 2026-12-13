@@ -15,6 +15,7 @@ import { requirePluginFile, resolvePluginPath, validatePluginArchiveEntries } fr
 import { assertReleaseIdentity, comparePluginVersions, type PluginReleaseIdentity } from './plugin-update-policy.js'
 import { extractPluginArchive, readPluginArchiveFile } from './plugin-archive.js'
 import { settingsStore } from './settings.js'
+import { t, InternalError } from './translate'
 
 // ---- helpers ----
 
@@ -82,9 +83,9 @@ function parseAuthority(value: string): PluginAuthority {
 
 function assertHttpsUrl(value: string, label: string): URL {
   let url: URL
-  try { url = new URL(value) } catch { throw new Error(`${label} must be a valid URL`) }
-  if (url.protocol !== 'https:') throw new Error(`${label} must use HTTPS`)
-  if (url.username || url.password) throw new Error(`${label} must not contain credentials`)
+  try { url = new URL(value) } catch { throw new Error(t('errors.pluginManager.mustBeAValidUrl', { label })) }
+  if (url.protocol !== 'https:') throw new Error(t('errors.pluginManager.mustUseHttps', { label }))
+  if (url.username || url.password) throw new Error(t('errors.pluginManager.mustNotContainCredentials', { label }))
   return url
 }
 
@@ -116,8 +117,8 @@ async function stageLocalArchive(sourcePath: string): Promise<StagedArchive> {
   try {
     source = await fsp.open(sourcePath, 'r')
     const stat = await source.stat()
-    if (!stat.isFile()) throw new Error('Plugin package must be a regular file')
-    if (stat.size > MAX_AKP_BYTES) throw new Error('Plugin package exceeds the 200 MiB limit')
+    if (!stat.isFile()) throw new Error(t('errors.pluginManager.pluginPackageMustBeARegular'))
+    if (stat.size > MAX_AKP_BYTES) throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
     destination = await fsp.open(archivePath, 'wx', 0o600)
     const buffer = Buffer.allocUnsafe(1024 * 1024)
     let position = 0
@@ -125,7 +126,7 @@ async function stageLocalArchive(sourcePath: string): Promise<StagedArchive> {
       const { bytesRead } = await source.read(buffer, 0, buffer.length, position)
       if (bytesRead === 0) break
       position += bytesRead
-      if (position > MAX_AKP_BYTES) throw new Error('Plugin package exceeds the 200 MiB limit')
+      if (position > MAX_AKP_BYTES) throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
       const chunk = buffer.subarray(0, bytesRead)
       hash.update(chunk)
       await destination.write(chunk)
@@ -142,19 +143,19 @@ async function stageLocalArchive(sourcePath: string): Promise<StagedArchive> {
 }
 
 async function downloadToTmp(urlValue: string): Promise<StagedArchive> {
-  const url = assertHttpsUrl(urlValue, 'Plugin package URL')
+  const url = assertHttpsUrl(urlValue, t('errors.pluginManager.packageUrl'))
   const { dir, archivePath } = await createStagingArea()
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 30_000)
   let destination: fsp.FileHandle | undefined
   try {
     const res = await fetch(url, { signal: controller.signal, redirect: 'error' })
-    if (!res.ok) throw new Error(`Download failed: ${res.status} ${url}`)
+    if (!res.ok) throw new Error(t('errors.pluginManager.downloadFailed', { status: res.status, url }))
     const declaredLength = Number(res.headers.get('content-length'))
     if (Number.isFinite(declaredLength) && declaredLength > MAX_AKP_BYTES) {
-      throw new Error('Plugin package exceeds the 200 MiB limit')
+      throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
     }
-    if (!res.body) throw new Error('Plugin package download returned no body')
+    if (!res.body) throw new Error(t('errors.pluginManager.pluginPackageDownloadReturnedNoBody'))
 
     destination = await fsp.open(archivePath, 'wx', 0o600)
     const hash = crypto.createHash('sha256')
@@ -166,7 +167,7 @@ async function downloadToTmp(urlValue: string): Promise<StagedArchive> {
       received += value.byteLength
       if (received > MAX_AKP_BYTES) {
         controller.abort()
-        throw new Error('Plugin package exceeds the 200 MiB limit')
+        throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
       }
       const chunk = Buffer.from(value)
       hash.update(chunk)
@@ -187,7 +188,7 @@ async function readArchiveManifest(archivePath: string): Promise<{ raw: unknown;
   const manifestData = await readPluginArchiveFile(archivePath, 'manifest.json', 1024 * 1024)
   const raw = JSON.parse(manifestData.toString('utf8')) as unknown
   const result = PluginManifestSchema.safeParse(raw)
-  if (!result.success) throw new Error(`Invalid manifest: ${JSON.stringify(result.error.flatten())}`)
+  if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
   return { raw, manifest: result.data }
 }
 
@@ -221,15 +222,15 @@ async function installStagedPlugin(staged: StagedArchive, expectedRelease?: Plug
     await extractZip(staged.path, extractedDir)
     const manifestRaw = JSON.parse(await fsp.readFile(path.join(extractedDir, 'manifest.json'), 'utf8')) as unknown
     const result = PluginManifestSchema.safeParse(manifestRaw)
-    if (!result.success) throw new Error(`Invalid manifest: ${JSON.stringify(result.error.flatten())}`)
+    if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
     const manifest = result.data
     installedId = manifest.id
     if (expectedRelease) assertReleaseIdentity(expectedRelease, manifest)
-    requirePluginFile(extractedDir, manifest.entry, 'Plugin entry')
-    if (manifest.renderer) requirePluginFile(extractedDir, manifest.renderer.entry, 'Renderer entry')
+    requirePluginFile(extractedDir, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
+    if (manifest.renderer) requirePluginFile(extractedDir, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
 
     const existing = db.prepare('SELECT id FROM plugin_registry WHERE id = ?').get(manifest.id)
-    if (existing) throw new Error(`Plugin ${manifest.id} is already installed. Use updatePlugin() instead.`)
+    if (existing) throw new Error(t('errors.pluginManager.pluginIsAlreadyInstalledUseUpdateplugin', { id: manifest.id }))
 
     const userDataPath = app.getPath('userData')
     destDir = path.join(userDataPath, 'plugins', 'installed', `${manifest.id}@${manifest.version}`)
@@ -291,11 +292,11 @@ export async function getPluginRendererBundle(
     manifest: string
     dev_path: string | null
   } | undefined
-  if (!row || row.enabled !== 1) throw new Error('Provider not available')
+  if (!row || row.enabled !== 1) throw new Error(t('errors.pluginManager.providerNotAvailable'))
 
   const manifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
   if (!manifest.permissions.includes('ui') || !manifest.renderer?.views.includes(viewId)) {
-    throw new Error('Provider view not available')
+    throw new Error(t('errors.pluginManager.providerViewNotAvailable'))
   }
 
   const root = row.dev_path
@@ -303,11 +304,11 @@ export async function getPluginRendererBundle(
     : path.join(app.getPath('userData'), 'plugins', 'installed', `${pluginId}@${row.version}`)
   const entry = path.resolve(root, manifest.renderer.entry)
   if (entry !== root && !entry.startsWith(`${root}${path.sep}`)) {
-    throw new Error('Invalid provider renderer path')
+    throw new InternalError('Invalid provider renderer path')
   }
   const stat = await fsp.stat(entry)
   if (!stat.isFile() || stat.size > 5 * 1024 * 1024) {
-    throw new Error('Invalid provider renderer bundle')
+    throw new InternalError('Invalid provider renderer bundle')
   }
   return { script: await fsp.readFile(entry, 'utf8') }
 }
@@ -327,7 +328,7 @@ export async function checkForUpdates(): Promise<UpdateAvailable[]> {
       const timeout = setTimeout(() => controller.abort(), 10_000)
       let res: Response
       try {
-        assertHttpsUrl(manifest.update_url, 'Plugin update URL')
+        assertHttpsUrl(manifest.update_url, t('errors.pluginManager.updateUrl'))
         res = await fetch(manifest.update_url, { signal: controller.signal, redirect: 'error' })
       } finally {
         clearTimeout(timeout)
@@ -370,13 +371,13 @@ export async function updatePlugin(pluginId: string, release: UpdateRelease): Pr
     SELECT name, version, enabled, manifest, source, dev_path, granted_authority, action_required
     FROM plugin_registry WHERE id = ?
   `).get(pluginId) as PluginRegistrySnapshot | undefined
-  if (!row) throw new Error(`Plugin ${pluginId} not found`)
+  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
   const previousVersion = row.version
 
   const staged = await downloadToTmp(release.url)
   try {
     if (staged.sha256 !== release.sha256.toLowerCase()) {
-      throw new Error(`SHA-256 mismatch for ${pluginId}: expected ${release.sha256}, got ${staged.sha256}`)
+      throw new Error(t('errors.pluginManager.sha256MismatchForExpectedGot', { pluginId, expected: release.sha256, actual: staged.sha256 }))
     }
 
     const extractedDir = path.join(staged.dir, 'extracted')
@@ -388,11 +389,11 @@ export async function updatePlugin(pluginId: string, release: UpdateRelease): Pr
       await extractZip(staged.path, extractedDir)
       const manifestRaw = JSON.parse(await fsp.readFile(path.join(extractedDir, 'manifest.json'), 'utf8')) as unknown
       const result = PluginManifestSchema.safeParse(manifestRaw)
-      if (!result.success) throw new Error('Invalid manifest in update package')
+      if (!result.success) throw new Error(t('errors.pluginManager.invalidManifestInUpdatePackage'))
       const manifest = result.data
       assertReleaseIdentity({ id: pluginId, version: release.version }, manifest, previousVersion)
-      requirePluginFile(extractedDir, manifest.entry, 'Plugin entry')
-      if (manifest.renderer) requirePluginFile(extractedDir, manifest.renderer.entry, 'Renderer entry')
+      requirePluginFile(extractedDir, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
+      if (manifest.renderer) requirePluginFile(extractedDir, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
 
       const granted = parseAuthority(row.granted_authority)
       const addedAuthority = authorityExpansion(granted, pluginAuthority(manifest))
@@ -503,7 +504,7 @@ export function clearPendingDevInstalls(): void {
 
 export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?: string }): Promise<{ manifest: PluginManifest; token: string }> {
   if (Boolean(opts.filePath) === Boolean(opts.manifestUrl)) {
-    throw new Error('Provide exactly one plugin file or update manifest URL')
+    throw new Error(t('errors.pluginManager.provideExactlyOnePluginFileOr'))
   }
 
   let staged: StagedArchive
@@ -512,7 +513,7 @@ export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?:
   if (opts.filePath) {
     staged = await stageLocalArchive(opts.filePath)
   } else if (opts.manifestUrl) {
-    const manifestUrl = assertHttpsUrl(opts.manifestUrl, 'Plugin update manifest URL')
+    const manifestUrl = assertHttpsUrl(opts.manifestUrl, t('errors.pluginManager.updateManifestUrl'))
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 15_000)
     let res: Response
@@ -521,22 +522,22 @@ export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?:
     } finally {
       clearTimeout(timeout)
     }
-    if (!res.ok) throw new Error(`Failed to fetch plugin manifest: ${res.status}`)
+    if (!res.ok) throw new Error(t('errors.pluginManager.failedToFetchPluginManifest', { status: res.status }))
     const data = UpdateManifestSchema.safeParse(await res.json())
-    if (!data.success) throw new Error('URL did not return a valid plugin update manifest')
+    if (!data.success) throw new Error(t('errors.pluginManager.urlDidNotReturnAValid'))
     const appVer = app.getVersion()
     const release = data.data.releases
       .filter(r => satisfiesMinimumAppVersion(appVer, r.min_app_version))
       .sort((a, b) => (semverGt(a.version, b.version) ? -1 : 1))[0]
-    if (!release) throw new Error('No compatible release found in update manifest')
+    if (!release) throw new Error(t('errors.pluginManager.noCompatibleReleaseFoundInUpdate'))
     expectedRelease = { id: data.data.id, version: release.version }
     staged = await downloadToTmp(release.url)
     if (staged.sha256 !== release.sha256.toLowerCase()) {
       await fsp.rm(staged.dir, { recursive: true, force: true }).catch(() => {})
-      throw new Error(`SHA-256 mismatch: expected ${release.sha256}, got ${staged.sha256}`)
+      throw new Error(t('errors.pluginManager.sha256MismatchExpectedGot', { expected: release.sha256, actual: staged.sha256 }))
     }
   } else {
-    throw new Error('Must provide filePath or manifestUrl')
+    throw new InternalError('Must provide filePath or manifestUrl')
   }
 
   let manifest: PluginManifest
@@ -554,14 +555,14 @@ export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?:
 }
 
 export async function prepareDevPluginInstall(devPath: string): Promise<{ manifest: PluginManifest; token: string }> {
-  if (!settingsStore.get().pluginDeveloperMode) throw new Error('Plugin developer mode is disabled')
+  if (!settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   const resolvedPath = path.resolve(devPath)
   const manifestPath = path.join(resolvedPath, 'manifest.json')
   const manifestRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8')) as unknown
   const result = PluginManifestSchema.safeParse(manifestRaw)
-  if (!result.success) throw new Error(`Invalid manifest: ${JSON.stringify(result.error.flatten())}`)
-  requirePluginFile(resolvedPath, result.data.entry, 'Plugin entry')
-  if (result.data.renderer) requirePluginFile(resolvedPath, result.data.renderer.entry, 'Renderer entry')
+  if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
+  requirePluginFile(resolvedPath, result.data.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
+  if (result.data.renderer) requirePluginFile(resolvedPath, result.data.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
 
   const token = crypto.randomUUID()
   pendingInstalls.set(token, {
@@ -575,20 +576,20 @@ export async function prepareDevPluginInstall(devPath: string): Promise<{ manife
 
 export async function confirmAkpInstall(token: string): Promise<void> {
   const pending = pendingInstalls.get(token)
-  if (!pending) throw new Error('No pending install found — it may have expired')
+  if (!pending) throw new Error(t('errors.pluginManager.noPendingInstallFoundItMay'))
   if (pending.kind === 'dev' && !settingsStore.get().pluginDeveloperMode) {
     pendingInstalls.delete(token)
-    throw new Error('Plugin developer mode is disabled')
+    throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   }
   pendingInstalls.delete(token)
   try {
     if (Date.now() - pending.createdAt > INSTALL_TOKEN_TTL_MS) {
-      throw new Error('Pending install expired; review the package again')
+      throw new Error(t('errors.pluginManager.pendingInstallExpiredReviewThePackage'))
     }
     if (pending.kind === 'dev') {
       const manifestPath = path.join(pending.devPath, 'manifest.json')
       if (await sha256File(manifestPath) !== pending.manifestHash) {
-        throw new Error('The development plugin manifest changed after review')
+        throw new Error(t('errors.pluginManager.theDevelopmentPluginManifestChangedAfter'))
       }
       const raw = JSON.parse(await fsp.readFile(manifestPath, 'utf8')) as unknown
       const manifest = PluginManifestSchema.parse(raw)
@@ -597,7 +598,7 @@ export async function confirmAkpInstall(token: string): Promise<void> {
     }
 
     const actualHash = await sha256File(pending.staged.path)
-    if (actualHash !== pending.sha256) throw new Error('The staged plugin package changed after review')
+    if (actualHash !== pending.sha256) throw new Error(t('errors.pluginManager.theStagedPluginPackageChangedAfter'))
     await installStagedPlugin(pending.staged, pending.expectedRelease)
   } finally {
     if (pending.kind === 'akp') {
@@ -618,8 +619,8 @@ export function cancelAkpInstall(token: string): void {
 export async function uninstallPlugin(pluginId: string): Promise<void> {
   const db = getRawSqlite()
   const row = db.prepare('SELECT version, source FROM plugin_registry WHERE id = ?').get(pluginId) as { version: string; source: string } | undefined
-  if (!row) throw new Error(`Plugin ${pluginId} not found`)
-  if (row.source === 'bundled') throw new Error(`Cannot uninstall bundled plugin ${pluginId}`)
+  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
+  if (row.source === 'bundled') throw new Error(t('errors.pluginManager.cannotUninstallBundledPlugin', { pluginId }))
 
   // Dev plugins have a file watcher; close it before touching the host so a
   // mid-uninstall file event can't re-spawn the plugin.
@@ -675,12 +676,12 @@ export async function enablePlugin(pluginId: string): Promise<void> {
     granted_authority: string
     action_required: number
   } | undefined
-  if (!row) throw new Error(`Plugin ${pluginId} not found`)
+  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
   if (row.source === 'dev' && !settingsStore.get().pluginDeveloperMode) {
-    throw new Error('Plugin developer mode is disabled')
+    throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   }
   if (row.action_required === 1) {
-    throw new Error('Plugin permissions changed. Review and approve them before enabling this plugin.')
+    throw new Error(t('errors.pluginManager.pluginPermissionsChangedReviewAndApprove'))
   }
 
   // For bundled/dev plugins, re-read manifest from disk to recover from stale DB values
@@ -704,7 +705,7 @@ export async function enablePlugin(pluginId: string): Promise<void> {
   if (hasAuthorityExpansion(expansion)) {
     db.prepare('UPDATE plugin_registry SET enabled = 0, manifest = ?, action_required = 1 WHERE id = ?')
       .run(JSON.stringify(manifestRaw), pluginId)
-    throw new Error('Plugin permissions changed. Review and approve them before enabling this plugin.')
+    throw new Error(t('errors.pluginManager.pluginPermissionsChangedReviewAndApprove'))
   }
 
   db.prepare('UPDATE plugin_registry SET enabled = 1 WHERE id = ?').run(pluginId)
@@ -713,13 +714,13 @@ export async function enablePlugin(pluginId: string): Promise<void> {
   const pluginRoot = row.dev_path
     ? row.dev_path
     : path.join(app.getPath('userData'), 'plugins', 'installed', `${pluginId}@${manifest.version}`)
-  const entryFullPath = resolvePluginPath(pluginRoot, manifest.entry, 'Plugin entry')
+  const entryFullPath = resolvePluginPath(pluginRoot, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths label
 
   if (!fs.existsSync(entryFullPath)) {
     console.info(`[plugin-manager] ${pluginId}: entry not found at ${entryFullPath}, enabled in DB only`)
     return
   }
-  requirePluginFile(pluginRoot, manifest.entry, 'Plugin entry')
+  requirePluginFile(pluginRoot, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
 
   await spawnAndActivate(manifest)
 }
@@ -728,7 +729,7 @@ export async function approvePluginPermissions(pluginId: string): Promise<void> 
   const db = getRawSqlite()
   const row = db.prepare('SELECT manifest FROM plugin_registry WHERE id = ?').get(pluginId) as
     { manifest: string } | undefined
-  if (!row) throw new Error(`Plugin ${pluginId} not found`)
+  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
   const manifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
   db.prepare('UPDATE plugin_registry SET granted_authority = ?, action_required = 0 WHERE id = ?')
     .run(JSON.stringify(pluginAuthority(manifest)), pluginId)
@@ -777,19 +778,19 @@ export function listPlugins(): Array<{
 const devWatchers = new Map<string, FSWatcher>()
 
 export async function loadDevPlugin(dirPath: string, approvedAuthority?: PluginAuthority): Promise<void> {
-  if (!settingsStore.get().pluginDeveloperMode) throw new Error('Plugin developer mode is disabled')
+  if (!settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   const db = getRawSqlite()
   const manifestPath = path.join(dirPath, 'manifest.json')
   const manifestRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8'))
   const result = PluginManifestSchema.safeParse(manifestRaw)
-  if (!result.success) throw new Error(`Invalid manifest: ${JSON.stringify(result.error.flatten())}`)
+  if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
   const manifest = result.data
   const authority = pluginAuthority(manifest)
   if (approvedAuthority && JSON.stringify(approvedAuthority) !== JSON.stringify(authority)) {
-    throw new Error('Development plugin authority changed after review')
+    throw new Error(t('errors.pluginManager.developmentPluginAuthorityChangedAfterReview'))
   }
-  requirePluginFile(dirPath, manifest.entry, 'Plugin entry')
-  if (manifest.renderer) requirePluginFile(dirPath, manifest.renderer.entry, 'Renderer entry')
+  requirePluginFile(dirPath, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
+  if (manifest.renderer) requirePluginFile(dirPath, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
 
   // Deactivate any previous dev instance
   const existing = getActiveHost(manifest.id)

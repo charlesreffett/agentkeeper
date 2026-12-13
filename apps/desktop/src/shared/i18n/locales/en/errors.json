@@ -1,0 +1,302 @@
+{
+  "agent": {
+    "teamIsPausedForSoloWork": "Team is paused for solo work.",
+    "theDestinationClosedBeforeAcknowledgingThe": "The destination closed before acknowledging the turn.",
+    "recoveryWasCancelled": "Recovery was cancelled.",
+    "sessionIsRestartingTryAgainIn": "Session is restarting. Try again in a moment.",
+    "thePausedTurnIsResumingTry": "The paused turn is resuming. Try again in a moment.",
+    "theSessionChangedSendYourMessage": "The session changed. Send your message again.",
+    "thisMessageIsStillBeingPrepared": "This message is still being prepared. Try steering it again.",
+    "theSessionEndedBeforeTheMessage": "The session ended before the message could steer it.",
+    "theSessionEndedBeforeTheEdit": "The session ended before the edit reached the agent; the message is held.",
+    "noPersistedSessionFoundForId": "No persisted session found for id \"{localId}\"",
+    "sessionIsRestarting": "Session is restarting.",
+    "sessionIsAlreadyRestarting": "Session {localId} is already restarting",
+    "aQueuedMessageHasAnImage": "A queued message has an image. Remove it or choose an image-capable harness.",
+    "editingAcrossHarnessSwitchesIsUnavailable": "Editing across harness switches is unavailable.",
+    "interruptedDuringRecovery": "Interrupted during recovery",
+    "usageLimitReached": "Usage limit reached — {detail}",
+    "agenciesUnsupported": "Harness '{harness}' can't run agencies — multi-agent coordination needs MCP and tool restriction, which this harness does not support.",
+    "reconnectFailed": "Reconnect failed — {detail}",
+    "sessionWasNotFound": "Session {id} was not found.",
+    "selectTeamMember": "Select a team member and review its handoff.",
+    "sessionHasNoAgent": "The session has no agent.",
+    "chooseHarness": "Choose a harness.",
+    "unknownHarness": "Unknown harness.",
+    "modelUnavailable": "The selected model is not available for this harness.",
+    "capabilitiesChanged": "Harness capabilities changed. Reload the preview.",
+    "teamNotSettled": "Wait for the team to settle or return the solo role to team mode first.",
+    "waitForTurn": "Wait for the current turn to finish before switching."
+  },
+  "appUpdater": {
+    "noApplicationUpdateIsAvailable": "No application update is available",
+    "theApplicationUpdateHasNotFinished": "The application update has not finished downloading",
+    "installedOnly": "Updates are only available in installed builds."
+  },
+  "commands": {
+    "commandIsAmbiguousChooseASpecific": "Command /{id} is ambiguous; choose a specific command source.",
+    "commandIdMustUseLowercaseLetters": "Command ID must use lowercase letters, numbers, and single hyphens.",
+    "commandIdentityCannotBeChangedWhile": "Command identity cannot be changed while editing.",
+    "commandIsNoLongerInstalled": "Command is no longer installed.",
+    "pluginCommandsAreReadOnly": "Plugin commands are read-only.",
+    "refusingToRemoveACommandOutside": "Refusing to remove a command outside registered command directories.",
+    "resolveTheSameIdConflictBefore": "Resolve the same-ID conflict before making this command shared.",
+    "commandIsOutsideRegisteredCommandDirectories": "Command is outside registered command directories.",
+    "aSharedCommandNamedAlreadyExists": "A shared command named '{id}' already exists.",
+    "couldNotCreateCompatibilityLink": "Could not create compatibility link.",
+    "generationReturnedUnexpectedFormatTryRephrasing": "Generation returned unexpected format — try rephrasing the prompt."
+  },
+  "contextStore": {
+    "aSelectedImageIsMissingOr": "A selected image is missing or damaged. Review session context."
+  },
+  "harnessUpdates": {
+    "harnessCanTBeUpdatedFrom": "Harness '{harnessId}' can't be updated from AgentKeeper.",
+    "isAlreadyUpdating": "{name} is already updating.",
+    "runInTerminal": "{name} can't be updated from AgentKeeper. Run `{command}` in a terminal.",
+    "updatedTo": "Updated to {version}.",
+    "exitedCode": "`{command}` exited with code {code}.",
+    "unknownInstaller": "{name} was installed by a tool AgentKeeper doesn't recognize. Update it the way you installed it.",
+    "stillOn": "Still on {version}; the updater found nothing newer.",
+    "sameVersion": "the same version",
+    "exitedSignal": "`{command}` exited with a signal."
+  },
+  "acp": {
+    "cursorCliDoesNotReportPlan": "Cursor CLI does not report plan limits yet.",
+    "binaryNotFoundInstallOrConfigure": "{name} binary not found — install `{binary}` or configure its bin path in settings.",
+    "didNotReturnASessionId": "{name} did not return a session id",
+    "sessionLoadTimedOut": "{name} session/load timed out"
+  },
+  "claudeCode": {
+    "claudeCodeReleaseFeedAnswered": "Claude Code release feed answered {status}",
+    "promptFailed": "Prompt failed: {detail}",
+    "thisClaudeAgentSdkVersionCannot": "This Claude Agent SDK version cannot withdraw queued messages."
+  },
+  "codexAppServer": {
+    "codexAppServerDidNotRespond": "Codex app-server did not respond in time.",
+    "codexAppServerExitedBeforeResponding": "Codex app-server exited before responding."
+  },
+  "codex": {
+    "codexReturnedNoPlanLimits": "Codex returned no plan limits.",
+    "codexBinaryNotFoundInstallCodex": "Codex binary not found — install `codex`, set CODEX_BIN, or configure a bin path in settings."
+  },
+  "grokUsage": {
+    "grokDoesNotReportPlanLimits": "Grok does not report plan limits outside its app yet."
+  },
+  "maintenance": {
+    "npmRegistryAnsweredFor": "npm registry answered {status} for {pkg}",
+    "npmRegistryReturnedNoVersionFor": "npm registry returned no version for {pkg}"
+  },
+  "opencode": {
+    "opencodeDoesNotReportPlanLimits": "OpenCode does not report plan limits yet.",
+    "failedToCreateOpencodeSession": "Failed to create OpenCode session: {detail}",
+    "opencodePromptFailed": "OpenCode prompt failed: {status}",
+    "timeoutWaitingForOpencodeServerTo": "Timeout waiting for OpenCode server to start after {timeout}ms",
+    "opencodeServerExitedWithCode": "OpenCode server exited with code {code}",
+    "failedToConnectOpencodeMcpServer": "Failed to connect OpenCode MCP server '{name}'{detail}",
+    "opencodeEventStreamEndedBeforeThe": "OpenCode event stream ended before the turn completed"
+  },
+  "ipc": {
+    "projectNameIsRequired": "Project name is required",
+    "sourceFolderMustBeADirectory": "Source folder must be a directory",
+    "directoryAlreadyExists": "Directory already exists: {projectPath}",
+    "pluginDeveloperModeIsDisabled": "Plugin developer mode is disabled",
+    "pluginInstallationCancelled": "Plugin installation cancelled",
+    "enablePluginDeveloperModeInSettings": "Enable plugin developer mode in Settings before loading unpacked plugins",
+    "noUpdateAvailableForPlugin": "No update available for plugin {pluginId}",
+    "providerNotAvailable": "Provider not available",
+    "theOriginalConversationIsUnavailable": "The original conversation is unavailable.",
+    "openTheExistingTrackedSessionInstead": "Open the existing tracked session instead.",
+    "onlyCompletedSoloConversationsCanBe": "Only completed solo conversations can be reopened.",
+    "fileSearchIsLimitedToRegistered": "File search is limited to registered projects and their worktrees.",
+    "planNotFound": "Plan \"{planId}\" not found.",
+    "retentionMustBeAPositiveWhole": "Retention must be a positive whole number of days or null",
+    "doesNotProvideAnAuthenticationAction": "{name} does not provide an authentication action."
+  },
+  "orchestrator": {
+    "agencyNotFound": "Agency \"{agencyId}\" ({agencyScope}) not found.",
+    "agencyHasNoRoles": "Agency has no roles.",
+    "agencyHasNoEntryPoints": "Agency has no entry points.",
+    "roleReferencedByAgencyNotFound": "Role \"{roleId}\" referenced by agency not found.",
+    "roleIsUnavailableCheckTheAgency": "Role is unavailable. Check the agency configuration.",
+    "agencyNoLongerExists": "Agency \"{agencyId}\" ({agencyScope}) no longer exists."
+  },
+  "planOrchestration": {
+    "couldNotFindABaseBranch": "Could not find a base branch (tried origin/HEAD, origin/main, origin/master, main, master).",
+    "thisSessionHasNoWorkingDirectory": "This session has no working directory to review.",
+    "uncommittedChangesToTrackedFilesCommit": "Uncommitted changes to tracked files. Commit first — a review receipt covers one exact commit.",
+    "noCommitsAheadOfNothingTo": "No commits ahead of {ref}; nothing to review."
+  },
+  "pluginArchive": {
+    "invalidZip": "Invalid ZIP",
+    "pluginPackageExceedsThe200Mib": "Plugin package exceeds the 200 MiB compressed limit",
+    "pluginArchiveContainsTooManyEntries": "Plugin archive contains too many entries",
+    "unsupportedArchiveEntry": "Unsupported archive entry: {fileName}",
+    "pluginArchiveExpandsBeyondThe200": "Plugin archive expands beyond the 200 MiB limit",
+    "suspiciousCompressionRatio": "Suspicious compression ratio: {fileName}",
+    "manifestJsonNotFoundInAkp": "manifest.json not found in .akp package",
+    "pluginArchiveHasASuspiciousOverall": "Plugin archive has a suspicious overall compression ratio",
+    "couldNotReadZipEntry": "Could not read ZIP entry",
+    "invalidOrMissing": "Invalid or missing {wanted}",
+    "couldNotRead": "Could not read {wanted}",
+    "exceedsItsSizeLimit": "{wanted} exceeds its size limit"
+  },
+  "pluginManager": {
+    "mustBeAValidUrl": "{label} must be a valid URL",
+    "mustUseHttps": "{label} must use HTTPS",
+    "mustNotContainCredentials": "{label} must not contain credentials",
+    "pluginPackageMustBeARegular": "Plugin package must be a regular file",
+    "pluginPackageExceedsThe200Mib": "Plugin package exceeds the 200 MiB limit",
+    "downloadFailed": "Download failed: {status} {url}",
+    "pluginPackageDownloadReturnedNoBody": "Plugin package download returned no body",
+    "invalidManifest": "Invalid manifest: {detail}",
+    "pluginIsAlreadyInstalledUseUpdateplugin": "Plugin {id} is already installed. Use updatePlugin() instead.",
+    "providerNotAvailable": "Provider not available",
+    "providerViewNotAvailable": "Provider view not available",
+    "pluginNotFound": "Plugin {pluginId} not found",
+    "sha256MismatchForExpectedGot": "SHA-256 mismatch for {pluginId}: expected {expected}, got {actual}",
+    "invalidManifestInUpdatePackage": "Invalid manifest in update package",
+    "provideExactlyOnePluginFileOr": "Provide exactly one plugin file or update manifest URL",
+    "failedToFetchPluginManifest": "Failed to fetch plugin manifest: {status}",
+    "urlDidNotReturnAValid": "URL did not return a valid plugin update manifest",
+    "noCompatibleReleaseFoundInUpdate": "No compatible release found in update manifest",
+    "sha256MismatchExpectedGot": "SHA-256 mismatch: expected {expected}, got {actual}",
+    "pluginDeveloperModeIsDisabled": "Plugin developer mode is disabled",
+    "noPendingInstallFoundItMay": "No pending install found — it may have expired",
+    "pendingInstallExpiredReviewThePackage": "Pending install expired; review the package again",
+    "theDevelopmentPluginManifestChangedAfter": "The development plugin manifest changed after review",
+    "theStagedPluginPackageChangedAfter": "The staged plugin package changed after review",
+    "cannotUninstallBundledPlugin": "Cannot uninstall bundled plugin {pluginId}",
+    "pluginPermissionsChangedReviewAndApprove": "Plugin permissions changed. Review and approve them before enabling this plugin.",
+    "developmentPluginAuthorityChangedAfterReview": "Development plugin authority changed after review",
+    "packageUrl": "Plugin package URL",
+    "updateUrl": "Plugin update URL",
+    "updateManifestUrl": "Plugin update manifest URL"
+  },
+  "pushReviewPolicy": {
+    "reviewerDidNotReturnJson": "Reviewer did not return JSON."
+  },
+  "roles": {
+    "unexpectedResponseShapeFromClaude": "Unexpected response shape from Claude",
+    "cliNotFoundMakeSureThe": "CLI not found — make sure the agent harness is installed.",
+    "roleGenerationFailed": "Role generation failed: {detail}",
+    "unknownError": "unknown error"
+  },
+  "sessionContext": {
+    "sessionNoLongerExists": "Session no longer exists.",
+    "sessionChangedRefreshThePreviewAnd": "Session changed. Refresh the preview and try again.",
+    "imageUnavailable": "Image unavailable.",
+    "describeOrDeselectImagesForThis": "Describe or deselect images for this text-only adapter.",
+    "selectAndDescribeEachInterruptedImage": "Select and describe each interrupted image or choose an image-capable harness.",
+    "selectUpTo8ImagesTotaling": "Select up to 8 images totaling 12 MB.",
+    "shortenYourNotesOrRemoveSome": "Shorten your notes or remove some pins to fit the context budget."
+  },
+  "skills": {
+    "skillsCliFailed": "skills CLI failed: {detail}",
+    "skillIsNoLongerInstalled": "Skill is no longer installed.",
+    "refusingToRemoveASkillOutside": "Refusing to remove a skill outside registered skill directories.",
+    "theSkillSOwningProjectIs": "The skill’s owning project is unknown.",
+    "resolveTheSameNameSkillConflict": "Resolve the same-name skill conflict before making this skill available everywhere.",
+    "thisSkillIsLinkedFromOutside": "This skill is linked from outside a registered skill directory and cannot be adopted safely.",
+    "aCanonicalSkillNamedAlreadyExists": "A canonical skill named '{id}' already exists.",
+    "couldNotLinkTheCanonicalSkill": "Could not link the canonical skill at '{source}'.",
+    "generationReturnedUnexpectedFormatTryRephrasing": "Generation returned unexpected format — try rephrasing the prompt.",
+    "cliNotFoundInPathMake": "CLI not found in PATH — make sure the agent harness is installed.",
+    "skillGenerationFailed": "Skill generation failed: {detail}",
+    "skillIdMustUseLowercaseLetters": "Skill ID must use lowercase letters, numbers, and single hyphens.",
+    "couldNotContact": "Could not contact {repo} to resolve the commit SHA — check your network connection.",
+    "pathGone": "\"{path}\" no longer exists on the \"{branch}\" branch of {repo}. The repository may have changed since this link was created ({commit})."
+  },
+  "store": {
+    "projectNotFound": "Project not found: {oldPath}",
+    "thatSourceFolderIsAlreadyUsed": "That source folder is already used by another project"
+  },
+  "terminal": {
+    "failedToSpawnTerminal": "Failed to spawn terminal: {err}"
+  },
+  "usageLimitHolds": {
+    "reviewTheInterruptedRequestBeforeContinuing": "Review the interrupted request before continuing."
+  },
+  "scanner": {
+    "usageScannerExitedBeforeFinishingCode": "Usage scanner exited before finishing (code {code})"
+  },
+  "worktrees": {
+    "isNotAGitRepository": "{projectPath} is not a git repository",
+    "exhaustedSearchForAFreeBranch": "Exhausted search for a free branch name starting with \"{base}\".",
+    "cannotCreateWorktreeBaseRefDoes": "Cannot create worktree: base ref \"{baseRef}\" does not exist.",
+    "gitWorktreeAddFailed": "git worktree add failed: {message}"
+  },
+  "database": {
+    "unrecognizedVersion": "an unrecognized schema version",
+    "supported": "This build supports legacy epoch {oldest} databases and epoch {current} through revision {revision}.",
+    "interruptedTitle": "AgentKeeper could not finish a database upgrade",
+    "interruptedDetail": "A previous database replacement was interrupted and its files are in an unexpected state.",
+    "backups": "Backups: {path}",
+    "newerTitle": "AgentKeeper database is from a newer version",
+    "newerDetail": "Install the latest AgentKeeper release to open it. This database was not modified.",
+    "olderTitle": "AgentKeeper database is too old for this version",
+    "olderDetail": "Install the bridge release named in the AgentKeeper release notes, open it once to upgrade the database, then update to this version.",
+    "repairTitle": "AgentKeeper database needs repair",
+    "repairDetail": "The database schema history does not match any released AgentKeeper build, so it was not upgraded.",
+    "repairRestore": "Restore a copy from {path} or move the database aside to start fresh.",
+    "version": "epoch {epoch}, revision {revision}",
+    "interruptedPreserved": "AgentKeeper preserved every database file and did not choose between them.",
+    "path": "Database: {path}",
+    "yourVersion": "Your database is at {version}. {supported}",
+    "notModified": "This database was not modified."
+  },
+  "git": {
+    "truncated": "…(truncated)",
+    "pushFailed": "git push failed",
+    "pullFailed": "git pull failed",
+    "switchFailed": "git switch failed",
+    "branchExists": "Branch \"{branch}\" already exists"
+  },
+  "harness": {
+    "usageLimitReached": "Usage limit reached — {detail}",
+    "authFailed": "Authentication failed — {detail}",
+    "turnFailed": "Harness turn failed",
+    "turnFailedWithReason": "Harness turn failed ({reason})"
+  },
+  "models": {
+    "fixedAtStart": "This harness fixes the model when the session starts.",
+    "waitForTurn": "Wait for the current turn to finish before changing models.",
+    "terminalSession": "Cannot change the model on a session that has ended."
+  },
+  "reset": {
+    "appSettings": "app settings: {detail}",
+    "projectDefinitions": "project definitions: {detail}",
+    "globalDefinitions": "global definitions: {detail}"
+  },
+  "voice": {
+    "addApiKey": "Add an API key in Voice settings",
+    "keychainUnavailable": "Cannot access the voice API key in the system keychain",
+    "enterServerAddress": "Enter an HTTP or HTTPS server address",
+    "unreachable": "Cannot reach speech server. Check the address and connection.",
+    "rejectedKey": "Speech server rejected the API key",
+    "httpStatus": "Speech server returned HTTP {status}",
+    "configChanged": "Voice configuration changed or text too long",
+    "noApiKeyNeeded": "This engine does not use an API key",
+    "enterApiKey": "Enter an API key",
+    "setServerFirst": "Set the server address before saving the key",
+    "unknownEngine": "Unknown engine {id}",
+    "unavailable": "Unavailable",
+    "noEngine": "No available engine",
+    "downloadFailed": "Could not download Whisper model",
+    "integrityFailed": "Model integrity check failed",
+    "whisperLocal": "Whisper · on this device",
+    "downloadModel": "Download a model in Voice settings",
+    "tinyModel": "Tiny · multilingual (78 MB)",
+    "appleDisclosure": "If this Mac cannot recognize the language on-device, Apple may process your audio on its servers.",
+    "requiresMacos": "Requires macOS",
+    "buildHelper": "Build the macOS speech helper first",
+    "appleFailed": "Apple Speech failed. Check Speech Recognition permissions and language.",
+    "systemSpeech": "System speech",
+    "selectElevenVoice": "Select an ElevenLabs voice",
+    "audioTooLong": "Expected up to five minutes of mono PCM16 audio",
+    "invalidResponse": "Invalid speech response",
+    "invalidResult": "Invalid speech result",
+    "emptyResponse": "Empty speech response",
+    "synthesisFailed": "Speech synthesis failed",
+    "transcriptionFailed": "Transcription failed. Check desktop Voice settings."
+  }
+}

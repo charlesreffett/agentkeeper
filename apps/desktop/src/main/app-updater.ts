@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 import electronUpdater, { type AppUpdater, type UpdateInfo } from 'electron-updater'
 import { IPC_CHANNELS, type AppUpdateState } from '../shared/ipc-contract'
+import { t } from './translate'
 
 const { autoUpdater } = electronUpdater as unknown as { autoUpdater: AppUpdater }
 
@@ -8,7 +9,7 @@ let initialized = false
 let state: AppUpdateState = {
   status: app.isPackaged ? 'idle' : 'unsupported',
   currentVersion: app.getVersion(),
-  message: app.isPackaged ? undefined : 'Updates are only available in installed builds.',
+  message: undefined,
 }
 
 function normalizeReleaseNotes(info: UpdateInfo): string | undefined {
@@ -29,7 +30,8 @@ function setState(patch: Partial<AppUpdateState>): void {
 }
 
 export function getAppUpdateState(): AppUpdateState {
-  return { ...state }
+  // Built on read so it follows the current UI language.
+  return state.status === 'unsupported' ? { ...state, message: t('errors.appUpdater.installedOnly') } : { ...state }
 }
 
 export async function checkForAppUpdate(): Promise<AppUpdateState> {
@@ -45,13 +47,13 @@ export async function checkForAppUpdate(): Promise<AppUpdateState> {
 }
 
 export async function downloadAppUpdate(): Promise<void> {
-  if (state.status !== 'available') throw new Error('No application update is available')
+  if (state.status !== 'available') throw new Error(t('errors.appUpdater.noApplicationUpdateIsAvailable'))
   setState({ status: 'downloading', progressPercent: 0, message: undefined })
   await autoUpdater.downloadUpdate()
 }
 
 export function installAppUpdate(): void {
-  if (state.status !== 'downloaded') throw new Error('The application update has not finished downloading')
+  if (state.status !== 'downloaded') throw new Error(t('errors.appUpdater.theApplicationUpdateHasNotFinished'))
   autoUpdater.quitAndInstall(false, true)
 }
 

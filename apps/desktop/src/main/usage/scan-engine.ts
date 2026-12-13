@@ -8,6 +8,7 @@ import { grokUsageReader } from '../harness/grok-usage'
 import type { ModelPricing } from '../pricing'
 import { Attributor, UsageIngest } from './ingest'
 import { usagePricingFrom } from './pricing'
+import { InternalError } from '../translate'
 
 export interface UsageScanSource { id: string; roots: string[] }
 export interface ScanProgress { filesTotal: number; filesDone: number }
@@ -20,7 +21,7 @@ function readerFor(source: UsageScanSource): HarnessUsageReader {
   const reader = source.id === 'claude-code' ? claudeUsageReader(() => '')
     : source.id === 'codex' ? codexUsageReader(() => '')
       : source.id === 'grok' ? grokUsageReader() : null
-  if (!reader) throw new Error(`No background usage reader for ${source.id}`)
+  if (!reader) throw new InternalError(`No background usage reader for ${source.id}`)
   return { ...reader, roots: () => source.roots }
 }
 
