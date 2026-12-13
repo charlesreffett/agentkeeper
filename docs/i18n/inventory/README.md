@@ -12,17 +12,16 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 
 | Area | Files | Strings | User | Agent | Developer | Low confidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Renderer — app shell, router, sidebar, dialogs](renderer-shell.md) | 6 | 93 | 93 | 0 | 0 | 6 |
-| [Renderer — shadcn UI primitives](renderer-ui-primitives.md) | 4 | 5 | 5 | 0 | 0 | 0 |
-| [Renderer — sessions, transcript, composer](renderer-sessions.md) | 27 | 350 | 350 | 0 | 0 | 1 |
+| [Renderer — shadcn UI primitives](renderer-ui-primitives.md) | 1 | 1 | 1 | 0 | 0 | 0 |
+| [Renderer — sessions, transcript, composer](renderer-sessions.md) | 3 | 7 | 7 | 0 | 0 | 0 |
 | [Renderer — planner](renderer-planner.md) | 5 | 168 | 161 | 7 | 0 | 1 |
 | [Renderer — roles, agencies, graph](renderer-agencies.md) | 15 | 154 | 153 | 1 | 0 | 0 |
 | [Renderer — skills and commands](renderer-skills-commands.md) | 2 | 98 | 98 | 0 | 0 | 1 |
 | [Renderer — usage](renderer-usage.md) | 7 | 137 | 137 | 0 | 0 | 4 |
 | [Renderer — settings](renderer-settings.md) | 12 | 329 | 329 | 0 | 0 | 11 |
 | [Renderer — plugin host views](renderer-plugins.md) | 6 | 133 | 133 | 0 | 0 | 0 |
-| [Renderer — other components, composables, stores, lib](renderer-other.md) | 36 | 183 | 182 | 1 | 0 | 4 |
-| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 10 | 97 | 58 | 0 | 39 | 3 |
+| [Renderer — other components, composables, stores, lib](renderer-other.md) | 35 | 178 | 177 | 1 | 0 | 2 |
+| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 10 | 98 | 58 | 0 | 40 | 3 |
 | [Main — native menus, dialogs, notifications](main-native.md) | 3 | 32 | 32 | 0 | 0 | 0 |
 | [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 7 | 231 | 64 | 167 | 0 | 8 |
 | [Main — errors and status text surfaced to the UI](main-other.md) | 62 | 504 | 492 | 2 | 10 | 16 |
@@ -30,4 +29,4 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 | [Plugin — Jira](plugin-jira.md) | 5 | 146 | 146 | 0 | 0 | 1 |
 | [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 61 | 0 | 0 | 61 | 12 |
 | [Build config and static assets](build-config.md) | 3 | 4 | 4 | 0 | 0 | 0 |
-| **Total** | **221** | **2820** | **2532** | **178** | **110** | **68** |
+| **Total** | **187** | **2376** | **2087** | **178** | **111** | **59** |

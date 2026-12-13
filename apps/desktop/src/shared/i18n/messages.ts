@@ -2,12 +2,14 @@ import { createI18n, type NamedValue } from 'vue-i18n'
 import common from './locales/en/common.json'
 import native from './locales/en/native.json'
 import settings from './locales/en/settings.json'
+import shell from './locales/en/shell.json'
+import sessions from './locales/en/sessions.json'
 import { LOCALE_DEFINITIONS, PSEUDO_LOCALE, fallbackChain, isLocaleId, type LocaleId, type UiLocale } from './locales'
 import { createPluralRule } from './plural'
 import { pseudoCatalog } from './pseudo'
 
 /** English is the source of truth; every other catalog mirrors these keys. */
-export const EN_MESSAGES = { common, native, settings }
+export const EN_MESSAGES = { common, native, settings, shell, sessions }
 export type MessageSchema = typeof EN_MESSAGES
 
 type Leaves<T, Prefix extends string = ''> = {

@@ -89,7 +89,7 @@ const SKIP_CALLEES = new Set([
   'setPassword', 'deletePassword', 'searchParams.get', 'startSession', 'navigate', 'registerCommand', 'h',
   'markRaw', 'z.literal', 'z.enum', 'literal', 'enum', 'nanoid', 'createHash', 'update', 'digest', 'stmt', 'all',
   'pragma', 'eq', 'like', 'desc', 'asc', 'text', 'integer', 'real', 'blob', 'sqliteTable', 'index', 'uniqueIndex',
-  'primaryKey', 'references', 'webContents.send', 'shell.openExternal', 'openExternal', 'access', 'fetch',
+  'primaryKey', 'references', 'createContext', 'webContents.send', 'shell.openExternal', 'openExternal', 'access', 'fetch',
 ])
 
 // Calls whose string arguments are user-visible regardless of shape.

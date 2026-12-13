@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, useTemplateRef } from 'vue'
 import { Check, Copy } from '@/components/icons/app-icons'
+import { t } from '@/i18n'
 
 defineOptions({ inheritAttrs: false })
 
@@ -23,7 +24,7 @@ async function copy() {
     <button
       type="button"
       class="absolute right-2 top-2 z-10 inline-flex items-center justify-center rounded-md border border-border/50 bg-background/70 p-1.5 text-muted-foreground opacity-0 backdrop-blur transition group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
-      :aria-label="copied ? 'Copied' : 'Copy code'"
+      :aria-label="copied ? t('sessions.blocks.copied') : t('sessions.blocks.copyCode')"
       @click="copy"
     >
       <Check v-if="copied" class="size-3.5 text-success" />

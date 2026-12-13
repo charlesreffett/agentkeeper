@@ -8,6 +8,7 @@ import { HintTooltip } from '@/components/ui/tooltip'
 import { useActiveHarness, useHarnessList } from '@/composables/useHarness'
 import { formatContextWindow, useModelsQuery, type ModelOption } from '@/composables/useModelsQuery'
 import { resolvePermissionMode } from '@shared/permission-mode'
+import { t } from '@/i18n'
 import type { Agency, AvailableModel } from '@shared/ipc-contract'
 
 const props = withDefaults(defineProps<{
@@ -63,7 +64,7 @@ function permissionLabel(id?: string) {
   if (!id || id === props.harnessId || canSelectAgency.value) return ''
   const modes = harnesses.value?.find(h => h.id === id)?.permissionModes ?? []
   const mode = resolvePermissionMode(modes, props.permissionMode)
-  return modes.find(m => m.value === mode)?.label ?? 'Harness defaults'
+  return modes.find(m => m.value === mode)?.label ?? t('shell.models.harnessDefaults')
 }
 
 const selectedAgency = computed(() => props.agencies.find((a) => `${a.scope}:${a.id}` === props.agencyKey))
@@ -85,7 +86,7 @@ const filteredModels = computed(() => {
 const groupedModels = computed(() => {
   const groups = new Map<string, ModelOption[]>()
   for (const model of filteredModels.value) {
-    const provider = model.provider || 'Models'
+    const provider = model.provider || t('shell.models.models')
     groups.set(provider, [...(groups.get(provider) ?? []), model])
   }
   return [...groups.entries()].map(([provider, items]) => ({ provider, items }))
@@ -100,7 +101,7 @@ const globalSearchResults = computed(() => {
 const filteredAgencies = computed(() => {
   const q = query.value.trim().toLowerCase()
   return q
-    ? props.agencies.filter((agency) => `${agency.name} ${agency.description} ${agency.roles.length} roles`.toLowerCase().includes(q))
+    ? props.agencies.filter((agency) => `${agency.name} ${agency.description} ${t('shell.models.roleCount', {}, agency.roles.length)}`.toLowerCase().includes(q))
     : props.agencies
 })
 
@@ -168,7 +169,7 @@ function chooseAgency(agency: Agency) {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <HintTooltip :label="allowAgencies ? 'Model or agency' : 'Model'" :disabled="open || display === 'field'">
+      <HintTooltip :label="allowAgencies ? t('shell.models.modelOrAgency') : t('shell.models.model')" :disabled="open || display === 'field'">
         <button
           type="button"
           class="flex items-center gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -180,7 +181,7 @@ function chooseAgency(agency: Agency) {
           <HarnessIcon v-else-if="harnessId" :harness-id="harnessId" :harness-name="selectedHarnessName ?? harnessId" decorative class="size-3.5 shrink-0" />
           <Bot v-else class="size-3.5 shrink-0" />
           <span class="truncate">{{ displayedTriggerLabel }}</span>
-          <span v-if="selectedAgency" class="shrink-0 text-[10px]">{{ selectedAgency.roles.length }} roles</span>
+          <span v-if="selectedAgency" class="shrink-0 text-[10px]">{{ t('shell.models.roleCount', {}, selectedAgency.roles.length) }}</span>
           <ChevronDown class="size-3 shrink-0" />
         </button>
       </HintTooltip>
@@ -188,21 +189,21 @@ function chooseAgency(agency: Agency) {
     <PopoverContent align="start" :collision-padding="8" class="flex w-[min(460px,calc(100vw-1rem))] max-h-[var(--reka-popover-content-available-height)] flex-col overflow-hidden border-muted-foreground/40 p-0">
       <Tabs v-if="canSelectAgency" v-model="tab" class="shrink-0 border-b border-border p-1.5 dark:border-white/30">
         <TabsList class="grid w-full grid-cols-2">
-          <TabsTrigger value="models">Models</TabsTrigger>
-          <TabsTrigger value="agencies">Agencies</TabsTrigger>
+          <TabsTrigger value="models">{{ t('shell.models.models') }}</TabsTrigger>
+          <TabsTrigger value="agencies">{{ t('shell.models.agencies') }}</TabsTrigger>
         </TabsList>
       </Tabs>
 
       <div v-if="tab === 'models'" class="flex h-[380px] min-h-0 flex-col">
         <div class="flex items-center gap-2 border-b border-border dark:border-white/30 px-3 py-2">
           <Search class="size-4 shrink-0 text-muted-foreground" />
-          <input ref="searchInput" v-model="query" class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search models" />
+          <input ref="searchInput" v-model="query" class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none" :placeholder="t('shell.models.searchModels')" />
         </div>
         <p v-if="canSwitchHarness && !canSelectAgency" class="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          Switching sends the original request and recent chat text to the new harness.
-          <strong v-if="held">Confirming a switch resumes the paused turn.</strong>
+          {{ t('shell.models.switchNotice') }}
+          <strong v-if="held">{{ t('shell.models.switchResumes') }}</strong>
           <span v-if="!query.trim() && permissionLabel(browsingHarnessId)" class="block font-medium text-foreground">
-            Permissions · {{ permissionLabel(browsingHarnessId) }}
+            {{ t('shell.models.permissions', { mode: permissionLabel(browsingHarnessId) }) }}
           </span>
         </p>
         <div class="flex min-h-0 flex-1">
@@ -213,46 +214,46 @@ function chooseAgency(agency: Agency) {
           </div>
 
           <div class="min-w-0 flex-1 overflow-y-auto p-1.5">
-            <div v-if="status === 'refreshing'" class="px-2 py-1 text-xs text-muted-foreground">Refreshing models…</div>
-            <div v-if="error && models.length" class="mx-2 mb-1 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">Refresh failed: {{ error }}</div>
+            <div v-if="status === 'refreshing'" class="px-2 py-1 text-xs text-muted-foreground">{{ t('shell.models.refreshing') }}</div>
+            <div v-if="error && models.length" class="mx-2 mb-1 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">{{ t('shell.models.refreshFailed', { error }) }}</div>
             <template v-if="query.trim() && canSwitchHarness">
-              <div v-if="isLoadingAllModels && !globalSearchResults.length" class="py-12 text-center text-xs text-muted-foreground">Searching model catalogs…</div>
+              <div v-if="isLoadingAllModels && !globalSearchResults.length" class="py-12 text-center text-xs text-muted-foreground">{{ t('shell.models.searchingCatalogs') }}</div>
               <button v-for="result in globalSearchResults" v-else :key="`${result.harnessId}:${result.model.value}`" type="button" :disabled="!canSwitchModel" :aria-pressed="result.harnessId === harnessId && result.model.value === modelValue" class="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors disabled:opacity-50" :class="result.harnessId === harnessId && result.model.value === modelValue ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'" @click="chooseModelFromHarness(result.harnessId, result.model.value)">
                 <span class="mt-0.5 grid size-5 shrink-0 place-items-center rounded border border-muted-foreground/40"><HarnessIcon :harness-id="result.harnessId" :harness-name="result.harnessName" decorative class="size-3" /></span>
                 <span class="min-w-0 flex-1">
-                  <span class="flex items-center gap-1.5"><span class="truncate text-sm font-medium">{{ result.model.label }}</span><span v-if="result.model.isDefault" class="rounded border border-muted-foreground/40 px-1 text-[9px] uppercase text-muted-foreground">Default</span></span>
+                  <span class="flex items-center gap-1.5"><span class="truncate text-sm font-medium">{{ result.model.label }}</span><span v-if="result.model.isDefault" class="rounded border border-muted-foreground/40 px-1 text-[9px] uppercase text-muted-foreground">{{ t('shell.models.defaultBadge') }}</span></span>
                   <span class="block truncate text-xs text-muted-foreground">{{ result.harnessName }}<template v-if="permissionLabel(result.harnessId)"> · {{ permissionLabel(result.harnessId) }}</template><template v-if="result.model.provider"> · {{ result.model.provider }}</template><template v-if="formatContextWindow(result.model.contextWindow)"> · {{ formatContextWindow(result.model.contextWindow) }}</template></span>
                 </span>
               </button>
-              <div v-if="!isLoadingAllModels && !globalSearchResults.length" class="py-12 text-center text-xs text-muted-foreground">No matching models across any harness</div>
+              <div v-if="!isLoadingAllModels && !globalSearchResults.length" class="py-12 text-center text-xs text-muted-foreground">{{ t('shell.models.noMatchesAnyHarness') }}</div>
             </template>
-            <div v-else-if="isLoading" class="py-12 text-center text-xs text-muted-foreground">Loading models…</div>
+            <div v-else-if="isLoading" class="py-12 text-center text-xs text-muted-foreground">{{ t('shell.models.loading') }}</div>
             <div v-else-if="error && !models.length" class="px-3 py-8 text-center text-xs text-destructive">{{ error }}</div>
             <template v-for="group in groupedModels" v-else :key="group.provider">
               <button v-for="model in group.items" :key="model.value" type="button" :disabled="!canSwitchModel" :aria-pressed="browsingHarnessId === harnessId && model.value === modelValue" class="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors disabled:opacity-50" :class="browsingHarnessId === harnessId && model.value === modelValue ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'" @click="chooseModel(model.value)">
                 <span class="min-w-0 flex-1">
-                  <span class="flex items-center gap-1.5"><span class="truncate text-sm font-medium">{{ model.label }}</span><span v-if="model.isDefault" class="rounded border border-muted-foreground/40 px-1 text-[9px] uppercase text-muted-foreground">Default</span></span>
+                  <span class="flex items-center gap-1.5"><span class="truncate text-sm font-medium">{{ model.label }}</span><span v-if="model.isDefault" class="rounded border border-muted-foreground/40 px-1 text-[9px] uppercase text-muted-foreground">{{ t('shell.models.defaultBadge') }}</span></span>
                   <span v-if="formatContextWindow(model.contextWindow) || model.description" class="block truncate text-xs text-muted-foreground">{{ formatContextWindow(model.contextWindow) ?? model.description }}</span>
                 </span>
               </button>
             </template>
-            <div v-if="!query.trim() && !isLoading && !error && !groupedModels.length" class="py-12 text-center text-xs text-muted-foreground">No models</div>
+            <div v-if="!query.trim() && !isLoading && !error && !groupedModels.length" class="py-12 text-center text-xs text-muted-foreground">{{ t('shell.models.empty') }}</div>
           </div>
         </div>
       </div>
       <div v-if="tab !== 'models'" class="flex h-[380px] min-h-0 flex-col">
         <div class="flex items-center gap-2 border-b border-border dark:border-white/30 px-3 py-2">
           <Search class="size-4 shrink-0 text-muted-foreground" />
-          <input ref="searchInput" v-model="query" class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search agencies" />
+          <input ref="searchInput" v-model="query" class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none" :placeholder="t('shell.models.searchAgencies')" />
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto p-2">
-          <div class="px-2 pb-2 pt-1 text-xs text-muted-foreground">Agencies run their assigned roles and models. Session-level model controls won’t apply.</div>
+          <div class="px-2 pb-2 pt-1 text-xs text-muted-foreground">{{ t('shell.models.agencyNotice') }}</div>
           <button v-for="agency in filteredAgencies" :key="`${agency.scope}:${agency.id}`" type="button" class="flex w-full items-start gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-muted" @click="chooseAgency(agency)">
             <Network class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ agency.name }}</span><span class="block truncate text-xs text-muted-foreground">{{ agency.roles.length }} roles<span v-if="agency.description"> · {{ agency.description }}</span></span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ agency.name }}</span><span class="block truncate text-xs text-muted-foreground">{{ t('shell.models.roleCount', {}, agency.roles.length) }}<span v-if="agency.description"> · {{ agency.description }}</span></span></span>
             <Check v-if="`${agency.scope}:${agency.id}` === agencyKey" class="size-4 text-primary" />
           </button>
-          <div v-if="!filteredAgencies.length" class="py-12 text-center text-xs text-muted-foreground">No matching agencies</div>
+          <div v-if="!filteredAgencies.length" class="py-12 text-center text-xs text-muted-foreground">{{ t('shell.models.noMatchingAgencies') }}</div>
         </div>
       </div>
       <div v-if="explanatoryReason" class="shrink-0 border-t border-border px-3 py-2 text-xs text-muted-foreground">{{ explanatoryReason }}</div>

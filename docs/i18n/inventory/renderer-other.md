@@ -1,6 +1,6 @@
 # Renderer — other components, composables, stores, lib
 
-183 strings in 36 files. [Back to index](README.md)
+178 strings in 35 files. [Back to index](README.md)
 
 ## `apps/desktop/src/renderer/index.html` (1)
 
@@ -269,16 +269,6 @@
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
 | 18 | script | user | [Choice requested: ${…}] |
-
-## `apps/desktop/src/renderer/src/lib/format.ts` (5)
-
-| Line | Kind | Audience | String |
-| ---: | --- | --- | --- |
-| 9 | script ⚠︎ | user | just now |
-| 10 | script ⚠︎ | user | just now |
-| 13 | script | user | ${…}m ago |
-| 17 | script | user | ${…}h ago |
-| 21 | script | user | ${…}d ago |
 
 ## `apps/desktop/src/renderer/src/lib/notificationSound.ts` (5)
 

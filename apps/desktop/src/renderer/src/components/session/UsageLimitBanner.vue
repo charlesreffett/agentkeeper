@@ -7,6 +7,7 @@ import { Hourglass } from '@/components/icons/app-icons'
 import { formatClock } from '@/lib/usagePace'
 import { useSessionStore } from '@/stores/sessions'
 import type { UsageLimitHold } from '@shared/ipc-contract'
+import { formatters, t } from '@/i18n'
 
 const props = defineProps<{
   holds: UsageLimitHold[]
@@ -25,22 +26,21 @@ onBeforeUnmount(() => clearInterval(ticker))
 
 function countdown(ms: number): string {
   const minutes = Math.max(1, Math.round((ms - now.value) / 60_000))
-  if (minutes < 60) return `in ${minutes}m`
   const hours = Math.floor(minutes / 60)
-  if (hours < 48) return `in ${hours}h ${minutes % 60}m`
-  return `in ${Math.round(hours / 24)}d`
+  const parts = minutes < 60 ? { minutes } : hours < 48 ? { hours, minutes: minutes % 60 } : { days: Math.round(hours / 24) }
+  return t('sessions.usageLimit.inDuration', { duration: formatters.value.duration(parts) })
 }
 
 function resetLine(hold: UsageLimitHold): string {
-  if (hold.resetsAt === null) return 'Reset time unknown'
-  const what = hold.windowLabel ? `${hold.windowLabel} limit resets` : 'Resets'
-  return `${what} ${formatClock(hold.resetsAt, now.value)} (${countdown(hold.resetsAt)})`
+  if (hold.resetsAt === null) return t('sessions.usageLimit.resetUnknown')
+  const params = { time: formatClock(hold.resetsAt, now.value), countdown: countdown(hold.resetsAt) }
+  return hold.windowLabel ? t('sessions.usageLimit.windowResets', { window: hold.windowLabel, ...params }) : t('sessions.usageLimit.resets', params)
 }
 
 function autoLabel(hold: UsageLimitHold): string {
   return hold.resetsAt === null
-    ? 'Retry automatically every 15 minutes'
-    : 'Continue automatically when the limit resets'
+    ? t('sessions.usageLimit.retryEvery15')
+    : t('sessions.usageLimit.continueOnReset')
 }
 
 async function toggle(hold: UsageLimitHold, enabled: boolean) {
@@ -48,7 +48,7 @@ async function toggle(hold: UsageLimitHold, enabled: boolean) {
   try {
     await store.setUsageLimitAutoContinue(hold.agentLocalId, enabled)
   } catch (err) {
-    toast.error('Could not change auto-continue', { description: err instanceof Error ? err.message : String(err) })
+    toast.error(t('sessions.usageLimit.autoContinueFailed'), { description: err instanceof Error ? err.message : String(err) })
   } finally {
     busy.value = null
   }
@@ -59,7 +59,7 @@ async function continueNow(hold: UsageLimitHold) {
   try {
     await store.continueAfterUsageLimit(hold.agentLocalId)
   } catch (err) {
-    toast.error('Could not continue the session', { description: err instanceof Error ? err.message : String(err) })
+    toast.error(t('sessions.usageLimit.continueFailed'), { description: err instanceof Error ? err.message : String(err) })
   } finally {
     busy.value = null
   }
@@ -72,7 +72,7 @@ async function continueNow(hold: UsageLimitHold) {
       <Hourglass class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
       <div class="min-w-0 flex-1 space-y-3">
         <div>
-          <p class="font-medium text-foreground">{{ holds.some(h => h.uncertain) ? 'Check interrupted work' : 'Usage limit reached' }}</p>
+          <p class="font-medium text-foreground">{{ holds.some(h => h.uncertain) ? t('sessions.usageLimit.checkInterrupted') : t('sessions.usageLimit.reached') }}</p>
           <p v-if="detail" class="mt-0.5 text-xs text-muted-foreground break-words">{{ detail }}</p>
         </div>
         <div
@@ -83,7 +83,7 @@ async function continueNow(hold: UsageLimitHold) {
           <div class="min-w-0 flex-1 space-y-1.5">
             <p class="text-foreground">
               <span v-if="agentLabel?.(hold.agentLocalId)" class="font-medium">{{ agentLabel(hold.agentLocalId) }} · </span>
-              {{ hold.uncertain ? 'Delivery could not be confirmed. Check for completed work before retrying.' : resetLine(hold) }}
+              {{ hold.uncertain ? t('sessions.usageLimit.deliveryUncertain') : resetLine(hold) }}
             </p>
             <label v-if="!hold.uncertain" class="flex items-center gap-2 text-muted-foreground cursor-pointer select-none">
               <Checkbox
@@ -93,7 +93,7 @@ async function continueNow(hold: UsageLimitHold) {
               />
               <span>{{ autoLabel(hold) }}</span>
               <span v-if="hold.autoContinue && hold.nextAttemptAt" class="text-xs">
-                · next try {{ formatClock(hold.nextAttemptAt, now) }}
+                · {{ t('sessions.usageLimit.nextTry', { time: formatClock(hold.nextAttemptAt, now) }) }}
               </span>
             </label>
           </div>
@@ -104,7 +104,7 @@ async function continueNow(hold: UsageLimitHold) {
             :disabled="busy === hold.agentLocalId"
             @click="continueNow(hold)"
           >
-            Continue now
+            {{ t('sessions.usageLimit.continueNow') }}
           </Button>
         </div>
       </div>

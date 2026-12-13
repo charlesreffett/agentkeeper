@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
@@ -38,10 +39,10 @@ async function confirmOpenFileInstall() {
     await window.agentkeeper.plugins.confirmAkpInstall(token)
     openFileToken.value = null
     openFileManifest.value = null
-    toast.success('Plugin installed')
+    toast.success(t('shell.plugins.installed'))
     void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all })
   } catch (error) {
-    toast.error('Plugin installation failed', { description: error instanceof Error ? error.message : String(error) })
+    toast.error(t('shell.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
   } finally {
     confirmingOpenFile.value = false
   }
@@ -59,7 +60,7 @@ onMounted(async () => {
       openFileToken.value = pending.token
       openFileManifest.value = pending.manifest
     } catch (e) {
-      toast.error('Could not review plugin package', { description: e instanceof Error ? e.message : String(e) })
+      toast.error(t('shell.plugins.reviewFailed'), { description: e instanceof Error ? e.message : String(e) })
     }
   })
 

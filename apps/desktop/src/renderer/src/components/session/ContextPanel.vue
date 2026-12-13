@@ -4,10 +4,11 @@ import { useRouter } from 'vue-router'
 import { ChevronLeft, ChevronRight, Circle as CircleIcon, CircleCheckBig, CornerDownRight, FileCode2, GitBranch, Layers, ListTodo, Loader2, Play, Tag, User2 } from '@/components/icons/app-icons'
 import TokenBreakdownPopover from './TokenBreakdownPopover.vue'
 import { useSessionStore } from '@/stores/sessions'
-import { formatRelativeTime } from '@/lib/format'
+import { formatCost, formatRelativeTime } from '@/lib/format'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { jobDisplayState, useSessionActivity } from '@/composables/usePlanJobs'
 import { useNow } from '@vueuse/core'
+import { formatters, t } from '@/i18n'
 import type { Agent, GitDiffStatFile, LiveSessionStatus, Plan } from '@shared/ipc-contract'
 import type { WorkItem } from '@shared/ipc-contract'
 
@@ -42,9 +43,9 @@ function isEntryPoint(a: Agent): boolean {
 function rowLabel(a: Agent): string {
   if (isEntryPoint(a)) {
     const title = rootSession.value?.title ?? rootSession.value?.agencyPrompt ?? rootSession.value?.initialPrompt
-    return title ? `Main · ${title}` : 'Main'
+    return title ? t('sessions.context.mainWithTitle', { title }) : t('sessions.context.main')
   }
-  return a.roleName ?? 'Agent'
+  return a.roleName ?? t('sessions.context.agent')
 }
 
 function statusDotClass(status: LiveSessionStatus): string {
@@ -69,14 +70,14 @@ function statusDotClass(status: LiveSessionStatus): string {
 
 function statusLabel(status: LiveSessionStatus): string {
   switch (status) {
-    case 'starting':   return 'Starting'
-    case 'running':    return 'Running'
-    case 'idle':       return 'Idle'
-    case 'suspended':  return 'Suspended'
-    case 'blocked':    return 'Waiting'
-    case 'completed':  return 'Completed'
-    case 'inactive':   return 'Inactive'
-    case 'error':      return 'Error'
+    case 'starting':   return t('sessions.status.starting')
+    case 'running':    return t('sessions.status.running')
+    case 'idle':       return t('sessions.status.idle')
+    case 'suspended':  return t('sessions.status.suspended')
+    case 'blocked':    return t('sessions.status.blocked')
+    case 'completed':  return t('sessions.status.completed')
+    case 'inactive':   return t('sessions.status.inactive')
+    case 'error':      return t('sessions.status.error')
     default:           return ''
   }
 }
@@ -99,8 +100,8 @@ function statusTextClass(status: LiveSessionStatus): string {
 }
 
 function agentName(a: Agent): string {
-  if (isEntryPoint(a)) return a.roleName ?? 'Main agent'
-  return a.roleName ?? 'Agent'
+  if (isEntryPoint(a)) return a.roleName ?? t('sessions.context.mainAgent')
+  return a.roleName ?? t('sessions.context.agent')
 }
 
 // ─── Derived stats ────────────────────────────────────────────────────────────
@@ -116,11 +117,6 @@ const tokens = computed(() => {
 })
 const costUsd = computed(() => store.sessionTokens[props.rootSessionId]?.costUsd ?? 0)
 
-function formatCost(usd: number): string {
-  if (usd === 0) return '$0.00'
-  if (usd < 0.01) return `$${usd.toFixed(4)}`
-  return `$${usd.toFixed(2)}`
-}
 
 // ─── Provider-owned work item detail ─────────────────────────────────────────
 
@@ -350,7 +346,7 @@ async function reconnectMcp() {
   >
     <button
       class="p-0.5 text-muted-foreground hover:text-foreground transition-colors rounded"
-      title="Expand context panel"
+      :title="t('sessions.context.expand')"
       @click="$emit('expand')"
     >
       <ChevronLeft class="size-3.5" />
@@ -370,11 +366,11 @@ async function reconnectMcp() {
         class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5"
       >
         <Layers class="size-3" />
-        Context
+        {{ t('sessions.context.title') }}
       </span>
       <button
         class="p-0.5 text-muted-foreground hover:text-foreground transition-colors rounded"
-        title="Collapse context panel"
+        :title="t('sessions.context.collapse')"
         @click="$emit('collapse')"
       >
         <ChevronRight class="size-3.5" />
@@ -387,7 +383,7 @@ async function reconnectMcp() {
       <!-- ── SESSION ──────────────────────────────────────────────────────────── -->
       <section class="px-3 py-3">
         <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2">
-          Session
+          {{ t('sessions.context.session') }}
         </div>
 
         <!-- Agent rows (only shown when there are multiple agents) -->
@@ -422,7 +418,7 @@ async function reconnectMcp() {
 
         <!-- Role name — standalone sessions only -->
         <div v-if="agents.length === 1 && selectedAgent?.roleName" class="flex items-center justify-between gap-2 mb-2">
-          <span class="text-muted-foreground shrink-0 text-[11px]">Role</span>
+          <span class="text-muted-foreground shrink-0 text-[11px]">{{ t('sessions.context.role') }}</span>
           <span class="text-[11px] font-medium text-foreground truncate text-right">{{ selectedAgent.roleName }}</span>
         </div>
 
@@ -430,7 +426,7 @@ async function reconnectMcp() {
         <div class="space-y-1 text-[11px]">
           <!-- Status row — only when there are sub-agents (otherwise redundant with header badge) -->
           <div v-if="agents.length > 1 && selectedAgent" class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Status</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.status') }}</span>
             <span class="font-medium flex items-center gap-1 truncate" :class="statusTextClass(selectedAgent.status)">
               <span class="size-1.5 rounded-full shrink-0" :class="statusDotClass(selectedAgent.status)" />
               {{ statusLabel(selectedAgent.status) }}
@@ -446,30 +442,30 @@ async function reconnectMcp() {
               :disabled="reconnectingMcp"
               @click="reconnectMcp"
             >
-              {{ reconnectingMcp ? 'Reconnecting…' : 'Reconnect MCP' }}
+              {{ reconnectingMcp ? t('sessions.context.reconnecting') : t('sessions.context.reconnectMcp') }}
             </button>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Model</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.model') }}</span>
             <span class="font-mono text-primary truncate text-right">{{ resolvedLabelFor(rootSession?.model ?? null) }}</span>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Turns</span>
-            <span class="tabular-nums text-foreground">{{ turnCount }}</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.turns') }}</span>
+            <span class="tabular-nums text-foreground">{{ formatters.number(turnCount) }}</span>
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-muted-foreground shrink-0 flex items-center gap-1">
-              Tokens
+              {{ t('sessions.context.tokens') }}
               <TokenBreakdownPopover :session-id="props.rootSessionId" side="left" />
             </span>
-            <span class="tabular-nums text-foreground">{{ tokens.toLocaleString() }}</span>
+            <span class="tabular-nums text-foreground">{{ formatters.number(tokens) }}</span>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Cost</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.cost') }}</span>
             <span class="tabular-nums text-foreground">{{ formatCost(costUsd) }}</span>
           </div>
           <div class="flex items-start justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Started</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.started') }}</span>
             <span class="text-foreground text-right">
               {{ selectedAgent ? formatRelativeTime(selectedAgent.startedAt) : '—' }}
             </span>
@@ -483,7 +479,7 @@ async function reconnectMcp() {
           class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2 flex items-center gap-1.5"
         >
           <Tag class="size-3" />
-          Work Item
+          {{ t('sessions.context.workItem') }}
         </div>
 
         <!-- Title — prefer fetched workItem title, fall back to session field -->
@@ -491,7 +487,7 @@ async function reconnectMcp() {
           {{ workItem?.title ?? rootSession.workItem.title ?? rootSession.workItem.externalRef }}
         </div>
         <div v-if="workItemUnavailable" class="mb-2 text-[11px] text-warning">
-          Provider not available
+          {{ t('sessions.context.providerUnavailable') }}
         </div>
 
         <!-- Key + priority badge -->
@@ -502,7 +498,7 @@ async function reconnectMcp() {
           <span
             class="inline-flex items-center rounded px-1 py-0 text-[10px] font-medium"
             :class="workItem ? priorityClass(workItem.priority) : 'bg-muted text-muted-foreground'"
-            :title="workItem?.priority ?? 'Priority unknown'"
+            :title="workItem?.priority ?? t('sessions.context.priorityUnknown')"
           >
             {{ workItem ? priorityLabel(workItem.priority) : '?' }}
           </span>
@@ -512,18 +508,18 @@ async function reconnectMcp() {
         <div class="space-y-1 text-[11px]">
           <!-- Epic: parentRef if the issue is a story/task under an epic -->
           <div class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Epic</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.epic') }}</span>
             <span class="text-foreground font-mono truncate text-right">
               {{ workItem?.parentRef ?? '—' }}
             </span>
           </div>
           <!-- Sprint: not in WorkItem type; stays — until plugin exposes it -->
           <div class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Sprint</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.sprint') }}</span>
             <span class="text-foreground">—</span>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground shrink-0">Points</span>
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.points') }}</span>
             <span class="text-foreground tabular-nums">
               {{ workItem?.storyPoints ?? '—' }}
             </span>
@@ -537,7 +533,7 @@ async function reconnectMcp() {
           class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2 flex items-center gap-1.5"
         >
           <ListTodo class="size-3" />
-          Plan
+          {{ t('sessions.context.plan') }}
           <span class="ml-auto font-normal normal-case tracking-normal text-muted-foreground">
             {{ linkedPlan.steps.filter(s => s.status === 'complete').length }}/{{ linkedPlan.steps.length }}
           </span>
@@ -590,14 +586,14 @@ async function reconnectMcp() {
         >
           <Play v-if="!resumingPlan" class="size-3" />
           <Loader2 v-else class="size-3 animate-spin" />
-          {{ resumingPlan ? 'Resuming…' : 'Resume plan' }}
+          {{ resumingPlan ? t('sessions.context.resuming') : t('sessions.context.resumePlan') }}
         </button>
       </section>
 
       <section v-if="latestProgress || latestReview" class="px-3 py-3">
         <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2 flex items-center gap-1.5">
           <CornerDownRight class="size-3" />
-          Progress
+          {{ t('sessions.context.progress') }}
           <span
             v-if="latestProgress"
             class="ml-auto font-normal normal-case tracking-normal"
@@ -608,7 +604,7 @@ async function reconnectMcp() {
               'text-muted-foreground': progressState === 'done',
             }"
           >
-            {{ progressState }} · {{ formatRelativeTime(Date.parse(latestProgress.createdAt), nowTick.getTime()) }}
+            {{ t(`sessions.context.progressState.${progressState}`) }} · {{ formatRelativeTime(Date.parse(latestProgress.createdAt), nowTick.getTime()) }}
           </span>
         </div>
         <p v-if="latestProgress" class="text-[11px] text-foreground leading-snug">{{ latestProgress.note }}</p>
@@ -618,8 +614,7 @@ async function reconnectMcp() {
           :class="latestReview.verdict === 'approved' ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'"
           :title="latestReview.summary"
         >
-          {{ latestReview.verdict === 'approved' ? 'Push approved' : 'Changes requested' }}
-          for {{ latestReview.headSha.slice(0, 7) }}
+          {{ t(latestReview.verdict === 'approved' ? 'sessions.context.pushApprovedFor' : 'sessions.context.changesRequestedFor', { sha: latestReview.headSha.slice(0, 7) }) }}
         </p>
       </section>
 
@@ -629,7 +624,7 @@ async function reconnectMcp() {
           class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2 flex items-center gap-1.5"
         >
           <GitBranch class="size-3" />
-          Branch
+          {{ t('sessions.context.branch') }}
         </div>
 
         <!-- Branch name always shown -->
@@ -648,7 +643,7 @@ async function reconnectMcp() {
           class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2 flex items-center gap-1.5"
         >
           <FileCode2 class="size-3" />
-          Files Changed
+          {{ t('sessions.context.filesChanged') }}
           <span v-if="diffFiles.length > 0" class="ml-auto font-normal normal-case tracking-normal">
             · {{ diffFiles.length }}
           </span>
@@ -669,10 +664,10 @@ async function reconnectMcp() {
         </div>
 
         <div v-else-if="diffLoading" class="text-[11px] text-muted-foreground/50 italic">
-          Loading…
+          {{ t('sessions.context.loading') }}
         </div>
         <div v-else class="text-[11px] text-muted-foreground/50 italic">
-          No changes detected
+          {{ t('sessions.context.noChanges') }}
         </div>
       </section>
 

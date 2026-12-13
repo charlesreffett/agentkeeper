@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { GitBranch, ChevronDown, Star, Plus, Check, Loader2, Eye, EyeOff, ArrowDownToLine, ArrowUpFromLine, GitCommitHorizontal } from '@/components/icons/app-icons'
 import { toast } from 'vue-sonner'
+import { formatters, t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
@@ -64,28 +65,29 @@ const recentRows = computed(() =>
 )
 
 const groups = computed(() => [
-  { label: 'Default', rows: defaultRows.value },
-  { label: 'Pinned', rows: pinnedRows.value },
-  { label: 'Recent', rows: recentRows.value },
+  { id: 'default', label: t('shell.branches.group.default'), rows: defaultRows.value },
+  { id: 'pinned', label: t('shell.branches.group.pinned'), rows: pinnedRows.value },
+  { id: 'recent', label: t('shell.branches.group.recent'), rows: recentRows.value },
 ])
 
 const visibleCount = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
 
 const currentLabel = computed(() => {
   if (!props.projectPath) return '—'
-  return currentBranch.value?.name ?? 'detached'
+  return currentBranch.value?.name ?? t('shell.branches.detached')
 })
 
 function relativeTime(iso: string): string {
   if (!iso) return ''
   const diff = Date.now() - new Date(iso).getTime()
-  const mins = Math.floor(diff / 60000)
-  if (mins < 60) return `${mins}m`
+  const f = formatters.value
+  const mins = Math.max(0, Math.floor(diff / 60000))
+  if (mins < 60) return f.duration({ minutes: mins })
   const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `${hrs}h`
+  if (hrs < 24) return f.duration({ hours: hrs })
   const days = Math.floor(hrs / 24)
-  if (days < 30) return `${days}d`
-  return new Date(iso).toLocaleDateString()
+  if (days < 30) return f.duration({ days })
+  return f.date(iso, { year: 'numeric', month: 'numeric', day: 'numeric' })
 }
 
 async function onSelect(branch: BranchInfo): Promise<void> {
@@ -102,10 +104,10 @@ async function gitPull(): Promise<void> {
   pulling.value = true
   try {
     await window.agentkeeper.git.pull(props.projectPath)
-    toast.success('git pull succeeded')
+    toast.success(t('shell.branches.pullSucceeded'))
     void refetch()
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'git pull failed')
+    toast.error(e instanceof Error ? e.message : t('shell.branches.pullFailed'))
   } finally {
     pulling.value = false
   }
@@ -116,10 +118,10 @@ async function gitPush(): Promise<void> {
   pushing.value = true
   try {
     const output = await window.agentkeeper.git.push(props.projectPath)
-    toast.success('git push succeeded', { description: output || undefined })
+    toast.success(t('shell.branches.pushSucceeded'), { description: output || undefined })
     void refetch()
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'git push failed')
+    toast.error(e instanceof Error ? e.message : t('shell.branches.pushFailed'))
   } finally {
     pushing.value = false
   }
@@ -145,17 +147,17 @@ async function onCreate(): Promise<void> {
   const name = newBranchName.value.trim()
   if (!name) return
   if (locals.value.some((b) => b.name === name)) {
-    toast.error(`Branch ${name} already exists`)
+    toast.error(t('shell.branches.alreadyExists', { name }))
     return
   }
   const result = await createBranch(name)
   if (result.ok) {
-    toast.success(`Created and switched to ${name}`)
+    toast.success(t('shell.branches.created', { name }))
     open.value = false
   } else if (result.blocked === 'live-session') {
-    toast.error('A session is running in this project — stop it before switching branches.')
+    toast.error(t('shell.branches.blockedBySession'))
   } else if (result.blocked === 'git-error' || result.blocked === 'conflict') {
-    toast.error('Failed to create branch', { description: result.reason })
+    toast.error(t('shell.branches.createFailed'), { description: result.reason })
   }
 }
 </script>
@@ -185,14 +187,14 @@ async function onCreate(): Promise<void> {
         >
           <Loader2 v-if="pulling" class="h-3.5 w-3.5 shrink-0 animate-spin" />
           <ArrowDownToLine v-else class="h-3.5 w-3.5 shrink-0" />
-          Pull
+          {{ t('shell.branches.pull') }}
         </button>
         <button
           class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors"
           @click="openCommit"
         >
           <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0" />
-          Commit…
+          {{ t('shell.branches.commit') }}
         </button>
         <button
           class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors disabled:opacity-50"
@@ -201,7 +203,7 @@ async function onCreate(): Promise<void> {
         >
           <Loader2 v-if="pushing" class="h-3.5 w-3.5 shrink-0 animate-spin" />
           <ArrowUpFromLine v-else class="h-3.5 w-3.5 shrink-0" />
-          Push
+          {{ t('shell.branches.push') }}
         </button>
         <button
           v-if="!creating"
@@ -209,7 +211,7 @@ async function onCreate(): Promise<void> {
           @click="startCreate"
         >
           <Plus class="h-3.5 w-3.5 shrink-0" />
-          New Branch…
+          {{ t('shell.branches.newBranch') }}
         </button>
         <div v-else class="flex items-center gap-2 px-2 py-1">
           <Plus class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -217,7 +219,7 @@ async function onCreate(): Promise<void> {
             ref="newBranchInput"
             v-model="newBranchName"
             type="text"
-            placeholder="Branch name…"
+            :placeholder="t('shell.branches.namePlaceholder')"
             class="flex-1 min-w-0 rounded border border-input bg-background px-1.5 py-0.5 text-sm focus:outline-none focus:border-ring"
             @keydown.enter="void onCreate()"
             @keydown.esc="creating = false"
@@ -226,7 +228,7 @@ async function onCreate(): Promise<void> {
       </div>
 
       <div class="max-h-56 overflow-y-auto p-1">
-        <template v-for="(group, gi) in groups" :key="group.label">
+        <template v-for="(group, gi) in groups" :key="group.id">
           <template v-if="group.rows.length">
             <Separator v-if="groups.slice(0, gi).some((g) => g.rows.length)" class="my-1" />
             <div class="px-2 py-0.5 text-xs text-muted-foreground font-medium">{{ group.label }}</div>
@@ -248,19 +250,19 @@ async function onCreate(): Promise<void> {
                 v-if="branch.isDefault"
                 class="shrink-0 text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground"
               >
-                default
+                {{ t('shell.branches.defaultBadge') }}
               </span>
               <span
                 v-if="branch.worktreePath"
                 class="shrink-0 text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground"
-                :title="`Checked out in ${branch.worktreePath}`"
+                :title="t('shell.branches.checkedOutIn', { path: branch.worktreePath })"
               >
-                +worktree
+                {{ t('shell.branches.worktreeBadge') }}
               </span>
               <span
                 v-if="branch.ahead || branch.behind"
                 class="shrink-0 text-[10px] text-muted-foreground tabular-nums"
-                title="Ahead/behind upstream, as of last fetch"
+                :title="t('shell.branches.aheadBehind')"
               >
                 <template v-if="branch.ahead">↑{{ branch.ahead }}</template>
                 <template v-if="branch.behind">↓{{ branch.behind }}</template>
@@ -270,7 +272,7 @@ async function onCreate(): Promise<void> {
                 v-if="!branch.isRemote"
                 class="shrink-0 size-5 flex items-center justify-center rounded text-muted-foreground transition-opacity hover:text-foreground"
                 :class="pinnedSet.has(branch.name) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
-                :title="pinnedSet.has(branch.name) ? 'Unpin' : 'Pin'"
+                :title="pinnedSet.has(branch.name) ? t('shell.branches.unpin') : t('shell.branches.pin')"
                 @click.stop="void togglePin(branch.name)"
               >
                 <Star class="h-3 w-3" :class="pinnedSet.has(branch.name) ? 'fill-current' : ''" />
@@ -280,7 +282,7 @@ async function onCreate(): Promise<void> {
         </template>
 
         <div v-if="!visibleCount" class="px-2 py-3 text-xs text-muted-foreground text-center">
-          No branches
+          {{ t('shell.branches.empty') }}
         </div>
 
         <button
@@ -289,7 +291,7 @@ async function onCreate(): Promise<void> {
           @click="showWorktrees = !showWorktrees"
         >
           <component :is="showWorktrees ? EyeOff : Eye" class="h-3 w-3 shrink-0" />
-          {{ showWorktrees ? 'Hide' : 'Show' }} {{ worktreeCount }} worktree {{ worktreeCount === 1 ? 'branch' : 'branches' }}
+          {{ showWorktrees ? t('shell.branches.hideWorktrees', {}, worktreeCount) : t('shell.branches.showWorktrees', {}, worktreeCount) }}
         </button>
       </div>
     </PopoverContent>

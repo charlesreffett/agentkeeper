@@ -5,6 +5,7 @@ import { liveNarration, type WorkTurn } from '@shared/transcript-grouping'
 import ActivityGroup from './ActivityGroup.vue'
 import TextBlock from './TextBlock.vue'
 import ThinkingBlock from './ThinkingBlock.vue'
+import { formatters, t } from '@/i18n'
 
 const props = defineProps<{
   turn: WorkTurn
@@ -27,7 +28,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 function duration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   const minutes = Math.floor(seconds / 60)
-  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`
+  return formatters.value.duration(minutes ? { minutes, seconds: seconds % 60 } : { seconds })
 }
 
 const elapsed = computed(() => {
@@ -40,7 +41,9 @@ const stoppedAfter = computed(() => {
   const start = props.liveStartedAt ?? props.turn.startedAt
   return start && props.turn.stoppedAt >= start ? duration(props.turn.stoppedAt - start) : null
 })
-const label = computed(() => `${props.active ? 'Working' : 'Worked'}${elapsed.value ? ` for ${elapsed.value}` : ''}`)
+const label = computed(() => elapsed.value
+  ? t(props.active ? 'sessions.turn.workingFor' : 'sessions.turn.workedFor', { duration: elapsed.value })
+  : t(props.active ? 'sessions.turn.working' : 'sessions.turn.worked'))
 const narration = computed(() => props.active ? liveNarration(props.turn, true) : null)
 
 function isLiveThought(phaseIndex: number, entryIndex: number): boolean {
@@ -95,7 +98,7 @@ function isLiveThought(phaseIndex: number, entryIndex: number): boolean {
       v-if="!active && turn.stoppedAt !== null"
       class="flex items-center gap-3 pt-2 text-xs text-muted-foreground select-none"
     >
-      <span>{{ stoppedAfter ? `You stopped after ${stoppedAfter}` : 'You stopped this turn' }}</span>
+      <span>{{ stoppedAfter ? t('sessions.turn.stoppedAfter', { duration: stoppedAfter }) : t('sessions.turn.stopped') }}</span>
       <span class="flex-1 border-t border-border/50" />
     </p>
   </section>

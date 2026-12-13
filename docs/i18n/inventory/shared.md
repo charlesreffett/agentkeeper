@@ -1,6 +1,6 @@
 # Shared — labels and messages crossing main ↔ renderer
 
-97 strings in 10 files. [Back to index](README.md)
+98 strings in 10 files. [Back to index](README.md)
 
 ## `apps/desktop/src/shared/file-mentions.ts` (1)
 
@@ -24,11 +24,12 @@
 | 98 | script | developer | ${…}: ${…} repeats the ${…} text; delete it from the overlay |
 | 100 | script | developer | ${…}: ${…} is still English; translate it or add it to the untranslated allowlist |
 
-## `apps/desktop/src/shared/i18n/format.ts` (1)
+## `apps/desktop/src/shared/i18n/format.ts` (2)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 60 | script | developer | USD |
+| 69 | script | developer | USD |
+| 95 | script | developer | du\|${…}\|${…} |
 
 ## `apps/desktop/src/shared/i18n/locales.ts` (27)
 

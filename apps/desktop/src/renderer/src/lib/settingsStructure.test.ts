@@ -17,8 +17,8 @@ describe('Settings navigation structure', () => {
     expect(sidebar).toContain('<Sidebar collapsible="icon" class="!h-full">')
     expect(sidebar).toContain('<SidebarFooter')
     expect(sidebar).toContain('<Settings2 class="size-5"')
-    expect(sidebar).toContain('<span>Settings</span>')
-    expect(sidebar).toContain('aria-label="Settings"')
+    expect(sidebar).toContain("<span>{{ t('shell.nav.settings') }}</span>")
+    expect(sidebar).toContain(`:aria-label="t('shell.nav.settings')"`)
   })
 
   it('swaps app navigation for Settings navigation and preserves hidden panel state', () => {

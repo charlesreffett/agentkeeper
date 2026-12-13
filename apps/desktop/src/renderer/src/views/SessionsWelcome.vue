@@ -5,6 +5,7 @@ import { Gauge, MessageSquarePlus } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { useSessionStore } from '@/stores/sessions'
+import { t } from '@/i18n'
 
 const router = useRouter()
 const sessionStore = useSessionStore()
@@ -14,10 +15,10 @@ const statusCounts = computed(() => sessionStore.statusCounts)
 
 const statusLine = computed(() => {
   const parts: string[] = []
-  if (statusCounts.value.running > 0) parts.push(`${statusCounts.value.running} running`)
-  if (statusCounts.value.blocked > 0) parts.push(`${statusCounts.value.blocked} blocked`)
-  if (statusCounts.value.idle > 0) parts.push(`${statusCounts.value.idle} idle`)
-  return parts.join(' · ') || 'No active sessions'
+  if (statusCounts.value.running > 0) parts.push(t('sessions.welcome.running', {}, statusCounts.value.running))
+  if (statusCounts.value.blocked > 0) parts.push(t('sessions.welcome.blocked', {}, statusCounts.value.blocked))
+  if (statusCounts.value.idle > 0) parts.push(t('sessions.welcome.idle', {}, statusCounts.value.idle))
+  return parts.join(' · ') || t('sessions.welcome.noActive')
 })
 
 async function handleNew() {
@@ -35,16 +36,16 @@ async function handleNew() {
         >
           <MessageSquarePlus class="size-6 text-muted-foreground" />
         </div>
-        <h1 class="text-xl font-semibold tracking-tight">Welcome to AgentKeeper</h1>
+        <h1 class="text-xl font-semibold tracking-tight">{{ t('sessions.welcome.title') }}</h1>
         <p class="text-sm text-muted-foreground leading-relaxed">
-          Pick a session from the list to continue, or start a new one.
+          {{ t('sessions.welcome.subtitle') }}
         </p>
       </div>
 
       <div class="w-full flex flex-col items-center gap-2">
         <Button size="lg" class="gap-2 px-6" @click="handleNew">
           <MessageSquarePlus class="size-4" />
-          New session
+          {{ t('sessions.welcome.newSession') }}
         </Button>
       </div>
 
@@ -52,7 +53,7 @@ async function handleNew() {
         <span class="text-xs text-muted-foreground tabular-nums">{{ statusLine }}</span>
         <Button variant="ghost" size="sm" class="gap-1.5" @click="router.push('/usage')">
           <Gauge class="size-3.5" />
-          Usage
+          {{ t('sessions.welcome.usage') }}
         </Button>
       </div>
     </div>
