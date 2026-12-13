@@ -41,6 +41,7 @@ import { useUsageLimits } from '@/composables/useUsage'
 import { shortWindowLabel, tightestWindow } from '@/lib/usagePace'
 import { useSessionStore } from '@/stores/sessions'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
+import { formatters, t } from '@/i18n'
 
 const router = useRouter()
 const route = useRoute()
@@ -71,17 +72,17 @@ const iconMap: Record<string, Component> = {
   ChartColumnBig,
 }
 
-const coreItems = [
-  { id: 'sessions', label: 'Sessions', icon: 'IconSessions', path: '/sessions' },
-  { id: 'planner', label: 'Planner', icon: 'Sparkles', path: '/planner' },
-]
+const coreItems = computed(() => [
+  { id: 'sessions', label: t('shell.nav.sessions'), icon: 'IconSessions', path: '/sessions' },
+  { id: 'planner', label: t('shell.nav.planner'), icon: 'Sparkles', path: '/planner' },
+])
 
-const workspaceItems = [
-  { id: 'agencies', label: 'Agencies', icon: 'Network', path: '/agencies' },
-  { id: 'roles', label: 'Roles', icon: 'Bot', path: '/roles' },
-  { id: 'skills', label: 'Skills', icon: 'Wand2', path: '/skills' },
-  { id: 'commands', label: 'Commands', icon: 'Terminal', path: '/commands' },
-]
+const workspaceItems = computed(() => [
+  { id: 'agencies', label: t('shell.nav.agencies'), icon: 'Network', path: '/agencies' },
+  { id: 'roles', label: t('shell.nav.roles'), icon: 'Bot', path: '/roles' },
+  { id: 'skills', label: t('shell.nav.skills'), icon: 'Wand2', path: '/skills' },
+  { id: 'commands', label: t('shell.nav.commands'), icon: 'Terminal', path: '/commands' },
+])
 
 const pluginItems = computed(() => {
   const fromManifests = (pluginList.value ?? [])
@@ -115,21 +116,23 @@ watch(activeHarnessId, (id) => {
 
 const activeLimit = computed(() => {
   const entry = (limits.value ?? []).find((e) => e.harnessId === activeHarnessId.value)
-  const name = entry?.harnessName ?? activeHarnessId.value ?? 'this harness'
+  const name = entry?.harnessName ?? activeHarnessId.value ?? t('shell.usage.thisHarness')
   if (!entry?.snapshot?.available) return { name, tightest: null }
   return { name, tightest: tightestWindow(entry.snapshot.windows) }
 })
 
 const usageLabel = computed(() => {
-  const t = activeLimit.value.tightest
-  return t ? `${shortWindowLabel(t.window)} ${Math.round(t.pace.used)}%` : null
+  const tightest = activeLimit.value.tightest
+  return tightest ? `${shortWindowLabel(tightest.window)} ${formatters.value.percent(tightest.pace.used / 100)}` : null
 })
 
 const usageTooltip = computed(() => {
-  const { name, tightest: t } = activeLimit.value
-  if (!t) return `Usage · no plan limits reported for ${name}`
-  const pace = t.pace.status === 'over' && t.pace.severity !== 'normal' ? ', over pace' : ''
-  return `Usage · ${name} ${t.window.label} limit ${Math.round(t.pace.used)}% used${pace}`
+  const { name, tightest } = activeLimit.value
+  if (!tightest) return t('shell.usage.noLimits', { harness: name })
+  const params = { harness: name, window: tightest.window.label, percent: formatters.value.percent(tightest.pace.used / 100) }
+  return tightest.pace.status === 'over' && tightest.pace.severity !== 'normal'
+    ? t('shell.usage.limitOverPace', params)
+    : t('shell.usage.limit', params)
 })
 
 const usageLabelClass = computed(() => {
@@ -238,21 +241,21 @@ function openAppSettings() {
             <span class="flex w-8 shrink-0 items-center justify-center">
               <UsageLimitRing :pace="activeLimit.tightest?.pace ?? null" />
             </span>
-            <span class="flex-1">Usage</span>
+            <span class="flex-1">{{ t('shell.nav.usage') }}</span>
             <span v-if="usageLabel" class="text-xs tabular-nums" :class="usageLabelClass">{{ usageLabel }}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton
             size="sm"
-            tooltip="Settings"
-            aria-label="Settings"
+            :tooltip="t('shell.nav.settings')"
+            :aria-label="t('shell.nav.settings')"
             @click="openAppSettings"
           >
             <span class="flex w-8 shrink-0 items-center justify-center">
               <Settings2 class="size-5" />
             </span>
-            <span>Settings</span>
+            <span>{{ t('shell.nav.settings') }}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>

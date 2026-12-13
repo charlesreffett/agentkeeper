@@ -6,6 +6,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { formatContextWindow, useModelsQuery, type ModelOption } from '@/composables/useModelsQuery'
 import { useActiveHarness, useHarnessList } from '@/composables/useHarness'
 import { featureFlags } from '@/lib/featureFlags'
+import { t } from '@/i18n'
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -84,7 +85,7 @@ const filtered = computed(() => {
 const grouped = computed(() => {
   const byProvider = new Map<string, ModelOption[]>()
   for (const m of filtered.value) {
-    const key = m.provider || 'Other'
+    const key = m.provider || t('shell.models.otherProvider')
     const list = byProvider.get(key)
     if (list) list.push(m)
     else byProvider.set(key, [m])
@@ -148,7 +149,7 @@ function onEnter() {
           ref="searchInput"
           v-model="query"
           type="text"
-          placeholder="Search or type a model id…"
+          :placeholder="t('shell.models.searchOrType')"
           spellcheck="false"
           autocapitalize="off"
           autocomplete="off"
@@ -168,7 +169,7 @@ function onEnter() {
             :key="h.id"
             type="button"
             :disabled="!h.available"
-            :title="h.available ? h.name : h.unavailableReason ?? `${h.name} — unavailable`"
+            :title="h.available ? h.name : h.unavailableReason ?? t('shell.models.harnessUnavailable', { harness: h.name })"
             :aria-label="h.name"
             class="size-8 shrink-0 rounded-md border text-xs font-semibold uppercase transition-colors disabled:opacity-40"
             :class="selectedHarnessId === h.id
@@ -181,8 +182,8 @@ function onEnter() {
         </div>
 
         <div class="flex-1 min-w-0 h-full overflow-y-auto p-1">
-          <div v-if="status === 'refreshing'" class="px-2 py-1 text-xs text-muted-foreground">Refreshing models…</div>
-          <div v-if="catalogError && options.length" class="mx-2 mb-1 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">Refresh failed: {{ catalogError }}</div>
+          <div v-if="status === 'refreshing'" class="px-2 py-1 text-xs text-muted-foreground">{{ t('shell.models.refreshing') }}</div>
+          <div v-if="catalogError && options.length" class="mx-2 mb-1 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">{{ t('shell.models.refreshFailed', { error: catalogError }) }}</div>
           <template v-for="group in grouped" :key="group.provider">
             <div
               class="sticky top-0 z-10 bg-background/95 backdrop-blur px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
@@ -224,14 +225,14 @@ function onEnter() {
             @click="select(rawCandidate)"
           >
             <CornerDownLeft class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span class="truncate">Use <span class="font-mono">{{ rawCandidate }}</span></span>
+            <i18n-t keypath="shell.models.useCustom" tag="span" class="truncate" scope="global"><template #model><span class="font-mono">{{ rawCandidate }}</span></template></i18n-t>
           </button>
 
           <div
             v-if="!filtered.length && !rawCandidate"
             class="px-2 py-6 text-center text-xs text-muted-foreground"
           >
-            No models
+            {{ t('shell.models.empty') }}
           </div>
         </div>
       </div>

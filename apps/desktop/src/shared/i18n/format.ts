@@ -33,7 +33,16 @@ export interface Formatters {
   /** "just now", "5 minutes ago", "in 2 hours" relative to `now`. */
   relative(value: Date | number | string, now?: number, style?: Intl.RelativeTimeFormatStyle): string
   list(items: readonly string[], type?: Intl.ListFormatType): string
+  /** Elapsed time such as "2h 5m"; `narrow` matches the compact UI. */
+  duration(parts: { days?: number; hours?: number; minutes?: number; seconds?: number }, style?: 'long' | 'short' | 'narrow'): string
 }
+
+interface DurationFormatter {
+  format(duration: { days?: number; hours?: number; minutes?: number; seconds?: number }): string
+}
+
+// TypeScript's ES2022 lib predates Intl.DurationFormat; Chromium and Node 24 ship it.
+const DurationFormat = (Intl as unknown as { DurationFormat: new (locale: string, options: object) => DurationFormatter }).DurationFormat
 
 function toDate(value: Date | number | string): Date {
   return value instanceof Date ? value : new Date(value)
@@ -62,7 +71,14 @@ export function createFormatters(locale: string): Formatters {
     time: (value, options = { timeStyle: 'short' }) => dateFormat(options).format(toDate(value)),
     dateTime: (value, options = { dateStyle: 'medium', timeStyle: 'short' }) => dateFormat(options).format(toDate(value)),
     relative: (value, now = Date.now(), style = 'long') => {
-      const rtf = cached(`r|${locale}|${style}`, () => new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style }))
+      const rtf = cached(`r|${locale}|${style}`, () => {
+        const narrow = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style })
+        // Russian and French narrow forms drop "ago" for a bare sign ("-5 мин");
+        // their short forms keep it.
+        return style === 'narrow' && /^[-−+]/.test(narrow.format(-5, 'minute'))
+          ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' })
+          : narrow
+      })
       const diff = toDate(value).getTime() - now
       const abs = Math.abs(diff)
       if (abs < MINUTE) return rtf.format(0, 'second')
@@ -75,5 +91,7 @@ export function createFormatters(locale: string): Formatters {
     },
     list: (items, type = 'conjunction') =>
       cached(`l|${locale}|${type}`, () => new Intl.ListFormat(locale, { type })).format(items),
+    duration: (parts, style = 'narrow') =>
+      cached(`du|${locale}|${style}`, () => new DurationFormat(locale, { style })).format(parts),
   }
 }

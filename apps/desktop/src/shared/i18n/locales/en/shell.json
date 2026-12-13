@@ -1,0 +1,101 @@
+{
+  "nav": {
+    "sessions": "Sessions",
+    "planner": "Planner",
+    "agencies": "Agencies",
+    "roles": "Roles",
+    "skills": "Skills",
+    "commands": "Commands",
+    "usage": "Usage",
+    "settings": "Settings"
+  },
+  "sidebar": {
+    "toggle": "Toggle Sidebar"
+  },
+  "usage": {
+    "thisHarness": "this harness",
+    "noLimits": "Usage · no plan limits reported for {harness}",
+    "limit": "Usage · {harness} {window} limit {percent} used",
+    "limitOverPace": "Usage · {harness} {window} limit {percent} used, over pace"
+  },
+  "plugins": {
+    "installed": "Plugin installed",
+    "installFailed": "Plugin installation failed",
+    "reviewFailed": "Could not review plugin package"
+  },
+  "branches": {
+    "group": {
+      "default": "Default",
+      "pinned": "Pinned",
+      "recent": "Recent"
+    },
+    "detached": "detached",
+    "pull": "Pull",
+    "commit": "Commit…",
+    "push": "Push",
+    "newBranch": "New Branch…",
+    "namePlaceholder": "Branch name…",
+    "pullSucceeded": "git pull succeeded",
+    "pullFailed": "git pull failed",
+    "pushSucceeded": "git push succeeded",
+    "pushFailed": "git push failed",
+    "alreadyExists": "Branch {name} already exists",
+    "created": "Created and switched to {name}",
+    "blockedBySession": "A session is running in this project — stop it before switching branches.",
+    "createFailed": "Failed to create branch",
+    "defaultBadge": "default",
+    "worktreeBadge": "+worktree",
+    "checkedOutIn": "Checked out in {path}",
+    "aheadBehind": "Ahead/behind upstream, as of last fetch",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "empty": "No branches",
+    "showWorktrees": "Show {count} worktree branch | Show {count} worktree branches",
+    "hideWorktrees": "Hide {count} worktree branch | Hide {count} worktree branches"
+  },
+  "models": {
+    "model": "Model",
+    "modelOrAgency": "Model or agency",
+    "models": "Models",
+    "agencies": "Agencies",
+    "otherProvider": "Other",
+    "harnessDefaults": "Harness defaults",
+    "roleCount": "{count} role | {count} roles",
+    "searchModels": "Search models",
+    "searchAgencies": "Search agencies",
+    "searchOrType": "Search or type a model id…",
+    "switchNotice": "Switching sends the original request and recent chat text to the new harness.",
+    "switchResumes": "Confirming a switch resumes the paused turn.",
+    "permissions": "Permissions · {mode}",
+    "refreshing": "Refreshing models…",
+    "refreshFailed": "Refresh failed: {error}",
+    "searchingCatalogs": "Searching model catalogs…",
+    "defaultBadge": "Default",
+    "noMatchesAnyHarness": "No matching models across any harness",
+    "loading": "Loading models…",
+    "empty": "No models",
+    "agencyNotice": "Agencies run their assigned roles and models. Session-level model controls won’t apply.",
+    "noMatchingAgencies": "No matching agencies",
+    "harnessUnavailable": "{harness} — unavailable",
+    "useCustom": "Use {model}"
+  },
+  "projects": {
+    "title": "Manage projects",
+    "openLocal": "Open local project",
+    "new": "New project",
+    "name": "Project name",
+    "namePlaceholder": "my-project",
+    "folder": "Folder: {folder}",
+    "parentFolder": "Parent folder",
+    "chooseFolder": "Choose a folder…",
+    "browse": "Browse…",
+    "creating": "Creating…",
+    "create": "Create project",
+    "createFailed": "Failed to create project",
+    "rename": "Rename",
+    "renameFailed": "Failed to rename project",
+    "remove": "Remove",
+    "confirmRemove": "Remove \"{name}\" from AgentKeeper? Files on disk are untouched.",
+    "empty": "No projects yet. Open or create one to get started."
+  }
+}

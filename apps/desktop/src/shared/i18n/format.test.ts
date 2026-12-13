@@ -18,4 +18,16 @@ describe('createFormatters', () => {
     expect(createFormatters('en-US').list(['Claude', 'Codex', 'OpenCode'])).toBe('Claude, Codex, and OpenCode')
     expect(createFormatters('en-US').compact(1234)).toBe('1.2K')
   })
+
+  it('keeps "ago" in compact relative times for every language', () => {
+    const now = Date.UTC(2026, 0, 1)
+    expect(createFormatters('en-US').relative(now - 5 * 60_000, now, 'narrow')).toBe('5m ago')
+    expect(createFormatters('ru-RU').relative(now - 5 * 60_000, now, 'narrow')).toBe('5 мин. назад')
+    expect(createFormatters('fr-FR').relative(now - 5 * 60_000, now, 'narrow')).toMatch(/^il y a 5\smin$/)
+  })
+
+  it('formats durations', () => {
+    expect(createFormatters('en-US').duration({ hours: 2, minutes: 5 })).toBe('2h 5m')
+    expect(createFormatters('en-US').duration({ minutes: 45 })).toBe('45m')
+  })
 })

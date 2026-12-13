@@ -13,5 +13,8 @@
   },
   "state": {
     "loading": "Loading…"
+  },
+  "time": {
+    "justNow": "just now"
   }
 }
