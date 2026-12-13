@@ -97,14 +97,17 @@ describe('model and voice settings persistence', () => {
     })
   })
 
-  it('round trips the dictation opt in', () => {
-    settingsStore.set({ voice: { ...settingsStore.get().voice, dictationEnabled: true } })
-    expect(settingsStore.get().voice.dictationEnabled).toBe(true)
+  it('ignores a saved dictation opt in while keeping other voice settings', () => {
+    const settingsPath = path.join(state.userDataPath, 'settings.json')
+    fs.writeFileSync(settingsPath, JSON.stringify({ voice: { dictationEnabled: false, sttEngineId: 'custom-stt' } }))
+    expect(settingsStore.get().voice).toMatchObject({ sttEngineId: 'custom-stt' })
+    expect(settingsStore.get().voice).not.toHaveProperty('dictationEnabled')
   })
 })
 import {normalizeVoice} from '../shared/voice-settings'
-it('requires explicit opt in and drops secret fields',()=>{
- const voice=normalizeVoice(JSON.parse('{"autoSendTranscripts":"true","engines":{"example":{"apiKey":"secret","endpoint":"https://secret@host"}}}'))
- expect(voice).toMatchObject({dictationEnabled:false,autoSendTranscripts:false,backgroundConversation:false,autoReadReplies:false})
+it('drops obsolete dictation settings and secret fields',()=>{
+ const voice=normalizeVoice(JSON.parse('{"dictationEnabled":false,"autoSendTranscripts":"true","engines":{"example":{"apiKey":"secret","endpoint":"https://secret@host"}}}'))
+ expect(voice).toMatchObject({autoSendTranscripts:false,backgroundConversation:false,autoReadReplies:false})
+ expect(voice).not.toHaveProperty('dictationEnabled')
  expect(JSON.stringify(voice)).not.toContain('secret')
 })

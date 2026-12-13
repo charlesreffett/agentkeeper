@@ -48,7 +48,6 @@ const server = http
     profile + '/settings.json',
     JSON.stringify({
       voice: {
-        dictationEnabled: true,
         sttEngineId: 'openai-compatible-http',
         ttsEngineId: 'openai-compatible-speech',
         engines: { 'openai-compatible-http': { endpoint }, 'openai-compatible-speech': { endpoint } },

@@ -207,12 +207,6 @@ export function useVoiceConversation(
   window.addEventListener('focus', focus)
   document.addEventListener('visibilitychange', focus)
   watch([id, agent], exit)
-  watch(
-    () => config.value?.dictationEnabled,
-    (v) => {
-      if (!v) exit()
-    },
-  )
   onUnmounted(() => {
     exit()
     unsubscribe()

@@ -1028,7 +1028,7 @@ const streamingEventUuid = computed((): string | undefined => {
 
       <VoiceConversationBar
         v-if="!isDraft && selectedAgentLocalId===(rootSession?.agents.find(a=>a.isEntryPoint)?.localId??props.liveId)"
-        :enabled="!!conversation.config.value?.dictationEnabled && (!isTerminal || conversation.active.value)"
+        :enabled="!isTerminal || conversation.active.value"
         :active="conversation.active.value"
         :label="conversation.label.value"
         v-model:auto="conversation.auto.value"

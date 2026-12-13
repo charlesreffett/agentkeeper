@@ -8,7 +8,6 @@ export interface EngineConfig {
   language?: string
 }
 export interface VoiceSettings {
-  dictationEnabled: boolean
   sttEngineId: string
   ttsEngineId: string
   engines: Record<string, EngineConfig>
