@@ -2,7 +2,7 @@ import * as fs from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
 import { app } from 'electron'
-import { PluginManifestSchema, satisfiesMinimumAppVersion, type PluginManifest } from '@agentkeeper/sdk'
+import { PluginManifestSchema, satisfiesMinimumAppVersion, type PluginLocale, type PluginManifest } from '@agentkeeper/sdk'
 import { PluginHost } from './plugin-host.js'
 import { getRawSqlite } from './db/index.js'
 import { getPluginEventBus } from './plugins.js'
@@ -10,6 +10,7 @@ import type { WorkItemRegistryFull } from './plugins.js'
 import { requirePluginFile } from './plugin-paths.js'
 import { authoritiesEqual, authorityFromManifest, parseAuthority } from './plugin-authority.js'
 import { settingsStore } from './settings.js'
+import { getI18nState, onLocaleChanged } from './i18n.js'
 
 const activeHosts = new Map<string, PluginHost>()
 // dormantRegistry: activationEvent → manifests not yet activated
@@ -87,7 +88,23 @@ export async function spawnPlugin(manifest: PluginManifest, webContents?: Electr
   )
 
   await host.spawn()
+  // Sent before activate so `ctx.locale` is already right inside activate().
+  host.setLocale(currentPluginLocale())
   activeHosts.set(manifest.id, host)
+}
+
+export function currentPluginLocale(): PluginLocale {
+  const state = getI18nState()
+  return { language: state.locale, format: state.formatLocale }
+}
+
+let stopLocaleSync: (() => void) | null = null
+
+function syncLocaleToHosts(): void {
+  stopLocaleSync ??= onLocaleChanged(() => {
+    const locale = currentPluginLocale()
+    for (const host of activeHosts.values()) host.setLocale(locale)
+  })
 }
 
 export async function activatePlugin(pluginId: string): Promise<void> {
@@ -156,6 +173,7 @@ export async function initPluginLoader(
   webContents?: Electron.WebContents,
 ): Promise<void> {
   _workItemRegistry = workItemRegistry
+  syncLocaleToHosts()
   const db = getRawSqlite()
   const rows = db.prepare(
     'SELECT id, version, manifest, source FROM plugin_registry WHERE enabled = 1 AND action_required = 0',

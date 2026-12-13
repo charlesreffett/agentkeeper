@@ -2,7 +2,8 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { collectPackageFiles, requirePackagedFile } from './pack.js'
+import type { PluginManifest } from '@agentkeeper/sdk'
+import { collectPackageFiles, requireManifestStrings, requirePackagedFile } from './pack.js'
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), 'agentkeeper-pack-'))
@@ -20,6 +21,8 @@ function fixture(): string {
   writeFileSync(join(root, 'node_modules', 'dependency.js'), '')
   writeFileSync(join(root, 'plugin.akp'), '')
   writeFileSync(join(root, 'tsconfig.json'), '{}')
+  mkdirSync(join(root, 'l10n'))
+  writeFileSync(join(root, 'l10n', 'en.json'), JSON.stringify({ 'manifest.description': 'Does things' }))
   return root
 }
 
@@ -28,6 +31,7 @@ describe('plugin packaging', () => {
     expect(collectPackageFiles(fixture())).toEqual([
       'dist/index.js',
       'dist/renderer.js',
+      'l10n/en.json',
       'manifest.json',
       'package.json',
     ])
@@ -38,5 +42,12 @@ describe('plugin packaging', () => {
     expect(() => requirePackagedFile(root, 'dist/index.js', 'Plugin entry')).not.toThrow()
     expect(() => requirePackagedFile(root, 'dist/missing.js', 'Plugin entry')).toThrow(/Build the plugin/)
     expect(() => requirePackagedFile(root, '../outside.js', 'Plugin entry')).toThrow(/inside the plugin directory/)
+  })
+
+  it('requires every %key% manifest string in l10n/en.json', () => {
+    const root = fixture()
+    const manifest = (description: string, label: string) => ({ description, contributes: { routes: [], navigation: [{ id: 'n', label, route: 'r' }], settings: [] } }) as unknown as PluginManifest
+    expect(() => requireManifestStrings(root, manifest('%manifest.description%', 'Literal'))).not.toThrow()
+    expect(() => requireManifestStrings(root, manifest('%manifest.description%', '%manifest.nav%'))).toThrow(/manifest\.nav/)
   })
 })

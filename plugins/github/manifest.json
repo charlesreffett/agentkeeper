@@ -4,7 +4,7 @@
   "name": "GitHub",
   "version": "0.3.0",
   "entry": "dist/index.js",
-  "description": "GitHub work items via the GitHub REST API",
+  "description": "%manifest.description%",
   "author": "AgentKeeper",
   "license": "MIT",
   "update_url": "https://github.com/agentkeeper-ai/agentkeeper/releases/download/plugin-github-feed/github-update-manifest.json",
@@ -37,7 +37,7 @@
     "navigation": [
       {
         "id": "github",
-        "label": "GitHub",
+        "label": "%manifest.navigation%",
         "icon": "GitPullRequest",
         "route": "pulls",
         "order": 20
@@ -46,7 +46,7 @@
     "settings": [
       {
         "id": "github-settings",
-        "label": "GitHub",
+        "label": "%manifest.settings%",
         "icon": "Github",
         "route": "settings",
         "group": "Integrations"

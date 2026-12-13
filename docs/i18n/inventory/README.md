@@ -16,8 +16,6 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 | [Shared — labels and messages crossing main ↔ renderer](shared.md) | 7 | 59 | 0 | 19 | 40 | 1 |
 | [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 6 | 166 | 0 | 166 | 0 | 7 |
 | [Main — errors and status text surfaced to the UI](main-other.md) | 22 | 141 | 0 | 10 | 131 | 6 |
-| [Plugin — GitHub](plugin-github.md) | 5 | 86 | 86 | 0 | 0 | 0 |
-| [Plugin — Jira](plugin-jira.md) | 5 | 143 | 143 | 0 | 0 | 1 |
-| [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 60 | 0 | 0 | 60 | 12 |
+| [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 61 | 0 | 0 | 61 | 12 |
 | [Build config and static assets](build-config.md) | 2 | 3 | 3 | 0 | 0 | 0 |
-| **Total** | **54** | **659** | **232** | **196** | **231** | **27** |
+| **Total** | **44** | **431** | **3** | **196** | **232** | **26** |

@@ -17,6 +17,7 @@ import type {
   ReviewDecision,
   ReviewEvent,
 } from './types.js'
+import { t } from './l10n.js'
 
 let githubFetch: PluginContext['fetch'] | null = null
 let githubToken = ''
@@ -31,12 +32,12 @@ export function githubCredentialsPresent(): boolean {
 }
 
 async function githubRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (!githubCredentialsPresent()) throw new Error('Add a GitHub access token in GitHub settings.')
+  if (!githubCredentialsPresent()) throw new Error(t('error.noToken'))
   const response = await githubFetch!(`https://api.github.com${path}`, {
     ...init,
     headers: {
       accept: 'application/vnd.github+json',
-      authorization: `Bearer ${githubToken}`,
+      authorization: `Bearer ${githubToken}`, // i18n-ignore: HTTP header
       'x-github-api-version': '2022-11-28',
       ...(init.body ? { 'content-type': 'application/json' } : {}),
       ...(init.headers ?? {}),
@@ -44,7 +45,7 @@ async function githubRequest<T>(path: string, init: RequestInit = {}): Promise<T
   })
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500)
-    throw new Error(`GitHub API ${response.status}: ${detail || response.statusText}`)
+    throw new Error(t('error.api', { status: response.status, detail: detail || response.statusText }))
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
@@ -61,20 +62,20 @@ export async function checkConnection(): Promise<boolean> {
 
 export async function testConnectionWith(fetch: PluginContext['fetch'], token: string): Promise<{ login: string }> {
   const normalized = token.trim()
-  if (!normalized) throw new Error('Enter a GitHub access token.')
+  if (!normalized) throw new Error(t('error.enterToken'))
   const response = await fetch('https://api.github.com/user', {
     headers: {
       accept: 'application/vnd.github+json',
-      authorization: `Bearer ${normalized}`,
+      authorization: `Bearer ${normalized}`, // i18n-ignore: HTTP header
       'x-github-api-version': '2022-11-28',
     },
   })
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500)
-    throw new Error(`GitHub API ${response.status}: ${detail || response.statusText}`)
+    throw new Error(t('error.api', { status: response.status, detail: detail || response.statusText }))
   }
   const user = await response.json() as { login?: string }
-  return { login: user.login ?? 'GitHub user' }
+  return { login: user.login ?? t('fallbackUser') }
 }
 
 function splitRepo(repo: string): { owner: string; repoName: string } {
@@ -213,7 +214,7 @@ export async function listIssues(
 ): Promise<GHIssue[]> {
   const { owner, repoName } = splitRepo(repo)
   const query = new URLSearchParams({ state, per_page: '100' })
-  const rows = await githubRequest<Array<Record<string, unknown>>>(`/repos/${owner}/${repoName}/issues?${query}`)
+  const rows = await githubRequest<Array<Record<string, unknown>>>(`/repos/${owner}/${repoName}/issues?${query}`) // i18n-ignore: API path
   return rows.filter(row => !row.pull_request).map(mapRestIssue)
 }
 
@@ -251,7 +252,7 @@ async function updateIssueState(repo: string, number: number, state: 'open' | 'c
 export async function listPRs(repo: string, filters: PRFilters): Promise<PRSummary[]> {
   const { owner, repoName } = splitRepo(repo)
   const query = new URLSearchParams({ state: filters.state === 'merged' ? 'closed' : filters.state ?? 'open', per_page: '100' })
-  const rows = await githubRequest<Array<Record<string, unknown>>>(`/repos/${owner}/${repoName}/pulls?${query}`)
+  const rows = await githubRequest<Array<Record<string, unknown>>>(`/repos/${owner}/${repoName}/pulls?${query}`) // i18n-ignore: API path
   let results = rows.map(row => mapRestPR(row, repo))
 
   if (filters.state === 'merged') results = results.filter(pr => pr.state === 'merged')
@@ -326,9 +327,9 @@ async function fetchAPIComments(
 
 export async function getPRDiff(repo: string, number: number): Promise<string> {
   const { owner, repoName } = splitRepo(repo)
-  if (!githubCredentialsPresent()) throw new Error('Add a GitHub access token in GitHub settings.')
-  const response = await githubFetch!(`https://api.github.com/repos/${owner}/${repoName}/pulls/${number}`, { headers: { accept: 'application/vnd.github.diff', authorization: `Bearer ${githubToken}`, 'x-github-api-version': '2022-11-28' } })
-  if (!response.ok) throw new Error(`GitHub API ${response.status}: ${await response.text()}`)
+  if (!githubCredentialsPresent()) throw new Error(t('error.noToken'))
+  const response = await githubFetch!(`https://api.github.com/repos/${owner}/${repoName}/pulls/${number}`, { headers: { accept: 'application/vnd.github.diff', authorization: `Bearer ${githubToken}`, 'x-github-api-version': '2022-11-28' } }) // i18n-ignore: API path and header
+  if (!response.ok) throw new Error(t('error.api', { status: response.status, detail: await response.text() }))
   return response.text()
 }
 

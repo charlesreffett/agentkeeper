@@ -4,7 +4,7 @@
   "name": "Jira",
   "version": "0.3.0",
   "entry": "dist/index.js",
-  "description": "Jira work items via the Atlassian REST API",
+  "description": "%manifest.description%",
   "author": "AgentKeeper",
   "license": "MIT",
   "update_url": "https://github.com/agentkeeper-ai/agentkeeper/releases/download/plugin-jira-feed/jira-update-manifest.json",
@@ -37,7 +37,7 @@
     "navigation": [
       {
         "id": "jira",
-        "label": "Jira",
+        "label": "%manifest.navigation%",
         "icon": "Layers",
         "route": "board",
         "order": 10
@@ -46,7 +46,7 @@
     "settings": [
       {
         "id": "jira-settings",
-        "label": "Jira",
+        "label": "%manifest.settings%",
         "icon": "Layers",
         "route": "settings",
         "group": "Integrations"
@@ -75,18 +75,18 @@
     "properties": {
       "projectKey": {
         "type": "string",
-        "title": "Project Key",
-        "description": "Default Jira project key (e.g. MYPROJ)"
+        "title": "%manifest.setting.projectKey.title%",
+        "description": "%manifest.setting.projectKey.description%"
       },
       "email": {
         "type": "string",
-        "title": "Account email",
-        "description": "Email address associated with the Atlassian API token"
+        "title": "%manifest.setting.email.title%",
+        "description": "%manifest.setting.email.description%"
       },
       "instanceUrl": {
         "type": "string",
-        "title": "Jira site URL",
-        "description": "For example https://your-company.atlassian.net"
+        "title": "%manifest.setting.instanceUrl.title%",
+        "description": "%manifest.setting.instanceUrl.description%"
       }
     }
   }

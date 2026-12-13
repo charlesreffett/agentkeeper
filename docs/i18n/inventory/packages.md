@@ -1,6 +1,6 @@
 # Packages — core, sdk, cli (developer-facing)
 
-60 strings in 6 files. [Back to index](README.md)
+61 strings in 6 files. [Back to index](README.md)
 
 ## `packages/cli/src/cli.ts` (1)
 
@@ -17,16 +17,17 @@
 | 47 | script | developer | Plugin directory (default: cwd) |
 | 48 | script | developer | Unload a dev plugin by id |
 
-## `packages/cli/src/commands/pack.ts` (6)
+## `packages/cli/src/commands/pack.ts` (7)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
 | 45 | error | developer | ${…} must stay inside the plugin directory: ${…} |
 | 48 | error | developer | ${…} does not exist. Build the plugin before packing: ${…} |
-| 68 | script | developer | Pack a plugin directory into a .akp file |
-| 69 | script | developer | Plugin directory (default: cwd) |
-| 97 | script | developer | Plugin entry |
-| 98 | script | developer | Renderer entry |
+| 60 | error | developer | l10n/en.json is missing manifest strings: ${…} |
+| 79 | script | developer | Pack a plugin directory into a .akp file |
+| 80 | script | developer | Plugin directory (default: cwd) |
+| 108 | script | developer | Plugin entry |
+| 109 | script | developer | Renderer entry |
 
 ## `packages/core/src/harness/types.ts` (3)
 
@@ -82,12 +83,12 @@
 | 135 | prop:message | developer | Too many custom fields |
 | 213 | script | developer | Network body is too large |
 | 219 | prop:message | developer | Too many environment entries |
-| 256 | script | developer | Invalid message |
-| 260 | script | developer | Plugin message |
-| 268 | script | developer | Stored value |
-| 271 | error | developer | Stored value must be valid JSON |
-| 276 | script | developer | Event payload |
-| 282 | script | developer | Log metadata |
-| 285 | script | developer | UI contribution |
-| 288 | script | developer | Command result |
-| 295 | script | developer | Host message |
+| 257 | script | developer | Invalid message |
+| 261 | script | developer | Plugin message |
+| 269 | script | developer | Stored value |
+| 272 | error | developer | Stored value must be valid JSON |
+| 277 | script | developer | Event payload |
+| 283 | script | developer | Log metadata |
+| 286 | script | developer | UI contribution |
+| 289 | script | developer | Command result |
+| 296 | script | developer | Host message |

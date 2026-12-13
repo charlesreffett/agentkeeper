@@ -62,67 +62,67 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 107 | error | developer | Plugin ${…} is already running |
-| 127 | script | developer | Failed to start: ${…} |
-| 163 | error | developer | Plugin deactivated |
-| 183 | error | developer | Provider command is not available: ${…} |
-| 185 | script | developer | Command arguments |
-| 192 | error | developer | Invalid command response |
-| 222 | error | developer | Invalid ${…} acknowledgement |
-| 226 | error | developer | Already waiting for plugin readiness |
-| 230 | error | developer | Timeout waiting for ready |
-| 242 | error | developer | Provider not available |
-| 243 | script ⚠︎ | developer | pending request |
-| 249 | error | developer | Timeout waiting for ${…} |
-| 264 | script | developer | Protocol violation: message rate limit exceeded |
-| 272 | script | developer | Protocol violation: ${…} |
-| 281 | script | developer | Host rejected message: ${…} |
-| 293 | script | developer | Protocol violation: unexpected ready acknowledgement |
-| 297 | script | developer | Protocol violation: ready startup ID mismatch |
-| 311 | script | developer | Protocol violation: unsolicited ${…} response |
-| 317 | error | developer | Expected ${…}, received ${…} |
-| 318 | script | developer | Protocol violation: mismatched response for ${…} |
-| 353 | error | developer | Plugin storage entry limit exceeded |
-| 359 | script | developer | Missing projects permission |
-| 376 | script | developer | Missing environment permission |
-| 378 | script | developer | Environment variable is not declared: ${…} |
-| 385 | script | developer | Missing secrets permission |
+| 108 | error | developer | Plugin ${…} is already running |
+| 128 | script | developer | Failed to start: ${…} |
+| 168 | error | developer | Plugin deactivated |
+| 188 | error | developer | Provider command is not available: ${…} |
+| 190 | script | developer | Command arguments |
+| 197 | error | developer | Invalid command response |
+| 227 | error | developer | Invalid ${…} acknowledgement |
+| 231 | error | developer | Already waiting for plugin readiness |
+| 235 | error | developer | Timeout waiting for ready |
+| 247 | error | developer | Provider not available |
+| 248 | script ⚠︎ | developer | pending request |
+| 254 | error | developer | Timeout waiting for ${…} |
+| 269 | script | developer | Protocol violation: message rate limit exceeded |
+| 277 | script | developer | Protocol violation: ${…} |
+| 286 | script | developer | Host rejected message: ${…} |
+| 298 | script | developer | Protocol violation: unexpected ready acknowledgement |
+| 302 | script | developer | Protocol violation: ready startup ID mismatch |
+| 316 | script | developer | Protocol violation: unsolicited ${…} response |
+| 322 | error | developer | Expected ${…}, received ${…} |
+| 323 | script | developer | Protocol violation: mismatched response for ${…} |
+| 358 | error | developer | Plugin storage entry limit exceeded |
+| 364 | script | developer | Missing projects permission |
+| 381 | script | developer | Missing environment permission |
+| 383 | script | developer | Environment variable is not declared: ${…} |
 | 390 | script | developer | Missing secrets permission |
 | 395 | script | developer | Missing secrets permission |
-| 421 | script ⚠︎ | developer | event listener |
-| 452 | script | developer | Missing workItems permission |
-| 461 | script | developer | Missing workItems permission |
-| 476 | script | developer | Missing background permission |
-| 485 | script | developer | Missing background permission |
-| 499 | script | developer | Missing ui permission |
-| 501 | script | developer | UI contribution |
-| 520 | script | developer | Missing commands permission |
-| 554 | script | developer | Missing work-item list |
-| 561 | script | developer | Invalid work-item response |
-| 576 | script | developer | Missing transition list |
-| 586 | script | developer | Missing created work item |
-| 595 | script | developer | Work-item result escaped source ${…} |
-| 600 | script | developer | Protocol violation: ${…} |
-| 609 | error | developer | Plugin storage entry limit reached (${…}) |
-| 614 | error | developer | Plugin storage exceeds ${…} bytes |
-| 621 | script ⚠︎ | developer | background task |
-| 639 | script | developer | Message delivery failed: ${…} |
-| 678 | error | developer | Plugin process exited${…} |
-| 678 | error | developer |  with code ${…} |
-| 679 | script | developer | Process exited${…} |
-| 679 | script | developer |  with code ${…} |
+| 400 | script | developer | Missing secrets permission |
+| 426 | script ⚠︎ | developer | event listener |
+| 457 | script | developer | Missing workItems permission |
+| 466 | script | developer | Missing workItems permission |
+| 481 | script | developer | Missing background permission |
+| 490 | script | developer | Missing background permission |
+| 504 | script | developer | Missing ui permission |
+| 506 | script | developer | UI contribution |
+| 525 | script | developer | Missing commands permission |
+| 559 | script | developer | Missing work-item list |
+| 566 | script | developer | Invalid work-item response |
+| 581 | script | developer | Missing transition list |
+| 591 | script | developer | Missing created work item |
+| 600 | script | developer | Work-item result escaped source ${…} |
+| 605 | script | developer | Protocol violation: ${…} |
+| 614 | error | developer | Plugin storage entry limit reached (${…}) |
+| 619 | error | developer | Plugin storage exceeds ${…} bytes |
+| 626 | script ⚠︎ | developer | background task |
+| 644 | script | developer | Message delivery failed: ${…} |
+| 683 | error | developer | Plugin process exited${…} |
+| 683 | error | developer |  with code ${…} |
+| 684 | script | developer | Process exited${…} |
+| 684 | script | developer |  with code ${…} |
 
 ## `apps/desktop/src/main/plugin-loader.ts` (7)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 42 | error | developer | [plugin-loader] refusing to spawn unregistered plugin: ${…} |
-| 50 | error | developer | [plugin-loader] manifest does not match the approved registry record: ${…} |
-| 55 | error | developer | [plugin-loader] approved authority does not match manifest: ${…} |
-| 76 | error | developer | [plugin-loader] invalid backend artifact: ${…} |
-| 95 | error | developer | [plugin-loader] no spawned host for plugin: ${…} |
-| 114 | script | developer | Plugin entry |
-| 119 | script | developer | Plugin entry |
+| 43 | error | developer | [plugin-loader] refusing to spawn unregistered plugin: ${…} |
+| 51 | error | developer | [plugin-loader] manifest does not match the approved registry record: ${…} |
+| 56 | error | developer | [plugin-loader] approved authority does not match manifest: ${…} |
+| 77 | error | developer | [plugin-loader] invalid backend artifact: ${…} |
+| 112 | error | developer | [plugin-loader] no spawned host for plugin: ${…} |
+| 131 | script | developer | Plugin entry |
+| 136 | script | developer | Plugin entry |
 
 ## `apps/desktop/src/main/plugin-native-process-broker.ts` (19)
 
@@ -192,10 +192,10 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 25 | error | developer | Plugin host request timed out: ${…} |
-| 273 | prop:error | developer | Unknown command: ${…} |
-| 294 | error | developer | Plugin entry must expose a default activate() function |
-| 308 | constant | developer | (${…})();⏎//# sourceURL=agentkeeper-plugin-runtime.js |
+| 27 | error | developer | Plugin host request timed out: ${…} |
+| 287 | prop:error | developer | Unknown command: ${…} |
+| 308 | error | developer | Plugin entry must expose a default activate() function |
+| 322 | constant | developer | (${…})();⏎//# sourceURL=agentkeeper-plugin-runtime.js |
 
 ## `apps/desktop/src/main/plugin-sandbox.ts` (4)
 

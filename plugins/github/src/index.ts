@@ -14,6 +14,7 @@ import {
   testConnectionWith,
 } from './github-cli.js'
 import { GitHubWorkItemProvider } from './github-provider.js'
+import { setLocale, t } from './l10n.js'
 
 type GitHubProject = { projectPath: string; projectName: string; repo: string }
 
@@ -50,13 +51,18 @@ async function restartWorkItems(ctx: PluginContext): Promise<void> {
 }
 
 function requireRepo(repo: unknown): string {
-  if (typeof repo !== 'string' || !knownRepos.has(repo)) throw new Error('Select an AgentKeeper project with a GitHub repository')
+  if (typeof repo !== 'string' || !knownRepos.has(repo)) throw new Error(t('error.selectProject'))
   return repo
 }
 
 const githubPlugin: Plugin = {
   async activate(ctx) {
     pluginCtx = ctx
+    setLocale(ctx.locale)
+    ctx.onLocaleChanged((locale) => {
+      setLocale(locale)
+      void activeSource?.refresh()
+    })
     configureGitHubApi(ctx.fetch, await ctx.secrets.get('accessToken'))
     ctx.commands.register({ id: 'github.settings.get', label: 'Get GitHub connection settings', handler: async () => ({ connected: Boolean(await ctx.secrets.get('accessToken')) }) })
     ctx.commands.register({ id: 'github.settings.test', label: 'Test GitHub access token', handler: async (args) => {
@@ -66,7 +72,7 @@ const githubPlugin: Plugin = {
     } })
     ctx.commands.register({ id: 'github.settings.save', label: 'Save GitHub access token', handler: async (args) => {
       const token = String((args as { token?: unknown })?.token ?? '').trim()
-      if (!token) throw new Error('A GitHub access token is required')
+      if (!token) throw new Error(t('error.tokenRequired'))
       await ctx.secrets.set('accessToken', token)
       configureGitHubApi(ctx.fetch, token)
       await restartWorkItems(ctx)

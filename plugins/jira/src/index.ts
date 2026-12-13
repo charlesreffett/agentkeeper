@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Plugin, PluginContext } from '@agentkeeper/sdk'
-import { checkConnection, configureJiraApi, countIssues, jiraCredentialsPresent, listProjects, testConnectionWith } from './jira-cli.js'
+import { checkConnection, configureJiraApi, countIssues, JiraCredentialsError, jiraCredentialsPresent, listProjects, testConnectionWith } from './jira-cli.js'
+import { setLocale, t } from './l10n.js'
 import { JiraWorkItemProvider } from './jira-provider.js'
 
 export { listProjects }
@@ -44,6 +45,8 @@ async function startJira(ctx: PluginContext<JiraSettings>): Promise<void> {
 const jiraPlugin: Plugin<JiraSettings> = {
   async activate(ctx: PluginContext<JiraSettings>) {
     pluginCtx = ctx
+    setLocale(ctx.locale)
+    ctx.onLocaleChanged(setLocale)
     configureJiraApi({ fetch: ctx.fetch, email: ctx.config.email, instanceUrl: ctx.config.instanceUrl, apiToken: await ctx.secrets.get('apiToken') })
     ctx.commands.register({
       id: 'jira.workItems.list',
@@ -60,10 +63,7 @@ const jiraPlugin: Plugin<JiraSettings> = {
         try {
           projects = await listProjects()
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          projectError = /API token|Jira site URL|email/i.test(message)
-            ? 'Jira authentication failed. Check the site URL, email, and API token below.'
-            : 'Jira could not list projects. Check the connection settings.'
+          projectError = error instanceof JiraCredentialsError ? t('error.authFailed') : t('error.listProjectsFailed')
         }
         return {
           projects,
@@ -85,11 +85,11 @@ const jiraPlugin: Plugin<JiraSettings> = {
       handler: async (args) => {
         const input = args as { keys?: unknown; projectMappings?: unknown }
         const keys = input?.keys
-        if (!Array.isArray(keys) || !keys.every(key => typeof key === 'string')) throw new Error('Invalid project selection')
+        if (!Array.isArray(keys) || !keys.every(key => typeof key === 'string')) throw new Error(t('error.invalidProjectSelection'))
         const projectKeys = [...new Set(keys)] as string[]
         const projectMappings = ProjectMappingSchema.array().parse(input.projectMappings ?? [])
         const knownPaths = new Set((await ctx.projects.list()).map(project => project.path))
-        if (projectMappings.some(mapping => !projectKeys.includes(mapping.jiraProjectKey) || !knownPaths.has(mapping.projectPath))) throw new Error('Invalid AgentKeeper project mapping')
+        if (projectMappings.some(mapping => !projectKeys.includes(mapping.jiraProjectKey) || !knownPaths.has(mapping.projectPath))) throw new Error(t('error.invalidProjectMapping'))
         await ctx.storage.set('projectKeys', projectKeys)
         await ctx.storage.set('projectMappings', projectMappings)
         ctx.config.projectKeys = projectKeys
@@ -114,7 +114,7 @@ const jiraPlugin: Plugin<JiraSettings> = {
           ? input.apiToken.trim()
           : await ctx.secrets.get('apiToken') ?? ''
         if (!email || !/^https:\/\/[^/]+$/.test(instanceUrl) || !apiToken) {
-          throw new Error('Enter a valid Jira site URL, account email, and API token.')
+          throw new Error(t('error.invalidConnection'))
         }
         return testConnectionWith({ fetch: ctx.fetch, email, instanceUrl, apiToken })
       },
@@ -129,7 +129,7 @@ const jiraPlugin: Plugin<JiraSettings> = {
         const enteredToken = typeof input.apiToken === 'string' ? input.apiToken.trim() : ''
         const apiToken = enteredToken || (await ctx.secrets.get('apiToken') ?? '')
         if (!email || !/^https:\/\/[^/]+$/.test(instanceUrl) || !apiToken) {
-          throw new Error('Enter a valid Jira site URL, account email, and API token.')
+          throw new Error(t('error.invalidConnection'))
         }
         await ctx.storage.set('email', email)
         await ctx.storage.set('instanceUrl', instanceUrl)
@@ -168,7 +168,7 @@ const jiraPlugin: Plugin<JiraSettings> = {
       label: 'Transition Jira work item',
       handler: async (args) => {
         const input = args as { itemId?: unknown; name?: unknown }
-        if (typeof input.itemId !== 'string' || typeof input.name !== 'string') throw new Error('Invalid Jira transition')
+        if (typeof input.itemId !== 'string' || typeof input.name !== 'string') throw new Error(t('error.invalidTransition'))
         await activeSource?.transition(input.itemId, input.name)
         await activeSource?.refresh()
       },
@@ -178,7 +178,7 @@ const jiraPlugin: Plugin<JiraSettings> = {
       label: 'Comment on Jira work item',
       handler: (args) => {
         const input = args as { itemId?: unknown; body?: unknown }
-        if (typeof input.itemId !== 'string' || typeof input.body !== 'string' || !input.body.trim()) throw new Error('Invalid Jira comment')
+        if (typeof input.itemId !== 'string' || typeof input.body !== 'string' || !input.body.trim()) throw new Error(t('error.invalidComment'))
         return activeSource?.addComment(input.itemId, input.body.trim())
       },
     })
@@ -187,9 +187,9 @@ const jiraPlugin: Plugin<JiraSettings> = {
       label: 'Create Jira work item',
       handler: (args) => {
         const input = args as { projectKey?: unknown; summary?: unknown; description?: unknown; issueType?: unknown; priority?: unknown }
-        if (typeof input.projectKey !== 'string' || typeof input.summary !== 'string' || !input.summary.trim()) throw new Error('Project and summary are required')
+        if (typeof input.projectKey !== 'string' || typeof input.summary !== 'string' || !input.summary.trim()) throw new Error(t('error.summaryRequired'))
         const configured = ctx.config.projectKeys?.length ? ctx.config.projectKeys : (ctx.config.projectMappings ?? []).map(mapping => mapping.jiraProjectKey)
-        if (configured.length && !configured.includes(input.projectKey)) throw new Error('Select a configured Jira project')
+        if (configured.length && !configured.includes(input.projectKey)) throw new Error(t('error.selectConfiguredProject'))
         return activeSource?.createForProject(input.projectKey, {
           summary: input.summary.trim(),
           description: typeof input.description === 'string' ? input.description.trim() || undefined : undefined,

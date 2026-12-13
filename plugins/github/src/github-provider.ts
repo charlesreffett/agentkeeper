@@ -1,6 +1,7 @@
 import type { WorkItem, WorkItemProvider, WorkItemStatus } from '@agentkeeper/sdk'
 import { closeIssue, getIssue, getPR, listIssues, reopenIssue } from './github-cli.js'
 import type { GHIssue, PRDetail } from './types.js'
+import { t } from './l10n.js'
 
 function itemId(repo: string, number: number): string {
   return `${repo}#${number}`
@@ -22,7 +23,7 @@ function mapToWorkItem(issue: GHIssue, repo: string): WorkItem {
     title: issue.title,
     body: issue.body ?? '',
     status,
-    statusLabel: status === 'closed' ? 'Closed' : 'Open',
+    statusLabel: status === 'closed' ? t('state.closed') : t('state.open'),
     ...(issue.assignees?.[0] ? { assignee: issue.assignees[0].login } : {}),
     links: [{ type: 'related', url: issue.url, label: 'GitHub' }],
   }
@@ -32,8 +33,8 @@ function mapPullRequestToWorkItem(pull: PRDetail): WorkItem {
   const status: WorkItemStatus = pull.state === 'open' ? 'open' : pull.state === 'merged' ? 'done' : 'closed'
   return {
     id: itemId(pull.repo, pull.number), source: 'github', externalRef: `${pull.repo}#${pull.number}`,
-    title: pull.title, body: pull.body, status, statusLabel: pull.state === 'merged' ? 'Merged' : pull.state === 'closed' ? 'Closed' : 'Open',
-    links: [{ type: 'pr', url: pull.url, label: 'GitHub pull request' }],
+    title: pull.title, body: pull.body, status, statusLabel: t(`state.${pull.state}`),
+    links: [{ type: 'pr', url: pull.url, label: t('link.pullRequest') }],
   }
 }
 
@@ -69,7 +70,7 @@ export class GitHubWorkItemProvider implements WorkItemProvider {
 
   async updateStatus(id: string, status: WorkItemStatus): Promise<void> {
     const parsed = parseItemId(id)
-    if (!parsed || !this.repos.includes(parsed.repo)) throw new Error('Unknown GitHub work item')
+    if (!parsed || !this.repos.includes(parsed.repo)) throw new Error(t('error.unknownWorkItem'))
     if (status === 'closed' || status === 'done') {
       await closeIssue(parsed.repo, parsed.number)
     } else {

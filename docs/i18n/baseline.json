@@ -1,14 +1,4 @@
 {
   "apps/desktop/electron-builder.production.yml": 2,
-  "apps/desktop/native/speech-helper/Info.plist": 1,
-  "plugins/github/manifest.json": 4,
-  "plugins/github/renderer/index.ts": 47,
-  "plugins/github/src/github-cli.ts": 11,
-  "plugins/github/src/github-provider.ts": 7,
-  "plugins/github/src/index.ts": 17,
-  "plugins/jira/manifest.json": 4,
-  "plugins/jira/renderer/index.ts": 86,
-  "plugins/jira/src/index.ts": 23,
-  "plugins/jira/src/jira-cli.ts": 28,
-  "plugins/jira/src/jira-provider.ts": 2
+  "apps/desktop/native/speech-helper/Info.plist": 1
 }

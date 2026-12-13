@@ -21,6 +21,8 @@ The context exposes:
 - `projects`: list paths, names, and provider-neutral Git remotes.
 - `process`: execute a file only with `nativeProcess`.
 - `fetch`: host-brokered HTTP(S), only with `network` and an allowed origin.
+- `locale` and `onLocaleChanged(listener)`: the user's UI language and regional
+  format; see [Localization](localization.md).
 
 ## Work-item providers
 

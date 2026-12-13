@@ -10,10 +10,11 @@ import {
   transitionIssue,
   updateIssueStatus,
 } from './jira-cli.js'
+import { t } from './l10n.js'
 
 export class JiraWorkItemProvider implements WorkItemProvider {
   readonly id = 'jira'
-  readonly label = 'Jira'
+  readonly label = 'Jira' // i18n-ignore: product name
 
   private cache: WorkItem[] = []
   private lastError: Error | null = null
@@ -55,7 +56,7 @@ export class JiraWorkItemProvider implements WorkItemProvider {
 
   async create(params: WorkItemCreateParams): Promise<WorkItem> {
     const key = this.legacyProjectKey ?? this.projectKeys[0]
-    if (!key) throw new Error('No Jira project key configured — add a mapping in Jira settings.')
+    if (!key) throw new Error(t('error.noProjectKey'))
     return this.createForProject(key, params)
   }
 

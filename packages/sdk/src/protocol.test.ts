@@ -46,4 +46,10 @@ describe('plugin protocol record fields', () => {
       items: [{ customFields: { sprint: 'Sprint 1' } }],
     })
   })
+
+  it('parses locale updates and rejects extra fields', () => {
+    const locale = { language: 'uk', format: 'uk-UA' }
+    expect(parseHostToPluginMessage({ type: 'locale.changed', locale })).toEqual({ type: 'locale.changed', locale })
+    expect(() => parseHostToPluginMessage({ type: 'locale.changed', locale: { ...locale, extra: true } })).toThrow()
+  })
 })

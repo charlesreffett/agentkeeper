@@ -20,6 +20,8 @@ It provides:
 - `onRouteChanged(listener)` with an unsubscribe function.
 - `getTheme()` and `onThemeChanged(listener)` returning a `PluginRendererTheme`
   (`{ variant, tokens }`).
+- `getLocale()` and `onLocaleChanged(listener)` returning a `PluginLocale`
+  (`{ language, format }`); see [Localization](localization.md).
 - `navigate(path)` for a declared plugin-local route.
 - `invoke(command, args)` for a command owned by this plugin.
 - `openExternal(url)` for an explicit browser handoff.

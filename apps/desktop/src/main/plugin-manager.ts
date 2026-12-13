@@ -11,6 +11,7 @@ import type { PluginManifest, PluginPermission, UpdateRelease } from '@agentkeep
 import { spawnPlugin, activatePlugin, spawnAndActivate, getActiveHost, removeActiveHost } from './plugin-loader.js'
 import { getRawSqlite } from './db/index.js'
 import { getPluginEventBus } from './plugins.js'
+import { localizeManifestFromArchive, localizeManifestFromDirectory } from './plugin-l10n.js'
 import { requirePluginFile, resolvePluginPath, validatePluginArchiveEntries } from './plugin-paths.js'
 import { assertReleaseIdentity, comparePluginVersions, type PluginReleaseIdentity } from './plugin-update-policy.js'
 import { extractPluginArchive, readPluginArchiveFile } from './plugin-archive.js'
@@ -551,7 +552,7 @@ export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?:
 
   const token = crypto.randomUUID()
   pendingInstalls.set(token, { kind: 'akp', staged, sha256: staged.sha256, createdAt: Date.now(), expectedRelease })
-  return { manifest, token }
+  return { manifest: await localizeManifestFromArchive(manifest, staged.path).catch(() => manifest), token }
 }
 
 export async function prepareDevPluginInstall(devPath: string): Promise<{ manifest: PluginManifest; token: string }> {
@@ -571,7 +572,7 @@ export async function prepareDevPluginInstall(devPath: string): Promise<{ manife
     manifestHash: await sha256File(manifestPath),
     createdAt: Date.now(),
   })
-  return { manifest: result.data, token }
+  return { manifest: await localizeManifestFromDirectory(result.data, resolvedPath).catch(() => result.data), token }
 }
 
 export async function confirmAkpInstall(token: string): Promise<void> {

@@ -9,6 +9,8 @@ function pluginWorkerRuntime(): void {
   const workItemProviders = new Map<string, Record<string, (...args: never[]) => unknown>>()
   const commandHandlers = new Map<string, (args: unknown) => unknown | Promise<unknown>>()
   let plugin: Record<string, (...args: never[]) => unknown> | null = null
+  let locale: { language: string; format: string } = Object.freeze({ language: 'en', format: 'en-US' })
+  const localeListeners = new Set<(next: typeof locale) => void>()
 
   function makeId(): string {
     return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
@@ -182,7 +184,12 @@ function pluginWorkerRuntime(): void {
     projects,
     process: nativeProcess,
     fetch: brokeredFetch,
+    onLocaleChanged(listener: (next: typeof locale) => void): () => void {
+      localeListeners.add(listener)
+      return () => localeListeners.delete(listener)
+    },
   }
+  Object.defineProperty(context, 'locale', { enumerable: true, get: () => locale })
 
   async function invokeSource(method: string, args: unknown[]): Promise<unknown> {
     const source = workItemProviders.values().next().value as Record<string, (...args: never[]) => unknown> | undefined
@@ -225,6 +232,13 @@ function pluginWorkerRuntime(): void {
     if (message.type === 'uninstall') {
       await plugin?.onUninstall?.(context as never)
       fireToHost({ id: message.id, type: 'uninstalled' })
+      return
+    }
+    if (message.type === 'locale.changed') {
+      locale = Object.freeze({ ...(message.locale as typeof locale) })
+      for (const listener of localeListeners) {
+        try { listener(locale) } catch (error) { reportRuntimeError('locale.changed', error) }
+      }
       return
     }
     if (message.type === 'background.tick') {
