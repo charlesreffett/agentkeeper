@@ -1,0 +1,166 @@
+{
+  "cost": {
+    "label": "Estimated cost / API value",
+    "explanation": "API-key sessions: estimated spend. Subscription sessions: API-equivalent value, not an additional charge. History may include both. Amounts use reported costs where available, otherwise published API rates, and may differ from your bill."
+  },
+  "range": {
+    "pastHours": "Past {count} hour | Past {count} hours",
+    "pastDays": "Past {count} day | Past {count} days",
+    "pastYear": "Past year",
+    "priorHours": "vs prior {count} hour | vs prior {count} hours",
+    "priorDays": "vs prior {count} day | vs prior {count} days"
+  },
+  "window": {
+    "week": "Week",
+    "scopedWeek": "{scope} wk"
+  },
+  "dashboard": {
+    "usage": "Usage",
+    "period": "Period",
+    "metric": "Metric",
+    "groupBy": "Group by",
+    "group": "Group",
+    "cost": "Cost",
+    "tokens": "Tokens",
+    "model": "Model",
+    "harness": "Harness",
+    "project": "Project",
+    "source": "Source",
+    "role": "Role",
+    "agency": "Agency",
+    "other": "Other",
+    "input": "Input",
+    "cacheRead": "Cache read",
+    "cacheWrite": "Cache write",
+    "output": "Output",
+    "processedTokens": "Processed tokens",
+    "cacheHitRate": "Cache hit rate",
+    "cacheReadsAsAShareOfAllInput": "Cache reads as a share of all input tokens.",
+    "priorPercent": "{percent} prior",
+    "requests": "Requests",
+    "modelsCount": "{count} model | {count} models",
+    "harnessesCount": "{count} harness | {count} harnesses",
+    "unpricedNote": "{count} token is on models with no published price and is excluded from cost. | {count} tokens are on models with no published price and are excluded from cost.",
+    "historyNote": "History starts {date}; earlier usage was not kept.",
+    "ledgerNote": "Before {date}, only sessions run in AgentKeeper are counted.",
+    "scanProgress": "Reading transcripts {done} / {total}",
+    "readingTranscripts": "Reading transcripts…",
+    "scanFailed": "Last scan failed: {error}",
+    "updated": "Updated {time}",
+    "notScannedYet": "Not scanned yet",
+    "projectScope": "{range} in {project}, including sessions run outside AgentKeeper.",
+    "allScope": "{range} across all projects, including sessions run outside AgentKeeper.",
+    "rescanTranscripts": "Rescan transcripts",
+    "totals": "Totals",
+    "noPriorPeriod": "No prior period",
+    "composition": "Composition",
+    "tokensByType": "Tokens by type",
+    "harnessModel": "Harness / model",
+    "estimatedCostApiValuePerTask": "Estimated cost / API value per task",
+    "agentkeeperSessionsLinkedToAWorkItemWhole": "AgentKeeper sessions linked to a work item; whole-session totals for sessions active in this period.",
+    "task": "Task",
+    "sessions": "Sessions",
+    "projectRange": "{range} · {project}"
+  },
+  "composition": {
+    "cost": {
+      "model": "Cost by model",
+      "harness": "Cost by harness",
+      "project": "Cost by project",
+      "source": "Cost by source",
+      "role": "Cost by role",
+      "agency": "Cost by agency"
+    },
+    "tokens": {
+      "model": "Tokens by model",
+      "harness": "Tokens by harness",
+      "project": "Tokens by project",
+      "source": "Tokens by source",
+      "role": "Tokens by role",
+      "agency": "Tokens by agency"
+    }
+  },
+  "breakdown": {
+    "breakdown": "Breakdown",
+    "costApiValue": "Cost / API value",
+    "tokens": "Tokens",
+    "requests": "Requests",
+    "share": "Share",
+    "cacheHit": "Cache hit",
+    "cacheReadsAsAShareOfAllInput": "Cache reads as a share of all input",
+    "noUsageInThisPeriod": "No usage in this period.",
+    "modelCount": "{count} model | {count} models",
+    "detailsFor": "Details for {model}",
+    "noPublishedPriceForThisModel": "No published price for this model",
+    "unpriced": "unpriced",
+    "total": "Total"
+  },
+  "chart": {
+    "title": {
+      "hour": { "cost": "Hourly cost", "tokens": "Hourly processed tokens" },
+      "day": { "cost": "Daily cost", "tokens": "Daily processed tokens" }
+    },
+    "description": {
+      "hour": {
+        "cost": "Cost per hour by series; use Show as table for values",
+        "tokens": "Tokens per hour by series; use Show as table for values"
+      },
+      "day": {
+        "cost": "Cost per day by series; use Show as table for values",
+        "tokens": "Tokens per day by series; use Show as table for values"
+      }
+    },
+    "caption": {
+      "hour": { "cost": "Cost per hour", "tokens": "Processed tokens per hour" },
+      "day": { "cost": "Cost per day", "tokens": "Processed tokens per day" }
+    },
+    "showChart": "Show chart",
+    "showAsTable": "Show as table",
+    "legend": "Legend",
+    "total": "Total",
+    "noUsage": "No usage",
+    "hour": "Hour",
+    "day": "Day"
+  },
+  "limits": {
+    "planLimits": "Plan limits",
+    "rightNow": "· right now",
+    "refreshLimits": "Refresh limits",
+    "reading": "Reading…",
+    "updated": "Updated {time}",
+    "overPace": "Over pace",
+    "onPace": "On pace",
+    "reset": "Reset {time} · no newer reading",
+    "used": "{percent} used",
+    "resets": "resets {time}",
+    "limitReached": "limit reached",
+    "limitProjection": "at this rate, limit ~{time}",
+    "paceProjection": "on pace for ~{percent}",
+    "elapsed": "{percent} of the window has passed",
+    "theTickOnEachBarMarksHowMuch": "The tick on each bar marks how much of the window has passed; usage left of it is on pace."
+  },
+  "model": {
+    "unpriced": "Unpriced",
+    "processedTokens": "Processed tokens",
+    "effective1MTokens": "Effective $ / 1M tokens",
+    "cacheHitRate": "Cache hit rate",
+    "requests": "Requests",
+    "outputTokens": "Output tokens",
+    "input": "Input",
+    "cacheRead": "Cache read",
+    "cacheWrite": "Cache write",
+    "output": "Output",
+    "resumeCommandCopied": "Resume command copied",
+    "couldNotCopyToTheClipboard": "Could not copy to the clipboard",
+    "costByTokenType": "Cost by token type",
+    "tokensByTypeNoPublishedPrice": "Tokens by type (no published price)",
+    "topProjects": "Top projects",
+    "sessionsUsingThisModel": "Sessions using this model",
+    "sessionTotalsMostCostlyFirst": "· session totals, most costly first",
+    "noSessionsInThisPeriod": "No sessions in this period.",
+    "outside": "outside",
+    "open": "Open",
+    "resumeCommand": "Resume command",
+    "moreSessions": "{count} more session with smaller totals. | {count} more sessions with smaller totals."
+  }
+}

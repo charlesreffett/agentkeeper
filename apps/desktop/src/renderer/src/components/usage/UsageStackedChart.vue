@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
 import { computed, ref } from 'vue'
 import { formatBucket, formatBucketLong, formatTokens, formatUsd } from '@/lib/usageFormat'
 import { seriesColor } from '@/composables/useSeriesColors'
@@ -23,7 +24,7 @@ const showTable = ref(false)
 const hovered = ref<number | null>(null)
 
 const format = (v: number) => (props.metric === 'cost' ? formatUsd(v) : formatTokens(v))
-const formatTick = (v: number) => (props.metric === 'cost' && v >= 1 ? `$${Math.round(v).toLocaleString()}` : format(v))
+const formatTick = (v: number) => (props.metric === 'cost' && v >= 1 ? formatters.value.currency(v, { maximumFractionDigits: 0 }) : format(v))
 
 const stackTotals = computed(() => props.buckets.map((_, i) => props.series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0)))
 
@@ -71,7 +72,7 @@ const tooltip = computed(() => {
   <section aria-labelledby="usage-chart-title" class="flex flex-col gap-3">
     <div class="flex items-center justify-between gap-3">
       <h2 id="usage-chart-title" class="text-sm font-medium">
-        {{ resolution === 'hour' ? 'Hourly' : 'Daily' }} {{ metric === 'cost' ? 'cost' : 'processed tokens' }}
+        {{ t(`usage.chart.title.${resolution}.${metric}`) }}
       </h2>
       <button
         type="button"
@@ -79,11 +80,11 @@ const tooltip = computed(() => {
         :aria-pressed="showTable"
         @click="showTable = !showTable"
       >
-        {{ showTable ? 'Show chart' : 'Show as table' }}
+        {{ showTable ? t('usage.chart.showChart') : t('usage.chart.showAsTable') }}
       </button>
     </div>
 
-    <ul v-if="series.length > 1" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Legend">
+    <ul v-if="series.length > 1" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" :aria-label="t('usage.chart.legend')">
       <li v-for="s in series" :key="s.key" class="flex items-center gap-1.5">
         <span class="size-2.5 rounded-sm" :style="{ background: seriesColor(s.slot) }" />
         <span class="text-foreground">{{ s.label }}</span>
@@ -92,7 +93,7 @@ const tooltip = computed(() => {
 
     <div v-if="!showTable" class="relative grid grid-cols-[auto_1fr] gap-x-2">
       <div class="relative h-[200px] w-14 text-right text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">
-        <span v-for="t in ticks" :key="t" class="absolute right-0 -translate-y-1/2" :style="{ top: `${100 - (t / axisMax) * 100}%` }">{{ formatTick(t) }}</span>
+        <span v-for="tick in ticks" :key="tick" class="absolute right-0 -translate-y-1/2" :style="{ top: `${100 - (tick / axisMax) * 100}%` }">{{ formatTick(tick) }}</span>
       </div>
       <div class="relative">
         <svg
@@ -100,10 +101,10 @@ const tooltip = computed(() => {
           preserveAspectRatio="none"
           class="block h-[200px] w-full overflow-visible"
           role="img"
-          :aria-label="`${metric === 'cost' ? 'Cost' : 'Tokens'} per ${resolution} by series; use Show as table for values`"
+          :aria-label="t(`usage.chart.description.${resolution}.${metric}`)"
           @mouseleave="hovered = null"
         >
-          <line v-for="t in ticks" :key="t" x1="0" :x2="buckets.length * 10" :y1="HEIGHT - (t / axisMax) * HEIGHT" :y2="HEIGHT - (t / axisMax) * HEIGHT" class="stroke-border" stroke-width="1" vector-effect="non-scaling-stroke" />
+          <line v-for="tick in ticks" :key="tick" x1="0" :x2="buckets.length * 10" :y1="HEIGHT - (tick / axisMax) * HEIGHT" :y2="HEIGHT - (tick / axisMax) * HEIGHT" class="stroke-border" stroke-width="1" vector-effect="non-scaling-stroke" />
           <g v-for="col in columns" :key="col.start">
             <rect
               v-if="hovered === col.i"
@@ -149,22 +150,22 @@ const tooltip = computed(() => {
             <span class="tabular-nums text-foreground">{{ format(row.value) }}</span>
           </div>
           <div v-if="tooltip.rows.length > 1" class="mt-1 flex justify-between border-t border-border pt-1">
-            <span class="text-muted-foreground">Total</span>
+            <span class="text-muted-foreground">{{ t('usage.chart.total') }}</span>
             <span class="tabular-nums font-medium text-foreground">{{ format(tooltip.total) }}</span>
           </div>
-          <div v-if="!tooltip.rows.length" class="text-muted-foreground">No usage</div>
+          <div v-if="!tooltip.rows.length" class="text-muted-foreground">{{ t('usage.chart.noUsage') }}</div>
         </div>
       </div>
     </div>
 
     <div v-else class="max-h-80 overflow-auto rounded-md border border-border">
       <table class="w-full text-xs tabular-nums">
-        <caption class="sr-only">{{ metric === 'cost' ? 'Cost' : 'Processed tokens' }} per {{ resolution }}</caption>
+        <caption class="sr-only">{{ t(`usage.chart.caption.${resolution}.${metric}`) }}</caption>
         <thead class="sticky top-0 bg-background">
           <tr class="text-left text-muted-foreground">
-            <th scope="col" class="px-3 py-2 font-normal">{{ resolution === 'hour' ? 'Hour' : 'Day' }}</th>
+            <th scope="col" class="px-3 py-2 font-normal">{{ resolution === 'hour' ? t('usage.chart.hour') : t('usage.chart.day') }}</th>
             <th v-for="s in series" :key="s.key" scope="col" class="px-3 py-2 text-right font-normal">{{ s.label }}</th>
-            <th scope="col" class="px-3 py-2 text-right font-normal">Total</th>
+            <th scope="col" class="px-3 py-2 text-right font-normal">{{ t('usage.chart.total') }}</th>
           </tr>
         </thead>
         <tbody>

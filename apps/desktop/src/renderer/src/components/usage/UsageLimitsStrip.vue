@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { TriangleAlert, RefreshCw } from '@/components/icons/app-icons'
 import { formatRelativeTime } from '@/lib/format'
@@ -24,12 +25,12 @@ const cards = computed(() =>
 )
 
 function detail(w: HarnessLimitWindow, pace: WindowPace): string {
-  if (pace.status === 'reset') return `Reset ${w.resetsAt ? formatClock(w.resetsAt, now.value) : ''} · no newer reading`
-  const parts = [`${Math.round(pace.used)}% used`]
-  if (w.resetsAt) parts.push(`resets ${formatClock(w.resetsAt, now.value)}`)
-  if (pace.used >= 100) parts.push('limit reached')
-  else if (pace.limitAt) parts.push(`at this rate, limit ~${formatClock(pace.limitAt, now.value)}`)
-  else if (pace.projected !== null) parts.push(`on pace for ~${Math.round(pace.projected)}%`)
+  if (pace.status === 'reset') return t('usage.limits.reset', { time: w.resetsAt ? formatClock(w.resetsAt, now.value) : '' })
+  const parts = [t('usage.limits.used', { percent: formatters.value.percent(pace.used / 100) })]
+  if (w.resetsAt) parts.push(t('usage.limits.resets', { time: formatClock(w.resetsAt, now.value) }))
+  if (pace.used >= 100) parts.push(t('usage.limits.limitReached'))
+  else if (pace.limitAt) parts.push(t('usage.limits.limitProjection', { time: formatClock(pace.limitAt, now.value) }))
+  else if (pace.projected !== null) parts.push(t('usage.limits.paceProjection', { percent: formatters.value.percent(pace.projected / 100) }))
   return parts.join(' · ')
 }
 
@@ -40,7 +41,7 @@ const barClass = (p: WindowPace) =>
 <template>
   <section aria-labelledby="usage-limits-title" class="flex flex-col gap-3">
     <div class="flex items-center justify-between">
-      <h2 id="usage-limits-title" class="text-sm font-medium">Plan limits <span class="font-normal text-muted-foreground">· right now</span></h2>
+      <h2 id="usage-limits-title" class="text-sm font-medium">{{ t('usage.limits.planLimits') }} <span class="font-normal text-muted-foreground">{{ t('usage.limits.rightNow') }}</span></h2>
       <button
         type="button"
         class="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
@@ -48,7 +49,7 @@ const barClass = (p: WindowPace) =>
         @click="$emit('refresh')"
       >
         <RefreshCw class="size-3.5" :class="refreshing ? 'animate-spin' : ''" />
-        Refresh limits
+        {{ t('usage.limits.refreshLimits') }}
       </button>
     </div>
     <div class="grid gap-3 md:grid-cols-2">
@@ -58,8 +59,8 @@ const barClass = (p: WindowPace) =>
             {{ c.harnessName }}<span v-if="c.snapshot?.plan" class="font-normal text-muted-foreground"> · {{ c.snapshot.plan }}</span>
           </h3>
           <span class="text-xs text-muted-foreground" aria-live="polite">
-            <template v-if="c.refreshing">Reading…</template>
-            <template v-else-if="c.snapshot">Updated {{ formatRelativeTime(c.snapshot.capturedAt, now) }}</template>
+            <template v-if="c.refreshing">{{ t('usage.limits.reading') }}</template>
+            <template v-else-if="c.snapshot">{{ t('usage.limits.updated', { time: formatRelativeTime(c.snapshot.capturedAt, now) }) }}</template>
           </span>
         </header>
 
@@ -68,9 +69,9 @@ const barClass = (p: WindowPace) =>
             <div class="flex items-center justify-between gap-2 text-xs">
               <span class="font-medium text-foreground">{{ w.label }}</span>
               <span v-if="pace.status === 'over' && pace.severity !== 'normal'" class="inline-flex items-center gap-1 text-warning">
-                <TriangleAlert class="size-3" />Over pace
+                <TriangleAlert class="size-3" />{{ t('usage.limits.overPace') }}
               </span>
-              <span v-else-if="pace.status === 'on'" class="text-muted-foreground">On pace</span>
+              <span v-else-if="pace.status === 'on'" class="text-muted-foreground">{{ t('usage.limits.onPace') }}</span>
             </div>
             <div
               class="relative h-2 rounded-full bg-muted"
@@ -87,7 +88,7 @@ const barClass = (p: WindowPace) =>
                 v-if="pace.elapsed !== null"
                 class="absolute -top-0.5 h-3 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
                 :style="{ left: `${pace.elapsed * 100}%` }"
-                :title="`${Math.round(pace.elapsed * 100)}% of the window has passed`"
+                :title="t('usage.limits.elapsed', { percent: formatters.percent(pace.elapsed) })"
               />
             </div>
             <p class="text-xs tabular-nums text-muted-foreground">{{ detail(w, pace) }}</p>
@@ -95,6 +96,6 @@ const barClass = (p: WindowPace) =>
         </ul>
       </article>
     </div>
-    <p class="text-xs text-muted-foreground">The tick on each bar marks how much of the window has passed; usage left of it is on pace.</p>
+    <p class="text-xs text-muted-foreground">{{ t('usage.limits.theTickOnEachBarMarksHowMuch') }}</p>
   </section>
 </template>

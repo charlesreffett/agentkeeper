@@ -1,4 +1,5 @@
 import type { HarnessLimitWindow } from '../../../shared/ipc-contract'
+import { formatters, t } from '@/i18n'
 
 export interface WindowPace {
   /** Utilization to display; 0 once the reported window has already reset. */
@@ -38,11 +39,10 @@ export function paceOf(w: HarnessLimitWindow, now = Date.now()): WindowPace {
 }
 
 export function formatClock(ms: number, now = Date.now()): string {
-  const d = new Date(ms)
-  const sameDay = new Date(now).toDateString() === d.toDateString()
+  const sameDay = new Date(now).toDateString() === new Date(ms).toDateString()
   return sameDay
-    ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : d.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+    ? formatters.value.time(ms, { hour: 'numeric', minute: '2-digit' })
+    : formatters.value.dateTime(ms, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 }
 
 /** The window closest to blocking work, for the sidebar glance. */
@@ -57,9 +57,10 @@ export function tightestWindow(windows: HarnessLimitWindow[], now = Date.now()):
 
 /** Compact window name for tight spaces: `5h`, `Week`, `Opus wk`. */
 export function shortWindowLabel(w: HarnessLimitWindow): string {
-  if (w.windowMinutes === 300) return '5h'
+  if (w.windowMinutes === 300) return formatters.value.duration({ hours: 5 })
+  // Matches the English label the main process still sends; moves with 2h.
   const scoped = /^Weekly · (.+)$/.exec(w.label)
-  if (scoped) return `${scoped[1]} wk`
-  if (w.windowMinutes === 10080) return 'Week'
+  if (scoped) return t('usage.window.scopedWeek', { scope: scoped[1]! })
+  if (w.windowMinutes === 10080) return t('usage.window.week')
   return w.label
 }
