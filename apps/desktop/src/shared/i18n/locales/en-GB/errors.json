@@ -1,0 +1,14 @@
+{
+  "harnessUpdates": {
+    "unknownInstaller": "{name} was installed by a tool AgentKeeper doesn't recognise. Update it the way you installed it."
+  },
+  "sessionContext": {
+    "selectUpTo8ImagesTotaling": "Select up to 8 images totalling 12 MB."
+  },
+  "database": {
+    "unrecognizedVersion": "an unrecognised schema version"
+  },
+  "voice": {
+    "appleDisclosure": "If this Mac cannot recognise the language on-device, Apple may process your audio on its servers."
+  }
+}

@@ -432,7 +432,7 @@ app locale.
 
 ### 6.9 macOS and Windows packaging
 
-- **`electronLanguages`**: add `en-GB`, `ru`, `uk`, `es`, `es-419`, `fr` to `electron-builder.yml`. Update the comment there that explains English-only.
+- **`electronLanguages`**: `en-GB` ships with the British English overlay. Add `ru`, `uk`, `es`, `es-419`, `fr` as those catalogs ship.
 - **Usage descriptions.** `mac.extendInfo` cannot localize them. Add `build/<lang>.lproj/InfoPlist.strings` (`en_GB`, `ru`, `uk`, `es`, `es_419`, `fr`, `fr_CA`) for `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription`, copied with `mac.extraResources`. Set `CFBundleLocalizations` and `CFBundleDevelopmentRegion = en`. Do the same in `native/speech-helper/Info.plist`.
 - **The copyright line** ("Copyright © 2024") stays untranslated.
 
@@ -486,10 +486,11 @@ The order puts the most visible strings first. Each PR is
 | 2g | `renderer-plugins`, `renderer-other`, `shared` | ~358 |
 | 2h | `main-native` remainder, main-process errors translated at throw time (§6.5) for `main-other` and the user-facing part of `main-llm`, voice engine messages | ~620 |
 | 2i | Plugin SDK contract (locale API, manifest `%key%` + `l10n/`, `createPluginTranslator`), then the GitHub and Jira plugins | ~241 |
-| 2j | `en-GB` overlay: spelling and vocabulary differences only (*colour*, *organise*, *cancelled*) | small |
+| 2j | `en-GB` overlay: spelling and vocabulary differences only (*colour*, *customised*, *recognise*) | small |
 
-At the end of Phase 2 the ratchet baseline is 0 for every user-audience file.
-CI then switches from "do not increase" to "no raw user strings".
+At the end of Phase 2 the ratchet baseline is 0 for desktop and plugin
+user-audience files. The three native permission descriptions remain until
+Phase 3 adds localized `InfoPlist.strings`. CI keeps the ratchet until then.
 
 ### Phase 3: Russian and Ukrainian (`feat/i18n-ru-uk`)
 

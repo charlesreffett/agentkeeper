@@ -1,0 +1,17 @@
+{
+  "appearance": {
+    "colorScheme": "Colour scheme",
+    "statusColors": "Status colours",
+    "customized": "{count} customised | {count} customised",
+    "statusColorsHint": "Automatic colours are adjusted to stay readable on your background. Custom colours are used exactly as chosen."
+  },
+  "updates": {
+    "source": {
+      "unknown": "Unrecognised install"
+    },
+    "unrecognized": "Installed at {path} by a tool AgentKeeper doesn’t recognise. Update it the way you installed it."
+  },
+  "colorField": {
+    "picker": "{label} colour picker"
+  }
+}

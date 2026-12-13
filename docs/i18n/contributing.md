@@ -86,6 +86,6 @@ Leave these alone:
    - A regional variant gets `locales/<variant>/` with only the keys that differ: `en-GB/`, `es-ES/`, `es-419/`, `fr-CA/`.
    - A variant ships as soon as its directory exists. For Spanish, add an `es-ES/` and an `es-419/` directory alongside `es/`. Each needs at least one JSON file, which may be `{}`.
 2. **Register a new variant.** If the variant is not listed in `LOCALE_DEFINITIONS` (`shared/i18n/locales.ts`), add it there and extend `variantForTag()`.
-3. **Packaging.** Add the Chromium pack to `electronLanguages` in `apps/desktop/electron-builder.yml`. Add `build/<lang>.lproj/InfoPlist.strings` for the macOS permission prompts.
-4. **Plugins.** Add plugin `l10n/<locale>.json` files. These arrive with plugin localization (README §4.6).
+3. **Packaging.** Add the Chromium pack to `electronLanguages` in `apps/desktop/electron-builder.yml`. Add `build/<lang>.lproj/InfoPlist.strings` when native permission wording differs or a new language is added.
+4. **Plugins.** Add plugin `l10n/<locale>.json` files when plugin copy differs from English, then register them in the plugin's `src/l10n.ts`. A regional variant with no plugin-specific wording falls back to the base catalog (README §4.6).
 5. **Review.** Update `glossary.md`, check every screen in the new language, and get a native-speaker review before merging.

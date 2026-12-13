@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkCatalogs } from './catalog-check'
-import { CATALOGS, SHIPPED_LOCALES } from './messages'
+import { bindTranslate, CATALOGS, createAppI18n, SHIPPED_LOCALES } from './messages'
 import untranslatedAllowlist from './untranslated-allowlist.json'
 
 describe('shipped catalogs', () => {
@@ -8,8 +8,18 @@ describe('shipped catalogs', () => {
     expect(checkCatalogs(CATALOGS, { untranslatedAllowlist })).toEqual([])
   })
 
-  it('ship English', () => {
+  it('ships American and British English', () => {
     expect(SHIPPED_LOCALES).toContain('en')
+    expect(SHIPPED_LOCALES).toContain('en-GB')
+  })
+
+  it('uses British overrides and falls back to English for other messages', () => {
+    const i18n = createAppI18n({ locale: 'en-GB', includePseudo: false, development: false })
+    const t = bindTranslate(() => i18n)
+    expect(t('settings.appearance.colorScheme')).toBe('Colour scheme')
+    expect(t('settings.appearance.customized', {}, 2)).toBe('2 customised')
+    expect(t('native.menu.window.minimize')).toBe('Minimise')
+    expect(t('common.action.save')).toBe('Save')
   })
 })
 
