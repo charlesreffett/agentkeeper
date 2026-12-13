@@ -482,7 +482,7 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 169 | template-text | user | Loading session… |
-| 175 | template-text | user | Preparing draft… |
-| 183 | template-text | user | Session not found. |
-| 184 | template-text | user | Back to Sessions |
+| 172 | template-text | user | Loading session… |
+| 178 | template-text | user | Preparing draft… |
+| 186 | template-text | user | Session not found. |
+| 187 | template-text | user | Back to Sessions |

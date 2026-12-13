@@ -165,56 +165,56 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 24 | script | user | ${…}+Enter |
-| 24 | script | user | Command |
-| 24 | script | user | Control |
-| 54 | toast | user | General settings saved |
-| 68 | attr:title | user | General |
-| 68 | attr:description | user | Set defaults for sessions, notifications, and message sending. |
-| 71 | template-text | user | Session defaults |
-| 74 | template-text | user | Use worktree by default |
-| 74 | template-text | user | Run new sessions in isolated git worktrees. |
-| 75 | attr:aria-label | user | Use worktree by default |
-| 78 | template-text | user | Switch branches without warning |
-| 78 | template-text | user | Carry uncommitted changes across branch switches without prompting. |
-| 79 | attr:aria-label | user | Switch branches without warning |
-| 82 | template-text | user | Auto-delete old sessions |
-| 82 | template-text | user | Remove inactive persisted sessions during startup and shutdown. |
-| 83 | attr:aria-label | user | Auto-delete old sessions |
-| 86 | template-text | user | Session age limit |
-| 86 | template-text | user | Sessions inactive longer than this can be deleted. |
-| 88 | template-text | user | 1 day |
-| 88 | template-text | user | 3 days |
-| 88 | template-text | user | 7 days |
-| 88 | template-text | user | 14 days |
-| 88 | template-text | user | 21 days |
-| 88 | template-text | user | 30 days |
-| 88 | template-text | user | Never |
-| 95 | template-text | user | Notifications |
-| 98 | template-text | user | Session notifications |
-| 98 | template-text | user | Choose how AgentKeeper alerts you when work completes. |
-| 100 | template-text | user | Desktop notification + sound |
-| 100 | template-text | user | Desktop notification only |
-| 100 | template-text | user | Sound only |
-| 100 | template-text | user | In-app toast only |
-| 100 | template-text | user | Disabled |
-| 104 | template-text | user | Notification sound |
-| 104 | template-text | user | Preview the sound used for completed sessions. |
-| 105 | attr:aria-label | user | Notification sound |
-| 105 | template-text | user | Preview |
-| 111 | template-text | user | Message sending |
-| 113 | template-text | user | Suggested replies |
-| 113 | template-text | user | Use one additional request through the session's configured harness after each reply. Never calls vendor-private prediction endpoints. |
-| 115 | template-text | user | Default delivery while an agent is working |
-| 117 | template-text | user | While the agent is working |
-| 118 | template-text | user | Enter uses the primary action. |
-| 118 | template-text | user | uses the other action. Shift+Enter starts a new line. |
-| 122 | template-text | user | Queue |
-| 126 | template-text | user | Steer |
-| 134 | template-text | user | Loading settings… |
-| 138 | template-text | user | Discard |
-| 139 | template-expr | user | Saving… |
-| 139 | template-expr | user | Save |
+| 25 | script | user | ${…}+Enter |
+| 25 | script | user | Command |
+| 25 | script | user | Control |
+| 55 | toast | user | General settings saved |
+| 69 | attr:title | user | General |
+| 69 | attr:description | user | Set defaults for sessions, notifications, and message sending. |
+| 73 | template-text | user | Session defaults |
+| 76 | template-text | user | Use worktree by default |
+| 76 | template-text | user | Run new sessions in isolated git worktrees. |
+| 77 | attr:aria-label | user | Use worktree by default |
+| 80 | template-text | user | Switch branches without warning |
+| 80 | template-text | user | Carry uncommitted changes across branch switches without prompting. |
+| 81 | attr:aria-label | user | Switch branches without warning |
+| 84 | template-text | user | Auto-delete old sessions |
+| 84 | template-text | user | Remove inactive persisted sessions during startup and shutdown. |
+| 85 | attr:aria-label | user | Auto-delete old sessions |
+| 88 | template-text | user | Session age limit |
+| 88 | template-text | user | Sessions inactive longer than this can be deleted. |
+| 90 | template-text | user | 1 day |
+| 90 | template-text | user | 3 days |
+| 90 | template-text | user | 7 days |
+| 90 | template-text | user | 14 days |
+| 90 | template-text | user | 21 days |
+| 90 | template-text | user | 30 days |
+| 90 | template-text | user | Never |
+| 97 | template-text | user | Notifications |
+| 100 | template-text | user | Session notifications |
+| 100 | template-text | user | Choose how AgentKeeper alerts you when work completes. |
+| 102 | template-text | user | Desktop notification + sound |
+| 102 | template-text | user | Desktop notification only |
+| 102 | template-text | user | Sound only |
+| 102 | template-text | user | In-app toast only |
+| 102 | template-text | user | Disabled |
+| 106 | template-text | user | Notification sound |
+| 106 | template-text | user | Preview the sound used for completed sessions. |
+| 107 | attr:aria-label | user | Notification sound |
+| 107 | template-text | user | Preview |
+| 113 | template-text | user | Message sending |
+| 115 | template-text | user | Suggested replies |
+| 115 | template-text | user | Use one additional request through the session's configured harness after each reply. Never calls vendor-private prediction endpoints. |
+| 117 | template-text | user | Default delivery while an agent is working |
+| 119 | template-text | user | While the agent is working |
+| 120 | template-text | user | Enter uses the primary action. |
+| 120 | template-text | user | uses the other action. Shift+Enter starts a new line. |
+| 124 | template-text | user | Queue |
+| 128 | template-text | user | Steer |
+| 136 | template-text | user | Loading settings… |
+| 140 | template-text | user | Discard |
+| 141 | template-expr | user | Saving… |
+| 141 | template-expr | user | Save |
 
 ## `apps/desktop/src/renderer/src/views/settings/McpSettingsPanel.vue` (29)
 

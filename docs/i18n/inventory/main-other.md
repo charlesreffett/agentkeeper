@@ -1,6 +1,6 @@
 # Main — errors and status text surfaced to the UI
 
-501 strings in 61 files. [Back to index](README.md)
+504 strings in 62 files. [Back to index](README.md)
 
 ## `apps/desktop/src/main/commands.ts` (15)
 
@@ -295,6 +295,14 @@
 | 832 | error | user | OpenCode server exited with code ${…} |
 | 911 | error | user | Failed to connect OpenCode MCP server '${…}'${…} |
 | 923 | error | user | OpenCode event stream ended before the turn completed |
+
+## `apps/desktop/src/main/i18n.ts` (3)
+
+| Line | Kind | Audience | String |
+| ---: | --- | --- | --- |
+| 61 | script | developer | Ƥšéûðö (en-XA) |
+| 81 | error | developer | Unsupported locale: ${…} |
+| 89 | error | developer | Unsupported regional format: ${…} |
 
 ## `apps/desktop/src/main/invocables.ts` (1)
 
@@ -798,8 +806,8 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 92 | script | user | array(${…}) |
-| 119 | error | user | IPC ${…}: args not structured-clone safe after toPlain [${…}] — ${…} |
+| 93 | script | user | array(${…}) |
+| 120 | error | user | IPC ${…}: args not structured-clone safe after toPlain [${…}] — ${…} |
 
 ## `apps/desktop/src/preload/plugin-sandbox.ts` (2)
 

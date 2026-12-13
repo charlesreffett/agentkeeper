@@ -1,12 +1,66 @@
 # Shared — labels and messages crossing main ↔ renderer
 
-58 strings in 7 files. [Back to index](README.md)
+97 strings in 10 files. [Back to index](README.md)
 
 ## `apps/desktop/src/shared/file-mentions.ts` (1)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
 | 49 | script | user | ${…}⏎⏎Referenced file paths relative to the session cwd (contents are not included): ${…} |
+
+## `apps/desktop/src/shared/i18n/catalog-check.ts` (11)
+
+| Line | Kind | Audience | String |
+| ---: | --- | --- | --- |
+| 58 | script ⚠︎ | developer | missing en catalog |
+| 65 | script | developer | ${…}: unknown catalog directory |
+| 70 | script | developer | ${…}: overlay has no ${…} base catalog |
+| 74 | script | developer | ${…}: missing ${…} |
+| 80 | script | developer | ${…}: unknown key ${…} |
+| 84 | script | developer | ${…}: ${…} does not compile: ${…} |
+| 87 | script | developer | en: ${…} has ${…} plural branches; English uses one \| other |
+| 91 | script | developer | ${…}: ${…} placeholders {${…}} differ from {${…}} |
+| 96 | script | developer | ${…}: ${…} has ${…} plural branches; expected ${…} |
+| 98 | script | developer | ${…}: ${…} repeats the ${…} text; delete it from the overlay |
+| 100 | script | developer | ${…}: ${…} is still English; translate it or add it to the untranslated allowlist |
+
+## `apps/desktop/src/shared/i18n/format.ts` (1)
+
+| Line | Kind | Audience | String |
+| ---: | --- | --- | --- |
+| 60 | script | developer | USD |
+
+## `apps/desktop/src/shared/i18n/locales.ts` (27)
+
+| Line | Kind | Audience | String |
+| ---: | --- | --- | --- |
+| 22 | script | developer | English (US) |
+| 22 | script | developer | American English |
+| 23 | script | developer | English (UK) |
+| 23 | script | developer | British English |
+| 24 | script | developer | Russian |
+| 25 | script | developer | Ukrainian |
+| 26 | script | developer | Español (España) |
+| 26 | script | developer | European Spanish |
+| 27 | script | developer | Español (Latinoamérica) |
+| 27 | script | developer | Latin American Spanish |
+| 28 | script | developer | Français (France) |
+| 28 | script | developer | French |
+| 29 | script | developer | Français (Canada) |
+| 29 | script | developer | Canadian French |
+| 39 | script | developer | GB |
+| 39 | script | developer | UK |
+| 39 | script | developer | AU |
+| 39 | script | developer | NZ |
+| 39 | script | developer | IE |
+| 39 | script | developer | IN |
+| 39 | script | developer | ZA |
+| 39 | script | developer | SG |
+| 39 | script | developer | HK |
+| 39 | script | developer | MT |
+| 39 | script | developer | PK |
+| 39 | script | developer | NG |
+| 39 | script | developer | KE |
 
 ## `apps/desktop/src/shared/session-context.ts` (4)
 

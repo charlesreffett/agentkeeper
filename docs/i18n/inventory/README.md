@@ -22,12 +22,12 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 | [Renderer — settings](renderer-settings.md) | 12 | 329 | 329 | 0 | 0 | 11 |
 | [Renderer — plugin host views](renderer-plugins.md) | 6 | 133 | 133 | 0 | 0 | 0 |
 | [Renderer — other components, composables, stores, lib](renderer-other.md) | 36 | 183 | 182 | 1 | 0 | 4 |
-| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 7 | 58 | 58 | 0 | 0 | 2 |
-| [Main — native menus, dialogs, notifications](main-native.md) | 3 | 63 | 63 | 0 | 0 | 0 |
+| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 10 | 97 | 58 | 0 | 39 | 3 |
+| [Main — native menus, dialogs, notifications](main-native.md) | 3 | 32 | 32 | 0 | 0 | 0 |
 | [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 7 | 231 | 64 | 167 | 0 | 8 |
-| [Main — errors and status text surfaced to the UI](main-other.md) | 61 | 501 | 492 | 2 | 7 | 16 |
+| [Main — errors and status text surfaced to the UI](main-other.md) | 62 | 504 | 492 | 2 | 10 | 16 |
 | [Plugin — GitHub](plugin-github.md) | 5 | 95 | 95 | 0 | 0 | 0 |
 | [Plugin — Jira](plugin-jira.md) | 5 | 146 | 146 | 0 | 0 | 1 |
 | [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 61 | 0 | 0 | 61 | 12 |
 | [Build config and static assets](build-config.md) | 3 | 4 | 4 | 0 | 0 | 0 |
-| **Total** | **217** | **2809** | **2563** | **178** | **68** | **67** |
+| **Total** | **221** | **2820** | **2532** | **178** | **110** | **68** |

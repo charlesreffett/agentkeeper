@@ -40,6 +40,11 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # Fails when a file gains hardcoded user-facing strings; catalog parity
+      # runs with the unit tests (shared/i18n/catalogs.test.ts).
+      - name: No new hardcoded strings
+        run: pnpm i18n:check
+
   tests:
     name: Tests
     runs-on: ubuntu-latest

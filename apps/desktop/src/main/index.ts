@@ -1,5 +1,5 @@
 import { allowPermission } from './renderer-security-policy'
-import { systemPreferences, app, BrowserWindow, shell, Menu, dialog } from 'electron'
+import { systemPreferences, app, BrowserWindow, shell, dialog } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
 // The port remains overridable so concurrent development instances can run.
@@ -33,12 +33,14 @@ import { startUsageScanner, stopUsageScanner } from './usage/scanner'
 import { runLegacyImport } from './db/legacy-import'
 import { pruneOrphanedDrafts } from './drafts'
 import { stopAllWatchers, removeSubscriber } from './watcher.js'
-import { checkForAppUpdate, initializeAppUpdater } from './app-updater'
+import { initializeAppUpdater } from './app-updater'
 import { initializeHarnessUpdates } from './harness-updates'
 import { isTrustedRendererNavigation, normalizeExternalUrl } from './navigation-policy'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
 import { uiZoomFactor } from '../shared/theme'
 import { stepUiFontSize } from './ui-scale'
+import { initLocale, onLocaleChanged, t } from './i18n'
+import { buildAppMenu } from './app-menu'
 import { initialWindowAppearance } from './window-appearance'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -47,6 +49,7 @@ if (!app.isPackaged && devUserDataPath) {
   app.setPath('userData', path.resolve(devUserDataPath))
   console.info(`[startup] Using development data directory: ${app.getPath('userData')}`)
 }
+initLocale()
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) app.quit()
 
@@ -66,7 +69,7 @@ process.on('uncaughtException', (err) => {
   }
   console.error('[main] uncaughtException:', err)
   dialog.showErrorBox(
-    'A JavaScript error occurred in the main process',
+    t('native.dialog.mainProcessError.title'),
     err?.stack ?? String(err),
   )
   app.exit(1)
@@ -96,12 +99,12 @@ async function confirmOpenExternal(win: BrowserWindow, requestedUrl: string): Pr
     const parsed = new URL(target)
     const result = await dialog.showMessageBox(win, {
       type: 'question',
-      buttons: ['Cancel', 'Open in browser'],
+      buttons: [t('common.action.cancel'), t('native.dialog.openExternal.open')],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
-      title: 'Open external link?',
-      message: `Open ${parsed.hostname} in your browser?`,
+      title: t('native.dialog.openExternal.title'),
+      message: t('native.dialog.openExternal.message', { host: parsed.hostname }),
       detail: target,
     })
     if (result.response === 1) await shell.openExternal(target)
@@ -148,27 +151,6 @@ async function startCliSocket(): Promise<void> {
     })
   })
   cliServer = server
-}
-
-// Replaces the stock viewMenu so zoom shortcuts drive the uiFontSize setting
-// instead of an untracked Chromium zoom level.
-function viewMenu(): Electron.MenuItemConstructorOptions {
-  return {
-    label: 'View',
-    submenu: [
-      { role: 'reload' },
-      { role: 'forceReload' },
-      { role: 'toggleDevTools' },
-      { type: 'separator' },
-      { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => stepUiFontSize('reset') },
-      { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => stepUiFontSize(1) },
-      // Shift+= on most layouts; hidden so the menu shows one Zoom In entry.
-      { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', visible: false, click: () => stepUiFontSize(1) },
-      { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => stepUiFontSize(-1) },
-      { type: 'separator' },
-      { role: 'togglefullscreen' },
-    ],
-  }
 }
 
 function createWindow(): BrowserWindow {
@@ -229,7 +211,7 @@ function createWindow(): BrowserWindow {
     stepUiFontSize(direction === 'in' ? 1 : -1)
   })
   win.webContents.on('did-fail-load', (_event, code, description) => {
-    dialog.showErrorBox('AgentKeeper could not load', `${description} (${code})`)
+    dialog.showErrorBox(t('native.dialog.loadFailed.title'), `${description} (${code})`)
   })
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -309,48 +291,9 @@ app.on('before-quit', () => {
 
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return
-  const stopVoice = {
-    id: 'voice-stop',
-    label: '● Voice active',
-    visible: false,
-    submenu: [{
-      label: 'Stop Voice Conversation',
-      click: () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('voice:stop')),
-    }],
-  }
-  if (process.platform === 'darwin') {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {
-        label: 'AgentKeeper',
-        submenu: [
-          { role: 'about' },
-          {
-            label: 'Check for Updates…',
-            click: () => void checkForAppUpdate(),
-          },
-          { type: 'separator' },
-          { role: 'services' },
-          { type: 'separator' },
-          { role: 'hide' },
-          { role: 'hideOthers' },
-          { role: 'unhide' },
-          { type: 'separator' },
-          { role: 'quit' },
-        ],
-      },
-      { role: 'editMenu' },
-      viewMenu(),
-      stopVoice,
-      { role: 'windowMenu' },
-    ]))
-  } else {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { role: 'fileMenu' },
-      { role: 'editMenu' },
-      viewMenu(),
-      stopVoice,
-      { role: 'windowMenu' },
-    ]))
+  buildAppMenu()
+  onLocaleChanged(buildAppMenu)
+  if (process.platform !== 'darwin') {
     app.setAboutPanelOptions({
       applicationName: 'AgentKeeper',
       applicationVersion: app.getVersion(),
@@ -415,8 +358,8 @@ app.whenReady().then(async () => {
   if (databaseFailure) dialog.showErrorBox(databaseFailure.title, databaseFailure.detail)
   else {
     dialog.showErrorBox(
-      'AgentKeeper could not start',
-      `The application failed during startup.\n\n${message}`,
+      t('native.dialog.startupFailed.title'),
+      t('native.dialog.startupFailed.detail', { message }),
     )
   }
   app.quit()

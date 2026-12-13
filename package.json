@@ -21,6 +21,8 @@
     "dist:win": "pnpm build && pnpm --filter desktop dist:win",
     "test": "pnpm --filter @agentkeeper/sdk build && pnpm -r test",
     "i18n:inventory": "node scripts/i18n/extract-strings.mjs --markdown-dir=docs/i18n/inventory --summary",
+    "i18n:check": "node scripts/i18n/extract-strings.mjs --baseline=docs/i18n/baseline.json",
+    "i18n:baseline": "node scripts/i18n/extract-strings.mjs --baseline=docs/i18n/baseline.json --update-baseline",
     "db:test": "node scripts/electron-vitest.mjs src/main/db",
     "db:check": "node scripts/db/check.mjs",
     "db:lock": "node scripts/db/lock.mjs",

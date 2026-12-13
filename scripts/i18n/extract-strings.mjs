@@ -11,6 +11,7 @@ const { parse: parseSfc } = desktopRequire('@vue/compiler-sfc')
 const args = new Set(process.argv.slice(2))
 const jsonOut = argValue('--json')
 const markdownDir = argValue('--markdown-dir')
+const baselinePath = argValue('--baseline')
 
 function argValue(flag) {
   const raw = process.argv.slice(2).find((a) => a.startsWith(`${flag}=`))
@@ -114,6 +115,7 @@ function isProse(raw) {
   if (/[{][^}]*:[^}]*;?[}]/.test(bare) && /[.#:@]?[\w-]+\s*[{]/.test(bare)) return false
   if (!/\s/.test(bare.trim()) && (/[:#=]|\.\./.test(bare) || /[a-z][A-Z]/.test(bare))) return false
   if (NON_COPY_WORDS.has(s)) return false
+  if (/^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-\d{3})?$/.test(s)) return false // BCP-47 tags
   if (/^(https?|file|data|ws|mailto):/.test(s)) return false
   if (/^[./~@]|^[A-Za-z]:\\/.test(s) && !/\s/.test(s)) return false
   if (/^(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|PRAGMA|WITH|BEGIN|COMMIT)\b/.test(s)) return false
@@ -325,7 +327,8 @@ const AGENT_TEXT = /^(You are|Analyze this task|Execute the following|Revise the
 for (const e of entries) {
   e.area = AREAS.find((a) => a.match(e.file)).id
   if (AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
-  else if (e.area === 'packages' || /^\[[\w-]+\]/.test(e.text)) e.audience = 'developer'
+  // The i18n machinery itself holds endonyms and model-facing language names.
+  else if (e.area === 'packages' || /^\[[\w-]+\]/.test(e.text) || /\/(shared\/i18n\/|main\/i18n\.ts$)/.test(e.file)) e.audience = 'developer'
   else e.audience = 'user'
 }
 entries.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
@@ -376,7 +379,33 @@ if (markdownDir) {
   }
 }
 
-if (!jsonOut && !markdownDir || args.has('--summary')) {
+if ((!jsonOut && !markdownDir && !baselinePath) || args.has('--summary')) {
   console.table(summary.map(({ id, files, strings, user, agent, developer, lowConfidence }) => ({ id, files, strings, user, agent, developer, lowConfidence })))
   console.log(`total: ${entries.length}`)
+}
+
+// Ratchet: a file may not gain user-facing literals beyond its baseline.
+// Extraction PRs run --update-baseline to lock in the lower counts.
+if (baselinePath) {
+  const counts = {}
+  for (const e of entries) if (e.audience === 'user') counts[e.file] = (counts[e.file] ?? 0) + 1
+  const sorted = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)))
+  if (args.has('--update-baseline')) {
+    fs.writeFileSync(baselinePath, JSON.stringify(sorted, null, 2) + '\n')
+    console.log(`baseline: ${Object.values(sorted).reduce((a, b) => a + b, 0)} user-facing strings in ${Object.keys(sorted).length} files`)
+  } else {
+    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'))
+    const failures = Object.entries(sorted).filter(([file, count]) => count > (baseline[file] ?? 0))
+    for (const [file, count] of failures) {
+      console.error(`${file}: ${count} hardcoded user-facing strings (baseline ${baseline[file] ?? 0})`)
+      for (const e of entries.filter((x) => x.file === file && x.audience === 'user')) console.error(`  ${e.line}: ${e.text.slice(0, 100)}`)
+    }
+    const stale = Object.entries(baseline).filter(([file, count]) => (sorted[file] ?? 0) < count)
+    if (failures.length) {
+      console.error('\nMove new copy into apps/desktop/src/shared/i18n/locales/en/ and use t(). See docs/i18n/contributing.md.')
+      process.exitCode = 1
+    } else if (stale.length) {
+      console.log(`${stale.length} files dropped below baseline; run pnpm i18n:baseline to lock it in.`)
+    }
+  }
 }

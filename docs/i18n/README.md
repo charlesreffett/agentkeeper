@@ -87,16 +87,16 @@ Non-goals for this pass:
 
 ## 3. Library choice
 
-Use **`vue-i18n` v11** in Composition API mode (`legacy: false`) in the
-renderer. Use **`@intlify/core-base`**, the runtime underneath vue-i18n, in the
-main process. Both read the same message format and the same catalogs.
+Use **`vue-i18n` v11** in Composition API mode (`legacy: false`) in both the
+renderer and the main process. A single `createAppI18n()` in
+`shared/i18n/messages.ts` builds both instances from the same catalogs.
 
 Reasons:
 
 - It is first-party for Vue 3 and integrates with the existing `<script setup>` code.
 - It supports custom `pluralRules`. We feed it `Intl.PluralRules`, which covers ru and uk.
-- It can precompile messages at build time with `@intlify/unplugin-vue-i18n`. No runtime message compiler is needed, which also suits the renderer CSP (`script-src 'self'`).
-- Catalog types can be derived from the English JSON, so a missing or misspelled key fails `vue-tsc`.
+- Its JIT message compiler interprets messages without `eval`, so it works under the renderer CSP (`script-src 'self'`) with no build plugin. This was checked against the packaged renderer.
+- Catalog types are derived from the English JSON. The app's own typed `t()` (`bindTranslate`) makes a missing or misspelled key fail `vue-tsc`.
 
 i18next with ICU was considered. Its plural and select support is fuller, but it
 adds a second reactivity bridge and has no compile step. vue-i18n's linked
@@ -272,8 +272,8 @@ address such as *vosotros* or *ustedes*.
 
 ### 4.5 Main-process usage
 
-Export a `t()` from `main/i18n.ts`. It is built on `@intlify/core-base` with the
-same catalogs and is re-created when the locale changes. Its main uses:
+Export a `t()` from `main/i18n.ts`. It is built with the same `createAppI18n()`
+and catalogs as the renderer, and switches locale in place. Its main uses:
 
 - **Application menu.** Electron's `role:` items have hardcoded English labels on Windows and Linux. Pass `label: t(...)` for every role item as well as the custom ones (View, Zoom, Stop Voice Conversation, Check for Updates…). Rebuild the menu when the locale changes.
 - **Dialogs and notifications**: `dialog.showMessageBox`, `dialog.showErrorBox`, `dialog.showOpenDialog` titles, `Notification`, and the tray.
@@ -292,8 +292,8 @@ Localization therefore has to be a host contract, not a shared runtime:
 ## 5. Guardrails
 
 - **The inventory script stays in the repo.** `pnpm i18n:inventory` regenerates `docs/i18n/inventory/`. Each extraction PR regenerates it, so the docs always show what is left.
-- **CI ratchet.** Add `--check=docs/i18n/baseline.json` to the extractor. It fails when a file's user-audience count goes above its baseline. Extraction PRs lower the baseline, and a cleaned file's baseline is 0. Run it in `ci.yml` next to typecheck. The repo has no ESLint, so this avoids introducing it just for `@intlify/eslint-plugin-vue-i18n/no-raw-text`.
-- **Catalog parity.** `scripts/i18n/check-catalogs.mjs` checks four things:
+- **CI ratchet.** `pnpm i18n:check` runs the extractor against `docs/i18n/baseline.json`. It fails when a file's user-audience count goes above its baseline. Extraction PRs lower the baseline, and a cleaned file's baseline is 0. Run it in `ci.yml` next to typecheck. The repo has no ESLint, so this avoids introducing it just for `@intlify/eslint-plugin-vue-i18n/no-raw-text`.
+- **Catalog parity.** `shared/i18n/catalogs.test.ts` runs with `pnpm test`. It checks these things, and also that every message compiles:
   - Every non-`en` locale has exactly the `en` keys, with no missing or extra keys.
   - Placeholders (`{name}`) match per key.
   - Plural messages have the branch count the locale needs: ru and uk need 4 (`one | few | many | other`), es and fr need 2 or 3.
@@ -429,14 +429,14 @@ change any English copy.
 
 ### Phase 1: Foundation (`feat/i18n-foundation`)
 
-- Add `vue-i18n`, `@intlify/core-base`, and `@intlify/unplugin-vue-i18n`, with precompiled catalogs.
+- Add `vue-i18n`, using JIT message compilation.
 - Add `shared/i18n/` with `locales.ts`, `format.ts`, an `Intl.PluralRules`-backed `pluralRules`, and typed `en` catalogs.
 - Add the `locale` setting, resolution, IPC, `useLocale()`, `<html lang>`, and the `--lang` switch.
 - Add first-startup system language detection, the region-to-variant table, `regionalFormat: 'match'`, and the `localeChosen` re-detection (§4.2).
 - Add overlay catalog loading and the variant → base → `en` fallback, tested with a dev-only `en-XB` overlay.
 - Add the Settings → General → Language picker, with English (US) only at first, and the Regional format control.
 - Add `main/i18n.ts`. Move the application menu, About panel, and native dialogs in `main/index.ts` and `main/ipc.ts` to `t()`. This proves the main path end to end.
-- Add the extractor `--check` ratchet, `check-catalogs.mjs`, the pseudo-locale (dev only), and the CI steps.
+- Add the extractor ratchet (`pnpm i18n:check`), the catalog parity test, the pseudo-locale (development builds only), and the CI step.
 - Add `docs/i18n/contributing.md`, covering how to add a string and how to add a language.
 
 ### Phase 1b: Session language (`feat/session-language`)
@@ -526,7 +526,7 @@ One PR each, including that language's regional variants. The steps:
 
 These checks apply to every variant in the PR.
 
-- `check-catalogs.mjs` passes: full key parity for the base, placeholders match, plural branches complete. Overlays contain only keys that exist in the base and differ from it.
+- `catalogs.test.ts` passes: full key parity for the base, placeholders match, plural branches complete. Overlays contain only keys that exist in the base and differ from it.
 - Every top-level route and every Settings tab has been checked visually. There is no clipped or overflowing text at the default and the largest UI font size.
 - Native menus, dialogs, notifications, and macOS permission prompts appear in the language after a restart.
 - A fresh profile on an OS set to each variant's region starts in the right catalog with that region's formatting. New sessions reply in that variant.

@@ -1,0 +1,17 @@
+{
+  "action": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "discard": "Discard",
+    "close": "Close",
+    "delete": "Delete",
+    "retry": "Retry",
+    "install": "Install",
+    "restart": "Restart",
+    "later": "Later"
+  },
+  "state": {
+    "loading": "Loading…"
+  }
+}
