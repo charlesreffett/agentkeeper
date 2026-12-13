@@ -110,6 +110,7 @@ function isProse(raw) {
   const s = raw.replace(/\$\{…\}/g, ' X ').trim()
   const bare = raw.replace(/\$\{…\}/g, '')
   if (!/[A-Za-z]{2,}/.test(bare)) return false
+  if (/^\/[\w/-]*$/.test(bare) && raw.includes('${…}')) return false // route templates
   if (/^---/.test(bare.trim())) return false
   if (/^\s*<!doctype/i.test(bare) || /\b(const|let|function)\s+\w+\s*=?/.test(bare) && /[;{}]/.test(bare)) return false
   if (/[{][^}]*:[^}]*;?[}]/.test(bare) && /[.#:@]?[\w-]+\s*[{]/.test(bare)) return false
@@ -122,8 +123,15 @@ function isProse(raw) {
   if (/^[\w.-]+:[\w.:-]+$/.test(s)) return false
   if (/^[a-z][\w]*(\.[\w$]+)+$/.test(s)) return false
   if (/^#?[0-9a-f]{3,8}$/i.test(s)) return false
-  if (/^(var|rgb|rgba|hsl|hsla|oklch|oklab|color-mix|calc|translate|url)\(/.test(s)) return false
+  if (/^(var|rgb|rgba|hsl|hsla|oklch|oklab|color-mix|calc|translate|url|conic-gradient|linear-gradient|radial-gradient)\(/.test(s)) return false
+  if (/;\s*path=\//.test(s)) return false // cookies
+  if (raw.includes('${…}') && /^(\s*(deg|px|%|em|rem|ms|s))*\s*$/.test(bare)) return false // CSS values
+  // Generated ids such as `${id}-phase-${n}` or `agentkeeper@${v}`; `${n}-day` stays copy.
+  if (raw.includes('${…}') && /^[a-z0-9/._@-]+$/.test(bare) && (/[/.@\d]/.test(bare) || /^-.*-$/.test(bare) || raw.split('${…}').length > 2)) return false
   if (/^--?[a-z]/i.test(s)) return false
+  if (/^(default|script|style|img|font|connect|frame|media|object|worker|child|base|form)-src\b|^frame-ancestors\b/.test(s)) return false // CSP directives
+  if (/,\s*(sans-serif|serif|monospace|system-ui)$/.test(s)) return false // CSS font stacks
+  if (/^(Control|Ctrl|Alt|Shift|Command|Cmd|CommandOrControl|CmdOrCtrl|Meta|Option|Super)(\+[\w]+)+$/.test(s)) return false // accelerators
   if (/^\*\*?\/|\*\*/.test(s) && !/\s[a-z]+\s/.test(s)) return false
   const tokens = s.split(/\s+/)
   // Lowercase token runs are class lists, CLI args, ids, and enum values.
@@ -249,7 +257,7 @@ function extractVue(code, file) {
           const value = prop.value?.content ?? ''
           if (NON_UI_ATTRS.has(name) || name.startsWith('data-') || name.startsWith('v-') || name.startsWith('@')) continue
           if (!value || !/[A-Za-z]/.test(value)) continue
-          const prose = /^(aria-label|aria-description|title|placeholder|label|alt|description|tooltip|heading|empty-text|confirm-label|cancel-label|aria-placeholder)$/.test(name) ? true : isProse(value)
+          const prose = /^(aria-label|aria-description|title|placeholder|label|alt|description|tooltip|heading|empty-text|confirm-label|cancel-label|aria-placeholder)$/.test(name) ? !/^https?:\/\/\S+$/.test(value) : isProse(value)
           if (prose) out.push({ file, line: prop.loc.start.line, kind: `attr:${name}`, text: value, confidence: prose === 'lowercase' ? 'low' : 'high' })
         } else if (prop.type === 7 && prop.exp && prop.exp.content) { // directive
           const arg = prop.arg?.content ?? ''
@@ -302,11 +310,18 @@ function extractStaticAssets() {
 
 const files = SOURCE_ROOTS.flatMap((root) => walk(path.join(repositoryRoot, root)))
 let entries = []
+// `i18n-ignore` on a line, or alone on the line above, marks literals that look
+// like copy but are identifiers (tool names, icon names, group ids).
+function withoutIgnored(found, code) {
+  const lines = code.split('\n')
+  const ignored = (line) => /i18n-ignore/.test(lines[line - 1] ?? '') || /^\s*(\/\/|<!--).*i18n-ignore/.test(lines[line - 2] ?? '')
+  return found.filter((e) => !ignored(e.line))
+}
 for (const abs of files) {
   const rel = path.relative(repositoryRoot, abs).split(path.sep).join('/')
   const code = fs.readFileSync(abs, 'utf8')
   try {
-    entries.push(...(rel.endsWith('.vue') ? extractVue(code, rel) : extractTs(code, rel)))
+    entries.push(...withoutIgnored(rel.endsWith('.vue') ? extractVue(code, rel) : extractTs(code, rel), code))
   } catch (error) {
     console.error(`failed to parse ${rel}: ${error.message}`)
     process.exitCode = 1
@@ -315,8 +330,11 @@ for (const abs of files) {
 for (const manifest of ['plugins/github/manifest.json', 'plugins/jira/manifest.json']) entries.push(...extractManifest(manifest))
 entries.push(...extractStaticAssets())
 
+// Product names stay in English in every locale.
+const BRAND_NAMES = new Set(['AgentKeeper', 'Vue Query'])
 const seen = new Set()
 entries = entries.filter((e) => {
+  if (BRAND_NAMES.has(e.text.trim())) return false
   const k = `${e.file}:${e.line}:${e.text}`
   if (seen.has(k)) return false
   seen.add(k)
@@ -326,7 +344,7 @@ entries = entries.filter((e) => {
 const AGENT_TEXT = /^(You are|Analyze this task|Execute the following|Revise the steps)|\b(update_plan|create_plan|get_plan|report_progress|send_messages?|review_push|MCP tool)\b/
 for (const e of entries) {
   e.area = AREAS.find((a) => a.match(e.file)).id
-  if (e.file.includes('/shared/prompts/') || AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
+  if (e.file.includes('/shared/prompts/') || e.file.endsWith('renderer/src/lib/composerPrediction.ts') || /\/shared\/(session-context|file-mentions|transcript-history)\.ts$/.test(e.file) || AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
   // The i18n machinery itself holds endonyms and model-facing language names.
   else if (e.area === 'packages' || /^\[[\w-]+\]/.test(e.text) || /\/(shared\/i18n\/|main\/i18n\.ts$)/.test(e.file)) e.audience = 'developer'
   else e.audience = 'user'

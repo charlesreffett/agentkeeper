@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { t } from '@/i18n'
 import type { PluginRecord, WorkItem } from '@shared/ipc-contract'
 import WorkItemSessionModal from './WorkItemSessionModal.vue'
 import { useSessionStore } from '@/stores/sessions'
@@ -144,7 +145,7 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
 </body></html>`
 }
 
-function revokeView(reason = 'Provider not available'): void {
+function revokeView(reason = t('plugins.view.notAvailable')): void {
   if (readyTimer) clearTimeout(readyTimer)
   readyTimer = null
   loadGeneration += 1
@@ -192,14 +193,14 @@ async function load(attempt = 0): Promise<void> {
     const plugins = await window.agentkeeper.plugins.list()
     if (generation !== loadGeneration || token !== bridgeToken) return
     const found = plugins.find((candidate) => candidate.id === providerId && candidate.enabled)
-    if (!found) throw new Error('Provider not available')
-    if (!found.manifest.permissions.includes('ui')) throw new Error('Provider does not have UI permission')
+    if (!found) throw new Error(t('plugins.view.notAvailable'))
+    if (!found.manifest.permissions.includes('ui')) throw new Error(t('plugins.view.noUiPermission'))
     plugin.value = found
     const routeContribution = resolveDeclaredPluginRoute(
       pluginPath.value,
       found.manifest.contributes?.routes ?? [],
     )
-    if (!routeContribution) throw new Error('Provider view not available')
+    if (!routeContribution) throw new Error(t('plugins.view.viewNotAvailable'))
     const bundle = await window.agentkeeper.plugins.getRendererBundle(found.id, routeContribution.view)
     if (generation !== loadGeneration || token !== bridgeToken) return
     loadedViewId = routeContribution.view
@@ -212,7 +213,7 @@ async function load(attempt = 0): Promise<void> {
         else {
           loading.value = false
           unavailable.value = true
-          detail.value = 'Provider view did not finish loading. Retry to load it again.'
+          detail.value = t('plugins.view.loadTimeout')
         }
       }, 1_000)
     }
@@ -314,7 +315,7 @@ onMounted(() => {
     // settings needed to repair authentication. Only tear the capability-
     // scoped frame down when the plugin actually stops being available.
     else if (event === 'plugin.deactivated' || event === 'plugin.uninstalled') {
-      revokeView('Provider not available')
+      revokeView(t('plugins.view.notAvailable'))
     }
   })
   void load()
@@ -335,7 +336,7 @@ watch([pluginId, pluginPath], ([nextId], [previousId]) => {
   else {
     const declared = resolveDeclaredPluginRoute(pluginPath.value, plugin.value?.manifest.contributes?.routes ?? [])
     if (!declared) {
-      revokeView('Provider view not available')
+      revokeView(t('plugins.view.viewNotAvailable'))
     } else if (declared.view !== loadedViewId) {
       void load()
     } else {
@@ -347,12 +348,12 @@ watch([pluginId, pluginPath], ([nextId], [previousId]) => {
 
 <template>
   <div class="h-full min-h-0 bg-background">
-    <div v-if="loading" class="h-full grid place-items-center text-sm text-muted-foreground">Loading provider…</div>
+    <div v-if="loading" class="h-full grid place-items-center text-sm text-muted-foreground">{{ t('plugins.view.loading') }}</div>
     <div v-else-if="unavailable" class="h-full grid place-items-center p-8">
       <div class="max-w-sm text-center">
-        <h1 class="text-base font-semibold">Provider not available</h1>
-        <p v-if="detail && detail !== 'Provider not available'" class="mt-2 text-sm text-muted-foreground">{{ detail }}</p>
-        <button class="mt-4 text-sm text-primary hover:underline" @click="load()">Retry</button>
+        <h1 class="text-base font-semibold">{{ t('plugins.view.notAvailable') }}</h1>
+        <p v-if="detail && detail !== t('plugins.view.notAvailable')" class="mt-2 text-sm text-muted-foreground">{{ detail }}</p>
+        <button class="mt-4 text-sm text-primary hover:underline" @click="load()">{{ t('common.action.retry') }}</button>
       </div>
     </div>
     <iframe
@@ -363,7 +364,7 @@ watch([pluginId, pluginPath], ([nextId], [previousId]) => {
       sandbox="allow-scripts"
       referrerpolicy="no-referrer"
       allow=""
-      title="Plugin view"
+      :title="t('plugins.view.frameTitle')"
     />
     <WorkItemSessionModal
       :open="sessionModalOpen"

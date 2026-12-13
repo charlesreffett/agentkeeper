@@ -1,5 +1,12 @@
 import type { ContentBlock, TranscriptEvent } from '@shared/ipc-contract'
 
+// Tool names, not labels: transcript grouping matches on them.
+function toolNameForChange(kind: string): 'Create' | 'Delete' | 'Edit' {
+  if (/^(add|added|create|created)$/.test(kind)) return 'Create' // i18n-ignore
+  if (/^(delete|deleted|remove|removed)$/.test(kind)) return 'Delete' // i18n-ignore
+  return 'Edit' // i18n-ignore
+}
+
 function normalizeBlock(b: unknown): ContentBlock {
   if (!b || typeof b !== 'object') return { type: 'unknown', raw: b }
   const o = b as Record<string, unknown>
@@ -180,11 +187,7 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
           const change = retiresObject(rawChange) ? rawChange : { path: String(rawChange) }
           const changeId = `${id}:${index}`
           const kind = String(change['kind'] ?? change['type'] ?? '').toLowerCase()
-          const name = /^(add|added|create|created)$/.test(kind)
-            ? 'Create'
-            : /^(delete|deleted|remove|removed)$/.test(kind)
-              ? 'Delete'
-              : 'Edit'
+          const name = toolNameForChange(kind)
           blocks.push(
             { type: 'tool_use', id: changeId, name, input: { file_path: change['path'] ?? change['file_path'] ?? '', change } },
             { type: 'tool_result', tool_use_id: changeId, content: item['status'] ?? 'completed' },
@@ -198,7 +201,7 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
       ], { uuid: id })
     }
     if (itemType === 'mcp_tool_call' || itemType === 'tool_call') {
-      const name = String(item['name'] ?? item['tool'] ?? 'Tool')
+      const name = String(item['name'] ?? item['tool'] ?? 'Tool') // i18n-ignore: tool name
       return eventFromBlocks([
         { type: 'tool_use', id, name, input: item['arguments'] ?? item['input'] ?? {} },
         { type: 'tool_result', tool_use_id: id, content: item['result'] ?? '', is_error: item['status'] === 'failed' },
@@ -221,7 +224,7 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
     }
     if (updateType === 'tool_call' || updateType === 'tool_call_update') {
       const id = String(update['toolCallId'] ?? update['id'] ?? cryptoRandomId())
-      const name = String(update['title'] ?? update['name'] ?? 'Tool')
+      const name = String(update['title'] ?? update['name'] ?? 'Tool') // i18n-ignore: tool name
       const blocks: ContentBlock[] = [{ type: 'tool_use', id, name, input: update['rawInput'] ?? update['input'] ?? {} }]
       if (updateType === 'tool_call_update' && ('rawOutput' in update || 'output' in update)) {
         blocks.push({ type: 'tool_result', tool_use_id: id, content: update['rawOutput'] ?? update['output'], is_error: update['status'] === 'failed' })

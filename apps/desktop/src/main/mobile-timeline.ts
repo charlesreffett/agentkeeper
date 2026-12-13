@@ -1,6 +1,7 @@
 import {speakable} from '../shared/speakable'
 import type { ContentBlock, TranscriptEvent } from '../shared/ipc-contract'
-import { activityGroupLabel, describeActivity, describeToolCall, groupTranscript } from '../shared/transcript-grouping'
+import type { Translate } from '../shared/i18n/messages'
+import { activityGroupLabel, activityLabel, describeActivity, describeToolCall, groupTranscript } from '../shared/transcript-grouping'
 
 export interface MobileActivityItem {
   label: string
@@ -25,11 +26,7 @@ function proseText(blocks: ContentBlock[]): string {
     .join('\n')
 }
 
-function label(verb: string, detail: string | null): string {
-  return detail ? `${verb} ${detail}` : verb
-}
-
-export function buildMobileTimeline(events: TranscriptEvent[], sessionId: string, agentLocalId: string): MobileTimelineEntry[] {
+export function buildMobileTimeline(t: Translate, events: TranscriptEvent[], sessionId: string, agentLocalId: string): MobileTimelineEntry[] {
   const out: MobileTimelineEntry[] = []
   // One transcript event can yield prose in several phases (text, tools, text);
   // suffixes keep every entry's cursor unique.
@@ -70,14 +67,14 @@ export function buildMobileTimeline(events: TranscriptEvent[], sessionId: string
       if (run) prose(run.event, run.blocks)
       for (const group of phase.groups) {
         const items = group.items.map((activity) => {
-          const d = describeActivity(activity)
-          return { label: label(d.verb, d.detail), failed: activity.result?.is_error === true }
+          const d = describeActivity(t, activity)
+          return { label: activityLabel(t, d.verb, d.detail), failed: activity.result?.is_error === true }
         })
         out.push({
           uuid: `activity:${group.id}`,
           sessionId,
           agentLocalId,
-          activity: { label: activityGroupLabel(group), failed: items.some((i) => i.failed), items },
+          activity: { label: activityGroupLabel(t, group), failed: items.some((i) => i.failed), items },
         })
       }
     }
@@ -88,7 +85,7 @@ export function buildMobileTimeline(events: TranscriptEvent[], sessionId: string
 
 /** Present-tense label for the newest tool call in a live SDK message, or null
  *  when the message carries none. */
-export function liveActivityLabel(message: unknown): string | null {
+export function liveActivityLabel(t: Translate, message: unknown): string | null {
   const m = message as { type?: unknown; message?: { content?: unknown } } | null
   if (m?.type !== 'assistant' || !Array.isArray(m.message?.content)) return null
   const calls = (m.message.content as ContentBlock[]).filter(
@@ -96,6 +93,6 @@ export function liveActivityLabel(message: unknown): string | null {
   )
   const last = calls[calls.length - 1]
   if (!last) return null
-  const d = describeToolCall({ ...last, input: last.input ?? {} })
-  return label(d.runningVerb, d.detail)
+  const d = describeToolCall(t, { ...last, input: last.input ?? {} })
+  return activityLabel(t, d.runningVerb, d.detail)
 }

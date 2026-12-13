@@ -21,4 +21,5 @@ export const settingsSections: readonly SettingsSection[] = [
   { path: '/settings/data', labelKey: 'settings.sections.data', icon: 'RotateCcw', group: 'System' },
 ]
 
+// i18n-ignore: group ids; labels come from settings.groups
 export const settingsGroups: readonly SettingsSectionGroup[] = ['Settings', 'Integrations', 'System']

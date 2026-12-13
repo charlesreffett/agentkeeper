@@ -1,6 +1,6 @@
 # Main — errors and status text surfaced to the UI
 
-504 strings in 62 files. [Back to index](README.md)
+487 strings in 60 files. [Back to index](README.md)
 
 ## `apps/desktop/src/main/commands.ts` (15)
 
@@ -29,12 +29,6 @@
 | 143 | error | developer | [db] not initialized — call initDb first |
 | 148 | error | developer | [db] not initialized — call initDb first |
 
-## `apps/desktop/src/main/db/legacy-import.ts` (1)
-
-| Line | Kind | Audience | String |
-| ---: | --- | --- | --- |
-| 53 | script | user | ${…}.pre-sqlite |
-
 ## `apps/desktop/src/main/db/startup-errors.ts` (16)
 
 | Line | Kind | Audience | String |
@@ -56,7 +50,7 @@
 | 77 | script | user | The database schema history does not match any released AgentKeeper build, so it was not upgraded. |
 | 81 | script | user | Restore a copy from ${…} or move the database aside to start fresh. |
 
-## `apps/desktop/src/main/git.ts` (10)
+## `apps/desktop/src/main/git.ts` (6)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -65,10 +59,6 @@
 | 90 | error ⚠︎ | user | git pull failed |
 | 173 | script | user | %(HEAD) |
 | 257 | script ⚠︎ | user | git switch failed |
-| 291 | script | user | refs/heads/${…} |
-| 293 | script | user | refs/remotes/${…} |
-| 296 | script | user | refs/heads/${…} |
-| 317 | script | user | refs/heads/${…} |
 | 318 | prop:reason | user | Branch "${…}" already exists |
 
 ## `apps/desktop/src/main/harness-failure.ts` (7)
@@ -191,7 +181,7 @@
 | 50 | error | user | Codex app-server did not respond in time. |
 | 51 | error | user | Codex app-server exited before responding. |
 
-## `apps/desktop/src/main/harness/codex-transcript.ts` (5)
+## `apps/desktop/src/main/harness/codex-transcript.ts` (4)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -199,7 +189,6 @@
 | 118 | script | user | Delete |
 | 118 | script | user | Edit |
 | 177 | prop:text | user | Interrupted. |
-| 192 | script | user | -${…}.jsonl |
 
 ## `apps/desktop/src/main/harness/codex-usage.ts` (7)
 
@@ -252,12 +241,11 @@
 | ---: | --- | --- | --- |
 | 28 | error | user | Harness '${…}' not registered |
 
-## `apps/desktop/src/main/harness/maintenance.ts` (4)
+## `apps/desktop/src/main/harness/maintenance.ts` (3)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
 | 100 | script | user | /node_modules/${…}[^/]*/ |
-| 101 | script | user | ${…}@latest |
 | 164 | error | user | npm registry answered ${…} for ${…} |
 | 166 | error | user | npm registry returned no version for ${…} |
 
@@ -268,7 +256,7 @@
 | 22 | error | user | OpenCode can only bridge SDK MCP server objects |
 | 51 | error | user | Failed to bind the OpenCode MCP bridge |
 
-## `apps/desktop/src/main/harness/opencode.ts` (23)
+## `apps/desktop/src/main/harness/opencode.ts` (22)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -281,7 +269,6 @@
 | 298 | error | user | OpenCode prompt failed: ${…} |
 | 317 | error | user | OpenCode session errored |
 | 562 | script | user | Unknown OpenCode error |
-| 616 | script | user | anthropic/${…} |
 | 706 | error | user | OpenCode binary not found — install ˋopencodeˋ, set OPENCODE_BIN, or configure a bin path in settings. |
 | 732 | prop:reason | user | ˋopencodeˋ not found on PATH — install opencode or set OPENCODE_BIN. |
 | 742 | prop:reason | user | ˋopencodeˋ not found on PATH — install opencode or set OPENCODE_BIN. |
@@ -314,7 +301,7 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 652 | script | user | HTTP/1.1 401 Unauthorized⏎⏎ |
+| 653 | script | user | HTTP/1.1 401 Unauthorized⏎⏎ |
 
 ## `apps/desktop/src/main/model-mutability.ts` (3)
 
@@ -558,14 +545,11 @@
 | 294 | error | user | Plugin entry must expose a default activate() function |
 | 308 | constant | user | (${…})();⏎//# sourceURL=agentkeeper-plugin-runtime.js |
 
-## `apps/desktop/src/main/plugin-sandbox.ts` (7)
+## `apps/desktop/src/main/plugin-sandbox.ts` (4)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 16 | script | user | script-src 'unsafe-inline' blob: |
-| 17 | script | user | worker-src blob: |
 | 77 | error | user | Plugin backend bundle must be no larger than ${…} bytes |
-| 79 | script | user | plugin-sandbox-${…}-${…} |
 | 121 | error | user | Plugin sandbox closed during startup |
 | 126 | error | user | Plugin sandbox is not running |
 | 137 | error | user | Plugin sandbox is not running |
@@ -621,25 +605,15 @@
 | 315 | script ⚠︎ | user | unknown error |
 | 316 | error | user | Role generation failed: ${…} |
 
-## `apps/desktop/src/main/sessions.ts` (2)
-
-| Line | Kind | Audience | String |
-| ---: | --- | --- | --- |
-| 354 | script | user | ${…}.tmp |
-| 373 | script | user | ${…}.tmp |
-
-## `apps/desktop/src/main/skills.ts` (24)
+## `apps/desktop/src/main/skills.ts` (21)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
 | 39 | script | user | npx ${…} |
 | 80 | error | user | skills CLI failed: ${…} |
-| 398 | script | user | ${…}.git |
 | 409 | error | user | Could not contact ${…}/${…} to resolve the commit SHA — check your network connection. |
 | 424 | error | user | "${…}" no longer exists on the "${…}" branch of ${…}/${…}.  |
 | 425 | error | user | The repository may have changed since this link was created (${…}). |
-| 438 | script | user | ${…}/skills |
-| 449 | script | user | ${…}/tree/${…}${…} |
 | 561 | prop:error | user | The skill’s owning project is unknown. |
 | 580 | error | user | Skill is no longer installed. |
 | 584 | error | user | Refusing to remove a skill outside registered skill directories. |
@@ -790,13 +764,12 @@
 | 41 | prop:reason | user | Select an ElevenLabs voice |
 | 87 | error | user | Empty speech response |
 
-## `apps/desktop/src/main/worktrees.ts` (7)
+## `apps/desktop/src/main/worktrees.ts` (6)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
 | 32 | script | user | ${…}--worktrees |
 | 47 | error | user | ${…} is not a git repository |
-| 68 | script | user | refs/heads/${…} |
 | 94 | error | user | Exhausted search for a free branch name starting with "${…}". |
 | 104 | script | user | ${…}^{commit} |
 | 106 | error | user | Cannot create worktree: base ref "${…}" does not exist. |

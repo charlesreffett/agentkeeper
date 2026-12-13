@@ -1,4 +1,5 @@
 import type { HarnessCapabilities, HarnessPermissionMode } from '@shared/ipc-contract'
+import { t } from '@/i18n'
 import { useHarnessList, useActiveHarness } from './useHarness'
 import { canSwitchTarget, type LiveSessionStatus } from '@shared/ipc-contract'
 
@@ -13,10 +14,10 @@ export function resolveModelSelectionState(
 ): ModelSelectionState {
   if (isDraft) return { enabled: true }
   if (status === 'running' || status === 'starting') {
-    return { enabled: false, reason: 'Wait for the current turn to finish before changing models.' }
+    return { enabled: false, reason: t('shell.models.waitForTurn') }
   }
   if (canSwitchTarget(status)) return { enabled: true }
-  return { enabled: false, reason: 'Model selection is unavailable in this session state.' }
+  return { enabled: false, reason: t('shell.models.selectionUnavailable') }
 }
 
 /** Read a harness's resolved capabilities in the renderer. Defaults to the

@@ -368,5 +368,124 @@
     "attachedImage": "Attached image",
     "image": "Image"
   },
-  "default": "Default"
+  "default": "Default",
+  "work": {
+    "thinking": "Thinking…",
+    "withDetail": "{verb} {detail}",
+    "phrase": "{verb} {things}",
+    "searchFor": "for {query}",
+    "searchForIn": "for {query} in {path}",
+    "verb": {
+      "read": {
+        "past": "Read",
+        "running": "Reading"
+      },
+      "create": {
+        "past": "Created",
+        "running": "Creating"
+      },
+      "write": {
+        "past": "Wrote",
+        "running": "Writing"
+      },
+      "edit": {
+        "past": "Edited",
+        "running": "Editing"
+      },
+      "delete": {
+        "past": "Deleted",
+        "running": "Deleting"
+      },
+      "run": {
+        "past": "Ran",
+        "running": "Running"
+      },
+      "fetch": {
+        "past": "Fetched",
+        "running": "Fetching"
+      },
+      "search": {
+        "past": "Searched",
+        "running": "Searching"
+      },
+      "list": {
+        "past": "Listed",
+        "running": "Listing"
+      },
+      "delegate": {
+        "past": "Delegated",
+        "running": "Delegating"
+      },
+      "call": {
+        "past": "Called",
+        "running": "Calling"
+      },
+      "change": {
+        "past": "Changed",
+        "running": "Changing"
+      },
+      "receive": {
+        "past": "Received",
+        "running": "Receiving"
+      }
+    },
+    "noun": {
+      "files": "{count} file | {count} files",
+      "commands": "{count} command | {count} commands",
+      "pages": "{count} page | {count} pages",
+      "searches": "{count} search | {count} searches",
+      "paths": "{count} path | {count} paths",
+      "tasks": "{count} task | {count} tasks",
+      "subagentActions": "{count} sub-agent action | {count} sub-agent actions",
+      "systemEvents": "{count} system event | {count} system events",
+      "tools": "{count} tool | {count} tools"
+    }
+  },
+  "store": {
+    "ready": "Session ready",
+    "open": "Open",
+    "notFound": "Session {id} not found",
+    "interrupted": "Interrupted.",
+    "notDraft": "Not a draft session",
+    "dirtyTree": "The working tree has uncommitted changes.",
+    "sessionRunning": "Another session is running in this project.",
+    "switchFailed": "Could not switch to {branch}: {reason}",
+    "agencyNotFound": "Selected agency not found"
+  },
+  "picker": {
+    "navigate": "↑↓ Navigate",
+    "insert": "↵ or Tab Insert",
+    "close": "Esc Close",
+    "searchingFiles": "Searching files…",
+    "noResults": "No results",
+    "typeToSearch": "Type to search for files",
+    "source": {
+      "project": "Project",
+      "global": "Global",
+      "plugin": "Plugin",
+      "fromPlugin": "From {plugin}"
+    },
+    "kind": {
+      "command": "command",
+      "skill": "skill"
+    }
+  },
+  "effort": {
+    "notSupported": "Not supported by this model",
+    "tooltip": "Reasoning effort"
+  },
+  "voice": {
+    "checkMicrophone": "Please check your microphone and voice settings.",
+    "checkSession": "Please check the session.",
+    "transcribing": "Transcribing…",
+    "review": "Review · Say “send” or press ⌘↩",
+    "working": "Working…",
+    "settings": "Voice settings",
+    "micDisconnected": "Microphone disconnected",
+    "processingFailed": "Audio processing failed",
+    "noSystemVoice": "No local system voice available"
+  },
+  "list": {
+    "noUserMessage": "(no user message)"
+  }
 }

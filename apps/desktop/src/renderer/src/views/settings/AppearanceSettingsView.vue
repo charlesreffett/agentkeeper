@@ -162,7 +162,7 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
           <label class="flex items-center gap-4 px-4 py-3">
             <span class="min-w-0 flex-1 text-sm font-medium">{{ t('settings.appearance.preset') }}</span>
             <select :value="presetId" :class="selectClass" class="w-40" @change="selectPreset(($event.target as HTMLSelectElement).value)">
-              <option v-for="preset in presets" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
+              <option v-for="preset in presets" :key="preset.id" :value="preset.id">{{ t(`settings.appearance.presetName.${preset.id}`) }}</option>
               <option value="custom" disabled>{{ t('settings.appearance.custom') }}</option>
             </select>
           </label>
@@ -192,7 +192,7 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
             <label for="ui-font-choice" class="min-w-0 flex-1 pt-1.5 text-sm font-medium">{{ t('settings.appearance.uiFont') }}</label>
             <div class="flex w-full flex-col gap-2 sm:w-64">
               <select id="ui-font-choice" :value="uiFontChoice" :class="selectClass" @change="selectUiFont(($event.target as HTMLSelectElement).value)">
-                <option v-for="choice in UI_FONT_CHOICES" :key="choice.id" :value="choice.id">{{ choice.label }}</option>
+                <option v-for="choice in UI_FONT_CHOICES" :key="choice.id" :value="choice.id">{{ t(`settings.appearance.fontChoice.${choice.id}`) }}</option>
                 <option value="custom">{{ t('settings.appearance.customEllipsis') }}</option>
               </select>
               <input

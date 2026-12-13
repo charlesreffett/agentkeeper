@@ -6,8 +6,6 @@ export type ProviderWorkItemState =
   | { status: 'available'; item: WorkItem }
   | { status: 'unavailable' }
 
-export const PROVIDER_UNAVAILABLE_LABEL = 'Provider not available'
-
 export function workItemReferenceKey(reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>): string {
   return `${reference.sourceId}\u0000${reference.itemId}`
 }

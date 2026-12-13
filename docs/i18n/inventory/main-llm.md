@@ -1,6 +1,6 @@
 # Main — agent-facing text (prompts, MCP tool descriptions)
 
-231 strings in 7 files. [Back to index](README.md)
+230 strings in 7 files. [Back to index](README.md)
 
 ## `apps/desktop/src/main/agent.ts` (52)
 
@@ -88,7 +88,7 @@
 | 96 | script | agent | Could not parse AI suggestion — all changes in one commit |
 | 128 | script | agent | No changes to commit. |
 
-## `apps/desktop/src/main/orchestrator.ts` (125)
+## `apps/desktop/src/main/orchestrator.ts` (124)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -210,7 +210,6 @@
 | 1345 | error | user | Agency has no roles. |
 | 1346 | error | user | Agency has no entry points. |
 | 1352 | error | user | Role "${…}" referenced by agency not found. |
-| 1361 | script | agent | agentkeeper/${…} |
 | 1477 | script | agent | Agency "${…}" is initializing. Await messages from peers. |
 | 1570 | error | user | Role is unavailable. Check the agency configuration. |
 | 1587 | error | user | No agents found for agency instance "${…}" |

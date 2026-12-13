@@ -1,4 +1,5 @@
 import { computed, watch } from 'vue'
+import { t } from '@/i18n'
 import { useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/sessions'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
@@ -126,7 +127,7 @@ export function useUnifiedSessions() {
         const projectName = pathToProjectName(projectPath)
         return {
           localId: s.id,
-          title: s.firstUserMessage ?? '(no user message)',
+          title: s.firstUserMessage ?? t('sessions.list.noUserMessage'),
           status: 'inactive' as const,
           source: 'historical' as const,
           projectPath,

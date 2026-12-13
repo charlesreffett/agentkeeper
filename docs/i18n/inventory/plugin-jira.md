@@ -1,6 +1,6 @@
 # Plugin — Jira
 
-146 strings in 5 files. [Back to index](README.md)
+143 strings in 5 files. [Back to index](README.md)
 
 ## `plugins/jira/manifest.json` (4)
 
@@ -130,7 +130,7 @@
 | 203 | prop:label | user | List Jira projects |
 | 208 | prop:label | user | Count Jira board issues |
 
-## `plugins/jira/src/jira-cli.ts` (31)
+## `plugins/jira/src/jira-cli.ts` (28)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -156,15 +156,12 @@
 | 357 | script | user | Flagged |
 | 386 | script | user | project = "${…}" |
 | 386 | script | user | statusCategory != Done |
-| 407 | script | user | /rest/api/3/issue/${…}/transitions |
 | 414 | error | user | Jira transition not available: ${…} |
-| 415 | script | user | /rest/api/3/issue/${…}/transitions |
 | 424 | script | user | To Do |
 | 424 | script | user | Open |
 | 424 | script | user | Reopen |
 | 458 | error | user | No transitions are available from the current status. This issue may need to be moved onto the board in Jira first. |
 | 462 | error | user | No direct path to '${…}'. Available: ${…}. If '${…}' is reachable via an intermediate step, transition to an available status first. |
-| 467 | script | user | /rest/api/3/issue/${…}/comment |
 
 ## `plugins/jira/src/jira-provider.ts` (2)
 

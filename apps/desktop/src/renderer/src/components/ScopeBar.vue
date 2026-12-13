@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { t } from '@/i18n'
 import { ChevronDown, Folder, FolderPlus, Globe, Layers } from '@/components/icons/app-icons'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
@@ -53,7 +54,7 @@ function openManage(): void {
     <Popover v-model:open="open">
       <PopoverTrigger as-child>
         <Button variant="ghost" class="h-7 px-2 gap-1.5 text-sm font-medium min-w-0">
-          <span class="text-xs text-muted-foreground shrink-0">Working in</span>
+          <span class="text-xs text-muted-foreground shrink-0">{{ t('shell.scope.workingIn') }}</span>
           <span
             v-if="color"
             class="size-2 rounded-full shrink-0"
@@ -89,14 +90,14 @@ function openManage(): void {
           @click="choose({ value: '__new__', label: '', kind: 'new' })"
         >
           <FolderPlus class="size-4 shrink-0" />
-          New project…
+          {{ t('shell.scope.newProject') }}
         </button>
         <button
           class="flex items-center gap-2 w-full px-2 py-1.5 text-sm rounded transition-colors hover:bg-accent text-muted-foreground"
           @click="openManage"
         >
           <Folder class="size-4 shrink-0" />
-          Manage projects…
+          {{ t('shell.scope.manageProjects') }}
         </button>
       </PopoverContent>
     </Popover>

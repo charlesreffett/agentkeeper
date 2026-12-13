@@ -2,6 +2,8 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
+import { formatters, t } from '@/i18n'
+import { permissionLabel } from './plugin-permissions'
 import { toast } from 'vue-sonner'
 import type { PluginRecord, UpdateAvailable } from '@shared/ipc-contract'
 import type { PluginManifest } from '@agentkeeper/sdk'
@@ -101,7 +103,7 @@ const { mutate: doUpdate }    = useMutation({
   onSuccess: (result) => {
     invalidate()
     if (result.actionRequired) {
-      toast.warning('Plugin updated and disabled', { description: 'Its requested access changed. Review the new permissions to continue using it.' })
+      toast.warning(t('plugins.toast.updatedAndDisabled'), { description: t('plugins.toast.updatedAndDisabledHint') })
     }
   },
   onError: onMutationError,
@@ -110,7 +112,7 @@ const { mutate: doApprovePermissions } = useMutation({
   mutationFn: (id: string) => window.agentkeeper.plugins.approvePermissions(id),
   onSuccess: () => {
     reviewPermissionsPlugin.value = null
-    toast.success('Plugin permissions approved')
+    toast.success(t('plugins.toast.permissionsApproved'))
     invalidate()
   },
   onError: onMutationError,
@@ -161,16 +163,6 @@ const canContinue = computed(() =>
   !preparing.value && !installing.value && installUrl.value.trim().length > 0,
 )
 
-const permissionLabels: Record<string, string> = {
-  workItems:  'Read and create work items',
-  secrets:    'Store credentials in the OS keychain',
-  commands:   'Register slash commands in sessions',
-  ui:         'Add plugin routes and navigation',
-  background: 'Run tasks in the background',
-  network:    'Make outbound network requests',
-  nativeProcess: 'Execute arbitrary programs with your user permissions',
-  environment: 'Read declared environment variables',
-}
 
 function resetInstallDialog() {
   installStep.value = 'input'
@@ -374,30 +366,30 @@ function openExternal(url: string) {
     <header class="shrink-0 border-b border-border bg-background px-4 py-4 sm:px-6">
       <div class="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-5">
         <div class="min-w-fit">
-          <h1 class="text-lg font-semibold">Plugins</h1>
-          <p class="text-xs text-muted-foreground">{{ installedCount }} installed · {{ activeCount }} active</p>
+          <h1 class="text-lg font-semibold">{{ t('plugins.list.title') }}</h1>
+          <p class="text-xs text-muted-foreground">{{ t('plugins.list.installedCount', { count: formatters.number(installedCount) }, installedCount) }} · {{ t('plugins.list.activeCount', { count: formatters.number(activeCount) }, activeCount) }}</p>
         </div>
 
         <label class="relative order-3 w-full sm:order-none sm:mx-auto sm:max-w-xl">
-          <span class="sr-only">Search plugins</span>
+          <span class="sr-only">{{ t('plugins.list.search') }}</span>
           <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             v-model="searchQuery"
             type="search"
-            placeholder="Search plugins"
+            :placeholder="t('plugins.list.search')"
             class="h-10 w-full rounded-full border border-transparent bg-muted/60 pl-10 pr-4 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:ring-1 focus:ring-ring"
           />
         </label>
 
         <div class="ml-auto flex min-w-fit items-center gap-2">
-          <span class="text-sm font-medium">Developer mode</span>
+          <span class="text-sm font-medium">{{ t('plugins.list.developerMode') }}</span>
           <Switch :model-value="developerMode" :disabled="changingDeveloperMode" @update:model-value="setDeveloperMode" />
         </div>
       </div>
 
       <div class="mt-4 flex flex-wrap items-center gap-2">
-        <Button v-if="developerMode" size="sm" variant="outline" class="rounded-full" @click="loadDev">Load unpacked</Button>
-        <Button size="sm" variant="outline" class="rounded-full" @click="openInstallDialog">Install from AKP</Button>
+        <Button v-if="developerMode" size="sm" variant="outline" class="rounded-full" @click="loadDev">{{ t('plugins.list.loadUnpacked') }}</Button>
+        <Button size="sm" variant="outline" class="rounded-full" @click="openInstallDialog">{{ t('plugins.list.installFromAkp') }}</Button>
         <span v-if="mutationError" class="text-xs text-destructive">{{ mutationError }}</span>
       </div>
     </header>
@@ -409,9 +401,11 @@ function openExternal(url: string) {
         <!-- Step 1: input -->
         <template v-if="installStep === 'input'">
           <DialogHeader>
-            <DialogTitle>Install from AKP</DialogTitle>
+            <DialogTitle>{{ t('plugins.list.installFromAkp') }}</DialogTitle>
             <DialogDescription>
-              Paste a URL to a plugin update manifest, or browse for a <code class="font-mono text-foreground">.akp</code> file on your computer.
+              <i18n-t keypath="plugins.installDialog.description" scope="global">
+                <template #extension><code class="font-mono text-foreground">.akp</code></template>
+              </i18n-t>
             </DialogDescription>
           </DialogHeader>
 
@@ -425,7 +419,7 @@ function openExternal(url: string) {
               @keydown.enter="prepareFromUrl"
             />
             <Button size="sm" variant="outline" :disabled="preparing" @click="browseForFile">
-              Browse…
+              {{ t('plugins.installDialog.browse') }}
             </Button>
           </div>
 
@@ -436,13 +430,13 @@ function openExternal(url: string) {
               <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
               <path d="M12 9v4M12 17h.01"/>
             </svg>
-            Only install plugins from sources you trust. Plugins run with access to your sessions, secrets, and file system.
+            {{ t('plugins.installDialog.trustWarning') }}
           </div>
 
           <DialogFooter>
-            <Button variant="outline" :disabled="preparing" @click="installDialogOpen = false">Cancel</Button>
+            <Button variant="outline" :disabled="preparing" @click="installDialogOpen = false">{{ t('common.action.cancel') }}</Button>
             <Button :disabled="!canContinue" @click="prepareFromUrl">
-              {{ preparing ? 'Loading…' : 'Continue' }}
+              {{ preparing ? t('common.state.loading') : t('plugins.installDialog.continue') }}
             </Button>
           </DialogFooter>
         </template>
@@ -452,7 +446,7 @@ function openExternal(url: string) {
           <DialogHeader>
             <DialogTitle class="flex items-baseline gap-2">
               {{ pendingManifest.name }}
-              <span class="font-mono text-sm font-normal text-muted-foreground">v{{ pendingManifest.version }}</span>
+              <span class="font-mono text-sm font-normal text-muted-foreground">{{ t('plugins.version', { version: pendingManifest.version }) }}</span>
             </DialogTitle>
             <DialogDescription v-if="pendingManifest.description">
               {{ pendingManifest.description }}
@@ -461,10 +455,10 @@ function openExternal(url: string) {
 
           <div class="space-y-4">
             <div v-if="pendingManifest.permissions.length === 0" class="text-sm text-muted-foreground italic">
-              This plugin requests no special permissions.
+              {{ t('plugins.installDialog.noPermissions') }}
             </div>
             <template v-else>
-              <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Permissions requested</p>
+              <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('plugins.installDialog.permissionsRequested') }}</p>
               <ul class="space-y-2">
                 <li
                   v-for="perm in pendingManifest.permissions"
@@ -472,13 +466,13 @@ function openExternal(url: string) {
                   class="flex items-start gap-2.5 text-sm"
                 >
                   <span class="text-warning mt-px shrink-0">⚠</span>
-                  <span>{{ permissionLabels[perm] ?? perm }}</span>
+                  <span>{{ permissionLabel(perm) }}</span>
                 </li>
               </ul>
             </template>
 
             <div v-if="pendingManifest.network?.hosts?.length">
-              <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">Network access</p>
+              <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">{{ t('plugins.installDialog.networkAccess') }}</p>
               <div class="flex flex-wrap gap-1.5">
                 <span
                   v-for="host in pendingManifest.network.hosts"
@@ -492,9 +486,9 @@ function openExternal(url: string) {
           <p v-if="installError" class="text-xs text-destructive">{{ installError }}</p>
 
           <DialogFooter>
-            <Button variant="outline" :disabled="installing" @click="denyInstall">Deny</Button>
+            <Button variant="outline" :disabled="installing" @click="denyInstall">{{ t('plugins.installDialog.deny') }}</Button>
             <Button :disabled="installing" @click="confirmInstall">
-              {{ installing ? 'Installing…' : 'Install' }}
+              {{ installing ? t('plugins.installDialog.installing') : t('common.action.install') }}
             </Button>
           </DialogFooter>
         </template>
@@ -505,29 +499,31 @@ function openExternal(url: string) {
     <div class="flex-1 overflow-y-auto min-h-0">
       <div class="max-w-[700px] mx-auto px-6 py-4">
       <section v-if="developerMode" class="mb-4 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
-          Developer mode is enabled. Unpacked files are mutable and unsigned, and may change after review.
+          {{ t('plugins.list.developerModeWarning') }}
           <ul v-if="plugins?.some(plugin => plugin.source === 'dev' && plugin.enabled && plugin.devPath)" class="mt-2 space-y-1 font-mono">
             <li v-for="plugin in plugins.filter(item => item.source === 'dev' && item.enabled && item.devPath)" :key="plugin.id">{{ plugin.name }} — {{ plugin.devPath }}</li>
           </ul>
-          <p v-else class="mt-2">No unpacked plugin directories are active.</p>
+          <p v-else class="mt-2">{{ t('plugins.list.noUnpacked') }}</p>
       </section>
       <div v-if="isLoading" class="text-sm text-muted-foreground animate-pulse">
-        Loading plugins…
+        {{ t('plugins.list.loading') }}
       </div>
 
       <div
         v-else-if="!plugins || plugins.length === 0"
         class="text-sm text-muted-foreground"
       >
-        No plugins installed. Click <strong>Install from AKP</strong> to add a packaged plugin, or
-        <strong>Load unpacked</strong> to point at a local directory during development.
+        <i18n-t keypath="plugins.list.empty" scope="global">
+          <template #install><strong>{{ t('plugins.list.installFromAkp') }}</strong></template>
+          <template #unpacked><strong>{{ t('plugins.list.loadUnpacked') }}</strong></template>
+        </i18n-t>
       </div>
 
       <div
         v-else-if="filteredPlugins?.length === 0 && searchQuery.trim()"
         class="text-sm text-muted-foreground"
       >
-        No plugins match “{{ searchQuery.trim() }}”.
+        {{ t('plugins.list.noMatch', { query: searchQuery.trim() }) }}
       </div>
 
       <ul v-else class="divide-y divide-border/50">
@@ -557,27 +553,27 @@ function openExternal(url: string) {
             <!-- Row 1: name + version + source badge + status badge + update badge -->
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-sm font-semibold">{{ plugin.name }}</span>
-              <span class="text-[11px] font-mono text-muted-foreground">v{{ plugin.version }}</span>
+              <span class="text-[11px] font-mono text-muted-foreground">{{ t('plugins.version', { version: plugin.version }) }}</span>
               <span
                 class="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
                 :class="sourceBadgeClass[plugin.source] ?? 'bg-muted text-muted-foreground'"
-              >{{ plugin.source }}</span>
+              >{{ t(`plugins.source.${plugin.source}`) }}</span>
               <span
                 class="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
                 :class="statusBadgeClass[plugin.status] ?? 'bg-muted text-muted-foreground'"
-                :title="plugin.status === 'unhealthy' ? (plugin.unhealthyReason ?? plugin.status) : plugin.status"
-              >{{ plugin.status }}</span>
+                :title="plugin.status === 'unhealthy' ? (plugin.unhealthyReason ?? t(`plugins.status.${plugin.status}`)) : t(`plugins.status.${plugin.status}`)"
+              >{{ t(`plugins.status.${plugin.status}`) }}</span>
               <button
                 v-if="plugin.actionRequired"
                 class="text-[10px] px-1.5 py-0.5 rounded-full bg-warning/20 text-warning hover:bg-warning/30 transition-colors"
                 @click="reviewPermissionsPlugin = plugin"
-              >Action required</button>
+              >{{ t('plugins.list.actionRequired') }}</button>
               <button
                 v-if="pendingUpdates.has(plugin.id)"
                 class="text-[10px] px-1.5 py-0.5 rounded-full bg-warning/20 text-warning hover:bg-warning/30 transition-colors"
                 @click="promptUpdate(plugin)"
               >
-                Update available
+                {{ t('plugins.list.updateAvailable') }}
               </button>
             </div>
 
@@ -588,7 +584,7 @@ function openExternal(url: string) {
 
             <!-- Row 3: permissions -->
             <div v-if="plugin.manifest.permissions?.length" class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-xs text-muted-foreground">Permissions:</span>
+              <span class="text-xs text-muted-foreground">{{ t('plugins.list.permissions') }}</span>
               <span
                 v-for="perm in plugin.manifest.permissions"
                 :key="perm"
@@ -622,19 +618,19 @@ function openExternal(url: string) {
                   v-if="plugin.manifest.homepage_url"
                   @click="plugin.manifest.homepage_url && openExternal(plugin.manifest.homepage_url)"
                 >
-                  View on GitHub
+                  {{ t('plugins.list.viewOnGithub') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   v-if="plugin.manifest.settings_schema"
                   @click="settingsPlugin = plugin"
                 >
-                  Settings
+                  {{ t('plugins.list.settings') }}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator v-if="plugin.manifest.homepage_url || plugin.manifest.settings_schema" />
                 <DropdownMenuItem
                   @click="plugin.actionRequired ? (reviewPermissionsPlugin = plugin) : (localEnabled[plugin.id] = !localEnabled[plugin.id])"
                 >
-                  {{ plugin.actionRequired ? 'Review permissions…' : (localEnabled[plugin.id] ? 'Disable' : 'Enable') }}
+                  {{ plugin.actionRequired ? t('plugins.list.reviewPermissions') : (localEnabled[plugin.id] ? t('plugins.list.disable') : t('plugins.list.enable')) }}
                 </DropdownMenuItem>
                 <template v-if="plugin.source !== 'bundled'">
                   <DropdownMenuSeparator />
@@ -642,7 +638,7 @@ function openExternal(url: string) {
                     class="text-destructive focus:text-destructive"
                     @click="promptUninstall(plugin)"
                   >
-                    Remove…
+                    {{ t('plugins.list.removeEllipsis') }}
                   </DropdownMenuItem>
                 </template>
               </DropdownMenuContent>
@@ -657,16 +653,17 @@ function openExternal(url: string) {
     <AlertDialog :open="confirmUninstallId !== null" @update:open="(v) => { if (!v) confirmUninstallId = null }">
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove plugin?</AlertDialogTitle>
+          <AlertDialogTitle>{{ t('plugins.remove.title') }}</AlertDialogTitle>
           <AlertDialogDescription>
-            This will uninstall <strong>{{ confirmUninstallName }}</strong> and remove all
-            associated files. This cannot be undone.
+            <i18n-t keypath="plugins.remove.description" scope="global">
+              <template #plugin><strong>{{ confirmUninstallName }}</strong></template>
+            </i18n-t>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel @click="confirmUninstallId = null">Cancel</AlertDialogCancel>
+          <AlertDialogCancel @click="confirmUninstallId = null">{{ t('common.action.cancel') }}</AlertDialogCancel>
           <AlertDialogAction class="bg-destructive text-destructive-foreground hover:bg-destructive/90" @click="confirmUninstall">
-            Remove
+            {{ t('plugins.remove.confirm') }}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -676,11 +673,13 @@ function openExternal(url: string) {
     <AlertDialog :open="confirmUpdateId !== null" @update:open="(v) => { if (!v) confirmUpdateId = null }">
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Update plugin?</AlertDialogTitle>
+          <AlertDialogTitle>{{ t('plugins.update.title') }}</AlertDialogTitle>
           <AlertDialogDescription>
             <template v-if="confirmUpdateInfo">
-              Update from <strong>v{{ confirmUpdateInfo.currentVersion }}</strong> to
-              <strong>v{{ confirmUpdateInfo.availableVersion }}</strong>.
+              <i18n-t keypath="plugins.update.description" scope="global">
+                <template #from><strong>{{ t('plugins.version', { version: confirmUpdateInfo.currentVersion }) }}</strong></template>
+                <template #to><strong>{{ t('plugins.version', { version: confirmUpdateInfo.availableVersion }) }}</strong></template>
+              </i18n-t>
               <div v-if="confirmUpdateInfo.releaseNotes" class="mt-2 text-xs bg-muted/40 rounded p-2 font-mono whitespace-pre-wrap">
                 {{ confirmUpdateInfo.releaseNotes }}
               </div>
@@ -688,8 +687,8 @@ function openExternal(url: string) {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel @click="confirmUpdateId = null">Cancel</AlertDialogCancel>
-          <AlertDialogAction @click="confirmUpdate">Update</AlertDialogAction>
+          <AlertDialogCancel @click="confirmUpdateId = null">{{ t('common.action.cancel') }}</AlertDialogCancel>
+          <AlertDialogAction @click="confirmUpdate">{{ t('plugins.update.confirm') }}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -701,38 +700,40 @@ function openExternal(url: string) {
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Review changed plugin access</AlertDialogTitle>
+          <AlertDialogTitle>{{ t('plugins.review.title') }}</AlertDialogTitle>
           <AlertDialogDescription>
             <template v-if="reviewPermissionsPlugin">
-              <strong>{{ reviewPermissionsPlugin.name }}</strong> was updated but remains disabled until you approve its new access.
+              <i18n-t keypath="plugins.review.description" scope="global">
+                <template #plugin><strong>{{ reviewPermissionsPlugin.name }}</strong></template>
+              </i18n-t>
             </template>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div class="space-y-3 text-sm">
           <div v-if="addedAuthority.permissions.length">
-            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">New permissions</p>
+            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">{{ t('plugins.review.newPermissions') }}</p>
             <ul class="space-y-1">
               <li v-for="permission in addedAuthority.permissions" :key="permission" class="flex gap-2">
                 <span class="text-warning">⚠</span>
-                <span>{{ permissionLabels[permission] ?? permission }}</span>
+                <span>{{ permissionLabel(permission) }}</span>
               </li>
             </ul>
           </div>
           <div v-if="addedAuthority.networkHosts.length">
-            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">New network origins</p>
+            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">{{ t('plugins.review.newNetworkOrigins') }}</p>
             <code v-for="host in addedAuthority.networkHosts" :key="host" class="block text-xs">{{ host }}</code>
           </div>
           <div v-if="addedAuthority.environmentVariables.length">
-            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">New environment variables</p>
+            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">{{ t('plugins.review.newEnvironmentVariables') }}</p>
             <code class="text-xs">{{ addedAuthority.environmentVariables.join(', ') }}</code>
           </div>
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel @click="reviewPermissionsPlugin = null">Keep disabled</AlertDialogCancel>
+          <AlertDialogCancel @click="reviewPermissionsPlugin = null">{{ t('plugins.review.keepDisabled') }}</AlertDialogCancel>
           <AlertDialogAction
             v-if="reviewPermissionsPlugin"
             @click="doApprovePermissions(reviewPermissionsPlugin.id)"
-          >Approve and enable</AlertDialogAction>
+          >{{ t('plugins.review.approveAndEnable') }}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

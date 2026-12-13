@@ -35,7 +35,7 @@ function eventLabel(item: ActivityItem): string {
       @click="expanded = !expanded"
     >
       <Loader2 v-if="running" class="size-3 shrink-0 animate-spin" />
-      <span class="truncate min-w-0">{{ activityGroupLabel(group, active) }}</span>
+      <span class="truncate min-w-0">{{ activityGroupLabel(t, group, active) }}</span>
       <span v-if="failedCount" class="shrink-0 text-xs text-destructive">· {{ t('sessions.activity.failed', {}, failedCount) }}</span>
       <ChevronRight class="size-3 shrink-0 transition-transform duration-150" :class="expanded ? 'rotate-90' : ''" />
     </button>

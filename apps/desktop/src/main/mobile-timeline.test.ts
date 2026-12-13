@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock, TranscriptEvent } from '../shared/ipc-contract'
 import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
+import { englishT } from '../shared/i18n/test-translate'
 
 let sequence = 0
 function event(role: 'user' | 'assistant', content: ContentBlock[], extra: Partial<TranscriptEvent> = {}): TranscriptEvent {
@@ -14,7 +15,7 @@ function event(role: 'user' | 'assistant', content: ContentBlock[], extra: Parti
 
 describe('buildMobileTimeline', () => {
   it('interleaves prose with one collapsed entry per run of tool calls', () => {
-    const timeline = buildMobileTimeline([
+    const timeline = buildMobileTimeline(englishT, [
       event('user', [{ type: 'text', text: 'fix the build' }]),
       event('assistant', [{ type: 'text', text: 'Looking first.' }]),
       event('assistant', [
@@ -52,13 +53,13 @@ describe('buildMobileTimeline', () => {
       { type: 'text', text: 'After.' },
       { type: 'tool_use', id: 'g2', name: 'Grep', input: { pattern: 'y' } },
     ])
-    const timeline = buildMobileTimeline([event('user', [{ type: 'text', text: 'go' }]), shared], 's', 'a')
+    const timeline = buildMobileTimeline(englishT, [event('user', [{ type: 'text', text: 'go' }]), shared], 's', 'a')
     const prose = timeline.filter((e) => e.message && e.message.type === 'assistant')
     expect(prose.map((e) => e.uuid)).toEqual([shared.uuid, `${shared.uuid}#1`])
   })
 
   it('drops sidechain and meta events', () => {
-    const timeline = buildMobileTimeline([
+    const timeline = buildMobileTimeline(englishT, [
       event('user', [{ type: 'text', text: 'hi' }]),
       event('assistant', [{ type: 'text', text: 'sub-agent chatter' }], { isSidechain: true }),
       event('user', [{ type: 'text', text: 'caveat' }], { isMeta: true }),
@@ -70,7 +71,7 @@ describe('buildMobileTimeline', () => {
 
 describe('liveActivityLabel', () => {
   it('describes the newest tool call in present tense', () => {
-    expect(liveActivityLabel({
+    expect(liveActivityLabel(englishT, {
       type: 'assistant',
       message: { content: [
         { type: 'text', text: 'checking' },
@@ -81,8 +82,8 @@ describe('liveActivityLabel', () => {
   })
 
   it('ignores messages without tool calls', () => {
-    expect(liveActivityLabel({ type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } })).toBeNull()
-    expect(liveActivityLabel({ type: 'user', message: { content: 'hi' } })).toBeNull()
-    expect(liveActivityLabel(null)).toBeNull()
+    expect(liveActivityLabel(englishT, { type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } })).toBeNull()
+    expect(liveActivityLabel(englishT, { type: 'user', message: { content: 'hi' } })).toBeNull()
+    expect(liveActivityLabel(englishT, null)).toBeNull()
   })
 })
