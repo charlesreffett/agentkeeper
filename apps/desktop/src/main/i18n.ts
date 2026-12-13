@@ -9,7 +9,8 @@ import {
   resolveFormatLocale,
   type UiLocale,
 } from '../shared/i18n/locales'
-import { SHIPPED_LOCALES, bindTranslate, createAppI18n, isUiLocale } from '../shared/i18n/messages'
+import { SHIPPED_LOCALES, createAppI18n, isUiLocale } from '../shared/i18n/messages'
+import { provideI18n } from './translate'
 import { settingsStore } from './settings'
 
 const development = !app.isPackaged
@@ -51,7 +52,8 @@ function instance(): ReturnType<typeof createAppI18n> {
   return i18n ?? (initLocale(), i18n!)
 }
 
-export const t = bindTranslate(instance)
+provideI18n(instance)
+export { t } from './translate'
 
 export function getI18nState(): I18nState {
   const settings = settingsStore.get()

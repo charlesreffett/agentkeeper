@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { getRawSqlite } from './db'
 import type { Attachment, UsageLimitHold } from '../shared/ipc-contract'
 import type { ContextNotes, ContextPreview } from '../shared/session-context'
+import { t } from './translate'
 
 export interface Recovery {
   info: UsageLimitHold
@@ -71,7 +72,7 @@ export function imageBlocks(id: string, ids: string[]) {
   const find = getRawSqlite().prepare('SELECT data,mime FROM session_images WHERE agent_id=? AND digest=?')
   return ids.map(key => {
     const row = find.get(id, key) as { data: string; mime: string } | undefined
-    if (!row || digest(row.data) !== key) throw new Error('A selected image is missing or damaged. Review session context.')
+    if (!row || digest(row.data) !== key) throw new Error(t('errors.contextStore.aSelectedImageIsMissingOr'))
     return { type: 'image', source: { type: 'base64', media_type: row.mime, data: row.data } }
   })
 }

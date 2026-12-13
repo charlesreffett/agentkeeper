@@ -6,6 +6,7 @@ import {
 } from './core-migrations/current-schema'
 import { DatabaseCompatibilityError } from './core-migrations/runner'
 import { EpochSwapRecoveryError } from './epoch-upgrades/swap-journal'
+import { t } from '../translate'
 
 export interface DatabaseStartupFailure {
   readonly title: string
@@ -14,8 +15,8 @@ export interface DatabaseStartupFailure {
 
 function detectedLabel(error: DatabaseCompatibilityError): string {
   return error.detected
-    ? `epoch ${error.detected.epoch}, revision ${error.detected.revision}`
-    : 'an unrecognized schema version'
+    ? t('errors.database.version', { epoch: error.detected.epoch, revision: error.detected.revision })
+    : t('errors.database.unrecognizedVersion')
 }
 
 /**
@@ -28,19 +29,19 @@ export function describeDatabaseStartupFailure(
 ): DatabaseStartupFailure | null {
   const databasePath = path.join(userDataPath, 'agentkeeper.db')
   const backupDirectory = path.join(userDataPath, 'backups')
-  const supported = `This build supports legacy epoch ${OLDEST_SUPPORTED_SCHEMA_EPOCH} databases and epoch ${CURRENT_SCHEMA_EPOCH} through revision ${CURRENT_SCHEMA_REVISION}.`
+  const supported = t('errors.database.supported', { oldest: OLDEST_SUPPORTED_SCHEMA_EPOCH, current: CURRENT_SCHEMA_EPOCH, revision: CURRENT_SCHEMA_REVISION })
 
   if (error instanceof EpochSwapRecoveryError) {
     return {
-      title: 'AgentKeeper could not finish a database upgrade',
+      title: t('errors.database.interruptedTitle'),
       detail: [
-        'A previous database replacement was interrupted and its files are in an unexpected state.',
-        'AgentKeeper preserved every database file and did not choose between them.',
+        t('errors.database.interruptedDetail'),
+        t('errors.database.interruptedPreserved'),
         '',
         error.message,
         '',
-        `Database: ${databasePath}`,
-        `Backups: ${backupDirectory}`,
+        t('errors.database.path', { path: databasePath }),
+        t('errors.database.backups', { path: backupDirectory }),
       ].join('\n'),
     }
   }
@@ -50,36 +51,36 @@ export function describeDatabaseStartupFailure(
   switch (error.reason) {
     case 'newer':
       return {
-        title: 'AgentKeeper database is from a newer version',
+        title: t('errors.database.newerTitle'),
         detail: [
-          `Your database is at ${detectedLabel(error)}. ${supported}`,
-          'Install the latest AgentKeeper release to open it. This database was not modified.',
+          t('errors.database.yourVersion', { version: detectedLabel(error), supported }),
+          t('errors.database.newerDetail'),
           '',
-          `Database: ${databasePath}`,
+          t('errors.database.path', { path: databasePath }),
         ].join('\n'),
       }
     case 'unsupported-old':
       return {
-        title: 'AgentKeeper database is too old for this version',
+        title: t('errors.database.olderTitle'),
         detail: [
-          `Your database is at ${detectedLabel(error)}. ${supported}`,
-          'Install the bridge release named in the AgentKeeper release notes, open it once to upgrade the database, then update to this version.',
-          'This database was not modified.',
+          t('errors.database.yourVersion', { version: detectedLabel(error), supported }),
+          t('errors.database.olderDetail'),
+          t('errors.database.notModified'),
           '',
-          `Database: ${databasePath}`,
+          t('errors.database.path', { path: databasePath }),
         ].join('\n'),
       }
     case 'divergent-history':
     case 'damaged':
       return {
-        title: 'AgentKeeper database needs repair',
+        title: t('errors.database.repairTitle'),
         detail: [
-          'The database schema history does not match any released AgentKeeper build, so it was not upgraded.',
+          t('errors.database.repairDetail'),
           '',
           error.message,
           '',
-          `Restore a copy from ${backupDirectory} or move the database aside to start fresh.`,
-          `Database: ${databasePath}`,
+          t('errors.database.repairRestore', { path: backupDirectory }),
+          t('errors.database.path', { path: databasePath }),
         ].join('\n'),
       }
   }

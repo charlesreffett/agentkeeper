@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { HarnessAuthDetail, HarnessLimitSnapshot, HarnessUsageReader, HarnessUsageRecord } from '@agentkeeper/core'
+import { t } from '../translate'
 
 /** Grok reports cost in ticks: 10^10 per US dollar. */
 const TICKS_PER_USD = 10_000_000_000
@@ -101,9 +102,9 @@ export function grokAuthDetail(home = grokHome()): HarnessAuthDetail {
     accounts = data ? Object.values(data).flatMap((v) => (record(v) ? [record(v)!] : [])) : []
   } catch { /* missing or unreadable: treated as signed out */ }
   const account = accounts.find((a) => typeof a['refresh_token'] === 'string' || typeof a['key'] === 'string')
-  if (!account) return { type: 'cli', status: 'unauthenticated', detail: 'Not signed in to Grok.' }
+  if (!account) return { type: 'cli', status: 'unauthenticated', detail: t('harness.auth.notSignedInGrok') }
   const email = typeof account['email'] === 'string' ? account['email'] : null
-  return { type: 'cli', status: 'authenticated', detail: email ? `Signed in as ${email}.` : 'Signed in to Grok.' }
+  return { type: 'cli', status: 'authenticated', detail: email ? t('harness.auth.signedInAs', { account: email }) : t('harness.auth.signedInGrok') }
 }
 
 /** Not wired: `grok usage --json` is the intended source, but it still
@@ -111,5 +112,5 @@ export function grokAuthDetail(home = grokHome()): HarnessAuthDetail {
  *  even with a leader running. Once it answers, map its JSON here and set
  *  `readLimits: readGrokLimits` on grokHarness so the card appears. */
 export async function readGrokLimits(_runCLI: (args: string[]) => Promise<string>): Promise<HarnessLimitSnapshot> {
-  throw new Error('Grok does not report plan limits outside its app yet.')
+  throw new Error(t('errors.grokUsage.grokDoesNotReportPlanLimits'))
 }

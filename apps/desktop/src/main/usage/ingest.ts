@@ -107,7 +107,7 @@ export class UsageIngest {
       ON CONFLICT(key) DO UPDATE SET ${CHANNELS.map((c) => `${c} = MAX(${c}, excluded.${c})`).join(', ')}
     `)
     const measures = [...CHANNELS, 'requests', 'reported_cost_usd', 'computed_cost_usd', 'unpriced_tokens']
-    const addSet = measures.map((m) => `${m} = ${m} + excluded.${m}`).join(', ')
+    const addSet = measures.map((m) => `${m} = ${m} + excluded.${m}`).join(', ') // i18n-ignore: SQL
     this.addHourly = sqlite.prepare(`
       INSERT INTO usage_hourly (hour, harness_id, model, project_key, source, role_key, agency_key, origin, ${measures.join(', ')})
       VALUES (@hour, @harness, @model, @projectKey, @source, @roleKey, @agencyKey, @origin, ${measures.map((m) => `@${m}`).join(', ')})

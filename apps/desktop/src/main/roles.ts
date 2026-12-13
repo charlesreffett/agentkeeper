@@ -11,6 +11,7 @@ import {
   type RoleScope,
 } from '../shared/ipc-contract'
 import { getHarness } from './harness/index'
+import { t } from './translate'
 
 function stripAnsi(s: string): string {
   return s
@@ -288,7 +289,7 @@ export function parseRoleGenerationResponse(text: string): RolesGenerateResult {
     Array.isArray(parsed) ||
     typeof (parsed as Record<string, unknown>).systemPrompt !== 'string'
   )
-    throw new Error('Unexpected response shape from Claude')
+    throw new Error(t('errors.roles.unexpectedResponseShapeFromClaude'))
 
   const role = parsed as Record<string, unknown>
   const name = String(role.name ?? '')
@@ -311,8 +312,8 @@ export async function generateRoleContent(prompt: string): Promise<RolesGenerate
   } catch (err) {
     const e = err as NodeJS.ErrnoException & { stdout?: string; stderr?: string; code?: string }
     if (e.code === 'ENOENT')
-      throw new Error('CLI not found — make sure the agent harness is installed.')
-    const raw = e.stderr?.trim() || e.stdout?.trim() || e.message || 'unknown error'
-    throw new Error(`Role generation failed: ${stripAnsi(raw).trim()}`)
+      throw new Error(t('errors.roles.cliNotFoundMakeSureThe'))
+    const raw = e.stderr?.trim() || e.stdout?.trim() || e.message || t('errors.roles.unknownError')
+    throw new Error(t('errors.roles.roleGenerationFailed', { detail: stripAnsi(raw).trim() }))
   }
 }

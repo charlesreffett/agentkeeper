@@ -8,6 +8,7 @@ import type {
   Status,
   Model,
 } from '../../shared/voice'
+import { InternalError, t } from '../translate'
 // Messages written for users. Only these may leave the process, e.g. to the
 // mobile companion; anything else can carry URLs or provider response text.
 export class VoiceError extends Error {}
@@ -32,12 +33,12 @@ export class Registry {
   private entries = new Map<string, Engines[Direction]>()
   register(engine: Engines[Direction]) {
     const { id } = engine.descriptor
-    if (this.entries.has(id)) throw Error('Duplicate engine ' + id)
+    if (this.entries.has(id)) throw new InternalError('Duplicate engine ' + id)
     this.entries.set(id, engine)
   }
   get(id: string) {
     const engine = this.entries.get(id)
-    if (!engine) throw Error('Unknown voice engine')
+    if (!engine) throw new InternalError('Unknown voice engine')
     return engine
   }
   list(direction: Direction) {
@@ -47,7 +48,7 @@ export class Registry {
     const id = s[direction === 'stt' ? 'sttEngineId' : 'ttsEngineId']
     const reasons: string[] = []
     const choices = this.list(direction).sort((a, b) => Number(b.id === id) - Number(a.id === id))
-    if (!choices.some((d) => d.id === id)) reasons.push('Unknown engine ' + id)
+    if (!choices.some((d) => d.id === id)) reasons.push(t('errors.voice.unknownEngine', { id }))
     for (const d of choices) {
       // Never silently disclose audio or text to another network provider.
       if (d.id !== id && d.kind !== 'os' && !d.capabilities.needsModelDownload) continue
@@ -55,8 +56,8 @@ export class Registry {
       const cfg = s.engines[d.id] ?? {}
       const status = await engine.isAvailable(cfg)
       if (status.ok) return { engine, cfg, reason: reasons.join('. ') || undefined }
-      reasons.push(d.label + ': ' + (status.reason ?? 'Unavailable'))
+      reasons.push(d.label + ': ' + (status.reason ?? t('errors.voice.unavailable')))
     }
-    throw new VoiceError(reasons.join('. ') || 'No available engine')
+    throw new VoiceError(reasons.join('. ') || t('errors.voice.noEngine'))
   }
 }

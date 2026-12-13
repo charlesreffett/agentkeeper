@@ -115,7 +115,7 @@ const oppositeShortcutLabel = computed(() => `${isMac ? t('sessions.composer.key
 const deliveryLabel = (mode: 'queue' | 'steer') => mode === 'steer' ? t('sessions.composer.steer') : t('sessions.composer.queue')
 const runningSendHints = computed(() => [
   { label: deliveryLabel(defaultMidTurnDelivery.value), shortcut: 'Enter' },
-  { label: deliveryLabel(oppositeMidTurnDelivery.value), shortcut: 'Mod+Enter' },
+  { label: deliveryLabel(oppositeMidTurnDelivery.value), shortcut: 'Mod+Enter' }, // i18n-ignore: shortcut
 ])
 
 const ac = useCommandAutocomplete(text, resolvedProjectPath, computed(() => props.harnessId))

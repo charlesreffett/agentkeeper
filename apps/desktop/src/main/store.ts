@@ -5,6 +5,7 @@ import type { ProjectRemote, RecentProject } from '../shared/ipc-contract'
 import { detectRemoteSources } from './git'
 import { getDb } from './db/index'
 import { appState, projects } from './db/schema'
+import { t } from './translate'
 
 const MAX_RECENT = 20
 
@@ -91,7 +92,7 @@ export const recentProjectsStore = {
   rename(oldPath: string, newName: string, renameDir: boolean): RecentProject {
     const db = getDb()
     const row = db.select().from(projects).where(eq(projects.path, oldPath)).get()
-    if (!row) throw new Error(`Project not found: ${oldPath}`)
+    if (!row) throw new Error(t('errors.store.projectNotFound', { oldPath }))
     let newPath = oldPath
     if (renameDir) {
       newPath = path.join(path.dirname(oldPath), newName)
@@ -120,10 +121,10 @@ export const recentProjectsStore = {
   update(oldPath: string, project: RecentProject): RecentProject {
     const db = getDb()
     const row = db.select().from(projects).where(eq(projects.path, oldPath)).get()
-    if (!row) throw new Error(`Project not found: ${oldPath}`)
+    if (!row) throw new Error(t('errors.store.projectNotFound', { oldPath }))
     if (project.path !== oldPath) {
       const existing = db.select({ path: projects.path }).from(projects).where(eq(projects.path, project.path)).get()
-      if (existing) throw new Error('That source folder is already used by another project')
+      if (existing) throw new Error(t('errors.store.thatSourceFolderIsAlreadyUsed'))
     }
 
     db.transaction((tx) => {

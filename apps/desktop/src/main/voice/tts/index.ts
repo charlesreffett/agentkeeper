@@ -1,10 +1,11 @@
 import { VoiceError, type TextToSpeechEngine } from '../registry'
 import { deadline, ready, request } from '../network'
 import type { EngineConfig, Voice } from '../../../shared/voice'
+import { InternalError, t } from '../../translate'
 export const systemSpeech: TextToSpeechEngine = {
   descriptor: {
     id: 'os-speech',
-    label: 'System speech',
+    get label() { return t('errors.voice.systemSpeech') },
     kind: 'os',
     runsIn: 'renderer',
     direction: 'tts',
@@ -16,7 +17,7 @@ export const systemSpeech: TextToSpeechEngine = {
     return []
   },
   async *synthesize() {
-    throw Error('System speech requires the desktop renderer')
+    throw new InternalError('System speech requires the desktop renderer')
   },
 }
 export function remoteSpeech(id: string, label: string, endpoint?: string): TextToSpeechEngine {
@@ -38,7 +39,7 @@ export function remoteSpeech(id: string, label: string, endpoint?: string): Text
       configFields: endpoint ? ['model', 'voiceId', 'rate'] : ['endpoint', 'model', 'voiceId', 'rate'],
     },
     isAvailable: async (c) =>
-      eleven && !c.voiceId ? { ok: false, reason: 'Select an ElevenLabs voice' } : ready(id, c, !!endpoint),
+      eleven && !c.voiceId ? { ok: false, reason: t('errors.voice.selectElevenVoice') } : ready(id, c, !!endpoint),
     async listVoices(c) {
       if ((endpoint && !eleven) || !(await ready(id, c, !!endpoint)).ok) return []
       try {
@@ -84,7 +85,7 @@ export function remoteSpeech(id: string, label: string, endpoint?: string): Text
         'application/json',
         eleven ? 'xi' : 'Bearer',
       )
-      if (!res.body) throw new VoiceError('Empty speech response')
+      if (!res.body) throw new VoiceError(t('errors.voice.emptyResponse'))
       const reader = res.body.getReader()
       try {
         while (true) {

@@ -1,3 +1,5 @@
+import { t } from './translate'
+
 export type HarnessFailureKind = 'usage_limit' | 'auth' | 'config' | 'transient'
 
 export interface HarnessFailure {
@@ -19,8 +21,8 @@ const CONFIG = /binary not found|\bENOENT\b|can't run agencies|unknown model|mod
 export function classifyHarnessFailure(err: unknown): HarnessFailure {
   const raw = err instanceof Error ? err.message : String(err)
   const message = raw.length > MAX_MESSAGE_LENGTH ? `${raw.slice(0, MAX_MESSAGE_LENGTH)}…` : raw
-  if (USAGE_LIMIT.test(raw)) return { kind: 'usage_limit', retryable: false, message: `Usage limit reached — ${message}` }
-  if (AUTH.test(raw)) return { kind: 'auth', retryable: false, message: `Authentication failed — ${message}` }
+  if (USAGE_LIMIT.test(raw)) return { kind: 'usage_limit', retryable: false, message: t('errors.harness.usageLimitReached', { detail: message }) }
+  if (AUTH.test(raw)) return { kind: 'auth', retryable: false, message: t('errors.harness.authFailed', { detail: message }) }
   if (CONFIG.test(raw)) return { kind: 'config', retryable: false, message }
   return { kind: 'transient', retryable: true, message }
 }
@@ -43,7 +45,7 @@ export function harnessResultFailure(event: unknown): string | undefined {
   // Claude reports API failures (plan limits included) as subtype 'success'
   // with is_error and the user-facing text in `result`.
   if (typeof result['result'] === 'string' && result['result'].trim()) return result['result'].trim()
-  return `Harness turn failed${subtype ? ` (${subtype})` : ''}`
+  return subtype ? t('errors.harness.turnFailedWithReason', { reason: subtype }) : t('errors.harness.turnFailed')
 }
 
 export const MAX_RECONNECT_ATTEMPTS = 5

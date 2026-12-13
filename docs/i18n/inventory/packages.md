@@ -32,9 +32,9 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 406 | error | developer | No harness registered |
-| 408 | error | developer | Default harness '${…}' not found |
-| 413 | error | developer | Harness '${…}' not registered |
+| 408 | error | developer | No harness registered |
+| 410 | error | developer | Default harness '${…}' not found |
+| 415 | error | developer | Harness '${…}' not registered |
 
 ## `packages/sdk/src/manifest.ts` (23)
 

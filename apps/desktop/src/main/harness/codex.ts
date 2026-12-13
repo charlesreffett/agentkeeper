@@ -11,6 +11,8 @@ import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
 import { withCodexAppServer } from './codex-app-server'
 import { cliFlagChoices } from './cli-help'
 import { codexLimitsFromAppServer, codexUsageReader, readCodexLimits, requestCodexRateLimits } from './codex-usage'
+import { t } from '../translate'
+import type { MessageKey } from '../../shared/i18n/messages'
 
 const execFileAsync = promisify(execFile)
 const CODEX_BIN: BinConfig = { harnessId: 'codex', fallbackBins: ['codex'], envVar: 'CODEX_BIN' }
@@ -38,7 +40,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     try {
       const live = codexLimitsFromAppServer(await requestCodexRateLimits(this.bin(), await resolveHarnessEnvironment(this)), Date.now())
       if (live) return live
-      throw new Error('Codex returned no plan limits.')
+      throw new Error(t('errors.codex.codexReturnedNoPlanLimits'))
     } catch (error) {
       // Builds without `account/rateLimits/read` only report limits in rollout logs.
       const logged = await readCodexLimits(this.getSessionsRoot())
@@ -51,13 +53,17 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     agencies: false, modelSelection: 'turn', customModels: true,
     skillInvocation: 'sigil',
   }
-  readonly configuration = {
-    fields: [
-      { id: 'home', label: 'Codex home', type: 'path' as const, env: 'CODEX_HOME', placeholder: '~/.codex', description: 'Use a separate Codex profile.' },
-      { id: 'apiKey', label: 'OpenAI API key', type: 'secret' as const, secret: true as const, env: 'OPENAI_API_KEY', placeholder: 'sk-…', description: 'Optional API key stored in the OS keychain.' },
-    ],
+  get configuration() {
+    return {
+      fields: [
+        { id: 'home', label: t('harness.config.codexHome'), type: 'path' as const, env: 'CODEX_HOME', placeholder: '~/.codex', description: t('harness.config.codexHomeHint') },
+        { id: 'apiKey', label: t('harness.config.openaiApiKey'), type: 'secret' as const, secret: true as const, env: 'OPENAI_API_KEY', placeholder: 'sk-…', description: t('harness.config.apiKeyHint') }, // i18n-ignore: key format
+      ],
+    }
   }
-  readonly authentication = { login: { command: 'codex', args: ['login'], label: 'Authenticate' } }
+  get authentication() {
+    return { login: { command: 'codex', args: ['login'], label: t('harness.config.authenticate') } }
+  }
   readonly maintenance: HarnessMaintenanceDescriptor = {
     binary: () => resolveBin(CODEX_BIN),
     npmPackage: '@openai/codex',
@@ -72,7 +78,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
 
   private bin(): string {
     const bin = resolveBin(CODEX_BIN)
-    if (!bin) throw new Error('Codex binary not found — install `codex`, set CODEX_BIN, or configure a bin path in settings.')
+    if (!bin) throw new Error(t('errors.codex.codexBinaryNotFoundInstallCodex'))
     return bin
   }
 
@@ -154,7 +160,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
       }
       if (!outcome || outcome.error || turnFailed) {
         const detail = providerError ?? meaningfulStderr(stderr)
-        const base = outcome?.error?.message ?? 'Codex turn failed'
+        const base = outcome?.error?.message ?? t('harness.errors.codexTurnFailed')
         throw new Error(detail ? `${base}: ${detail}` : base)
       }
       yield { type: 'result', subtype: 'success', session_id: sessionId, result: finalText }
@@ -215,8 +221,8 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   async runCLI(args: string[], options?: HarnessCLIOptions) { const env = await resolveHarnessEnvironment(this, options?.env); return (await execFileAsync(this.bin(), args, { cwd: options?.cwd, env: { ...process.env, ...env }, timeout: options?.timeout })).stdout }
   async resolveAuth(): Promise<HarnessAuth> { return { type: 'cli' } }
   async probeAuthDetail(): Promise<HarnessAuthDetail> {
-    try { await this.runCLI(['login', 'status'], { timeout: 5_000 }); return { type: 'cli', status: 'authenticated', detail: 'Codex login is configured.' } }
-    catch { return { type: 'cli', status: 'unauthenticated', detail: 'Not authenticated — run `codex login`.' } }
+    try { await this.runCLI(['login', 'status'], { timeout: 5_000 }); return { type: 'cli', status: 'authenticated', detail: t('harness.auth.codexLoginConfigured') } }
+    catch { return { type: 'cli', status: 'unauthenticated', detail: t('harness.auth.codexNotAuthenticated') } }
   }
   async probeAvailability(): Promise<HarnessAvailability> {
     try { await this.runCLI(['--version']); return { available: true } }
@@ -225,10 +231,10 @@ export class CodexHarnessAdapter implements HarnessAdapter {
 }
 
 const CODEX_FULL_ACCESS = 'danger-full-access'
-const CODEX_SANDBOX_TEXT: Record<string, { label: string; description: string }> = {
-  'read-only': { label: 'Read only', description: 'Commands run sandboxed and cannot write files.' },
-  'workspace-write': { label: 'Workspace write', description: 'Commands may write inside the workspace only.' },
-  [CODEX_FULL_ACCESS]: { label: 'Full access', description: 'No sandbox and no approval prompts.' },
+const CODEX_SANDBOX_TEXT: Record<string, { label: MessageKey; description: MessageKey }> = {
+  'read-only': { label: 'harness.permission.codex.readOnly', description: 'harness.permission.codex.readOnlyHint' },
+  'workspace-write': { label: 'harness.permission.codex.workspaceWrite', description: 'harness.permission.codex.workspaceWriteHint' },
+  [CODEX_FULL_ACCESS]: { label: 'harness.permission.codex.fullAccess', description: 'harness.permission.codex.fullAccessHint' },
 }
 
 /** Sandbox policies from `codex exec --help`. Full access is the default to
@@ -236,8 +242,8 @@ const CODEX_SANDBOX_TEXT: Record<string, { label: string; description: string }>
 export function codexPermissionModes(help: string): HarnessPermissionMode[] {
   return cliFlagChoices(help, '--sandbox').map((value) => ({
     value,
-    label: CODEX_SANDBOX_TEXT[value]?.label ?? value,
-    ...(CODEX_SANDBOX_TEXT[value] ? { description: CODEX_SANDBOX_TEXT[value].description } : {}),
+    label: CODEX_SANDBOX_TEXT[value] ? t(CODEX_SANDBOX_TEXT[value].label) : value,
+    ...(CODEX_SANDBOX_TEXT[value] ? { description: t(CODEX_SANDBOX_TEXT[value].description) } : {}),
     ...(value === CODEX_FULL_ACCESS ? { isDefault: true } : {}),
   }))
 }
@@ -351,7 +357,7 @@ async function stageCodexImages(images: CodexImageInput[]): Promise<{ paths: str
  * events on stdout; stderr only carries its stdin banner. `turn.failed` is
  * terminal and wins over interim `error` events. */
 export function codexFailureMessage(event: { type?: string; message?: string; error?: { message?: string } }): string | undefined {
-  if (event.type === 'turn.failed') return event.error?.message?.trim() || 'turn failed'
+  if (event.type === 'turn.failed') return event.error?.message?.trim() || t('harness.errors.turnFailed')
   if (event.type === 'error' && typeof event.message === 'string') return event.message.trim() || undefined
   return undefined
 }

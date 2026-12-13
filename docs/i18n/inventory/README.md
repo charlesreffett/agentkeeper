@@ -12,18 +12,12 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 
 | Area | Files | Strings | User | Agent | Developer | Low confidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Renderer — sessions, transcript, composer](renderer-sessions.md) | 2 | 4 | 4 | 0 | 0 | 0 |
-| [Renderer — planner](renderer-planner.md) | 2 | 2 | 2 | 0 | 0 | 0 |
-| [Renderer — roles, agencies, graph](renderer-agencies.md) | 4 | 4 | 4 | 0 | 0 | 0 |
-| [Renderer — usage](renderer-usage.md) | 1 | 3 | 3 | 0 | 0 | 0 |
-| [Renderer — settings](renderer-settings.md) | 5 | 8 | 8 | 0 | 0 | 0 |
 | [Renderer — other components, composables, stores, lib](renderer-other.md) | 1 | 1 | 0 | 1 | 0 | 0 |
 | [Shared — labels and messages crossing main ↔ renderer](shared.md) | 7 | 59 | 0 | 19 | 40 | 1 |
-| [Main — native menus, dialogs, notifications](main-native.md) | 3 | 32 | 32 | 0 | 0 | 0 |
-| [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 7 | 230 | 64 | 166 | 0 | 8 |
-| [Main — errors and status text surfaced to the UI](main-other.md) | 60 | 487 | 475 | 2 | 10 | 16 |
+| [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 6 | 166 | 0 | 166 | 0 | 7 |
+| [Main — errors and status text surfaced to the UI](main-other.md) | 22 | 141 | 0 | 10 | 131 | 6 |
 | [Plugin — GitHub](plugin-github.md) | 5 | 86 | 86 | 0 | 0 | 0 |
 | [Plugin — Jira](plugin-jira.md) | 5 | 143 | 143 | 0 | 0 | 1 |
 | [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 60 | 0 | 0 | 60 | 12 |
-| [Build config and static assets](build-config.md) | 3 | 4 | 4 | 0 | 0 | 0 |
-| **Total** | **111** | **1123** | **825** | **188** | **110** | **38** |
+| [Build config and static assets](build-config.md) | 2 | 3 | 3 | 0 | 0 | 0 |
+| **Total** | **54** | **659** | **232** | **196** | **231** | **27** |

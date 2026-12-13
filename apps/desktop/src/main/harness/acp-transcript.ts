@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import readline from 'node:readline'
 import type { ContentBlock, SessionTranscript, TranscriptEvent } from '../../shared/ipc-contract'
+import { t } from '../translate'
 
 type Role = 'user' | 'assistant'
 
@@ -22,7 +23,7 @@ function toolOutputOf(update: Record<string, unknown>): unknown {
         const text = textOf(entry['content'])
         return text ? [text] : []
       }
-      if (entry['type'] === 'diff' && typeof entry['path'] === 'string') return [`Edited ${entry['path']}`]
+      if (entry['type'] === 'diff' && typeof entry['path'] === 'string') return [t('harness.transcript.edited', { path: entry['path'] })]
       return []
     })
     if (texts.length) return texts.join('\n')

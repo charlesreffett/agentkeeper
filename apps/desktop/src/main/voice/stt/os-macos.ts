@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { VoiceError, type SpeechToTextEngine } from '../registry'
+import { t } from '../../translate'
 const helper = () =>
   join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'out/native'), 'speech-helper')
 export const macSpeech: SpeechToTextEngine = {
@@ -21,15 +22,14 @@ export const macSpeech: SpeechToTextEngine = {
     configFields: ['language'],
     // Fallback to this engine forces on-device recognition; an explicit choice
     // does not, so the user must know audio can leave the Mac.
-    disclosure:
-      'If this Mac cannot recognize the language on-device, Apple may process your audio on its servers.',
+    get disclosure() { return t('errors.voice.appleDisclosure') },
   },
   isAvailable: () =>
     process.platform !== 'darwin'
-      ? { ok: false, reason: 'Requires macOS' }
+      ? { ok: false, reason: t('errors.voice.requiresMacos') }
       : existsSync(helper())
         ? { ok: true }
-        : { ok: false, reason: 'Build the macOS speech helper first' },
+        : { ok: false, reason: t('errors.voice.buildHelper') },
   transcribe(pcm, c) {
     return new Promise((resolve, reject) => {
       const child = execFile(
@@ -40,11 +40,11 @@ export const macSpeech: SpeechToTextEngine = {
         { signal: c.signal, timeout: 60000 + (pcm.byteLength / 32000) * 2000, maxBuffer: 64 * 1024 * 1024 },
         (error, out) => {
           if (error)
-            return reject(new VoiceError('Apple Speech failed. Check Speech Recognition permissions and language.'))
+            return reject(new VoiceError(t('errors.voice.appleFailed')))
           try {
             resolve({ text: JSON.parse(out.trim().split('\n').pop()!).text })
           } catch {
-            reject(new VoiceError('Invalid speech result'))
+            reject(new VoiceError(t('errors.voice.invalidResult')))
           }
         },
       )

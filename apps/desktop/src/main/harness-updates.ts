@@ -14,6 +14,7 @@ import {
 import { invalidateCapabilities } from './capabilities'
 import { invalidateAvailableModels, refreshAvailableModels } from './models'
 import { settingsStore } from './settings'
+import { t } from './translate'
 
 const execFileAsync = promisify(execFile)
 
@@ -197,8 +198,8 @@ function runUpdater(executable: string, args: string[], env?: Record<string, str
 
 export async function updateHarness(harnessId: string): Promise<HarnessVersionState> {
   const adapter = harnessRegistry.get(harnessId)
-  if (!adapter?.maintenance) throw new Error(`Harness '${harnessId}' can't be updated from AgentKeeper.`)
-  if (updating.has(harnessId)) throw new Error(`${adapter.name} is already updating.`)
+  if (!adapter?.maintenance) throw new Error(t('errors.harnessUpdates.harnessCanTBeUpdatedFrom', { harnessId }))
+  if (updating.has(harnessId)) throw new Error(t('errors.harnessUpdates.isAlreadyUpdating', { name: adapter.name }))
   updating.add(harnessId)
   patch(adapter, { activity: 'updating' })
   // Global installs share package managers that don't tolerate concurrent
@@ -213,8 +214,8 @@ export async function updateHarness(harnessId: string): Promise<HarnessVersionSt
     const entry = plans.get(harnessId)
     if (!entry || !entry.plan.executable) {
       throw new Error(resolved.updateCommand
-        ? `${adapter.name} can't be updated from AgentKeeper. Run \`${resolved.updateCommand}\` in a terminal.`
-        : `${adapter.name} was installed by a tool AgentKeeper doesn't recognize. Update it the way you installed it.`)
+        ? t('errors.harnessUpdates.runInTerminal', { name: adapter.name, command: resolved.updateCommand })
+        : t('errors.harnessUpdates.unknownInstaller', { name: adapter.name }))
     }
     const fromVersion = resolved.currentVersion
 
@@ -226,12 +227,12 @@ export async function updateHarness(harnessId: string): Promise<HarnessVersionSt
       result = code === 0
         ? {
             outcome: changed ? 'updated' : 'unchanged', fromVersion, toVersion,
-            message: changed ? `Updated to ${toVersion}.` : `Still on ${toVersion ?? fromVersion ?? 'the same version'}; the updater found nothing newer.`,
+            message: changed ? t('errors.harnessUpdates.updatedTo', { version: toVersion }) : t('errors.harnessUpdates.stillOn', { version: toVersion ?? fromVersion ?? t('errors.harnessUpdates.sameVersion') }),
             output: changed ? null : output.trim() || null, finishedAt: Date.now(),
           }
         : {
             outcome: 'failed', fromVersion, toVersion,
-            message: `\`${entry.plan.command}\` exited with ${code === null ? 'a signal' : `code ${code}`}.`,
+            message: code === null ? t('errors.harnessUpdates.exitedSignal', { command: entry.plan.command }) : t('errors.harnessUpdates.exitedCode', { command: entry.plan.command, code }),
             output: output.trim() || null, finishedAt: Date.now(),
           }
       if (changed) {

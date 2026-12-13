@@ -6,6 +6,7 @@ import { readSession } from './sessions'
 import { captureImages, digest, readContext, storedImages, writeContext } from './context-store'
 import { composeHistory, readAgentEvents, recentHistory, visibleText } from '../shared/transcript-history'
 import { contextText, suggestSummary, type ContextChoice, type ContextNotes, type ContextPreview } from '../shared/session-context'
+import { t } from './translate'
 
 export function fallbackPermission(target: string) {
   if (target === 'codex' || target === 'claude-code') return 'Full access (no approval prompts)'
@@ -15,7 +16,7 @@ export function fallbackPermission(target: string) {
 export async function sessionPreview(id: string, harness?: string, model?: string, held = false, pendingImages: string[] = []): Promise<ContextPreview> {
   const agent = getAgent(id)
   const session = agent && getSession(agent.sessionLocalId)
-  if (!agent || !session) throw new Error('Session no longer exists.')
+  if (!agent || !session) throw new Error(t('errors.sessionContext.sessionNoLongerExists'))
   const target = harness ?? agent.harnessId ?? session.harnessId ?? 'claude-code'
   const agencyMode = session.agencyId ? ((await getCapabilities(target)).agencies ? 'team' : 'solo') : undefined
   const permission = await permissionModeFor(target, agencyMode ? undefined : session.permissionMode)
@@ -57,27 +58,27 @@ export async function sessionPreview(id: string, harness?: string, model?: strin
 }
 
 export function prepareChoice(preview: ContextPreview, choice: ContextChoice, switching: boolean) {
-  if (preview.revision !== choice.revision) throw new Error('Session changed. Refresh the preview and try again.')
+  if (preview.revision !== choice.revision) throw new Error(t('errors.sessionContext.sessionChangedRefreshThePreviewAnd'))
   const images = [...new Set(choice.images)]
   const captions: Record<string, string> = {}
   let size = 0
   for (const key of images) {
     const image = preview.images.find(i => i.digest === key)
-    if (!image) throw new Error('Image unavailable.')
+    if (!image) throw new Error(t('errors.sessionContext.imageUnavailable'))
     if (choice.captions[key]) captions[key] = choice.captions[key]!.trim().slice(0, 500)
-    if (!preview.imageInput && !captions[key] && switching) throw new Error('Describe or deselect images for this text-only adapter.')
+    if (!preview.imageInput && !captions[key] && switching) throw new Error(t('errors.sessionContext.describeOrDeselectImagesForThis'))
     size += image.size
   }
   if (switching && !preview.imageInput && preview.pendingImages.some(key => !captions[key])) {
-    throw new Error('Select and describe each interrupted image or choose an image-capable harness.')
+    throw new Error(t('errors.sessionContext.selectAndDescribeEachInterruptedImage'))
   }
-  if (images.length > 8 || size > 16_000_000) throw new Error('Select up to 8 images totaling 12 MB.')
+  if (images.length > 8 || size > 16_000_000) throw new Error(t('errors.sessionContext.selectUpTo8ImagesTotaling'))
   const notes: ContextNotes = {
     summary: choice.summary.trim(), images, captions, pins: [...new Set(choice.pins)],
     search: !preview.agencyMode && choice.search === true,
   }
   const prefix = composeHistory(preview.objective, preview.recent, contextText(notes))
-  if (contextText(notes).length > 6500 || prefix.length > preview.budget) throw new Error('Shorten your notes or remove some pins to fit the context budget.')
+  if (contextText(notes).length > 6500 || prefix.length > preview.budget) throw new Error(t('errors.sessionContext.shortenYourNotesOrRemoveSome'))
   const descriptions = preview.imageInput ? undefined : preview.pendingImages.filter(key => captions[key])
   return { notes, pending: { prefix, images: preview.imageInput ? images : [], descriptions } }
 }

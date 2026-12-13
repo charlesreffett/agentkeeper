@@ -12,6 +12,7 @@ import { secrets, SECRET_KEYS } from '../secrets'
 import { resolveBin, type BinConfig } from './bin'
 import { isMissingBinary } from './diagnostics'
 import { bridgeSdkMcpServer } from './mcp-http-bridge'
+import { t, InternalError } from '../translate'
 
 const execFileAsync = promisify(execFile)
 
@@ -47,7 +48,7 @@ const SERVER_START_TIMEOUT_MS = 15_000
  *  plan-limit reading of its own. Once its server reports one, map it here
  *  and add `readLimits()` to OpenCodeHarnessAdapter so the card appears. */
 export async function readOpenCodeLimits(): Promise<HarnessLimitSnapshot> {
-  throw new Error('OpenCode does not report plan limits yet.')
+  throw new Error(t('errors.opencode.opencodeDoesNotReportPlanLimits'))
 }
 
 export class OpenCodeHarnessAdapter implements HarnessAdapter {
@@ -71,8 +72,8 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     customModels: true,
     skillInvocation: 'none',
   }
-  readonly authentication = {
-    login: { command: 'opencode', args: ['auth', 'login'], label: 'Authenticate' },
+  get authentication() {
+    return { login: { command: 'opencode', args: ['auth', 'login'], label: t('harness.config.authenticate') } }
   }
   readonly maintenance: HarnessMaintenanceDescriptor = {
     binary: () => resolveBin(OPENCODE_BIN),
@@ -108,9 +109,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     this.starting = (async () => {
       const bin = resolveBin(OPENCODE_BIN)
       if (!bin) {
-        throw new Error(
-          "OpenCode binary not found — install `opencode`, set OPENCODE_BIN, or configure a bin path in settings.",
-        )
+        throw new Error(t('harness.auth.opencodeBinaryNotFound'))
       }
       const port = 4096 + Math.floor(Math.random() * 1000)
       // No `signal` here: the server is a singleton shared across every
@@ -160,7 +159,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     try {
       // Create a session — if resuming, link to the parent session.
       const sessionBody: { title: string; parentID?: string } = {
-        title: 'AgentKeeper Session',
+        title: 'AgentKeeper Session', // i18n-ignore: stored in OpenCode
       }
       if (options.resume) {
         sessionBody.parentID = options.resume
@@ -170,7 +169,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
         query: { directory: options.cwd },
       })
       if (!sessionResp.data) {
-        throw new Error(`Failed to create OpenCode session: ${JSON.stringify(sessionResp.error)}`)
+        throw new Error(t('errors.opencode.failedToCreateOpencodeSession', { detail: JSON.stringify(sessionResp.error) }))
       }
       const sessionId = sessionResp.data.id
 
@@ -295,7 +294,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
         })
 
         if (!promptResp.response.ok) {
-          throw new Error(`OpenCode prompt failed: ${promptResp.response.status}`)
+          throw new Error(t('errors.opencode.opencodePromptFailed', { status: promptResp.response.status }))
         }
         firstTurn = false
 
@@ -314,7 +313,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
         // the driver as a stream error (status 'error' + onTerminalError)
         // instead of letting the generator end on a success-looking turn.
         if (turnError !== undefined) {
-          throw new Error(turnError || 'OpenCode session errored')
+          throw new Error(turnError || t('harness.errors.opencodeSessionErrored'))
         }
         // A turn that ends without a result (stream died, no idle) is also
         // terminal — don't loop back to wait for input that will never produce
@@ -559,7 +558,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
           yield {
             type: 'result',
             subtype: 'error',
-            error: error?.['message'] ?? 'Unknown OpenCode error',
+            error: error?.['message'] ?? t('harness.errors.opencodeUnknownError'),
           }
           return
         }
@@ -702,9 +701,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
   async runCLI(args: string[], options?: HarnessCLIOptions): Promise<string> {
     const bin = resolveBin(OPENCODE_BIN)
     if (!bin) {
-      throw new Error(
-        "OpenCode binary not found — install `opencode`, set OPENCODE_BIN, or configure a bin path in settings.",
-      )
+      throw new Error(t('harness.auth.opencodeBinaryNotFound'))
     }
     const { stdout } = await execFileAsync(bin, args, {
       cwd: options?.cwd,
@@ -729,7 +726,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     if (!bin) {
       return {
         available: false,
-        reason: "`opencode` not found on PATH — install opencode or set OPENCODE_BIN.",
+        reason: t('harness.auth.opencodeNotOnPath'),
       }
     }
     try {
@@ -739,12 +736,12 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
       if (isMissingBinary(error)) {
         return {
           available: false,
-          reason: "`opencode` not found on PATH — install opencode or set OPENCODE_BIN.",
+          reason: t('harness.auth.opencodeNotOnPath'),
         }
       }
       return {
         available: false,
-        reason: `\`opencode --version\` failed: ${error instanceof Error ? error.message : String(error)}`,
+        reason: t('harness.auth.versionFailed', { command: 'opencode --version', detail: error instanceof Error ? error.message : String(error) }),
       }
     }
   }
@@ -763,21 +760,21 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     }
     const apiKey = await secrets.get(SECRET_KEYS.anthropicApiKey)
     const providerDetail = providers.length > 0
-      ? `Logged in: ${providers.join(', ')}.`
-      : 'No `opencode auth login` providers.'
+      ? t('harness.auth.loggedIn', { providers: providers.join(', ') })
+      : t('harness.auth.noOpencodeProviders')
     if (providers.length > 0 || apiKey) {
       return {
         type: 'provider',
         status: 'authenticated',
         providers,
-        detail: `${providerDetail}${apiKey ? ' Sessions may also use the stored Anthropic API key.' : ''}`,
+        detail: apiKey ? t('harness.auth.alsoApiKey', { detail: providerDetail }) : providerDetail,
       }
     }
     return {
       type: 'provider',
       status: 'unauthenticated',
       providers: [],
-      detail: 'Not authenticated — run `opencode auth login` or add an Anthropic API key in Settings.',
+      detail: t('harness.auth.opencodeNotAuthenticated'),
     }
   }
 }
@@ -820,16 +817,16 @@ function spawnServer(
 
     const id = setTimeout(() => {
       stop()
-      finish(new Error(`Timeout waiting for OpenCode server to start after ${SERVER_START_TIMEOUT_MS}ms`))
+      finish(new Error(t('errors.opencode.timeoutWaitingForOpencodeServerTo', { timeout: SERVER_START_TIMEOUT_MS })))
     }, SERVER_START_TIMEOUT_MS)
 
     const onAbort = (): void => {
       stop()
-      finish(signal?.reason instanceof Error ? signal.reason : new Error('Aborted'))
+      finish(signal?.reason instanceof Error ? signal.reason : new InternalError('Aborted'))
     }
     const onExit = (code: number): void => {
       stop()
-      finish(new Error(`OpenCode server exited with code ${code}`))
+      finish(new Error(t('errors.opencode.opencodeServerExitedWithCode', { code })))
     }
     const onError = (error: Error): void => {
       stop()
@@ -908,7 +905,7 @@ function assertOpenCodeMcpConnected(
   const status = statuses?.[name]
   if (status?.status === 'connected') return
   const detail = status?.error ? `: ${status.error}` : ''
-  throw new Error(`Failed to connect OpenCode MCP server '${name}'${detail}`)
+  throw new Error(t('errors.opencode.failedToConnectOpencodeMcpServer', { name, detail }))
 }
 
 /** Check if an error is a connection/network error that indicates the server died. */
@@ -920,6 +917,6 @@ function isConnectionError(error: unknown): boolean {
 
 export function assertOpenCodeTurnCompleted(sawResult: boolean): void {
   if (!sawResult) {
-    throw new Error('OpenCode event stream ended before the turn completed')
+    throw new Error(t('errors.opencode.opencodeEventStreamEndedBeforeThe'))
   }
 }

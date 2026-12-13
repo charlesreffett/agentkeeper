@@ -1,5 +1,6 @@
 import type { HarnessCapabilities } from '@agentkeeper/core'
 import type { LiveSessionStatus, SetModelResult } from '../shared/ipc-contract'
+import { t } from './translate'
 
 type Rejection = Exclude<SetModelResult, { ok: true }>
 
@@ -8,14 +9,14 @@ export function modelSelectionRejection(
   status: LiveSessionStatus,
 ): Rejection | null {
   if (mutability === 'draft-only') {
-    return { ok: false, reason: 'model-selection-unsupported', message: 'This harness fixes the model when the session starts.' }
+    return { ok: false, reason: 'model-selection-unsupported', message: t('errors.models.fixedAtStart') }
   }
   if (status === 'running' || status === 'starting') {
     if (mutability === 'turn') return null
-    return { ok: false, reason: 'session-running', message: 'Wait for the current turn to finish before changing models.' }
+    return { ok: false, reason: 'session-running', message: t('errors.models.waitForTurn') }
   }
   if (status === 'error' || status === 'completed' || status === 'inactive') {
-    return { ok: false, reason: 'session-terminal', message: `Cannot change the model on a ${status} session.` }
+    return { ok: false, reason: 'session-terminal', message: t('errors.models.terminalSession') }
   }
   return null
 }

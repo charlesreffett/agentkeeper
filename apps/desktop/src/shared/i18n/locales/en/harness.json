@@ -1,0 +1,94 @@
+{
+  "permission": {
+    "claude": {
+      "bypassPermissions": "Full access",
+      "acceptEdits": "Auto-accept edits",
+      "manual": "Supervised",
+      "dontAsk": "Don't ask",
+      "auto": "Auto",
+      "plan": "Plan",
+      "bypassPermissionsHint": "Allow commands and edits without prompts.",
+      "acceptEditsHint": "Approve edits; other actions follow your permission rules.",
+      "manualHint": "Actions not allowed by your permission rules need approval.",
+      "dontAskHint": "Deny anything your permission rules do not allow.",
+      "autoHint": "Claude decides which actions need approval.",
+      "planHint": "Create a plan before making changes."
+    },
+    "codex": {
+      "readOnly": "Read only",
+      "readOnlyHint": "Commands run sandboxed and cannot write files.",
+      "workspaceWrite": "Workspace write",
+      "workspaceWriteHint": "Commands may write inside the workspace only.",
+      "fullAccess": "Full access",
+      "fullAccessHint": "No sandbox and no approval prompts."
+    }
+  },
+  "config": {
+    "claudeConfigDir": "Config directory",
+    "claudeConfigDirHint": "Use a separate Claude Code profile without changing HOME.",
+    "anthropicApiKey": "Anthropic API key",
+    "anthropicApiKeyHint": "Optional Console API key stored in the OS keychain.",
+    "authenticate": "Authenticate",
+    "codexHome": "Codex home",
+    "codexHomeHint": "Use a separate Codex profile.",
+    "openaiApiKey": "OpenAI API key",
+    "apiKeyHint": "Optional API key stored in the OS keychain."
+  },
+  "limits": {
+    "weekly": "Weekly",
+    "weeklyScoped": "Weekly · {scope}",
+    "fiveHour": "5-hour",
+    "usageLimit": "Usage limit",
+    "days": "{count}-day | {count}-day",
+    "hours": "{count}-hour | {count}-hour",
+    "apps": "apps",
+    "extraUsage": "Extra usage (monthly)",
+    "claudeNotReported": "Claude Code did not report usage limits.",
+    "notAvailableForLogin": "Plan limits are not available for this login.",
+    "subscriptionOnly": "Plan limits apply only to Claude subscriptions; API key, Bedrock and Vertex usage is billed per token.",
+    "apiKeyLogin": "Plan limits apply only to Claude subscriptions; this login uses an API key, billed per token.",
+    "codexNotReported": "Codex did not report plan limits for this login.",
+    "noCodexSessions": "No Codex sessions found.",
+    "noRecentCodexActivity": "No recent Codex activity has reported plan limits yet."
+  },
+  "exit": {
+    "code": "Harness exited with code {code}",
+    "signal": "Harness exited with signal {signal}"
+  },
+  "auth": {
+    "signedInAs": "Signed in as {account}.",
+    "notSignedInCursor": "Not signed in to Cursor.",
+    "reliesOnOwnLogin": "Relies on {name}’s own login.",
+    "claudeBinaryNotFound": "Claude binary not found — install Claude Code, set CLAUDE_BIN, or configure a bin path in settings.",
+    "anthropicKeyStored": "Anthropic API key stored in the keychain.",
+    "claudeLoginConfigured": "Claude Code login is configured.",
+    "claudeNotAuthenticated": "Not authenticated — run `claude auth login`.",
+    "versionFailed": "`{command}` failed: {detail}",
+    "claudeNotOnPath": "`claude` not found on PATH — install Claude Code or set CLAUDE_BIN.",
+    "codexLoginConfigured": "Codex login is configured.",
+    "codexNotAuthenticated": "Not authenticated — run `codex login`.",
+    "notSignedInGrok": "Not signed in to Grok.",
+    "signedInGrok": "Signed in to Grok.",
+    "opencodeBinaryNotFound": "OpenCode binary not found — install `opencode`, set OPENCODE_BIN, or configure a bin path in settings.",
+    "opencodeNotOnPath": "`opencode` not found on PATH — install opencode or set OPENCODE_BIN.",
+    "loggedIn": "Logged in: {providers}.",
+    "alsoApiKey": "{detail} Sessions may also use the stored Anthropic API key.",
+    "opencodeNotAuthenticated": "Not authenticated — run `opencode auth login` or add an Anthropic API key in Settings.",
+    "noOpencodeProviders": "No `opencode auth login` providers.",
+    "apiKeyConfigured": "API key configured.",
+    "reliesOnBinaryLogin": "Relies on the binary’s own login."
+  },
+  "errors": {
+    "defaultModel": "Default",
+    "acpRequestFailed": "ACP request failed",
+    "codexRejected": "Codex rejected the request.",
+    "codexTurnFailed": "Codex turn failed",
+    "turnFailed": "turn failed",
+    "opencodeSessionErrored": "OpenCode session errored",
+    "opencodeUnknownError": "Unknown OpenCode error"
+  },
+  "transcript": {
+    "interrupted": "Interrupted.",
+    "edited": "Edited {path}"
+  }
+}

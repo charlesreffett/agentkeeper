@@ -130,15 +130,15 @@ async function startCliSocket(): Promise<void> {
       const line = buf.slice(0, nl)
       buf = buf.slice(nl + 1)
       let cmd: { cmd: string; dirPath?: string; pluginId?: string }
-      try { cmd = JSON.parse(line) } catch { socket.write(JSON.stringify({ ok: false, error: 'invalid JSON' }) + '\n'); return }
+      try { cmd = JSON.parse(line) } catch { socket.write(JSON.stringify({ ok: false, error: 'invalid JSON' }) + '\n'); return } // i18n-ignore: dev control socket
       if (cmd.cmd === 'loadDev' && cmd.dirPath) {
-        socket.write(JSON.stringify({ ok: false, error: 'Unpacked plugins must be loaded and reviewed in AgentKeeper Settings' }) + '\n')
+        socket.write(JSON.stringify({ ok: false, error: 'Unpacked plugins must be loaded and reviewed in AgentKeeper Settings' }) + '\n') // i18n-ignore: dev control socket
       } else if (cmd.cmd === 'unloadDev' && cmd.pluginId) {
         unloadDevPlugin(cmd.pluginId)
           .then(() => socket.write(JSON.stringify({ ok: true }) + '\n'))
           .catch((err: Error) => socket.write(JSON.stringify({ ok: false, error: err.message }) + '\n'))
       } else {
-        socket.write(JSON.stringify({ ok: false, error: `unknown command: ${cmd.cmd}` }) + '\n')
+        socket.write(JSON.stringify({ ok: false, error: `unknown command: ${cmd.cmd}` }) + '\n') // i18n-ignore: dev control socket
       }
     })
   })
@@ -299,7 +299,7 @@ app.whenReady().then(async () => {
       applicationVersion: app.getVersion(),
       version: '',
       credits: '',
-      copyright: 'Copyright © 2024',
+      copyright: 'Copyright © 2024', // i18n-ignore: legal notice
     })
   }
   const userData = app.getPath('userData')

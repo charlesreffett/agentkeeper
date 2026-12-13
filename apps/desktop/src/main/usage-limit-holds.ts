@@ -1,4 +1,5 @@
 import type { UsageLimitHold } from '../shared/ipc-contract'
+import { t, InternalError } from './translate'
 
 // Reset times are minute-rounded in CLI messages and the provider may lag the
 // advertised instant slightly; retrying right on the boundary just re-hits it.
@@ -78,7 +79,7 @@ export class UsageLimitHolds<P> {
   setAutoContinue(agentLocalId: string, enabled: boolean): UsageLimitHold | null {
     const entry = this.holds.get(agentLocalId)
     if (!entry) return null
-    if (enabled && entry.info.uncertain) throw new Error('Review the interrupted request before continuing.')
+    if (enabled && entry.info.uncertain) throw new Error(t('errors.usageLimitHolds.reviewTheInterruptedRequestBeforeContinuing'))
     entry.info.autoContinue = enabled
     entry.info.nextAttemptAt = enabled ? this.nextAttempt(entry.info) : null
     this.deps.persist?.(agentLocalId, entry, false)
@@ -90,7 +91,7 @@ export class UsageLimitHolds<P> {
   /** Continue a held agent immediately, e.g. after the user bought extra usage. */
   async continueNow(agentLocalId: string): Promise<void> {
     const entry = this.take(agentLocalId, true)
-    if (!entry) throw new Error(`No usage-limit hold for agent ${agentLocalId}`)
+    if (!entry) throw new InternalError(`No usage-limit hold for agent ${agentLocalId}`)
     await this.retry(entry)
   }
 

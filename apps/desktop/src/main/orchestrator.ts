@@ -36,6 +36,7 @@ import * as registry from './session-registry'
 import type { Agent } from './session-registry'
 import { createPlan, updatePlan, getPlanByRef, linkSessionToPlan } from './plans'
 import { describePlanForAgent, formatReview, recordProgress, resolveCaller, reviewPush } from './plan-orchestration'
+import { t, InternalError } from './translate'
 
 interface AgencyRoleRestartParams {
   systemPromptAppend: string
@@ -1340,16 +1341,16 @@ export async function startAgency(
     (a) => a.id === params.agencyId && a.scope === params.agencyScope,
   )
   if (!agency) {
-    throw new Error(`Agency "${params.agencyId}" (${params.agencyScope}) not found.`)
+    throw new Error(t('errors.orchestrator.agencyNotFound', { agencyId: params.agencyId, agencyScope: params.agencyScope }))
   }
-  if (agency.roles.length === 0) throw new Error('Agency has no roles.')
-  if (agency.entryPoints.length === 0) throw new Error('Agency has no entry points.')
+  if (agency.roles.length === 0) throw new Error(t('errors.orchestrator.agencyHasNoRoles'))
+  if (agency.entryPoints.length === 0) throw new Error(t('errors.orchestrator.agencyHasNoEntryPoints'))
 
   const allRoles = await listRoles(params.projectPath)
   const rolesById = new Map(allRoles.map((r) => [r.id, r]))
   for (const slot of agency.roles) {
     if (!rolesById.has(slot.roleId)) {
-      throw new Error(`Role "${slot.roleId}" referenced by agency not found.`)
+      throw new Error(t('errors.orchestrator.roleReferencedByAgencyNotFound', { roleId: slot.roleId }))
     }
   }
 
@@ -1567,7 +1568,7 @@ export async function ensureRoleRuntime(instanceId: string) {
 export function roleRuntime(id: string) {
   const runtime = runtimeOfSession(id)
   const restart = runtime?.restartParamsByInstance.get(id)
-  if (!runtime || !restart) throw new Error('Role is unavailable. Check the agency configuration.')
+  if (!runtime || !restart) throw new Error(t('errors.orchestrator.roleIsUnavailableCheckTheAgency'))
   return {
     restart,
     busy: runtime.busySessions.size > 0 || runtime.restoringFloor.size > 0 ||
@@ -1584,15 +1585,15 @@ export async function resumeAgency(instanceId: string, metadataOnly = false): Pr
   }
 
   const memberAgents = registry.listAgentsBySession(instanceId)
-  if (!memberAgents.length) throw new Error(`No agents found for agency instance "${instanceId}"`)
+  if (!memberAgents.length) throw new InternalError(`No agents found for agency instance "${instanceId}"`)
 
   const session = registry.getSession(instanceId)
-  if (!session) throw new Error(`Session row missing for agency instance "${instanceId}"`)
+  if (!session) throw new InternalError(`Session row missing for agency instance "${instanceId}"`)
 
   if (registry.soloRole(instanceId)) metadataOnly = true
   const agencyId = session.agencyId
   const agencyScope = session.agencyScope
-  if (!agencyId || !agencyScope) throw new Error(`Agency id/scope missing from session for instance "${instanceId}"`)
+  if (!agencyId || !agencyScope) throw new InternalError(`Agency id/scope missing from session for instance "${instanceId}"`)
 
   const projectPath = session.projectPath
   const worktreePath = session.worktreePath
@@ -1604,7 +1605,7 @@ export async function resumeAgency(instanceId: string, metadataOnly = false): Pr
 
   const allAgencies = await listAgencies(projectPath)
   const agency = allAgencies.find((a) => a.id === agencyId && a.scope === agencyScope)
-  if (!agency) throw new Error(`Agency "${agencyId}" (${agencyScope}) no longer exists.`)
+  if (!agency) throw new Error(t('errors.orchestrator.agencyNoLongerExists', { agencyId, agencyScope }))
 
   const allRoles = await listRoles(projectPath)
   const rolesById = new Map(allRoles.map((r) => [r.id, r]))

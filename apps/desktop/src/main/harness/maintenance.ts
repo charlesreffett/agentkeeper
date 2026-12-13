@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { HarnessMaintenanceDescriptor } from '@agentkeeper/core'
 import type { HarnessInstallSource } from '../../shared/ipc-contract'
+import { t } from '../translate'
 
 export type LatestLookup =
   | { kind: 'npm'; pkg: string }
@@ -97,7 +98,7 @@ export function detectInstall(
   }
 
   const pkg = maintenance.npmPackage
-  if (pkg && new RegExp(`/node_modules/${escapeRegExp(pkg)}[^/]*/`).test(slashPath)) {
+  if (pkg && new RegExp(`/node_modules/${escapeRegExp(pkg)}[^/]*/`).test(slashPath)) { // i18n-ignore: regex
     const spec = `${pkg}@latest`
     if (slashPath.includes('/.bun/install/global/')) {
       return packageManagerPlan('bun', ['add', '-g', spec], deps.findExecutable('bun'), pkg)
@@ -161,8 +162,8 @@ export async function fetchNpmLatest(pkg: string, signal?: AbortSignal): Promise
     headers: { accept: 'application/json' },
     signal: signal ?? AbortSignal.timeout(5_000),
   })
-  if (!response.ok) throw new Error(`npm registry answered ${response.status} for ${pkg}`)
+  if (!response.ok) throw new Error(t('errors.maintenance.npmRegistryAnsweredFor', { status: response.status, pkg }))
   const body = await response.json() as { version?: unknown }
-  if (typeof body.version !== 'string') throw new Error(`npm registry returned no version for ${pkg}`)
+  if (typeof body.version !== 'string') throw new Error(t('errors.maintenance.npmRegistryReturnedNoVersionFor', { pkg }))
   return body.version
 }

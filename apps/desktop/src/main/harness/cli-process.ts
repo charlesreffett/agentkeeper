@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import readline from 'node:readline'
+import { harnessExitText } from './limit-labels'
 
 export function spawnHarnessProcess(bin: string, args: string[], options: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }): ChildProcessWithoutNullStreams {
   return spawn(bin, args, {
@@ -23,13 +24,13 @@ export function waitForExit(child: ChildProcessWithoutNullStreams): Promise<void
   if (child.exitCode !== null || child.signalCode !== null) {
     return child.exitCode === 0
       ? Promise.resolve()
-      : Promise.reject(new Error(`Harness exited with ${child.signalCode ? `signal ${child.signalCode}` : `code ${child.exitCode}`}`))
+      : Promise.reject(new Error(harnessExitText(child.exitCode, child.signalCode)))
   }
   return new Promise((resolve, reject) => {
     child.once('error', reject)
     child.once('exit', (code, signal) => {
       if (code === 0) resolve()
-      else reject(new Error(`Harness exited with ${signal ? `signal ${signal}` : `code ${code}`}`))
+      else reject(new Error(harnessExitText(code, signal)))
     })
   })
 }

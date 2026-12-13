@@ -5,6 +5,7 @@ import { settingsStore } from '../settings'
 import type { UsageGroupBy, UsageGroupRow, UsageModelDetail, UsageModelDetailRequest, UsageSessionRow, UsageSummary, UsageSummaryRequest, UsageTotals } from '../../shared/ipc-contract'
 import { lookupUsagePricing } from '../pricing'
 import { usageCutoffMs } from './scanner'
+import { t } from '../translate'
 
 const HOUR_MS = 3_600_000
 const SERIES_LIMIT = 6
@@ -94,13 +95,13 @@ function labelFor(groupBy: UsageGroupBy, key: string, names: Map<string, string>
     case 'harness':
       return harnessRegistry.get(key)?.name ?? key
     case 'project':
-      return key ? path.basename(key) : 'No project'
+      return key ? path.basename(key) : t('usage.usage.groups.noProject')
     case 'source':
-      return key === 'agentkeeper' ? 'AgentKeeper' : 'Outside AgentKeeper'
+      return key === 'agentkeeper' ? 'AgentKeeper' : t('usage.usage.groups.outside')
     case 'role':
-      return key || 'No role'
+      return key || t('usage.usage.groups.noRole')
     case 'agency':
-      return key ? names.get(key) ?? key : 'No agency'
+      return key ? names.get(key) ?? key : t('usage.usage.groups.noAgency')
     case 'model':
       return key.split(KEY_SEPARATOR)[1] ?? key
   }
@@ -198,7 +199,7 @@ export function getUsageSummary(request: UsageSummaryRequest): UsageSummary {
     const cost = new Array(bucketStarts.length).fill(0)
     const tokens = new Array(bucketStarts.length).fill(0)
     for (const [, entry] of tail) entry.cost.forEach((v, i) => { cost[i] += v; tokens[i] += entry.tokens[i]! })
-    series.push({ key: '__other__', label: `Other (${tail.length})`, costUsd: cost, tokens })
+    series.push({ key: '__other__', label: t('usage.usage.groups.other', { count: tail.length }), costUsd: cost, tokens })
   }
 
   const earliest = (sqlite.prepare('SELECT MIN(hour) AS h FROM usage_hourly').get() as { h: number | null }).h

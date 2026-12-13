@@ -106,6 +106,7 @@ import type {
   SwitchBranchOptions,
   SwitchResult,
 } from '../shared/ipc-contract'
+import { InternalError } from './translate'
 
 async function isSearchableRoot(root: string): Promise<boolean> {
   const projects = recentProjectsStore.list().filter((p) => !isGeneralProject(p.path))
@@ -143,7 +144,7 @@ async function pickProject(): Promise<RecentProject | null> {
 export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebContents: Electron.WebContents) {
   const assertTrustedMainRenderer = (event: Electron.IpcMainInvokeEvent): void => {
     if (event.sender !== mainWebContents || event.senderFrame !== mainWebContents.mainFrame) {
-      throw new Error('Unauthorized plugin IPC sender')
+      throw new InternalError('Unauthorized plugin IPC sender')
     }
   }
   registerVoice(assertTrustedMainRenderer, mainWebContents)
@@ -217,9 +218,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.projectsUpdate, async (_event, oldPath: string, name: string, sourcePath: string) => {
     try {
       const trimmedName = name.trim()
-      if (!trimmedName) throw new Error('Project name is required')
+      if (!trimmedName) throw new Error(t('errors.ipc.projectNameIsRequired'))
       const stats = await fs.stat(sourcePath)
-      if (!stats.isDirectory()) throw new Error('Source folder must be a directory')
+      if (!stats.isDirectory()) throw new Error(t('errors.ipc.sourceFolderMustBeADirectory'))
       const remotes = await detectProjectRemotes(sourcePath)
       return recentProjectsStore.update(oldPath, {
         path: sourcePath,
@@ -247,7 +248,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     const projectPath = path.join(params.parentDir, params.dirName)
     try {
       await fs.access(projectPath)
-      throw new Error(`Directory already exists: ${projectPath}`)
+      throw new Error(t('errors.ipc.directoryAlreadyExists', { projectPath }))
     } catch (err: unknown) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
     }
@@ -896,14 +897,14 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     assertTrustedMainRenderer(event)
     try {
       const isDev = isPendingDevInstall(token)
-      if (isDev && !settingsStore.get().pluginDeveloperMode) throw new Error('Plugin developer mode is disabled')
+      if (isDev && !settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.ipc.pluginDeveloperModeIsDisabled'))
       const confirmation = await dialog.showMessageBox(BrowserWindow.fromWebContents(mainWebContents)!, {
         type: 'warning', buttons: [t('common.action.cancel'), t('common.action.install')], defaultId: 0, cancelId: 0,
         title: isDev ? t('native.dialog.pluginInstall.titleDev') : t('native.dialog.pluginInstall.title'),
         message: isDev ? t('native.dialog.pluginInstall.messageDev') : t('native.dialog.pluginInstall.message'),
         detail: t('native.dialog.pluginInstall.detail'),
       })
-      if (confirmation.response !== 1) throw new Error('Plugin installation cancelled')
+      if (confirmation.response !== 1) throw new Error(t('errors.ipc.pluginInstallationCancelled'))
       await confirmAkpInstall(token)
     } catch (err) {
       console.error('[ipc] plugins:confirmAkpInstall failed:', err)
@@ -918,7 +919,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
 
   ipcMain.handle(IPC_CHANNELS.pluginsDeveloperModeSet, async (event, enabled: boolean) => {
     assertTrustedMainRenderer(event)
-    if (typeof enabled !== 'boolean') throw new Error('Developer mode must be a boolean')
+    if (typeof enabled !== 'boolean') throw new InternalError('Developer mode must be a boolean')
     if (enabled) {
       const confirmation = await dialog.showMessageBox(BrowserWindow.fromWebContents(mainWebContents)!, {
         type: 'warning', buttons: [t('common.action.cancel'), t('native.dialog.developerMode.confirm')], defaultId: 0, cancelId: 0,
@@ -942,7 +943,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
 
   ipcMain.handle(IPC_CHANNELS.pluginsLoadDev, async (event, dirPath?: string) => {
     assertTrustedMainRenderer(event)
-    if (!settingsStore.get().pluginDeveloperMode) throw new Error('Enable plugin developer mode in Settings before loading unpacked plugins')
+    if (!settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.ipc.enablePluginDeveloperModeInSettings'))
     try {
       let resolvedPath = dirPath
       if (!resolvedPath) {
@@ -1031,7 +1032,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     try {
       const updates = await checkForUpdates()
       const entry = updates.find((u) => u.pluginId === pluginId)
-      if (!entry) throw new Error(`No update available for plugin ${pluginId}`)
+      if (!entry) throw new Error(t('errors.ipc.noUpdateAvailableForPlugin', { pluginId }))
       return await updatePlugin(pluginId, entry.release)
     } catch (err) {
       console.error('[ipc] plugins:update failed:', err)
@@ -1044,7 +1045,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     async (event, pluginId: string, commandId: string, args?: unknown) => {
       assertTrustedMainRenderer(event)
       const host = getActiveHost(pluginId)
-      if (!host) throw new Error('Provider not available')
+      if (!host) throw new Error(t('errors.ipc.providerNotAvailable'))
       return host.invokeCommand(commandId, args)
     },
   )
@@ -1125,9 +1126,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     if (source) {
       const { sdkSessionId, projectPath, harnessId } = source
       const summary = (await listSessions(projectPath)).find(s => s.id === sdkSessionId && s.harnessId === harnessId)
-      if (!summary || !summary.messageCount) throw new Error('The original conversation is unavailable.')
+      if (!summary || !summary.messageCount) throw new Error(t('errors.ipc.theOriginalConversationIsUnavailable'))
       if (sessionRegistry.getSession(id) || sessionRegistry.getAgent(id) ||
-          sessionRegistry.listTrackedSdkIds(projectPath).includes(sdkSessionId)) throw new Error('Open the existing tracked session instead.')
+          sessionRegistry.listTrackedSdkIds(projectPath).includes(sdkSessionId)) throw new Error(t('errors.ipc.openTheExistingTrackedSessionInstead'))
       const common = { localId: id, harnessId, initialPrompt: summary.firstUserMessage ?? '', model: summary.model,
         status: 'idle' as const, startedAt: summary.startedAt, lastActivityAt: Date.now() }
       getRawSqlite().transaction(() => {
@@ -1141,7 +1142,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     } else {
       const agent = sessionRegistry.getAgent(id)
       if (!agent || agent.sessionLocalId !== id || agent.status !== 'completed' || isSessionActive(id)) {
-        throw new Error('Only completed solo conversations can be reopened.')
+        throw new Error(t('errors.ipc.onlyCompletedSoloConversationsCanBe'))
       }
       sessionRegistry.updateAgent(id, { status: 'idle' })
       sessionRegistry.updateSession(id, { status: 'idle' })
@@ -1226,7 +1227,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     async (_event, sessionLocalId: string, params: AddAgentParams) => {
       try {
         const session = sessionRegistry.getSession(sessionLocalId)
-        if (!session) throw new Error(`Session ${sessionLocalId} not found`)
+        if (!session) throw new InternalError(`Session ${sessionLocalId} not found`)
         const agentLocalId = randomUUID()
         return await startSession(
           {
@@ -1253,9 +1254,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     async (_event, agentLocalId: string) => {
       try {
         const agent = sessionRegistry.getAgent(agentLocalId)
-        if (!agent?.sdkSessionId) throw new Error(`No SDK session ID for agent ${agentLocalId}`)
+        if (!agent?.sdkSessionId) throw new InternalError(`No SDK session ID for agent ${agentLocalId}`)
         const persistedSession = sessionRegistry.getSession(agent.sessionLocalId)
-        if (!persistedSession) throw new Error(`No persisted session for agent ${agentLocalId}`)
+        if (!persistedSession) throw new InternalError(`No persisted session for agent ${agentLocalId}`)
         const factory = persistedSession.agencyId
           ? () => createOrchestratorMcp(persistedSession.projectPath, agentLocalId)
           : () => createProjectMcp(persistedSession.projectPath, agentLocalId)
@@ -1448,7 +1449,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     if (!path.isAbsolute(rootPath)) return []
     const root = path.resolve(rootPath)
     if (!(await isSearchableRoot(root))) {
-      throw new Error('File search is limited to registered projects and their worktrees.')
+      throw new Error(t('errors.ipc.fileSearchIsLimitedToRegistered'))
     }
     return searchFiles(root, query, limit)
   })
@@ -1482,7 +1483,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(
     IPC_CHANNELS.plansLinkSession,
     async (_e, projectPath: string, planId: string, sessionLocalId: string, stepId: string | null) => {
-      if (!(await getPlan(projectPath, planId))) throw new Error(`Plan "${planId}" not found.`)
+      if (!(await getPlan(projectPath, planId))) throw new Error(t('errors.ipc.planNotFound', { planId }))
       linkSessionToPlan(planId, sessionLocalId, stepId)
       broadcastPlanUpdated(projectPath, planId)
     },
@@ -1505,7 +1506,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.usageGetRetention, (): UsageRetentionInfo => getUsageRetention())
   ipcMain.handle(IPC_CHANNELS.usageSetRetention, (_e, days: unknown): UsageRetentionInfo => {
     if (days !== null && !(typeof days === 'number' && Number.isInteger(days) && days > 0)) {
-      throw new Error('Retention must be a positive whole number of days or null')
+      throw new Error(t('errors.ipc.retentionMustBeAPositiveWhole'))
     }
     return setUsageRetention(days)
   })
@@ -1667,9 +1668,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       }
       const auth = await a.resolveAuth()
       if (auth.type === 'api-key' && auth.key) {
-        return { id: a.id, type: 'api-key', status: 'authenticated', detail: 'API key configured.' }
+        return { id: a.id, type: 'api-key', status: 'authenticated', detail: t('harness.auth.apiKeyConfigured') }
       }
-      return { id: a.id, type: 'cli', status: 'unknown', detail: 'Relies on the binary’s own login.' }
+      return { id: a.id, type: 'cli', status: 'unknown', detail: t('harness.auth.reliesOnBinaryLogin') }
     }))
   })
 
@@ -1694,14 +1695,14 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
 
   ipcMain.handle(IPC_CHANNELS.harnessConfigSecretSet, async (_e, id: string, fieldId: string, value: string) => {
     const field = getHarness(id).configuration?.fields.find((candidate) => candidate.id === fieldId)
-    if (field?.type !== 'secret') throw new Error(`Unknown secret field '${fieldId}' for harness '${id}'`)
+    if (field?.type !== 'secret') throw new InternalError(`Unknown secret field '${fieldId}' for harness '${id}'`)
     await harnessSecrets.set(id, fieldId, value)
     invalidateAvailableModels(id)
   })
 
   ipcMain.handle(IPC_CHANNELS.harnessConfigSecretDelete, async (_e, id: string, fieldId: string) => {
     const field = getHarness(id).configuration?.fields.find((candidate) => candidate.id === fieldId)
-    if (field?.type !== 'secret') throw new Error(`Unknown secret field '${fieldId}' for harness '${id}'`)
+    if (field?.type !== 'secret') throw new InternalError(`Unknown secret field '${fieldId}' for harness '${id}'`)
     await harnessSecrets.delete(id, fieldId)
     invalidateAvailableModels(id)
   })
@@ -1709,7 +1710,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.harnessAuthAction, async (_e, id: string) => {
     const adapter = getHarness(id)
     const command = adapter.authentication?.login
-    if (!command) throw new Error(`${adapter.name} does not provide an authentication action.`)
+    if (!command) throw new Error(t('errors.ipc.doesNotProvideAnAuthenticationAction', { name: adapter.name }))
     return adapter.runCLI(command.args)
   })
 
@@ -1751,7 +1752,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   // macOS can recreate the main window without restarting the process.
   // Keep the global handler checks bound to exactly one live renderer.
   return (replacement: Electron.WebContents) => {
-    if (!mainWebContents.isDestroyed()) throw new Error('Main window is still active')
+    if (!mainWebContents.isDestroyed()) throw new InternalError('Main window is still active')
     mainWebContents = replacement
     registerVoice(assertTrustedMainRenderer, replacement)
   }

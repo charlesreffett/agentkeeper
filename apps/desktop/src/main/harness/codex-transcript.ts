@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import type { ContentBlock, SessionTranscript, TranscriptEvent } from '../../shared/ipc-contract'
+import { t } from '../translate'
 
 function textContent(value: unknown): ContentBlock[] {
   if (typeof value === 'string') return value.trim() ? [{ type: 'text', text: value }] : []
@@ -115,7 +116,7 @@ function activityBlocks(item: Record<string, unknown>, payload: Record<string, u
       return Object.entries(changes).flatMap(([file, rawChange], index): ContentBlock[] => {
         const change = record(rawChange) ?? {}
         const kind = String(change['type'] ?? change['kind'] ?? '').toLowerCase()
-        const name = kind === 'add' ? 'Create' : kind === 'delete' ? 'Delete' : 'Edit'
+        const name = kind === 'add' ? 'Create' : kind === 'delete' ? 'Delete' : 'Edit' // i18n-ignore: tool names
         const changeId = `${id}:${index}`
         return [
           { type: 'tool_use', id: changeId, name, input: { file_path: file, change } },
@@ -174,7 +175,7 @@ export function normalizeCodexTranscriptEvent(raw: unknown, fallbackId: string):
   // Matches the marker the renderer adds on Stop, so the turn keeps its
   // "You stopped after …" footer after a reload.
   if (payload['type'] === 'turn_aborted' && payload['reason'] === 'interrupted') {
-    return transcriptEvent(line, fallbackId, 'system', [{ type: 'text', text: 'Interrupted.' }], 'interrupted')
+    return transcriptEvent(line, fallbackId, 'system', [{ type: 'text', text: t('harness.transcript.interrupted') }], 'interrupted')
   }
   const message = conversationalMessage(payload)
   if (message) {

@@ -242,7 +242,7 @@ export function useFlowGraph(
           meta: {
             slot,
             name: rolesById.value.get(slot.roleId)?.name ?? slot.roleId,
-            icon: rolesById.value.get(slot.roleId)?.icon ?? 'Layers',
+            icon: rolesById.value.get(slot.roleId)?.icon ?? 'Layers', // i18n-ignore: icon name
             accent,
           },
         })

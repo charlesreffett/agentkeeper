@@ -3,6 +3,7 @@ import { ClaudeCodeHarnessAdapter } from './claude-code'
 import { OpenCodeHarnessAdapter } from './opencode'
 import { CodexHarnessAdapter } from './codex'
 import { cursorHarness, grokHarness } from './acp'
+import { InternalError } from '../translate'
 
 export const claudeCodeHarness = new ClaudeCodeHarnessAdapter()
 export const openCodeHarness = new OpenCodeHarnessAdapter()
@@ -25,7 +26,7 @@ export function initHarnessDefault(id: string | undefined): void {
 export function getHarness(id?: string): HarnessAdapter {
   if (id) {
     const h = harnessRegistry.get(id)
-    if (!h) throw new Error(`Harness '${id}' not registered`)
+    if (!h) throw new InternalError(`Harness '${id}' not registered`)
     return h
   }
   return harnessRegistry.getDefault()

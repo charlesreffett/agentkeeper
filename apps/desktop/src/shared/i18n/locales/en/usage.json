@@ -97,8 +97,14 @@
   },
   "chart": {
     "title": {
-      "hour": { "cost": "Hourly cost", "tokens": "Hourly processed tokens" },
-      "day": { "cost": "Daily cost", "tokens": "Daily processed tokens" }
+      "hour": {
+        "cost": "Hourly cost",
+        "tokens": "Hourly processed tokens"
+      },
+      "day": {
+        "cost": "Daily cost",
+        "tokens": "Daily processed tokens"
+      }
     },
     "description": {
       "hour": {
@@ -111,8 +117,14 @@
       }
     },
     "caption": {
-      "hour": { "cost": "Cost per hour", "tokens": "Processed tokens per hour" },
-      "day": { "cost": "Cost per day", "tokens": "Processed tokens per day" }
+      "hour": {
+        "cost": "Cost per hour",
+        "tokens": "Processed tokens per hour"
+      },
+      "day": {
+        "cost": "Cost per day",
+        "tokens": "Processed tokens per day"
+      }
     },
     "showChart": "Show chart",
     "showAsTable": "Show as table",
@@ -162,5 +174,14 @@
     "open": "Open",
     "resumeCommand": "Resume command",
     "moreSessions": "{count} more session with smaller totals. | {count} more sessions with smaller totals."
+  },
+  "usage": {
+    "groups": {
+      "noProject": "No project",
+      "outside": "Outside AgentKeeper",
+      "noRole": "No role",
+      "noAgency": "No agency",
+      "other": "Other ({count})"
+    }
   }
 }
