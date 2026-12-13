@@ -18,7 +18,7 @@
         </div>
         <div class="min-w-0">
           <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide leading-none mb-0.5">
-            Agent · This Agency
+            {{ t('agencies.roleInAgencyPanel.agentThisAgency') }}
           </div>
           <div class="text-base font-semibold text-foreground leading-tight truncate">
             {{ role?.name ?? roleSlot.roleId }}
@@ -32,21 +32,21 @@
       <section class="space-y-2">
         <div class="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
           <Users class="w-3 h-3" />
-          Placement
+          {{ t('agencies.roleInAgencyPanel.placement') }}
         </div>
         <!-- Entry point -->
         <div class="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2.5">
           <div>
-            <div class="text-sm font-medium text-foreground">Entry point</div>
-            <div class="text-[11px] text-muted-foreground mt-0.5">Receives the ticket first</div>
+            <div class="text-sm font-medium text-foreground">{{ t('agencies.roleInAgencyPanel.entryPoint') }}</div>
+            <div class="text-[11px] text-muted-foreground mt-0.5">{{ t('agencies.roleInAgencyPanel.entryHint') }}</div>
           </div>
           <Switch :model-value="isEntry" @update:model-value="emit('toggle-entry')" />
         </div>
         <!-- Open messaging -->
         <div class="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2.5">
           <div>
-            <div class="text-sm font-medium text-foreground">Open messaging</div>
-            <div class="text-[11px] text-muted-foreground mt-0.5">Any-to-any, ignores wired edges</div>
+            <div class="text-sm font-medium text-foreground">{{ t('agencies.roleInAgencyPanel.openMessaging') }}</div>
+            <div class="text-[11px] text-muted-foreground mt-0.5">{{ t('agencies.roleInAgencyPanel.messagingHint') }}</div>
           </div>
           <Switch
             :model-value="openMessaging"
@@ -59,8 +59,8 @@
       <section class="space-y-2">
         <div class="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
           <Copy class="w-3 h-3" />
-          Instances
-          <span class="normal-case tracking-normal font-normal text-muted-foreground/60">parallel copies</span>
+          {{ t('agencies.roleInAgencyPanel.instances') }}
+          <span class="normal-case tracking-normal font-normal text-muted-foreground/60">{{ t('agencies.roleInAgencyPanel.parallelCopies') }}</span>
         </div>
 
         <div class="flex rounded-lg border border-border overflow-hidden text-sm">
@@ -73,7 +73,7 @@
               : 'bg-card text-muted-foreground hover:bg-muted'"
             @click="setMode(opt.value)"
           >
-            {{ opt.label }}
+            {{ t(opt.labelKey) }}
           </button>
         </div>
 
@@ -94,7 +94,7 @@
 
         <div v-else class="flex items-end gap-3">
           <div class="space-y-1.5">
-            <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Min</div>
+            <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.roleInAgencyPanel.min') }}</div>
             <NumberField
               :model-value="minCount"
               :min="1"
@@ -110,7 +110,7 @@
             </NumberField>
           </div>
           <div class="space-y-1.5">
-            <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Max</div>
+            <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.roleInAgencyPanel.max') }}</div>
             <NumberField
               :model-value="maxCount"
               :min="minCount"
@@ -134,11 +134,11 @@
       <section class="space-y-3">
         <div class="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
           <Activity class="w-3 h-3" />
-          Run policy
+          {{ t('agencies.roleInAgencyPanel.runPolicy') }}
         </div>
 
         <div class="space-y-1.5">
-          <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">On failure</div>
+          <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.roleInAgencyPanel.onFailure') }}</div>
           <div class="flex rounded-lg border border-border overflow-hidden text-sm">
             <button
               v-for="opt in FAILURE_OPTS"
@@ -149,7 +149,7 @@
                 : 'bg-card text-muted-foreground hover:bg-muted'"
               @click="saveSlotPatch({ onFailure: opt.value })"
             >
-              {{ opt.label }}
+              {{ t(opt.labelKey) }}
             </button>
           </div>
           <p class="text-[11px] text-muted-foreground">{{ failureDescription }}</p>
@@ -158,8 +158,8 @@
         <!-- Pause for review -->
         <div class="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2.5">
           <div>
-            <div class="text-sm font-medium text-foreground">Pause for review</div>
-            <div class="text-[11px] text-muted-foreground mt-0.5">Hold this agent's output for a human before handoff</div>
+            <div class="text-sm font-medium text-foreground">{{ t('agencies.roleInAgencyPanel.pauseForReview') }}</div>
+            <div class="text-[11px] text-muted-foreground mt-0.5">{{ t('agencies.roleInAgencyPanel.reviewHint') }}</div>
           </div>
           <Switch
             :model-value="pauseForReview"
@@ -176,7 +176,7 @@
         @click="emit('open-editor', roleSlot.roleId)"
       >
         <ExternalLink class="w-3.5 h-3.5" />
-        Open role editor
+        {{ t('agencies.roleInAgencyPanel.openRoleEditor') }}
       </button>
 
       <!-- Remove -->
@@ -184,13 +184,15 @@
         class="text-sm text-destructive hover:text-destructive/80 transition-colors"
         @click="emit('remove-role', roleSlot.roleId)"
       >
-        Remove from this agency
+        {{ t('agencies.roleInAgencyPanel.removeFromThisAgency') }}
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
+import type { MessageKey } from '@shared/i18n/messages'
 import { computed, ref, watch, markRaw } from 'vue'
 import {
   ChevronLeft, Users, Copy, Activity, ExternalLink,
@@ -252,9 +254,9 @@ const openMessaging = computed(() => props.roleSlot.openMessaging ?? false)
 
 type SizingMode = 'fixed' | 'dynamic'
 
-const SIZING_OPTS: { value: SizingMode; label: string }[] = [
-  { value: 'fixed',   label: 'Fixed' },
-  { value: 'dynamic', label: 'Elastic' },
+const SIZING_OPTS: { value: SizingMode; labelKey: MessageKey }[] = [
+  { value: 'fixed',   labelKey: 'agencies.roleInAgencyPanel.fixed' },
+  { value: 'dynamic', labelKey: 'agencies.roleInAgencyPanel.elastic' },
 ]
 
 const fixedCount = ref(1)
@@ -294,25 +296,25 @@ function setMode(mode: SizingMode) {
 
 const sizingDescription = computed(() =>
   sizingMode.value === 'fixed'
-    ? 'Every instance starts with the session and stays for its whole life.'
-    : `Keeps ${minCount.value} warm, grows to ${maxCount.value} under load. Overflow instances flush their work and retire when idle.`,
+    ? t('agencies.roleInAgencyPanel.fixedDescription')
+    : t('agencies.roleInAgencyPanel.elasticDescription', { min: formatters.value.number(minCount.value), max: formatters.value.number(maxCount.value) }),
 )
 
 // ─── Run policy ──────────────────────────────────────────────────────────────
 
-const FAILURE_OPTS: { value: OnFailurePolicy; label: string }[] = [
-  { value: 'block',    label: 'Block' },
-  { value: 'continue', label: 'Continue' },
-  { value: 'retry',    label: 'Retry' },
+const FAILURE_OPTS: { value: OnFailurePolicy; labelKey: MessageKey }[] = [
+  { value: 'block',    labelKey: 'agencies.roleInAgencyPanel.block' },
+  { value: 'continue', labelKey: 'agencies.roleInAgencyPanel.continue' },
+  { value: 'retry',    labelKey: 'agencies.roleInAgencyPanel.retry' },
 ]
 
 const onFailure = computed<OnFailurePolicy>(() => props.roleSlot.onFailure ?? 'continue')
 const pauseForReview = computed(() => props.roleSlot.pauseForReview ?? false)
 
 const failureDescription = computed(() => {
-  if (onFailure.value === 'block')    return 'A failure here halts the whole agency.'
-  if (onFailure.value === 'continue') return 'Other agents proceed; this failure is noted.'
-  return 'The agent is retried up to the run limit before continuing.'
+  if (onFailure.value === 'block')    return t('agencies.roleInAgencyPanel.blockDescription')
+  if (onFailure.value === 'continue') return t('agencies.roleInAgencyPanel.continueDescription')
+  return t('agencies.roleInAgencyPanel.retryDescription')
 })
 
 // ─── Patch helper ────────────────────────────────────────────────────────────

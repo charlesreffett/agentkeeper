@@ -3,8 +3,8 @@
     <!-- Header -->
     <div class="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
       <div class="flex items-center gap-2">
-        <span class="text-sm font-semibold text-foreground">Roles</span>
-        <span class="text-xs text-muted-foreground bg-muted rounded-full px-2 py-0.5">{{ roles.length }}</span>
+        <span class="text-sm font-semibold text-foreground">{{ t('agencies.addRolePanel.roles') }}</span>
+        <span class="text-xs text-muted-foreground bg-muted rounded-full px-2 py-0.5">{{ formatters.number(roles.length) }}</span>
       </div>
       <div class="flex items-center gap-2">
         <button
@@ -12,7 +12,7 @@
           @click="showCreate = !showCreate"
         >
           <Plus class="w-3 h-3" />
-          New role
+          {{ t('agencies.addRolePanel.newRole') }}
         </button>
       </div>
     </div>
@@ -20,12 +20,12 @@
     <!-- New role form -->
     <div v-if="showCreate" class="border-b border-border bg-muted/30 px-4 py-4 shrink-0 space-y-4">
       <div class="space-y-1">
-        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">NAME</label>
+        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.addRolePanel.name') }}</label>
         <div class="flex items-center gap-2">
           <input
             v-model="form.name"
             type="text"
-            placeholder="e.g. Perf Profiler"
+            :placeholder="t('agencies.addRolePanel.namePlaceholder')"
             class="flex-1 rounded border border-border bg-background px-2.5 py-1.5 text-sm text-foreground focus:outline-none focus:border-foreground/40"
             @input="syncId"
           />
@@ -34,7 +34,7 @@
       </div>
 
       <div class="space-y-1.5">
-        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">ICON</label>
+        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.addRolePanel.icon') }}</label>
         <div class="grid grid-cols-5 gap-1">
           <button
             v-for="ic in ICONS"
@@ -43,7 +43,7 @@
             :class="form.icon === ic.name
               ? 'border-foreground/40 bg-secondary text-foreground'
               : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-foreground/30'"
-            :title="ic.label"
+            :title="t(ic.labelKey)"
             @click="form.icon = ic.name"
           >
             <component :is="ic.component" class="w-4 h-4" />
@@ -52,7 +52,7 @@
       </div>
 
       <div class="space-y-1.5">
-        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">ACCENT</label>
+        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.addRolePanel.accent') }}</label>
         <div class="flex items-center gap-2">
           <button
             v-for="ac in ACCENTS"
@@ -66,7 +66,7 @@
       </div>
 
       <div class="space-y-1">
-        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">DEFAULT MODEL</label>
+        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.addRolePanel.defaultModel') }}</label>
         <div class="flex rounded border border-border overflow-hidden text-xs">
           <button
             v-for="m in MODELS"
@@ -81,11 +81,11 @@
       </div>
 
       <div class="space-y-1">
-        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">TAGLINE</label>
+        <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.addRolePanel.tagline') }}</label>
         <input
           v-model="form.description"
           type="text"
-          placeholder="One line on what it does"
+          :placeholder="t('agencies.addRolePanel.taglinePlaceholder')"
           class="w-full rounded border border-border bg-background px-2.5 py-1.5 text-sm text-foreground focus:outline-none focus:border-foreground/40"
         />
       </div>
@@ -96,14 +96,14 @@
         <button
           class="flex-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
           @click="cancelCreate"
-        >Cancel</button>
+        >{{ t('common.action.cancel') }}</button>
         <button
           class="flex-1 flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
           :disabled="creating || !form.name.trim()"
           @click="createAndAdd"
         >
           <Plus class="w-3 h-3" />
-          Create &amp; add
+          {{ t('agencies.addRolePanel.createAdd') }}
         </button>
       </div>
     </div>
@@ -113,7 +113,7 @@
       <input
         v-model="search"
         type="text"
-        placeholder="Search roles..."
+        :placeholder="t('agencies.addRolePanel.searchRoles')"
         class="w-full rounded border border-border bg-muted px-2.5 py-1.5 text-sm text-foreground focus:outline-none focus:border-foreground/40"
       />
     </div>
@@ -121,7 +121,7 @@
     <!-- Roles list -->
     <div class="flex-1 overflow-y-auto">
       <div v-if="filteredRoles.length === 0" class="flex items-center justify-center h-24 text-xs text-muted-foreground">
-        No roles found
+        {{ t('agencies.addRolePanel.noRolesFound') }}
       </div>
       <button
         v-for="role in filteredRoles"
@@ -148,12 +148,14 @@
 
     <!-- Footer hint -->
     <div class="px-4 py-2.5 border-t border-border shrink-0 text-[11px] text-muted-foreground">
-      Click a role to drop it on the canvas.
+      {{ t('agencies.addRolePanel.addHint') }}
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
+import type { MessageKey } from '@shared/i18n/messages'
 import { computed, ref, markRaw } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
@@ -182,17 +184,17 @@ const queryClient = useQueryClient()
 // ─── Icon & accent config ────────────────────────────────────────────────────
 
 const ICONS = [
-  { name: 'Layers',       label: 'Architect',   component: markRaw(Layers) },
-  { name: 'Code2',        label: 'Developer',   component: markRaw(Code2) },
-  { name: 'GitBranch',    label: 'DevOps',      component: markRaw(GitBranch) },
-  { name: 'FlaskConical', label: 'QA/Tester',   component: markRaw(FlaskConical) },
-  { name: 'Eye',          label: 'Reviewer',    component: markRaw(Eye) },
-  { name: 'FileText',     label: 'Writer',      component: markRaw(FileText) },
-  { name: 'Activity',     label: 'Analyst',     component: markRaw(Activity) },
-  { name: 'Shield',       label: 'Security',    component: markRaw(Shield) },
-  { name: 'Zap',          label: 'Automation',  component: markRaw(Zap) },
-  { name: 'Brain',        label: 'Planner/AI',  component: markRaw(Brain) },
-]
+  { name: 'Layers',       labelKey: 'agencies.addRolePanel.architect',   component: markRaw(Layers) },
+  { name: 'Code2',        labelKey: 'agencies.addRolePanel.developer',   component: markRaw(Code2) },
+  { name: 'GitBranch',    labelKey: 'agencies.addRolePanel.devOps',      component: markRaw(GitBranch) },
+  { name: 'FlaskConical', labelKey: 'agencies.addRolePanel.qATester',   component: markRaw(FlaskConical) },
+  { name: 'Eye',          labelKey: 'agencies.addRolePanel.reviewer',    component: markRaw(Eye) },
+  { name: 'FileText',     labelKey: 'agencies.addRolePanel.writer',      component: markRaw(FileText) },
+  { name: 'Activity',     labelKey: 'agencies.addRolePanel.analyst',     component: markRaw(Activity) },
+  { name: 'Shield',       labelKey: 'agencies.addRolePanel.security',    component: markRaw(Shield) },
+  { name: 'Zap',          labelKey: 'agencies.addRolePanel.automation',  component: markRaw(Zap) },
+  { name: 'Brain',        labelKey: 'agencies.addRolePanel.plannerAI',  component: markRaw(Brain) },
+] satisfies { name: string; labelKey: MessageKey; component: ReturnType<typeof markRaw> }[]
 
 const ACCENTS = ACCENT_NAMES.map(name => ({ name, hex: ACCENT_HEX[name]! }))
 

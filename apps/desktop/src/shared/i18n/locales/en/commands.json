@@ -1,0 +1,29 @@
+{
+  "commandsView": {
+    "newCommand": "New command",
+    "readOnly": "read-only",
+    "shared": "shared",
+    "conflict": "conflict",
+    "idSlashCommandName": "ID (slash command name)",
+    "makeShared": "Make shared",
+    "generateWithAi": "Generate with AI",
+    "bodyMarkdown": "Body (markdown)",
+    "agentkeeperOnly": "AgentKeeper only",
+    "generating": "Generating…",
+    "generate": "Generate",
+    "plugin": "plugin",
+    "confirmRemove": "Remove command \"/{id}\" ({scope})?",
+    "empty": "No commands yet. Create one — they live in {projectPath} (project) or {globalPath} (global).",
+    "pluginHint": "Contributed by an installed Claude Code plugin. Available in all AgentKeeper sessions — use it by typing {command} in the session input.",
+    "bodyHint": "First H1 heading becomes the display name. Use {arguments} to capture input after the slash command.",
+    "registrations": "Harness registrations: {harnesses}",
+    "selectHint": "Select a command to edit, or create a new one.",
+    "conflictHint": "Resolve the same-ID conflict before sharing.",
+    "idPlaceholder": "my-command",
+    "generatePlaceholder": "Describe what this command should do…",
+    "bodyPlaceholder": "# My Command\n\nDescribe what this command does…",
+    "descriptionRequired": "Describe the command first.",
+    "idRequired": "ID is required.",
+    "invalidId": "ID must be lowercase letters, digits, and dashes."
+  }
+}

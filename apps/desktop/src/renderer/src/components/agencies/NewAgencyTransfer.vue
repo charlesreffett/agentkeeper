@@ -6,7 +6,7 @@
         <input
           v-model="leftQuery"
           type="text"
-          placeholder="Search available roles…"
+          :placeholder="t('agencies.newAgencyTransfer.searchAvailableRoles')"
           class="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
       </div>
@@ -23,7 +23,7 @@
           <span class="text-xs text-muted-foreground opacity-40 group-hover:opacity-100">→</span>
         </button>
         <div v-if="availableFiltered.length === 0" class="px-3 py-3 text-xs text-muted-foreground">
-          {{ leftQuery ? 'No matches.' : 'All roles added.' }}
+          {{ leftQuery ? t('agencies.newAgencyTransfer.noMatches') : t('agencies.newAgencyTransfer.allRolesAdded') }}
         </div>
       </ScrollArea>
     </div>
@@ -31,12 +31,12 @@
     <!-- Selected -->
     <div class="flex flex-col border border-border rounded overflow-hidden min-h-0">
       <div class="px-3 py-2 border-b border-border bg-muted/40 shrink-0 flex items-center justify-between">
-        <span class="text-xs text-muted-foreground">{{ selectedRows.length }} selected</span>
+        <span class="text-xs text-muted-foreground">{{ t('agencies.newAgencyTransfer.selectedCount', { count: formatters.number(selectedRows.length) }, selectedRows.length) }}</span>
         <span
           v-if="selectedRows.length > 0 && entryCount === 0"
           class="text-[10px] text-warning"
         >
-          Mark ≥1 entry ★
+          {{ t('agencies.newAgencyTransfer.entryRequired') }}
         </span>
       </div>
       <ScrollArea class="flex-1">
@@ -49,7 +49,7 @@
             type="button"
             class="text-base leading-none transition-colors"
             :class="r.isEntry ? 'text-warning' : 'text-muted-foreground hover:text-warning'"
-            :title="r.isEntry ? 'Entry point — click to unmark' : 'Mark as entry point'"
+            :title="r.isEntry ? t('agencies.newAgencyTransfer.unmarkEntry') : t('agencies.newAgencyTransfer.markAsEntryPoint')"
             @click="toggleEntry(r.id)"
           >
             {{ r.isEntry ? '★' : '☆' }}
@@ -59,7 +59,7 @@
           <button
             type="button"
             class="text-xs text-muted-foreground hover:text-destructive"
-            title="Remove"
+            :title="t('agencies.newAgencyTransfer.remove')"
             @click="remove(r.id)"
           >
             ×
@@ -69,7 +69,7 @@
           v-if="selectedRows.length === 0"
           class="px-3 py-6 text-xs text-muted-foreground text-center"
         >
-          No roles selected. Click a role on the left to add it.
+          {{ t('agencies.newAgencyTransfer.empty') }}
         </div>
       </ScrollArea>
     </div>
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
 import { computed, ref } from 'vue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { Role } from '../../../../shared/ipc-contract'

@@ -15,8 +15,7 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 | [Renderer — shadcn UI primitives](renderer-ui-primitives.md) | 1 | 1 | 1 | 0 | 0 | 0 |
 | [Renderer — sessions, transcript, composer](renderer-sessions.md) | 3 | 7 | 7 | 0 | 0 | 0 |
 | [Renderer — planner](renderer-planner.md) | 4 | 10 | 10 | 0 | 0 | 0 |
-| [Renderer — roles, agencies, graph](renderer-agencies.md) | 15 | 154 | 153 | 1 | 0 | 0 |
-| [Renderer — skills and commands](renderer-skills-commands.md) | 2 | 98 | 98 | 0 | 0 | 1 |
+| [Renderer — roles, agencies, graph](renderer-agencies.md) | 4 | 6 | 6 | 0 | 0 | 0 |
 | [Renderer — usage](renderer-usage.md) | 7 | 137 | 137 | 0 | 0 | 4 |
 | [Renderer — settings](renderer-settings.md) | 6 | 10 | 10 | 0 | 0 | 0 |
 | [Renderer — plugin host views](renderer-plugins.md) | 6 | 133 | 133 | 0 | 0 | 0 |
@@ -29,4 +28,4 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 | [Plugin — Jira](plugin-jira.md) | 5 | 146 | 146 | 0 | 0 | 1 |
 | [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 61 | 0 | 0 | 61 | 12 |
 | [Build config and static assets](build-config.md) | 3 | 4 | 4 | 0 | 0 | 0 |
-| **Total** | **179** | **1881** | **1587** | **183** | **111** | **47** |
+| **Total** | **166** | **1635** | **1342** | **182** | **111** | **46** |

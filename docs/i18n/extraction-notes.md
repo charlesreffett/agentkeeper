@@ -107,3 +107,15 @@ agent identifiers, and provider status labels remain user or provider data.
 
 The creation, execution, resume, revision, and job prompts now live in
 `shared/prompts/planner.ts`; their output is unchanged and remains English.
+
+## Agencies, roles, skills, and commands (PR 2e)
+
+UI copy lives in the English `agencies`, `skills`, and `commands` catalogs.
+Scope badges use translated labels while persisted scope values remain unchanged.
+The role editor's example system-prompt placeholder is UI guidance, so it is
+translated; saved prompts, command bodies, skill contents, and user names are not.
+
+The remaining agency scanner hits are internal icon names (`Layers`), graph IDs,
+pixel values, and the Unicode normalization form (`NFKD`). There are no remaining
+scanner hits in the skills/commands area. Shared ScopeBar text and harness/model
+labels, including dynamically reported effort values, remain for PRs 2g/2h.

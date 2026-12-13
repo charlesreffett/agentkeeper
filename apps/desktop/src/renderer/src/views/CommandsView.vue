@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
@@ -65,7 +66,7 @@ function toSlug(s: string): string {
 async function generateCommand() {
   const p = generatePrompt.value.trim()
   if (!p) {
-    message.value = 'Describe the command first.'
+    message.value = t('commands.commandsView.descriptionRequired')
     return
   }
   generating.value = true
@@ -135,11 +136,11 @@ function validId(s: string): boolean {
 async function save() {
   const id = form.value.id.trim()
   if (!id) {
-    message.value = 'ID is required.'
+    message.value = t('commands.commandsView.idRequired')
     return
   }
   if (!validId(id)) {
-    message.value = 'ID must be lowercase letters, digits, and dashes.'
+    message.value = t('commands.commandsView.invalidId')
     return
   }
   saving.value = true
@@ -164,7 +165,7 @@ async function save() {
 
 async function remove(cmd: SlashCommand) {
   // eslint-disable-next-line no-alert
-  if (!confirm(`Remove command "/${cmd.id}" (${cmd.scope})?`)) return
+  if (!confirm(t('commands.commandsView.confirmRemove', { id: cmd.id, scope: t(`agencies.scope.${cmd.scope}`) }))) return
   try {
     await window.agentkeeper.commands.remove(cmd.projectPath ?? projectPath.value, { ...cmd })
     await refresh()
@@ -216,20 +217,19 @@ onMounted(async () => {
         <div class="p-2 border-b border-border shrink-0">
           <Button class="w-full gap-1.5" @click="beginNew">
             <Plus class="size-3.5" />
-            New command
+            {{ t('commands.commandsView.newCommand') }}
           </Button>
         </div>
         <div class="flex-1 overflow-y-auto">
-        <div v-if="loading" class="p-4 text-sm text-muted-foreground">Loading…</div>
+        <div v-if="loading" class="p-4 text-sm text-muted-foreground">{{ t('common.state.loading') }}</div>
         <div
           v-else-if="commands.length === 0 && !editing"
           class="p-4 text-sm text-muted-foreground leading-relaxed"
         >
-          No commands yet. Create one — they live in
-          <code class="font-mono text-foreground">.agents/commands/</code>
-          (project) or
-          <code class="font-mono text-foreground">~/.agents/commands/</code>
-          (global).
+          <i18n-t keypath="commands.commandsView.empty" scope="global">
+            <template #projectPath><code class="font-mono text-foreground">.agents/commands/</code></template>
+            <template #globalPath><code class="font-mono text-foreground">~/.agents/commands/</code></template>
+          </i18n-t>
         </div>
         <ul v-else>
           <li
@@ -250,11 +250,11 @@ onMounted(async () => {
                   ? 'bg-primary/10 text-primary'
                   : 'bg-muted/60 text-muted-foreground'"
               >
-                {{ cmd.scope === 'plugin' ? (cmd.pluginName ?? 'plugin') : cmd.scope }}
+                {{ cmd.scope === 'plugin' ? (cmd.pluginName ?? t('commands.commandsView.plugin')) : t(`agencies.scope.${cmd.scope}`) }}
               </span>
-              <span v-if="cmd.scope === 'plugin'" class="text-muted-foreground">read-only</span>
-              <span v-else-if="cmd.shared" class="text-primary">shared</span>
-              <span v-if="cmd.conflict" class="text-destructive">conflict</span>
+              <span v-if="cmd.scope === 'plugin'" class="text-muted-foreground">{{ t('commands.commandsView.readOnly') }}</span>
+              <span v-else-if="cmd.shared" class="text-primary">{{ t('commands.commandsView.shared') }}</span>
+              <span v-if="cmd.conflict" class="text-destructive">{{ t('commands.commandsView.conflict') }}</span>
             </div>
           </li>
         </ul>
@@ -270,12 +270,13 @@ onMounted(async () => {
           <div class="flex items-center gap-2">
             <span class="font-mono text-lg font-semibold">/{{ selectedCommand.id }}</span>
             <span class="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">
-              {{ selectedCommand.pluginName ?? 'plugin' }}
+              {{ selectedCommand.pluginName ?? t('commands.commandsView.plugin') }}
             </span>
           </div>
           <p class="text-xs text-muted-foreground">
-            Contributed by an installed Claude Code plugin. Available in all AgentKeeper sessions — use it by typing
-            <code class="font-mono">/{{ selectedCommand.id }}</code> in the session input.
+            <i18n-t keypath="commands.commandsView.pluginHint" scope="global">
+              <template #command><code class="font-mono">/{{ selectedCommand.id }}</code></template>
+            </i18n-t>
           </p>
           <pre class="rounded-md border border-border bg-muted/20 p-4 text-xs font-mono whitespace-pre-wrap leading-relaxed">{{ selectedCommand.body }}</pre>
         </div>
@@ -283,33 +284,33 @@ onMounted(async () => {
           v-else-if="!editing"
           class="h-full flex items-center justify-center text-muted-foreground text-sm p-8"
         >
-          Select a command to edit, or create a new one.
+          {{ t('commands.commandsView.selectHint') }}
         </div>
         <div v-else class="p-6 space-y-4">
           <div class="space-y-1.5">
-            <label class="text-xs font-medium">ID (slash command name)</label>
+            <label class="text-xs font-medium">{{ t('commands.commandsView.idSlashCommandName') }}</label>
             <input
               v-model="form.id"
               type="text"
-              placeholder="my-command"
+              :placeholder="t('commands.commandsView.idPlaceholder')"
               :disabled="!isNew"
               class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring font-mono disabled:opacity-50"
             />
           </div>
 
           <div v-if="selectedCommand && !selectedCommand.shared" class="rounded-md border border-border p-3 text-xs">
-            <div>Harness registrations: {{ selectedCommand.harnessIds.join(', ') || 'AgentKeeper only' }}</div>
-            <Button class="mt-2" size="sm" variant="outline" :disabled="selectedCommand.conflict" @click="adopt(selectedCommand)">Make shared</Button>
-            <p v-if="selectedCommand.conflict" class="mt-1 text-destructive">Resolve the same-ID conflict before sharing.</p>
+            <div>{{ t('commands.commandsView.registrations', { harnesses: formatters.list(selectedCommand.harnessIds) || t('commands.commandsView.agentkeeperOnly') }) }}</div>
+            <Button class="mt-2" size="sm" variant="outline" :disabled="selectedCommand.conflict" @click="adopt(selectedCommand)">{{ t('commands.commandsView.makeShared') }}</Button>
+            <p v-if="selectedCommand.conflict" class="mt-1 text-destructive">{{ t('commands.commandsView.conflictHint') }}</p>
           </div>
 
           <div v-if="isNew" class="space-y-1.5 border border-border rounded-md p-3 bg-muted/20">
-            <label class="text-xs font-medium">Generate with AI</label>
+            <label class="text-xs font-medium">{{ t('commands.commandsView.generateWithAi') }}</label>
             <div class="flex gap-2">
               <textarea
                 v-model="generatePrompt"
                 rows="2"
-                placeholder="Describe what this command should do…"
+                :placeholder="t('commands.commandsView.generatePlaceholder')"
                 :disabled="generating || saving"
                 class="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring resize-none"
               />
@@ -319,23 +320,23 @@ onMounted(async () => {
                 class="self-end"
                 @click="generateCommand"
               >
-                {{ generating ? 'Generating…' : 'Generate' }}
+                {{ generating ? t('commands.commandsView.generating') : t('commands.commandsView.generate') }}
               </Button>
             </div>
           </div>
 
           <div class="space-y-1.5">
-            <label class="text-xs font-medium">Body (markdown)</label>
+            <label class="text-xs font-medium">{{ t('commands.commandsView.bodyMarkdown') }}</label>
             <textarea
               v-model="form.body"
               rows="16"
-              placeholder="# My Command&#10;&#10;Describe what this command does…"
+              :placeholder="t('commands.commandsView.bodyPlaceholder')"
               class="w-full rounded-md border border-input bg-background px-3 py-2.5 text-sm leading-relaxed focus:outline-none focus:border-ring font-mono resize-none"
             />
             <p class="text-[11px] text-muted-foreground">
-              First H1 heading becomes the display name. Use
-              <code class="font-mono">$ARGUMENTS</code> to capture input
-              after the slash command.
+              <i18n-t keypath="commands.commandsView.bodyHint" scope="global">
+                <template #arguments><code class="font-mono">$ARGUMENTS</code></template>
+              </i18n-t>
             </p>
           </div>
 
@@ -360,13 +361,13 @@ onMounted(async () => {
                 }
               "
             >
-              Delete
+              {{ t('common.action.delete') }}
             </Button>
             <div v-else />
             <div class="flex gap-2">
-              <Button variant="ghost" size="sm" @click="cancelEdit">Cancel</Button>
+              <Button variant="ghost" size="sm" @click="cancelEdit">{{ t('common.action.cancel') }}</Button>
               <Button size="sm" :disabled="saving" @click="save">
-                {{ saving ? 'Saving…' : 'Save' }}
+                {{ saving ? t('common.action.saving') : t('common.action.save') }}
               </Button>
             </div>
           </div>

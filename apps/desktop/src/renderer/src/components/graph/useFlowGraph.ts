@@ -1,3 +1,4 @@
+import { t, formatters } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import { toast } from 'vue-sonner'
@@ -177,7 +178,7 @@ export function useFlowGraph(
           }
           result.push({
             id: groupId,
-            label: 'Elastic · on demand',
+            label: t('agencies.graph.elasticGroup'),
             kind: 'elastic-group',
             isEntryPoint: false,
             anyToAny: false,
@@ -480,8 +481,8 @@ export function useFlowGraph(
       agency.value.entryPoints.length === 1
 
     if (isOnlyEntryPoint) {
-      toast.error('Cannot remove entry point', {
-        description: 'Mark another role as the entry point before removing this one.',
+      toast.error(t('agencies.useFlowGraph.cannotRemoveEntryPoint'), {
+        description: t('agencies.useFlowGraph.entryRequiredHint'),
       })
       return
     }
@@ -587,8 +588,8 @@ export function useFlowGraph(
 }
 
 export function formatInstanceBadge(slot: RoleSlot): string {
-  if (slot.count !== undefined) return `×${slot.count}`
-  if (slot.min !== undefined && slot.max !== undefined) return `${slot.min}–${slot.max}`
+  if (slot.count !== undefined) return `×${formatters.value.number(slot.count)}`
+  if (slot.min !== undefined && slot.max !== undefined) return `${formatters.value.number(slot.min)}–${formatters.value.number(slot.max)}`
   return ''
 }
 

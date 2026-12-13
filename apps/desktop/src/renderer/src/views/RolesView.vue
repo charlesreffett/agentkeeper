@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, watch, computed } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
@@ -159,16 +160,16 @@ function validId(s: string): boolean {
 
 async function save() {
   if (!form.value.name.trim()) {
-    message.value = 'Name is required.'
+    message.value = t('agencies.rolesView.nameRequired')
     return
   }
   if (!form.value.id.trim()) {
-    message.value = 'ID is required.'
+    message.value = t('agencies.rolesView.idRequired')
     return
   }
   if (!validId(form.value.id)) {
     message.value =
-      'ID must be lowercase letters, digits, and dashes — used as the filename.'
+      t('agencies.rolesView.invalidId')
     return
   }
 
@@ -197,7 +198,7 @@ async function save() {
 
 async function remove(role: Role) {
   // eslint-disable-next-line no-alert
-  if (!confirm(`Remove role "${role.name}" (${role.scope})?`)) return
+  if (!confirm(t('agencies.rolesView.confirmRemove', { name: role.name, scope: t(`agencies.scope.${role.scope}`) }))) return
   try {
     await removeRole({ scope: role.scope, path: rolesQueryPath.value, id: role.id })
     invalidateAllScope()
@@ -235,22 +236,21 @@ watch(
         <div class="p-2 border-b border-border shrink-0">
           <Button class="w-full gap-1.5" @click="beginNew">
             <Plus class="size-3.5" />
-            New role
+            {{ t('agencies.rolesView.newRole') }}
           </Button>
         </div>
         <div class="flex-1 overflow-y-auto">
         <div v-if="loading" class="p-4 text-sm text-muted-foreground">
-          Loading…
+          {{ t('common.state.loading') }}
         </div>
         <div
           v-else-if="roles.length === 0 && !editing"
           class="p-4 text-sm text-muted-foreground leading-relaxed"
         >
-          No roles yet. Create one — they live in
-          <code class="font-mono text-foreground">.agentkeeper/roles/</code>
-          (project) or
-          <code class="font-mono text-foreground">~/.agentkeeper/roles/</code>
-          (global).
+          <i18n-t keypath="agencies.rolesView.empty" scope="global">
+            <template #projectPath><code class="font-mono text-foreground">.agentkeeper/roles/</code></template>
+            <template #globalPath><code class="font-mono text-foreground">~/.agentkeeper/roles/</code></template>
+          </i18n-t>
         </div>
         <ul v-else>
           <li
@@ -262,13 +262,13 @@ watch(
           >
             <div class="text-sm font-medium truncate">{{ r.name }}</div>
             <div class="text-xs text-muted-foreground truncate">
-              {{ r.description || '(no description)' }}
+              {{ r.description || t('agencies.rolesView.noDescription') }}
             </div>
             <div class="mt-1 flex items-center gap-2 text-[10px] tabular-nums">
               <span
                 class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono"
               >
-                {{ r.scope }}
+                {{ t(`agencies.scope.${r.scope}`) }}
               </span>
               <span class="text-muted-foreground font-mono">{{ r.id }}</span>
             </div>
@@ -279,44 +279,44 @@ watch(
 
       <main class="flex-1 min-w-0" :class="editing ? 'overflow-hidden' : 'overflow-y-auto'">
         <div v-if="!editing" class="h-full flex items-center justify-center text-muted-foreground text-sm p-8">
-          Select a role to edit, or create a new one.
+          {{ t('agencies.rolesView.selectHint') }}
         </div>
         <div v-else class="grid grid-cols-[2fr_3fr] h-full">
           <!-- Left column: metadata fields -->
           <div class="overflow-y-auto p-6 space-y-4">
             <div class="space-y-1.5">
-              <label class="text-xs font-medium">ID (filename)</label>
+              <label class="text-xs font-medium">{{ t('agencies.rolesView.idFilename') }}</label>
               <input
                 v-model="form.id"
                 type="text"
-                placeholder="developer"
+                :placeholder="t('agencies.rolesView.idPlaceholder')"
                 class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring font-mono"
               />
             </div>
 
             <div class="space-y-1.5">
-              <label class="text-xs font-medium">Name</label>
+              <label class="text-xs font-medium">{{ t('agencies.rolesView.name') }}</label>
               <input
                 v-model="form.name"
                 type="text"
-                placeholder="Developer"
+                :placeholder="t('agencies.rolesView.namePlaceholder')"
                 class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring"
               />
             </div>
 
             <div class="space-y-1.5">
-              <label class="text-xs font-medium">Description</label>
+              <label class="text-xs font-medium">{{ t('agencies.rolesView.description') }}</label>
               <textarea
                 v-model="form.description"
                 rows="3"
-                placeholder="Full-stack developer focused on clean code"
+                :placeholder="t('agencies.rolesView.descriptionPlaceholder')"
                 class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring resize-none"
               />
             </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div class="min-w-0 space-y-1.5">
-                <label class="text-xs font-medium">Default model</label>
+                <label class="text-xs font-medium">{{ t('agencies.rolesView.defaultModel') }}</label>
                 <div class="min-w-0 w-full">
                   <ModelPicker
                     :model-value="form.model ?? ''"
@@ -328,12 +328,12 @@ watch(
                 </div>
               </div>
               <div class="min-w-0 space-y-1.5">
-                <label class="text-xs font-medium">Effort</label>
+                <label class="text-xs font-medium">{{ t('agencies.rolesView.effort') }}</label>
                 <select
                   v-model="form.effort"
                   class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring"
                 >
-                  <option :value="null">SDK default</option>
+                  <option :value="null">{{ t('agencies.rolesView.sdkDefault') }}</option>
                   <option v-for="e in effortLevelsFor(form.model)" :key="e" :value="e">
                     {{ e }}
                   </option>
@@ -342,16 +342,16 @@ watch(
             </div>
 
             <div class="rounded-md border border-border/60 bg-muted/20 p-3 space-y-2">
-              <label class="text-xs font-medium text-muted-foreground">Generate with AI</label>
+              <label class="text-xs font-medium text-muted-foreground">{{ t('agencies.rolesView.generateWithAi') }}</label>
               <textarea
                 v-model="generatePrompt"
                 rows="2"
-                placeholder='Describe the role, e.g. "A TypeScript developer who writes tests and reviews PRs"'
+                :placeholder="t('agencies.rolesView.generatePlaceholder')"
                 class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring font-sans resize-none"
               />
               <div class="flex items-center gap-3">
                 <Button size="sm" variant="secondary" :disabled="generating || !generatePrompt.trim()" @click="generate">
-                  {{ generating ? 'Generating…' : 'Generate' }}
+                  {{ generating ? t('agencies.rolesView.generating') : t('agencies.rolesView.generate') }}
                 </Button>
                 <span v-if="generateError" class="text-xs text-destructive">{{ generateError }}</span>
               </div>
@@ -378,13 +378,13 @@ watch(
                   }
                 "
               >
-                Delete
+                {{ t('common.action.delete') }}
               </Button>
               <div v-else />
               <div class="flex gap-2">
-                <Button variant="ghost" size="sm" @click="cancelEdit">Cancel</Button>
+                <Button variant="ghost" size="sm" @click="cancelEdit">{{ t('common.action.cancel') }}</Button>
                 <Button size="sm" :disabled="saving" @click="save">
-                  {{ saving ? 'Saving…' : 'Save' }}
+                  {{ saving ? t('common.action.saving') : t('common.action.save') }}
                 </Button>
               </div>
             </div>
@@ -392,15 +392,14 @@ watch(
 
           <!-- Right column: system prompt -->
           <div class="flex flex-col p-6 border-l border-border min-h-0">
-            <label class="text-xs font-medium mb-1.5">System prompt</label>
+            <label class="text-xs font-medium mb-1.5">{{ t('agencies.rolesView.systemPrompt') }}</label>
             <textarea
               v-model="form.systemPrompt"
-              placeholder="You are a senior developer focused on…"
+              :placeholder="t('agencies.rolesView.systemPromptPlaceholder')"
               class="flex-1 h-full w-full rounded-md border border-input bg-background px-3 py-2.5 text-sm leading-relaxed focus:outline-none focus:border-ring font-sans resize-none"
             />
             <p class="text-[11px] text-muted-foreground mt-1.5">
-              Appended to Claude Code's default system prompt — you don't
-              need to repeat basic behavior.
+              {{ t('agencies.rolesView.systemPromptHint') }}
             </p>
           </div>
         </div>

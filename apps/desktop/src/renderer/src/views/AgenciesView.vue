@@ -17,7 +17,7 @@
         <div class="p-2 border-b border-border shrink-0">
           <Button class="w-full gap-1.5" @click="beginCreate">
             <Plus class="size-3.5" />
-            New agency
+            {{ t('agencies.agenciesView.newAgency') }}
           </Button>
         </div>
         <div class="flex-1 overflow-y-auto">
@@ -46,7 +46,7 @@
             >
               <span v-if="savedFlash" class="flex items-center gap-1 text-xs text-success">
                 <Check class="w-3 h-3" />
-                Saved
+                {{ t('agencies.agenciesView.saved') }}
               </span>
             </Transition>
           </div>
@@ -56,7 +56,7 @@
             @click="showAddRolePanel = !showAddRolePanel"
           >
             <Plus class="w-3.5 h-3.5" />
-            Add role
+            {{ t('agencies.agenciesView.addRole') }}
           </button>
         </div>
 
@@ -64,7 +64,7 @@
           v-if="!selectedAgency"
           class="flex flex-1 items-center justify-center text-muted-foreground text-sm"
         >
-          Select an agency to view its graph
+          {{ t('agencies.agenciesView.empty') }}
         </div>
 
         <div v-else class="flex-1 relative overflow-hidden">
@@ -141,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'

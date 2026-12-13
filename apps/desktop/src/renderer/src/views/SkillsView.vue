@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
 import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
@@ -202,7 +203,7 @@ function toSlug(s: string): string {
 async function generateSkill() {
   const p = createPrompt.value.trim()
   if (!p) {
-    message.value = 'Describe the skill first.'
+    message.value = t('skills.skillsView.descriptionRequired')
     return
   }
   generating.value = true
@@ -233,11 +234,11 @@ async function generateSkill() {
 async function doSaveSkill() {
   const id = createId.value.trim()
   if (!id) {
-    message.value = 'Skill ID is required.'
+    message.value = t('skills.skillsView.idRequired')
     return
   }
   if (!createName.value.trim()) {
-    message.value = 'Skill name is required.'
+    message.value = t('skills.skillsView.nameRequired')
     return
   }
   saving.value = true
@@ -292,7 +293,7 @@ function resetInstallForm() {
 async function startPreview() {
   const source = installSource.value.trim()
   if (!source) {
-    message.value = 'Source is required.'
+    message.value = t('skills.skillsView.sourceRequired')
     return
   }
   previewing.value = true
@@ -406,8 +407,8 @@ async function doRemove() {
     removeTargets.value = removeTargets.value.filter((skill) => failedPaths.has(skill.path))
     const first = result.failed[0]!.error
     removeError.value = removed.size
-      ? `Removed ${removed.size}; ${result.failed.length} failed. ${first}`
-      : `${result.failed.length} failed. ${first}`
+      ? t('skills.skillsView.partialRemoval', { removed: formatters.value.number(removed.size), count: formatters.value.number(result.failed.length), error: first }, result.failed.length)
+      : t('skills.skillsView.failedRemoval', { count: formatters.value.number(result.failed.length), error: first }, result.failed.length)
   } catch (e) {
     removeError.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -459,21 +460,22 @@ onMounted(async () => {
       <div class="p-2 border-b border-border shrink-0 space-y-2">
         <Button class="w-full gap-1.5" @click="beginInstall">
           <Download class="size-3.5" />
-          Install skill
+          {{ t('skills.skillsView.installSkill') }}
         </Button>
         <Button class="w-full gap-1.5" variant="secondary" @click="beginCreate">
           <Sparkles class="size-3.5" />
-          Create with AI
+          {{ t('skills.skillsView.createWithAi') }}
         </Button>
       </div>
       <div class="flex-1 overflow-y-auto">
-        <div v-if="loading" class="p-4 text-sm text-muted-foreground">Loading…</div>
+        <div v-if="loading" class="p-4 text-sm text-muted-foreground">{{ t('common.state.loading') }}</div>
         <div
           v-else-if="skills.length === 0"
           class="p-4 text-sm text-muted-foreground leading-relaxed"
         >
-          No skills installed. AgentKeeper-managed skills live in
-          <code class="font-mono text-foreground">.agents/skills/</code>.
+          <i18n-t keypath="skills.skillsView.empty" scope="global">
+            <template #path><code class="font-mono text-foreground">.agents/skills/</code></template>
+          </i18n-t>
         </div>
         <ul v-else-if="!selectedNamespace">
           <ContextMenu v-for="ns in namespaces" :key="ns.name">
@@ -484,7 +486,7 @@ onMounted(async () => {
               >
                 <span class="flex-1 min-w-0 text-sm font-medium font-mono truncate">{{ ns.name }}</span>
                 <span class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground text-[10px] tabular-nums shrink-0">
-                  {{ ns.count }}
+                  {{ formatters.number(ns.count) }}
                 </span>
                 <ChevronRight class="size-3.5 text-muted-foreground shrink-0" />
               </li>
@@ -492,11 +494,11 @@ onMounted(async () => {
             <ContextMenuContent>
               <ContextMenuItem @select="openNamespace(ns.name)">
                 <Eye />
-                Open
+                {{ t('skills.skillsView.open') }}
               </ContextMenuItem>
               <ContextMenuItem @select="openNamespace(ns.name); enterSelectMode()">
                 <Check />
-                Select skills…
+                {{ t('skills.skillsView.selectSkills') }}
               </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem
@@ -504,7 +506,7 @@ onMounted(async () => {
                 @select="askRemove(skills.filter((s) => s.namespace === ns.name))"
               >
                 <Trash2 />
-                Remove all {{ ns.count }} {{ ns.count === 1 ? 'skill' : 'skills' }}…
+                {{ t('skills.skillsView.removeAllCount', { count: formatters.number(ns.count) }, ns.count) }}
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>
@@ -517,14 +519,14 @@ onMounted(async () => {
             >
               <ChevronLeft class="size-3.5 shrink-0" />
               <span class="font-mono truncate text-foreground">{{ selectedNamespace }}</span>
-              <span class="ml-auto tabular-nums">{{ namespaceSkills.length }}</span>
+              <span class="ml-auto tabular-nums">{{ formatters.number(namespaceSkills.length) }}</span>
             </button>
             <button
               v-if="!selecting"
               class="px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-accent/50 transition shrink-0"
               @click="enterSelectMode()"
             >
-              Select
+              {{ t('skills.skillsView.select') }}
             </button>
           </div>
           <div
@@ -533,11 +535,11 @@ onMounted(async () => {
           >
             <Checkbox
               :model-value="allChecked"
-              aria-label="Select all skills in this group"
+              :aria-label="t('skills.skillsView.selectAllSkillsInThisGroup')"
               @update:model-value="toggleAllChecked"
             />
             <span class="flex-1 text-xs tabular-nums text-muted-foreground">
-              {{ checkedSkills.length }} selected
+              {{ t('skills.skillsView.selectedCount', { count: formatters.number(checkedSkills.length) }, checkedSkills.length) }}
             </span>
             <Button
               variant="destructive"
@@ -547,13 +549,13 @@ onMounted(async () => {
               @click="askRemove(checkedSkills)"
             >
               <Trash2 class="size-3.5" />
-              Remove
+              {{ t('skills.skillsView.remove') }}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               class="h-7 px-1.5"
-              aria-label="Exit selection"
+              :aria-label="t('skills.skillsView.exitSelection')"
               @click="exitSelectMode"
             >
               <X class="size-3.5" />
@@ -573,24 +575,24 @@ onMounted(async () => {
                     v-if="selecting"
                     :model-value="checkedKeys.has(skillKey(skill))"
                     class="mt-0.5 shrink-0"
-                    :aria-label="`Select ${skill.name}`"
+                    :aria-label="t('skills.skillsView.selectName', { name: skill.name })"
                     @click.stop
                     @update:model-value="toggleChecked(skill)"
                   />
                   <div class="min-w-0 flex-1">
                     <div class="text-sm font-medium truncate">{{ skill.name }}</div>
                     <div class="text-xs text-muted-foreground truncate">
-                      {{ skill.description || '(no description)' }}
+                      {{ skill.description || t('skills.skillsView.noDescription') }}
                     </div>
                     <div class="mt-1 flex items-center gap-2 text-[10px] tabular-nums">
                       <span
                         class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono"
                       >
-                        {{ skill.scope }}
+                        {{ t(`agencies.scope.${skill.scope}`) }}
                       </span>
                       <span class="text-muted-foreground font-mono truncate">{{ skill.id }}</span>
-                      <span v-if="skill.managed" class="text-primary">managed</span>
-                      <span v-if="skill.conflict" class="text-destructive">conflict</span>
+                      <span v-if="skill.managed" class="text-primary">{{ t('skills.skillsView.managed') }}</span>
+                      <span v-if="skill.conflict" class="text-destructive">{{ t('skills.skillsView.conflict') }}</span>
                     </div>
                   </div>
                 </li>
@@ -598,11 +600,11 @@ onMounted(async () => {
               <ContextMenuContent>
                 <ContextMenuItem @select="selectSkill(skill)">
                   <Eye />
-                  Open
+                  {{ t('skills.skillsView.open') }}
                 </ContextMenuItem>
                 <ContextMenuItem @select="selecting ? toggleChecked(skill) : enterSelectMode(skill)">
                   <Check />
-                  {{ checkedKeys.has(skillKey(skill)) ? 'Deselect' : 'Select' }}
+                  {{ checkedKeys.has(skillKey(skill)) ? t('skills.skillsView.deselect') : t('skills.skillsView.select') }}
                 </ContextMenuItem>
                 <ContextMenuItem
                   v-if="!skill.managed"
@@ -610,19 +612,19 @@ onMounted(async () => {
                   @select="adopt(skill)"
                 >
                   <Globe />
-                  Make available everywhere
+                  {{ t('skills.skillsView.makeAvailableEverywhere') }}
                 </ContextMenuItem>
                 <ContextMenuItem @select="copyPath(skill)">
                   <Copy />
-                  Copy path
+                  {{ t('skills.skillsView.copyPath') }}
                 </ContextMenuItem>
                 <ContextMenuSeparator />
                 <ContextMenuItem variant="destructive" @select="askRemove(contextTargets(skill))">
                   <Trash2 />
                   {{
                     contextTargets(skill).length > 1
-                      ? `Remove ${contextTargets(skill).length} selected skills…`
-                      : 'Remove…'
+                      ? t('skills.skillsView.removeSelected', { count: formatters.number(contextTargets(skill).length) }, contextTargets(skill).length)
+                      : t('skills.skillsView.removeMenu')
                   }}
                 </ContextMenuItem>
               </ContextMenuContent>
@@ -642,7 +644,7 @@ onMounted(async () => {
               <span
                 class="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono text-[10px] shrink-0"
               >
-                {{ selectedSkill.scope }}
+                {{ t(`agencies.scope.${selectedSkill.scope}`) }}
               </span>
             </div>
             <p v-if="selectedSkill.description" class="text-sm text-muted-foreground mt-1">
@@ -650,10 +652,10 @@ onMounted(async () => {
             </p>
             <div class="text-xs text-muted-foreground font-mono mt-1">{{ selectedSkill.id }}</div>
             <div class="text-xs text-muted-foreground mt-2">
-              Registered for: {{ selectedSkill.harnessIds.join(', ') || 'canonical store only' }}
+              {{ t('skills.skillsView.registrations', { harnesses: formatters.list(selectedSkill.harnessIds) || t('skills.skillsView.canonicalStoreOnly') }) }}
             </div>
             <div v-if="selectedSkill.conflict" class="text-xs text-destructive mt-1">
-              Another harness-specific skill uses this ID. AgentKeeper has preserved both versions.
+              {{ t('skills.skillsView.conflictHint') }}
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -665,7 +667,7 @@ onMounted(async () => {
               :disabled="selectedSkill.conflict"
               @click="adopt(selectedSkill)"
             >
-              Make available everywhere
+              {{ t('skills.skillsView.makeAvailableEverywhere') }}
             </Button>
             <Button
               variant="ghost"
@@ -673,7 +675,7 @@ onMounted(async () => {
               class="text-destructive text-xs"
               @click="askRemove([selectedSkill])"
             >
-              Remove
+              {{ t('skills.skillsView.remove') }}
             </Button>
           </div>
         </div>
@@ -685,38 +687,39 @@ onMounted(async () => {
       <!-- Install panel -->
       <div v-else-if="view === 'install'" class="p-6 space-y-3">
         <template v-if="step === 'source'">
-          <p class="text-xs font-medium">Install skill</p>
+          <p class="text-xs font-medium">{{ t('skills.skillsView.installSkill') }}</p>
           <div class="flex gap-2">
             <input
               v-model="installSource"
               type="text"
-              placeholder="e.g. anthropics/skills or owner/repo"
+              :placeholder="t('skills.skillsView.sourcePlaceholder')"
               class="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring font-mono"
               :disabled="previewing || installing"
               @keydown.enter="startPreview"
             />
             <Button size="sm" :disabled="previewing || installing" @click="startPreview">
-              {{ previewing ? 'Previewing…' : 'Preview skills' }}
+              {{ previewing ? t('skills.skillsView.previewing') : t('skills.skillsView.previewSkills') }}
             </Button>
           </div>
         </template>
 
         <template v-else>
           <div class="flex items-center gap-2">
-            <Button variant="ghost" size="sm" @click="step = 'source'">← Back</Button>
+            <Button variant="ghost" size="sm" @click="step = 'source'">{{ t('skills.skillsView.back') }}</Button>
             <p class="text-xs font-medium">
-              Select skills from
-              <span class="font-mono">{{ installSource }}</span>
-              <span class="ml-1 text-muted-foreground">({{ writeScope }})</span>
+              <i18n-t keypath="skills.skillsView.selectSource" scope="global">
+                <template #source><span class="font-mono">{{ installSource }}</span></template>
+                <template #scope><span class="text-muted-foreground">{{ t(`agencies.scope.${writeScope}`) }}</span></template>
+              </i18n-t>
             </p>
           </div>
 
           <div v-if="previews.length === 0" class="space-y-2">
             <p class="text-sm text-muted-foreground">
-              Could not detect skills in this source — install all?
+              {{ t('skills.skillsView.noPreviews') }}
             </p>
             <Button size="sm" :disabled="installing" @click="doInstall()">
-              {{ installing ? 'Installing…' : 'Install all' }}
+              {{ installing ? t('skills.skillsView.installing') : t('skills.skillsView.installAll') }}
             </Button>
           </div>
 
@@ -728,8 +731,8 @@ onMounted(async () => {
               >
                 {{
                   selectedIds.length === previews.length
-                    ? 'Deselect all'
-                    : 'Select all'
+                    ? t('skills.skillsView.deselectAll')
+                    : t('skills.skillsView.selectAll')
                 }}
               </button>
             </div>
@@ -762,7 +765,7 @@ onMounted(async () => {
               :disabled="installing || selectedIds.length === 0"
               @click="installSelected"
             >
-              {{ installing ? 'Installing…' : `Install selected (${selectedIds.length})` }}
+              {{ installing ? t('skills.skillsView.installing') : t('skills.skillsView.installSelected', { count: formatters.number(selectedIds.length) }, selectedIds.length) }}
             </Button>
           </div>
         </template>
@@ -777,17 +780,17 @@ onMounted(async () => {
 
       <!-- Create with AI panel -->
       <div v-else-if="view === 'create'" class="p-6 space-y-3">
-        <p class="text-xs font-medium">Generate a skill with AI</p>
+        <p class="text-xs font-medium">{{ t('skills.skillsView.generateTitle') }}</p>
         <textarea
           v-model="createPrompt"
           rows="3"
-          placeholder="Describe what this skill should do…"
+          :placeholder="t('skills.skillsView.generatePlaceholder')"
           class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring resize-none"
           :disabled="generating || saving"
         />
         <div class="flex gap-2">
           <Button size="sm" :disabled="generating || saving" @click="generateSkill">
-            {{ generating ? 'Generating…' : 'Generate' }}
+            {{ generating ? t('skills.skillsView.generating') : t('skills.skillsView.generate') }}
           </Button>
         </div>
 
@@ -796,7 +799,7 @@ onMounted(async () => {
           <div class="space-y-2 pt-1 border-t border-border">
             <div class="flex gap-2 pt-2">
               <div class="flex-1 space-y-1">
-                <label class="text-[10px] text-muted-foreground uppercase tracking-wide">Name</label>
+                <label class="text-[10px] text-muted-foreground uppercase tracking-wide">{{ t('skills.skillsView.name') }}</label>
                 <input
                   v-model="createName"
                   type="text"
@@ -805,7 +808,7 @@ onMounted(async () => {
                 />
               </div>
               <div class="space-y-1">
-                <label class="text-[10px] text-muted-foreground uppercase tracking-wide">ID (slug)</label>
+                <label class="text-[10px] text-muted-foreground uppercase tracking-wide">{{ t('skills.skillsView.idSlug') }}</label>
                 <input
                   v-model="createId"
                   type="text"
@@ -815,7 +818,7 @@ onMounted(async () => {
               </div>
             </div>
             <div class="space-y-1">
-              <label class="text-[10px] text-muted-foreground uppercase tracking-wide">Description</label>
+              <label class="text-[10px] text-muted-foreground uppercase tracking-wide">{{ t('skills.skillsView.description') }}</label>
               <input
                 v-model="createDescription"
                 type="text"
@@ -824,7 +827,7 @@ onMounted(async () => {
               />
             </div>
             <div class="space-y-1">
-              <label class="text-[10px] text-muted-foreground uppercase tracking-wide">Body</label>
+              <label class="text-[10px] text-muted-foreground uppercase tracking-wide">{{ t('skills.skillsView.body') }}</label>
               <textarea
                 v-model="createBody"
                 rows="8"
@@ -834,7 +837,7 @@ onMounted(async () => {
             </div>
             <div class="flex items-center gap-2 pt-1">
               <Button size="sm" :disabled="saving" @click="doSaveSkill">
-                {{ saving ? 'Saving…' : 'Save skill' }}
+                {{ saving ? t('common.action.saving') : t('skills.skillsView.saveSkill') }}
               </Button>
             </div>
           </div>
@@ -853,7 +856,7 @@ onMounted(async () => {
         v-else
         class="h-full flex items-center justify-center text-muted-foreground text-sm p-8"
       >
-        Select a skill to preview, or install a new one.
+        {{ t('skills.skillsView.selectHint') }}
       </div>
     </main>
 
@@ -861,10 +864,10 @@ onMounted(async () => {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            Remove {{ removeTargets.length === 1 ? `skill "${removeTargets[0]?.name}"` : `${removeTargets.length} skills` }}?
+            {{ t('skills.skillsView.confirmRemove', { name: removeTargets[0]?.name ?? '', count: formatters.number(removeTargets.length) }, removeTargets.length) }}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Deletes the skill files and every harness registration that points to them. This cannot be undone.
+            {{ t('skills.skillsView.removeWarning') }}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div
@@ -874,15 +877,15 @@ onMounted(async () => {
           <ul class="space-y-1 text-sm">
             <li v-for="skill in removeTargets" :key="skillKey(skill)" class="flex items-center gap-2 min-w-0">
               <span class="truncate">{{ skill.name }}</span>
-              <span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">{{ skill.scope }}</span>
+              <span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">{{ t(`agencies.scope.${skill.scope}`) }}</span>
             </li>
           </ul>
         </div>
         <p v-if="removeError" class="text-sm text-destructive">{{ removeError }}</p>
         <AlertDialogFooter>
-          <AlertDialogCancel :disabled="removing">Cancel</AlertDialogCancel>
+          <AlertDialogCancel :disabled="removing">{{ t('common.action.cancel') }}</AlertDialogCancel>
           <Button variant="destructive" :disabled="removing" @click="doRemove">
-            {{ removing ? 'Removing…' : removeError ? 'Retry' : 'Remove' }}
+            {{ removing ? t('skills.skillsView.removing') : removeError ? t('common.action.retry') : t('skills.skillsView.remove') }}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

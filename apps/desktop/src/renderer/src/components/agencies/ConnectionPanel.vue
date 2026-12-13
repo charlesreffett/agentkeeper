@@ -2,11 +2,11 @@
   <div class="p-4 flex flex-col gap-4">
     <!-- Header -->
     <div class="flex items-center justify-between">
-      <h2 class="text-sm font-semibold text-foreground">Connection</h2>
+      <h2 class="text-sm font-semibold text-foreground">{{ t('agencies.connectionPanel.connection') }}</h2>
       <button
         class="text-muted-foreground hover:text-foreground transition-colors text-lg leading-none"
         @click="emit('close')"
-        title="Close"
+        :title="t('common.action.close')"
       >
         ×
       </button>
@@ -26,20 +26,21 @@
         @click="emit('flip')"
       >
         <span>⇄</span>
-        Flip direction
+        {{ t('agencies.connectionPanel.flipDirection') }}
       </button>
 
       <button
         class="w-full text-xs bg-destructive/20 hover:bg-destructive/40 text-destructive hover:text-destructive/80 border border-destructive/30 rounded px-3 py-1.5 transition-colors text-left"
         @click="emit('remove')"
       >
-        Remove connection
+        {{ t('agencies.connectionPanel.removeConnection') }}
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import type { GraphEdge } from '../graph/types'
 import type { Agency } from '../../../../shared/ipc-contract'
 
