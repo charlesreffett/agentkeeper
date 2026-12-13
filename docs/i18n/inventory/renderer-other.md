@@ -1,6 +1,6 @@
 # Renderer — other components, composables, stores, lib
 
-151 strings in 33 files. [Back to index](README.md)
+147 strings in 33 files. [Back to index](README.md)
 
 ## `apps/desktop/src/renderer/index.html` (1)
 
@@ -182,15 +182,11 @@
 | 97 | script | user | Global |
 | 98 | script | user | All |
 
-## `apps/desktop/src/renderer/src/composables/usePlanJobs.ts` (5)
+## `apps/desktop/src/renderer/src/composables/usePlanJobs.ts` (1)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 29 | script | user | Step: ${…} (stepId: ${…}) |
-| 33 | script | agent | You are one job on plan "${…}" (${…}), plan id ${…}.⏎You work in your own git worktree on branch ${…}. Other jobs may be working on the same plan in parallel.⏎⏎Start by calling get_plan to read the brief, the steps, and what the other jobs are doing.⏎⏎Your assignment:⏎${…}⏎⏎Working rules:⏎- Call report_progress with state "working" when you start${…} and at meaningful milestones, "blocked" if you need a human or another job, and "done" when finished.⏎- Commit your work on this branch.⏎- Before any git push, call review_push. Push only a HEAD it approved; any new commit needs a new review. |
-| 39 | script | user | Pick the next unassigned pending step from the plan. |
-| 42 | script | user |  (stepId "${…}") |
-| 75 | script | user | plan/${…}-${…} |
+| 55 | script | user | plan/${…}-${…} |
 
 ## `apps/desktop/src/renderer/src/composables/useProviderWorkItems.ts` (1)
 

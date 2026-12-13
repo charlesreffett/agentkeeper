@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
+import { buildPlanExecutionPrompt, buildRemainingStepsPrompt, buildPlanRevisionPrompt } from '@shared/prompts/planner'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -285,14 +287,11 @@ const lastSessionId = computed(() => {
 
 function fmt(total: number): string {
   if (!total) return '—'
-  if (total < 60) return `${total}m`
-  const h = Math.floor(total / 60)
-  const m = total % 60
-  return m === 0 ? `${h}h` : `${h}h ${m}m`
+  return formatters.value.duration({ hours: Math.floor(total / 60), minutes: total % 60 })
 }
 
 function fmtEst(total: number): string {
-  return total ? `~${fmt(total)}` : '—'
+  return total ? t('planner.detail.estimatedTime', { time: fmt(total) }) : '—'
 }
 
 // ── Step visuals ─────────────────────────────────────────────────────────────
@@ -403,7 +402,7 @@ async function addStep() {
   if (!plan.value) return
   const newStep: PlanStep = {
     id: crypto.randomUUID(),
-    title: 'New step',
+    title: t('planner.detail.newStep'),
     summary: '',
     instructions: '',
     filesInScope: [],
@@ -487,44 +486,10 @@ async function saveBrief(brief: string) {
 
 // ── Prompt builder helper ─────────────────────────────────────────────────────
 
-function buildStepsText(steps: PlanStep[]): { text: string; hasGates: boolean } {
-  let hasGates = false
-  const text = steps
-    .map((s, i) => {
-      const lines = [
-        `${i + 1}. ${s.title} — ${s.summary ?? s.title}`,
-        `   Instructions: ${s.instructions ?? s.title}`,
-      ]
-      if (s.filesInScope?.length) lines.push(`   Files in scope: ${s.filesInScope.join(', ')}`)
-      if (s.context) lines.push(`   Additional context: ${s.context}`)
-      if (s.requiresApproval) {
-        hasGates = true
-        lines.push(`   ⚠ Approval gate: mark this step complete, set plan status="planned", then stop`)
-      }
-      return lines.join('\n')
-    })
-    .join('\n')
-  return { text, hasGates }
-}
-
 // ── Actions ──────────────────────────────────────────────────────────────────
 
 function startAllSteps() {
-  const cur = plan.value
-  if (!cur) return
-  const { text: stepsText, hasGates } = buildStepsText(cur.steps)
-  const gateNote = hasGates
-    ? '\n\nIMPORTANT: Steps marked with ⚠ Approval gate require you to stop after completing them. Mark the step complete, call update_plan with status="planned", then stop. The user will review and manually resume.'
-    : ''
-  const prompt = `Execute the following implementation plan step by step.
-
-Plan: ${cur.title} (${cur.planRef ?? cur.id})
-
-Steps:
-${stepsText}
-
-Execute each step in sequence (run parallel:true steps concurrently where safe). Mark steps complete as you finish each one using the update_plan MCP tool with id "${cur.id}". Before any git push, call review_push and push only a HEAD it approved.${gateNote}`
-  void launchPlanRun(prompt)
+  if (plan.value) void launchPlanRun(buildPlanExecutionPrompt(plan.value))
 }
 
 async function launchPlanRun(prompt: string) {
@@ -603,24 +568,7 @@ async function resumePlanSession() {
 }
 
 function startNewPlanSession() {
-  const cur = plan.value
-  if (!cur) return
-
-  const incompleteSteps = cur.steps.filter(s => s.status !== 'complete' && s.status !== 'skipped')
-  const { text: stepsText, hasGates } = buildStepsText(incompleteSteps)
-  const gateNote = hasGates
-    ? '\n\nIMPORTANT: Steps marked with ⚠ Approval gate require you to stop after completing them. Mark the step complete, call update_plan with status="planned", then stop. The user will review and manually resume.'
-    : ''
-  const prompt = `Execute the following remaining implementation plan steps.
-
-Plan: ${cur.title} (${cur.planRef ?? cur.id})
-Note: Some earlier steps have already been completed. Resume from the first step below.
-
-Remaining Steps:
-${stepsText}
-
-Execute each step in sequence. Mark steps complete using the update_plan MCP tool with id "${cur.id}".${gateNote}`
-  void launchPlanRun(prompt)
+  if (plan.value) void launchPlanRun(buildRemainingStepsPrompt(plan.value))
 }
 
 async function replan() {
@@ -631,42 +579,7 @@ async function replan() {
   replanning.value = true
   generating.value = true
   const cur = plan.value
-  const existingSteps = cur.steps.map((s, i) => `  [${i + 1}] ${s.title}`).join('\n')
-  const prompt = `Revise the steps of an existing plan. Do NOT call create_plan — the plan already exists.
-
-Plan id: "${cur.id}"
-Plan: ${cur.planRef ?? cur.id} — ${cur.title}
-Original prompt (must not change): "${cur.prompt ?? ''}"
-Current steps:
-${existingSteps}
-
-Call update_plan with id "${cur.id}" to replace the steps with a better set.
-
-The patch must have exactly this structure (no other top-level keys):
-{
-  "status": "planned",
-  "estimatedMinutes": <sum of all step estimatedMinutes>,
-  "steps": [
-    {
-      "title": "concise actionable step title",
-      "summary": "one-line description of what this step does",
-      "instructions": "detailed instructions for the agent executing this step",
-      "filesInScope": ["path/to/relevant/file.ts"],
-      "model": "default",
-      "estimatedMinutes": 10,
-      "agent": "main",
-      "parallel": false,
-      "status": "pending"
-    }
-  ]
-}
-
-Guidelines:
-- model: haiku for reads/audits, sonnet for implementation, opus for architecture
-- agent: explorer | main | qa | doc
-- parallel: true if the step can safely run concurrently with its neighbours
-- Aim for 4–8 focused, concrete steps — no filler
-- Do NOT include prompt, title, planRef, or workItem in the patch`
+  const prompt = buildPlanRevisionPrompt(cur)
   try {
     await sessionStore.start({
       projectPath: project.path,
@@ -686,21 +599,21 @@ Guidelines:
   <div class="h-full flex flex-col bg-background">
     <!-- Initial load spinner -->
     <div v-if="loading" class="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin mr-2" /> Loading…
+      <Loader2 class="size-4 animate-spin mr-2" /> {{ t('planner.detail.loading') }}
     </div>
 
     <!-- Generating (no plan yet) -->
     <div v-else-if="generating && !plan" class="flex-1 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
       <Loader2 class="size-5 animate-spin" />
-      <span class="font-medium">Generating plan…</span>
-      <span class="text-xs opacity-60">Claude is writing the plan. It will appear here automatically.</span>
+      <span class="font-medium">{{ t('planner.detail.generatingPlan') }}</span>
+      <span class="text-xs opacity-60">{{ t('planner.detail.generatingHint') }}</span>
     </div>
 
     <!-- Plan not found -->
     <div v-else-if="!plan" class="flex-1 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-      <span>Plan not found.</span>
+      <span>{{ t('planner.detail.planNotFound') }}</span>
       <button class="text-xs text-primary hover:underline" @click="void router.push('/planner')">
-        Back to Planner
+        {{ t('planner.detail.backToPlanner') }}
       </button>
     </div>
 
@@ -716,7 +629,7 @@ Guidelines:
             >
               <ArrowLeft :size="15" />
             </button>
-            <span class="text-xs text-muted-foreground font-mono">PLAN · {{ planRef }}</span>
+            <span class="text-xs text-muted-foreground font-mono">{{ t('planner.detail.planReference', { ref: planRef }) }}</span>
             <span
               v-if="planProjectName"
               class="flex items-center gap-1.5 text-xs text-muted-foreground"
@@ -732,7 +645,7 @@ Guidelines:
 
             <template v-if="canPickRunTarget">
               <span v-if="runAgencyBlocked" class="text-[11px] text-destructive">
-                Agencies unsupported on this harness
+                {{ t('planner.detail.agenciesUnsupportedOnThisHarness') }}
               </span>
               <ExecutionTargetPicker
                 v-model="runModel"
@@ -751,14 +664,14 @@ Guidelines:
                 @click="void router.push(lastSessionId ? `/sessions/${lastSessionId}` : '/sessions')"
               >
                 <MonitorPlay :size="14" />
-                Open session
+                {{ t('planner.detail.openSession') }}
               </button>
               <button
                 class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors"
                 @click="resetToPlanned"
               >
                 <Pause :size="14" />
-                Pause
+                {{ t('planner.detail.pause') }}
               </button>
             </template>
 
@@ -771,14 +684,14 @@ Guidelines:
               >
                 <Loader2 v-if="resuming" :size="14" class="animate-spin" />
                 <Play v-else :size="14" />
-                {{ resuming ? 'Resuming…' : 'Resume session' }}
+                {{ resuming ? t('planner.detail.resuming') : t('planner.detail.resumeSession') }}
               </button>
               <button
                 class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors"
                 @click="resetToPlanned"
               >
                 <Pause :size="14" />
-                Reset
+                {{ t('planner.detail.reset') }}
               </button>
             </template>
 
@@ -791,14 +704,14 @@ Guidelines:
               >
                 <Loader2 v-if="starting" :size="14" class="animate-spin" />
                 <Play v-else :size="14" />
-                {{ starting ? 'Starting…' : runAgency ? 'Start new agency run' : 'Start new session' }}
+                {{ starting ? t('planner.detail.starting') : runAgency ? t('planner.detail.startNewAgencyRun') : t('planner.detail.startNewSession') }}
               </button>
               <button
                 class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors"
                 @click="resetToPlanned"
               >
                 <X :size="14" />
-                Reset
+                {{ t('planner.detail.reset') }}
               </button>
             </template>
 
@@ -811,7 +724,7 @@ Guidelines:
             >
               <Loader2 v-if="starting" :size="14" class="animate-spin" />
               <Play v-else :size="14" />
-              {{ starting ? 'Starting…' : 'Start all steps' }}
+              {{ starting ? t('planner.detail.starting') : t('planner.detail.startAllSteps') }}
             </button>
 
             <!-- Complete state: Open session (only when a session still exists) -->
@@ -821,7 +734,7 @@ Guidelines:
               @click="void router.push(`/sessions/${lastSessionId}`)"
             >
               <MonitorPlay :size="14" />
-              Open session
+              {{ t('planner.detail.openSession') }}
             </button>
 
             <!-- Re-plan (all states except drafting mid-regen) -->
@@ -831,7 +744,7 @@ Guidelines:
               @click="replan"
             >
               <RefreshCw :size="14" :class="replanning ? 'animate-spin' : ''" />
-              {{ replanning ? 'Planning…' : 'Re-plan' }}
+              {{ replanning ? t('planner.detail.planningProgress') : t('planner.detail.rePlan') }}
             </button>
 
             <button
@@ -852,7 +765,7 @@ Guidelines:
         class="shrink-0 flex items-center gap-2 mx-6 mb-3 px-3 py-2 bg-primary/5 border border-primary/20 rounded-md text-xs text-primary"
       >
         <Loader2 class="size-3 animate-spin shrink-0" />
-        Regenerating plan — will update automatically when Claude finishes writing…
+        {{ t('planner.detail.regenerating') }}
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto px-6 pb-6 flex flex-col gap-4">
@@ -861,7 +774,7 @@ Guidelines:
           <div class="grid grid-cols-6 divide-x divide-border">
             <!-- STATUS -->
             <div class="px-4 py-3 rounded-l-lg">
-              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Status</p>
+              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">{{ t('planner.detail.status') }}</p>
               <span
                 class="inline-flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full font-medium"
                 :class="{
@@ -876,25 +789,25 @@ Guidelines:
                   class="size-1.5 rounded-full bg-success animate-pulse"
                 />
                 {{
-                  plan.status === 'planned' ? 'Idle' :
-                  plan.status === 'drafting' ? 'Planning' :
-                  plan.status === 'running' ? 'Running' : 'Complete'
+                  plan.status === 'planned' ? t('planner.detail.idle') :
+                  plan.status === 'drafting' ? t('planner.detail.planning') :
+                  plan.status === 'running' ? t('planner.detail.running') : t('planner.detail.complete')
                 }}
               </span>
             </div>
 
             <!-- PLANNING MODEL -->
             <div class="px-4 py-3">
-              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Planning Model</p>
+              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">{{ t('planner.detail.planningModel') }}</p>
               <div class="flex items-center gap-1.5">
                 <span class="size-2 rounded-full shrink-0" :class="modelDotClass(singleModel ?? 'sonnet')" />
-                <span class="text-xs font-mono">{{ singleModel ?? 'mixed' }}</span>
+                <span class="text-xs font-mono">{{ singleModel ?? t('planner.detail.mixed') }}</span>
               </div>
             </div>
 
             <!-- TICKETS -->
             <div class="px-4 py-3">
-              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Tickets</p>
+              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">{{ t('planner.detail.tickets') }}</p>
               <router-link
                 v-if="plan.workItem && workItemPath && providerWorkItemState?.status === 'available'"
                 :to="workItemPath"
@@ -920,14 +833,14 @@ Guidelines:
 
             <!-- ESTIMATED -->
             <div class="px-4 py-3">
-              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Estimated</p>
+              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">{{ t('planner.detail.estimated') }}</p>
               <span class="text-sm font-semibold">{{ totalMinutes ? fmt(totalMinutes) : '—' }}</span>
             </div>
 
             <!-- REMAINING / ELAPSED -->
             <div class="px-4 py-3">
               <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">
-                {{ plan.status === 'complete' ? 'Elapsed' : 'Remaining' }}
+                {{ plan.status === 'complete' ? t('planner.detail.elapsed') : t('planner.detail.remaining') }}
               </p>
               <span class="text-sm font-semibold">
                 {{ plan.status === 'complete' ? fmt(completedMinutes) : (totalMinutes ? fmt(remainingMinutes) : '—') }}
@@ -936,8 +849,8 @@ Guidelines:
 
             <!-- PROGRESS -->
             <div class="px-4 py-3 rounded-r-lg">
-              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Progress</p>
-              <div v-if="plan.status === 'drafting'" class="text-sm text-muted-foreground italic">drafting…</div>
+              <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">{{ t('planner.detail.progress') }}</p>
+              <div v-if="plan.status === 'drafting'" class="text-sm text-muted-foreground italic">{{ t('planner.detail.drafting') }}</div>
               <div v-else class="flex flex-col gap-1">
                 <div class="w-full h-1.5 rounded-full bg-muted overflow-hidden min-w-[80px]">
                   <div
@@ -946,7 +859,7 @@ Guidelines:
                     :style="{ width: `${progressPercent}%` }"
                   />
                 </div>
-                <span class="text-sm font-semibold tabular-nums">{{ progressPercent }}%</span>
+                <span class="text-sm font-semibold tabular-nums">{{ formatters.percent(progressPercent / 100) }}</span>
               </div>
             </div>
           </div>
@@ -954,7 +867,7 @@ Guidelines:
 
         <!-- Prompt -->
         <div v-if="plan.prompt || canEditPrompt" class="rounded-lg border border-border px-4 py-3">
-          <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Prompt</p>
+          <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">{{ t('planner.detail.prompt') }}</p>
           <textarea
             v-if="editingPrompt"
             v-model="editingPromptValue"
@@ -971,7 +884,7 @@ Guidelines:
             @click="startPromptEdit()"
           >
             <span class="flex-1" :class="plan.prompt ? '' : 'text-muted-foreground/50 not-italic'">
-              {{ plan.prompt ?? 'Add prompt…' }}
+              {{ plan.prompt ?? t('planner.detail.addPrompt') }}
             </span>
             <Pencil :size="10" class="opacity-0 group-hover:opacity-50 text-muted-foreground shrink-0 mt-0.5 transition-opacity" />
           </div>
@@ -986,9 +899,9 @@ Guidelines:
           <!-- Steps header -->
           <div class="flex items-center justify-between mb-3">
             <div class="flex items-baseline gap-2">
-              <span class="text-sm font-semibold">STEPS · {{ plan.steps.length }}</span>
+              <span class="text-sm font-semibold">{{ t('planner.detail.stepCount', { count: formatters.number(plan.steps.length) }, plan.steps.length) }}</span>
               <span class="text-xs text-muted-foreground">
-                <span v-if="parallelCount > 0">steps marked parallel run as sub-agents simultaneously</span>
+                <span v-if="parallelCount > 0">{{ t('planner.detail.parallelHint') }}</span>
               </span>
             </div>
             <button
@@ -996,7 +909,7 @@ Guidelines:
               @click="void addStep()"
             >
               <Plus :size="13" />
-              Add step
+              {{ t('planner.detail.addStep') }}
             </button>
           </div>
 
@@ -1024,7 +937,7 @@ Guidelines:
                     <X         v-else-if="step.status === 'failed'"    :size="13" />
                     <Minus     v-else-if="step.status === 'skipped'"   :size="13" />
                     <RefreshCw v-else-if="step.status === 'replanning'" :size="11" class="animate-spin" />
-                    <span      v-else>{{ index + 1 }}</span>
+                    <span      v-else>{{ formatters.number(index + 1) }}</span>
                   </div>
                 </div>
                 <!-- Connector line (with gate marker when next step needs approval) -->
@@ -1037,7 +950,7 @@ Guidelines:
                   <div
                     v-if="plan.steps[index + 1]?.requiresApproval"
                     class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-4 rounded-full bg-warning/20 border border-warning/40 flex items-center justify-center"
-                    title="Approval gate — plan pauses here"
+                    :title="t('planner.detail.approvalGatePlanPausesHere')"
                   >
                     <Shield :size="8" class="text-warning" />
                   </div>
@@ -1069,13 +982,13 @@ Guidelines:
                     v-if="step.status === 'running'"
                     class="shrink-0 text-[10px] px-2 py-0.5 rounded-md bg-success/10 text-success border border-success/20"
                   >
-                    running…
+                    {{ t('planner.detail.runningProgress') }}
                   </span>
                   <span
                     v-else-if="step.status === 'skipped'"
                     class="shrink-0 text-[10px] px-2 py-0.5 rounded-md bg-muted text-muted-foreground"
                   >
-                    skipped
+                    {{ t('planner.detail.skipped') }}
                   </span>
 
                   <!-- Controls row -->
@@ -1086,7 +999,7 @@ Guidelines:
                       :class="step.requiresApproval
                         ? 'text-warning hover:bg-warning/20'
                         : 'text-muted-foreground/30 hover:text-muted-foreground hover:bg-muted/60'"
-                      :title="step.requiresApproval ? 'Remove approval gate' : 'Add approval gate — plan pauses after this step'"
+                      :title="step.requiresApproval ? t('planner.detail.removeApprovalGate') : t('planner.detail.addApprovalGateHint')"
                       @click="toggleApproval(index).catch((e: unknown) => console.error('[PlannerDetailView] toggleApproval failed:', e))"
                     >
                       <Shield :size="12" />
@@ -1122,27 +1035,27 @@ Guidelines:
                       <DropdownMenuContent align="end" class="w-48">
                         <DropdownMenuItem @click="toggleParallel(index).catch((e: unknown) => console.error('[PlannerDetailView] toggleParallel failed:', e))">
                           <GitBranch :size="13" class="text-muted-foreground shrink-0" />
-                          {{ step.parallel ? 'Make sequential' : 'Mark as parallel' }}
+                          {{ step.parallel ? t('planner.detail.makeSequential') : t('planner.detail.markAsParallel') }}
                         </DropdownMenuItem>
                         <DropdownMenuItem @click="toggleApproval(index).catch((e: unknown) => console.error('[PlannerDetailView] toggleApproval failed:', e))">
                           <Shield :size="13" class="text-muted-foreground shrink-0" />
-                          {{ step.requiresApproval ? 'Remove approval gate' : 'Add approval gate' }}
+                          {{ step.requiresApproval ? t('planner.detail.removeApprovalGate') : t('planner.detail.addApprovalGate') }}
                         </DropdownMenuItem>
                         <DropdownMenuItem @click="openContextEditor(index)">
                           <MessageSquare :size="13" class="text-muted-foreground shrink-0" />
-                          {{ step.context ? 'Edit context' : 'Attach context' }}
+                          {{ step.context ? t('planner.detail.editContext') : t('planner.detail.attachContext') }}
                         </DropdownMenuItem>
                         <DropdownMenuItem disabled>
                           <Zap :size="13" class="text-muted-foreground shrink-0" />
-                          Change model
+                          {{ t('planner.detail.changeModel') }}
                         </DropdownMenuItem>
                         <DropdownMenuItem disabled>
                           <Play :size="13" class="text-muted-foreground shrink-0" />
-                          Run only this step
+                          {{ t('planner.detail.runOnlyThisStep') }}
                         </DropdownMenuItem>
                         <DropdownMenuItem @click="skipStep(index).catch((e: unknown) => console.error('[PlannerDetailView] skipStep failed:', e))">
                           <X :size="13" class="text-muted-foreground shrink-0" />
-                          {{ step.status === 'skipped' ? 'Unskip step' : 'Skip step' }}
+                          {{ step.status === 'skipped' ? t('planner.detail.unskipStep') : t('planner.detail.skipStep') }}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -1150,7 +1063,7 @@ Guidelines:
                           @click="removeStep(index).catch((e: unknown) => console.error('[PlannerDetailView] removeStep failed:', e))"
                         >
                           <X :size="13" class="shrink-0" />
-                          Remove step
+                          {{ t('planner.detail.removeStep') }}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -1165,15 +1078,15 @@ Guidelines:
                   <span>{{ fmtEst(step.estimatedMinutes) }}</span>
                   <template v-if="step.actualMinutes != null">
                     <span class="text-border">·</span>
-                    <span>actual {{ fmt(step.actualMinutes) }}</span>
+                    <span>{{ t('planner.detail.actualTime', { time: fmt(step.actualMinutes) }) }}</span>
                   </template>
                   <span class="text-border">·</span>
-                  <span>agent {{ step.agent }}</span>
+                  <span>{{ t('planner.detail.agentName', { agent: step.agent }) }}</span>
                   <template v-if="step.filesInScope?.length">
                     <span class="text-border">·</span>
                     <span class="flex items-center gap-0.5">
                       <File :size="10" />
-                      {{ step.filesInScope.length }}
+                      {{ formatters.number(step.filesInScope.length) }}
                     </span>
                   </template>
                   <span
@@ -1181,19 +1094,19 @@ Guidelines:
                     class="ml-0.5 px-1.5 py-0.5 rounded bg-info/10 text-info text-[10px] flex items-center gap-1"
                   >
                     <GitBranch :size="9" />
-                    parallel
+                    {{ t('planner.detail.parallel') }}
                   </span>
                   <span
                     v-if="step.requiresApproval"
                     class="ml-0.5 px-1.5 py-0.5 rounded bg-warning/10 text-warning text-[10px] flex items-center gap-1"
                   >
                     <Shield :size="9" />
-                    gate
+                    {{ t('planner.detail.gate') }}
                   </span>
                   <span
                     v-if="step.context"
                     class="ml-0.5 text-warning/70"
-                    title="Has attached context"
+                    :title="t('planner.detail.hasAttachedContext')"
                   >
                     <MessageSquare :size="10" />
                   </span>
@@ -1203,7 +1116,7 @@ Guidelines:
                 <div v-if="expandedSteps.has(index)" class="border-t border-border px-4 py-3 space-y-3">
                   <!-- Editable title -->
                   <div>
-                    <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Title</p>
+                    <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.detail.title') }}</p>
                     <input
                       v-if="editingStep?.index === index && editingStep.field === 'title'"
                       v-model="editingValue"
@@ -1225,13 +1138,13 @@ Guidelines:
 
                   <!-- Summary (read-only) -->
                   <div v-if="step.summary">
-                    <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Summary</p>
+                    <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.detail.summary') }}</p>
                     <p class="text-sm">{{ step.summary }}</p>
                   </div>
 
                   <!-- Editable instructions -->
                   <div>
-                    <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Full Instructions</p>
+                    <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.detail.fullInstructions') }}</p>
                     <textarea
                       v-if="editingStep?.index === index && editingStep.field === 'instructions'"
                       v-model="editingValue"
@@ -1254,7 +1167,7 @@ Guidelines:
                           </template>
                         </Suspense>
                       </template>
-                      <span v-else class="flex-1 text-muted-foreground/60 italic">Click to add instructions…</span>
+                      <span v-else class="flex-1 text-muted-foreground/60 italic">{{ t('planner.detail.clickToAddInstructions') }}</span>
                       <Pencil :size="10" class="opacity-0 group-hover:opacity-50 text-muted-foreground shrink-0 mt-0.5 transition-opacity" />
                     </div>
                   </div>
@@ -1263,13 +1176,13 @@ Guidelines:
                   <div v-if="editingContext === index || step.context">
                     <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1 flex items-center gap-1.5">
                       <MessageSquare :size="10" class="text-warning" />
-                      Additional Context
+                      {{ t('planner.detail.additionalContext') }}
                     </p>
                     <textarea
                       v-if="editingContext === index"
                       v-model="contextValue"
                       rows="3"
-                      placeholder="Notes for Claude when executing this step — e.g. existing patterns, gotchas, relevant files…"
+                      :placeholder="t('planner.detail.contextPlaceholder')"
                       class="w-full text-sm bg-background border border-warning/30 rounded px-2 py-1.5 outline-none focus:ring-1 focus:ring-warning/50 resize-none"
                       @keydown.escape.prevent="editingContext = null"
                       @blur="void saveContext(index)"
@@ -1287,7 +1200,7 @@ Guidelines:
                   <!-- Files in scope -->
                   <div v-if="step.filesInScope?.length">
                     <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1.5">
-                      Files in Scope · {{ step.filesInScope.length }}
+                      {{ t('planner.detail.filesInScope', { count: formatters.number(step.filesInScope.length) }, step.filesInScope.length) }}
                     </p>
                     <div class="space-y-1">
                       <div
@@ -1308,32 +1221,32 @@ Guidelines:
                       @click.stop="startEdit(index, 'instructions')"
                     >
                       <Pencil :size="11" />
-                      Edit
+                      {{ t('planner.detail.edit') }}
                     </button>
                     <button class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors">
                       <RefreshCw :size="11" />
-                      Re-plan
+                      {{ t('planner.detail.rePlan') }}
                     </button>
                     <button
                       class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors"
                       @click.stop="toggleParallel(index).catch((e: unknown) => console.error('[PlannerDetailView] toggleParallel failed:', e))"
                     >
                       <GitBranch :size="11" />
-                      {{ step.parallel ? 'Make sequential' : 'Mark as parallel' }}
+                      {{ step.parallel ? t('planner.detail.makeSequential') : t('planner.detail.markAsParallel') }}
                     </button>
                     <button
                       class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors"
                       @click.stop="openContextEditor(index)"
                     >
                       <MessageSquare :size="11" />
-                      {{ step.context ? 'Edit context' : 'Attach context' }}
+                      {{ step.context ? t('planner.detail.editContext') : t('planner.detail.attachContext') }}
                     </button>
                     <button
                       class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-border hover:bg-muted/60 transition-colors"
                       @click.stop="skipStep(index).catch((e: unknown) => console.error('[PlannerDetailView] skipStep failed:', e))"
                     >
                       <X :size="11" />
-                      {{ step.status === 'skipped' ? 'Unskip' : 'Skip' }}
+                      {{ step.status === 'skipped' ? t('planner.detail.unskip') : t('planner.detail.skip') }}
                     </button>
                   </div>
                 </div>

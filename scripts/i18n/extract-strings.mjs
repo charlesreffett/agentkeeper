@@ -326,7 +326,7 @@ entries = entries.filter((e) => {
 const AGENT_TEXT = /^(You are|Analyze this task|Execute the following|Revise the steps)|\b(update_plan|create_plan|get_plan|report_progress|send_messages?|review_push|MCP tool)\b/
 for (const e of entries) {
   e.area = AREAS.find((a) => a.match(e.file)).id
-  if (AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
+  if (e.file.includes('/shared/prompts/') || AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
   // The i18n machinery itself holds endonyms and model-facing language names.
   else if (e.area === 'packages' || /^\[[\w-]+\]/.test(e.text) || /\/(shared\/i18n\/|main\/i18n\.ts$)/.test(e.file)) e.audience = 'developer'
   else e.audience = 'user'
