@@ -1,4 +1,5 @@
 import type { ContentBlock } from '@shared/ipc-contract'
+import { formatters } from '@/i18n'
 
 export function toolResultText(block: Extract<ContentBlock, { type: 'tool_result' }>): string {
   const c = block.content
@@ -23,8 +24,11 @@ export function toolResultText(block: Extract<ContentBlock, { type: 'tool_result
 }
 
 export function formatElapsed(ms: number): string {
-  if (ms < 1000) return `${Math.max(1, Math.round(ms / 100)) / 10}s`
+  if (ms < 1000) {
+    const seconds = Math.max(1, Math.round(ms / 100)) / 10
+    return formatters.value.number(seconds, { style: 'unit', unit: 'second', unitDisplay: 'narrow' })
+  }
   const seconds = Math.floor(ms / 1000)
   const minutes = Math.floor(seconds / 60)
-  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`
+  return minutes ? formatters.value.duration({ minutes, seconds: seconds % 60 }) : formatters.value.duration({ seconds })
 }

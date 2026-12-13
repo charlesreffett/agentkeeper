@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { Info, RefreshCw } from '@/components/icons/app-icons'
 import ScopeBar from '@/components/ScopeBar.vue'
@@ -13,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { usePageScope } from '@/composables/usePageScope'
 import { useUsageLimits, useUsageScan, useUsageSummary } from '@/composables/useUsage'
 import { assignSeriesSlots, seriesColor } from '@/composables/useSeriesColors'
-import { formatDelta, formatPercent, formatTokens, formatUsd, USAGE_COST_LABEL, USAGE_COST_EXPLANATION } from '@/lib/usageFormat'
+import { formatDelta, formatPercent, formatTokens, formatUsd } from '@/lib/usageFormat'
 import { formatRelativeTime } from '@/lib/format'
 import type { UsageGroupBy, UsageModelDetailRequest, UsageRangeDays } from '../../../shared/ipc-contract'
 
@@ -43,39 +44,43 @@ const { limits, refresh: refreshLimits } = useUsageLimits('ifStale')
 const limitCards = computed(() => (limits.value ?? []).filter((e) => e.snapshot?.available))
 const limitsRefreshing = computed(() => refreshLimits.isPending.value || (limits.value ?? []).some((e) => e.refreshing))
 
-const RANGES: Array<{ value: UsageRangeDays; label: string; title: string }> = [
-  { value: 1, label: '24h', title: 'Past 24 hours' },
-  { value: 7, label: '7d', title: 'Past 7 days' },
-  { value: 30, label: '30d', title: 'Past 30 days' },
-  { value: 90, label: '90d', title: 'Past 90 days' },
-  { value: 365, label: '1y', title: 'Past year' },
-]
+const RANGES: UsageRangeDays[] = [1, 7, 30, 90, 365]
+function rangeTitle(days: UsageRangeDays): string {
+  if (days === 365) return t('usage.range.pastYear')
+  const count = days === 1 ? 24 : days
+  return t(days === 1 ? 'usage.range.pastHours' : 'usage.range.pastDays', { count: formatters.value.number(count) }, count)
+}
+function rangeShort(days: UsageRangeDays): string {
+  if (days === 365) return formatters.value.number(1, { style: 'unit', unit: 'year', unitDisplay: 'narrow' })
+  return formatters.value.duration(days === 1 ? { hours: 24 } : { days })
+}
 // Only offer ranges the retention setting can fill.
 const rangeOptions = computed(() => {
   const keep = summary.value?.retentionDays
-  return RANGES.filter((r) => keep === null || keep === undefined || r.value <= keep)
+  return RANGES.filter((days) => keep === null || keep === undefined || days <= keep)
+    .map((days) => ({ value: days, label: rangeShort(days), title: rangeTitle(days) }))
 })
 watch(rangeOptions, (opts) => {
   if (!opts.some((o) => o.value === prefs.value.rangeDays)) prefs.value.rangeDays = opts[opts.length - 1]!.value
 })
 
-const METRICS = [
-  { value: 'cost' as const, label: 'Cost' },
-  { value: 'tokens' as const, label: 'Tokens' },
-]
-const GROUP_OPTIONS: Array<{ value: UsageGroupBy; label: string }> = [
-  { value: 'model', label: 'Model' },
-  { value: 'harness', label: 'Harness' },
-  { value: 'project', label: 'Project' },
-  { value: 'source', label: 'Source' },
-  { value: 'role', label: 'Role' },
-  { value: 'agency', label: 'Agency' },
-]
+const METRICS = computed(() => [
+  { value: 'cost' as const, label: t('usage.dashboard.cost') },
+  { value: 'tokens' as const, label: t('usage.dashboard.tokens') },
+])
+const GROUP_OPTIONS = computed<Array<{ value: UsageGroupBy; label: string }>>(() => [
+  { value: 'model', label: t('usage.dashboard.model') },
+  { value: 'harness', label: t('usage.dashboard.harness') },
+  { value: 'project', label: t('usage.dashboard.project') },
+  { value: 'source', label: t('usage.dashboard.source') },
+  { value: 'role', label: t('usage.dashboard.role') },
+  { value: 'agency', label: t('usage.dashboard.agency') },
+])
 const groupBy = computed({
   get: () => prefs.value.groupBy as string,
   set: (v: string) => { prefs.value.groupBy = v as UsageGroupBy },
 })
-const groupLabel = computed(() => GROUP_OPTIONS.find((o) => o.value === prefs.value.groupBy)?.label ?? 'Group')
+const groupLabel = computed(() => GROUP_OPTIONS.value.find((o) => o.value === prefs.value.groupBy)?.label ?? t('usage.dashboard.group'))
 
 const totals = computed(() => summary.value?.totals)
 const prev = computed(() => summary.value?.previousTotals ?? null)
@@ -95,36 +100,36 @@ const chartSeries = computed<ChartSeries[]>(() =>
 
 const leafRows = computed(() => (summary.value?.groups ?? []).flatMap((g) => g.children ?? [g]))
 const shareSegments = computed<ShareSegment[]>(() => {
-  const metricOf = (t: { costUsd: number; processedTokens: number }) => (prefs.value.metric === 'cost' ? t.costUsd : t.processedTokens)
+  const metricOf = (total: { costUsd: number; processedTokens: number }) => (prefs.value.metric === 'cost' ? total.costUsd : total.processedTokens)
   const shown = leafRows.value.filter((r) => plotted.value.has(r.key))
   const rest = leafRows.value.filter((r) => !plotted.value.has(r.key)).reduce((s, r) => s + metricOf(r.totals), 0)
   const segs = shown.map((r) => ({ key: r.key, label: r.label, value: metricOf(r.totals), color: seriesColor(slots.value.get(r.key)) }))
-  if (rest > 0) segs.push({ key: '__other__', label: 'Other', value: rest, color: 'var(--usage-other)' })
+  if (rest > 0) segs.push({ key: '__other__', label: t('usage.dashboard.other'), value: rest, color: 'var(--usage-other)' })
   return segs
 })
 
 const typeSegments = computed<ShareSegment[]>(() => {
-  const t = totals.value
-  if (!t) return []
+  const total = totals.value
+  if (!total) return []
   return [
-    { key: 'input', label: 'Input', value: t.uncachedInput, color: 'var(--usage-ink-60)' },
-    { key: 'read', label: 'Cache read', value: t.cacheRead, color: 'var(--usage-ink-30)' },
-    { key: 'write', label: 'Cache write', value: t.cacheWrite, color: 'var(--usage-ink-80)' },
-    { key: 'output', label: 'Output', value: t.output, color: 'var(--usage-ink-100)' },
+    { key: 'input', label: t('usage.dashboard.input'), value: total.uncachedInput, color: 'var(--usage-ink-60)' },
+    { key: 'read', label: t('usage.dashboard.cacheRead'), value: total.cacheRead, color: 'var(--usage-ink-30)' },
+    { key: 'write', label: t('usage.dashboard.cacheWrite'), value: total.cacheWrite, color: 'var(--usage-ink-80)' },
+    { key: 'output', label: t('usage.dashboard.output'), value: total.output, color: 'var(--usage-ink-100)' },
   ]
 })
 
 const cacheHitRate = computed(() => {
-  const t = totals.value
-  if (!t) return null
-  const input = t.uncachedInput + t.cacheRead + t.cacheWrite
-  return input > 0 ? t.cacheRead / input : null
+  const total = totals.value
+  if (!total) return null
+  const input = total.uncachedInput + total.cacheRead + total.cacheWrite
+  return input > 0 ? total.cacheRead / input : null
 })
 const prevCacheHitRate = computed(() => {
-  const t = prev.value
-  if (!t) return null
-  const input = t.uncachedInput + t.cacheRead + t.cacheWrite
-  return input > 0 ? t.cacheRead / input : null
+  const total = prev.value
+  if (!total) return null
+  const input = total.uncachedInput + total.cacheRead + total.cacheWrite
+  return input > 0 ? total.cacheRead / input : null
 })
 const modelCount = computed(() => leafRows.value.length)
 const harnessCount = computed(() => new Set(leafRows.value.map((r) => r.harnessId ?? r.key)).size)
@@ -136,35 +141,37 @@ function openModel(row: { harnessId: string; model: string }) {
 const detailHarnessName = computed(() =>
   summary.value?.groups.find((g) => g.key === detailRequest.value?.harnessId)?.label ?? detailRequest.value?.harnessId ?? '')
 
-const rangeTitle = computed(() => RANGES.find((r) => r.value === prefs.value.rangeDays)?.title.toLowerCase() ?? '')
-const priorLabel = computed(() => `vs prior ${prefs.value.rangeDays === 1 ? '24h' : `${prefs.value.rangeDays}d`}`)
+const priorLabel = computed(() => {
+  const count = prefs.value.rangeDays === 1 ? 24 : prefs.value.rangeDays
+  return t(prefs.value.rangeDays === 1 ? 'usage.range.priorHours' : 'usage.range.priorDays', { count: formatters.value.number(count) }, count)
+})
 
 const kpis = computed(() => {
-  const t = totals.value
-  if (!t) return []
+  const total = totals.value
+  if (!total) return []
   return [
     {
       key: 'cost',
-      label: USAGE_COST_LABEL,
-      hint: USAGE_COST_EXPLANATION,
-      value: t.costUsd === 0 && t.unpricedTokens > 0 ? '—' : formatUsd(t.costUsd),
-      delta: formatDelta(t.costUsd, prev.value?.costUsd),
+      label: t('usage.cost.label'),
+      hint: t('usage.cost.explanation'),
+      value: total.costUsd === 0 && total.unpricedTokens > 0 ? '—' : formatUsd(total.costUsd),
+      delta: formatDelta(total.costUsd, prev.value?.costUsd),
     },
-    { key: 'tokens', label: 'Processed tokens', value: formatTokens(t.processedTokens), delta: formatDelta(t.processedTokens, prev.value?.processedTokens) },
+    { key: 'tokens', label: t('usage.dashboard.processedTokens'), value: formatTokens(total.processedTokens), delta: formatDelta(total.processedTokens, prev.value?.processedTokens) },
     {
       key: 'cache',
-      label: 'Cache hit rate',
-      hint: 'Cache reads as a share of all input tokens.',
+      label: t('usage.dashboard.cacheHitRate'),
+      hint: t('usage.dashboard.cacheReadsAsAShareOfAllInput'),
       value: cacheHitRate.value === null ? '—' : formatPercent(cacheHitRate.value),
       delta: null,
-      sub: prevCacheHitRate.value === null ? undefined : `${formatPercent(prevCacheHitRate.value)} prior`,
+      sub: prevCacheHitRate.value === null ? undefined : t('usage.dashboard.priorPercent', { percent: formatPercent(prevCacheHitRate.value) }),
     },
     {
       key: 'requests',
-      label: 'Requests',
-      value: t.requests.toLocaleString(),
-      delta: formatDelta(t.requests, prev.value?.requests),
-      sub: `${modelCount.value} ${modelCount.value === 1 ? 'model' : 'models'} · ${harnessCount.value} ${harnessCount.value === 1 ? 'harness' : 'harnesses'}`,
+      label: t('usage.dashboard.requests'),
+      value: formatters.value.number(total.requests),
+      delta: formatDelta(total.requests, prev.value?.requests),
+      sub: t('usage.dashboard.modelsCount', { count: formatters.value.number(modelCount.value) }, modelCount.value) + ' · ' + t('usage.dashboard.harnessesCount', { count: formatters.value.number(harnessCount.value) }, harnessCount.value),
     },
   ]
 })
@@ -174,13 +181,13 @@ const notes = computed(() => {
   if (!s) return []
   const out: string[] = []
   if (s.totals.unpricedTokens > 0) {
-    out.push(`${formatTokens(s.totals.unpricedTokens)} tokens are on models with no published price and are excluded from cost.`)
+    out.push(t('usage.dashboard.unpricedNote', { count: formatTokens(s.totals.unpricedTokens) }, s.totals.unpricedTokens))
   }
   if (s.earliestHour !== null && s.earliestHour > s.window.start) {
-    out.push(`History starts ${new Date(s.earliestHour).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}; earlier usage was not kept.`)
+    out.push(t('usage.dashboard.historyNote', { date: formatters.value.date(s.earliestHour, { month: 'short', day: 'numeric', year: 'numeric' }) }))
   }
   if (s.ledgerOnlyBefore !== null && s.ledgerOnlyBefore > s.window.start) {
-    out.push(`Before ${new Date(s.ledgerOnlyBefore).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, only sessions run in AgentKeeper are counted.`)
+    out.push(t('usage.dashboard.ledgerNote', { date: formatters.value.date(s.ledgerOnlyBefore, { month: 'short', day: 'numeric' }) }))
   }
   return out
 })
@@ -188,9 +195,9 @@ const notes = computed(() => {
 const scanLabel = computed(() => {
   const s = scan.value
   if (!s) return ''
-  if (s.running) return s.filesTotal ? `Reading transcripts ${s.filesDone.toLocaleString()} / ${s.filesTotal.toLocaleString()}` : 'Reading transcripts…'
-  if (s.lastError) return `Last scan failed: ${s.lastError}`
-  return s.lastScanAt ? `Updated ${formatRelativeTime(s.lastScanAt)}` : 'Not scanned yet'
+  if (s.running) return s.filesTotal ? t('usage.dashboard.scanProgress', { done: formatters.value.number(s.filesDone), total: formatters.value.number(s.filesTotal) }) : t('usage.dashboard.readingTranscripts')
+  if (s.lastError) return t('usage.dashboard.scanFailed', { error: s.lastError })
+  return s.lastScanAt ? t('usage.dashboard.updated', { time: formatRelativeTime(s.lastScanAt) }) : t('usage.dashboard.notScannedYet')
 })
 const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
 </script>
@@ -198,12 +205,12 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
 <template>
   <div class="usage-root h-full flex flex-col overflow-hidden">
     <header class="shrink-0 border-b border-border px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <h1 class="text-base font-semibold mr-auto">Usage</h1>
+      <h1 class="text-base font-semibold mr-auto">{{ t('usage.dashboard.usage') }}</h1>
       <ScopeBar :scope="scope" :options="options" :label="label" :color="color" @select="setScope" @pick-and-add="pickAndAdd" />
-      <SegmentedToggle v-model="prefs.rangeDays" :options="rangeOptions" label="Period" />
-      <SegmentedToggle v-model="prefs.metric" :options="METRICS" label="Metric" />
+      <SegmentedToggle v-model="prefs.rangeDays" :options="rangeOptions" :label="t('usage.dashboard.period')" />
+      <SegmentedToggle v-model="prefs.metric" :options="METRICS" :label="t('usage.dashboard.metric')" />
       <label class="flex items-center gap-2 text-xs text-muted-foreground">
-        Group by
+        {{ t('usage.dashboard.groupBy') }}
         <PillSelect v-model="groupBy" :options="GROUP_OPTIONS" align="end" />
       </label>
     </header>
@@ -211,15 +218,15 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
     <div class="flex-1 overflow-auto">
       <div class="mx-auto flex max-w-6xl flex-col gap-8 p-6">
         <div class="-mb-4 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>Showing the {{ rangeTitle }}{{ projectPath ? ` in ${label}` : ' across all projects' }}, including sessions run outside AgentKeeper.</span>
+          <span>{{ projectPath ? t('usage.dashboard.projectScope', { range: rangeTitle(prefs.rangeDays), project: label }) : t('usage.dashboard.allScope', { range: rangeTitle(prefs.rangeDays) }) }}</span>
           <span class="flex items-center gap-2" aria-live="polite">
             {{ scanLabel }}
             <button
               type="button"
               class="rounded p-1 hover:bg-muted hover:text-foreground disabled:opacity-50"
               :disabled="scanning"
-              aria-label="Rescan transcripts"
-              title="Rescan transcripts"
+              :aria-label="t('usage.dashboard.rescanTranscripts')"
+              :title="t('usage.dashboard.rescanTranscripts')"
               @click="rescan.mutate()"
             >
               <RefreshCw class="size-3.5" :class="scanning ? 'animate-spin' : ''" />
@@ -235,7 +242,7 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
         />
 
         <!-- KPI tiles -->
-        <section aria-label="Totals" class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-4">
+        <section :aria-label="t('usage.dashboard.totals')" class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-4">
           <template v-if="isPending">
             <div v-for="i in 4" :key="i" class="bg-background p-4"><Skeleton class="mb-3 h-3 w-24" /><Skeleton class="h-7 w-28" /></div>
           </template>
@@ -250,14 +257,14 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
                 <span class="text-foreground">{{ k.delta.text }}</span> {{ priorLabel }}
               </template>
               <template v-else-if="k.sub">{{ k.sub }}</template>
-              <template v-else>No prior period</template>
+              <template v-else>{{ t('usage.dashboard.noPriorPeriod') }}</template>
             </span>
             <span v-if="k.delta && k.sub" class="text-xs text-muted-foreground">{{ k.sub }}</span>
           </div>
         </section>
 
         <template v-if="summary">
-          <p class="-mt-5 text-xs text-muted-foreground">{{ USAGE_COST_EXPLANATION }}</p>
+          <p class="-mt-5 text-xs text-muted-foreground">{{ t('usage.cost.explanation') }}</p>
           <UsageStackedChart
             :buckets="summary.series.buckets"
             :resolution="summary.window.resolution"
@@ -265,15 +272,15 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
             :metric="prefs.metric"
           />
 
-          <section aria-label="Composition" class="grid gap-6 md:grid-cols-2">
-            <UsageShareBar :label="`${prefs.metric === 'cost' ? 'Cost' : 'Tokens'} by ${groupLabel.toLowerCase()}`" :segments="shareSegments" />
-            <UsageShareBar label="Tokens by type" :segments="typeSegments" />
+          <section :aria-label="t('usage.dashboard.composition')" class="grid gap-6 md:grid-cols-2">
+            <UsageShareBar :label="t(`usage.composition.${prefs.metric}.${prefs.groupBy}`)" :segments="shareSegments" />
+            <UsageShareBar :label="t('usage.dashboard.tokensByType')" :segments="typeSegments" />
           </section>
 
           <UsageBreakdownTable
             :groups="summary.groups"
             :totals="summary.totals"
-            :group-label="prefs.groupBy === 'model' ? 'Harness / model' : groupLabel"
+            :group-label="prefs.groupBy === 'model' ? t('usage.dashboard.harnessModel') : groupLabel"
             :slots="slots"
             :plotted="plotted"
             @select="openModel"
@@ -281,28 +288,28 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
 
           <section v-if="summary.tasks.length" aria-labelledby="usage-tasks-title" class="flex flex-col gap-3">
             <div>
-              <h2 id="usage-tasks-title" class="text-sm font-medium">Estimated cost / API value per task</h2>
-              <p class="text-xs text-muted-foreground">AgentKeeper sessions linked to a work item; whole-session totals for sessions active in this period.</p>
+              <h2 id="usage-tasks-title" class="text-sm font-medium">{{ t('usage.dashboard.estimatedCostApiValuePerTask') }}</h2>
+              <p class="text-xs text-muted-foreground">{{ t('usage.dashboard.agentkeeperSessionsLinkedToAWorkItemWhole') }}</p>
             </div>
             <div class="overflow-x-auto rounded-md border border-border">
               <table class="w-full text-sm tabular-nums">
                 <thead>
                   <tr class="border-b border-border text-left text-xs text-muted-foreground">
-                    <th scope="col" class="px-3 py-2 font-normal">Task</th>
-                    <th scope="col" class="px-3 py-2 text-right font-normal">Cost</th>
-                    <th scope="col" class="px-3 py-2 text-right font-normal">Tokens</th>
-                    <th scope="col" class="px-3 py-2 text-right font-normal">Sessions</th>
+                    <th scope="col" class="px-3 py-2 font-normal">{{ t('usage.dashboard.task') }}</th>
+                    <th scope="col" class="px-3 py-2 text-right font-normal">{{ t('usage.dashboard.cost') }}</th>
+                    <th scope="col" class="px-3 py-2 text-right font-normal">{{ t('usage.dashboard.tokens') }}</th>
+                    <th scope="col" class="px-3 py-2 text-right font-normal">{{ t('usage.dashboard.sessions') }}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="t in summary.tasks" :key="`${t.sourceId}:${t.externalRef}`" class="border-b border-border/60 last:border-0">
+                  <tr v-for="total in summary.tasks" :key="`${total.sourceId}:${total.externalRef}`" class="border-b border-border/60 last:border-0">
                     <th scope="row" class="px-3 py-2 text-left font-normal">
-                      <span class="font-mono text-xs text-muted-foreground">{{ t.externalRef }}</span>
-                      <span v-if="t.title" class="ml-2">{{ t.title }}</span>
+                      <span class="font-mono text-xs text-muted-foreground">{{ total.externalRef }}</span>
+                      <span v-if="total.title" class="ml-2">{{ total.title }}</span>
                     </th>
-                    <td class="px-3 py-2 text-right">{{ t.costUsd === 0 && t.unpricedTokens > 0 ? '—' : formatUsd(t.costUsd) }}</td>
-                    <td class="px-3 py-2 text-right">{{ formatTokens(t.processedTokens) }}</td>
-                    <td class="px-3 py-2 text-right">{{ t.sessions }}</td>
+                    <td class="px-3 py-2 text-right">{{ total.costUsd === 0 && total.unpricedTokens > 0 ? '—' : formatUsd(total.costUsd) }}</td>
+                    <td class="px-3 py-2 text-right">{{ formatTokens(total.processedTokens) }}</td>
+                    <td class="px-3 py-2 text-right">{{ formatters.number(total.sessions) }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -318,7 +325,7 @@ const scanning = computed(() => !!scan.value?.running || rescan.isPending.value)
     <UsageModelSheet
       :request="detailRequest"
       :harness-name="detailHarnessName"
-      :range-label="`Past ${prefs.rangeDays === 1 ? '24 hours' : prefs.rangeDays === 365 ? 'year' : `${prefs.rangeDays} days`}${projectPath ? ` · ${label}` : ''}`"
+      :range-label="projectPath ? t('usage.dashboard.projectRange', { range: rangeTitle(prefs.rangeDays), project: label }) : rangeTitle(prefs.rangeDays)"
       @close="detailRequest = null"
     />
   </div>
