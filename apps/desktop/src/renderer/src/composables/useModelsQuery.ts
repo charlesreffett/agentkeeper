@@ -1,4 +1,5 @@
 import { computed, onMounted, onUnmounted, toValue, type MaybeRefOrGetter } from 'vue'
+import { formatters, t } from '@/i18n'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
 import type { AvailableModel, RoleEffort } from '@shared/ipc-contract'
@@ -16,8 +17,7 @@ const MODEL_STALE_TIME = 5 * 60 * 1000
 
 export function formatContextWindow(value?: number): string | undefined {
   if (!value || !Number.isFinite(value) || value < 1) return undefined
-  const compact = Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
-  return `${compact} context`
+  return t('shell.models.contextWindow', { size: formatters.value.compact(value) })
 }
 
 function toShortLabel(label: string): string {
@@ -42,7 +42,7 @@ function prettyModelId(value: string): string {
 /** Best-effort name for a raw model id the harness didn't report (a
  *  legacy/persisted value). `claude-fable-5` → `Fable 5 (unavailable)`. */
 function humanizeModelId(value: string): string {
-  return `${prettyModelId(value)} (unavailable)`
+  return t('shell.models.unavailableModel', { model: prettyModelId(value) })
 }
 
 function syntheticOption(value: string): ModelOption {
@@ -124,7 +124,7 @@ export function useModelsQuery(harnessId?: MaybeRefOrGetter<string | undefined>)
   /** Same as optionsFor, prefixed with a "Session default" (empty value) entry
    *  for role editors where blank means inherit. */
   function optionsWithDefaultFor(selected?: string | null): ModelOption[] {
-    return [{ value: SESSION_DEFAULT_VALUE, label: 'Session default', shortLabel: 'default' }, ...optionsFor(selected)]
+    return [{ value: SESSION_DEFAULT_VALUE, label: t('shell.models.sessionDefault'), shortLabel: t('shell.models.default').toLocaleLowerCase() }, ...optionsFor(selected)]
   }
 
   /** Human label for a selected model that always names the concrete
@@ -137,7 +137,7 @@ export function useModelsQuery(harnessId?: MaybeRefOrGetter<string | undefined>)
     if (m?.resolvedModel) return prettyModelId(m.resolvedModel)
     if (m) return m.label
     if (eff) return prettyModelId(eff)
-    return 'Default'
+    return t('shell.models.default')
   }
 
   /** Effort levels the harness reports for the model. Empty means the model

@@ -1,4 +1,5 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { t } from '@/i18n'
 import { useDictation } from './useDictation'
 import { useSettingsQuery } from './useSettingsQuery'
 import { useSpeechOutput } from './useSpeechOutput'
@@ -109,7 +110,7 @@ export function useVoiceConversation(
   }
   const mic = useDictation(transcript, level, () => {
     exit()
-    void player.speak(['Please check your microphone and voice settings.'])
+    void player.speak([t('sessions.voice.checkMicrophone')])
   })
   function receive(chunks: string[]) {
     if (!active.value) return false
@@ -149,7 +150,7 @@ export function useVoiceConversation(
       if (phase.value !== 'working') working()
     } else if (s === 'blocked' || s === 'error') {
       exit()
-      void player.speak(['Please check the session.'])
+      void player.speak([t('sessions.voice.checkSession')])
     } else if (s === 'completed' && phase.value !== 'working') {
       exit()
     } else if (phase.value === 'working') {
@@ -218,11 +219,11 @@ export function useVoiceConversation(
   })
   const label = computed(() =>
     mic.state.value === 'transcribing'
-      ? 'Transcribing…'
+      ? t('sessions.voice.transcribing')
       : phase.value === 'review'
-        ? 'Review · Say “send” or press ⌘↩'
+        ? t('sessions.voice.review')
         : phase.value === 'working'
-          ? 'Working…'
+          ? t('sessions.voice.working')
           : phase.value,
   )
   return { active, auto, autoRead, label, toggle, working, exit, config }

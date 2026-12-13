@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount } from 'vue'
+import { t } from '@/i18n'
 import { RouterView, useRoute } from 'vue-router'
 import Sidebar from '@/components/Sidebar.vue'
 import SettingsSidebar from '@/components/SettingsSidebar.vue'
@@ -28,7 +29,7 @@ const activeProjectPath = computed(() => {
   const p = sessionStore.currentSession?.projectPath
   return p && !isGeneralProject(p) ? p : ''
 })
-const activeProjectName = computed(() => activeProjectPath.value.split('/').pop() ?? 'Terminal')
+const activeProjectName = computed(() => activeProjectPath.value.split('/').pop() || t('shell.terminal.title'))
 
 function onKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 't' || e.key === 'T')) {

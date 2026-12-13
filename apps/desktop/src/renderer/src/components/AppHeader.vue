@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import {
   PanelRight,
   SquareTerminal,
@@ -31,7 +32,7 @@ const isSettings = computed(() => isSettingsRoute(route.path))
         v-if="!isSettings"
         variant="ghost"
         size="icon"
-        aria-label="Toggle terminal"
+        :aria-label="t('shell.header.toggleTerminal')"
         :class="cn('h-7 w-7', terminalStore.isOpen && 'bg-accent text-accent-foreground')"
         style="-webkit-app-region: no-drag"
         @click="terminalStore.toggle()"
@@ -43,7 +44,7 @@ const isSettings = computed(() => isSettingsRoute(route.path))
         v-if="!isSettings"
         variant="ghost"
         size="icon"
-        aria-label="Toggle context panel"
+        :aria-label="t('shell.header.toggleContextPanel')"
         :class="cn('h-7 w-7', layoutStore.rightPanelOpen && 'bg-accent text-accent-foreground')"
         style="-webkit-app-region: no-drag"
         @click="layoutStore.toggleRightPanel()"

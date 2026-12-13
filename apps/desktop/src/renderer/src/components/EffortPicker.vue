@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { Brain } from '@/components/icons/app-icons'
 import PillSelect from '@/components/PillSelect.vue'
 import { useModelsQuery } from '@/composables/useModelsQuery'
@@ -28,7 +29,7 @@ const options = computed(() => [
 
 <template>
   <p v-if="!levels.length && !isLoading && display === 'field'" class="text-xs text-muted-foreground">
-    Not supported by this model
+    {{ t('sessions.effort.notSupported') }}
   </p>
   <div
     v-else-if="levels.length"
@@ -40,7 +41,7 @@ const options = computed(() => [
       :model-value="modelValue"
       :options="options"
       :disabled="disabled"
-      :tooltip="display === 'field' ? undefined : 'Reasoning effort'"
+      :tooltip="display === 'field' ? undefined : t('sessions.effort.tooltip')"
       :trigger-class="display === 'field' ? 'min-w-0 flex-1 justify-between text-sm' : 'max-w-[72px]'"
       @update:model-value="emit('update:modelValue', $event)"
     />

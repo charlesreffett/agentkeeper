@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Folder, MessageCircle } from '@/components/icons/app-icons'
+import { formatters, t } from '@/i18n'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 defineProps<{
@@ -23,7 +24,7 @@ defineProps<{
           </div>
           <div class="flex items-center gap-2 text-xs text-muted-foreground">
             <MessageCircle class="size-4 shrink-0" />
-            {{ sessionCount }} session{{ sessionCount === 1 ? '' : 's' }}
+            {{ t('shell.projects.sessionCount', { count: formatters.number(sessionCount) }, sessionCount) }}
           </div>
         </div>
         <div class="border-t border-border px-3 py-2 text-xs font-mono text-muted-foreground break-all">

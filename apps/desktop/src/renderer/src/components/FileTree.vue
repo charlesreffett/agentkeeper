@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { t } from '@/i18n'
 import FileTreeNode from '@/components/FileTreeNode.vue'
 
 const props = defineProps<{ rootPath: string }>()
@@ -133,7 +134,7 @@ onUnmounted(async () => {
 <template>
   <div class="text-sm font-mono">
     <div v-if="entries.length === 0" class="text-xs text-muted-foreground px-1 py-2">
-      No files
+      {{ t('shell.rightPanel.noFiles') }}
     </div>
     <FileTreeNode
       v-for="entry in entries"

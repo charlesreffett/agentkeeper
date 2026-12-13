@@ -1,6 +1,6 @@
 # Plugin — GitHub
 
-95 strings in 5 files. [Back to index](README.md)
+86 strings in 5 files. [Back to index](README.md)
 
 ## `plugins/github/manifest.json` (4)
 
@@ -63,7 +63,7 @@
 | 114 | script | user | Plugin settings |
 | 114 | script | user | GitHub connection |
 
-## `plugins/github/src/github-cli.ts` (20)
+## `plugins/github/src/github-cli.ts` (11)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -74,19 +74,10 @@
 | 74 | error | user | GitHub API ${…}: ${…} |
 | 77 | script | user | GitHub user |
 | 216 | script | user | /repos/${…}/${…}/issues?${…} |
-| 222 | script | user | /repos/${…}/${…}/issues/${…} |
-| 246 | script | user | /repos/${…}/${…}/issues/${…} |
 | 254 | script | user | /repos/${…}/${…}/pulls?${…} |
-| 272 | script | user | /repos/${…}/${…}/pulls/${…} |
-| 275 | script | user | /repos/${…}/${…}/pulls/${…}/reviews |
 | 329 | error | user | Add a GitHub access token in GitHub settings. |
 | 330 | script | user | Bearer ${…} |
 | 331 | error | user | GitHub API ${…}: ${…} |
-| 337 | script | user | /repos/${…}/${…}/pulls/${…} |
-| 357 | script | user | /repos/${…}/${…}/issues/${…}/comments |
-| 367 | script | user | /repos/${…}/${…}/pulls/${…}/reviews |
-| 376 | script | user | /repos/${…}/${…}/pulls/${…}/merge |
-| 381 | script | user | /repos/${…}/${…}/pulls |
 
 ## `plugins/github/src/github-provider.ts` (7)
 

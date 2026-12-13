@@ -12,20 +12,18 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 
 | Area | Files | Strings | User | Agent | Developer | Low confidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Renderer — shadcn UI primitives](renderer-ui-primitives.md) | 1 | 1 | 1 | 0 | 0 | 0 |
-| [Renderer — sessions, transcript, composer](renderer-sessions.md) | 3 | 7 | 7 | 0 | 0 | 0 |
-| [Renderer — planner](renderer-planner.md) | 4 | 10 | 10 | 0 | 0 | 0 |
-| [Renderer — roles, agencies, graph](renderer-agencies.md) | 4 | 6 | 6 | 0 | 0 | 0 |
-| [Renderer — usage](renderer-usage.md) | 1 | 4 | 4 | 0 | 0 | 0 |
-| [Renderer — settings](renderer-settings.md) | 6 | 10 | 10 | 0 | 0 | 0 |
-| [Renderer — plugin host views](renderer-plugins.md) | 6 | 133 | 133 | 0 | 0 | 0 |
-| [Renderer — other components, composables, stores, lib](renderer-other.md) | 33 | 147 | 147 | 0 | 0 | 2 |
-| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 11 | 111 | 58 | 13 | 40 | 3 |
+| [Renderer — sessions, transcript, composer](renderer-sessions.md) | 2 | 4 | 4 | 0 | 0 | 0 |
+| [Renderer — planner](renderer-planner.md) | 2 | 2 | 2 | 0 | 0 | 0 |
+| [Renderer — roles, agencies, graph](renderer-agencies.md) | 4 | 4 | 4 | 0 | 0 | 0 |
+| [Renderer — usage](renderer-usage.md) | 1 | 3 | 3 | 0 | 0 | 0 |
+| [Renderer — settings](renderer-settings.md) | 5 | 8 | 8 | 0 | 0 | 0 |
+| [Renderer — other components, composables, stores, lib](renderer-other.md) | 1 | 1 | 0 | 1 | 0 | 0 |
+| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 7 | 59 | 0 | 19 | 40 | 1 |
 | [Main — native menus, dialogs, notifications](main-native.md) | 3 | 32 | 32 | 0 | 0 | 0 |
-| [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 7 | 231 | 64 | 167 | 0 | 8 |
-| [Main — errors and status text surfaced to the UI](main-other.md) | 62 | 504 | 492 | 2 | 10 | 16 |
-| [Plugin — GitHub](plugin-github.md) | 5 | 95 | 95 | 0 | 0 | 0 |
-| [Plugin — Jira](plugin-jira.md) | 5 | 146 | 146 | 0 | 0 | 1 |
-| [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 61 | 0 | 0 | 61 | 12 |
+| [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 7 | 230 | 64 | 166 | 0 | 8 |
+| [Main — errors and status text surfaced to the UI](main-other.md) | 60 | 487 | 475 | 2 | 10 | 16 |
+| [Plugin — GitHub](plugin-github.md) | 5 | 86 | 86 | 0 | 0 | 0 |
+| [Plugin — Jira](plugin-jira.md) | 5 | 143 | 143 | 0 | 0 | 1 |
+| [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 60 | 0 | 0 | 60 | 12 |
 | [Build config and static assets](build-config.md) | 3 | 4 | 4 | 0 | 0 | 0 |
-| **Total** | **160** | **1502** | **1209** | **182** | **111** | **42** |
+| **Total** | **111** | **1123** | **825** | **188** | **110** | **38** |

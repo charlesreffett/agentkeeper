@@ -25,6 +25,7 @@ import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscr
 import { playNotificationSound } from '@/lib/notificationSound'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
+import { t } from '@/i18n'
 
 /** Renderer-only configuration captured while a session is still a draft. */
 export interface DraftSessionConfig {
@@ -165,10 +166,10 @@ async function triggerSessionNotification(sessionLocalId: string, title: string)
   }
 
   if (pref === 'toast') {
-    toast('Session ready', {
+    toast(t('sessions.store.ready'), {
       description: title,
       action: {
-        label: 'Open',
+        label: t('sessions.store.open'),
         onClick: () => { void router.push(`/sessions/${sessionLocalId}`) },
       },
       duration: 8000,
@@ -448,7 +449,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
   async function send(id: string, text: string, attachments?: Attachment[]): Promise<void> {
     const s = sessions[id]
-    if (!s) throw new Error(`Session ${id} not found`)
+    if (!s) throw new Error(t('sessions.store.notFound', { id }))
     try {
       await window.agentkeeper.sessions.sendInput(id, text, attachments)
       s.error = null
@@ -463,7 +464,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
   async function steer(id: string, text: string, attachments?: Attachment[]): Promise<void> {
     const s = sessions[id]
-    if (!s) throw new Error(`Session ${id} not found`)
+    if (!s) throw new Error(t('sessions.store.notFound', { id }))
     try {
       await window.agentkeeper.sessions.steerInput(id, text, attachments)
       s.error = null
@@ -492,7 +493,7 @@ export const useSessionStore = defineStore('sessions', () => {
           isMeta: false,
           isSidechain: false,
           model: null,
-          content: [{ type: 'text', text: 'Interrupted.' }],
+          content: [{ type: 'text', text: t('sessions.store.interrupted') }],
           parentToolUseId: null,
           systemSubtype: 'interrupted',
         }
@@ -995,7 +996,7 @@ export const useSessionStore = defineStore('sessions', () => {
   ): Promise<string> {
     const draft = sessions[localId]
     if (!draft || !draft.isDraft || !draft.draftConfig) {
-      throw new Error('Not a draft session')
+      throw new Error(t('sessions.store.notDraft'))
     }
     const cfg = draft.draftConfig
     // `plan` is a generic request; main maps it to the harness's plan mode.
@@ -1017,17 +1018,17 @@ export const useSessionStore = defineStore('sessions', () => {
       const switchResult = await window.agentkeeper.git.switchBranch(projectPath, cfg.branch.trim())
       if (!switchResult.ok) {
         const reason = switchResult.blocked === 'dirty'
-          ? 'The working tree has uncommitted changes.'
+          ? t('sessions.store.dirtyTree')
           : switchResult.blocked === 'live-session'
-            ? 'Another session is running in this project.'
+            ? t('sessions.store.sessionRunning')
             : switchResult.reason
-        throw new Error(`Could not switch to ${cfg.branch.trim()}: ${reason}`)
+        throw new Error(t('sessions.store.switchFailed', { branch: cfg.branch.trim(), reason }))
       }
     }
 
     if (cfg.agencyKey) {
       const agency = ctx.agencies.find((a) => `${a.scope}:${a.id}` === cfg.agencyKey)
-      if (!agency) throw new Error('Selected agency not found')
+      if (!agency) throw new Error(t('sessions.store.agencyNotFound'))
       const instance = await window.agentkeeper.agencies.start({
         projectPath,
         agencyId: agency.id,

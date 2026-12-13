@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
 import type { Invocable } from '@shared/ipc-contract'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   suggestions: Invocable[]
@@ -16,15 +17,15 @@ const listRef = ref<HTMLUListElement | null>(null)
 
 function sourceLabel(item: Invocable): string {
   switch (item.source) {
-    case 'project': return 'Project'
-    case 'global': return 'Global'
-    case 'plugin': return item.pluginName ? `From ${item.pluginName}` : 'Plugin'
+    case 'project': return t('sessions.picker.source.project')
+    case 'global': return t('sessions.picker.source.global')
+    case 'plugin': return item.pluginName ? t('sessions.picker.source.fromPlugin', { plugin: item.pluginName }) : t('sessions.picker.source.plugin')
     default: return assertNever(item.source)
   }
 }
 
 function assertNever(value: never): never {
-  throw new Error(`Unknown invocable source: ${String(value)}`)
+  throw new Error(`Unknown invocable source: ${String(value)}`) // i18n-ignore: unreachable
 }
 
 watch(
@@ -62,16 +63,16 @@ watch(
         <span class="font-mono text-xs text-primary shrink-0">/{{ item.name }}</span>
         <span class="text-muted-foreground truncate flex-1">{{ item.description }}</span>
         <span class="shrink-0 max-w-[40%] truncate text-[11px] text-muted-foreground/80">
-          {{ item.kind }} · {{ sourceLabel(item) }}
+          {{ t(`sessions.picker.kind.${item.kind}`) }} · {{ sourceLabel(item) }}
         </span>
       </li>
     </ul>
     <div
       class="px-3 py-1.5 border-t border-border/60 text-[10px] text-muted-foreground flex gap-3"
     >
-      <span>↑↓ Navigate</span>
-      <span>↵ or Tab Insert</span>
-      <span>Esc Close</span>
+      <span>{{ t('sessions.picker.navigate') }}</span>
+      <span>{{ t('sessions.picker.insert') }}</span>
+      <span>{{ t('sessions.picker.close') }}</span>
     </div>
   </div>
 </template>

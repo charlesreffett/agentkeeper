@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import type { PluginManifest } from '@agentkeeper/sdk'
+import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 
 const props = defineProps<{ pluginId: string; manifest: PluginManifest }>()
@@ -48,11 +49,11 @@ function setField(key: string, val: unknown) {
 <template>
   <div class="flex flex-col h-full">
     <div class="px-4 py-3 border-b border-border">
-      <h2 class="text-sm font-semibold">{{ manifest.name }} Settings</h2>
+      <h2 class="text-sm font-semibold">{{ t('plugins.settings.title', { plugin: manifest.name }) }}</h2>
     </div>
 
     <div v-if="!schema" class="flex-1 flex items-center justify-center text-sm text-muted-foreground p-6">
-      This plugin has no configurable settings.
+      {{ t('plugins.settings.none') }}
     </div>
 
     <div v-else class="flex-1 overflow-y-auto p-4 space-y-4">
@@ -76,7 +77,7 @@ function setField(key: string, val: unknown) {
               class="rounded border-input"
               @change="setField(key, ($event.target as HTMLInputElement).checked)"
             />
-            <span class="text-sm text-muted-foreground">Enabled</span>
+            <span class="text-sm text-muted-foreground">{{ t('plugins.settings.enabled') }}</span>
           </label>
         </template>
 
@@ -124,13 +125,13 @@ function setField(key: string, val: unknown) {
     </div>
 
     <div v-if="schema" class="shrink-0 flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
-      <Button variant="ghost" size="sm" @click="emit('close')">Cancel</Button>
+      <Button variant="ghost" size="sm" @click="emit('close')">{{ t('common.action.cancel') }}</Button>
       <Button size="sm" :disabled="saving" @click="save">
-        {{ saving ? 'Saving…' : 'Save' }}
+        {{ saving ? t('common.action.saving') : t('common.action.save') }}
       </Button>
     </div>
     <div v-else class="shrink-0 flex justify-end px-4 py-3 border-t border-border">
-      <Button variant="ghost" size="sm" @click="emit('close')">Close</Button>
+      <Button variant="ghost" size="sm" @click="emit('close')">{{ t('common.action.close') }}</Button>
     </div>
   </div>
 </template>

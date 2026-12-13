@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { t } from '@/i18n'
 import { ref } from 'vue'
 
 export interface TerminalTab {
@@ -31,7 +32,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     const tab: TerminalTab = {
       key: crypto.randomUUID(),
       ptyId: null,
-      title: titleFor(base || 'Terminal'),
+      title: titleFor(base || t('shell.terminal.title')),
       epoch: 0,
     }
     tabs.value.push(tab)

@@ -51,7 +51,14 @@
     "unpin": "Unpin",
     "empty": "No branches",
     "showWorktrees": "Show {count} worktree branch | Show {count} worktree branches",
-    "hideWorktrees": "Hide {count} worktree branch | Hide {count} worktree branches"
+    "hideWorktrees": "Hide {count} worktree branch | Hide {count} worktree branches",
+    "switched": "Switched to {branch}",
+    "dirtyTitle": "Uncommitted changes on current branch",
+    "dirtyDescription": "Switch to {branch} anyway? Changes are carried over, never lost.",
+    "switchAnyway": "Switch anyway",
+    "conflict": "Cannot switch — local changes would be overwritten",
+    "liveSession": "A session is running in this project — stop it before switching branches.",
+    "switchFailed": "Switch failed"
   },
   "models": {
     "model": "Model",
@@ -77,7 +84,13 @@
     "agencyNotice": "Agencies run their assigned roles and models. Session-level model controls won’t apply.",
     "noMatchingAgencies": "No matching agencies",
     "harnessUnavailable": "{harness} — unavailable",
-    "useCustom": "Use {model}"
+    "useCustom": "Use {model}",
+    "contextWindow": "{size} context",
+    "unavailableModel": "{model} (unavailable)",
+    "sessionDefault": "Session default",
+    "default": "Default",
+    "waitForTurn": "Wait for the current turn to finish before changing models.",
+    "selectionUnavailable": "Model selection is unavailable in this session state."
   },
   "projects": {
     "title": "Manage projects",
@@ -96,6 +109,70 @@
     "renameFailed": "Failed to rename project",
     "remove": "Remove",
     "confirmRemove": "Remove \"{name}\" from AgentKeeper? Files on disk are untouched.",
-    "empty": "No projects yet. Open or create one to get started."
+    "empty": "No projects yet. Open or create one to get started.",
+    "edit": {
+      "title": "Edit project",
+      "name": "Project name",
+      "nameHint": "This name is only used inside AgentKeeper.",
+      "sourceFolder": "Source folder",
+      "choose": "Choose…",
+      "sourceHint": "Changing this does not move or rename files on disk.",
+      "updateFailed": "Failed to update project"
+    },
+    "sessionCount": "{count} session | {count} sessions"
+  },
+  "updates": {
+    "title": "Updates",
+    "appName": "AgentKeeper",
+    "downloadFailed": "Update download failed",
+    "checkFailed": "Could not check for harness updates",
+    "updatedTo": "{harness} updated to {version}",
+    "updatedHint": "New turns use the new version; running turns finish on the old one.",
+    "unchanged": "{harness} is unchanged",
+    "failed": "{harness} update failed",
+    "details": "Details",
+    "review": "Review",
+    "available": "{name} {version} is available",
+    "youHave": "You have {version}.",
+    "update": "Update",
+    "updateAll": "Update all",
+    "availableFor": "Updates available for {names}",
+    "updatingHarness": "Updating {harness}…",
+    "downloading": "Downloading {percent}",
+    "restartToUpdate": "Restart to update",
+    "count": "{count} update | {count} updates",
+    "runningTurnsHint": "Running turns finish on the version they started with.",
+    "download": "Download",
+    "updating": "Updating…",
+    "howTo": "How to"
+  },
+  "scope": {
+    "all": "All",
+    "global": "Global",
+    "newProject": "New project…",
+    "workingIn": "Working in",
+    "manageProjects": "Manage projects…"
+  },
+  "header": {
+    "toggleTerminal": "Toggle terminal",
+    "toggleContextPanel": "Toggle context panel"
+  },
+  "rightPanel": {
+    "files": "Files",
+    "gitChanges": "Git Changes",
+    "noFiles": "No files"
+  },
+  "terminal": {
+    "title": "Terminal"
+  },
+  "keys": {
+    "ctrl": "Ctrl",
+    "win": "Win",
+    "alt": "Alt",
+    "shift": "Shift",
+    "enter": "Enter",
+    "space": "Space",
+    "tab": "Tab",
+    "escape": "Esc"
   }
 }

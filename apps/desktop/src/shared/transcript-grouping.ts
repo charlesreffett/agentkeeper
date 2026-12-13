@@ -1,4 +1,5 @@
 import type { ContentBlock, TranscriptEvent } from './ipc-contract'
+import type { Translate } from './i18n/messages'
 
 export type ActivityCategory = 'files' | 'commands' | 'searches' | 'agents' | 'system' | 'tools'
 
@@ -212,48 +213,50 @@ export function isItemRunning(item: ActivityItem, active: boolean): boolean {
   return active && item.block.type === 'tool_use' && !item.result
 }
 
-export function activityGroupLabel(group: ActivityGroup, active = false): string {
+export function activityGroupLabel(t: Translate, group: ActivityGroup, active = false): string {
   const running = group.items.some((item) => isItemRunning(item, active))
-  const descriptions = group.items.map(describeActivity)
+  const descriptions = group.items.map((item) => describeActivity(t, item))
   if (descriptions.length === 1) {
     const only = descriptions[0]!
-    return `${running ? only.runningVerb : only.verb}${only.detail ? ` ${only.detail}` : ''}`
+    return activityLabel(t, running ? only.runningVerb : only.verb, only.detail)
   }
 
   // Count distinct targets so re-reading one file doesn't read as "Read 2 files".
-  const actions = new Map<string, { verb: string; noun: string; keys: Set<string> }>()
+  const actions = new Map<string, { verb: string; noun: ActivityNoun; keys: Set<string> }>()
   descriptions.forEach((description, index) => {
-    const key = `${description.pluralVerb}:${description.pluralNoun}`
-    const current = actions.get(key) ?? { verb: running ? description.runningVerb : description.pluralVerb, noun: description.pluralNoun, keys: new Set<string>() }
+    const key = `${description.pluralAction}:${description.noun}`
+    const verb = running ? description.runningVerb : verbText(t, description.pluralAction, 'past')
+    const current = actions.get(key) ?? { verb, noun: description.noun, keys: new Set<string>() }
     current.keys.add(description.dedupeKey ?? `#${index}`)
     actions.set(key, current)
   })
   return [...actions.values()]
-    .map(({ verb, noun, keys }, index) => {
-      const count = keys.size
-      return `${index === 0 ? verb : verb.toLowerCase()} ${count} ${count === 1 ? singular(noun) : noun}`
-    })
+    .map(({ verb, noun, keys }, index) => t('sessions.work.phrase', {
+      verb: index === 0 ? verb : verb.charAt(0).toLocaleLowerCase() + verb.slice(1),
+      things: t(`sessions.work.noun.${noun}`, {}, keys.size),
+    }))
     .join(', ')
 }
 
-function singular(noun: string): string {
-  return noun.endsWith('ches') ? noun.slice(0, -2) : noun.replace(/s$/, '')
+/** "Read src/app.ts", or the bare verb when there is no target. */
+export function activityLabel(t: Translate, verb: string, detail: string | null): string {
+  return detail ? t('sessions.work.withDetail', { verb, detail }) : verb
 }
 
 /** Latest thing the turn is doing, for the live "Working for …" header. */
-export function liveNarration(turn: WorkTurn, active: boolean): string | null {
+export function liveNarration(t: Translate, turn: WorkTurn, active: boolean): string | null {
   const phase = turn.phases[turn.phases.length - 1]
   if (!phase) return null
   const group = phase.groups[phase.groups.length - 1]
   const runningItem = group ? [...group.items].reverse().find((item) => isItemRunning(item, active)) : undefined
   if (runningItem) {
-    const description = describeActivity(runningItem)
-    return `${description.runningVerb}${description.detail ? ` ${description.detail}` : ''}`
+    const description = describeActivity(t, runningItem)
+    return activityLabel(t, description.runningVerb, description.detail)
   }
   if (group) return null
   const entry = phase.narrative[phase.narrative.length - 1]
   if (!entry) return null
-  if (entry.block.type === 'thinking') return 'Thinking…'
+  if (entry.block.type === 'thinking') return t('sessions.work.thinking')
   return firstLine(entry.block.text)
 }
 
@@ -279,28 +282,49 @@ function inputValue(block: Extract<ContentBlock, { type: 'tool_use' }>, keys: st
   return null
 }
 
+export type ActivityAction =
+  | 'read' | 'create' | 'write' | 'edit' | 'delete' | 'run' | 'fetch'
+  | 'search' | 'list' | 'delegate' | 'call' | 'change' | 'receive'
+export type ActivityNoun =
+  | 'files' | 'commands' | 'pages' | 'searches' | 'paths' | 'tasks'
+  | 'subagentActions' | 'systemEvents' | 'tools'
+
 export interface ActivityDescription {
   verb: string
   runningVerb: string
   /** Target shown after the verb: a path, command, or query. */
   detail: string | null
-  pluralVerb: string
-  pluralNoun: string
+  /** Action that names this call when it is summarized with others of its kind. */
+  pluralAction: ActivityAction
+  noun: ActivityNoun
   dedupeKey: string | null
   kind: 'file' | 'command' | 'search' | 'other'
 }
 
-function describe(verb: string, runningVerb: string, detail: string | null, pluralNoun: string, kind: ActivityDescription['kind'], dedupe = false): ActivityDescription {
-  return { verb, runningVerb, detail, pluralVerb: verb, pluralNoun, dedupeKey: dedupe ? detail : null, kind }
+function verbText(t: Translate, action: ActivityAction, form: 'past' | 'running'): string {
+  return t(`sessions.work.verb.${action}.${form}`)
 }
 
-export function describeActivity(item: ActivityItem): ActivityDescription {
-  if (item.block.type !== 'tool_use') return genericDescription(item.category)
-  return describeToolCall(item.block, item.category)
+function describe(t: Translate, action: ActivityAction, detail: string | null, noun: ActivityNoun, kind: ActivityDescription['kind'], dedupe = false): ActivityDescription {
+  return {
+    verb: verbText(t, action, 'past'),
+    runningVerb: verbText(t, action, 'running'),
+    detail,
+    pluralAction: action,
+    noun,
+    dedupeKey: dedupe ? detail : null,
+    kind,
+  }
+}
+
+export function describeActivity(t: Translate, item: ActivityItem): ActivityDescription {
+  if (item.block.type !== 'tool_use') return genericDescription(t, item.category)
+  return describeToolCall(t, item.block, item.category)
 }
 
 /** One tool call on its own, for clients that show work as it streams in. */
 export function describeToolCall(
+  t: Translate,
   block: Extract<ContentBlock, { type: 'tool_use' }>,
   category: ActivityCategory = categoryFor(block.name),
 ): ActivityDescription {
@@ -309,27 +333,29 @@ export function describeToolCall(
   const command = inputValue(block, ['command', 'cmd'])
   const query = inputValue(block, ['pattern', 'query', 'url'])
 
-  if (name === 'read') return describe('Read', 'Reading', file, 'files', 'file', true)
-  if (name === 'create') return describe('Created', 'Creating', file, 'files', 'file', true)
-  if (name === 'write') return describe('Wrote', 'Writing', file, 'files', 'file', true)
-  if (/^(edit|multiedit|notebookedit|applypatch)$/.test(name)) return describe('Edited', 'Editing', file, 'files', 'file', true)
-  if (name === 'delete' || name === 'remove') return describe('Deleted', 'Deleting', file, 'files', 'file', true)
+  if (name === 'read') return describe(t, 'read', file, 'files', 'file', true)
+  if (name === 'create') return describe(t, 'create', file, 'files', 'file', true)
+  if (name === 'write') return describe(t, 'write', file, 'files', 'file', true)
+  if (/^(edit|multiedit|notebookedit|applypatch)$/.test(name)) return describe(t, 'edit', file, 'files', 'file', true)
+  if (name === 'delete' || name === 'remove') return describe(t, 'delete', file, 'files', 'file', true)
   if (/^(bash|shell|exec|execcommand|command|terminal)/.test(name)) {
-    return describe('Ran', 'Running', command ? displayCommand(command) : null, 'commands', 'command')
+    return describe(t, 'run', command ? displayCommand(command) : null, 'commands', 'command')
   }
-  if (name === 'webfetch') return { ...describe('Fetched', 'Fetching', query, 'pages', 'search', true), pluralVerb: 'Fetched' }
+  if (name === 'webfetch') return describe(t, 'fetch', query, 'pages', 'search', true)
   if (/^(grep|search|websearch)$/.test(name)) {
     const path = inputValue(block, ['path'])
-    const detail = query ? `for ${query}${path ? ` in ${path}` : ''}` : null
-    return { ...describe('Searched', 'Searching', detail, 'searches', 'search', true), pluralVerb: 'Ran' }
+    const detail = query
+      ? path ? t('sessions.work.searchForIn', { query, path }) : t('sessions.work.searchFor', { query })
+      : null
+    return { ...describe(t, 'search', detail, 'searches', 'search', true), pluralAction: 'run' }
   }
-  if (/^(glob|find|ls|list)$/.test(name)) return { ...describe('Listed', 'Listing', query ?? file, 'paths', 'search', true), pluralVerb: 'Listed' }
+  if (/^(glob|find|ls|list)$/.test(name)) return describe(t, 'list', query ?? file, 'paths', 'search', true)
   if (category === 'agents') {
     const target = inputValue(block, ['description', 'to', 'subagent_type'])
-    return { ...describe('Delegated', 'Delegating', target, 'tasks', 'other'), pluralVerb: 'Delegated' }
+    return describe(t, 'delegate', target, 'tasks', 'other')
   }
-  const generic = genericDescription(category)
-  return { ...generic, verb: 'Called', runningVerb: 'Calling', detail: toolDisplayName(block.name) }
+  const generic = genericDescription(t, category)
+  return { ...generic, verb: verbText(t, 'call', 'past'), runningVerb: verbText(t, 'call', 'running'), detail: toolDisplayName(block.name) }
 }
 
 /** `mcp__server__tool` → `tool (server)`; plain tool names pass through. */
@@ -338,16 +364,12 @@ function toolDisplayName(name: string): string {
   return match ? `${match[2]} (${match[1]})` : name
 }
 
-function genericDescription(category: ActivityCategory): ActivityDescription {
-  const noun: Record<ActivityCategory, [string, string]> = {
-    files: ['file', 'files'], commands: ['command', 'commands'], searches: ['search', 'searches'],
-    agents: ['sub-agent action', 'sub-agent actions'], system: ['system event', 'system events'], tools: ['tool', 'tools'],
+function genericDescription(t: Translate, category: ActivityCategory): ActivityDescription {
+  const noun: Record<ActivityCategory, ActivityNoun> = {
+    files: 'files', commands: 'commands', searches: 'searches', agents: 'subagentActions', system: 'systemEvents', tools: 'tools',
   }
-  const [one, many] = noun[category]
-  const verb: Record<ActivityCategory, [string, string]> = {
-    files: ['Changed', 'Changing'], commands: ['Ran', 'Running'], searches: ['Ran', 'Running'],
-    agents: ['Ran', 'Running'], system: ['Received', 'Receiving'], tools: ['Called', 'Calling'],
+  const action: Record<ActivityCategory, ActivityAction> = {
+    files: 'change', commands: 'run', searches: 'run', agents: 'run', system: 'receive', tools: 'call',
   }
-  const [past, present] = verb[category]
-  return { verb: past, runningVerb: present, detail: `1 ${one}`, pluralVerb: past, pluralNoun: many, dedupeKey: null, kind: 'other' }
+  return { ...describe(t, action[category], t(`sessions.work.noun.${noun[category]}`, {}, 1), noun[category], 'other') }
 }

@@ -1,0 +1,121 @@
+{
+  "version": "v{version}",
+  "permission": {
+    "workItems": "Read and create work items",
+    "secrets": "Store credentials in the OS keychain",
+    "commands": "Register slash commands in sessions",
+    "ui": "Add plugin routes and navigation",
+    "background": "Run tasks in the background",
+    "network": "Make outbound network requests",
+    "projects": "Read your registered AgentKeeper projects",
+    "nativeProcess": "Execute arbitrary programs with your user permissions",
+    "environment": "Read declared environment variables",
+    "environmentDeclaredBelow": "Read the environment variables declared below"
+  },
+  "source": {
+    "bundled": "bundled",
+    "local": "local",
+    "dev": "dev"
+  },
+  "status": {
+    "active": "active",
+    "inactive": "inactive",
+    "unhealthy": "unhealthy"
+  },
+  "toast": {
+    "updatedAndDisabled": "Plugin updated and disabled",
+    "updatedAndDisabledHint": "Its requested access changed. Review the new permissions to continue using it.",
+    "permissionsApproved": "Plugin permissions approved"
+  },
+  "list": {
+    "title": "Plugins",
+    "installedCount": "{count} installed | {count} installed",
+    "activeCount": "{count} active | {count} active",
+    "search": "Search plugins",
+    "developerMode": "Developer mode",
+    "developerModeWarning": "Developer mode is enabled. Unpacked files are mutable and unsigned, and may change after review.",
+    "noUnpacked": "No unpacked plugin directories are active.",
+    "loadUnpacked": "Load unpacked",
+    "installFromAkp": "Install from AKP",
+    "loading": "Loading plugins…",
+    "empty": "No plugins installed. Click {install} to add a packaged plugin, or {unpacked} to point at a local directory during development.",
+    "noMatch": "No plugins match “{query}”.",
+    "actionRequired": "Action required",
+    "updateAvailable": "Update available",
+    "permissions": "Permissions:",
+    "viewOnGithub": "View on GitHub",
+    "settings": "Settings",
+    "reviewPermissions": "Review permissions…",
+    "disable": "Disable",
+    "enable": "Enable",
+    "removeEllipsis": "Remove…"
+  },
+  "installDialog": {
+    "description": "Paste a URL to a plugin update manifest, or browse for a {extension} file on your computer.",
+    "browse": "Browse…",
+    "trustWarning": "Only install plugins from sources you trust. Plugins run with access to your sessions, secrets, and file system.",
+    "continue": "Continue",
+    "noPermissions": "This plugin requests no special permissions.",
+    "permissionsRequested": "Permissions requested",
+    "networkAccess": "Network access",
+    "deny": "Deny",
+    "installing": "Installing…"
+  },
+  "install": {
+    "title": "Install Plugin",
+    "reviewBefore": "Review the permissions requested by {plugin} {version} before installing.",
+    "noPermissions": "No special permissions requested.",
+    "permissions": "Permissions",
+    "networkAllowlist": "Network allowlist",
+    "environmentVariables": "Environment variables"
+  },
+  "remove": {
+    "title": "Remove plugin?",
+    "description": "This will uninstall {plugin} and remove all associated files. This cannot be undone.",
+    "confirm": "Remove"
+  },
+  "update": {
+    "title": "Update plugin?",
+    "description": "Update from {from} to {to}.",
+    "confirm": "Update"
+  },
+  "review": {
+    "title": "Review changed plugin access",
+    "description": "{plugin} was updated but remains disabled until you approve its new access.",
+    "newPermissions": "New permissions",
+    "newNetworkOrigins": "New network origins",
+    "newEnvironmentVariables": "New environment variables",
+    "keepDisabled": "Keep disabled",
+    "approveAndEnable": "Approve and enable"
+  },
+  "workItem": {
+    "title": "Start session",
+    "defaultPrompt": "Work on {ref}: {title}",
+    "branchRequired": "Enter a branch name for the worktree",
+    "agencyRequired": "Select an agency",
+    "project": "Project",
+    "selectProject": "Select project…",
+    "modelOrAgency": "Model or agency",
+    "initialPrompt": "Initial prompt",
+    "effort": "Effort",
+    "modelsUnavailable": "Harness models are unavailable.",
+    "agenciesUnsupported": "The selected harness cannot run agencies. Choose an agency-capable harness from the Models tab first.",
+    "createWorktree": "Create git worktree",
+    "branchName": "Branch name",
+    "starting": "Starting…",
+    "startAgency": "Start agency"
+  },
+  "view": {
+    "loading": "Loading provider…",
+    "notAvailable": "Provider not available",
+    "noUiPermission": "Provider does not have UI permission",
+    "viewNotAvailable": "Provider view not available",
+    "loadTimeout": "Provider view did not finish loading. Retry to load it again.",
+    "frameTitle": "Plugin view"
+  },
+  "settings": {
+    "title": "{plugin} Settings",
+    "none": "This plugin has no configurable settings.",
+    "enabled": "Enabled"
+  }
+}

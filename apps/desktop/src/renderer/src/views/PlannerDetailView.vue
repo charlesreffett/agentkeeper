@@ -32,7 +32,7 @@ import { useAgenciesQuery } from '@/composables/useAgenciesQuery'
 import { useSessionStore } from '@/stores/sessions'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
-import { PROVIDER_UNAVAILABLE_LABEL, useProviderWorkItems } from '@/composables/useProviderWorkItems'
+import { useProviderWorkItems } from '@/composables/useProviderWorkItems'
 import { projectColor } from '@/lib/projectColor'
 import PlanBriefPanel from '@/components/planner/PlanBriefPanel.vue'
 import PlanJobsPanel from '@/components/planner/PlanJobsPanel.vue'
@@ -822,7 +822,7 @@ async function replan() {
                 <span class="text-sm px-2 py-0.5 rounded-md border border-border font-mono bg-background text-muted-foreground">
                   {{ plan.workItem.externalRef }}
                 </span>
-                <p class="mt-1.5 text-[11px] text-warning">{{ PROVIDER_UNAVAILABLE_LABEL }}</p>
+                <p class="mt-1.5 text-[11px] text-warning">{{ t('plugins.view.notAvailable') }}</p>
               </div>
               <span
                 v-else-if="plan.workItem"

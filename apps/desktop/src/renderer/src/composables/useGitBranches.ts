@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
 import { queryKeys } from '@/lib/queryKeys'
 import type { SwitchBranchOptions, SwitchResult } from '@shared/ipc-contract'
+import { t } from '@/i18n'
 
 export function useGitBranches(projectPath: MaybeRef<string | null | undefined>) {
   const queryClient = useQueryClient()
@@ -126,27 +127,27 @@ export function useGitBranches(projectPath: MaybeRef<string | null | undefined>)
 
   function handleSwitchResult(result: SwitchResult, name: string): boolean {
     if (result.ok) {
-      toast.success(`Switched to ${name}`)
+      toast.success(t('shell.branches.switched', { branch: name }))
       return true
     }
     switch (result.blocked) {
       case 'dirty':
-        toast('Uncommitted changes on current branch', {
-          description: `Switch to ${name} anyway? Changes are carried over, never lost.`,
+        toast(t('shell.branches.dirtyTitle'), {
+          description: t('shell.branches.dirtyDescription', { branch: name }),
           action: {
-            label: 'Switch anyway',
+            label: t('shell.branches.switchAnyway'),
             onClick: () => void switchBranchInteractive(name, { allowDirty: true }),
           },
         })
         break
       case 'conflict':
-        toast.error('Cannot switch — local changes would be overwritten', { description: result.reason })
+        toast.error(t('shell.branches.conflict'), { description: result.reason })
         break
       case 'live-session':
-        toast.error('A session is running in this project — stop it before switching branches.')
+        toast.error(t('shell.branches.liveSession'))
         break
       case 'git-error':
-        toast.error('Switch failed', { description: result.reason })
+        toast.error(t('shell.branches.switchFailed'), { description: result.reason })
         break
     }
     return false

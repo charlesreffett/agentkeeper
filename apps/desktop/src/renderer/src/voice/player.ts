@@ -1,4 +1,5 @@
 import type { EngineConfig } from '@shared/voice'
+import { t } from '@/i18n'
 import { toast } from 'vue-sonner'
 export function systemVoices() {
   return speechSynthesis
@@ -21,7 +22,7 @@ class BrowserSpeechAdapter {
           voices.find((v) => v.lang.startsWith(navigator.language.slice(0, 2))) ??
           voices[0] ??
           null
-        if (!u.voice) return reject(Error('No local system voice available'))
+        if (!u.voice) return reject(Error(t('sessions.voice.noSystemVoice')))
         const cancel = () => {
           speechSynthesis.cancel()
           resolve()

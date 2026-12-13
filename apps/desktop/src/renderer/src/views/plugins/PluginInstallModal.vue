@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { PluginManifest } from '@agentkeeper/sdk'
+import { t } from '@/i18n'
+import { permissionLabel } from './plugin-permissions'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -20,26 +22,18 @@ const emit = defineEmits<{
   confirm: []
 }>()
 
-const permissionLabels: Record<string, string> = {
-  workItems: 'Read and create work items',
-  secrets:   'Store credentials in the OS keychain',
-  commands:  'Register slash commands in sessions',
-  ui:        'Add plugin routes and navigation',
-  background:'Run tasks in the background',
-  network:   'Make outbound network requests',
-  nativeProcess: 'Execute arbitrary programs with your user permissions',
-  environment: 'Read the environment variables declared below',
-}
 </script>
 
 <template>
   <Sheet :open="open" @update:open="emit('update:open', $event)">
     <SheetContent side="right" class="w-96 flex flex-col">
       <SheetHeader>
-        <SheetTitle>Install Plugin</SheetTitle>
+        <SheetTitle>{{ t('plugins.install.title') }}</SheetTitle>
         <SheetDescription>
-          Review the permissions requested by <strong>{{ manifest.name }}</strong>
-          v{{ manifest.version }} before installing.
+          <i18n-t keypath="plugins.install.reviewBefore" scope="global">
+            <template #plugin><strong>{{ manifest.name }}</strong></template>
+            <template #version>{{ t('plugins.version', { version: manifest.version }) }}</template>
+          </i18n-t>
         </SheetDescription>
       </SheetHeader>
 
@@ -49,11 +43,11 @@ const permissionLabels: Record<string, string> = {
         </div>
 
         <div v-if="manifest.permissions.length === 0" class="text-sm text-muted-foreground italic">
-          No special permissions requested.
+          {{ t('plugins.install.noPermissions') }}
         </div>
         <div v-else>
           <p class="text-xs font-medium mb-2 uppercase tracking-wide text-muted-foreground">
-            Permissions
+            {{ t('plugins.install.permissions') }}
           </p>
           <ul class="space-y-1.5">
             <li
@@ -62,13 +56,13 @@ const permissionLabels: Record<string, string> = {
               class="flex items-start gap-2 text-sm"
             >
               <span class="mt-0.5 text-warning">⚠</span>
-              <span>{{ permissionLabels[perm] ?? perm }}</span>
+              <span>{{ permissionLabel(perm, 'declaredBelow') }}</span>
             </li>
           </ul>
         </div>
 
         <div v-if="manifest.network?.hosts?.length" class="space-y-1">
-          <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Network allowlist</p>
+          <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('plugins.install.networkAllowlist') }}</p>
           <ul class="space-y-0.5">
             <li
               v-for="host in manifest.network.hosts"
@@ -81,14 +75,14 @@ const permissionLabels: Record<string, string> = {
         </div>
 
         <div v-if="manifest.environment?.variables?.length" class="space-y-1">
-          <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Environment variables</p>
+          <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('plugins.install.environmentVariables') }}</p>
           <code class="text-xs">{{ manifest.environment.variables.join(', ') }}</code>
         </div>
       </div>
 
       <SheetFooter class="flex gap-2 justify-end">
-        <Button variant="ghost" size="sm" @click="emit('update:open', false)">Cancel</Button>
-        <Button size="sm" @click="emit('confirm')">Install</Button>
+        <Button variant="ghost" size="sm" @click="emit('update:open', false)">{{ t('common.action.cancel') }}</Button>
+        <Button size="sm" @click="emit('confirm')">{{ t('common.action.install') }}</Button>
       </SheetFooter>
     </SheetContent>
   </Sheet>

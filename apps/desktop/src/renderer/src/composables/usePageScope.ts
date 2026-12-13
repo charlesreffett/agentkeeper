@@ -1,6 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { projectColor } from '@/lib/projectColor'
+import { t } from '@/i18n'
 
 /** Sentinel scope values. Real project scopes are the project's own `path`. */
 export const SCOPE_ALL = 'all'
@@ -25,7 +26,7 @@ export interface PageScopeConfig {
   defaultScope?: PageScope
 }
 
-const STORAGE_PREFIX = 'scope.'
+const STORAGE_PREFIX = 'scope.' // i18n-ignore: storage key
 
 function readStored(pageId: string): PageScope | null {
   try {
@@ -70,12 +71,12 @@ export function usePageScope(pageId: string, config: PageScopeConfig = {}) {
   }
 
   const options = computed<ScopeOption[]>(() => {
-    const opts: ScopeOption[] = [{ value: SCOPE_ALL, label: 'All', kind: 'all' }]
-    if (includeGlobal) opts.push({ value: SCOPE_GLOBAL, label: 'Global', kind: 'global' })
+    const opts: ScopeOption[] = [{ value: SCOPE_ALL, label: t('shell.scope.all'), kind: 'all' }]
+    if (includeGlobal) opts.push({ value: SCOPE_GLOBAL, label: t('shell.scope.global'), kind: 'global' })
     for (const p of [...projects.value].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))) {
       opts.push({ value: p.path, label: p.name, kind: 'project', color: projectColor(p.name), path: p.path })
     }
-    opts.push({ value: '__new__', label: 'New project…', kind: 'new' })
+    opts.push({ value: '__new__', label: t('shell.scope.newProject'), kind: 'new' })
     return opts
   })
 
@@ -93,9 +94,9 @@ export function usePageScope(pageId: string, config: PageScopeConfig = {}) {
   const scopePath = computed<string>(() => scope.value)
 
   const label = computed(() => {
-    if (isAll.value) return 'All'
-    if (isGlobal.value) return 'Global'
-    return currentProject.value?.name ?? 'All'
+    if (isAll.value) return t('shell.scope.all')
+    if (isGlobal.value) return t('shell.scope.global')
+    return currentProject.value?.name ?? t('shell.scope.all')
   })
 
   const color = computed(() =>

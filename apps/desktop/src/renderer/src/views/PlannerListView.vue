@@ -8,7 +8,7 @@ import { Filter as FilterIcon, Sparkles, Play, Check, Loader2, MoreHorizontal, E
 import NewPlanModal from '@/components/planner/NewPlanModal.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
-import { PROVIDER_UNAVAILABLE_LABEL, useProviderWorkItems } from '@/composables/useProviderWorkItems'
+import { useProviderWorkItems } from '@/composables/useProviderWorkItems'
 import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
 import { projectColor } from '@/lib/projectColor'
 import {
@@ -385,7 +385,7 @@ function projectNameForPlan(plan: PlanWithProject): string {
                 class="inline-flex flex-col text-xs px-2 py-0.5 rounded-md border border-border font-mono bg-background text-muted-foreground"
               >
                 <span>{{ plan.workItem.externalRef }}</span>
-                <span class="font-sans text-[10px] text-warning">{{ PROVIDER_UNAVAILABLE_LABEL }}</span>
+                <span class="font-sans text-[10px] text-warning">{{ t('plugins.view.notAvailable') }}</span>
               </span>
               <span
                 v-else-if="plan.workItem"

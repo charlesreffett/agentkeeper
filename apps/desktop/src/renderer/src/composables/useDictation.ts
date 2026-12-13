@@ -1,4 +1,5 @@
 import { onUnmounted, ref, watch } from 'vue'
+import { t } from '@/i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
 import capture from './capture.js?worker&url'
@@ -36,7 +37,7 @@ export function useDictation(
   }
   function warn(message: string) {
     toast.error(message, {
-      action: { label: 'Voice settings', onClick: () => void router.push('/settings/voice') },
+      action: { label: t('sessions.voice.settings'), onClick: () => void router.push('/settings/voice') },
     })
   }
   function fail(id: number, e: unknown) {
@@ -64,12 +65,12 @@ export function useDictation(
         return
       }
       stream = mic
-      for (const track of mic.getAudioTracks()) track.onended = () => fail(id, 'Microphone disconnected')
+      for (const track of mic.getAudioTracks()) track.onended = () => fail(id, t('sessions.voice.micDisconnected'))
       const ctx = (context = new AudioContext())
       await ctx.audioWorklet.addModule(capture)
       if (id !== generation) return
       const node = new AudioWorkletNode(ctx, 'capture')
-      node.onprocessorerror = () => fail(id, 'Audio processing failed')
+      node.onprocessorerror = () => fail(id, t('sessions.voice.processingFailed'))
       node.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
         if (id !== generation || state.value !== 'listening') return
         frames.push(data)

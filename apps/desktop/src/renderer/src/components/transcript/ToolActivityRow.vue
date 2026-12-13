@@ -14,7 +14,7 @@ const open = ref(false)
 const showAll = ref(false)
 const copied = ref(false)
 
-const description = computed(() => describeActivity(props.item))
+const description = computed(() => describeActivity(t, props.item))
 const verb = computed(() => props.running ? description.value.runningVerb : description.value.verb)
 const monospace = computed(() => description.value.kind === 'command' || description.value.kind === 'file')
 

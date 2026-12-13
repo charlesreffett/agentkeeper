@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock, TranscriptEvent } from './ipc-contract'
 import { activityGroupLabel, displayCommand, groupTranscript, liveNarration, type ActivityGroup } from './transcript-grouping'
+import { englishT } from './i18n/test-translate'
 
 let sequence = 0
 function event(role: 'user' | 'assistant' | 'system', content: ContentBlock[], extra: Partial<TranscriptEvent> = {}): TranscriptEvent {
@@ -139,24 +140,24 @@ describe('activityGroupLabel', () => {
   }
 
   it('names a single file operation and target precisely', () => {
-    expect(activityGroupLabel(group({ type: 'tool_use', id: '1', name: 'Create', input: { file_path: 'test.txt' } }))).toBe('Created test.txt')
-    expect(activityGroupLabel(group({ type: 'tool_use', id: '2', name: 'Edit', input: { file_path: 'test.txt' } }))).toBe('Edited test.txt')
-    expect(activityGroupLabel(group({ type: 'tool_use', id: '3', name: 'Delete', input: { file_path: 'test.txt' } }))).toBe('Deleted test.txt')
+    expect(activityGroupLabel(englishT, group({ type: 'tool_use', id: '1', name: 'Create', input: { file_path: 'test.txt' } }))).toBe('Created test.txt')
+    expect(activityGroupLabel(englishT, group({ type: 'tool_use', id: '2', name: 'Edit', input: { file_path: 'test.txt' } }))).toBe('Edited test.txt')
+    expect(activityGroupLabel(englishT, group({ type: 'tool_use', id: '3', name: 'Delete', input: { file_path: 'test.txt' } }))).toBe('Deleted test.txt')
   })
 
   it('summarizes repeated and mixed file operations without ambiguity', () => {
-    expect(activityGroupLabel(group(
+    expect(activityGroupLabel(englishT, group(
       { type: 'tool_use', id: '1', name: 'Read', input: { file_path: 'a.ts' } },
       { type: 'tool_use', id: '2', name: 'Read', input: { file_path: 'b.ts' } },
     ))).toBe('Read 2 files')
-    expect(activityGroupLabel(group(
+    expect(activityGroupLabel(englishT, group(
       { type: 'tool_use', id: '3', name: 'Create', input: { file_path: 'a.ts' } },
       { type: 'tool_use', id: '4', name: 'Edit', input: { file_path: 'b.ts' } },
     ))).toBe('Created 1 file, edited 1 file')
   })
 
   it('counts distinct files, not repeated reads of one file', () => {
-    expect(activityGroupLabel(group(
+    expect(activityGroupLabel(englishT, group(
       { type: 'tool_use', id: '1', name: 'Read', input: { file_path: 'a.ts' } },
       { type: 'tool_use', id: '2', name: 'Read', input: { file_path: 'a.ts' } },
       { type: 'tool_use', id: '3', name: 'Read', input: { file_path: 'b.ts' } },
@@ -164,7 +165,7 @@ describe('activityGroupLabel', () => {
   })
 
   it('switches to present tense while an item is still running', () => {
-    expect(activityGroupLabel(group(
+    expect(activityGroupLabel(englishT, group(
       { type: 'tool_use', id: '1', name: 'Read', input: { file_path: 'a.ts' } },
       { type: 'tool_use', id: '2', name: 'Read', input: { file_path: 'b.ts' } },
     ), true)).toBe('Reading 2 files')
@@ -212,13 +213,13 @@ describe('turn timing and narration', () => {
       event('assistant', [{ type: 'tool_use', id: 'r', name: 'Bash', input: { command: 'pnpm build' } }]),
     ], true)[1]
     if (running?.type !== 'turn') throw new Error('expected turn')
-    expect(liveNarration(running.turn, true)).toBe('Running pnpm build')
+    expect(liveNarration(englishT, running.turn, true)).toBe('Running pnpm build')
 
     const thinking = groupTranscript([
       event('user', [{ type: 'text', text: 'go' }]),
       event('assistant', [{ type: 'thinking', thinking: 'hmm' }]),
     ], true)[1]
     if (thinking?.type !== 'turn') throw new Error('expected turn')
-    expect(liveNarration(thinking.turn, true)).toBe('Thinking…')
+    expect(liveNarration(englishT, thinking.turn, true)).toBe('Thinking…')
   })
 })

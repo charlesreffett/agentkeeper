@@ -102,7 +102,19 @@
     "translucentSidebar": "Translucent sidebar",
     "translucentSidebarHint": "Let the desktop show through the sidebar.",
     "pointerCursors": "Pointer cursors",
-    "pointerCursorsHint": "Show a hand cursor over buttons and links. Off matches native desktop apps."
+    "pointerCursorsHint": "Show a hand cursor over buttons and links. Off matches native desktop apps.",
+    "presetName": {
+      "graphite": "Graphite",
+      "paper": "Paper",
+      "forest": "Forest",
+      "dusk": "Dusk",
+      "high-contrast": "High contrast"
+    },
+    "fontChoice": {
+      "default": "Default (Inter)",
+      "system": "Match system",
+      "dyslexic": "Dyslexia-friendly (OpenDyslexic)"
+    }
   },
   "common": {
     "discard": "Discard",
@@ -394,5 +406,6 @@
     "copy": "Copy",
     "pairTitle": "Pair with the AgentKeeper companion app",
     "pairHint": "Enter this URL and your secret key in the iOS companion app."
-  }
+  },
+  "leavePrompt": "Save your changes before leaving?\n\nChoose OK to save or Cancel to discard."
 }

@@ -44,7 +44,7 @@ const stoppedAfter = computed(() => {
 const label = computed(() => elapsed.value
   ? t(props.active ? 'sessions.turn.workingFor' : 'sessions.turn.workedFor', { duration: elapsed.value })
   : t(props.active ? 'sessions.turn.working' : 'sessions.turn.worked'))
-const narration = computed(() => props.active ? liveNarration(props.turn, true) : null)
+const narration = computed(() => props.active ? liveNarration(t, props.turn, true) : null)
 
 function isLiveThought(phaseIndex: number, entryIndex: number): boolean {
   if (!props.active) return false

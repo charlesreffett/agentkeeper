@@ -48,7 +48,7 @@ const pluginSections = computed(() => (plugins.value ?? [])
   .flatMap(plugin => (plugin.manifest.contributes?.settings ?? []).map(page => ({
     path: `/plugin/${encodeURIComponent(plugin.id)}/settings/${page.route.replace(/^\/+/, '')}`,
     label: page.label,
-    icon: page.icon ?? 'Puzzle',
+    icon: page.icon ?? 'Puzzle', // i18n-ignore: icon name
     group: page.group,
   }))))
 

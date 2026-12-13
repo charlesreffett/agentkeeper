@@ -1,12 +1,11 @@
 # Renderer — settings
 
-10 strings in 6 files. [Back to index](README.md)
+8 strings in 5 files. [Back to index](README.md)
 
-## `apps/desktop/src/renderer/src/components/settings/ThemePreview.vue` (2)
+## `apps/desktop/src/renderer/src/components/settings/ThemePreview.vue` (1)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 14 | script | user | ${…}px |
 | 35 | template-text | user | feat/theme-engine |
 
 ## `apps/desktop/src/renderer/src/views/settings/AppearanceSettingsView.vue` (1)
@@ -28,12 +27,6 @@
 | ---: | --- | --- | --- |
 | 176 | bind:for | user | harness-binary-${…} |
 | 187 | bind:for | user | harness-${…} |
-
-## `apps/desktop/src/renderer/src/views/settings/UpdatesSettingsView.vue` (1)
-
-| Line | Kind | Audience | String |
-| ---: | --- | --- | --- |
-| 51 | template-text | user | AgentKeeper |
 
 ## `apps/desktop/src/renderer/src/views/settings/VoiceSettingsView.vue` (2)
 

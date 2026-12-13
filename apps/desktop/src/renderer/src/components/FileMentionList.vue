@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
+import { t } from '@/i18n'
 import type { FileSearchResult } from '@shared/ipc-contract'
 import type { FileMentionState } from '@/composables/useFileMentions'
 import { File, Loader2 } from '@/components/icons/app-icons'
@@ -64,17 +65,17 @@ watch(
     <div v-else class="flex items-center gap-2 h-8 px-3 text-sm text-muted-foreground">
       <template v-if="state === 'loading'">
         <Loader2 :size="14" class="animate-spin" />
-        Searching files…
+        {{ t('sessions.picker.searchingFiles') }}
       </template>
-      <template v-else-if="state === 'none'">No results</template>
-      <template v-else>Type to search for files</template>
+      <template v-else-if="state === 'none'">{{ t('sessions.picker.noResults') }}</template>
+      <template v-else>{{ t('sessions.picker.typeToSearch') }}</template>
     </div>
     <div
       class="px-3 py-1.5 border-t border-border/60 text-[10px] text-muted-foreground flex gap-3"
     >
-      <span>↑↓ Navigate</span>
-      <span>↵ or Tab Insert</span>
-      <span>Esc Close</span>
+      <span>{{ t('sessions.picker.navigate') }}</span>
+      <span>{{ t('sessions.picker.insert') }}</span>
+      <span>{{ t('sessions.picker.close') }}</span>
     </div>
   </div>
 </template>

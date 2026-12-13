@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { t } from '@/i18n'
 import { Folder, FolderOpen } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -36,7 +37,7 @@ async function save() {
     emit('saved', saved)
     emit('update:open', false)
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : 'Failed to update project'
+    error.value = reason instanceof Error ? reason.message : t('shell.projects.edit.updateFailed')
   }
 }
 </script>
@@ -45,35 +46,35 @@ async function save() {
   <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent class="w-[520px]">
       <DialogHeader>
-        <DialogTitle>Edit project</DialogTitle>
+        <DialogTitle>{{ t('shell.projects.edit.title') }}</DialogTitle>
       </DialogHeader>
 
       <form class="space-y-5 py-2" @submit.prevent="save">
         <div class="space-y-2">
-          <label for="edit-project-name" class="text-sm font-medium">Project name</label>
+          <label for="edit-project-name" class="text-sm font-medium">{{ t('shell.projects.edit.name') }}</label>
           <div class="relative">
             <Folder class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input id="edit-project-name" v-model="name" class="pl-9" autofocus />
           </div>
-          <p class="text-xs text-muted-foreground">This name is only used inside AgentKeeper.</p>
+          <p class="text-xs text-muted-foreground">{{ t('shell.projects.edit.nameHint') }}</p>
         </div>
 
         <div class="space-y-2">
-          <label class="text-sm font-medium">Source folder</label>
+          <label class="text-sm font-medium">{{ t('shell.projects.edit.sourceFolder') }}</label>
           <button type="button" class="flex w-full items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-left text-sm hover:bg-accent" @click="chooseFolder">
             <FolderOpen class="size-4 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ sourcePath }}</span>
-            <span class="shrink-0 text-xs text-muted-foreground">Choose…</span>
+            <span class="shrink-0 text-xs text-muted-foreground">{{ t('shell.projects.edit.choose') }}</span>
           </button>
-          <p class="text-xs text-muted-foreground">Changing this does not move or rename files on disk.</p>
+          <p class="text-xs text-muted-foreground">{{ t('shell.projects.edit.sourceHint') }}</p>
         </div>
 
         <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
       </form>
 
       <DialogFooter>
-        <Button variant="outline" :disabled="isUpdating" @click="emit('update:open', false)">Cancel</Button>
-        <Button :disabled="!canSave || isUpdating" @click="save">{{ isUpdating ? 'Saving…' : 'Save' }}</Button>
+        <Button variant="outline" :disabled="isUpdating" @click="emit('update:open', false)">{{ t('common.action.cancel') }}</Button>
+        <Button :disabled="!canSave || isUpdating" @click="save">{{ isUpdating ? t('common.action.saving') : t('common.action.save') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

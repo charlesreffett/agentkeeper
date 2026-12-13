@@ -12,6 +12,7 @@ import { previewContext, setModel, sendInput, steerInput, interruptSession, list
 import { readAgentEvents } from '../shared/transcript-history'
 import { readSession } from './sessions'
 import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
+import { t } from './i18n'
 import { getUsageSummary } from './usage/summary'
 import { getUsageLimits } from './usage/limits'
 import { listCommands } from './commands'
@@ -432,7 +433,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
       // Prose plus one collapsed entry per run of tool calls, oldest first.
       // Pagination walks this list from the tail backwards: `before` is a uuid
       // cursor, `limit` the page size.
-      const filtered = buildMobileTimeline(timeline, id, entry.localId)
+      const filtered = buildMobileTimeline(t, timeline, id, entry.localId)
       const limitParam = Number(url.searchParams.get('limit'))
       const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 200) : 25
       const before = url.searchParams.get('before')
@@ -770,7 +771,7 @@ export function notifyMobileSubscribers(sessionId: string, event: unknown): void
   // Live tool calls carry no prose, so the phone would show nothing while an
   // agent works; a one-line label stands in until the turn's history reloads.
   const live = event as { agentLocalId?: string; message?: unknown } | null
-  const activity = live && 'message' in live ? liveActivityLabel(live.message) : null
+  const activity = live && 'message' in live ? liveActivityLabel(t, live.message) : null
   if (activity) payloads.push(JSON.stringify({ type: 'activity', sessionId, agentLocalId: live?.agentLocalId ?? null, label: activity }))
   let sent = 0
   for (const ws of set) {

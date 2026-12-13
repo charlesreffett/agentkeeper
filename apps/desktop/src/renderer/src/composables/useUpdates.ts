@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
 import type { AppUpdateState, HarnessUpdatesSnapshot, HarnessVersionState } from '@shared/ipc-contract'
 import { queryKeys } from '@/lib/queryKeys'
+import { formatters, t } from '@/i18n'
 
 const UPDATES_ROUTE = '/settings/updates'
 
@@ -24,7 +25,7 @@ export function useAppUpdates() {
   }
   async function download() {
     try { await window.agentkeeper.appUpdates.download() }
-    catch (error) { toast.error('Update download failed', { description: errorMessage(error) }) }
+    catch (error) { toast.error(t('shell.updates.downloadFailed'), { description: errorMessage(error) }) }
   }
   function install() { void window.agentkeeper.appUpdates.install() }
 
@@ -52,22 +53,22 @@ export function useHarnessUpdates() {
   const check = useMutation({
     mutationFn: () => window.agentkeeper.harnessUpdates.check(),
     onSuccess: (snapshot) => queryClient.setQueryData(queryKeys.updates.harnesses(), snapshot),
-    onError: (error) => toast.error('Could not check for harness updates', { description: errorMessage(error) }),
+    onError: (error) => toast.error(t('shell.updates.checkFailed'), { description: errorMessage(error) }),
   })
 
   function announceResult(state: HarnessVersionState) {
     const result = state.lastResult
     if (!result) return
     if (result.outcome === 'updated') {
-      toast.success(`${state.harnessName} updated to ${result.toVersion}`, {
-        description: 'New turns use the new version; running turns finish on the old one.',
+      toast.success(t('shell.updates.updatedTo', { harness: state.harnessName, version: result.toVersion }), {
+        description: t('shell.updates.updatedHint'),
       })
     } else if (result.outcome === 'unchanged') {
-      toast.info(`${state.harnessName} is unchanged`, { description: result.message })
+      toast.info(t('shell.updates.unchanged', { harness: state.harnessName }), { description: result.message })
     } else {
-      toast.error(`${state.harnessName} update failed`, {
+      toast.error(t('shell.updates.failed', { harness: state.harnessName }), {
         description: result.message,
-        action: { label: 'Details', onClick: () => { void router.push(UPDATES_ROUTE) } },
+        action: { label: t('shell.updates.details'), onClick: () => { void router.push(UPDATES_ROUTE) } },
       })
     }
   }
@@ -80,7 +81,7 @@ export function useHarnessUpdates() {
         announceResult(await window.agentkeeper.harnessUpdates.update(id))
       } catch (error) {
         const name = harnesses.value.find((h) => h.harnessId === id)?.harnessName ?? id
-        toast.error(`${name} update failed`, { description: errorMessage(error) })
+        toast.error(t('shell.updates.failed', { harness: name }), { description: errorMessage(error) })
       }
     }
     void queryClient.invalidateQueries({ queryKey: ['harness'] })
@@ -99,11 +100,6 @@ function readAnnounced(): Set<string> {
   } catch {
     return new Set()
   }
-}
-
-function joinNames(names: string[]): string {
-  if (names.length <= 2) return names.join(' and ')
-  return `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`
 }
 
 /** One toast per newly seen release; afterwards the sidebar pill carries it,
@@ -133,20 +129,20 @@ export function useUpdateAnnouncements() {
     if (appKey) announced.add(appKey)
     localStorage.setItem(ANNOUNCED_KEY, JSON.stringify([...announced].slice(-100)))
 
-    const review = { label: 'Review', onClick: () => { void router.push(UPDATES_ROUTE) } }
+    const review = { label: t('shell.updates.review'), onClick: () => { void router.push(UPDATES_ROUTE) } }
     if (fresh.length === 1 && !appFresh) {
       const h = fresh[0]!.harness
-      toast(`${h.harnessName} ${h.latestVersion} is available`, {
-        description: h.currentVersion ? `You have ${h.currentVersion}.` : undefined,
-        action: h.canUpdate ? { label: 'Update', onClick: () => { void update([h.harnessId]) } } : review,
+      toast(t('shell.updates.available', { name: h.harnessName, version: h.latestVersion }), {
+        description: h.currentVersion ? t('shell.updates.youHave', { version: h.currentVersion }) : undefined,
+        action: h.canUpdate ? { label: t('shell.updates.update'), onClick: () => { void update([h.harnessId]) } } : review,
         duration: 12_000,
       })
       return
     }
-    const names = [...(appFresh ? ['AgentKeeper'] : []), ...fresh.map((item) => item.harness.harnessName)]
+    const names = [...(appFresh ? [t('shell.updates.appName')] : []), ...fresh.map((item) => item.harness.harnessName)]
     const oneClick = !appFresh && fresh.every((item) => item.harness.canUpdate)
-    toast(names.length === 1 ? `AgentKeeper ${appVersion} is available` : `Updates available for ${joinNames(names)}`, {
-      action: oneClick ? { label: 'Update all', onClick: () => { void update(fresh.map((item) => item.harness.harnessId)) } } : review,
+    toast(names.length === 1 ? t('shell.updates.available', { name: t('shell.updates.appName'), version: appVersion ?? '' }) : t('shell.updates.availableFor', { names: formatters.value.list(names) }), {
+      action: oneClick ? { label: t('shell.updates.updateAll'), onClick: () => { void update(fresh.map((item) => item.harness.harnessId)) } } : review,
       duration: 12_000,
     })
   }, { immediate: true })

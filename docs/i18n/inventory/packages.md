@@ -1,6 +1,6 @@
 # Packages — core, sdk, cli (developer-facing)
 
-61 strings in 6 files. [Back to index](README.md)
+60 strings in 6 files. [Back to index](README.md)
 
 ## `packages/cli/src/cli.ts` (1)
 
@@ -17,7 +17,7 @@
 | 47 | script | developer | Plugin directory (default: cwd) |
 | 48 | script | developer | Unload a dev plugin by id |
 
-## `packages/cli/src/commands/pack.ts` (7)
+## `packages/cli/src/commands/pack.ts` (6)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -27,7 +27,6 @@
 | 69 | script | developer | Plugin directory (default: cwd) |
 | 97 | script | developer | Plugin entry |
 | 98 | script | developer | Renderer entry |
-| 120 | script | developer | ${…}-${…}.akp |
 
 ## `packages/core/src/harness/types.ts` (3)
 
