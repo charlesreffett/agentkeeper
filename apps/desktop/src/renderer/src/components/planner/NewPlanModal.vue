@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
+import { buildNewPlanPrompt } from '@shared/prompts/planner'
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
@@ -54,38 +56,7 @@ async function submit() {
       prompt: description.value.trim() || undefined,
     })
 
-    const desc = description.value.trim()
-    const prompt = `Analyze this task and create a detailed implementation plan.
-Task: ${ref} — ${title.value.trim()}${desc ? `\nDescription: ${desc}` : ''}
-
-A draft plan has been created with id "${plan.id}".
-Update it by calling the update_plan MCP tool with id "${plan.id}" and the full plan.
-
-The plan must have this structure:
-{
-  "status": "planned",
-  "estimatedMinutes": <sum of all step estimatedMinutes>,
-  "steps": [
-    {
-      "title": "concise actionable step title",
-      "summary": "one-line description of what this step does",
-      "instructions": "detailed instructions for the agent executing this step",
-      "filesInScope": ["path/to/relevant/file.ts"],
-      "model": "default",
-      "estimatedMinutes": 10,
-      "agent": "main",
-      "parallel": false,
-      "status": "pending"
-    }
-  ]
-}
-
-Guidelines:
-- model: haiku for reads/audits, sonnet for implementation, opus for architecture
-- agent: explorer | main | qa | doc
-- parallel: true if the step can safely run concurrently with its neighbours
-- Aim for 4–8 focused, concrete steps — no filler
-- Keep externalRef "${ref}", title "${planTitle}", workItemId ""`
+    const prompt = buildNewPlanPrompt(plan.id, ref, title.value.trim(), planTitle, description.value.trim())
 
     await sessionStore.start({
       projectPath: scopePath.value,
@@ -112,9 +83,9 @@ Guidelines:
     <div class="flex flex-col">
       <header class="flex items-start justify-between px-4 py-3 border-b border-border gap-3">
         <div>
-          <span class="font-semibold text-sm">Plan with Claude</span>
+          <span class="font-semibold text-sm">{{ t('planner.newPlan.planWithClaude') }}</span>
           <p class="text-xs text-muted-foreground mt-0.5">
-            Describe what you want to build — Claude will draft a step-by-step plan.
+            {{ t('planner.newPlan.description') }}
           </p>
         </div>
         <button
@@ -128,13 +99,13 @@ Guidelines:
       <form class="p-4 space-y-4" @submit.prevent="void submit()">
         <div class="space-y-1.5">
           <label class="text-xs font-medium text-foreground" for="plan-title">
-            What do you want to build? <span class="text-destructive">*</span>
+            {{ t('planner.newPlan.titleLabel') }} <span class="text-destructive">*</span>
           </label>
           <input
             id="plan-title"
             v-model="title"
             type="text"
-            placeholder="e.g. Add OAuth login with Google"
+            :placeholder="t('planner.newPlan.titlePlaceholder')"
             required
             autofocus
             class="w-full bg-background border border-border rounded px-3 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
@@ -143,28 +114,28 @@ Guidelines:
 
         <div class="space-y-1.5">
           <label class="text-xs font-medium text-foreground" for="plan-ref">
-            Reference
-            <span class="text-xs text-muted-foreground font-normal ml-1">(optional — auto-generated if blank)</span>
+            {{ t('planner.newPlan.reference') }}
+            <span class="text-xs text-muted-foreground font-normal ml-1">{{ t('planner.newPlan.referenceHint') }}</span>
           </label>
           <input
             id="plan-ref"
             v-model="externalRef"
             type="text"
-            placeholder="e.g. AUTH-42"
+            :placeholder="t('planner.newPlan.referencePlaceholder')"
             class="w-full bg-background border border-border rounded px-3 py-1.5 text-sm font-mono outline-none focus:ring-1 focus:ring-ring"
           />
         </div>
 
         <div class="space-y-1.5">
           <label class="text-xs font-medium text-foreground" for="plan-desc">
-            Description / context
-            <span class="text-xs text-muted-foreground font-normal ml-1">(optional)</span>
+            {{ t('planner.newPlan.descriptionContext') }}
+            <span class="text-xs text-muted-foreground font-normal ml-1">{{ t('planner.newPlan.optional') }}</span>
           </label>
           <textarea
             id="plan-desc"
             v-model="description"
             rows="4"
-            placeholder="Any additional context, requirements, or constraints Claude should know about…"
+            :placeholder="t('planner.newPlan.contextPlaceholder')"
             class="w-full bg-background border border-border rounded px-3 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring resize-none"
           />
         </div>
@@ -172,9 +143,9 @@ Guidelines:
         <div v-if="submitError" class="text-xs text-destructive">{{ submitError }}</div>
 
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" @click="emit('close')">Cancel</Button>
+          <Button type="button" variant="ghost" size="sm" @click="emit('close')">{{ t('planner.newPlan.cancel') }}</Button>
           <Button type="submit" size="sm" :disabled="submitting || !title.trim()">
-            {{ submitting ? 'Creating…' : 'Plan with Claude' }}
+            {{ submitting ? t('planner.newPlan.creating') : t('planner.newPlan.planWithClaude') }}
           </Button>
         </div>
       </form>

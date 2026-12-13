@@ -24,26 +24,6 @@ export function reviewDisplayState(job: PlanJob): ReviewDisplayState {
   return review.verdict
 }
 
-export function buildJobPrompt(plan: Plan, step: PlanStep | null, instructions: string, branch: string): string {
-  const assignment = [
-    step ? `Step: ${step.title} (stepId: ${step.id})` : null,
-    step?.instructions ? step.instructions : null,
-    instructions.trim() || null,
-  ].filter(Boolean).join('\n')
-  return `You are one job on plan "${plan.title}" (${plan.planRef ?? plan.id}), plan id ${plan.id}.
-You work in your own git worktree on branch ${branch}. Other jobs may be working on the same plan in parallel.
-
-Start by calling get_plan to read the brief, the steps, and what the other jobs are doing.
-
-Your assignment:
-${assignment || 'Pick the next unassigned pending step from the plan.'}
-
-Working rules:
-- Call report_progress with state "working" when you start${step ? ` (stepId "${step.id}")` : ''} and at meaningful milestones, "blocked" if you need a human or another job, and "done" when finished.
-- Commit your work on this branch.
-- Before any git push, call review_push. Push only a HEAD it approved; any new commit needs a new review.`
-}
-
 export function usePlanJobs(projectPath: Ref<string | null>, planId: Ref<string>) {
   const queryClient = useQueryClient()
   const key = computed(() => queryKeys.plans.jobs(projectPath.value ?? '', planId.value))

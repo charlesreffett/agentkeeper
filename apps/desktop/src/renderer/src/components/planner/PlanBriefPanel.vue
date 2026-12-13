@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref } from 'vue'
 import { Comark } from '@comark/vue'
 import { transcriptComponents, transcriptPlugins } from '@/lib/comark-config'
@@ -24,10 +25,10 @@ function commit() {
 <template>
   <div class="rounded-lg border border-border px-4 py-3">
     <div class="flex items-center justify-between mb-2">
-      <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">Brief</p>
+      <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">{{ t('planner.brief.brief') }}</p>
       <div v-if="editing" class="flex gap-2">
-        <button class="text-xs text-muted-foreground hover:text-foreground" @click="editing = false">Cancel</button>
-        <button class="text-xs font-medium text-primary hover:underline" @click="commit()">Save</button>
+        <button class="text-xs text-muted-foreground hover:text-foreground" @click="editing = false">{{ t('planner.brief.cancel') }}</button>
+        <button class="text-xs font-medium text-primary hover:underline" @click="commit()">{{ t('planner.brief.save') }}</button>
       </div>
     </div>
     <textarea
@@ -35,7 +36,7 @@ function commit() {
       v-model="draft"
       rows="10"
       autofocus
-      placeholder="Goal, why it matters, acceptance criteria, constraints. Every job on this plan reads this first."
+      :placeholder="t('planner.brief.placeholder')"
       class="w-full text-sm font-mono bg-background border border-border rounded px-2 py-1.5 outline-none focus:ring-1 focus:ring-ring resize-y"
       @keydown.meta.enter.prevent="commit()"
       @keydown.escape.prevent="editing = false"
@@ -57,7 +58,7 @@ function commit() {
         </template>
       </Suspense>
       <span v-else class="flex-1 text-sm text-muted-foreground/60">
-        Add a brief — goal, acceptance criteria, constraints. Jobs read it with get_plan.
+        {{ t('planner.brief.empty') }}
       </span>
       <Pencil :size="10" class="opacity-0 group-hover:opacity-50 text-muted-foreground shrink-0 mt-1 transition-opacity" />
     </div>

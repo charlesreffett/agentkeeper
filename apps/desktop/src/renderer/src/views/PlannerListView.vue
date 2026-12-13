@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
+import { formatRelativeTime } from '@/lib/format'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
@@ -131,10 +133,7 @@ const stats = computed(() => ({
 // ── Formatters ───────────────────────────────────────────────────────────────
 
 function formatMinutes(total: number): string {
-  if (total < 60) return `${total}m`
-  const h = Math.floor(total / 60)
-  const m = total % 60
-  return m === 0 ? `${h}h` : `${h}h ${m}m`
+  return formatters.value.duration({ hours: Math.floor(total / 60), minutes: total % 60 })
 }
 
 function planTotal(plan: Plan): number {
@@ -156,13 +155,7 @@ function parallelCount(plan: Plan): number {
 
 
 function relativeDate(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
-  const mins = Math.floor(diff / 60_000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h ago`
-  return `${Math.floor(hours / 24)}d ago`
+  return formatRelativeTime(new Date(iso).getTime())
 }
 
 function planRef(plan: Plan, index: number): string {
@@ -244,17 +237,17 @@ function projectNameForPlan(plan: PlanWithProject): string {
         <button
           class="w-full flex items-center justify-center gap-1.5 text-sm px-3 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium"
           :disabled="!isProject"
-          :title="isProject ? '' : 'Scope to a project to create plans'"
+          :title="isProject ? '' : t('planner.list.projectRequired')"
           @click="showNewPlan = true"
         >
           <Sparkles :size="14" />
-          Plan with Claude
+          {{ t('planner.list.planWithClaude') }}
         </button>
         <button
           class="w-full flex items-center justify-center gap-1.5 text-sm px-3 py-2 rounded-md border border-border hover:bg-muted/60 transition-colors"
         >
           <FilterIcon :size="14" />
-          Filter
+          {{ t('planner.list.filter') }}
         </button>
       </div>
     </aside>
@@ -263,46 +256,41 @@ function projectNameForPlan(plan: PlanWithProject): string {
       <!-- Loading -->
       <div v-if="loading" class="flex items-center justify-center h-48 text-sm text-muted-foreground">
         <Loader2 class="size-4 animate-spin mr-2" />
-        Loading…
+        {{ t('planner.list.loading') }}
       </div>
 
       <template v-else>
         <!-- Stat cards -->
         <div class="grid grid-cols-5 gap-3 mb-5">
           <div class="rounded-lg border border-border px-4 py-3">
-            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Total</p>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-3xl font-bold">{{ stats.total }}</span>
-              <span class="text-sm text-muted-foreground">plans</span>
-            </div>
+            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.list.total') }}</p>
+            <i18n-t keypath="planner.list.planCount" :plural="stats.total" tag="div" class="flex items-baseline gap-1.5 text-sm text-muted-foreground" scope="global">
+              <template #count><span class="text-3xl font-bold">{{ formatters.number(stats.total) }}</span></template>
+            </i18n-t>
           </div>
           <div class="rounded-lg border border-border px-4 py-3">
-            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Running</p>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-3xl font-bold text-success">{{ stats.running }}</span>
-              <span class="text-sm text-muted-foreground">in flight</span>
-            </div>
+            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.list.running') }}</p>
+            <i18n-t keypath="planner.list.runningCount" :plural="stats.running" tag="div" class="flex items-baseline gap-1.5 text-sm text-muted-foreground" scope="global">
+              <template #count><span class="text-3xl font-bold text-success">{{ formatters.number(stats.running) }}</span></template>
+            </i18n-t>
           </div>
           <div class="rounded-lg border border-border px-4 py-3">
-            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Drafting</p>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-3xl font-bold text-warning">{{ stats.drafting }}</span>
-              <span class="text-sm text-muted-foreground">being written</span>
-            </div>
+            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.list.drafting') }}</p>
+            <i18n-t keypath="planner.list.draftingCount" :plural="stats.drafting" tag="div" class="flex items-baseline gap-1.5 text-sm text-muted-foreground" scope="global">
+              <template #count><span class="text-3xl font-bold text-warning">{{ formatters.number(stats.drafting) }}</span></template>
+            </i18n-t>
           </div>
           <div class="rounded-lg border border-border px-4 py-3">
-            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Ready</p>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-3xl font-bold">{{ stats.ready }}</span>
-              <span class="text-sm text-muted-foreground">awaiting start</span>
-            </div>
+            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.list.ready') }}</p>
+            <i18n-t keypath="planner.list.readyCount" :plural="stats.ready" tag="div" class="flex items-baseline gap-1.5 text-sm text-muted-foreground" scope="global">
+              <template #count><span class="text-3xl font-bold">{{ formatters.number(stats.ready) }}</span></template>
+            </i18n-t>
           </div>
           <div class="rounded-lg border border-border px-4 py-3">
-            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">Complete</p>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-3xl font-bold text-muted-foreground">{{ stats.complete }}</span>
-              <span class="text-sm text-muted-foreground">finished</span>
-            </div>
+            <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-1">{{ t('planner.list.complete') }}</p>
+            <i18n-t keypath="planner.list.completeCount" :plural="stats.complete" tag="div" class="flex items-baseline gap-1.5 text-sm text-muted-foreground" scope="global">
+              <template #count><span class="text-3xl font-bold text-muted-foreground">{{ formatters.number(stats.complete) }}</span></template>
+            </i18n-t>
           </div>
         </div>
 
@@ -311,17 +299,17 @@ function projectNameForPlan(plan: PlanWithProject): string {
           v-if="plans.length === 0"
           class="flex items-center justify-center h-32 text-sm text-muted-foreground border border-border rounded-lg"
         >
-          No plans yet — create one from a work item or start in the Planner.
+          {{ t('planner.list.empty') }}
         </div>
 
         <!-- Table -->
         <div v-else class="rounded-lg border border-border overflow-hidden">
           <!-- Column headers -->
           <div class="grid grid-cols-[2fr_120px_180px_120px_32px] gap-4 px-4 py-2 bg-muted/30 border-b border-border text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
-            <span>Plan</span>
-            <span>Tickets</span>
-            <span>Progress</span>
-            <span class="text-right">Est. Time</span>
+            <span>{{ t('planner.list.plan') }}</span>
+            <span>{{ t('planner.list.tickets') }}</span>
+            <span>{{ t('planner.list.progress') }}</span>
+            <span class="text-right">{{ t('planner.list.estTime') }}</span>
             <span />
           </div>
 
@@ -367,13 +355,13 @@ function projectNameForPlan(plan: PlanWithProject): string {
                 </div>
                 <div class="text-xs text-muted-foreground mt-0.5">
                   <template v-if="plan.status === 'drafting'">
-                    {{ plan.steps.length > 0 ? `${plan.steps.length} step${plan.steps.length !== 1 ? 's' : ''} so far` : 'Being written…' }}
-                    · updated {{ relativeDate(plan.updatedAt) }}
+                    {{ plan.steps.length > 0 ? t('planner.list.stepsSoFar', { count: formatters.number(plan.steps.length) }, plan.steps.length) : t('planner.list.beingWritten') }}
+                    · {{ t('planner.list.updated', { time: relativeDate(plan.updatedAt) }) }}
                   </template>
                   <template v-else>
-                    {{ stepsCompleted(plan) }}/{{ plan.steps.length }} steps
-                    · {{ parallelCount(plan) }} parallel
-                    · updated {{ relativeDate(plan.updatedAt) }}
+                    {{ t('planner.list.stepsCompleted', { completed: formatters.number(stepsCompleted(plan)), total: formatters.number(plan.steps.length) }, plan.steps.length) }}
+                    · {{ t('planner.list.parallelCount', { count: formatters.number(parallelCount(plan)) }, parallelCount(plan)) }}
+                    · {{ t('planner.list.updated', { time: relativeDate(plan.updatedAt) }) }}
                   </template>
                 </div>
               </div>
@@ -408,7 +396,7 @@ function projectNameForPlan(plan: PlanWithProject): string {
 
             <!-- Progress -->
             <div v-if="plan.status === 'drafting'" class="text-xs text-muted-foreground italic">
-              drafting…
+              {{ t('planner.list.draftingProgress') }}
             </div>
             <div v-else class="flex items-center gap-2">
               <div class="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
@@ -418,17 +406,17 @@ function projectNameForPlan(plan: PlanWithProject): string {
                   :style="{ width: `${progressPercent(plan)}%` }"
                 />
               </div>
-              <span class="text-xs text-muted-foreground w-7 text-right shrink-0">{{ progressPercent(plan) }}%</span>
+              <span class="text-xs text-muted-foreground w-7 text-right shrink-0">{{ formatters.percent(progressPercent(plan) / 100) }}</span>
             </div>
 
             <!-- Est. time -->
             <div class="text-right">
               <div>{{ planTotal(plan) ? formatMinutes(planTotal(plan)) : '—' }}</div>
               <div v-if="plan.status === 'running' && progressPercent(plan) > 0" class="text-xs text-muted-foreground">
-                {{ formatMinutes(Math.round(planTotal(plan) * (1 - progressPercent(plan) / 100))) }} left
+                {{ t('planner.list.timeLeft', { time: formatMinutes(Math.round(planTotal(plan) * (1 - progressPercent(plan) / 100))) }) }}
               </div>
               <div v-else-if="plan.status === 'complete'" class="text-xs text-muted-foreground">
-                actual {{ formatMinutes(plan.steps.reduce((s, x) => s + (x.actualMinutes ?? x.estimatedMinutes), 0)) }}
+                {{ t('planner.list.actualTime', { time: formatMinutes(plan.steps.reduce((s, x) => s + (x.actualMinutes ?? x.estimatedMinutes), 0)) }) }}
               </div>
             </div>
 
@@ -445,29 +433,29 @@ function projectNameForPlan(plan: PlanWithProject): string {
               <DropdownMenuContent align="end" class="w-44">
                 <DropdownMenuItem @click="goToDetail(plan)">
                   <Eye :size="13" class="text-muted-foreground shrink-0" />
-                  Open plan
+                  {{ t('planner.list.openPlan') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   :disabled="!plan.sessionIds?.length"
                   @click="void openSession(plan)"
                 >
                   <MonitorPlay :size="13" class="text-muted-foreground shrink-0" />
-                  Open session
+                  {{ t('planner.list.openSession') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   v-if="plan.status === 'running'"
                   @click="void pausePlan(plan)"
                 >
                   <Pause :size="13" class="text-muted-foreground shrink-0" />
-                  Pause
+                  {{ t('planner.list.pause') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem @click="goToDetail(plan)">
                   <RefreshCw :size="13" class="text-muted-foreground shrink-0" />
-                  Re-plan
+                  {{ t('planner.list.rePlan') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem @click="void archivePlan(plan)">
                   <Archive :size="13" class="text-muted-foreground shrink-0" />
-                  Archive
+                  {{ t('planner.list.archive') }}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -475,7 +463,7 @@ function projectNameForPlan(plan: PlanWithProject): string {
                   @click="void removePlan(plan)"
                 >
                   <X :size="13" class="shrink-0" />
-                  Remove plan
+                  {{ t('planner.list.removePlan') }}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

@@ -68,7 +68,7 @@ It parses source files instead of matching text with regular expressions:
 
 | Audience | Rule |
 | --- | --- |
-| `agent` | Matches prompt patterns or names an MCP tool, or is a non-error string in the agent-facing main-process files |
+| `agent` | Lives in `shared/prompts/`, matches prompt patterns or names an MCP tool, or is a non-error string in the agent-facing main-process files |
 | `developer` | Is in `packages/`, or carries a `[tag]` log prefix |
 | `user` | Everything else |
 
@@ -97,3 +97,13 @@ lowercase. Most of these are real copy, such as `git pull failed` and
    - Plugin manifest `name`
 6. **Line numbers for bound expressions** point at the start of the expression, which can span several lines.
 7. **`main-other` mixes user-facing and internal errors.** Plugin sandbox, broker, and protocol violations are listed as `user` but should stay in English (README §6.5). PR 2h does that triage.
+
+## Planner extraction (PR 2d)
+
+Planner UI text lives in `locales/en/planner.json`. Its remaining scanner hits
+are routes and generated `TASK-` / `PL-` identifiers. Shared ScopeBar labels
+and provider-unavailable text remain for PR 2g. Plan titles, step content,
+agent identifiers, and provider status labels remain user or provider data.
+
+The creation, execution, resume, revision, and job prompts now live in
+`shared/prompts/planner.ts`; their output is unchanged and remains English.

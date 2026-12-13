@@ -377,16 +377,16 @@ These 178 strings are model input, not UI:
 
 - System prompts and peer-message framing in `orchestrator.ts`
 - MCP tool descriptions
-- Plan execution, revision, and review prompts in `plan-orchestration.ts`, `PlannerDetailView.vue`, `NewPlanModal.vue`, and `usePlanJobs.ts`
+- Plan execution, revision, and review prompts in `plan-orchestration.ts` and `shared/prompts/planner.ts`
 - The role generator prompt in `roles.ts`
 - The commit grouping prompt in `git-ai.ts`
 
 Translating them would change agent behavior and is not needed. The reply
 language is controlled by one English instruction line instead (§4.3).
 
-The renderer prompts in the planner files should move to the main process or a
-`prompts/` module. That keeps them out of the raw-string ratchet and makes clear
-they are deliberately English.
+The planner prompt builders now live in `shared/prompts/planner.ts`. The
+extractor records this module as agent-facing text, outside the user-string
+ratchet, to keep the deliberately English prompts visible in the inventory.
 
 ### 6.7 Voice
 
