@@ -14,6 +14,7 @@ import { useModelsQuery } from '@/composables/useModelsQuery'
 
 import { speakable } from '@shared/speakable'
 import { player } from '@/voice/player'
+import { t } from '@/i18n'
 const speech = computed(() => (props.streaming ? [] : speakable(props.event)))
 const props = defineProps<{
   event: TranscriptEvent
@@ -66,15 +67,15 @@ const isSystemBar = computed(
 
 const displayName = computed(() => {
   if (isToolResultOnly.value) return ''
-  if (isUser.value) return 'you'
-  if (isSubAgent.value) return props.agentName ?? 'agent'
+  if (isUser.value) return t('sessions.transcript.you')
+  if (isSubAgent.value) return props.agentName ?? t('sessions.transcript.agent')
   const source = props.event.harnessId
   const name = source && source !== props.harnessId ? harnesses.value?.find(h => h.id === source)?.name ?? source : null
   return props.agentName ?? name ?? props.assistantName ?? 'Claude'
 })
 
 const avatarLetter = computed(() =>
-  isUser.value ? 'Y' : (displayName.value.charAt(0).toUpperCase() || 'C'),
+  isUser.value ? displayName.value.charAt(0).toUpperCase() : (displayName.value.charAt(0).toUpperCase() || 'C'),
 )
 
 type BlockGroup =
@@ -216,7 +217,7 @@ function onEditKeydown(e: KeyboardEvent) {
     class="flex items-center gap-3 text-xs text-destructive/60 select-none py-1"
   >
     <span class="flex-1 border-t border-destructive/20" />
-    <span>Interrupted</span>
+    <span>{{ t('sessions.transcript.interrupted') }}</span>
     <span class="flex-1 border-t border-destructive/20" />
   </div>
 
@@ -246,7 +247,7 @@ function onEditKeydown(e: KeyboardEvent) {
   >
     <header class="flex items-center gap-1.5 text-xs select-none">
       <CornerDownRight class="size-3 shrink-0 text-highlight/70" />
-      <span class="font-medium text-highlight/70">delegated task</span>
+      <span class="font-medium text-highlight/70">{{ t('sessions.transcript.delegatedTask') }}</span>
       <span class="ml-auto tabular-nums text-muted-foreground/50">
         {{ formatTimestamp(event.timestamp) }}
       </span>
@@ -309,7 +310,7 @@ function onEditKeydown(e: KeyboardEvent) {
           v-if="isSubAgent"
           class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-highlight/15 text-highlight border border-highlight/20"
         >
-          sub-agent
+          {{ t('sessions.transcript.subAgent') }}
         </span>
         <span v-if="event.model" class="font-mono text-muted-foreground/60">
           {{ resolvedLabelFor(event.model) }}
@@ -317,12 +318,12 @@ function onEditKeydown(e: KeyboardEvent) {
         <span class="ml-auto tabular-nums text-muted-foreground/50">
           {{ formatTimestamp(event.timestamp) }}
         </span>
-        <button v-if="speech.length" @click="player.speak(speech)">Read aloud</button>
+        <button v-if="speech.length" @click="player.speak(speech)">{{ t('sessions.transcript.readAloud') }}</button>
         <!-- Edit button — only for user messages that can be rewritten -->
         <button
           v-if="isUser && canRewrite !== false"
           class="ml-1 p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-muted transition-opacity text-muted-foreground/50 hover:text-foreground"
-          title="Edit message"
+          :title="t('sessions.transcript.editMessage')"
           @mouseenter="emit('hover-rewrite', event.uuid)"
           @mouseleave="emit('hover-rewrite', null)"
           @click.stop="startEdit"
@@ -333,7 +334,7 @@ function onEditKeydown(e: KeyboardEvent) {
         <button
           v-if="!isUser && !isSubAgent && canRewrite !== false"
           class="ml-1 p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-muted transition-opacity text-muted-foreground/50 hover:text-foreground"
-          title="Regenerate response"
+          :title="t('sessions.transcript.regenerate')"
           @mouseenter="emit('hover-rewrite', event.uuid)"
           @mouseleave="emit('hover-rewrite', null)"
           @click.stop="emit('regenerate', event.uuid)"
@@ -359,7 +360,7 @@ function onEditKeydown(e: KeyboardEvent) {
             <button
               type="button"
               class="absolute top-0.5 right-0.5 flex items-center justify-center w-5 h-5 rounded-full bg-black/60 text-white hover:bg-black/80 text-xs leading-none"
-              title="Remove image"
+              :title="t('sessions.transcript.removeImage')"
               @click.stop="removeEditImage(i)"
             >×</button>
           </div>
@@ -378,17 +379,17 @@ function onEditKeydown(e: KeyboardEvent) {
             @click="attachEditImages"
           >
             <Plus class="size-3" />
-            Attach image
+            {{ t('sessions.transcript.attachImage') }}
           </button>
           <button
             class="text-xs px-3 py-1 rounded border border-border hover:bg-muted text-muted-foreground"
             @click="cancelEdit"
-          >Cancel</button>
+          >{{ t('sessions.transcript.cancel') }}</button>
           <button
             class="text-xs px-3 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:pointer-events-none"
             :disabled="!editText.trim() && editImages.length === 0"
             @click="submitEdit"
-          >Send edit</button>
+          >{{ t('sessions.transcript.sendEdit') }}</button>
         </div>
       </div>
 

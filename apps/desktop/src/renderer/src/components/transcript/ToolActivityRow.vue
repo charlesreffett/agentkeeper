@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Check, ChevronRight, Copy, Loader2 } from '@/components/icons/app-icons'
 import { type ActivityItem, describeActivity, displayCommand } from '@shared/transcript-grouping'
 import { formatElapsed, toolResultText } from '@/lib/toolResultText'
+import { formatters, t } from '@/i18n'
 
 const props = defineProps<{ item: ActivityItem; running?: boolean }>()
 
@@ -29,10 +30,10 @@ const exitCode = computed(() => props.item.result?.exit_code ?? null)
 const failed = computed(() => !!props.item.result?.is_error)
 
 const status = computed(() => {
-  if (props.running) return 'Running…'
-  if (!props.item.result) return 'No result'
-  if (exitCode.value !== null) return exitCode.value === 0 ? 'Success' : `Exit code ${exitCode.value}`
-  return failed.value ? 'Failed' : 'Success'
+  if (props.running) return t('sessions.tool.running')
+  if (!props.item.result) return t('sessions.tool.noResult')
+  if (exitCode.value !== null) return exitCode.value === 0 ? t('sessions.tool.success') : t('sessions.tool.exitCode', { code: exitCode.value })
+  return failed.value ? t('sessions.tool.failed') : t('sessions.tool.success')
 })
 
 const elapsed = computed(() => props.item.durationMs !== null && props.item.durationMs >= 1000
@@ -95,7 +96,7 @@ async function copyOutput() {
         :title="description.detail"
       >{{ description.detail }}</span>
       <span v-if="failed" class="shrink-0 text-xs text-destructive">
-        {{ exitCode !== null ? `exit ${exitCode}` : 'failed' }}
+        {{ exitCode !== null ? t('sessions.tool.exitShort', { code: exitCode }) : t('sessions.tool.failedShort') }}
       </span>
       <span v-if="elapsed" class="shrink-0 text-xs tabular-nums text-muted-foreground/60">{{ elapsed }}</span>
       <ChevronRight
@@ -129,12 +130,12 @@ async function copyOutput() {
           type="button"
           class="mx-3 mb-2 text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
           @click="showAll = true"
-        >Show all {{ output.length.toLocaleString() }} characters</button>
+        >{{ t('sessions.tool.showAll', { count: formatters.number(output.length) }, output.length) }}</button>
       </div>
 
       <footer class="flex items-center gap-2 border-t border-border/40 px-3 py-1.5 text-[11px] text-muted-foreground">
         <span :class="failed ? 'text-destructive' : ''">{{ status }}</span>
-        <span v-if="item.result && !output.trim()" class="text-muted-foreground/60">· No output</span>
+        <span v-if="item.result && !output.trim()" class="text-muted-foreground/60">· {{ t('sessions.tool.noOutput') }}</span>
         <span v-if="elapsed" class="tabular-nums text-muted-foreground/60">· {{ elapsed }}</span>
         <button
           v-if="output.trim()"
@@ -143,7 +144,7 @@ async function copyOutput() {
           @click="copyOutput"
         >
           <component :is="copied ? Check : Copy" class="size-3" />
-          {{ copied ? 'Copied' : 'Copy output' }}
+          {{ copied ? t('sessions.tool.copied') : t('sessions.tool.copyOutput') }}
         </button>
       </footer>
     </div>

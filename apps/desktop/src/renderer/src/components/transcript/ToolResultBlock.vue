@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { ChevronRight, TriangleAlert } from '@/components/icons/app-icons'
 import type { ContentBlock } from '@shared/ipc-contract'
 import { toolResultText } from '@/lib/toolResultText'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   block: Extract<ContentBlock, { type: 'tool_result' }>
@@ -42,7 +43,7 @@ const lineCount = computed(() => rendered.value.split('\n').length)
         class="font-mono text-xs truncate min-w-0"
         :class="block.is_error ? 'text-destructive' : 'text-muted-foreground'"
       >
-        {{ summary || (block.is_error ? 'Tool error' : 'Result') }}
+        {{ summary || (block.is_error ? t('sessions.blocks.toolError') : t('sessions.blocks.result')) }}
       </span>
       <span class="ml-auto text-[10px] text-muted-foreground/50 tabular-nums shrink-0">
         {{ lineCount }} {{ lineCount === 1 ? 'line' : 'lines' }}

@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button'
 import { contextText, type ContextPreview } from '@shared/session-context'
 import { composeHistory } from '@shared/transcript-history'
+import { formatters, t } from '@/i18n'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ busy: [value: boolean]; switched: [model: string, harness: string] }>()
@@ -18,7 +19,7 @@ async function viewImage(key: string) {
   try {
     thumbnails.value[key] = await window.agentkeeper.sessions.contextImage(props.id, key)
   } catch {
-    error.value = 'Image missing or damaged. Deselect it before continuing.'
+    error.value = t('sessions.contextDialog.imageDamaged')
   }
 }
 let generation = 0
@@ -76,73 +77,73 @@ async function submit() {
   <Dialog :open="open" @update:open="value => { if (!busy) open = value }">
     <DialogContent class="flex max-h-[85vh] w-[min(640px,94vw)] max-w-none flex-col gap-4 overflow-hidden">
       <DialogHeader>
-        <DialogTitle>{{ target ? 'Switch to ' + target.harness + ' · ' + target.model : 'Session context' }}</DialogTitle>
+        <DialogTitle>{{ target ? t('sessions.contextDialog.switchTo', { harness: target.harness, model: target.model }) : t('sessions.contextDialog.title') }}</DialogTitle>
         <DialogDescription>
-          {{ target ? 'Review what the new harness will receive with the next message.' : 'Keep decisions and references available across harnesses. Changes are stored locally.' }}
+          {{ target ? t('sessions.contextDialog.switchDescription') : t('sessions.contextDialog.description') }}
         </DialogDescription>
       </DialogHeader>
       <div v-if="preview" class="min-h-0 space-y-4 overflow-y-auto pr-2 text-sm">
         <div v-if="target" class="space-y-1 rounded-md bg-muted p-3">
-          <p v-if="preview.agencyMode === 'solo'" class="font-medium">Pause the team and continue as {{ preview.role }} in solo mode. Peer messaging stops until you switch this role to a team harness.</p>
-          <p v-else-if="preview.agencyMode === 'team'" class="font-medium">Run {{ preview.role }} with team coordination. This allows the team to resume.</p>
-          <p>Permissions · <strong>{{ preview.permission }}</strong></p>
-          <p v-if="preview.held">Switching immediately resumes the interrupted turn with its pending input.</p>
-          <p v-else>Work continues in this workspace when you send a message.</p>
-          <p v-if="preview.pendingImages.length">{{ preview.pendingImages.length }} interrupted images · {{ preview.imageInput ? 'Originals included automatically' : 'Select each and add a description to continue without originals' }}</p>
+          <p v-if="preview.agencyMode === 'solo'" class="font-medium">{{ t('sessions.contextDialog.soloNotice', { role: preview.role }) }}</p>
+          <p v-else-if="preview.agencyMode === 'team'" class="font-medium">{{ t('sessions.contextDialog.teamNotice', { role: preview.role }) }}</p>
+          <p>{{ t('sessions.contextDialog.permissions') }} · <strong>{{ preview.permission }}</strong></p>
+          <p v-if="preview.held">{{ t('sessions.contextDialog.heldNotice') }}</p>
+          <p v-else>{{ t('sessions.contextDialog.continueNotice') }}</p>
+          <p v-if="preview.pendingImages.length">{{ t('sessions.contextDialog.interruptedImages', {}, preview.pendingImages.length) }} · {{ preview.imageInput ? t('sessions.contextDialog.originalsIncluded') : t('sessions.contextDialog.describeToContinue') }}</p>
         </div>
-        <p v-if="preview.missing" class="text-amber-600">{{ preview.missing }} transcript segments or attachments unavailable. Review the context before continuing.</p>
+        <p v-if="preview.missing" class="text-amber-600">{{ t('sessions.contextDialog.missing', {}, preview.missing) }}</p>
         <div>
           <div class="mb-2 flex items-center justify-between">
-            <label for="context-summary" class="font-medium">Summary and decisions</label>
-            <button class="text-xs underline" @click="preview.notes.summary = preview.suggested">Use latest excerpts</button>
+            <label for="context-summary" class="font-medium">{{ t('sessions.contextDialog.summaryLabel') }}</label>
+            <button class="text-xs underline" @click="preview.notes.summary = preview.suggested">{{ t('sessions.contextDialog.useLatest') }}</button>
           </div>
           <textarea id="context-summary" v-model="preview.notes.summary" rows="7" maxlength="6500"
             class="w-full resize-y rounded-md border bg-background p-3 text-xs leading-relaxed" />
-          <p class="text-xs text-muted-foreground">Review these local excerpts for outdated decisions. Saved edits are kept until you replace them.</p>
-          <p v-if="preview.updated" class="mt-1 text-xs text-muted-foreground">Last recorded activity · {{ new Date(preview.updated).toLocaleString() }}</p>
+          <p class="text-xs text-muted-foreground">{{ t('sessions.contextDialog.summaryHint') }}</p>
+          <p v-if="preview.updated" class="mt-1 text-xs text-muted-foreground">{{ t('sessions.contextDialog.lastActivity', { time: formatters.dateTime(preview.updated) }) }}</p>
         </div>
         <div v-for="(pin, index) in preview.notes.pins" :key="index" class="flex items-start gap-2 border-l-2 border-primary pl-2 text-xs">
           <span class="flex-1 whitespace-pre-wrap break-words">{{ pin }}</span>
-          <button class="underline" @click="preview.notes.pins.splice(index, 1)">Unpin</button>
+          <button class="underline" @click="preview.notes.pins.splice(index, 1)">{{ t('sessions.contextDialog.unpin') }}</button>
         </div>
         <details>
-          <summary class="cursor-pointer font-medium">Find and pin earlier messages</summary>
-          <input v-model="query" type="search" placeholder="Search conversation" class="my-2 w-full rounded border bg-background p-2">
+          <summary class="cursor-pointer font-medium">{{ t('sessions.contextDialog.findAndPin') }}</summary>
+          <input v-model="query" type="search" :placeholder="t('sessions.contextDialog.searchPlaceholder')" class="my-2 w-full rounded border bg-background p-2">
           <div v-for="(line, index) in matches" :key="index" class="flex items-start gap-2 border-b py-2 text-xs">
             <span class="line-clamp-4 flex-1 break-words">{{ line }}</span>
-            <button :disabled="preview.notes.pins.includes(line)" class="underline disabled:opacity-40" @click="preview.notes.pins.push(line)">Pin</button>
+            <button :disabled="preview.notes.pins.includes(line)" class="underline disabled:opacity-40" @click="preview.notes.pins.push(line)">{{ t('sessions.contextDialog.pin') }}</button>
           </div>
         </details>
         <section v-if="preview.images.length">
-          <p class="font-medium">Image references · {{ preview.notes.images.length }} selected</p>
-          <p class="mb-2 text-xs text-muted-foreground">{{ preview.imageInput ? 'Selected originals are attached once. Model support may vary.' : 'This adapter receives descriptions only. Add a description for each selection.' }}</p>
+          <p class="font-medium">{{ t('sessions.contextDialog.imageReferences', { count: formatters.number(preview.notes.images.length) }) }}</p>
+          <p class="mb-2 text-xs text-muted-foreground">{{ preview.imageInput ? t('sessions.contextDialog.originalsAttached') : t('sessions.contextDialog.descriptionsOnly') }}</p>
           <div v-for="image in preview.images" :key="image.digest" class="flex items-center gap-3 border-t py-2">
             <input v-model="preview.notes.images" type="checkbox" :value="image.digest" :aria-label="image.name">
-            <button v-if="!thumbnails[image.digest]" class="text-xs underline" @click="viewImage(image.digest)">Preview</button>
+            <button v-if="!thumbnails[image.digest]" class="text-xs underline" @click="viewImage(image.digest)">{{ t('sessions.contextDialog.preview') }}</button>
             <img v-else class="max-h-40 max-w-[45%] rounded object-contain" :src="thumbnails[image.digest]" :alt="image.name">
             <div class="min-w-0 flex-1 text-xs">
-              <p class="truncate">{{ image.name }} · {{ image.source }}<strong v-if="preview.pendingImages.includes(image.digest)"> · Interrupted input</strong></p>
+              <p class="truncate">{{ image.name }} · {{ image.source }}<strong v-if="preview.pendingImages.includes(image.digest)"> · {{ t('sessions.contextDialog.interruptedInput') }}</strong></p>
               <input v-if="preview.notes.images.includes(image.digest)" v-model="preview.notes.captions[image.digest]" maxlength="500"
-                class="mt-1 w-full rounded border bg-background p-1.5" placeholder="Describe this image">
+                class="mt-1 w-full rounded border bg-background p-1.5" :placeholder="t('sessions.contextDialog.describeImage')">
             </div>
           </div>
         </section>
         <label v-if="!preview.agencyMode" class="flex items-start gap-2 text-xs">
           <input v-model="preview.notes.search" type="checkbox">
-          Allow supported project harnesses to search this session’s visible chat and retrieve selected images through MCP.
+          {{ t('sessions.contextDialog.allowSearch') }}
         </label>
         <details>
-          <summary class="cursor-pointer font-medium">Outgoing history · {{ payload.length.toLocaleString() }} characters</summary>
+          <summary class="cursor-pointer font-medium">{{ t('sessions.contextDialog.outgoingHistory', { count: formatters.number(payload.length) }, payload.length) }}</summary>
           <pre class="mt-2 whitespace-pre-wrap break-words rounded bg-muted p-3 text-xs">{{ payload }}</pre>
         </details>
       </div>
-      <p v-else-if="!error" class="text-sm text-muted-foreground">Reading conversation…</p>
+      <p v-else-if="!error" class="text-sm text-muted-foreground">{{ t('sessions.contextDialog.reading') }}</p>
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <div class="flex items-center gap-2">
-        <Button variant="ghost" :disabled="busy" @click="show(target?.harness, target?.model)">Reload</Button>
-        <Button class="ml-auto" variant="outline" :disabled="busy" @click="open = false">Cancel</Button>
+        <Button variant="ghost" :disabled="busy" @click="show(target?.harness, target?.model)">{{ t('sessions.contextDialog.reload') }}</Button>
+        <Button class="ml-auto" variant="outline" :disabled="busy" @click="open = false">{{ t('sessions.contextDialog.cancel') }}</Button>
         <Button :disabled="busy || !preview" @click="submit">
-          {{ busy ? 'Saving…' : !target ? 'Save context' : preview?.agencyMode === 'solo' ? 'Continue solo' : preview?.agencyMode === 'team' ? 'Switch role and enable team' : preview?.held ? 'Switch and continue' : 'Switch harness' }}
+          {{ busy ? t('sessions.contextDialog.saving') : !target ? t('sessions.contextDialog.save') : preview?.agencyMode === 'solo' ? t('sessions.contextDialog.continueSolo') : preview?.agencyMode === 'team' ? t('sessions.contextDialog.enableTeam') : preview?.held ? t('sessions.contextDialog.switchAndContinue') : t('sessions.contextDialog.switchHarness') }}
         </Button>
       </div>
     </DialogContent>

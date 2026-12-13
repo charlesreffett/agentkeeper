@@ -5,6 +5,7 @@ import type { ActivityGroup, ActivityItem } from '@shared/transcript-grouping'
 import { activityGroupLabel, isItemRunning } from '@shared/transcript-grouping'
 import ToolActivityRow from './ToolActivityRow.vue'
 import UnknownBlock from './UnknownBlock.vue'
+import { t } from '@/i18n'
 
 const props = defineProps<{ group: ActivityGroup; active?: boolean }>()
 const expanded = ref(false)
@@ -19,7 +20,7 @@ function eventLabel(item: ActivityItem): string {
     .map((block) => block.type === 'text' ? block.text : block.thinking)
     .join(' ')
     .trim()
-  return text || item.event.systemSubtype?.replaceAll('_', ' ') || (item.category === 'agents' ? 'Sub-agent activity' : 'System activity')
+  return text || item.event.systemSubtype?.replaceAll('_', ' ') || (item.category === 'agents' ? t('sessions.activity.subAgent') : t('sessions.activity.system'))
 }
 </script>
 
@@ -35,7 +36,7 @@ function eventLabel(item: ActivityItem): string {
     >
       <Loader2 v-if="running" class="size-3 shrink-0 animate-spin" />
       <span class="truncate min-w-0">{{ activityGroupLabel(group, active) }}</span>
-      <span v-if="failedCount" class="shrink-0 text-xs text-destructive">· {{ failedCount }} failed</span>
+      <span v-if="failedCount" class="shrink-0 text-xs text-destructive">· {{ t('sessions.activity.failed', {}, failedCount) }}</span>
       <ChevronRight class="size-3 shrink-0 transition-transform duration-150" :class="expanded ? 'rotate-90' : ''" />
     </button>
     <div v-if="expanded" class="ml-1 mt-0.5 border-l border-border/60 pl-3 space-y-0.5">

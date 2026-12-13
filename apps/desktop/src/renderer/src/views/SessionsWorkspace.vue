@@ -11,6 +11,7 @@ import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { defaultModelFor } from '@/composables/useModelMemory'
 import { type AppSettings } from '@shared/ipc-contract'
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE } from '@shared/theme'
+import { t } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -170,22 +171,22 @@ onUnmounted(() => {
         v-else-if="loading"
         class="h-full flex items-center justify-center text-muted-foreground text-sm"
       >
-        Loading session…
+        {{ t('sessions.workspace.loading') }}
       </div>
       <div
         v-else-if="preparingDraft"
         class="h-full flex items-center justify-center text-muted-foreground text-sm"
       >
-        Preparing draft…
+        {{ t('sessions.workspace.preparingDraft') }}
       </div>
       <SessionsWelcome v-else-if="!id" />
       <div
         v-else
         class="h-full flex flex-col items-center justify-center gap-4 text-muted-foreground text-sm"
       >
-        <p>Session not found.</p>
+        <p>{{ t('sessions.workspace.notFound') }}</p>
         <Button variant="ghost" size="sm" @click="router.push('/sessions')">
-          Back to Sessions
+          {{ t('sessions.workspace.back') }}
         </Button>
       </div>
     </div>

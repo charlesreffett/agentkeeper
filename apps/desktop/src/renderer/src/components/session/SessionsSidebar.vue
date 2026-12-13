@@ -27,6 +27,7 @@ import SessionManagerDialog from '@/components/session/SessionManagerDialog.vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
 import { formatRelativeTime } from '@/lib/format'
+import { t } from '@/i18n'
 import type { LiveSessionStatus, RecentProject } from '@shared/ipc-contract'
 
 const props = defineProps<{ collapsed: boolean; activeId: string }>()
@@ -124,7 +125,7 @@ const projectNodes = computed<ProjectNode[]>(() => {
 const projectTree = computed<SectionNode[]>(() => [{
   type: 'section',
   key: 'section:projects',
-  name: 'Projects',
+  name: t('sessions.sidebar.projects'),
   children: projectNodes.value,
 }])
 const lastRegisteredProject = computed(() =>
@@ -410,7 +411,7 @@ function handleProjectDragEnd() {
 
 <template>
   <div v-if="collapsed" class="w-7 shrink-0 flex flex-col items-center pt-2 border-r border-border">
-    <button class="p-0.5 text-muted-foreground hover:text-foreground transition-colors rounded" title="Expand sessions" @click="$emit('expand')">
+    <button class="p-0.5 text-muted-foreground hover:text-foreground transition-colors rounded" :title="t('sessions.sidebar.expand')" @click="$emit('expand')">
       <ChevronRight class="size-3.5" />
     </button>
   </div>
@@ -419,14 +420,14 @@ function handleProjectDragEnd() {
     <div class="flex gap-2 p-2 shrink-0 border-b border-border">
       <Button class="min-w-0 flex-1 gap-1.5" @click="handleNew()">
         <Plus class="size-3.5" />
-        New session
+        {{ t('sessions.sidebar.newSession') }}
       </Button>
       <Button
         variant="outline"
         size="icon"
         class="shrink-0"
-        title="Manage sessions"
-        aria-label="Manage sessions"
+        :title="t('sessions.sidebar.manage')"
+        :aria-label="t('sessions.sidebar.manage')"
         @click="sessionManagerOpen = true"
       >
         <ListTodo class="size-4" />
@@ -494,29 +495,29 @@ function handleProjectDragEnd() {
                   @update:open="(open) => setActionMenuOpen(open, item.value)"
                 >
                   <DropdownMenuTrigger as-child>
-                    <button class="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground" :aria-label="`Actions for ${item.value.name}`">
+                    <button class="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground" :aria-label="t('sessions.sidebar.projectActions', { name: item.value.name })">
                       <MoreHorizontal class="size-3.5" />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="bottom" align="start" :side-offset="4" class="w-56">
                     <DropdownMenuItem @click="revealProject(item.value.path)">
                       <FolderOpen class="mr-2 size-4" />
-                      Reveal in Finder
+                      {{ t('sessions.sidebar.revealInFinder') }}
                     </DropdownMenuItem>
                     <DropdownMenuItem @click="editProject(item.value.path)">
                       <Settings class="mr-2 size-4" />
-                      Edit project
+                      {{ t('sessions.sidebar.editProject') }}
                     </DropdownMenuItem>
                     <DropdownMenuItem class="text-destructive focus:text-destructive" @click="askToRemoveProject(item.value.path)">
                       <Trash2 class="mr-2 size-4" />
-                      Remove local project
+                      {{ t('sessions.sidebar.removeProject') }}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <button
                   class="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground"
-                  :aria-label="`New session in ${item.value.name}`"
-                  :title="`New session in ${item.value.name}`"
+                  :aria-label="t('sessions.sidebar.newSessionIn', { name: item.value.name })"
+                  :title="t('sessions.sidebar.newSessionIn', { name: item.value.name })"
                   @click="handleNew(item.value.path)"
                 >
                   <Pencil class="size-3.5" />
@@ -542,8 +543,8 @@ function handleProjectDragEnd() {
               </button>
               <button
                 class="absolute right-1 top-1/2 hidden size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-destructive group-hover:flex"
-                :aria-label="`Delete ${item.value.session.title}`"
-                :title="`Delete ${item.value.session.title}`"
+                :aria-label="t('sessions.sidebar.deleteItem', { title: item.value.session.title })"
+                :title="t('sessions.sidebar.deleteItem', { title: item.value.session.title })"
                 @click.stop="sessionToDelete = item.value.session"
               >
                 <Trash2 class="size-3.5" />
@@ -555,7 +556,7 @@ function handleProjectDragEnd() {
               class="ml-5 inline-flex h-[30px] items-center rounded-md px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
               @click.stop="showMoreProjectSessions(item.value.projectPath)"
             >
-              Show more
+              {{ t('sessions.sidebar.showMore') }}
             </button>
 
             <div
@@ -563,7 +564,7 @@ function handleProjectDragEnd() {
               class="flex h-[30px] items-center text-xs text-muted-foreground"
               style="padding-left: 28px"
             >
-              No sessions
+              {{ t('sessions.sidebar.noSessions') }}
             </div>
           </TreeItem>
         </TreeRoot>
@@ -580,7 +581,7 @@ function handleProjectDragEnd() {
       </section>
 
       <section v-if="recentSessions.length" class="mt-4">
-        <h2 class="px-1.5 pb-1.5 text-[11px] font-medium text-muted-foreground">Recents</h2>
+        <h2 class="px-1.5 pb-1.5 text-[11px] font-medium text-muted-foreground">{{ t('sessions.sidebar.recents') }}</h2>
         <div
           v-for="session in recentSessions"
           :key="session.localId"
@@ -597,8 +598,8 @@ function handleProjectDragEnd() {
           </button>
           <button
             class="absolute right-1 top-1/2 hidden size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-destructive group-hover:flex"
-            :aria-label="`Delete ${session.title}`"
-            :title="`Delete ${session.title}`"
+            :aria-label="t('sessions.sidebar.deleteItem', { title: session.title })"
+            :title="t('sessions.sidebar.deleteItem', { title: session.title })"
             @click.stop="sessionToDelete = session"
           >
             <Trash2 class="size-3.5" />
@@ -606,7 +607,7 @@ function handleProjectDragEnd() {
         </div>
       </section>
 
-      <div v-if="projectNodes.length === 0 && recentSessions.length === 0" class="px-3 py-4 text-center text-[12px] text-muted-foreground/50">No sessions</div>
+      <div v-if="projectNodes.length === 0 && recentSessions.length === 0" class="px-3 py-4 text-center text-[12px] text-muted-foreground/50">{{ t('sessions.sidebar.noSessions') }}</div>
     </div>
   </div>
 
@@ -625,15 +626,15 @@ function handleProjectDragEnd() {
   <AlertDialog :open="projectToRemove !== null" @update:open="(open) => { if (!open && !isRemovingProject) projectToRemove = null }">
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Remove local project?</AlertDialogTitle>
+        <AlertDialogTitle>{{ t('sessions.sidebar.removeProjectTitle') }}</AlertDialogTitle>
         <AlertDialogDescription>
-          “{{ projectToRemove?.name }}” will be removed from AgentKeeper. Files in the source folder will not be changed.
+          {{ t('sessions.sidebar.removeProjectBody', { name: projectToRemove?.name ?? '' }) }}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel :disabled="isRemovingProject">Cancel</AlertDialogCancel>
+        <AlertDialogCancel :disabled="isRemovingProject">{{ t('sessions.sidebar.cancel') }}</AlertDialogCancel>
         <AlertDialogAction :disabled="isRemovingProject" @click="confirmRemoveProject">
-          {{ isRemovingProject ? 'Removing…' : 'Remove project' }}
+          {{ isRemovingProject ? t('sessions.sidebar.removing') : t('sessions.sidebar.removeProjectAction') }}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
@@ -642,15 +643,15 @@ function handleProjectDragEnd() {
   <AlertDialog :open="sessionToDelete !== null" @update:open="(open) => { if (!open && !isDeletingSession) sessionToDelete = null }">
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Delete session?</AlertDialogTitle>
+        <AlertDialogTitle>{{ t('sessions.sidebar.deleteTitle') }}</AlertDialogTitle>
         <AlertDialogDescription>
-          This will permanently delete “{{ sessionToDelete?.title }}”. This action cannot be undone.
+          {{ t('sessions.sidebar.deleteBody', { title: sessionToDelete?.title ?? '' }) }}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel :disabled="isDeletingSession">Cancel</AlertDialogCancel>
+        <AlertDialogCancel :disabled="isDeletingSession">{{ t('sessions.sidebar.cancel') }}</AlertDialogCancel>
         <AlertDialogAction :disabled="isDeletingSession" @click="confirmDeleteSession">
-          {{ isDeletingSession ? 'Deleting…' : 'Delete' }}
+          {{ isDeletingSession ? t('sessions.sidebar.deleting') : t('sessions.sidebar.delete') }}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

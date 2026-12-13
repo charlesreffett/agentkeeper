@@ -4,6 +4,7 @@ import { toast } from 'vue-sonner'
 import type { CommitGroup, CommitSuggestion } from '@shared/ipc-contract'
 import { useHarnessAuthGuard } from '@/composables/useHarnessAuthGuard'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { t } from '@/i18n'
 
 const props = defineProps<{ projectPath: string; autoAnalyze?: number }>()
 const emit = defineEmits<{ committed: [] }>()
@@ -85,7 +86,7 @@ async function commitAll() {
       await git.commit(props.projectPath, group.message)
       group.committed = true
     } catch (err: unknown) {
-      errorMessage.value = `Commit ${i + 1} failed: ${err instanceof Error ? err.message : String(err)}`
+      errorMessage.value = t('sessions.git.commitFailed', { index: i + 1, message: err instanceof Error ? err.message : String(err) })
       phase.value = 'error'
       return
     }
@@ -94,7 +95,7 @@ async function commitAll() {
   committingIndex.value = -1
   phase.value = 'done'
   const n = groups.value.filter(g => g.committed).length
-  toast.success(`${n} commit${n === 1 ? '' : 's'} created`)
+  toast.success(t('sessions.git.commitsCreated', {}, n))
   emit('committed')
 }
 
@@ -147,7 +148,7 @@ const activeGroupCount = computed(() =>
         <svg class="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none">
           <path d="M8 1v14M1 8h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
         </svg>
-        Commit with Claude
+        {{ t('sessions.git.commitWithClaude') }}
       </button>
     </div>
 
@@ -157,7 +158,7 @@ const activeGroupCount = computed(() =>
         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
       </svg>
-      Analyzing changes…
+      {{ t('sessions.git.analyzing') }}
     </div>
 
     <!-- Error -->
@@ -169,7 +170,7 @@ const activeGroupCount = computed(() =>
         class="w-full text-xs text-muted-foreground hover:text-foreground transition-colors py-1"
         @click="reset"
       >
-        ← Back
+        {{ t('sessions.git.back') }}
       </button>
     </div>
 
@@ -197,7 +198,7 @@ const activeGroupCount = computed(() =>
           <input
             v-model="group.message"
             class="w-full bg-transparent text-xs font-mono text-foreground focus:outline-none placeholder:text-muted-foreground/40"
-            placeholder="scope: short description"
+            :placeholder="t('sessions.git.messagePlaceholder')"
             spellcheck="false"
           />
         </div>
@@ -244,14 +245,14 @@ const activeGroupCount = computed(() =>
           class="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
           @click="reset"
         >
-          ← Reset
+          {{ t('sessions.git.reset') }}
         </button>
         <button
           class="flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground text-[11px] font-medium px-3 py-1.5 hover:bg-primary/90 transition-colors disabled:opacity-50"
           :disabled="totalActiveFiles === 0"
           @click="commitAll"
         >
-          Commit {{ activeGroupCount }} group{{ activeGroupCount === 1 ? '' : 's' }}
+          {{ t('sessions.git.commitGroups', {}, activeGroupCount) }}
         </button>
       </div>
     </div>
@@ -290,7 +291,7 @@ const activeGroupCount = computed(() =>
           class="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
           @click="reset"
         >
-          ← New commit
+          {{ t('sessions.git.newCommit') }}
         </button>
         <button
           class="flex items-center gap-1.5 rounded-md border border-border text-[11px] font-medium px-3 py-1.5 hover:bg-muted/60 transition-colors disabled:opacity-50"
@@ -301,7 +302,7 @@ const activeGroupCount = computed(() =>
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
           </svg>
-          {{ pushing ? 'Pushing…' : 'Push' }}
+          {{ pushing ? t('sessions.git.pushing') : t('sessions.git.push') }}
         </button>
       </div>
 
@@ -312,7 +313,7 @@ const activeGroupCount = computed(() =>
 
       <!-- Push success -->
       <div v-if="pushOutput && !pushError" class="rounded-md bg-success/10 border border-success/20 px-3 py-2 text-[11px] font-mono text-success whitespace-pre-wrap break-all">
-        {{ pushOutput || 'Pushed ✓' }}
+        {{ pushOutput || t('sessions.git.pushed') }}
       </div>
     </div>
   </div>

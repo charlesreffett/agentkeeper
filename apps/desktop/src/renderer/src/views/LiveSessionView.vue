@@ -71,6 +71,7 @@ const selectedAgentLocalId = ref(
 )
 import VoiceConversationBar from '@/components/VoiceConversationBar.vue'
 import { useVoiceConversation } from '@/composables/useVoiceConversation'
+import { t } from '@/i18n'
 const conversation = useVoiceConversation(
   () => props.liveId,
   () => selectedAgentLocalId.value,
@@ -182,7 +183,7 @@ const isNoProject = computed(() => !rootSession.value?.projectPath)
 
 const contextPath = computed(() => rootSession.value?.projectPath ?? null)
 
-const contextScopeLabel = computed(() => sessionProjectName.value || 'No repository')
+const contextScopeLabel = computed(() => sessionProjectName.value || t('sessions.live.noRepository'))
 const contextScopeColor = computed(() =>
   isNoProject.value ? null : projectColor(sessionProjectName.value),
 )
@@ -507,7 +508,7 @@ async function reopen() {
   switchingTarget.value = true
   try {
     const sdkSessionId = s.agents[0]?.sdkSessionId
-    if (s.historical && (!sdkSessionId || !s.harnessId)) throw new Error('Source harness is unknown.')
+    if (s.historical && (!sdkSessionId || !s.harnessId)) throw new Error(t('sessions.live.sourceHarnessUnknown'))
     const agent = await window.agentkeeper.sessions.reopen(s.localId, s.historical
       ? { sdkSessionId: sdkSessionId!, harnessId: s.harnessId!, projectPath: s.projectPath } : undefined)
     s.agents = [agent]
@@ -529,15 +530,15 @@ const isTerminal = computed(
 
 // Short label shown in the header status badge — always reflects the root session.
 const statusBadgeLabel = computed(() => {
-  if (rootSession.value?.isDraft) return promoting.value ? 'Starting' : 'Draft'
+  if (rootSession.value?.isDraft) return promoting.value ? t('sessions.status.starting') : t('sessions.status.draft')
   switch (rootSession.value?.status) {
-    case 'starting':  return 'Starting'
-    case 'running':   return 'Running'
-    case 'idle':      return 'Idle'
-    case 'suspended': return 'Suspended'
-    case 'completed': return 'Completed'
-    case 'inactive':  return 'Inactive'
-    case 'error':     return 'Error'
+    case 'starting':  return t('sessions.status.starting')
+    case 'running':   return t('sessions.status.running')
+    case 'idle':      return t('sessions.status.idle')
+    case 'suspended': return t('sessions.status.suspended')
+    case 'completed': return t('sessions.status.completed')
+    case 'inactive':  return t('sessions.status.inactive')
+    case 'error':     return t('sessions.status.error')
     default:          return ''
   }
 })
@@ -632,7 +633,7 @@ const defaultPolicy = computed(() => {
 })
 const interactionModeOptions = computed(() => planMode.value
   ? [
-      { value: 'build', label: 'Build', description: 'Work directly on the request.', isDefault: true },
+      { value: 'build', label: t('sessions.live.build'), description: t('sessions.live.buildDescription'), isDefault: true },
       { value: 'plan', label: planMode.value.label, description: planMode.value.description },
     ]
   : [])
@@ -681,7 +682,7 @@ const draftCfg = computed(() => session.value?.draftConfig ?? null)
 const draftConfigSummary = computed(() => {
   const s = session.value
   if (!s) return ''
-  const worktreePart = draftCfg.value?.useWorktree ? (draftCfg.value.branch || 'worktree') : 'no worktree'
+  const worktreePart = draftCfg.value?.useWorktree ? (draftCfg.value.branch || t('sessions.live.worktree')) : t('sessions.live.noWorktree')
   if (isAgencySession.value) return ['agency', s.model ?? 'claude-code', worktreePart].join(' · ')
   return [
     s.model ?? 'claude-code',
@@ -865,11 +866,11 @@ const streamingEventUuid = computed((): string | undefined => {
           </span>
 
           <button v-if="canReopen" class="rounded border px-2 py-1 text-xs" :disabled="switchingTarget" @click="reopen">
-            Continue conversation
+            {{ t('sessions.live.continueConversation') }}
           </button>
           <template v-else-if="!isDraft">
             <button class="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-              @click="contextDialog?.show()">Session context</button>
+              @click="contextDialog?.show()">{{ t('sessions.live.sessionContext') }}</button>
             <SessionContextDialog ref="contextDialog" :key="selectedAgentLocalId" :id="selectedRole?.localId ?? session.localId"
               @busy="switchingTarget = $event" @switched="(model, harness) => !isAgencySession && rememberModel(model, harness)" />
           </template>
@@ -879,7 +880,7 @@ const streamingEventUuid = computed((): string | undefined => {
             <PopoverTrigger as-child>
               <button
                 class="p-1 rounded text-muted-foreground hover:text-foreground transition-colors"
-                title="Session actions"
+                :title="t('sessions.live.sessionActions')"
               >
                 <MoreHorizontal class="size-3.5" />
               </button>
@@ -891,7 +892,7 @@ const streamingEventUuid = computed((): string | undefined => {
                 class="w-full text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
                 @click="interruptRoot"
               >
-                Interrupt
+                {{ t('sessions.live.interrupt') }}
               </button>
 
               <!-- End session — when root is live (not terminal, not draft) -->
@@ -900,7 +901,7 @@ const streamingEventUuid = computed((): string | undefined => {
                 class="w-full text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
                 @click="endRoot"
               >
-                End session
+                {{ t('sessions.live.endSession') }}
               </button>
 
               <!-- Separator before destructive action -->
@@ -914,7 +915,7 @@ const streamingEventUuid = computed((): string | undefined => {
                 class="w-full text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors text-muted-foreground"
                 @click="removeFromList"
               >
-                {{ rootIsDraft ? 'Discard draft' : 'Remove from list' }}
+                {{ rootIsDraft ? t('sessions.live.discardDraft') : t('sessions.live.removeFromList') }}
               </button>
             </PopoverContent>
           </Popover>
@@ -929,7 +930,7 @@ const streamingEventUuid = computed((): string | undefined => {
           :style="{ backgroundColor: contextScopeColor }"
         />
         <template v-if="isNoProject">
-          <span>No repository attached</span>
+          <span>{{ t('sessions.live.noRepositoryAttached') }}</span>
         </template>
         <template v-else>
           <span class="font-medium text-foreground">{{ contextScopeLabel }}</span>
@@ -942,8 +943,8 @@ const streamingEventUuid = computed((): string | undefined => {
       <div class="flex-1 relative min-h-0">
         <div class="h-full flex flex-col overflow-hidden">
           <div v-if="soloRole" class="mx-auto flex w-full max-w-4xl items-center gap-3 border-b p-3 text-xs">
-            <span class="flex-1">Team paused · Messages go to {{ soloRole.roleName }} working solo on {{ soloRole.harnessId }}.</span>
-            <button class="underline" @click="selectedAgentLocalId = soloRole.localId; nextTick(() => picker?.show())">Choose a team harness</button>
+            <span class="flex-1">{{ t('sessions.live.teamPaused', { role: soloRole.roleName, harness: soloRole.harnessId }) }}</span>
+            <button class="underline" @click="selectedAgentLocalId = soloRole.localId; nextTick(() => picker?.show())">{{ t('sessions.live.chooseTeamHarness') }}</button>
           </div>
           <div v-if="usageLimitHolds.length" class="max-w-4xl mx-auto p-6 w-full shrink-0">
             <UsageLimitBanner
@@ -954,7 +955,7 @@ const streamingEventUuid = computed((): string | undefined => {
               <template #default="{ agentId }">
                 <button v-if="targetPickerCapabilities.canSwitchHarness && (!soloRole || agentId === soloRole.localId)"
                   class="rounded border px-3 py-1 text-xs font-medium hover:bg-muted"
-                  @click="selectedAgentLocalId = agentId; nextTick(() => picker?.show())">Switch harness</button>
+                  @click="selectedAgentLocalId = agentId; nextTick(() => picker?.show())">{{ t('sessions.live.switchHarness') }}</button>
               </template>
             </UsageLimitBanner>
           </div>
@@ -967,11 +968,11 @@ const streamingEventUuid = computed((): string | undefined => {
           </div>
           <div v-if="isDraft" class="flex-1 flex flex-col items-center justify-center text-center px-6 gap-3">
             <h2 class="text-lg font-semibold">
-              {{ isNoProject ? 'What can I help with?' : `Working in ${contextScopeLabel}` }}
+              {{ isNoProject ? t('sessions.live.helpPrompt') : t('sessions.live.workingIn', { context: contextScopeLabel }) }}
             </h2>
             <p class="text-sm text-muted-foreground">
-              Type the first message to start the session.
-              <template v-if="!isNoProject"> Change context from the badge above.</template>
+              {{ t('sessions.live.firstMessageHint') }}
+              <template v-if="!isNoProject"> {{ t('sessions.live.changeContextHint') }}</template>
             </p>
             <p class="text-[11px] text-muted-foreground/60 font-mono">{{ draftConfigSummary }}</p>
           </div>
@@ -1021,7 +1022,7 @@ const streamingEventUuid = computed((): string | undefined => {
             >
               <path d="m6 9 6 6 6-6" />
             </svg>
-            {{ newMessageCount }} new {{ newMessageCount === 1 ? 'message' : 'messages' }}
+            {{ t('sessions.live.newMessages', {}, newMessageCount) }}
           </button>
         </Transition>
       </div>
@@ -1052,14 +1053,14 @@ const streamingEventUuid = computed((): string | undefined => {
         :placeholder="
           isDraft
             ? promoting
-              ? 'Starting…'
-              : 'Type the first message to start the session…'
+              ? t('sessions.live.placeholder.starting')
+              : t('sessions.live.placeholder.firstMessage')
             : session.status === 'starting'
-              ? 'Waiting for session to start…'
+              ? t('sessions.live.placeholder.waiting')
               : isTerminal
-                ? 'Session ended'
+                ? t('sessions.live.placeholder.ended')
                 : wasInterrupted
-                  ? 'Send a message to continue, or end the session'
+                  ? t('sessions.live.placeholder.interrupted')
                   : undefined
         "
         @send="onSend"
@@ -1100,7 +1101,7 @@ const streamingEventUuid = computed((): string | undefined => {
             @update:agency-key="(value) => { if (draftCfg) draftCfg.agencyKey = value }"
           />
           <span v-if="agenciesBlocked" class="text-[11px] text-destructive shrink-0">
-            agencies unsupported on {{ session.harnessId }}
+            {{ t('sessions.live.agenciesUnsupported', { harness: session.harnessId }) }}
           </span>
           <span v-if="showEffort" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
           <EffortPicker
@@ -1116,7 +1117,7 @@ const streamingEventUuid = computed((): string | undefined => {
           <SessionControlPicker
             v-if="!isAgencySession && supportsSessionPolicies"
             :model-value="selectedPermissionPolicy"
-            label="Permission policy"
+            :label="t('sessions.live.permissionPolicy')"
             :options="permissionOptions"
             :disabled="!canEditParams"
             @update:model-value="changePermissionPolicy"
@@ -1127,7 +1128,7 @@ const streamingEventUuid = computed((): string | undefined => {
           <SessionControlPicker
             v-if="!isAgencySession && planMode"
             :model-value="selectedInteractionMode"
-            label="Interaction mode"
+            :label="t('sessions.live.interactionMode')"
             :options="interactionModeOptions"
             :disabled="!canEditParams"
             @update:model-value="changeInteractionMode"
@@ -1152,7 +1153,7 @@ const streamingEventUuid = computed((): string | undefined => {
 
   <!-- Session not found -->
   <div v-else class="h-full flex items-center justify-center text-muted-foreground text-sm">
-    Session not found.
+    {{ t('sessions.live.notFound') }}
   </div>
 
   <!-- Rewrite error -->
@@ -1167,7 +1168,7 @@ const streamingEventUuid = computed((): string | undefined => {
       class="fixed bottom-28 left-1/2 -translate-x-1/2 z-50 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive shadow-lg"
     >
       {{ rewriteError }}
-      <button class="ml-2 underline" @click="rewriteError = null">Dismiss</button>
+      <button class="ml-2 underline" @click="rewriteError = null">{{ t('sessions.live.dismiss') }}</button>
     </div>
   </Transition>
 
@@ -1183,13 +1184,13 @@ const streamingEventUuid = computed((): string | undefined => {
       class="fixed bottom-28 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-lg border border-popover-border bg-popover px-4 py-2.5 text-sm shadow-overlay"
     >
       <span class="text-muted-foreground">
-        {{ undoBuf.count }} {{ undoBuf.count === 1 ? 'message' : 'messages' }} removed.
+        {{ t('sessions.live.messagesRemoved', {}, undoBuf.count) }}
       </span>
       <button
         class="font-medium text-foreground underline underline-offset-2 hover:text-primary"
         @click="onUndo"
       >
-        Undo
+        {{ t('sessions.live.undo') }}
       </button>
     </div>
   </Transition>
