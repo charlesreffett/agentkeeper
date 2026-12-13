@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { checkCatalogs } from './catalog-check'
+import { CATALOGS, SHIPPED_LOCALES } from './messages'
+import untranslatedAllowlist from './untranslated-allowlist.json'
+
+describe('shipped catalogs', () => {
+  it('have full key parity, matching placeholders, complete plurals, and compile', () => {
+    expect(checkCatalogs(CATALOGS, { untranslatedAllowlist })).toEqual([])
+  })
+
+  it('ship English', () => {
+    expect(SHIPPED_LOCALES).toContain('en')
+  })
+})
+
+describe('checkCatalogs', () => {
+  const en = { common: { save: 'Save', files: '{count} file | {count} files', hello: 'Hello {name}' } }
+
+  it('reports missing keys, placeholder drift, plural branch counts, and leftover English', () => {
+    const problems = checkCatalogs({
+      en,
+      ru: { common: { save: 'Save', files: '{count} файл | {count} файла', hello: 'Привет {nom}' } },
+    })
+    expect(problems).toEqual([
+      'ru: common.save is still English; translate it or add it to the untranslated allowlist',
+      'ru: common.files has 2 plural branches; expected 4',
+      'ru: common.hello placeholders {nom} differ from {name}',
+    ])
+  })
+
+  it('lets French skip the rare many branch', () => {
+    const fr = { common: { save: 'Enregistrer', files: '{count} fichier | {count} fichiers', hello: 'Bonjour {name}' } }
+    expect(checkCatalogs({ en, fr })).toEqual([])
+  })
+
+  it('requires overlays to hold only keys that exist and differ from their base', () => {
+    const fr = { common: { save: 'Enregistrer', files: '{count} fichier | {count} fichiers', hello: 'Bonjour {name}' } }
+    expect(checkCatalogs({ en, fr, 'fr-CA': { common: { save: 'Enregistrer', extra: 'x' } } })).toEqual([
+      'fr-CA: common.save repeats the fr text; delete it from the overlay',
+      'fr-CA: unknown key common.extra',
+    ])
+  })
+
+  it('reports messages that do not compile', () => {
+    expect(checkCatalogs({ en: { common: { email: 'Write to user@example.com' } } })[0]).toMatch(/does not compile/)
+  })
+})

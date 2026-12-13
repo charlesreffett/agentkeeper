@@ -6,10 +6,15 @@ import {
   isEffortId,
   type AppSettings,
 } from '../shared/ipc-contract'
+import { DEFAULT_LOCALE, MATCH_SYSTEM_FORMAT, isValidFormatTag } from '../shared/i18n/locales'
+import { isUiLocale } from '../shared/i18n/messages'
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE, clampFontSize, normalizeThemeSettings } from '../shared/theme'
 
 const DEFAULTS: AppSettings = {
  voice:normalizeVoice(),
+  locale: DEFAULT_LOCALE,
+  localeChosen: false,
+  regionalFormat: MATCH_SYSTEM_FORMAT,
   pluginDeveloperMode: false,
   defaultModel: 'default',
   defaultEffort: 'medium',
@@ -57,6 +62,16 @@ function read(): AppSettings {
     // Developer mode is enabled only by the dedicated, native-confirmed setter.
     // Missing or malformed persisted values must never become truthy by coercion.
     merged.pluginDeveloperMode = parsed.pluginDeveloperMode === true
+    // A catalog removed by a downgrade, or the pseudo-locale in a packaged
+    // build, drops back to detection rather than pinning English.
+    if (!isUiLocale(merged.locale, !app.isPackaged)) {
+      merged.locale = DEFAULTS.locale
+      merged.localeChosen = false
+    }
+    merged.localeChosen = merged.localeChosen === true
+    if (typeof merged.regionalFormat !== 'string' || (merged.regionalFormat !== MATCH_SYSTEM_FORMAT && !isValidFormatTag(merged.regionalFormat))) {
+      merged.regionalFormat = MATCH_SYSTEM_FORMAT
+    }
     // Guard against stale / malformed data on disk (e.g. an older
     // settings.json written before `defaultEffort` existed, or a manual
     // edit). Fall back to the default for any invalid effort value.

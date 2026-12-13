@@ -8,6 +8,7 @@ import {
   type GitDiffStatFile,
   type AgencyScope,
   type AppSettings,
+  type I18nState,
   type Attachment,
   type HarnessInfo,
   type HarnessAuthInfo,
@@ -382,6 +383,14 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.commandsAdopt, projectPath, cmd) as Promise<void>,
     onChanged: (callback: () => void) =>
       onChannel<void>(IPC_CHANNELS.commandsChanged, callback),
+  },
+  i18n: {
+    getState: () => invoke(IPC_CHANNELS.i18nGetState) as Promise<never>,
+    setLocale: (locale) => invoke(IPC_CHANNELS.i18nSetLocale, locale) as Promise<never>,
+    setRegionalFormat: (tag: string) => invoke(IPC_CHANNELS.i18nSetRegionalFormat, tag) as Promise<never>,
+    relaunch: () => invoke(IPC_CHANNELS.i18nRelaunch) as Promise<void>,
+    onChanged: (callback: (state: I18nState) => void) =>
+      onChannel<I18nState>(IPC_CHANNELS.i18nChanged, callback),
   },
   settings: {
     get: () => invoke(IPC_CHANNELS.settingsGet) as Promise<never>,

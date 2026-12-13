@@ -51,6 +51,9 @@ function setLeftCollapsed(v: boolean) {
 
 const settings = ref<AppSettings>({
  voice:normalizeVoice(),
+  locale: 'en',
+  localeChosen: false,
+  regionalFormat: 'match',
   pluginDeveloperMode: false,
   defaultModel: 'default',
   defaultEffort: 'medium',

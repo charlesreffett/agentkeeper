@@ -714,6 +714,12 @@ export interface McpServerEntry {
 
 export interface AppSettings {
   voice: import('./voice').VoiceSettings
+  /** UI catalog. Seeded from the system language until `localeChosen`. */
+  locale: import('./i18n/locales').UiLocale
+  /** True once the user picks a language; stops startup re-detection. */
+  localeChosen: boolean
+  /** BCP-47 tag for dates and numbers, or `'match'` to follow the system region. */
+  regionalFormat: string
   /** Explicit user consent for loading mutable unpacked plugins. Default false. */
   pluginDeveloperMode: boolean
   defaultModel: string
@@ -766,6 +772,22 @@ export interface AppSettings {
    *  start from this when present, before falling back to `defaultModel` — a
    *  pick made while browsing another harness must not leak into it. */
   lastUsedModels?: Record<string, string>
+}
+
+export interface I18nLanguageOption {
+  id: import('./i18n/locales').UiLocale
+  endonym: string
+}
+
+export interface I18nState {
+  locale: import('./i18n/locales').UiLocale
+  /** Tag the formatters use after resolving `'match'`. */
+  formatLocale: string
+  regionalFormat: string
+  systemLanguages: string[]
+  available: I18nLanguageOption[]
+  /** True when `--lang` at launch differs from `locale`; built-in menus lag until restart. */
+  restartPending: boolean
 }
 
 export interface HarnessInfo {
@@ -1402,6 +1424,13 @@ export interface AgentKeeperApi {
     /** Fires when command registrations or plugin contributions change. */
     onChanged: (callback: () => void) => () => void
   }
+  i18n: {
+    getState: () => Promise<I18nState>
+    setLocale: (locale: import('./i18n/locales').UiLocale) => Promise<I18nState>
+    setRegionalFormat: (tag: string) => Promise<I18nState>
+    relaunch: () => Promise<void>
+    onChanged: (callback: (state: I18nState) => void) => () => void
+  }
   settings: {
     get: () => Promise<AppSettings>
     set: (partial: Partial<AppSettings>) => Promise<AppSettings>
@@ -1630,6 +1659,11 @@ export const IPC_CHANNELS = {
   commandsRemove: 'commands:remove',
   commandsAdopt: 'commands:adopt',
   commandsChanged: 'commands:changed',
+  i18nGetState: 'i18n:getState',
+  i18nSetLocale: 'i18n:setLocale',
+  i18nSetRegionalFormat: 'i18n:setRegionalFormat',
+  i18nRelaunch: 'i18n:relaunch',
+  i18nChanged: 'i18n:changed',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
   settingsUiFontSizeChanged: 'settings:uiFontSizeChanged',

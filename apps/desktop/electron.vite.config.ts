@@ -52,6 +52,15 @@ export default defineConfig({
       },
     },
     plugins: [vue()],
+    // vue-i18n's bundler build reads these; JIT compilation interprets
+    // messages without eval, which the renderer CSP forbids.
+    define: {
+      __VUE_I18N_FULL_INSTALL__: true,
+      __VUE_I18N_LEGACY_API__: false,
+      __INTLIFY_PROD_DEVTOOLS__: false,
+      __INTLIFY_JIT_COMPILATION__: true,
+      __INTLIFY_DROP_MESSAGE_COMPILER__: false,
+    },
     build: {
       rollupOptions: {
         input: resolve(__dirname, 'src/renderer/index.html'),

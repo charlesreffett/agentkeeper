@@ -69,6 +69,7 @@ import { broadcastStatus, setTeamResolver, previewContext, saveContext, interrup
 import { harnessSecrets } from './secrets'
 import { registerVoice } from './voice'
 import { settingsStore } from './settings'
+import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
 import { isKnownSearchRoot, searchFiles } from './fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
@@ -121,11 +122,11 @@ async function pickProject(): Promise<RecentProject | null> {
   const result = win
     ? await dialog.showOpenDialog(win, {
         properties: ['openDirectory'],
-        title: 'Open Project',
+        title: t('native.dialog.openProject.title'),
       })
     : await dialog.showOpenDialog({
         properties: ['openDirectory'],
-        title: 'Open Project',
+        title: t('native.dialog.openProject.title'),
       })
   if (result.canceled || result.filePaths.length === 0) return null
   const projectPath = result.filePaths[0]!
@@ -456,13 +457,28 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
 
   // Settings
+  ipcMain.handle(IPC_CHANNELS.i18nGetState, () => getI18nState())
+  ipcMain.handle(IPC_CHANNELS.i18nSetLocale, (event, locale: unknown) => {
+    assertTrustedMainRenderer(event)
+    return setLocale(locale)
+  })
+  ipcMain.handle(IPC_CHANNELS.i18nSetRegionalFormat, (event, tag: unknown) => {
+    assertTrustedMainRenderer(event)
+    return setRegionalFormat(tag)
+  })
+  ipcMain.handle(IPC_CHANNELS.i18nRelaunch, (event) => {
+    assertTrustedMainRenderer(event)
+    app.relaunch()
+    app.quit()
+  })
+
   ipcMain.handle(IPC_CHANNELS.settingsGet, () => settingsStore.get())
   ipcMain.handle(
     IPC_CHANNELS.settingsSet,
     (event, partial: Partial<AppSettings>) => {
       assertTrustedMainRenderer(event)
-      // Developer mode has a separate native-confirmed authority path.
-      const { pluginDeveloperMode: _ignored, ...safePartial } = partial
+      // Developer mode and language each have their own authority path.
+      const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, ...safePartial } = partial
       const updated = settingsStore.set(safePartial)
       if (safePartial.uiFontSize !== undefined) event.sender.setZoomFactor(uiZoomFactor(updated.uiFontSize))
       if (safePartial.theme !== undefined || safePartial.themes !== undefined || safePartial.translucentSidebar !== undefined) applyWindowAppearance(updated)
@@ -856,11 +872,11 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const result = win
       ? await dialog.showOpenDialog(win, {
-          filters: [{ name: 'AgentKeeper Plugin', extensions: ['akp'] }],
+          filters: [{ name: t('native.dialog.pluginFile.filterName'), extensions: ['akp'] }],
           properties: ['openFile'],
         })
       : await dialog.showOpenDialog({
-          filters: [{ name: 'AgentKeeper Plugin', extensions: ['akp'] }],
+          filters: [{ name: t('native.dialog.pluginFile.filterName'), extensions: ['akp'] }],
           properties: ['openFile'],
         })
     return result.canceled ? null : (result.filePaths[0] ?? null)
@@ -882,12 +898,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       const isDev = isPendingDevInstall(token)
       if (isDev && !settingsStore.get().pluginDeveloperMode) throw new Error('Plugin developer mode is disabled')
       const confirmation = await dialog.showMessageBox(BrowserWindow.fromWebContents(mainWebContents)!, {
-        type: 'warning', buttons: ['Cancel', 'Install'], defaultId: 0, cancelId: 0,
-        title: isDev ? 'Load mutable unpacked plugin?' : 'Install untrusted plugin?',
-        message: isDev
-          ? 'Unpacked plugin files are unsigned development inputs and may change after you review them.'
-          : 'Plugins are unsigned. Confirm the exact package shown in AgentKeeper before installing.',
-        detail: 'The plugin still runs within the normal sandbox, permission grants, quotas, and broker enforcement. The nativeProcess permission is a sandbox escape.',
+        type: 'warning', buttons: [t('common.action.cancel'), t('common.action.install')], defaultId: 0, cancelId: 0,
+        title: isDev ? t('native.dialog.pluginInstall.titleDev') : t('native.dialog.pluginInstall.title'),
+        message: isDev ? t('native.dialog.pluginInstall.messageDev') : t('native.dialog.pluginInstall.message'),
+        detail: t('native.dialog.pluginInstall.detail'),
       })
       if (confirmation.response !== 1) throw new Error('Plugin installation cancelled')
       await confirmAkpInstall(token)
@@ -907,10 +921,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     if (typeof enabled !== 'boolean') throw new Error('Developer mode must be a boolean')
     if (enabled) {
       const confirmation = await dialog.showMessageBox(BrowserWindow.fromWebContents(mainWebContents)!, {
-        type: 'warning', buttons: ['Cancel', 'Enable developer mode'], defaultId: 0, cancelId: 0,
-        title: 'Enable plugin developer mode?',
-        message: 'Unpacked plugin files are mutable, unsigned development inputs.',
-        detail: 'Files may change after review. Each initial load and authority change still requires permission review and native confirmation.',
+        type: 'warning', buttons: [t('common.action.cancel'), t('native.dialog.developerMode.confirm')], defaultId: 0, cancelId: 0,
+        title: t('native.dialog.developerMode.title'),
+        message: t('native.dialog.developerMode.message'),
+        detail: t('native.dialog.developerMode.detail'),
       })
       if (confirmation.response !== 1) return false
       settingsStore.setPluginDeveloperMode(true)
@@ -1708,7 +1722,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       const win = BrowserWindow.getAllWindows()[0]
       if (!win) return
       const n = new Notification({
-        title: 'Session complete',
+        title: t('native.notification.sessionComplete'),
         body: sessionTitle || sessionLocalId,
         silent,
       })

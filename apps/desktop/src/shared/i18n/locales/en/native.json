@@ -1,0 +1,92 @@
+{
+  "menu": {
+    "app": {
+      "about": "About {app}",
+      "checkForUpdates": "Check for Updates…",
+      "services": "Services",
+      "hide": "Hide {app}",
+      "hideOthers": "Hide Others",
+      "showAll": "Show All",
+      "quit": "Quit {app}"
+    },
+    "file": {
+      "title": "File",
+      "quit": "Quit",
+      "exit": "Exit"
+    },
+    "edit": {
+      "title": "Edit",
+      "undo": "Undo",
+      "redo": "Redo",
+      "cut": "Cut",
+      "copy": "Copy",
+      "paste": "Paste",
+      "pasteAndMatchStyle": "Paste and Match Style",
+      "delete": "Delete",
+      "selectAll": "Select All",
+      "speech": "Speech",
+      "startSpeaking": "Start Speaking",
+      "stopSpeaking": "Stop Speaking"
+    },
+    "view": {
+      "title": "View",
+      "reload": "Reload",
+      "forceReload": "Force Reload",
+      "toggleDevTools": "Toggle Developer Tools",
+      "actualSize": "Actual Size",
+      "zoomIn": "Zoom In",
+      "zoomOut": "Zoom Out",
+      "toggleFullScreen": "Toggle Full Screen"
+    },
+    "window": {
+      "title": "Window",
+      "minimize": "Minimize",
+      "zoom": "Zoom",
+      "close": "Close",
+      "bringAllToFront": "Bring All to Front"
+    },
+    "voice": {
+      "active": "● Voice active",
+      "stop": "Stop Voice Conversation"
+    }
+  },
+  "dialog": {
+    "mainProcessError": {
+      "title": "A JavaScript error occurred in the main process"
+    },
+    "openExternal": {
+      "title": "Open external link?",
+      "message": "Open {host} in your browser?",
+      "open": "Open in browser"
+    },
+    "loadFailed": {
+      "title": "AgentKeeper could not load"
+    },
+    "startupFailed": {
+      "title": "AgentKeeper could not start",
+      "detail": "The application failed during startup.\n\n{message}"
+    },
+    "openProject": {
+      "title": "Open Project"
+    },
+    "pluginFile": {
+      "filterName": "AgentKeeper Plugin"
+    },
+    "pluginInstall": {
+      "titleDev": "Load mutable unpacked plugin?",
+      "title": "Install untrusted plugin?",
+      "messageDev": "Unpacked plugin files are unsigned development inputs and may change after you review them.",
+      "message": "Plugins are unsigned. Confirm the exact package shown in AgentKeeper before installing.",
+      "detail": "The plugin still runs within the normal sandbox, permission grants, quotas, and broker enforcement. The nativeProcess permission is a sandbox escape."
+    },
+    "developerMode": {
+      "title": "Enable plugin developer mode?",
+      "message": "Unpacked plugin files are mutable, unsigned development inputs.",
+      "detail": "Files may change after review. Each initial load and authority change still requires permission review and native confirmation.",
+      "confirm": "Enable developer mode"
+    }
+  },
+  "notification": {
+    "sessionComplete": "Session complete"
+  }
+}

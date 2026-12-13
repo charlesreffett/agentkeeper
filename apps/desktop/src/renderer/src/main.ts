@@ -6,6 +6,7 @@ import router from './router'
 import App from './App.vue'
 import { applyCachedTheme, applyThemeToDocument } from './lib/theme'
 import { DEFAULT_THEMES, deriveTheme } from '@shared/theme'
+import { installI18n } from './i18n'
 import './style.css'
 import 'vue-sonner/style.css'
 import '@fontsource-variable/inter'
@@ -18,4 +19,4 @@ const app = createApp(App)
 app.use(createPinia())
 app.use(VueQueryPlugin, { queryClient })
 app.use(router)
-app.mount('#app')
+void installI18n(app).then(() => app.mount('#app'))

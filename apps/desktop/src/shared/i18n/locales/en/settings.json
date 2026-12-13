@@ -1,0 +1,15 @@
+{
+  "language": {
+    "heading": "Language and region",
+    "language": "Language",
+    "languageHint": "Detected from your system on first launch.",
+    "regionalFormat": "Regional format",
+    "regionalFormatHint": "Dates, times, numbers, and currency.",
+    "matchSystem": "Match system ({tag})",
+    "preview": "Preview: {sample}",
+    "restartNotice": "Text-editing menus and spellcheck switch language after a restart.",
+    "restartNow": "Restart now",
+    "changed": "Language changed",
+    "formatChanged": "Regional format changed"
+  }
+}

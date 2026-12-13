@@ -5,6 +5,7 @@ import type { AppSettings } from '@shared/ipc-contract'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
+import LanguageSettingsSection from '@/components/settings/LanguageSettingsSection.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
 import { NOTIFICATION_SOUND_LABELS, NOTIFICATION_SOUND_VALUES, playNotificationSound } from '@/lib/notificationSound'
@@ -66,6 +67,7 @@ useSettingsLeavePrompt(isDirty, save)
 
 <template>
   <SettingsPage title="General" description="Set defaults for sessions, notifications, and message sending.">
+    <LanguageSettingsSection />
     <template v-if="draft">
       <section class="space-y-3" aria-labelledby="session-defaults-heading">
         <h2 id="session-defaults-heading" class="text-sm font-semibold">Session defaults</h2>
