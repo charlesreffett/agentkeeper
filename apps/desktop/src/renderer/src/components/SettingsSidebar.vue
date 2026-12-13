@@ -10,6 +10,7 @@ import {
 import { leaveSettings, readSettingsOrigin, replaceSettingsRoute } from '@/lib/settingsNavigation'
 import { settingsGroups, settingsSections } from '@/lib/settingsSections'
 import { queryKeys } from '@/lib/queryKeys'
+import { t } from '@/i18n'
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
@@ -27,11 +28,19 @@ const iconMap: Record<string, Component> = {
   Settings2, Bot, Palette, Puzzle, Radio, GitPullRequest, Layers, Plug, Download, RotateCcw,
 }
 
+const NAV_PAGES = ['sessions', 'planner', 'agencies', 'roles', 'skills', 'commands', 'usage'] as const
+
+function pageName(segment: string | undefined): string | null {
+  if (segment === 'plugins') return t('settings.sections.plugins')
+  const page = NAV_PAGES.find((name) => name === segment)
+  return page ? t(`shell.nav.${page}`) : null
+}
+
 const originLabel = computed(() => {
   const path = readSettingsOrigin()?.fullPath
-  if (!path) return 'Back to Sessions'
-  const segment = path.split(/[/?#]/).filter(Boolean)[0]
-  return segment ? `Back to ${segment[0]!.toUpperCase()}${segment.slice(1)}` : 'Back'
+  if (!path) return t('settings.nav.backTo', { page: t('shell.nav.sessions') })
+  const page = pageName(path.split(/[/?#]/).filter(Boolean)[0])
+  return page ? t('settings.nav.backTo', { page }) : t('settings.nav.back')
 })
 
 const pluginSections = computed(() => (plugins.value ?? [])
@@ -43,7 +52,10 @@ const pluginSections = computed(() => (plugins.value ?? [])
     group: page.group,
   }))))
 
-const allSections = computed(() => [...settingsSections, ...pluginSections.value])
+const allSections = computed(() => [
+  ...settingsSections.map(({ labelKey, ...section }) => ({ ...section, label: t(labelKey) })),
+  ...pluginSections.value,
+])
 const visibleGroups = computed(() => settingsGroups.filter(group => allSections.value.some(section => section.group === group)))
 
 function closeMobile() {
@@ -62,11 +74,11 @@ function selectSection(path: string) {
 </script>
 
 <template>
-  <Sidebar collapsible="icon" class="!h-full" aria-label="Settings navigation">
+  <Sidebar collapsible="icon" class="!h-full" :aria-label="t('settings.nav.label')">
     <SidebarHeader class="border-b border-sidebar-border p-2">
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton :tooltip="originLabel" aria-label="Back from Settings" @click="goBack">
+          <SidebarMenuButton :tooltip="originLabel" :aria-label="t('settings.nav.backFromSettings')" @click="goBack">
             <span class="flex w-8 shrink-0 items-center justify-center"><ArrowLeft class="size-5" /></span>
             <span>{{ originLabel }}</span>
           </SidebarMenuButton>
@@ -75,7 +87,7 @@ function selectSection(path: string) {
     </SidebarHeader>
     <SidebarContent>
       <SidebarGroup v-for="group in visibleGroups" :key="group">
-        <SidebarGroupLabel>{{ group }}</SidebarGroupLabel>
+        <SidebarGroupLabel>{{ t(`settings.groups.${group}`) }}</SidebarGroupLabel>
         <SidebarMenu>
           <SidebarMenuItem
             v-for="item in allSections.filter(section => section.group === group)"

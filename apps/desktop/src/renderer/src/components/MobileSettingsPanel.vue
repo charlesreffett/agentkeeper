@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { t } from '@/i18n'
 
 const settings = ref<{ enabled: boolean; port: number; secretKey: string }>({
   enabled: false,
@@ -45,27 +46,27 @@ const serverUrl = computed(() =>
   <div class="max-w-lg space-y-6">
     <div class="flex items-center gap-3">
       <Switch id="remote-enabled" :model-value="settings.enabled" @update:model-value="v => { settings.enabled = v; save() }" />
-      <label for="remote-enabled" class="text-sm font-medium leading-none">Enable remote access</label>
+      <label for="remote-enabled" class="text-sm font-medium leading-none">{{ t('settings.remote.enable') }}</label>
     </div>
 
     <div class="space-y-1">
-      <label for="remote-port" class="text-sm font-medium leading-none">Port</label>
+      <label for="remote-port" class="text-sm font-medium leading-none">{{ t('settings.remote.port') }}</label>
       <Input id="remote-port" type="number" v-model.number="settings.port" @change="save" class="w-32" />
     </div>
 
     <div class="space-y-1">
-      <label for="remote-secret" class="text-sm font-medium leading-none">Secret key</label>
+      <label for="remote-secret" class="text-sm font-medium leading-none">{{ t('settings.remote.secretKey') }}</label>
       <div class="flex gap-2">
-        <Input id="remote-secret" :value="settings.secretKey || '(not set)'" readonly class="font-mono text-xs flex-1" />
-        <Button size="sm" variant="outline" @click="regenerate">Regenerate</Button>
-        <Button size="sm" variant="outline" @click="copyKey">{{ copyDone ? 'Copied!' : 'Copy' }}</Button>
+        <Input id="remote-secret" :value="settings.secretKey || t('settings.remote.notSet')" readonly class="font-mono text-xs flex-1" />
+        <Button size="sm" variant="outline" @click="regenerate">{{ t('settings.remote.regenerate') }}</Button>
+        <Button size="sm" variant="outline" @click="copyKey">{{ copyDone ? t('settings.remote.copied') : t('settings.remote.copy') }}</Button>
       </div>
     </div>
 
     <div v-if="settings.enabled && settings.secretKey" class="rounded-md bg-muted px-4 py-3 text-sm">
-      <p class="font-medium mb-1">Pair with the AgentKeeper companion app</p>
+      <p class="font-medium mb-1">{{ t('settings.remote.pairTitle') }}</p>
       <p class="font-mono text-xs text-muted-foreground">{{ serverUrl }}</p>
-      <p class="text-xs text-muted-foreground mt-1">Enter this URL and your secret key in the iOS companion app.</p>
+      <p class="text-xs text-muted-foreground mt-1">{{ t('settings.remote.pairHint') }}</p>
     </div>
   </div>
 </template>

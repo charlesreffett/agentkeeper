@@ -2,14 +2,6 @@ export type NotificationSound = 'chime' | 'bell' | 'ping' | 'ding' | 'pulse'
 
 export const NOTIFICATION_SOUND_VALUES: NotificationSound[] = ['chime', 'bell', 'ping', 'ding', 'pulse']
 
-export const NOTIFICATION_SOUND_LABELS: Record<NotificationSound, string> = {
-  chime: 'Chime',
-  bell: 'Bell',
-  ping: 'Ping',
-  ding: 'Ding',
-  pulse: 'Pulse',
-}
-
 function getCtx(): AudioContext | null {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext

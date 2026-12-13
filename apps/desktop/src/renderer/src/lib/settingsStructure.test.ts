@@ -31,7 +31,7 @@ describe('Settings navigation structure', () => {
 
   it('provides keyboard-native labelled Back and section controls', () => {
     const sidebar = source('components/SettingsSidebar.vue')
-    expect(sidebar).toContain('aria-label="Back from Settings"')
+    expect(sidebar).toContain(`:aria-label="t('settings.nav.backFromSettings')"`)
     expect(sidebar).toContain(':aria-current=')
     expect(sidebar).toContain('closeMobile()')
   })
@@ -55,7 +55,7 @@ describe('Settings navigation structure', () => {
     const settings = source('views/settings/ModelsSettingsView.vue')
     expect(settings).toContain('binaryPathFor(harness.id)')
     expect(settings).toContain('setBinaryPath(harness.id')
-    expect(settings).toContain('Binary executable')
+    expect(settings).toContain("t('settings.models.binary')")
     expect(settings).toContain('harnessBins')
   })
 
