@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 const repositoryRoot = process.cwd()
 const desktopRequire = createRequire(path.join(repositoryRoot, 'apps/desktop/package.json'))
 const ts = desktopRequire('typescript')
-const { parse: parseSfc } = desktopRequire('@vue/compiler-sfc')
+const { parse: parseSfc } = desktopRequire('vue/compiler-sfc')
 
 const args = new Set(process.argv.slice(2))
 const jsonOut = argValue('--json')
