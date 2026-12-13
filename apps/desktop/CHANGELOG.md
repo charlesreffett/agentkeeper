@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.5.1...desktop-v0.6.0) (2026-12-13)
+
+
+### Features
+
+* add hover hints to composer controls ([#166](https://github.com/charlesreffett/agentkeeper/issues/166)) ([03f0eca](https://github.com/charlesreffett/agentkeeper/commit/03f0ecad9742c54de23708ab2b1bc89af0ccb4a7))
+* **voice:** make desktop dictation always available ([#165](https://github.com/charlesreffett/agentkeeper/issues/165)) ([09042aa](https://github.com/charlesreffett/agentkeeper/commit/09042aa5539afe37d1f624b47eebbba91783054b))
+
+
+### Bug Fixes
+
+* **desktop:** layer update popover above composer ([#164](https://github.com/charlesreffett/agentkeeper/issues/164)) ([bebc19d](https://github.com/charlesreffett/agentkeeper/commit/bebc19d36c7cad3574311bafec782c9711ad2d1c))
+* **settings:** persist model and voice selections ([#162](https://github.com/charlesreffett/agentkeeper/issues/162)) ([7dd1c08](https://github.com/charlesreffett/agentkeeper/commit/7dd1c08f380aa307bca7f923fd4f0c232921992a))
+
 ## [0.5.1](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.5.0...desktop-v0.5.1) (2026-12-12)
 
 
