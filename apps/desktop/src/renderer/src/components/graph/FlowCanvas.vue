@@ -32,9 +32,9 @@
         <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground bg-background/80 border border-border backdrop-blur-sm rounded-md px-3 py-1.5 shadow-sm select-none font-mono">
           <span>{{ Math.round(viewport.zoom * 100) }}%</span>
           <span class="opacity-40">·</span>
-          <span>drag to connect</span>
+          <span>{{ t('agencies.flowCanvas.dragToConnect') }}</span>
           <span class="opacity-40">·</span>
-          <span>⌫ to delete</span>
+          <span>{{ t('agencies.flowCanvas.toDelete') }}</span>
         </div>
       </Panel>
     </VueFlow>
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, markRaw } from 'vue'
 import { VueFlow, useVueFlow, ConnectionMode, Position, Panel } from '@vue-flow/core'
 import { useLayoutStore } from '@/stores/layout'

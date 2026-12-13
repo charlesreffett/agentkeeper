@@ -3,7 +3,7 @@
     <div class="w-full max-w-2xl h-[600px] max-h-[90vh] bg-popover border border-popover-border rounded-lg shadow-dialog flex flex-col overflow-hidden">
       <!-- Header -->
       <div class="flex items-center justify-between px-5 py-3 border-b border-border shrink-0">
-        <h2 class="text-sm font-semibold text-foreground">New agency</h2>
+        <h2 class="text-sm font-semibold text-foreground">{{ t('agencies.newAgencyModal.newAgency') }}</h2>
         <button
           type="button"
           class="text-muted-foreground hover:text-foreground transition-colors text-lg leading-none"
@@ -16,34 +16,34 @@
       <!-- Identity -->
       <div class="px-5 py-3 space-y-3 border-b border-border shrink-0">
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Name</label>
+          <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.newAgencyModal.name') }}</label>
           <input
             v-model="form.name"
             type="text"
-            placeholder="Delivery Team"
+            :placeholder="t('agencies.newAgencyModal.namePlaceholder')"
             class="rounded border border-border bg-muted px-2.5 py-1.5 text-sm text-foreground focus:outline-none focus:border-foreground/40"
             @input="onNameInput"
           />
         </div>
         <div class="flex flex-col gap-1">
           <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-            ID
-            <span v-if="!idTouched && form.id" class="ml-1 normal-case tracking-normal text-muted-foreground/70">· auto from name</span>
+            {{ t('agencies.newAgencyModal.id') }}
+            <span v-if="!idTouched && form.id" class="ml-1 normal-case tracking-normal text-muted-foreground/70">{{ t('agencies.newAgencyModal.autoFromName') }}</span>
           </label>
           <input
             v-model="form.id"
             type="text"
-            placeholder="delivery-team"
+            :placeholder="t('agencies.newAgencyModal.idPlaceholder')"
             class="rounded border border-border bg-muted px-2.5 py-1.5 text-sm text-foreground font-mono focus:outline-none focus:border-foreground/40"
             @input="idTouched = true"
           />
         </div>
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Description</label>
+          <label class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{{ t('agencies.newAgencyModal.description') }}</label>
           <input
             v-model="form.description"
             type="text"
-            placeholder="PM plans, Dev implements, QA reviews"
+            :placeholder="t('agencies.newAgencyModal.descriptionPlaceholder')"
             class="rounded border border-border bg-muted px-2.5 py-1.5 text-sm text-foreground focus:outline-none focus:border-foreground/40"
           />
         </div>
@@ -51,7 +51,7 @@
 
       <!-- Roles -->
       <div v-if="allRoles.length === 0" class="flex-1 flex items-center justify-center text-xs text-muted-foreground p-8 min-h-0">
-        No roles available. Create roles first.
+        {{ t('agencies.newAgencyModal.noRoles') }}
       </div>
       <div v-else class="flex-1 min-h-0 overflow-hidden">
         <NewAgencyTransfer :all-roles="allRoles" v-model="composition" />
@@ -61,19 +61,20 @@
       <div class="px-5 py-2 border-t border-border shrink-0 text-[11px]">
         <span v-if="error" class="text-destructive">{{ error }}</span>
         <span v-else-if="missingHint" class="text-warning">{{ missingHint }}</span>
-        <span v-else class="text-muted-foreground">Ready to create.</span>
+        <span v-else class="text-muted-foreground">{{ t('agencies.newAgencyModal.readyToCreate') }}</span>
       </div>
 
       <!-- Footer -->
       <div class="flex items-center justify-end gap-2 px-5 py-3 border-t border-border shrink-0">
-        <Button variant="secondary" size="sm" @click="emit('cancel')">Cancel</Button>
-        <Button size="sm" :disabled="!canSave" @click="handleSave">Create</Button>
+        <Button variant="secondary" size="sm" @click="emit('cancel')">{{ t('common.action.cancel') }}</Button>
+        <Button size="sm" :disabled="!canSave" @click="handleSave">{{ t('agencies.newAgencyModal.create') }}</Button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import NewAgencyTransfer from './NewAgencyTransfer.vue'
@@ -128,11 +129,11 @@ function validId(s: string) {
 }
 
 const missingHint = computed<string | null>(() => {
-  if (!form.value.id.trim()) return 'Set an ID.'
-  if (!validId(form.value.id.trim())) return 'ID must be lowercase letters, digits, or dashes.'
-  if (!form.value.name.trim()) return 'Set a name.'
-  if (composition.value.roles.length === 0) return 'Add at least one role.'
-  if (composition.value.entryPoints.length === 0) return 'Mark at least one role as an entry point ★.'
+  if (!form.value.id.trim()) return t('agencies.newAgencyModal.idRequired')
+  if (!validId(form.value.id.trim())) return t('agencies.newAgencyModal.invalidId')
+  if (!form.value.name.trim()) return t('agencies.newAgencyModal.nameRequired')
+  if (composition.value.roles.length === 0) return t('agencies.newAgencyModal.roleRequired')
+  if (composition.value.entryPoints.length === 0) return t('agencies.newAgencyModal.entryRequired')
   return null
 })
 

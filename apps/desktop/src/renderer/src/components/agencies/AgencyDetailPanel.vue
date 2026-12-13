@@ -2,13 +2,13 @@
   <div class="p-4 flex flex-col gap-4">
     <!-- Header -->
     <div class="flex items-center justify-between">
-      <h2 class="text-sm font-semibold text-foreground">Agency</h2>
+      <h2 class="text-sm font-semibold text-foreground">{{ t('agencies.agencyDetailPanel.agency') }}</h2>
     </div>
 
     <!-- Read-only metadata -->
     <div class="space-y-3">
       <div>
-        <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-0.5">Entry points</div>
+        <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-0.5">{{ t('agencies.agencyDetailPanel.entryPoints') }}</div>
         <div class="flex flex-wrap gap-1 mt-1">
           <span
             v-for="ep in agency.entryPoints"
@@ -20,9 +20,9 @@
         </div>
       </div>
       <div>
-        <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-0.5">Flows</div>
+        <div class="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-0.5">{{ t('agencies.agencyDetailPanel.flows') }}</div>
         <div class="text-xs text-muted-foreground">
-          {{ agency.flows.length === 0 ? 'Any-to-any' : `${agency.flows.length} explicit flow${agency.flows.length === 1 ? '' : 's'}` }}
+          {{ agency.flows.length === 0 ? t('agencies.agencyDetailPanel.anyToAny') : t('agencies.agencyDetailPanel.flowCount', { count: formatters.number(agency.flows.length) }, agency.flows.length) }}
         </div>
       </div>
     </div>
@@ -31,7 +31,7 @@
     <div class="space-y-3 border-t border-border pt-3">
       <div class="grid grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label class="text-xs font-medium text-muted-foreground">ID</label>
+          <label class="text-xs font-medium text-muted-foreground">{{ t('agencies.agencyDetailPanel.id') }}</label>
           <input
             v-model="form.id"
             type="text"
@@ -40,18 +40,18 @@
           <div v-if="idError" class="text-xs text-destructive">{{ idError }}</div>
         </div>
         <div class="space-y-1">
-          <label class="text-xs font-medium text-muted-foreground">Scope</label>
+          <label class="text-xs font-medium text-muted-foreground">{{ t('agencies.agencyDetailPanel.scope') }}</label>
           <select
             v-model="form.scope"
             class="w-full rounded border border-border bg-muted px-2.5 py-1.5 text-sm text-foreground focus:outline-none focus:border-foreground/40"
           >
-            <option value="project">Project</option>
-            <option value="global">Global</option>
+            <option value="project">{{ t('agencies.agencyDetailPanel.project') }}</option>
+            <option value="global">{{ t('agencies.agencyDetailPanel.global') }}</option>
           </select>
         </div>
       </div>
       <div class="space-y-1">
-        <label class="text-xs font-medium text-muted-foreground">Name</label>
+        <label class="text-xs font-medium text-muted-foreground">{{ t('agencies.agencyDetailPanel.name') }}</label>
         <input
           v-model="form.name"
           type="text"
@@ -60,7 +60,7 @@
         <div v-if="nameError" class="text-xs text-destructive">{{ nameError }}</div>
       </div>
       <div class="space-y-1">
-        <label class="text-xs font-medium text-muted-foreground">Description</label>
+        <label class="text-xs font-medium text-muted-foreground">{{ t('agencies.agencyDetailPanel.description') }}</label>
         <textarea
           v-model="form.description"
           rows="2"
@@ -68,7 +68,7 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="text-xs font-medium text-muted-foreground">Notes</label>
+        <label class="text-xs font-medium text-muted-foreground">{{ t('agencies.agencyDetailPanel.notes') }}</label>
         <textarea
           v-model="form.notes"
           rows="3"
@@ -83,7 +83,7 @@
           size="sm"
           @click="discard"
         >
-          Discard
+          {{ t('common.action.discard') }}
         </Button>
         <Button
           class="flex-1"
@@ -91,7 +91,7 @@
           :disabled="!isDirty"
           @click="save"
         >
-          Save changes
+          {{ t('agencies.agencyDetailPanel.saveChanges') }}
         </Button>
       </div>
     </div>
@@ -103,17 +103,17 @@
           class="w-full text-xs text-destructive hover:text-destructive/80 hover:bg-destructive/10 rounded px-3 py-1.5 transition-colors text-left"
           @click="confirmDelete = true"
         >
-          Delete agency…
+          {{ t('agencies.agencyDetailPanel.deleteAgency') }}
         </button>
       </template>
       <template v-else>
-        <div class="text-xs text-muted-foreground mb-2">Delete "{{ agency.name }}"? This cannot be undone.</div>
+        <div class="text-xs text-muted-foreground mb-2">{{ t('agencies.agencyDetailPanel.confirmDelete', { name: agency.name }) }}</div>
         <div class="flex items-center gap-2">
           <Button variant="secondary" size="sm" class="flex-1" @click="confirmDelete = false">
-            Cancel
+            {{ t('common.action.cancel') }}
           </Button>
           <Button variant="destructive" size="sm" class="flex-1" @click="doDelete">
-            Delete
+            {{ t('common.action.delete') }}
           </Button>
         </div>
       </template>
@@ -122,6 +122,7 @@
 </template>
 
 <script setup lang="ts">
+import { t, formatters } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import type { Agency } from '../../../../shared/ipc-contract'
@@ -205,12 +206,12 @@ function discard() {
 
 function save() {
   if (!form.value.name.trim()) {
-    nameError.value = 'Name is required.'
+    nameError.value = t('agencies.agencyDetailPanel.nameRequired')
     return
   }
   nameError.value = null
   if (!form.value.id.trim() || !validId(form.value.id.trim())) {
-    idError.value = 'ID must be lowercase letters, digits, or dashes.'
+    idError.value = t('agencies.agencyDetailPanel.invalidId')
     return
   }
   idError.value = null

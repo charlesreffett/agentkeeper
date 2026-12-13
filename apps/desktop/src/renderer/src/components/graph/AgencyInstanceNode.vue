@@ -26,7 +26,7 @@
     <!-- Entry badge -->
     <div v-if="data.isEntryPoint" class="mt-0.5">
       <span class="text-[9px] font-medium px-1 py-0.5 rounded bg-warning/20 text-warning border border-warning/30">
-        entry
+        {{ t('agencies.agencyInstanceNode.entry') }}
       </span>
     </div>
 
@@ -34,7 +34,7 @@
     <button
       v-if="data.onCollapse"
       class="absolute bottom-1 right-1 p-0.5 rounded text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted/40 transition-colors"
-      title="Collapse instances"
+      :title="t('agencies.agencyInstanceNode.collapseInstances')"
       @click.stop="data.onCollapse()"
     >
       <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -54,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { accentColor, accentSolid } from './colors'

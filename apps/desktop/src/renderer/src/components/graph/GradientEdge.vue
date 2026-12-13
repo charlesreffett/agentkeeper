@@ -42,7 +42,7 @@
       v-if="hovered"
       class="gradient-edge-remove"
       role="button"
-      aria-label="Remove connection"
+      :aria-label="t('agencies.gradientEdge.removeConnection')"
       :transform="`translate(${midX} ${midY})`"
       style="pointer-events: all; cursor: pointer;"
       @mousedown.stop
@@ -55,6 +55,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { useVueFlow, getSmoothStepPath, Position, type EdgeProps } from '@vue-flow/core'
 import { useLayoutStore } from '@/stores/layout'

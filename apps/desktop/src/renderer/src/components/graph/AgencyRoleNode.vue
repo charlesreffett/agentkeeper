@@ -44,11 +44,11 @@
           <span
             v-if="data.isEntryPoint"
             class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-info/15 text-info border border-info/25 shrink-0"
-          >entry</span>
+          >{{ t('agencies.agencyRoleNode.entry') }}</span>
           <span
             v-if="data.anyToAny"
             class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-success/20 text-success border border-success/30 shrink-0"
-          >open</span>
+          >{{ t('agencies.agencyRoleNode.open') }}</span>
         </div>
         <div class="text-[10px] font-mono text-muted-foreground truncate">{{ data.roleId ?? data.label }}</div>
       </div>
@@ -58,7 +58,7 @@
     <button
       v-if="data.isExpandable"
       class="absolute top-1.5 right-1.5 p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-      :title="data.isExpanded ? 'Collapse instances' : 'Expand instances'"
+      :title="data.isExpanded ? t('agencies.agencyRoleNode.collapseInstances') : t('agencies.agencyRoleNode.expandInstances')"
       @click.stop="data.onToggleExpand?.()"
     >
       <svg v-if="data.isExpanded" class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -80,6 +80,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, markRaw } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import {

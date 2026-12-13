@@ -1,0 +1,177 @@
+{
+  "addRolePanel": {
+    "roles": "Roles",
+    "newRole": "New role",
+    "name": "NAME",
+    "icon": "ICON",
+    "accent": "ACCENT",
+    "defaultModel": "DEFAULT MODEL",
+    "tagline": "TAGLINE",
+    "createAdd": "Create & add",
+    "noRolesFound": "No roles found",
+    "searchRoles": "Search roles...",
+    "architect": "Architect",
+    "developer": "Developer",
+    "devOps": "DevOps",
+    "qATester": "QA/Tester",
+    "reviewer": "Reviewer",
+    "writer": "Writer",
+    "analyst": "Analyst",
+    "security": "Security",
+    "automation": "Automation",
+    "plannerAI": "Planner/AI",
+    "addHint": "Click a role to drop it on the canvas.",
+    "namePlaceholder": "e.g. Perf Profiler",
+    "taglinePlaceholder": "One line on what it does"
+  },
+  "agencyDetailPanel": {
+    "agency": "Agency",
+    "entryPoints": "Entry points",
+    "flows": "Flows",
+    "id": "ID",
+    "scope": "Scope",
+    "project": "Project",
+    "global": "Global",
+    "name": "Name",
+    "description": "Description",
+    "notes": "Notes",
+    "saveChanges": "Save changes",
+    "deleteAgency": "Delete agency…",
+    "anyToAny": "Any-to-any",
+    "flowCount": "{count} explicit flow | {count} explicit flows",
+    "confirmDelete": "Delete \"{name}\"? This cannot be undone.",
+    "nameRequired": "Name is required.",
+    "invalidId": "ID must be lowercase letters, digits, or dashes."
+  },
+  "agencyList": {
+    "noDescription": "(no description)",
+    "roleCount": "{count} role | {count} roles",
+    "empty": "No agencies yet. Create roles first, then bundle them into an agency."
+  },
+  "connectionPanel": {
+    "connection": "Connection",
+    "flipDirection": "Flip direction",
+    "removeConnection": "Remove connection"
+  },
+  "newAgencyModal": {
+    "newAgency": "New agency",
+    "name": "Name",
+    "id": "ID",
+    "autoFromName": "· auto from name",
+    "description": "Description",
+    "readyToCreate": "Ready to create.",
+    "create": "Create",
+    "namePlaceholder": "Delivery Team",
+    "idPlaceholder": "delivery-team",
+    "descriptionPlaceholder": "PM plans, Dev implements, QA reviews",
+    "noRoles": "No roles available. Create roles first.",
+    "idRequired": "Set an ID.",
+    "nameRequired": "Set a name.",
+    "invalidId": "ID must be lowercase letters, digits, or dashes.",
+    "entryRequired": "Mark at least one role as an entry point ★.",
+    "roleRequired": "Add at least one role."
+  },
+  "newAgencyTransfer": {
+    "searchAvailableRoles": "Search available roles…",
+    "remove": "Remove",
+    "noMatches": "No matches.",
+    "allRolesAdded": "All roles added.",
+    "markAsEntryPoint": "Mark as entry point",
+    "selectedCount": "{count} selected",
+    "entryRequired": "Mark ≥1 entry ★",
+    "empty": "No roles selected. Click a role on the left to add it.",
+    "unmarkEntry": "Entry point — click to unmark"
+  },
+  "roleInAgencyPanel": {
+    "agentThisAgency": "Agent · This Agency",
+    "placement": "Placement",
+    "entryPoint": "Entry point",
+    "openMessaging": "Open messaging",
+    "instances": "Instances",
+    "parallelCopies": "parallel copies",
+    "min": "Min",
+    "max": "Max",
+    "runPolicy": "Run policy",
+    "onFailure": "On failure",
+    "pauseForReview": "Pause for review",
+    "openRoleEditor": "Open role editor",
+    "removeFromThisAgency": "Remove from this agency",
+    "fixed": "Fixed",
+    "elastic": "Elastic",
+    "block": "Block",
+    "continue": "Continue",
+    "retry": "Retry",
+    "elasticDescription": "Keeps {min} warm, grows to {max} under load. Overflow instances flush their work and retire when idle.",
+    "entryHint": "Receives the ticket first",
+    "messagingHint": "Any-to-any, ignores wired edges",
+    "reviewHint": "Hold this agent's output for a human before handoff",
+    "fixedDescription": "Every instance starts with the session and stays for its whole life.",
+    "blockDescription": "A failure here halts the whole agency.",
+    "continueDescription": "Other agents proceed; this failure is noted.",
+    "retryDescription": "The agent is retried up to the run limit before continuing."
+  },
+  "agencyInstanceNode": {
+    "entry": "entry",
+    "collapseInstances": "Collapse instances"
+  },
+  "agencyRoleNode": {
+    "entry": "entry",
+    "open": "open",
+    "collapseInstances": "Collapse instances",
+    "expandInstances": "Expand instances"
+  },
+  "anyToAnyOverlay": {
+    "hint": "Any-to-any messaging — add a flow to restrict communication"
+  },
+  "flowCanvas": {
+    "dragToConnect": "drag to connect",
+    "toDelete": "⌫ to delete"
+  },
+  "gradientEdge": {
+    "removeConnection": "Remove connection"
+  },
+  "useFlowGraph": {
+    "cannotRemoveEntryPoint": "Cannot remove entry point",
+    "entryRequiredHint": "Mark another role as the entry point before removing this one."
+  },
+  "agenciesView": {
+    "newAgency": "New agency",
+    "saved": "Saved",
+    "addRole": "Add role",
+    "empty": "Select an agency to view its graph"
+  },
+  "rolesView": {
+    "newRole": "New role",
+    "idFilename": "ID (filename)",
+    "name": "Name",
+    "description": "Description",
+    "defaultModel": "Default model",
+    "effort": "Effort",
+    "sdkDefault": "SDK default",
+    "generateWithAi": "Generate with AI",
+    "systemPrompt": "System prompt",
+    "generating": "Generating…",
+    "generate": "Generate",
+    "noDescription": "(no description)",
+    "confirmRemove": "Remove role \"{name}\" ({scope})?",
+    "empty": "No roles yet. Create one — they live in {projectPath} (project) or {globalPath} (global).",
+    "generatePlaceholder": "Describe the role, e.g. \"A TypeScript developer who writes tests and reviews PRs\"",
+    "selectHint": "Select a role to edit, or create a new one.",
+    "systemPromptHint": "Appended to Claude Code's default system prompt — you don't need to repeat basic behavior.",
+    "idPlaceholder": "developer",
+    "namePlaceholder": "Developer",
+    "descriptionPlaceholder": "Full-stack developer focused on clean code",
+    "systemPromptPlaceholder": "You are a senior developer focused on…",
+    "nameRequired": "Name is required.",
+    "idRequired": "ID is required.",
+    "invalidId": "ID must be lowercase letters, digits, and dashes — used as the filename."
+  },
+  "graph": {
+    "elasticGroup": "Elastic · on demand"
+  },
+  "scope": {
+    "project": "project",
+    "global": "global",
+    "plugin": "plugin"
+  }
+}
