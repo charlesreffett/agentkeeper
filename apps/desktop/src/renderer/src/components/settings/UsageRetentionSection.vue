@@ -3,18 +3,14 @@ import { computed } from 'vue'
 import { toast } from 'vue-sonner'
 import PillSelect from '@/components/PillSelect.vue'
 import { useUsageRetention } from '@/composables/useUsage'
+import { formatters, t } from '@/i18n'
 
 const DAY_MS = 86_400_000
-const OPTIONS = [
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
-  { value: 'forever', label: 'Forever' },
-]
+const OPTIONS = computed(() => (['30', '90', '365', 'forever'] as const).map((value) => ({ value, label: t(`settings.retention.option.${value}`) })))
 
 const { retention, update } = useUsageRetention()
 
-const formatDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+const formatDate = (ms: number) => formatters.value.date(ms, { month: 'short', day: 'numeric', year: 'numeric' })
 
 const current = computed(() => {
   const days = retention.value?.retentionDays
@@ -37,14 +33,12 @@ function choose(value: string) {
   const cutoff = days === null ? 0 : Date.now() - days * DAY_MS
   if (lowering && earliest !== null && earliest < cutoff) {
     const ok = window.confirm(
-      `Usage from ${formatDate(earliest)} to ${formatDate(cutoff)} will be hidden now and permanently deleted in 7 days.\n\n`
-      + 'Raise the setting again before then to keep it. After deletion, usage whose transcripts are gone '
-      + '(Claude Code removes transcripts after 30 days by default) cannot be rebuilt.',
+      t('settings.retention.confirmLower', { from: formatDate(earliest), to: formatDate(cutoff) }),
     )
     if (!ok) return
   }
   update.mutate(days, {
-    onSuccess: () => toast.success(lowering ? 'Usage retention lowered' : 'Usage retention updated'),
+    onSuccess: () => toast.success(lowering ? t('settings.retention.lowered') : t('settings.retention.updated')),
     onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
   })
 }
@@ -53,23 +47,23 @@ function choose(value: string) {
 <template>
   <section class="space-y-3" aria-labelledby="usage-retention-heading">
     <div>
-      <h2 id="usage-retention-heading" class="text-sm font-semibold">Usage history</h2>
+      <h2 id="usage-retention-heading" class="text-sm font-semibold">{{ t('settings.retention.title') }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">
-        How long the Usage view keeps token and cost history. Harness transcripts are read in place; only the totals are stored, a few MB per 90 days.
+        {{ t('settings.retention.description') }}
       </p>
     </div>
     <div class="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
       <div>
-        <span class="block text-sm font-medium">Keep usage history</span>
+        <span class="block text-sm font-medium">{{ t('settings.retention.keep') }}</span>
         <span class="block text-xs text-muted-foreground">
-          <template v-if="retention?.earliestHour">Oldest stored usage: {{ formatDate(retention.earliestHour) }}</template>
-          <template v-else>No usage stored yet</template>
+          <template v-if="retention?.earliestHour">{{ t('settings.retention.oldest', { date: formatDate(retention.earliestHour) }) }}</template>
+          <template v-else>{{ t('settings.retention.none') }}</template>
         </span>
       </div>
       <PillSelect :model-value="current" :options="OPTIONS" align="end" :disabled="update.isPending.value" @update:model-value="choose" />
     </div>
     <p v-if="pending" class="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs" role="status">
-      Usage from {{ pending.from }} to {{ pending.to }} is hidden and will be deleted on {{ pending.on }}. Raise the setting before then to keep it.
+      {{ t('settings.retention.pending', pending) }}
     </p>
   </section>
 </template>

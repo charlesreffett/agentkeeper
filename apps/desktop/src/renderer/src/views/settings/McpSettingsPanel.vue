@@ -5,6 +5,7 @@ import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { queryKeys } from '@/lib/queryKeys'
 import type { McpServerEntry, McpServerType } from '@shared/ipc-contract'
 import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
+import { t } from '@/i18n'
 
 const queryClient = useQueryClient()
 const { settings } = useSettingsQuery()
@@ -64,12 +65,12 @@ function cancelForm() {
 async function saveForm() {
   formError.value = null
   const name = form.value.name.trim()
-  if (!name) { formError.value = 'Name is required.'; return }
+  if (!name) { formError.value = t('settings.mcp.nameRequired'); return }
 
   if (form.value.type === 'stdio') {
-    if (!form.value.command?.trim()) { formError.value = 'Command is required for stdio servers.'; return }
+    if (!form.value.command?.trim()) { formError.value = t('settings.mcp.commandRequired'); return }
   } else {
-    if (!form.value.url?.trim()) { formError.value = 'URL is required for http/sse servers.'; return }
+    if (!form.value.url?.trim()) { formError.value = t('settings.mcp.urlRequired'); return }
   }
 
   // Parse args from the space-separated input
@@ -111,21 +112,15 @@ async function removeServer(id: string) {
   queryClient.setQueryData(queryKeys.settings.app(), { ...settings.value, mcpServers: updated })
 }
 
-const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
-  { value: 'stdio', label: 'stdio — subprocess' },
-  { value: 'http', label: 'http — streaming HTTP' },
-  { value: 'sse', label: 'sse — Server-Sent Events' },
-]
+const TYPE_OPTIONS: McpServerType[] = ['stdio', 'http', 'sse']
 </script>
 
 <template>
   <div class="space-y-4">
     <div>
-      <h2 class="text-sm font-semibold mb-1">MCP Servers</h2>
+      <h2 class="text-sm font-semibold mb-1">{{ t('settings.sections.mcp') }}</h2>
       <p class="text-xs text-muted-foreground">
-        External MCP servers available to sessions. Toggle individual servers
-        when starting a session — or mark one as "enabled by default" to
-        pre-check it automatically.
+        {{ t('settings.mcp.description') }}
       </p>
     </div>
 
@@ -143,7 +138,7 @@ const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
             <span
               v-if="server.enabledByDefault"
               class="text-xs px-1.5 py-0.5 rounded-full bg-primary/10 text-primary"
-            >default on</span>
+            >{{ t('settings.mcp.defaultOn') }}</span>
           </div>
           <p class="text-xs text-muted-foreground font-mono truncate">
             <template v-if="server.type === 'stdio'">
@@ -156,40 +151,40 @@ const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
           <button
             class="text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded"
             @click="openEdit(server)"
-          >Edit</button>
+          >{{ t('settings.mcp.edit') }}</button>
           <button
             class="text-xs text-muted-foreground hover:text-destructive transition-colors px-2 py-1 rounded"
             @click="removeServer(server.id)"
-          >Remove</button>
+          >{{ t('settings.mcp.remove') }}</button>
         </div>
       </div>
     </div>
 
     <p v-else-if="!showForm" class="text-xs text-muted-foreground italic">
-      No MCP servers configured yet.
+      {{ t('settings.mcp.empty') }}
     </p>
 
     <!-- Add / edit form -->
     <div v-if="showForm" class="rounded-md border border-border bg-muted/10 p-4 space-y-3">
-      <h3 class="text-sm font-semibold">{{ editingId ? 'Edit server' : 'Add server' }}</h3>
+      <h3 class="text-sm font-semibold">{{ editingId ? t('settings.mcp.editServer') : t('settings.mcp.addServer') }}</h3>
 
       <div class="grid grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label class="text-xs text-muted-foreground">Name</label>
+          <label class="text-xs text-muted-foreground">{{ t('settings.mcp.name') }}</label>
           <input
             v-model="form.name"
             type="text"
-            placeholder="e.g. caveman-shrink"
+            :placeholder="t('settings.mcp.example', { example: 'caveman-shrink' })"
             class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:border-ring"
           />
         </div>
         <div class="space-y-1">
-          <label class="text-xs text-muted-foreground">Type</label>
+          <label class="text-xs text-muted-foreground">{{ t('settings.mcp.typeLabel') }}</label>
           <select
             v-model="form.type"
             class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:border-ring"
           >
-            <option v-for="t in TYPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option>
+            <option v-for="type in TYPE_OPTIONS" :key="type" :value="type">{{ t(`settings.mcp.type.${type}`) }}</option>
           </select>
         </div>
       </div>
@@ -197,20 +192,20 @@ const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
       <!-- stdio fields -->
       <template v-if="form.type === 'stdio'">
         <div class="space-y-1">
-          <label class="text-xs text-muted-foreground">Command</label>
+          <label class="text-xs text-muted-foreground">{{ t('settings.mcp.command') }}</label>
           <input
             v-model="form.command"
             type="text"
-            placeholder="e.g. npx"
+            :placeholder="t('settings.mcp.example', { example: 'npx' })"
             class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:outline-none focus:border-ring"
           />
         </div>
         <div class="space-y-1">
-          <label class="text-xs text-muted-foreground">Arguments <span class="font-normal">(space-separated)</span></label>
+          <label class="text-xs text-muted-foreground">{{ t('settings.mcp.arguments') }} <span class="font-normal">{{ t('settings.mcp.spaceSeparated') }}</span></label>
           <input
             v-model="argsInput"
             type="text"
-            placeholder="e.g. -y caveman-mcp-server"
+            :placeholder="t('settings.mcp.example', { example: '-y caveman-mcp-server' })"
             class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:outline-none focus:border-ring"
           />
         </div>
@@ -219,11 +214,11 @@ const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
       <!-- http / sse fields -->
       <template v-else>
         <div class="space-y-1">
-          <label class="text-xs text-muted-foreground">URL</label>
+          <label class="text-xs text-muted-foreground">{{ t('settings.mcp.url') }}</label>
           <input
             v-model="form.url"
             type="text"
-            placeholder="e.g. http://localhost:3100/mcp"
+            :placeholder="t('settings.mcp.example', { example: 'http://localhost:3100/mcp' })"
             class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:outline-none focus:border-ring"
           />
         </div>
@@ -235,7 +230,7 @@ const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
           type="checkbox"
           class="size-4 rounded border-input"
         />
-        <span class="text-sm">Enable by default for new sessions</span>
+        <span class="text-sm">{{ t('settings.mcp.enableByDefault') }}</span>
       </label>
 
       <p v-if="formError" class="text-xs text-destructive">{{ formError }}</p>
@@ -245,13 +240,13 @@ const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
           class="px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 transition-colors"
           @click="saveForm"
         >
-          {{ editingId ? 'Save changes' : 'Add server' }}
+          {{ editingId ? t('settings.mcp.saveChanges') : t('settings.mcp.addServer') }}
         </button>
         <button
           class="px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted transition-colors"
           @click="cancelForm"
         >
-          Cancel
+          {{ t('settings.mcp.cancel') }}
         </button>
       </div>
     </div>
@@ -261,7 +256,7 @@ const TYPE_OPTIONS: { value: McpServerType; label: string }[] = [
       class="px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted transition-colors"
       @click="openAdd"
     >
-      + Add MCP server
+      {{ t('settings.mcp.addMcpServer') }}
     </button>
   </div>
 </template>

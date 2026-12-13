@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { isHexColor } from '@shared/theme'
+import { t } from '@/i18n'
 
 const props = defineProps<{ modelValue: string; label: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -23,7 +24,7 @@ function commitText() {
       class="relative size-8 shrink-0 cursor-pointer overflow-hidden rounded-md border border-input shadow-sm focus-within:ring-2 focus-within:ring-ring"
       :style="{ backgroundColor: modelValue }"
     >
-      <span class="sr-only">{{ label }} color picker</span>
+      <span class="sr-only">{{ t('settings.colorField.picker', { label }) }}</span>
       <input
         type="color"
         class="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -33,7 +34,7 @@ function commitText() {
     </label>
     <input
       v-model="text"
-      :aria-label="`${label} hex value`"
+      :aria-label="t('settings.colorField.hex', { label })"
       spellcheck="false"
       class="h-8 w-28 rounded-md border border-input bg-background px-2 font-mono text-xs uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       @blur="commitText"

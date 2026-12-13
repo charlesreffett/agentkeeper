@@ -1,22 +1,24 @@
+import type { MessageKey } from '@shared/i18n/messages'
+
 export type SettingsSectionGroup = 'Settings' | 'Integrations' | 'System'
 
 export interface SettingsSection {
   path: string
-  label: string
+  labelKey: MessageKey
   icon: string
   group: SettingsSectionGroup
 }
 
 export const settingsSections: readonly SettingsSection[] = [
-  { path: '/settings/general', label: 'General', icon: 'Settings2', group: 'Settings' },
-  { path: '/settings/models', label: 'Models & Harnesses', icon: 'Bot', group: 'Settings' },
-  { path: '/settings/appearance', label: 'Appearance', icon: 'Palette', group: 'Settings' },
-  { path: '/settings/plugins', label: 'Plugins', icon: 'Puzzle', group: 'Settings' },
-  { path: "/settings/voice", label: "Voice", icon: "Radio", group: "Settings" },
-  { path: '/settings/remote', label: 'Remote', icon: 'Radio', group: 'Settings' },
-  { path: '/settings/mcp', label: 'MCP Servers', icon: 'Plug', group: 'Integrations' },
-  { path: '/settings/updates', label: 'Updates', icon: 'Download', group: 'System' },
-  { path: '/settings/data', label: 'Data & Reset', icon: 'RotateCcw', group: 'System' },
+  { path: '/settings/general', labelKey: 'settings.sections.general', icon: 'Settings2', group: 'Settings' },
+  { path: '/settings/models', labelKey: 'settings.sections.models', icon: 'Bot', group: 'Settings' },
+  { path: '/settings/appearance', labelKey: 'settings.sections.appearance', icon: 'Palette', group: 'Settings' },
+  { path: '/settings/plugins', labelKey: 'settings.sections.plugins', icon: 'Puzzle', group: 'Settings' },
+  { path: '/settings/voice', labelKey: 'settings.sections.voice', icon: 'Radio', group: 'Settings' },
+  { path: '/settings/remote', labelKey: 'settings.sections.remote', icon: 'Radio', group: 'Settings' },
+  { path: '/settings/mcp', labelKey: 'settings.sections.mcp', icon: 'Plug', group: 'Integrations' },
+  { path: '/settings/updates', labelKey: 'settings.sections.updates', icon: 'Download', group: 'System' },
+  { path: '/settings/data', labelKey: 'settings.sections.data', icon: 'RotateCcw', group: 'System' },
 ]
 
 export const settingsGroups: readonly SettingsSectionGroup[] = ['Settings', 'Integrations', 'System']

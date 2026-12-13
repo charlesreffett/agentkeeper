@@ -9,6 +9,7 @@ import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
 import { useVoiceEngines } from '@/composables/useVoiceEngines'
 import { useDictation } from '@/composables/useDictation'
 import type { VoiceSettings, EngineConfig, Model, Voice } from '@shared/voice'
+import { formatters, t } from '@/i18n'
 const { settings, saveSettings } = useSettingsQuery()
 const v = ref<VoiceSettings | null>(null)
 const baseline = ref<VoiceSettings | null>(null)
@@ -46,8 +47,8 @@ const mic = useDictation((t) => {
 watch(() => v.value?.sttEngineId, () => mic.cancel())
 watch(() => v.value?.ttsEngineId, () => player.stop())
 const sections = computed(() => [
-  { title: 'Input', key: 'sttEngineId' as const, list: input.value, id: v.value?.sttEngineId ?? '' },
-  { title: 'Output', key: 'ttsEngineId' as const, list: output.value, id: v.value?.ttsEngineId ?? '' },
+  { title: t('settings.voice.input'), key: 'sttEngineId' as const, list: input.value, id: v.value?.sttEngineId ?? '' },
+  { title: t('settings.voice.output'), key: 'ttsEngineId' as const, list: output.value, id: v.value?.ttsEngineId ?? '' },
 ])
 function save(change: Partial<VoiceSettings>) {
   v.value = { ...v.value!, ...change }
@@ -60,9 +61,9 @@ async function persist() {
     const updated = await saveSettings({ voice: JSON.parse(JSON.stringify(v.value)) as VoiceSettings })
     v.value = structuredClone(updated.voice)
     baseline.value = structuredClone(updated.voice)
-    toast.success('Voice settings saved')
+    toast.success(t('settings.voice.saved'))
   } catch (error) {
-    toast.error('Could not save voice settings', { description: error instanceof Error ? error.message : String(error) })
+    toast.error(t('settings.voice.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
   } finally {
     saving.value = false
   }
@@ -118,30 +119,23 @@ onUnmounted(() => {
   speechSynthesis.removeEventListener('voiceschanged', reload)
   player.stop()
 })
-const toggles = [
-  ['autoSendTranscripts', 'Send transcripts automatically', 'Skip review in conversation mode.'],
-  [
-    'backgroundConversation',
-    'Keep conversation running in background',
-    'Keep the microphone active while this window is in the background.',
-  ],
-  ['autoReadReplies', 'Read replies automatically', 'Speak new replies in the focused session.'],
-] as const
+const toggles = ['autoSendTranscripts', 'backgroundConversation', 'autoReadReplies'] as const
+const engineKinds = ['os', 'self-hosted', 'cloud'] as const
 </script>
 <template>
   <SettingsPage
-    title="Voice"
-    description="Choose where speech is processed. Cloud and remote engines receive your audio or reply text."
+    :title="t('settings.sections.voice')"
+    :description="t('settings.voice.description')"
   >
     <div v-if="v" class="space-y-6 text-sm">
       <section v-for="s in sections" :key="s.key" class="space-y-3 rounded-lg border p-5">
         <h2 class="font-semibold">{{ s.title }}</h2>
         <label
-          >Engine<select
+          >{{ t('settings.voice.engine') }}<select
             :value="s.id"
             @change="save({ [s.key]: ($event.target as HTMLSelectElement).value })"
           >
-            <optgroup v-for="kind in ['os', 'self-hosted', 'cloud']" :key="kind" :label="kind.toUpperCase()">
+            <optgroup v-for="kind in engineKinds" :key="kind" :label="t(`settings.voice.kind.${kind}`)">
               <option v-for="e in s.list?.filter((e) => e.kind === kind)" :key="e.id" :value="e.id">
                 {{ e.label }}
               </option>
@@ -151,7 +145,7 @@ const toggles = [
         <template v-for="e in s.list?.filter((e) => e.id === s.id)" :key="e.id">
           <small v-if="e.disclosure" class="block text-muted-foreground">{{ e.disclosure }}</small>
           <label v-for="k in e.configFields" :key="k"
-            >{{ k }}
+            >{{ t(`settings.voice.field.${k}`) }}
             <select
               v-if="k === 'model' && e.capabilities.needsModelDownload && models.length"
               :value="v.engines[e.id]?.model || models[0]?.id"
@@ -164,7 +158,7 @@ const toggles = [
               :value="v.engines[e.id]?.voiceId || ''"
               @change="field(e.id, k, ($event.target as HTMLSelectElement).value)"
             >
-              <option value="">Default</option>
+              <option value="">{{ t('settings.voice.default') }}</option>
               <option v-for="a in voices" :key="a.id" :value="a.id">{{ a.label }}</option>
             </select>
             <input
@@ -179,23 +173,23 @@ const toggles = [
           </label>
           <div v-if="e.capabilities.needsApiKey || e.capabilities.needsEndpoint" class="flex gap-2">
             <label class="flex-1"
-              >API key {{ e.capabilities.needsEndpoint ? '(optional)' : ''
+              >{{ e.capabilities.needsEndpoint ? t('settings.voice.apiKeyOptional') : t('settings.voice.apiKey')
               }}<input
                 type="password"
                 autocomplete="off"
-                placeholder="Saved in keychain on change"
+                :placeholder="t('settings.voice.keychainPlaceholder')"
                 @change="store(e.id, $event)" /></label
-            ><button @click="attempt(() => api.clearEngineSecret(e.id))">Clear key</button>
+            ><button @click="attempt(() => api.clearEngineSecret(e.id))">{{ t('settings.voice.clearKey') }}</button>
           </div>
           <button
             @click="
               attempt(async () => {
                 const result = await api.testEngine(e.id)
-                toast(result.reason || 'Configured')
+                toast(result.reason || t('settings.voice.configured'))
               })
             "
           >
-            Check configuration
+            {{ t('settings.voice.checkConfiguration') }}
           </button>
         </template>
         <template v-if="s.key === 'sttEngineId'">
@@ -210,22 +204,22 @@ const toggles = [
               })
             "
           >
-            {{ m.installed ? 'Delete' : 'Download' }} {{ m.label }}
-            {{ !m.installed && progress ? progress + '%' : '' }}
+            {{ m.installed ? t('settings.voice.deleteModel', { model: m.label }) : t('settings.voice.downloadModel', { model: m.label }) }}
+            {{ !m.installed && progress ? formatters.percent(progress / 100) : '' }}
           </button>
           <label
-            >Microphone<select
+            >{{ t('settings.voice.microphone') }}<select
               :value="v.inputDeviceId || ''"
               @change="save({ inputDeviceId: ($event.target as HTMLSelectElement).value || null })"
             >
-              <option value="">System default</option>
+              <option value="">{{ t('settings.voice.systemDefault') }}</option>
               <option v-for="d in devices" :key="d.deviceId" :value="d.deviceId">
-                {{ d.label || 'Microphone' }}
+                {{ d.label || t('settings.voice.microphone') }}
               </option>
             </select></label
           >
           <label
-            >Hold to talk<select
+            >{{ t('settings.voice.holdToTalk') }}<select
               :value="v.pushToTalkShortcut"
               @change="save({ pushToTalkShortcut: ($event.target as HTMLSelectElement).value })"
             >
@@ -236,27 +230,27 @@ const toggles = [
           <button :disabled="mic.state.value === 'transcribing'" @click="mic.toggle">
             {{
               mic.state.value === 'idle'
-                ? 'Test recording'
+                ? t('settings.voice.testRecording')
                 : mic.state.value === 'listening'
-                  ? 'Stop recording'
-                  : mic.state.value
+                  ? t('settings.voice.stopRecording')
+                  : t(`sessions.composer.micState.${mic.state.value}`)
             }}
           </button>
           {{ sample }}
         </template>
-        <button v-else @click="player.speak(['This is how your replies will sound.'])">Preview voice</button>
+        <button v-else @click="player.speak([t('settings.voice.previewPhrase')])">{{ t('settings.voice.previewVoice') }}</button>
       </section>
-      <h2 class="font-semibold">Conversation</h2>
-      <label v-for="[key, title, hint] in toggles" :key="key"
+      <h2 class="font-semibold">{{ t('settings.voice.conversation') }}</h2>
+      <label v-for="key in toggles" :key="key"
         ><span
-          >{{ title }}<small class="block text-muted-foreground">{{ hint }}</small></span
+          >{{ t(`settings.voice.toggles.${key}.title`) }}<small class="block text-muted-foreground">{{ t(`settings.voice.toggles.${key}.hint`) }}</small></span
         ><input type="checkbox" :checked="v[key]" @change="save({ [key]: !v[key] })"
       /></label>
     </div>
     <template #footer>
       <footer class="flex shrink-0 items-center justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6">
-        <Button variant="ghost" size="sm" :disabled="!isDirty || saving" @click="discard">Discard</Button>
-        <Button size="sm" :disabled="!isDirty || saving" @click="persist">{{ saving ? 'Saving…' : 'Save' }}</Button>
+        <Button variant="ghost" size="sm" :disabled="!isDirty || saving" @click="discard">{{ t('settings.common.discard') }}</Button>
+        <Button size="sm" :disabled="!isDirty || saving" @click="persist">{{ saving ? t('settings.common.saving') : t('settings.common.save') }}</Button>
       </footer>
     </template>
   </SettingsPage>

@@ -11,5 +11,388 @@
     "restartNow": "Restart now",
     "changed": "Language changed",
     "formatChanged": "Regional format changed"
+  },
+  "appearance": {
+    "scheme": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "status": {
+      "success": {
+        "label": "Success",
+        "hint": "Running and completed states"
+      },
+      "warning": {
+        "label": "Warning",
+        "hint": "Drafts, attention, and caveats"
+      },
+      "info": {
+        "label": "Info",
+        "hint": "Neutral status and badges"
+      },
+      "destructive": {
+        "label": "Error",
+        "hint": "Failures and destructive actions"
+      },
+      "highlight": {
+        "label": "Highlight",
+        "hint": "Completed plans and delegated work"
+      },
+      "diffAdded": {
+        "label": "Diff added",
+        "hint": "Added lines and files"
+      },
+      "diffRemoved": {
+        "label": "Diff removed",
+        "hint": "Removed lines and files"
+      }
+    },
+    "lightCopied": "Light theme copied",
+    "darkCopied": "Dark theme copied",
+    "copyFailed": "Could not copy to the clipboard",
+    "notATheme": "Not an AgentKeeper theme",
+    "notAThemeHint": "Theme strings start with agentkeeper-theme-v1:",
+    "importedInto": {
+      "lightIntoDark": "Imported a light theme into the dark slot",
+      "darkIntoLight": "Imported a dark theme into the light slot"
+    },
+    "description": "Choose how AgentKeeper looks on this device.",
+    "colorScheme": "Color scheme",
+    "theme": "Theme",
+    "themeHint": "Light and dark each keep their own theme. System switches between them.",
+    "lightTheme": "Light theme",
+    "darkTheme": "Dark theme",
+    "preset": "Preset",
+    "custom": "Custom",
+    "accent": "Accent",
+    "accentHint": "Focus rings, primary actions, and highlights.",
+    "background": "Background",
+    "backgroundHint": "Surfaces, sidebar, and borders are derived from this.",
+    "foreground": "Foreground",
+    "contrast": "Contrast",
+    "contrastRaised": "Raised to at least 85 while your system’s Increase contrast setting is on.",
+    "contrastHint": "How strongly surfaces and secondary text separate from the background.",
+    "uiFont": "UI font",
+    "customEllipsis": "Custom…",
+    "customUiFont": "Custom UI font family",
+    "customUiFontPlaceholder": "e.g. Avenir, sans-serif",
+    "codeFont": "Code font",
+    "codeFontPlaceholder": "Default (system monospace)",
+    "statusColors": "Status colors",
+    "customized": "{count} customized | {count} customized",
+    "automatic": "Automatic",
+    "show": "Show",
+    "hide": "Hide",
+    "statusColorsHint": "Automatic colors are adjusted to stay readable on your background. Custom colors are used exactly as chosen.",
+    "lowContrast": "Low contrast against the background",
+    "useAutomatic": "Use automatic",
+    "import": "Import",
+    "copyTheme": "Copy theme",
+    "reset": "Reset",
+    "themeString": "Theme string",
+    "apply": "Apply",
+    "textSize": "Text size",
+    "uiFontSize": "UI font size",
+    "uiFontSizeHint": "Scales the whole interface. Default {size}px.",
+    "codeFontSize": "Code font size",
+    "codeFontSizeHint": "Code blocks and the terminal. Default {size}px.",
+    "px": "{size}px",
+    "window": "Window",
+    "translucentSidebar": "Translucent sidebar",
+    "translucentSidebarHint": "Let the desktop show through the sidebar.",
+    "pointerCursors": "Pointer cursors",
+    "pointerCursorsHint": "Show a hand cursor over buttons and links. Off matches native desktop apps."
+  },
+  "common": {
+    "discard": "Discard",
+    "save": "Save",
+    "saving": "Saving…",
+    "loading": "Loading settings…",
+    "preview": "Preview",
+    "saved": "Settings saved"
+  },
+  "general": {
+    "saved": "General settings saved",
+    "description": "Set defaults for sessions, notifications, and message sending.",
+    "sessionDefaults": "Session defaults",
+    "useWorktree": "Use worktree by default",
+    "useWorktreeHint": "Run new sessions in isolated git worktrees.",
+    "switchWithoutWarning": "Switch branches without warning",
+    "switchWithoutWarningHint": "Carry uncommitted changes across branch switches without prompting.",
+    "autoDelete": "Auto-delete old sessions",
+    "autoDeleteHint": "Remove inactive persisted sessions during startup and shutdown.",
+    "ageLimit": "Session age limit",
+    "ageLimitHint": "Sessions inactive longer than this can be deleted.",
+    "days": "{count} day | {count} days",
+    "never": "Never",
+    "notifications": "Notifications",
+    "sessionNotifications": "Session notifications",
+    "sessionNotificationsHint": "Choose how AgentKeeper alerts you when work completes.",
+    "notify": {
+      "all": "Desktop notification + sound",
+      "notificationOnly": "Desktop notification only",
+      "soundOnly": "Sound only",
+      "toast": "In-app toast only",
+      "disabled": "Disabled"
+    },
+    "sound": "Notification sound",
+    "soundHint": "Preview the sound used for completed sessions.",
+    "sounds": {
+      "chime": "Chime",
+      "bell": "Bell",
+      "ping": "Ping",
+      "ding": "Ding",
+      "pulse": "Pulse"
+    },
+    "messageSending": "Message sending",
+    "suggestedReplies": "Suggested replies",
+    "suggestedRepliesHint": "Use one additional request through the session's configured harness after each reply. Never calls vendor-private prediction endpoints.",
+    "deliveryLegend": "Default delivery while an agent is working",
+    "whileWorking": "While the agent is working",
+    "whileWorkingHint": "Enter uses the primary action. {shortcut} uses the other action. Shift+Enter starts a new line.",
+    "queue": "Queue",
+    "steer": "Steer"
+  },
+  "updates": {
+    "source": {
+      "self": "Native installer",
+      "npm": "npm global",
+      "pnpm": "pnpm global",
+      "bun": "Bun global",
+      "homebrew": "Homebrew",
+      "unknown": "Unrecognized install"
+    },
+    "notInstalled": "Not installed",
+    "versionAvailable": "{version} available",
+    "upToDate": "Up to date",
+    "checkFailed": "Couldn’t check for updates: {error}",
+    "noFeed": "No release feed; its updater checks when run",
+    "notChecked": "Not checked yet",
+    "autoOff": "Automatic checks are off",
+    "commandCopied": "Command copied",
+    "description": "Keep AgentKeeper and the harness CLIs it drives current.",
+    "version": "Version {version}",
+    "checking": "Checking for updates…",
+    "available": "Version {version} is available.",
+    "downloading": "Downloading {version}… {percent}",
+    "downloaded": "Version {version} is ready to install.",
+    "appUpToDate": "AgentKeeper is up to date.",
+    "failed": "Update check failed.",
+    "checkedAtStartup": "Updates are checked shortly after startup.",
+    "download": "Download update",
+    "restartInstall": "Restart and install",
+    "check": "Check for updates",
+    "harnesses": "Harnesses",
+    "harnessesHint": "Each CLI updates through whatever installed it. Running turns finish on the version they started with.",
+    "updateAll": "Update all",
+    "checkingShort": "Checking…",
+    "checkNow": "Check now",
+    "autoCheck": "Check for harness updates automatically",
+    "autoCheckHint": "Looks up the latest release on the npm registry, Homebrew, or the CLI’s own feed every few hours.",
+    "lastChecked": "Last checked {time}.",
+    "updating": "Updating…",
+    "update": "Update",
+    "runUpdater": "Run updater",
+    "copyCommand": "Copy update command for {harness}",
+    "unrecognized": "Installed at {path} by a tool AgentKeeper doesn’t recognize. Update it the way you installed it.",
+    "lastFailed": "Last update failed: {message}",
+    "loading": "Loading update information…"
+  },
+  "voice": {
+    "input": "Input",
+    "output": "Output",
+    "saved": "Voice settings saved",
+    "saveFailed": "Could not save voice settings",
+    "toggles": {
+      "autoSendTranscripts": {
+        "title": "Send transcripts automatically",
+        "hint": "Skip review in conversation mode."
+      },
+      "backgroundConversation": {
+        "title": "Keep conversation running in background",
+        "hint": "Keep the microphone active while this window is in the background."
+      },
+      "autoReadReplies": {
+        "title": "Read replies automatically",
+        "hint": "Speak new replies in the focused session."
+      }
+    },
+    "description": "Choose where speech is processed. Cloud and remote engines receive your audio or reply text.",
+    "engine": "Engine",
+    "kind": {
+      "os": "OS",
+      "self-hosted": "SELF-HOSTED",
+      "cloud": "CLOUD"
+    },
+    "field": {
+      "endpoint": "Endpoint",
+      "model": "Model",
+      "voiceId": "Voice",
+      "rate": "Rate",
+      "language": "Language"
+    },
+    "default": "Default",
+    "apiKey": "API key",
+    "apiKeyOptional": "API key (optional)",
+    "keychainPlaceholder": "Saved in keychain on change",
+    "clearKey": "Clear key",
+    "configured": "Configured",
+    "checkConfiguration": "Check configuration",
+    "deleteModel": "Delete {model}",
+    "downloadModel": "Download {model}",
+    "microphone": "Microphone",
+    "systemDefault": "System default",
+    "holdToTalk": "Hold to talk",
+    "testRecording": "Test recording",
+    "stopRecording": "Stop recording",
+    "previewPhrase": "This is how your replies will sound.",
+    "previewVoice": "Preview voice",
+    "conversation": "Conversation"
+  },
+  "models": {
+    "authCompleted": "Authentication completed",
+    "authFailed": "Could not authenticate",
+    "saved": "Models and harnesses saved",
+    "saveFailed": "Could not save models and harnesses",
+    "description": "Choose how AgentKeeper runs new sessions and authenticates agent tools.",
+    "defaults": "New session defaults",
+    "harnessAndModel": "Harness and model",
+    "harnessAndModelHint": "Used initially for new sessions and overridable in the composer.",
+    "defaultEffort": "Default effort",
+    "defaultEffortHint": "Thinking budget used for new sessions.",
+    "available": "Available harnesses",
+    "statusAvailable": "Available",
+    "statusUnavailable": "Unavailable",
+    "authenticating": "Authenticating…",
+    "authenticated": "Authenticated",
+    "authenticate": "Authenticate",
+    "binary": "Binary executable",
+    "binaryFor": "for {harness}",
+    "autoDetect": "Auto-detect {harness}",
+    "configuration": "{harness} configuration",
+    "configurationHint": "Harness-specific values and credentials.",
+    "enabled": "Enabled",
+    "storedReplace": "Stored — enter to replace",
+    "storedInKeychain": "Stored in the OS keychain.",
+    "remove": "Remove",
+    "loading": "Loading models and harnesses…"
+  },
+  "mcp": {
+    "nameRequired": "Name is required.",
+    "commandRequired": "Command is required for stdio servers.",
+    "urlRequired": "URL is required for http/sse servers.",
+    "type": {
+      "stdio": "stdio — subprocess",
+      "http": "http — streaming HTTP",
+      "sse": "sse — Server-Sent Events"
+    },
+    "description": "External MCP servers available to sessions. Toggle individual servers when starting a session — or mark one as \"enabled by default\" to pre-check it automatically.",
+    "defaultOn": "default on",
+    "edit": "Edit",
+    "remove": "Remove",
+    "empty": "No MCP servers configured yet.",
+    "editServer": "Edit server",
+    "addServer": "Add server",
+    "name": "Name",
+    "typeLabel": "Type",
+    "command": "Command",
+    "arguments": "Arguments",
+    "spaceSeparated": "(space-separated)",
+    "url": "URL",
+    "example": "e.g. {example}",
+    "enableByDefault": "Enable by default for new sessions",
+    "saveChanges": "Save changes",
+    "cancel": "Cancel",
+    "addMcpServer": "+ Add MCP server"
+  },
+  "data": {
+    "scope": {
+      "app": "app settings",
+      "project": "project definitions",
+      "global": "global definitions"
+    },
+    "confirmReset": "Permanently reset {scopes}? This cannot be undone.",
+    "nothing": "nothing",
+    "clearedWithErrors": "Cleared: {cleared}. Errors: {errors}",
+    "cleared": "Cleared: {cleared}. Restart AgentKeeper to pick up all changes.",
+    "description": "Usage history retention, and resetting application or project configuration.",
+    "dangerZone": "Danger zone",
+    "dangerZoneHint": "Worktrees and agent CLI state are never removed.",
+    "appSettings": "App settings",
+    "appSettingsHint": "Restore model, effort, appearance, and application preferences.",
+    "projectDefinitions": "Project definitions",
+    "globalDefinitions": "Global definitions",
+    "resetting": "Resetting…",
+    "resetSelected": "Reset selected"
+  },
+  "retention": {
+    "option": {
+      "30": "30 days",
+      "90": "90 days",
+      "365": "1 year",
+      "forever": "Forever"
+    },
+    "confirmLower": "Usage from {from} to {to} will be hidden now and permanently deleted in 7 days.\n\nRaise the setting again before then to keep it. After deletion, usage whose transcripts are gone (Claude Code removes transcripts after 30 days by default) cannot be rebuilt.",
+    "lowered": "Usage retention lowered",
+    "updated": "Usage retention updated",
+    "title": "Usage history",
+    "description": "How long the Usage view keeps token and cost history. Harness transcripts are read in place; only the totals are stored, a few MB per 90 days.",
+    "keep": "Keep usage history",
+    "oldest": "Oldest stored usage: {date}",
+    "none": "No usage stored yet",
+    "pending": "Usage from {from} to {to} is hidden and will be deleted on {on}. Raise the setting before then to keep it."
+  },
+  "colorField": {
+    "picker": "{label} color picker",
+    "hex": "{label} hex value"
+  },
+  "preview": {
+    "label": "Theme preview",
+    "running": "running",
+    "summary": "Updated the token derivation and added tests.",
+    "filesChanged": "{count} file changed | {count} files changed",
+    "approve": "Approve",
+    "cancel": "Cancel",
+    "hover": "Hover",
+    "needsReview": "Needs review",
+    "exit": "Exit {code}"
+  },
+  "pages": {
+    "mcpDescription": "Manage external tools available to sessions.",
+    "remoteDescription": "Connect companion devices to this AgentKeeper host."
+  },
+  "sections": {
+    "general": "General",
+    "models": "Models & Harnesses",
+    "appearance": "Appearance",
+    "plugins": "Plugins",
+    "voice": "Voice",
+    "remote": "Remote",
+    "mcp": "MCP Servers",
+    "updates": "Updates",
+    "data": "Data & Reset"
+  },
+  "groups": {
+    "Settings": "Settings",
+    "Integrations": "Integrations",
+    "System": "System"
+  },
+  "nav": {
+    "backTo": "Back to {page}",
+    "back": "Back",
+    "label": "Settings navigation",
+    "backFromSettings": "Back from Settings"
+  },
+  "remote": {
+    "enable": "Enable remote access",
+    "port": "Port",
+    "secretKey": "Secret key",
+    "notSet": "(not set)",
+    "regenerate": "Regenerate",
+    "copied": "Copied!",
+    "copy": "Copy",
+    "pairTitle": "Pair with the AgentKeeper companion app",
+    "pairHint": "Enter this URL and your secret key in the iOS companion app."
   }
 }

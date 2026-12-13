@@ -1,6 +1,6 @@
 # Renderer — other components, composables, stores, lib
 
-178 strings in 35 files. [Back to index](README.md)
+151 strings in 33 files. [Back to index](README.md)
 
 ## `apps/desktop/src/renderer/index.html` (1)
 
@@ -65,19 +65,6 @@
 | ---: | --- | --- | --- |
 | 135 | template-text | user | No files |
 
-## `apps/desktop/src/renderer/src/components/MobileSettingsPanel.vue` (8)
-
-| Line | Kind | Audience | String |
-| ---: | --- | --- | --- |
-| 48 | template-text | user | Enable remote access |
-| 52 | template-text | user | Port |
-| 57 | template-text | user | Secret key |
-| 60 | template-text | user | Regenerate |
-| 61 | template-expr | user | Copied! |
-| 61 | template-expr | user | Copy |
-| 66 | template-text | user | Pair with the AgentKeeper companion app |
-| 68 | template-text | user | Enter this URL and your secret key in the iOS companion app. |
-
 ## `apps/desktop/src/renderer/src/components/project/EditProjectDialog.vue` (10)
 
 | Line | Kind | Audience | String |
@@ -120,16 +107,11 @@
 | 91 | template-text | user | New project… |
 | 98 | template-text | user | Manage projects… |
 
-## `apps/desktop/src/renderer/src/components/SettingsSidebar.vue` (6)
+## `apps/desktop/src/renderer/src/components/SettingsSidebar.vue` (1)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 32 | script | user | Back to Sessions |
-| 34 | script | user | Back to ${…}${…} |
-| 34 | script | user | Back |
-| 42 | script | user | Puzzle |
-| 65 | attr:aria-label | user | Settings navigation |
-| 69 | attr:aria-label | user | Back from Settings |
+| 51 | script | user | Puzzle |
 
 ## `apps/desktop/src/renderer/src/components/UpdatesPill.vue` (16)
 
@@ -270,16 +252,6 @@
 | ---: | --- | --- | --- |
 | 18 | script | user | [Choice requested: ${…}] |
 
-## `apps/desktop/src/renderer/src/lib/notificationSound.ts` (5)
-
-| Line | Kind | Audience | String |
-| ---: | --- | --- | --- |
-| 6 | script | user | Chime |
-| 7 | script | user | Bell |
-| 8 | script | user | Ping |
-| 9 | script | user | Ding |
-| 10 | script | user | Pulse |
-
 ## `apps/desktop/src/renderer/src/lib/sdk-normalize.ts` (5)
 
 | Line | Kind | Audience | String |
@@ -290,22 +262,13 @@
 | 201 | script | user | Tool |
 | 224 | script | user | Tool |
 
-## `apps/desktop/src/renderer/src/lib/settingsSections.ts` (12)
+## `apps/desktop/src/renderer/src/lib/settingsSections.ts` (3)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 11 | prop:label | user | General |
-| 12 | prop:label | user | Models & Harnesses |
-| 13 | prop:label | user | Appearance |
-| 14 | prop:label | user | Plugins |
-| 15 | prop:label | user | Voice |
-| 16 | prop:label | user | Remote |
-| 17 | prop:label | user | MCP Servers |
-| 18 | prop:label | user | Updates |
-| 19 | prop:label | user | Data & Reset |
-| 22 | script | user | Settings |
-| 22 | script | user | Integrations |
-| 22 | script | user | System |
+| 24 | script | user | Settings |
+| 24 | script | user | Integrations |
+| 24 | script | user | System |
 
 ## `apps/desktop/src/renderer/src/lib/shortcutKeys.ts` (14)
 
