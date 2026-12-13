@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Check, ChevronDown } from '@/components/icons/app-icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { HintTooltip } from '@/components/ui/tooltip'
 
 export interface SessionControlOption {
   value: string
@@ -29,11 +30,13 @@ function select(value: string) {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <button type="button" :disabled="disabled" class="flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50">
-        <slot name="icon" />
-        <span class="truncate">{{ current?.label }}</span>
-        <ChevronDown class="size-3 shrink-0" />
-      </button>
+      <HintTooltip :label="label" :disabled="open">
+        <button type="button" :disabled="disabled" class="flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50">
+          <slot name="icon" />
+          <span class="truncate">{{ current?.label }}</span>
+          <ChevronDown class="size-3 shrink-0" />
+        </button>
+      </HintTooltip>
     </PopoverTrigger>
     <PopoverContent align="start" class="w-[340px] border-muted-foreground/40 p-1.5">
       <div class="px-2 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{{ label }}</div>

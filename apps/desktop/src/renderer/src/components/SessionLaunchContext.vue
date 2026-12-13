@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Check, ChevronDown, Folder, GitBranch, Search } from '@/components/icons/app-icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
+import { HintTooltip } from '@/components/ui/tooltip'
 import { useGitBranches } from '@/composables/useGitBranches'
 import type { ScopeOption } from '@/composables/usePageScope'
 import { activeBranchToInitialize } from '@/components/session/draftBranch'
@@ -71,11 +72,13 @@ function chooseProject(value: string) {
   <div class="flex min-w-0 items-center gap-1">
     <Popover v-model:open="projectOpen">
       <PopoverTrigger as-child>
-        <button type="button" class="flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-muted">
-          <Folder class="size-3.5 shrink-0 text-muted-foreground" />
-          <span class="truncate">{{ selectedProject?.label ?? 'Choose project' }}</span>
-          <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
-        </button>
+        <HintTooltip label="Project" :disabled="projectOpen">
+          <button type="button" class="flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-muted">
+            <Folder class="size-3.5 shrink-0 text-muted-foreground" />
+            <span class="truncate">{{ selectedProject?.label ?? 'Choose project' }}</span>
+            <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
+          </button>
+        </HintTooltip>
       </PopoverTrigger>
       <PopoverContent align="start" class="w-[320px] p-1.5">
         <div class="flex items-center gap-2 border-b px-2 pb-1.5">
@@ -98,11 +101,13 @@ function chooseProject(value: string) {
     <div v-if="projectPath && isRepo" class="flex h-8 shrink-0 items-center overflow-hidden rounded-lg border border-border bg-muted/30">
       <Popover v-model:open="branchOpen">
         <PopoverTrigger as-child>
-          <button type="button" class="flex h-full max-w-44 items-center gap-1.5 px-2 text-xs hover:bg-muted">
-            <GitBranch class="size-3.5 shrink-0 text-muted-foreground" />
-            <span class="truncate font-mono">{{ branch || currentBranch?.name || 'Choose branch' }}</span>
-            <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
-          </button>
+          <HintTooltip label="Branch" :disabled="branchOpen">
+            <button type="button" class="flex h-full max-w-44 items-center gap-1.5 px-2 text-xs hover:bg-muted">
+              <GitBranch class="size-3.5 shrink-0 text-muted-foreground" />
+              <span class="truncate font-mono">{{ branch || currentBranch?.name || 'Choose branch' }}</span>
+              <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
+            </button>
+          </HintTooltip>
         </PopoverTrigger>
         <PopoverContent align="start" class="w-[360px] p-1.5">
           <div class="flex items-center gap-2 border-b px-2 pb-1.5">
@@ -121,10 +126,12 @@ function chooseProject(value: string) {
         </PopoverContent>
       </Popover>
       <span class="h-4 w-px bg-border" />
-      <label class="flex h-full cursor-pointer items-center gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-        <Checkbox :model-value="useWorktree" @update:model-value="emit('update:useWorktree', $event === true)" />
-        <span>Worktree</span>
-      </label>
+      <HintTooltip label="Run in an isolated git worktree">
+        <label class="flex h-full cursor-pointer items-center gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+          <Checkbox :model-value="useWorktree" @update:model-value="emit('update:useWorktree', $event === true)" />
+          <span>Worktree</span>
+        </label>
+      </HintTooltip>
     </div>
   </div>
 </template>

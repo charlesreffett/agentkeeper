@@ -40,6 +40,7 @@ const options = computed(() => [
       :model-value="modelValue"
       :options="options"
       :disabled="disabled"
+      :tooltip="display === 'field' ? undefined : 'Reasoning effort'"
       :trigger-class="display === 'field' ? 'min-w-0 flex-1 justify-between text-sm' : 'max-w-[72px]'"
       @update:model-value="emit('update:modelValue', $event)"
     />

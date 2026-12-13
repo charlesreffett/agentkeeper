@@ -7,6 +7,7 @@ import { useFileMentions } from '@/composables/useFileMentions'
 import CommandAutocomplete from '@/components/CommandAutocomplete.vue'
 import FileMentionList from '@/components/FileMentionList.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
+import { HintTooltip } from '@/components/ui/tooltip'
 import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
@@ -110,6 +111,11 @@ const oppositeMidTurnDelivery = computed<'queue' | 'steer'>(() =>
 
 const defaultShortcutLabel = 'Enter'
 const oppositeShortcutLabel = `${isMac ? 'Command' : 'Control'}+Enter`
+const deliveryLabel = (mode: 'queue' | 'steer') => mode === 'steer' ? 'Steer message' : 'Queue message'
+const runningSendHints = computed(() => [
+  { label: deliveryLabel(defaultMidTurnDelivery.value), shortcut: 'Enter' },
+  { label: deliveryLabel(oppositeMidTurnDelivery.value), shortcut: 'Mod+Enter' },
+])
 
 const ac = useCommandAutocomplete(text, resolvedProjectPath, computed(() => props.harnessId))
 
@@ -506,80 +512,92 @@ defineExpose({
           />
           <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5">
             <div class="flex items-center gap-1.5 min-w-0 overflow-x-auto">
-              <button
-                type="button"
-                class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
-                title="Attach file"
-                tabindex="-1"
-                @mousedown.prevent
-                @click="openFilePicker"
-              >
-                <Plus :size="16" />
-              </button>
+              <HintTooltip label="Attach files">
+                <button
+                  type="button"
+                  class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
+                  aria-label="Attach files"
+                  tabindex="-1"
+                  @mousedown.prevent
+                  @click="openFilePicker"
+                >
+                  <Plus :size="16" />
+                </button>
+              </HintTooltip>
               <slot name="toolbar-left" />
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                title="Browse commands and skills"
-                tabindex="-1"
-                @mousedown.prevent
-                @click="ac.openAll()"
-              >
-                <SquareSlash :size="20" />
-              </button>
+              <HintTooltip label="Commands and skills" shortcut="/">
+                <button
+                  type="button"
+                  class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                  aria-label="Browse commands and skills"
+                  tabindex="-1"
+                  @mousedown.prevent
+                  @click="ac.openAll()"
+                >
+                  <SquareSlash :size="20" />
+                </button>
+              </HintTooltip>
               <template v-if="voice && !conversation">
                 <span v-if="mic.state.value==='listening'" class="text-xs tabular-nums"
                   ><meter :value="mic.level.value" max="0.25" class="w-12" /> {{mic.seconds.value}}s</span
                 >
                 <span v-else-if="mic.state.value!=='idle'" class="text-xs">{{mic.state.value}}…</span>
+                <HintTooltip
+                  :label="mic.state.value === 'listening' ? 'Stop dictation' : 'Dictate'"
+                  :rows="[{ label: 'Hold to talk', shortcut: voice.pushToTalkShortcut }]"
+                >
+                  <button
+                    type="button"
+                    class="rounded p-1 hover:bg-muted"
+                    :class="{'text-destructive':mic.state.value==='listening'}"
+                    :disabled="disabled||mic.state.value==='transcribing'"
+                    :aria-label="mic.state.value === 'listening' ? 'Stop dictation' : 'Dictate'"
+                    @mousedown.prevent
+                    @click="mic.toggle"
+                  >
+                    <Mic :size="18" />
+                  </button>
+                </HintTooltip>
+              </template>
+              <HintTooltip v-if="props.isRunning" label="Stop agent">
                 <button
                   type="button"
-                  class="rounded p-1 hover:bg-muted"
-                  :class="{'text-destructive':mic.state.value==='listening'}"
-                  :disabled="disabled||mic.state.value==='transcribing'"
-                  :title="'Dictate · '+voice.pushToTalkShortcut"
+                  class="rounded p-1 text-destructive hover:text-destructive/80 hover:bg-destructive/10 transition-colors"
+                  aria-label="Stop agent"
                   @mousedown.prevent
-                  @click="mic.toggle"
+                  @click="emit('stop')"
                 >
-                  <Mic :size="18" />
+                  <OctagonX :size="20" />
                 </button>
-              </template>
-              <button
-                v-if="props.isRunning"
-                type="button"
-                class="rounded p-1 text-destructive hover:text-destructive/80 hover:bg-destructive/10 transition-colors"
-                title="Stop"
-                @mousedown.prevent
-                @click="emit('stop')"
-              >
-                <OctagonX :size="20" />
-              </button>
-              <button
-                v-if="props.isRunning"
-                v-show="text.trim() || attachments.length > 0"
-                type="button"
-                class="flex items-center gap-1 rounded bg-primary px-1.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
-                :title="`${defaultMidTurnDelivery === 'steer' ? 'Steer' : 'Queue'} message (${defaultShortcutLabel}); ${oppositeMidTurnDelivery === 'steer' ? 'steer' : 'queue'} instead with ${oppositeShortcutLabel}`"
-                :disabled="disabled || sending"
-                @mousedown.prevent
-                @click="deliverDefault"
-              >
-                <SendHorizontal :size="16" />
-                Send
-              </button>
-              <button
-                v-else
-                type="button"
-                class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                title="Send"
-                :disabled="disabled || sending || (!text.trim() && attachments.length === 0)"
-                @mousedown.prevent
-                @click="send"
-              >
-                <SendHorizontal :size="20" />
-              </button>
+              </HintTooltip>
+              <HintTooltip v-if="props.isRunning" :rows="runningSendHints">
+                <button
+                  v-show="text.trim() || attachments.length > 0"
+                  type="button"
+                  class="flex items-center gap-1 rounded bg-primary px-1.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+                  :aria-label="`${deliveryLabel(defaultMidTurnDelivery)} (${defaultShortcutLabel}); ${deliveryLabel(oppositeMidTurnDelivery).toLowerCase()} instead with ${oppositeShortcutLabel}`"
+                  :disabled="disabled || sending"
+                  @mousedown.prevent
+                  @click="deliverDefault"
+                >
+                  <SendHorizontal :size="16" />
+                  Send
+                </button>
+              </HintTooltip>
+              <HintTooltip v-else label="Send message" shortcut="Enter">
+                <button
+                  type="button"
+                  class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                  aria-label="Send message"
+                  :disabled="disabled || sending || (!text.trim() && attachments.length === 0)"
+                  @mousedown.prevent
+                  @click="send"
+                >
+                  <SendHorizontal :size="20" />
+                </button>
+              </HintTooltip>
             </div>
           </div>
         </div>
