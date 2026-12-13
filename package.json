@@ -20,6 +20,7 @@
     "dist:mac": "pnpm build && pnpm --filter desktop dist:mac",
     "dist:win": "pnpm build && pnpm --filter desktop dist:win",
     "test": "pnpm --filter @agentkeeper/sdk build && pnpm -r test",
+    "i18n:inventory": "node scripts/i18n/extract-strings.mjs --markdown-dir=docs/i18n/inventory --summary",
     "db:test": "node scripts/electron-vitest.mjs src/main/db",
     "db:check": "node scripts/db/check.mjs",
     "db:lock": "node scripts/db/lock.mjs",
