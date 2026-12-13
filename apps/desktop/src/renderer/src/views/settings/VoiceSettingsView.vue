@@ -136,14 +136,6 @@ const toggles = [
     <div v-if="v" class="space-y-6 text-sm">
       <section v-for="s in sections" :key="s.key" class="space-y-3 rounded-lg border p-5">
         <h2 class="font-semibold">{{ s.title }}</h2>
-        <label v-if="s.key === 'sttEngineId'"
-          ><input
-            type="checkbox"
-            :checked="v.dictationEnabled"
-            @change="save({ dictationEnabled: !v.dictationEnabled })"
-          />
-          Enable dictation</label
-        >
         <label
           >Engine<select
             :value="s.id"

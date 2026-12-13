@@ -23,7 +23,6 @@ export function normalizeVoice(v?: Partial<VoiceSettings>): VoiceSettings {
   }
   return {
     engines,
-    dictationEnabled: v?.dictationEnabled === true,
     autoSendTranscripts: v?.autoSendTranscripts === true,
     backgroundConversation: v?.backgroundConversation === true,
     autoReadReplies: v?.autoReadReplies === true,

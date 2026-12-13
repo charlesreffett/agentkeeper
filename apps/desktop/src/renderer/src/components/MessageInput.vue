@@ -80,12 +80,6 @@ onUnmounted(() => {
   window.removeEventListener('keyup', releaseKey)
   window.removeEventListener('blur', blur)
 })
-watch(
-  () => voice.value?.dictationEnabled,
-  (enabled) => {
-    if (!enabled) mic.cancel()
-  },
-)
 const attachments = ref<Attachment[]>([])
 const sending = ref(false)
 const lightboxOpen = ref(false)
@@ -268,7 +262,7 @@ function acceptSuggestion() {
 function onKeyDown(event: KeyboardEvent) {
   if (
     !props.conversation &&
-    voice.value?.dictationEnabled &&
+    voice.value &&
     event.code === 'Space' &&
     (voice.value.pushToTalkShortcut === 'Control+Space' ? event.ctrlKey : event.altKey)
   ) {
@@ -535,7 +529,7 @@ defineExpose({
               >
                 <SquareSlash :size="20" />
               </button>
-              <template v-if="voice?.dictationEnabled&&!conversation">
+              <template v-if="voice && !conversation">
                 <span v-if="mic.state.value==='listening'" class="text-xs tabular-nums"
                   ><meter :value="mic.level.value" max="0.25" class="w-12" /> {{mic.seconds.value}}s</span
                 >
