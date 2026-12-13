@@ -87,11 +87,23 @@ export function checkCatalogs(catalogs: Catalogs, options: CatalogCheckOptions =
         if (branches > 1 && branches !== 2) problems.push(`en: ${key} has ${branches} plural branches; English uses one | other`)
         continue
       }
-      if (placeholders(message).join() !== placeholders(source).join()) {
-        problems.push(`${dir}: ${key} placeholders {${placeholders(message).join(', ')}} differ from {${placeholders(source).join(', ')}}`)
+      const sourceBranches = splitBranches(source)
+      const messageBranches = splitBranches(message)
+      if (sourceBranches.length === 1) {
+        if (placeholders(message).join() !== placeholders(source).join()) {
+          problems.push(`${dir}: ${key} placeholders {${placeholders(message).join(', ')}} differ from {${placeholders(source).join(', ')}}`)
+        }
+      } else {
+        for (let i = 0; i < messageBranches.length; i++) {
+          const expected = placeholders(sourceBranches[i === 0 ? 0 : 1]!)
+          const actual = placeholders(messageBranches[i]!)
+          if (actual.join() !== expected.join()) {
+            problems.push(`${dir}: ${key} branch ${i + 1} placeholders {${actual.join(', ')}} differ from {${expected.join(', ')}}`)
+          }
+        }
       }
       if (splitBranches(en.get(key) ?? '').length > 1) {
-        const branches = splitBranches(message).length
+        const branches = messageBranches.length
         const allowed = allowedBranchCounts(dir)
         if (!allowed.includes(branches)) problems.push(`${dir}: ${key} has ${branches} plural branches; expected ${allowed.join(' or ')}`)
       }

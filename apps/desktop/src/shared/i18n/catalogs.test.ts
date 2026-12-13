@@ -8,9 +8,11 @@ describe('shipped catalogs', () => {
     expect(checkCatalogs(CATALOGS, { untranslatedAllowlist })).toEqual([])
   })
 
-  it('ships American and British English', () => {
+  it('ships English, Russian, and Ukrainian', () => {
     expect(SHIPPED_LOCALES).toContain('en')
     expect(SHIPPED_LOCALES).toContain('en-GB')
+    expect(SHIPPED_LOCALES).toContain('ru')
+    expect(SHIPPED_LOCALES).toContain('uk')
   })
 
   it('uses British overrides and falls back to English for other messages', () => {
@@ -20,6 +22,16 @@ describe('shipped catalogs', () => {
     expect(t('settings.appearance.customized', {}, 2)).toBe('2 customised')
     expect(t('native.menu.window.minimize')).toBe('Minimise')
     expect(t('common.action.save')).toBe('Save')
+  })
+
+  it.each([
+    ['ru', 'Сохранить', ['1 новое сообщение', '2 новых сообщения', '5 новых сообщений']],
+    ['uk', 'Зберегти', ['1 нове повідомлення', '2 нові повідомлення', '5 нових повідомлень']],
+  ] as const)('renders %s messages and plural forms', (locale, save, messages) => {
+    const i18n = createAppI18n({ locale, includePseudo: false, development: false })
+    const t = bindTranslate(() => i18n)
+    expect(t('common.action.save')).toBe(save)
+    expect([1, 2, 5].map(count => t('sessions.live.newMessages', {}, count))).toEqual(messages)
   })
 })
 
@@ -41,6 +53,14 @@ describe('checkCatalogs', () => {
   it('lets French skip the rare many branch', () => {
     const fr = { common: { save: 'Enregistrer', files: '{count} fichier | {count} fichiers', hello: 'Bonjour {name}' } }
     expect(checkCatalogs({ en, fr })).toEqual([])
+  })
+
+  it('checks placeholders within each plural branch', () => {
+    const en = { common: { files: '{count} file | {count} files' } }
+    const ru = { common: { files: '{count} файл | {count} файла | {count} файлов | файлов' } }
+    expect(checkCatalogs({ en, ru })).toEqual([
+      'ru: common.files branch 4 placeholders {} differ from {count}',
+    ])
   })
 
   it('requires overlays to hold only keys that exist and differ from their base', () => {

@@ -1,1 +1,34 @@
-{}
+{
+  "ru": [
+    "agencies.addRolePanel.devOps",
+    "planner.detail.estimatedTime",
+    "plugins.version",
+    "sessions.work.withDetail",
+    "sessions.work.phrase",
+    "settings.appearance.px",
+    "settings.updates.source.homebrew",
+    "settings.voice.kind.os",
+    "settings.mcp.url",
+    "shell.updates.appName",
+    "shell.keys.ctrl",
+    "shell.keys.escape",
+    "usage.dashboard.projectRange"
+  ],
+  "uk": [
+    "agencies.addRolePanel.devOps",
+    "agencies.agencyDetailPanel.id",
+    "agencies.newAgencyModal.id",
+    "planner.detail.estimatedTime",
+    "plugins.version",
+    "sessions.work.withDetail",
+    "sessions.work.phrase",
+    "settings.appearance.px",
+    "settings.updates.source.homebrew",
+    "settings.voice.kind.os",
+    "settings.mcp.url",
+    "shell.updates.appName",
+    "shell.keys.ctrl",
+    "shell.keys.escape",
+    "usage.dashboard.projectRange"
+  ]
+}

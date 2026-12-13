@@ -31,6 +31,10 @@ export const LOCALE_DEFINITIONS: Record<LocaleId, LocaleDefinition> = {
 
 export const DEFAULT_LOCALE: LocaleId = 'en'
 
+export function speechLocale(locale: UiLocale): string {
+  return locale === PSEUDO_LOCALE ? LOCALE_DEFINITIONS.en.speech : LOCALE_DEFINITIONS[locale].speech
+}
+
 export function isLocaleId(value: unknown): value is LocaleId {
   return typeof value === 'string' && Object.hasOwn(LOCALE_DEFINITIONS, value)
 }

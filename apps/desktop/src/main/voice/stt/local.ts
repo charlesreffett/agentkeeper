@@ -80,7 +80,7 @@ export const local: SpeechToTextEngine = {
         modelRootPath: root(),
         backend: 'native',
         signal,
-        whisperOptions: { language: c.language || 'auto' },
+        whisperOptions: { language: c.language?.split('-')[0] || 'auto' },
       })
       return { text: text.replace(/\[BLANK_AUDIO\]/g, '').trim() }
     } finally {

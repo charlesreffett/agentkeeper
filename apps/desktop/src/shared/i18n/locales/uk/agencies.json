@@ -1,0 +1,177 @@
+{
+  "addRolePanel": {
+    "roles": "Ролі",
+    "newRole": "Нова роль",
+    "name": "ІМ'Я",
+    "icon": "ІКОНА",
+    "accent": "АКЦЕНТ",
+    "defaultModel": "МОДЕЛЬ ЗА ЗАМОВЧУВАННЯМ",
+    "tagline": "ГАСЛО",
+    "createAdd": "Створити та додати",
+    "noRolesFound": "Ролей не знайдено",
+    "searchRoles": "Пошук ролей...",
+    "architect": "Архітектор",
+    "developer": "Розробник",
+    "devOps": "DevOps",
+    "qATester": "QA/тестер",
+    "reviewer": "Рецензент",
+    "writer": "Письменник",
+    "analyst": "Аналітик",
+    "security": "Безпека",
+    "automation": "автоматизація",
+    "plannerAI": "Планувальник/AI",
+    "addHint": "Клацніть роль, щоб перенести її на полотно.",
+    "namePlaceholder": "напр. Perf Profiler",
+    "taglinePlaceholder": "Один рядок про те, що він робить"
+  },
+  "agencyDetailPanel": {
+    "agency": "Агентство",
+    "entryPoints": "Точки входу",
+    "flows": "Потоки",
+    "id": "ID",
+    "scope": "Область застосування",
+    "project": "Проект",
+    "global": "Глобальний",
+    "name": "Ім'я",
+    "description": "опис",
+    "notes": "Примітки",
+    "saveChanges": "Зберегти зміни",
+    "deleteAgency": "Видалити агентство…",
+    "anyToAny": "Будь-якому-будь-якому",
+    "flowCount": "{count} явний потік | {count} явні потоки | {count} явних потоків | {count} явні потоки",
+    "confirmDelete": "Видалити \"{name}\"? Це неможливо скасувати.",
+    "nameRequired": "Необхідно вказати ім'я.",
+    "invalidId": "ID має складатися з малих літер, цифр або тире."
+  },
+  "agencyList": {
+    "noDescription": "(без опису)",
+    "roleCount": "{count} роль | {count} ролі | {count} ролей | {count} ролі",
+    "empty": "Агентств ще немає. Спочатку створіть ролі, а потім об’єднайте їх в агентство."
+  },
+  "connectionPanel": {
+    "connection": "Підключення",
+    "flipDirection": "Напрямок перевертання",
+    "removeConnection": "Видалити підключення"
+  },
+  "newAgencyModal": {
+    "newAgency": "Нове агентство",
+    "name": "Ім'я",
+    "id": "ID",
+    "autoFromName": "· авто від імені",
+    "description": "опис",
+    "readyToCreate": "Готовий творити.",
+    "create": "Створити",
+    "namePlaceholder": "Команда доставки",
+    "idPlaceholder": "команда доставки",
+    "descriptionPlaceholder": "Плани PM, впровадження розробників, перевірки якості",
+    "noRoles": "Немає доступних ролей. Спочатку створіть ролі.",
+    "idRequired": "Встановити ідентифікатор.",
+    "nameRequired": "Встановіть назву.",
+    "invalidId": "ID має складатися з малих літер, цифр або тире.",
+    "entryRequired": "Позначте принаймні одну роль як точку входу ★.",
+    "roleRequired": "Додайте хоча б одну роль."
+  },
+  "newAgencyTransfer": {
+    "searchAvailableRoles": "Пошук доступних ролей…",
+    "remove": "видалити",
+    "noMatches": "Немає збігів.",
+    "allRolesAdded": "Усі ролі додано.",
+    "markAsEntryPoint": "Позначити як точку входу",
+    "selectedCount": "Вибрано {count}",
+    "entryRequired": "Позначте ≥1 запис ★",
+    "empty": "Ролі не вибрано. Натисніть роль ліворуч, щоб додати її.",
+    "unmarkEntry": "Точка входу — натисніть, щоб зняти позначку"
+  },
+  "roleInAgencyPanel": {
+    "agentThisAgency": "Агент · Це агентство",
+    "placement": "Розміщення",
+    "entryPoint": "Точка входу",
+    "openMessaging": "Відкрийте обмін повідомленнями",
+    "instances": "Примірники",
+    "parallelCopies": "паралельні копії",
+    "min": "Мін",
+    "max": "Макс",
+    "runPolicy": "Політика запуску",
+    "onFailure": "На невдачу",
+    "pauseForReview": "Призупинити для перегляду",
+    "openRoleEditor": "Відкрийте редактор ролей",
+    "removeFromThisAgency": "Видалити з цього агентства",
+    "fixed": "Виправлено",
+    "elastic": "Еластичний",
+    "block": "Блокувати",
+    "continue": "Продовжити",
+    "retry": "Повторіть спробу",
+    "elasticDescription": "Зберігає тепло {min}, під навантаженням виростає до {max}. Екземпляри переповнення знімають свою роботу та припиняють роботу, коли вони неактивні.",
+    "entryHint": "Першим отримує квиток",
+    "messagingHint": "Будь-який, ігнорує дротові краї",
+    "reviewHint": "Утримуйте вихід цього агента для людини перед передачею",
+    "fixedDescription": "Кожен екземпляр починається з сеансу і залишається на все життя.",
+    "blockDescription": "Невдача тут зупиняє все агентство.",
+    "continueDescription": "Інші агенти продовжують; ця помилка відзначена.",
+    "retryDescription": "Перед продовженням виконується повторна спроба агента до обмеження запуску."
+  },
+  "agencyInstanceNode": {
+    "entry": "запис",
+    "collapseInstances": "Згорнути екземпляри"
+  },
+  "agencyRoleNode": {
+    "entry": "запис",
+    "open": "відкритий",
+    "collapseInstances": "Згорнути екземпляри",
+    "expandInstances": "Розгорніть екземпляри"
+  },
+  "anyToAnyOverlay": {
+    "hint": "Будь-який обмін повідомленнями — додайте потік, щоб обмежити спілкування"
+  },
+  "flowCanvas": {
+    "dragToConnect": "перетягніть, щоб підключитися",
+    "toDelete": "⌫ для видалення"
+  },
+  "gradientEdge": {
+    "removeConnection": "Видалити підключення"
+  },
+  "useFlowGraph": {
+    "cannotRemoveEntryPoint": "Неможливо видалити точку входу",
+    "entryRequiredHint": "Позначте іншу роль як точку входу перед видаленням цієї."
+  },
+  "agenciesView": {
+    "newAgency": "Нове агентство",
+    "saved": "Збережено",
+    "addRole": "Додати роль",
+    "empty": "Виберіть агентство, щоб переглянути його графік"
+  },
+  "rolesView": {
+    "newRole": "Нова роль",
+    "idFilename": "ID (назва файлу)",
+    "name": "Ім'я",
+    "description": "опис",
+    "defaultModel": "Модель за замовчуванням",
+    "effort": "зусилля",
+    "sdkDefault": "SDK за замовчуванням",
+    "generateWithAi": "Генерувати за допомогою ШІ",
+    "systemPrompt": "Системна підказка",
+    "generating": "Створення…",
+    "generate": "Генерувати",
+    "noDescription": "(без опису)",
+    "confirmRemove": "Видалити роль \"{name}\" ({scope})?",
+    "empty": "Ролей ще немає. Створіть один — вони живуть у {projectPath} (проект) або {globalPath} (глобальний).",
+    "generatePlaceholder": "Опишіть роль, напр. \"TypeScript розробник, який пише тести та переглядає PR\"",
+    "selectHint": "Виберіть роль для редагування або створіть нову.",
+    "systemPromptHint": "Додано до стандартної системної підказки Claude Code — вам не потрібно повторювати основну поведінку.",
+    "idPlaceholder": "розробник",
+    "namePlaceholder": "Розробник",
+    "descriptionPlaceholder": "Повноцінний розробник, орієнтований на чистий код",
+    "systemPromptPlaceholder": "Ви старший розробник, який зосереджений на…",
+    "nameRequired": "Необхідно вказати ім'я.",
+    "idRequired": "Необхідно посвідчення особи.",
+    "invalidId": "Ідентифікатор має складатися з малих літер, цифр і тире — використовується як ім’я файлу."
+  },
+  "graph": {
+    "elasticGroup": "Еластичний · на вимогу"
+  },
+  "scope": {
+    "project": "проект",
+    "global": "глобальний",
+    "plugin": "плагін"
+  }
+}

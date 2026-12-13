@@ -13,4 +13,4 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 3 | plist:usage-description | user | Turn dictated speech into messages. |
+| 5 | plist:usage-description | user | Turn dictated speech into messages. |

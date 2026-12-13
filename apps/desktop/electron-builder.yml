@@ -29,6 +29,8 @@ asarUnpack:
 electronLanguages:
   - en-US
   - en-GB
+  - ru
+  - uk
 
 npmRebuild: true
 
@@ -36,11 +38,17 @@ mac:
   extraResources:
     - from: out/native/speech-helper
       to: speech-helper
+    - from: build/ru.lproj
+      to: ru.lproj
+    - from: build/uk.lproj
+      to: uk.lproj
   binaries:
     - Contents/Resources/speech-helper
   entitlements: build/voice.plist
   entitlementsInherit: build/voice.plist
   extendInfo:
+    CFBundleDevelopmentRegion: en
+    CFBundleLocalizations: [en, en_GB, ru, uk]
     NSMicrophoneUsageDescription: Record speech for dictation and voice conversations.
     NSSpeechRecognitionUsageDescription: Turn dictated speech into messages.
   target:

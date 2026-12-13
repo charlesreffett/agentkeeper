@@ -1,0 +1,187 @@
+{
+  "cost": {
+    "label": "Орієнтовна вартість / API значення",
+    "explanation": "API-під ключ: розрахунок витрат. Абонементи: API-еквівалентне значення, не додаткове заряджання. Історія може включати як Згідно з даними тарифами, які можуть відрізнятися від вашого рахунку."
+  },
+  "range": {
+    "pastHours": "За минулу {count} годину | За минулі {count} години | За минулі {count} годин | За минулі {count} години",
+    "pastDays": "Минулий {count} день | Минулі {count} дні | Минулі {count} днів | {count} дні",
+    "pastYear": "Минулого року",
+    "priorHours": "до {count} годин | до {count} годин | до {count} годин | до {count} годин",
+    "priorDays": "до {count} дня | до {count} днів | до {count} днів | до {count} днів"
+  },
+  "window": {
+    "week": "Тижневий",
+    "scopedWeek": "{scope} кк"
+  },
+  "dashboard": {
+    "usage": "Використання",
+    "period": "Період",
+    "metric": "Матриця",
+    "groupBy": "Групувати за",
+    "group": "Група",
+    "cost": "Вартість",
+    "tokens": "Токени",
+    "model": "Модель",
+    "harness": "Інструмент агента",
+    "project": "Проект",
+    "source": "Джерело",
+    "role": "роль",
+    "agency": "Агентство",
+    "other": "Інше",
+    "input": "Вхід",
+    "cacheRead": "Читання кешу",
+    "cacheWrite": "Запис у кеш",
+    "output": "Вихідний",
+    "processedTokens": "Оброблені токени",
+    "cacheHitRate": "Швидкість удару кешу",
+    "cacheReadsAsAShareOfAllInput": "кеш читати як частка всіх вхідних токени.",
+    "priorPercent": "{percent} до",
+    "requests": "Запити",
+    "modelsCount": "{count} модель | {count} моделі | {count} моделей | {count} моделі",
+    "harnessesCount": "{count} середовище виконання | {count} середовища виконання | {count} середовищ виконання | {count} середовища виконання",
+    "unpricedNote": "{count} токен на моделях без опублікованої ціни і виключено з вартості. | {count} токени на моделях без опублікованої ціни і виключені з вартості. | {count} токени на моделях без опублікованої ціни і виключені з вартості. | {count} токени на моделях без опублікованої ціни і виключені з вартості.",
+    "historyNote": "Історія починається {date}; раніше використання не зберігалося.",
+    "ledgerNote": "Перед {date} тільки сеанси, які працюють в AgentKeeper.",
+    "scanProgress": "Читання транскриптів {done} / {total}",
+    "readingTranscripts": "Читання транскриптів…",
+    "scanFailed": "Останнє сканування не вдалося: {error}",
+    "updated": "Оновлено {time}",
+    "notScannedYet": "Не відскановано ще",
+    "projectScope": "{range} в {project}, включаючи сеанси за межами AgentKeeper.",
+    "allScope": "{range} на всіх проектах, включаючи сеанси за межами AgentKeeper.",
+    "rescanTranscripts": "Смоктати",
+    "totals": "Умань",
+    "noPriorPeriod": "Без попереднього терміну",
+    "composition": "Склад",
+    "tokensByType": "Токени за типом",
+    "harnessModel": "Інструмент / модель",
+    "estimatedCostApiValuePerTask": "Орієнтовна вартість / API значення за завдання",
+    "agentkeeperSessionsLinkedToAWorkItemWhole": "Заняття AgentKeeper, пов'язані з робочим пунктом; цільні сума для сеансів, що діють в цей період.",
+    "task": "Завдання",
+    "sessions": "Сеанси",
+    "projectRange": "{range} · {project}"
+  },
+  "composition": {
+    "cost": {
+      "model": "Вартість моделі",
+      "harness": "Вартість інструмента",
+      "project": "Вартість проекту",
+      "source": "Вартість джерела",
+      "role": "Вартість за роль",
+      "agency": "Вартість агентства"
+    },
+    "tokens": {
+      "model": "Токени за моделлю",
+      "harness": "Токени від інструмент",
+      "project": "Про проект",
+      "source": "Токени за джерелом",
+      "role": "Токени за роль",
+      "agency": "Токени за агентством"
+    }
+  },
+  "breakdown": {
+    "breakdown": "Віджети",
+    "costApiValue": "Вартість / API значення",
+    "tokens": "Токени",
+    "requests": "Запити",
+    "share": "Поділитися",
+    "cacheHit": "Попадання кешу",
+    "cacheReadsAsAShareOfAllInput": "кеш читати як частка всіх вхідних даних",
+    "noUsageInThisPeriod": "Немає використання в цьому періоді.",
+    "modelCount": "{count} модель | {count} моделі | {count} моделей | {count} моделі",
+    "detailsFor": "Деталі для {model}",
+    "noPublishedPriceForThisModel": "Не опублікована ціна для цієї моделі",
+    "unpriced": "безцінний",
+    "total": "Всього"
+  },
+  "chart": {
+    "title": {
+      "hour": {
+        "cost": "Вартість",
+        "tokens": "Почасово оброблені токени"
+      },
+      "day": {
+        "cost": "Вартість",
+        "tokens": "Щоденні оброблені токени"
+      }
+    },
+    "description": {
+      "hour": {
+        "cost": "Вартість за годину по серії; використання Показати як таблицю значень",
+        "tokens": "Токени за годину за серіями; точні значення доступні у таблиці."
+      },
+      "day": {
+        "cost": "Вартість за добу за циклом; використання Показати як таблицю значень",
+        "tokens": "Токени за день за серіями; точні значення доступні у таблиці."
+      }
+    },
+    "caption": {
+      "hour": {
+        "cost": "Вартість за годину",
+        "tokens": "Оброблені токени на годину"
+      },
+      "day": {
+        "cost": "Вартість за добу",
+        "tokens": "Процесовані токени в день"
+      }
+    },
+    "showChart": "Показати графік",
+    "showAsTable": "Показати як таблицю",
+    "legend": "Леся",
+    "total": "Всього",
+    "noUsage": "Немає використання",
+    "hour": "Час",
+    "day": "День народження"
+  },
+  "limits": {
+    "planLimits": "Обмеження плану",
+    "rightNow": "· прямо зараз",
+    "refreshLimits": "Оновити обмеження",
+    "reading": "Читати далі...",
+    "updated": "Оновлено {time}",
+    "overPace": "Швидкість",
+    "onPace": "На темпі",
+    "reset": "Скидання {time} · новіших даних немає",
+    "used": "{percent} використовується",
+    "resets": "скидання {time}",
+    "limitReached": "досягнуто обмеження",
+    "limitProjection": "при цьому курсі, ліміт ~{time}",
+    "paceProjection": "на швидкості ~ {percent}",
+    "elapsed": "{percent} вікна пройшло",
+    "theTickOnEachBarMarksHowMuch": "Тістечко на кожному барі позначається, скільки пропущено вікно; використання зліва від нього на темпі."
+  },
+  "model": {
+    "unpriced": "Безцінний",
+    "processedTokens": "Оброблені токени",
+    "effective1MTokens": "Ефективні токени $ / 1M",
+    "cacheHitRate": "Швидкість удару кешу",
+    "requests": "Запити",
+    "outputTokens": "Вихідні токени",
+    "input": "Вхід",
+    "cacheRead": "Читання кешу",
+    "cacheWrite": "Запис у кеш",
+    "output": "Вихідний",
+    "resumeCommandCopied": "Резюме командний скопійований",
+    "couldNotCopyToTheClipboard": "Чи не скопіювати на буфер",
+    "costByTokenType": "Вартість за типом токени",
+    "tokensByTypeNoPublishedPrice": "Токени за типом (без ціни)",
+    "topProjects": "Кращі проекти",
+    "sessionsUsingThisModel": "За допомогою цієї моделі",
+    "sessionTotalsMostCostlyFirst": "· сесія в цілому, найдорожче",
+    "noSessionsInThisPeriod": "Немає сеансів в цьому періоді.",
+    "outside": "поза",
+    "open": "Відкрито",
+    "resumeCommand": "Командування резюме",
+    "moreSessions": "{count} більше сеансу з меншою кількістю. | {count} більше сеансів з меншою кількістю. | {count} більше сеансів з меншою кількістю. | {count} більше сеансів з меншою кількістю."
+  },
+  "usage": {
+    "groups": {
+      "noProject": "Немає проекту",
+      "outside": "Зовнішній AgentKeeper",
+      "noRole": "Немає ролі",
+      "noAgency": "Без агентства",
+      "other": "Інше ({count})"
+    }
+  }
+}

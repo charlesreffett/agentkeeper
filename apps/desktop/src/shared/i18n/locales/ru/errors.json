@@ -1,0 +1,302 @@
+{
+  "agent": {
+    "teamIsPausedForSoloWork": "Команда приостановлена ​​для сольной работы.",
+    "theDestinationClosedBeforeAcknowledgingThe": "Пункт назначения закрылся до подтверждения поворота.",
+    "recoveryWasCancelled": "Восстановление отменено.",
+    "sessionIsRestartingTryAgainIn": "Сессия перезапускается. Повторите попытку через минуту.",
+    "thePausedTurnIsResumingTry": "Приостановленный поворот возобновляется. Повторите попытку через минуту.",
+    "theSessionChangedSendYourMessage": "Сессия изменилась. Отправьте сообщение еще раз.",
+    "thisMessageIsStillBeingPrepared": "Это сообщение еще готовится. Попробуйте управлять им еще раз.",
+    "theSessionEndedBeforeTheMessage": "Сеанс завершился прежде, чем сообщение успело его направить.",
+    "theSessionEndedBeforeTheEdit": "Сеанс завершился до того, как изменения дошли до агента; сообщение удерживается.",
+    "noPersistedSessionFoundForId": "Для идентификатора \"{localId}\" не найден постоянный сеанс.",
+    "sessionIsRestarting": "Сессия перезапускается.",
+    "sessionIsAlreadyRestarting": "Сеанс {localId} уже перезапускается.",
+    "aQueuedMessageHasAnImage": "Сообщение в очереди имеет изображение. Удалите его или выберите ремень с возможностью изображения.",
+    "editingAcrossHarnessSwitchesIsUnavailable": "Редактирование переключателей инструментов недоступно.",
+    "interruptedDuringRecovery": "Прервано во время восстановления",
+    "usageLimitReached": "Достигнут лимит использования — {detail}",
+    "agenciesUnsupported": "Инструмент «{harness}» не может управлять агентствами — для координации нескольких агентов требуется MCP и ограничение инструментов, которые этот инструмент не поддерживает.",
+    "reconnectFailed": "Не удалось переподключиться — {detail}",
+    "sessionWasNotFound": "Сеанс {id} не найден.",
+    "selectTeamMember": "Выберите члена команды и просмотрите его передачу.",
+    "sessionHasNoAgent": "В сеансе нет агента.",
+    "chooseHarness": "Выберите инструмент.",
+    "unknownHarness": "Неизвестная инструмент.",
+    "modelUnavailable": "Выбранная модель недоступна для этого инструмента.",
+    "capabilitiesChanged": "Возможности инструмента изменились. Перезагрузите предварительный просмотр.",
+    "teamNotSettled": "Подождите, пока команда успокоится, или сначала верните одиночную роль в командный режим.",
+    "waitForTurn": "Прежде чем переключаться, дождитесь завершения текущего хода."
+  },
+  "appUpdater": {
+    "noApplicationUpdateIsAvailable": "Обновление приложения недоступно",
+    "theApplicationUpdateHasNotFinished": "Обновление приложения не завершило загрузку",
+    "installedOnly": "Обновления доступны только в установленных сборках."
+  },
+  "commands": {
+    "commandIsAmbiguousChooseASpecific": "Команда /{id} неоднозначна; выберите конкретный источник команд.",
+    "commandIdMustUseLowercaseLetters": "Идентификатор команды должен содержать строчные буквы, цифры и одиночные дефисы.",
+    "commandIdentityCannotBeChangedWhile": "Идентификатор команды не может быть изменен во время редактирования.",
+    "commandIsNoLongerInstalled": "Команда больше не установлена.",
+    "pluginCommandsAreReadOnly": "Команды плагина доступны только для чтения.",
+    "refusingToRemoveACommandOutside": "Отказ в удалении команды за пределами зарегистрированных каталогов команд.",
+    "resolveTheSameIdConflictBefore": "Устраните конфликт одинаковых идентификаторов, прежде чем сделать эту команду общей.",
+    "commandIsOutsideRegisteredCommandDirectories": "Команда находится за пределами зарегистрированных каталогов команд.",
+    "aSharedCommandNamedAlreadyExists": "Общая команда с именем «{id}» уже существует.",
+    "couldNotCreateCompatibilityLink": "Не удалось создать ссылку совместимости.",
+    "generationReturnedUnexpectedFormatTryRephrasing": "Генерация вернула неожиданный формат — попробуйте перефразировать подсказку."
+  },
+  "contextStore": {
+    "aSelectedImageIsMissingOr": "Выбранное изображение отсутствует или повреждено. Просмотрите контекст сеанса."
+  },
+  "harnessUpdates": {
+    "harnessCanTBeUpdatedFrom": "Инструмент {harnessId} не может быть обновлен с AgentKeeper.",
+    "isAlreadyUpdating": "{name} уже обновляется.",
+    "runInTerminal": "{name} не может быть обновлен с AgentKeeper. Запустите {command} в терминале.",
+    "updatedTo": "Обновлен до {version}.",
+    "exitedCode": "`{command}` завершился с кодом {code}.",
+    "unknownInstaller": "{name} был установлен с помощью инструмента, который AgentKeeper не распознает. Обновите его так, как вы его установили.",
+    "stillOn": "Все еще на {version}; программа обновления не нашла ничего нового.",
+    "sameVersion": "та же версия",
+    "exitedSignal": "`{command}` завершился с сигналом."
+  },
+  "acp": {
+    "cursorCliDoesNotReportPlan": "Cursor CLI пока не сообщает об ограничениях плана.",
+    "binaryNotFoundInstallOrConfigure": "Бинарный файл {name} не найден — установите `{binary}` или настройте путь к его бинарнику в настройках.",
+    "didNotReturnASessionId": "{name} не вернул идентификатор сеанса",
+    "sessionLoadTimedOut": "{name} тайм-аут сеанса/загрузки"
+  },
+  "claudeCode": {
+    "claudeCodeReleaseFeedAnswered": "Лента выпуска Claude Code ответила {status}",
+    "promptFailed": "Не удалось выполнить запрос: {detail}.",
+    "thisClaudeAgentSdkVersionCannot": "Эта версия Claude Agent SDK не может отзывать сообщения из очереди."
+  },
+  "codexAppServer": {
+    "codexAppServerDidNotRespond": "Сервер приложений Codex не ответил вовремя.",
+    "codexAppServerExitedBeforeResponding": "Сервер приложений Codex завершил работу до ответа."
+  },
+  "codex": {
+    "codexReturnedNoPlanLimits": "Codex не вернул никаких ограничений плана.",
+    "codexBinaryNotFoundInstallCodex": "Бинарный файл Codex не найден — установите `codex`, установите CODEX_BIN или настройте путь к папке в настройках."
+  },
+  "grokUsage": {
+    "grokDoesNotReportPlanLimits": "Grok пока не сообщает об ограничениях плана за пределами своего приложения."
+  },
+  "maintenance": {
+    "npmRegistryAnsweredFor": "Реестр npm ответил {status} на {pkg}",
+    "npmRegistryReturnedNoVersionFor": "Реестр npm не вернул версию для {pkg}."
+  },
+  "opencode": {
+    "opencodeDoesNotReportPlanLimits": "OpenCode пока не сообщает об ограничениях плана.",
+    "failedToCreateOpencodeSession": "Не удалось создать сеанс OpenCode: {detail}.",
+    "opencodePromptFailed": "Ошибка запроса OpenCode: {status}.",
+    "timeoutWaitingForOpencodeServerTo": "Таймаут ожидания запуска сервера OpenCode после {timeout}ms",
+    "opencodeServerExitedWithCode": "Сервер OpenCode закрыт с кодом {code}",
+    "failedToConnectOpencodeMcpServer": "Не удалось подключиться к серверу OpenCode MCP '{name}' {detail}.",
+    "opencodeEventStreamEndedBeforeThe": "Поток событий OpenCode завершился до завершения хода"
+  },
+  "ipc": {
+    "projectNameIsRequired": "Укажите название проекта.",
+    "sourceFolderMustBeADirectory": "Исходная папка должна быть каталогом",
+    "directoryAlreadyExists": "Каталог уже существует: {projectPath}.",
+    "pluginDeveloperModeIsDisabled": "Режим разработчика плагина отключен.",
+    "pluginInstallationCancelled": "Установка плагина отменена",
+    "enablePluginDeveloperModeInSettings": "Включите режим разработчика плагинов в настройках перед загрузкой распакованных плагинов.",
+    "noUpdateAvailableForPlugin": "Для плагина {pluginId} нет обновлений.",
+    "providerNotAvailable": "Провайдер недоступен",
+    "theOriginalConversationIsUnavailable": "Исходный разговор недоступен.",
+    "openTheExistingTrackedSessionInstead": "Вместо этого откройте существующий отслеживаемый сеанс.",
+    "onlyCompletedSoloConversationsCanBe": "Только завершенные одиночные разговоры могут быть открыты повторно.",
+    "fileSearchIsLimitedToRegistered": "Поиск файлов ограничен зарегистрированными проектами и их рабочими деревьями.",
+    "planNotFound": "План «{planId}» не найден.",
+    "retentionMustBeAPositiveWhole": "Срок хранения должен быть положительным целым числом дней или нулевым.",
+    "doesNotProvideAnAuthenticationAction": "{name} не обеспечивает действие аутентификации."
+  },
+  "orchestrator": {
+    "agencyNotFound": "Агентство \"{agencyId}\" ({agencyScope}) не найдено.",
+    "agencyHasNoRoles": "Агентство не имеет ролей.",
+    "agencyHasNoEntryPoints": "Агентство не имеет точек входа.",
+    "roleReferencedByAgencyNotFound": "Роль \"{roleId}\", на которую ссылается агентство, не найдена.",
+    "roleIsUnavailableCheckTheAgency": "Роль недоступна. Проверьте конфигурацию агентства.",
+    "agencyNoLongerExists": "Агентства \"{agencyId}\" ({agencyScope}) больше не существует."
+  },
+  "planOrchestration": {
+    "couldNotFindABaseBranch": "Не удалось найти базовую ветку (пробовал origin/HEAD, origin/main, origin/master, main, master).",
+    "thisSessionHasNoWorkingDirectory": "В этом сеансе нет рабочего каталога для просмотра.",
+    "uncommittedChangesToTrackedFilesCommit": "Незафиксированные изменения в отслеживаемых файлах. Сначала фиксируйте — квитанция о проверке охватывает одну конкретную фиксацию.",
+    "noCommitsAheadOfNothingTo": "Никаких коммитов перед {ref}; нечего пересматривать."
+  },
+  "pluginArchive": {
+    "invalidZip": "Неверный почтовый индекс",
+    "pluginPackageExceedsThe200Mib": "Размер пакета плагинов превышает лимит сжатия в 200 МБ.",
+    "pluginArchiveContainsTooManyEntries": "Архив плагина содержит слишком много записей",
+    "unsupportedArchiveEntry": "Неподдерживаемая запись в архиве: {fileName}.",
+    "pluginArchiveExpandsBeyondThe200": "Архив плагина превышает лимит в 200 МБ.",
+    "suspiciousCompressionRatio": "Подозрительная степень сжатия: {fileName}.",
+    "manifestJsonNotFoundInAkp": "Manifest.json не найден в пакете .akp",
+    "pluginArchiveHasASuspiciousOverall": "Архив плагина имеет подозрительную общую степень сжатия.",
+    "couldNotReadZipEntry": "Не удалось прочитать ZIP-запись",
+    "invalidOrMissing": "Недействителен или отсутствует {wanted}.",
+    "couldNotRead": "Не удалось прочитать {wanted}",
+    "exceedsItsSizeLimit": "{wanted} превышает предел размера"
+  },
+  "pluginManager": {
+    "mustBeAValidUrl": "{label} должен быть действительным URL.",
+    "mustUseHttps": "{label} должен использовать HTTPS",
+    "mustNotContainCredentials": "{label} не должен содержать учетные данные.",
+    "pluginPackageMustBeARegular": "Пакет плагина должен представлять собой обычный файл.",
+    "pluginPackageExceedsThe200Mib": "Пакет плагинов превышает лимит в 200 МБ",
+    "downloadFailed": "Не удалось загрузить: {status} {url}.",
+    "pluginPackageDownloadReturnedNoBody": "Загрузка пакета плагина не вернула тело",
+    "invalidManifest": "Неверный манифест: {detail}.",
+    "pluginIsAlreadyInstalledUseUpdateplugin": "Плагин {id} уже установлен. Вместо этого используйте updatePlugin().",
+    "providerNotAvailable": "Провайдер недоступен",
+    "providerViewNotAvailable": "Представление поставщика недоступно",
+    "pluginNotFound": "Плагин {pluginId} не найден",
+    "sha256MismatchForExpectedGot": "Несоответствие SHA-256 для {pluginId}: ожидался {expected}, получен {actual}.",
+    "invalidManifestInUpdatePackage": "Неверный манифест в пакете обновления",
+    "provideExactlyOnePluginFileOr": "Предоставьте ровно один файл плагина или обновите манифест URL.",
+    "failedToFetchPluginManifest": "Не удалось получить манифест плагина: {status}.",
+    "urlDidNotReturnAValid": "URL не вернул действительный манифест обновления плагина.",
+    "noCompatibleReleaseFoundInUpdate": "В манифесте обновления не найден совместимый выпуск",
+    "sha256MismatchExpectedGot": "Несоответствие SHA-256: ожидался {expected}, получен {actual}.",
+    "pluginDeveloperModeIsDisabled": "Режим разработчика плагина отключен.",
+    "noPendingInstallFoundItMay": "Не найдено ожидающих установки — возможно, срок их действия истек",
+    "pendingInstallExpiredReviewThePackage": "Срок ожидания установки истек; просмотрите пакет еще раз",
+    "theDevelopmentPluginManifestChangedAfter": "Манифест плагина разработки изменен после проверки.",
+    "theStagedPluginPackageChangedAfter": "Пакет подготовленного плагина изменен после проверки.",
+    "cannotUninstallBundledPlugin": "Невозможно удалить прилагаемый плагин {pluginId}.",
+    "pluginPermissionsChangedReviewAndApprove": "Разрешения плагина изменены. Просмотрите и одобрите их, прежде чем включать этот плагин.",
+    "developmentPluginAuthorityChangedAfterReview": "Полномочия плагина разработки изменены после проверки",
+    "packageUrl": "Пакет плагинов URL",
+    "updateUrl": "Обновление плагина URL",
+    "updateManifestUrl": "Манифест обновления плагина URL"
+  },
+  "pushReviewPolicy": {
+    "reviewerDidNotReturnJson": "Рецензент не вернул JSON."
+  },
+  "roles": {
+    "unexpectedResponseShapeFromClaude": "Неожиданная форма ответа от Claude",
+    "cliNotFoundMakeSureThe": "CLI не найден — убедитесь, что пакет агента установлен.",
+    "roleGenerationFailed": "Не удалось создать роль: {detail}.",
+    "unknownError": "неизвестная ошибка"
+  },
+  "sessionContext": {
+    "sessionNoLongerExists": "Сеанс больше не существует.",
+    "sessionChangedRefreshThePreviewAnd": "Сессия изменена. Обновите предварительный просмотр и повторите попытку.",
+    "imageUnavailable": "Изображение недоступно.",
+    "describeOrDeselectImagesForThis": "Опишите или отмените выбор изображений для этого текстового адаптера.",
+    "selectAndDescribeEachInterruptedImage": "Выберите и опишите каждое прерванное изображение или выберите инструмент, поддерживающий изображение.",
+    "selectUpTo8ImagesTotaling": "Выберите до 8 изображений общим объемом 12 МБ.",
+    "shortenYourNotesOrRemoveSome": "Сократите свои заметки или удалите некоторые булавки, чтобы они соответствовали бюджету контекста."
+  },
+  "skills": {
+    "skillsCliFailed": "навыки CLI не удалось: {detail}",
+    "skillIsNoLongerInstalled": "Навык больше не устанавливается.",
+    "refusingToRemoveASkillOutside": "Отказ в удалении навыка за пределами зарегистрированных каталогов навыков.",
+    "theSkillSOwningProjectIs": "Проект владельца навыка неизвестен.",
+    "resolveTheSameNameSkillConflict": "Разрешите конфликт одноименных навыков, прежде чем сделать этот навык доступным повсюду.",
+    "thisSkillIsLinkedFromOutside": "Этот навык связан с внешним каталогом зарегистрированных навыков и не может быть безопасно принят.",
+    "aCanonicalSkillNamedAlreadyExists": "Канонический навык под названием «{id}» уже существует.",
+    "couldNotLinkTheCanonicalSkill": "Не удалось связать канонический навык с «{source}».",
+    "generationReturnedUnexpectedFormatTryRephrasing": "Генерация вернула неожиданный формат — попробуйте перефразировать подсказку.",
+    "cliNotFoundInPathMake": "CLI не найден в PATH — убедитесь, что пакет агента установлен.",
+    "skillGenerationFailed": "Не удалось создать навык: {detail}.",
+    "skillIdMustUseLowercaseLetters": "Идентификатор навыка должен содержать строчные буквы, цифры и одиночные дефисы.",
+    "couldNotContact": "Не удалось связаться с {repo} для разрешения SHA фиксации — проверьте сетевое соединение.",
+    "pathGone": "«{path}» больше не существует в ветке «{branch}» {repo}. Репозиторий мог измениться с момента создания этой ссылки ({commit})."
+  },
+  "store": {
+    "projectNotFound": "Проект не найден: {oldPath}",
+    "thatSourceFolderIsAlreadyUsed": "Эта исходная папка уже используется другим проектом."
+  },
+  "terminal": {
+    "failedToSpawnTerminal": "Не удалось создать терминал: {err}."
+  },
+  "usageLimitHolds": {
+    "reviewTheInterruptedRequestBeforeContinuing": "Прежде чем продолжить, просмотрите прерванный запрос."
+  },
+  "scanner": {
+    "usageScannerExitedBeforeFinishingCode": "Сканер использования закрыт до завершения (код {code})"
+  },
+  "worktrees": {
+    "isNotAGitRepository": "{projectPath} не является репозиторием git.",
+    "exhaustedSearchForAFreeBranch": "Утомлен поиск свободного названия ветки, начинающегося с «{base}».",
+    "cannotCreateWorktreeBaseRefDoes": "Невозможно создать рабочее дерево: базовая ссылка «{baseRef}» не существует.",
+    "gitWorktreeAddFailed": "Не удалось добавить рабочее дерево git: {message}."
+  },
+  "database": {
+    "unrecognizedVersion": "нераспознанная версия схемы",
+    "supported": "Эта сборка поддерживает устаревшие базы данных эпохи {oldest} и эпохи {current} до версии {revision}.",
+    "interruptedTitle": "AgentKeeper не удалось завершить обновление базы данных.",
+    "interruptedDetail": "Предыдущая замена базы данных была прервана, и ее файлы находятся в неожиданном состоянии.",
+    "backups": "Резервные копии: {path}",
+    "newerTitle": "База данных AgentKeeper взята из более новой версии.",
+    "newerDetail": "Установите последнюю версию AgentKeeper, чтобы открыть ее. Эта база данных не была изменена.",
+    "olderTitle": "База данных AgentKeeper слишком старая для этой версии.",
+    "olderDetail": "Установите версию моста, указанную в примечаниях к выпуску AgentKeeper, откройте ее один раз, чтобы обновить базу данных, а затем обновите ее до этой версии.",
+    "repairTitle": "База данных AgentKeeper требует ремонта.",
+    "repairDetail": "История схемы базы данных не соответствует ни одной выпущенной сборке AgentKeeper, поэтому она не была обновлена.",
+    "repairRestore": "Восстановите копию из {path} или переместите базу данных в сторону, чтобы начать все заново.",
+    "version": "эпоха {epoch}, ревизия {revision}",
+    "interruptedPreserved": "AgentKeeper сохранял каждый файл базы данных и не делал выбора между ними.",
+    "path": "База данных: {path}",
+    "yourVersion": "Ваша база данных находится по адресу {version}. {supported}",
+    "notModified": "Эта база данных не была изменена."
+  },
+  "git": {
+    "truncated": "…(усечено)",
+    "pushFailed": "Не удалось отправить git.",
+    "pullFailed": "Не удалось получить git.",
+    "switchFailed": "Переключение git не удалось",
+    "branchExists": "Ветка \"{branch}\" уже существует."
+  },
+  "harness": {
+    "usageLimitReached": "Достигнут лимит использования — {detail}",
+    "authFailed": "Аутентификация не удалась — {detail}",
+    "turnFailed": "Поворот ремня не удался",
+    "turnFailedWithReason": "Ошибка поворота инструмента ({reason})"
+  },
+  "models": {
+    "fixedAtStart": "Этот инструмент фиксирует модель при запуске сеанса.",
+    "waitForTurn": "Прежде чем менять модель, дождитесь завершения текущего хода.",
+    "terminalSession": "Невозможно изменить модель в завершившемся сеансе."
+  },
+  "reset": {
+    "appSettings": "настройки приложения: {detail}",
+    "projectDefinitions": "определения проекта: {detail}",
+    "globalDefinitions": "глобальные определения: {detail}"
+  },
+  "voice": {
+    "addApiKey": "Добавьте клавишу API в настройки голоса.",
+    "keychainUnavailable": "Невозможно получить доступ к голосовому ключу API в системной связке ключей.",
+    "enterServerAddress": "Введите адрес сервера HTTP или HTTPS.",
+    "unreachable": "Невозможно связаться с речевым сервером. Проверьте адрес и подключение.",
+    "rejectedKey": "Речевой сервер отклонил ключ API.",
+    "httpStatus": "Речевой сервер вернул HTTP {status}",
+    "configChanged": "Голосовая конфигурация изменена или текст слишком длинный",
+    "noApiKeyNeeded": "Этот движок не использует ключ API.",
+    "enterApiKey": "Введите ключ API.",
+    "setServerFirst": "Установите адрес сервера перед сохранением ключа",
+    "unknownEngine": "Неизвестный двигатель {id}",
+    "unavailable": "Недоступно",
+    "noEngine": "Нет доступного двигателя",
+    "downloadFailed": "Не удалось загрузить модель Whisper.",
+    "integrityFailed": "Проверка целостности модели не удалась",
+    "whisperLocal": "Whisper · на этом устройстве",
+    "downloadModel": "Загрузите модель в настройках Voice",
+    "tinyModel": "Крошечный · многоязычный (78 МБ)",
+    "appleDisclosure": "Если этот Mac не распознает язык на устройстве, Apple может обрабатывать ваш звук на своих серверах.",
+    "requiresMacos": "Требуется macOS",
+    "buildHelper": "Сначала создайте речевой помощник macOS.",
+    "appleFailed": "Apple Speech не удалось. Проверьте разрешения и язык распознавания речи.",
+    "systemSpeech": "Системная речь",
+    "selectElevenVoice": "Выберите голос ElevenLabs",
+    "audioTooLong": "Ожидается до пяти минут монофонического звука PCM16.",
+    "invalidResponse": "Неверный речевой ответ",
+    "invalidResult": "Неверный результат речи",
+    "emptyResponse": "Пустой речевой ответ",
+    "synthesisFailed": "Синтез речи не удался",
+    "transcriptionFailed": "Транскрипция не удалась. Проверьте настройки голоса на рабочем столе."
+  }
+}

@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Записувати мовлення для диктування та голосових розмов.";
+"NSSpeechRecognitionUsageDescription" = "Перетворювати продиктоване мовлення на повідомлення.";

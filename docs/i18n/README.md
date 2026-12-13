@@ -405,10 +405,10 @@ ratchet, to keep the deliberately English prompts visible in the inventory.
 
 ### 6.7 Voice
 
-When the user has not set a voice language, STT and TTS should follow the
-session language (§4.3), then the app locale. Today the defaults are `'en'` in `stt/http.ts` and `'auto'` in
-`stt/local.ts`. Map each variant to Apple Speech and TTS voice codes, preferring
-the user's region when the engine has it:
+When the user has not set a voice language, STT and TTS follow the app locale.
+Phase 1b adds the session-language preference ahead of that fallback. Map each
+variant to Apple Speech and TTS voice codes, preferring the user's region when
+the engine has it:
 
 - `en` → `en-US`
 - `en-GB` → `en-GB`
@@ -432,8 +432,8 @@ app locale.
 
 ### 6.9 macOS and Windows packaging
 
-- **`electronLanguages`**: `en-GB` ships with the British English overlay. Add `ru`, `uk`, `es`, `es-419`, `fr` as those catalogs ship.
-- **Usage descriptions.** `mac.extendInfo` cannot localize them. Add `build/<lang>.lproj/InfoPlist.strings` (`en_GB`, `ru`, `uk`, `es`, `es_419`, `fr`, `fr_CA`) for `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription`, copied with `mac.extraResources`. Set `CFBundleLocalizations` and `CFBundleDevelopmentRegion = en`. Do the same in `native/speech-helper/Info.plist`.
+- **`electronLanguages`**: `en-US`, `en-GB`, `ru`, and `uk` ship now. Add `es`, `es-419`, and `fr` as those catalogs ship.
+- **Usage descriptions.** `mac.extendInfo` keeps the English fallback. `build/ru.lproj/InfoPlist.strings` and `build/uk.lproj/InfoPlist.strings` supply localized microphone and speech-recognition prompts through `mac.extraResources`. The main and speech-helper plists declare the shipped localizations. The three English fallback descriptions remain documented in the inventory.
 - **The copyright line** ("Copyright © 2024") stays untranslated.
 
 ## 7. Delivery plan

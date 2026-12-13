@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fallbackChain, matchSystemLocale, resolveFormatLocale, variantForTag, type LocaleId } from './locales'
+import { fallbackChain, matchSystemLocale, resolveFormatLocale, speechLocale, variantForTag, type LocaleId } from './locales'
 
 const ALL: LocaleId[] = ['en', 'en-GB', 'ru', 'uk', 'es-ES', 'es-419', 'fr', 'fr-CA']
 
@@ -55,5 +55,13 @@ describe('resolveFormatLocale', () => {
 
   it('falls back to the catalog speech region without system languages', () => {
     expect(resolveFormatLocale('match', [], 'uk')).toBe('uk-UA')
+  })
+})
+
+describe('speechLocale', () => {
+  it('uses the supported speech region for each shipped language', () => {
+    expect(speechLocale('ru')).toBe('ru-RU')
+    expect(speechLocale('uk')).toBe('uk-UA')
+    expect(speechLocale('en-XA')).toBe('en-US')
   })
 })

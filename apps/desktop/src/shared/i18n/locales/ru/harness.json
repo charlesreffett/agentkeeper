@@ -1,0 +1,94 @@
+{
+  "permission": {
+    "claude": {
+      "bypassPermissions": "Полный доступ",
+      "acceptEdits": "Автоматическое принятие изменений",
+      "manual": "Контролируемый",
+      "dontAsk": "Не спрашивай",
+      "auto": "Авто",
+      "plan": "План",
+      "bypassPermissionsHint": "Разрешить команды и редактирование без подсказок.",
+      "acceptEditsHint": "Утвердить изменения; другие действия соответствуют вашим правилам разрешений.",
+      "manualHint": "Действия, не разрешенные вашими правилами разрешений, требуют одобрения.",
+      "dontAskHint": "Запрещайте все, что не разрешено вашими правилами разрешений.",
+      "autoHint": "Claude решает, какие действия требуют одобрения.",
+      "planHint": "Прежде чем вносить изменения, составьте план."
+    },
+    "codex": {
+      "readOnly": "Только чтение",
+      "readOnlyHint": "Команды выполняются в изолированной программной среде и не могут записывать файлы.",
+      "workspaceWrite": "Рабочая область записи",
+      "workspaceWriteHint": "Команды могут писать только внутри рабочей области.",
+      "fullAccess": "Полный доступ",
+      "fullAccessHint": "Никакой песочницы и запросов на одобрение."
+    }
+  },
+  "config": {
+    "claudeConfigDir": "Каталог конфигурации",
+    "claudeConfigDirHint": "Используйте отдельный профиль Claude Code, не меняя HOME.",
+    "anthropicApiKey": "Ключ Anthropic API",
+    "anthropicApiKeyHint": "Дополнительный консольный ключ API, хранящийся в связке ключей OS.",
+    "authenticate": "Аутентификация",
+    "codexHome": "Codex домой",
+    "codexHomeHint": "Используйте отдельный профиль Codex.",
+    "openaiApiKey": "Ключ OpenAI API",
+    "apiKeyHint": "Дополнительный ключ API, хранящийся в связке ключей OS."
+  },
+  "limits": {
+    "weekly": "Еженедельно",
+    "weeklyScoped": "Еженедельно · {scope}",
+    "fiveHour": "5-часовой",
+    "usageLimit": "Лимит использования",
+    "days": "{count} день | {count} дня | {count} дней | {count} дня",
+    "hours": "{count} час | {count} часа | {count} часов | {count} часа",
+    "apps": "приложения",
+    "extraUsage": "Дополнительное использование (ежемесячно)",
+    "claudeNotReported": "Claude Code не сообщил об ограничениях использования.",
+    "notAvailableForLogin": "Ограничения плана недоступны для этого входа.",
+    "subscriptionOnly": "Ограничения плана применяются только к подпискам Claude; Использование ключей API, Bedrock и Vertex взимается за каждый токен.",
+    "apiKeyLogin": "Ограничения плана применяются только к подпискам Claude; для этого входа используется ключ API, оплата осуществляется за каждый токен.",
+    "codexNotReported": "Codex не сообщил об ограничениях плана для этого входа.",
+    "noCodexSessions": "Сеансы Codex не найдены.",
+    "noRecentCodexActivity": "Ни одно из недавних действий Codex пока не сообщало об ограничениях плана."
+  },
+  "exit": {
+    "code": "Инструмент отключен с кодом {code}.",
+    "signal": "Инструмент отключен с сигналом {signal}."
+  },
+  "auth": {
+    "signedInAs": "Выполнен вход как {account}.",
+    "notSignedInCursor": "Не выполнен вход в Cursor.",
+    "reliesOnOwnLogin": "Полагается на собственный логин {name}.",
+    "claudeBinaryNotFound": "Бинарный файл Claude не найден — установите Claude Code, установите CLAUDE_BIN или настройте путь к корзине в настройках.",
+    "anthropicKeyStored": "Ключ Anthropic API хранится в связке ключей.",
+    "claudeLoginConfigured": "Логин Claude Code настроен.",
+    "claudeNotAuthenticated": "Не аутентифицировано — запустите `claude auth login`.",
+    "versionFailed": "Ошибка `{command}`: {detail}.",
+    "claudeNotOnPath": "`claude` не найден в PATH — установите Claude Code или установите CLAUDE_BIN.",
+    "codexLoginConfigured": "Логин Codex настроен.",
+    "codexNotAuthenticated": "Не аутентифицирован — запустите `codex login`.",
+    "notSignedInGrok": "Не выполнен вход в Grok.",
+    "signedInGrok": "Выполнен вход в Grok.",
+    "opencodeBinaryNotFound": "Бинарный файл OpenCode не найден — установите `opencode`, установите OPENCODE_BIN или настройте путь к корзине в настройках.",
+    "opencodeNotOnPath": "`opencode` не найден в PATH — установите opencode или установите OPENCODE_BIN.",
+    "loggedIn": "Выполнен вход: {providers}.",
+    "alsoApiKey": "Сеансы {detail} также могут использовать сохраненный ключ Anthropic API.",
+    "opencodeNotAuthenticated": "Не аутентифицировано — запустите «авторизацию с открытым кодом» или добавьте ключ Anthropic API в настройках.",
+    "noOpencodeProviders": "Нет провайдеров входа в систему с использованием открытого кода.",
+    "apiKeyConfigured": "Ключ API настроен.",
+    "reliesOnBinaryLogin": "Полагается на собственный логин двоичного файла."
+  },
+  "errors": {
+    "defaultModel": "По умолчанию",
+    "acpRequestFailed": "Запрос ACP не выполнен",
+    "codexRejected": "Codex отклонил запрос.",
+    "codexTurnFailed": "Codex ход не удался",
+    "turnFailed": "поворот не удался",
+    "opencodeSessionErrored": "Сеанс OpenCode завершился с ошибкой",
+    "opencodeUnknownError": "Неизвестная ошибка OpenCode"
+  },
+  "transcript": {
+    "interrupted": "Прервано.",
+    "edited": "Отредактировано {path}"
+  }
+}
