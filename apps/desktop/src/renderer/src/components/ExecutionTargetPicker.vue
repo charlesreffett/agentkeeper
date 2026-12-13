@@ -4,6 +4,7 @@ import { Bot, Check, ChevronDown, Network, Search } from '@/components/icons/app
 import HarnessIcon from '@/components/icons/HarnessIcon.vue'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { HintTooltip } from '@/components/ui/tooltip'
 import { useActiveHarness, useHarnessList } from '@/composables/useHarness'
 import { formatContextWindow, useModelsQuery, type ModelOption } from '@/composables/useModelsQuery'
 import { resolvePermissionMode } from '@shared/permission-mode'
@@ -167,20 +168,22 @@ function chooseAgency(agency: Agency) {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <button
-        type="button"
-        class="flex items-center gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-        :class="display === 'field'
-          ? 'h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm'
-          : 'h-7 max-w-48 rounded-lg px-2 text-xs'"
-      >
-        <Network v-if="selectedAgency" class="size-3.5 shrink-0" />
-        <HarnessIcon v-else-if="harnessId" :harness-id="harnessId" :harness-name="selectedHarnessName ?? harnessId" decorative class="size-3.5 shrink-0" />
-        <Bot v-else class="size-3.5 shrink-0" />
-        <span class="truncate">{{ displayedTriggerLabel }}</span>
-        <span v-if="selectedAgency" class="shrink-0 text-[10px]">{{ selectedAgency.roles.length }} roles</span>
-        <ChevronDown class="size-3 shrink-0" />
-      </button>
+      <HintTooltip :label="allowAgencies ? 'Model or agency' : 'Model'" :disabled="open || display === 'field'">
+        <button
+          type="button"
+          class="flex items-center gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          :class="display === 'field'
+            ? 'h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm'
+            : 'h-7 max-w-48 rounded-lg px-2 text-xs'"
+        >
+          <Network v-if="selectedAgency" class="size-3.5 shrink-0" />
+          <HarnessIcon v-else-if="harnessId" :harness-id="harnessId" :harness-name="selectedHarnessName ?? harnessId" decorative class="size-3.5 shrink-0" />
+          <Bot v-else class="size-3.5 shrink-0" />
+          <span class="truncate">{{ displayedTriggerLabel }}</span>
+          <span v-if="selectedAgency" class="shrink-0 text-[10px]">{{ selectedAgency.roles.length }} roles</span>
+          <ChevronDown class="size-3 shrink-0" />
+        </button>
+      </HintTooltip>
     </PopoverTrigger>
     <PopoverContent align="start" :collision-padding="8" class="flex w-[min(460px,calc(100vw-1rem))] max-h-[var(--reka-popover-content-available-height)] flex-col overflow-hidden border-muted-foreground/40 p-0">
       <Tabs v-if="canSelectAgency" v-model="tab" class="shrink-0 border-b border-border p-1.5 dark:border-white/30">

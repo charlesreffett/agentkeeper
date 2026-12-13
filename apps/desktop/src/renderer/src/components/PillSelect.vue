@@ -7,6 +7,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu'
+import { HintTooltip } from '@/components/ui/tooltip'
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -14,6 +15,8 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   align?: 'start' | 'center' | 'end'
   triggerClass?: string
+  /** Hover hint for the trigger. */
+  tooltip?: string
 }>(), {
   align: 'start',
 })
@@ -31,18 +34,20 @@ const currentLabel = computed(
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
-      <button
-        type="button"
-        :disabled="disabled"
-        class="flex items-center gap-1 text-[11px] text-muted-foreground bg-transparent border-none outline-none shrink-0"
-        :class="[
-          disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:text-foreground transition-colors',
-          triggerClass,
-        ]"
-      >
-        <span class="truncate">{{ currentLabel }}</span>
-        <ChevronDown class="h-3 w-3 shrink-0" />
-      </button>
+      <HintTooltip :label="tooltip" :disabled="!tooltip">
+        <button
+          type="button"
+          :disabled="disabled"
+          class="flex items-center gap-1 text-[11px] text-muted-foreground bg-transparent border-none outline-none shrink-0"
+          :class="[
+            disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:text-foreground transition-colors',
+            triggerClass,
+          ]"
+        >
+          <span class="truncate">{{ currentLabel }}</span>
+          <ChevronDown class="h-3 w-3 shrink-0" />
+        </button>
+      </HintTooltip>
     </DropdownMenuTrigger>
     <DropdownMenuContent :align="align" class="min-w-[8rem]">
       <DropdownMenuItem
