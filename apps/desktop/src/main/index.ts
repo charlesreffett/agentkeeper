@@ -30,6 +30,8 @@ import { init as initCostLedger, flush as flushCostLedger } from './cost-ledger'
 import { initDb } from './db/index'
 import { approvalBroker } from './approvals'
 import { markInterruptedRuns, stopAllRuns } from './project-actions'
+import { reconcileAllWorktrees } from './worktrees'
+import { recentProjectsStore } from './store'
 import { describeDatabaseStartupFailure } from './db/startup-errors'
 import { startUsageScanner, stopUsageScanner } from './usage/scanner'
 import { runLegacyImport } from './db/legacy-import'
@@ -313,6 +315,7 @@ app.whenReady().then(async () => {
   // Agents from the last run are gone, so nothing can answer their prompts.
   approvalBroker.expireStale()
   markInterruptedRuns()
+  void reconcileAllWorktrees(recentProjectsStore.list().map((p) => p.path))
   initPricing()
   initCostLedger(userData)
   pruneLegacyBundledPlugins()

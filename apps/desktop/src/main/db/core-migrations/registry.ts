@@ -4,6 +4,7 @@ import sessionContext from './010_session_context'
 import sessionResponseLanguage from './011_session_response_language'
 import approvals from './012_approvals'
 import projectActions from './013_project_actions'
+import taskCleanup from './014_task_cleanup'
 
 // Only migrations newer than the current epoch checkpoint live here; fresh
 // databases use the snapshot instead. Add entries with
@@ -15,4 +16,5 @@ export const coreMigrations: readonly Migration[] = [
   sessionResponseLanguage,
   approvals,
   projectActions,
+  taskCleanup,
 ]

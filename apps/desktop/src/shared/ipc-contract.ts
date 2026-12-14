@@ -409,6 +409,24 @@ export interface LifecycleReport {
   runs: ActionRun[]
 }
 
+export type WorktreeRecordStatus = 'active' | 'archived' | 'removed'
+
+export interface WorktreeRecord {
+  path: string
+  projectPath: string
+  branch: string | null
+  /** Branch the worktree should be merged back into; null when unknown. */
+  baseRef: string | null
+  head: string | null
+  createdBySession: string | null
+  createdAt: number
+  /** False for worktrees AgentKeeper found but did not create. */
+  owned: boolean
+  status: WorktreeRecordStatus
+  archivedTag: string | null
+  removedAt: number | null
+}
+
 export type RemoveWorktreeResult =
   | { removed: true; cleanup?: LifecycleReport }
   | { removed: false; cleanup: LifecycleReport }

@@ -21,7 +21,7 @@ import type {
 import { isGeneralProject } from '../shared/ipc-contract'
 import { listAgencies } from './agencies'
 import { listRoles } from './roles'
-import { createWorktree } from './worktrees'
+import { createWorktree, setWorktreeOwner } from './worktrees'
 import {
   broadcastAgencyScaling,
   broadcastStatus,
@@ -1462,6 +1462,7 @@ export async function startAgency(
 
   const instanceId = randomUUID()
   const harnessId = params.harnessId ?? getHarness().id
+  if (worktreePath) setWorktreeOwner(worktreePath, instanceId)
 
   // Register the single session row that represents this agency run.
   const sessionNow = Date.now()

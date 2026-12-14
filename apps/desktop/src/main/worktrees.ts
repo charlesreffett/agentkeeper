@@ -2,9 +2,14 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import type { GitDiffStatFile, RemoveWorktreeResult, WorktreeInfo } from '../shared/ipc-contract'
+import fsSync from 'node:fs'
+import { and, asc, eq, ne } from 'drizzle-orm'
+import type { GitDiffStatFile, RemoveWorktreeResult, WorktreeInfo, WorktreeRecord, WorktreeRecordStatus } from '../shared/ipc-contract'
+import { isGeneralProject } from '../shared/ipc-contract'
 import { t } from './translate'
 import { releasePortOffset, runWorktreeCreatedHooks, runWorktreeRemovingHooks } from './project-actions'
+import { getDb } from './db/index'
+import { sessions, worktrees } from './db/schema'
 
 const exec = promisify(execFile)
 
@@ -30,7 +35,7 @@ export function sanitizeBranch(name: string): string {
  * Matches the convention Claude Code uses when users create worktrees
  * alongside a project (visible in ~/.claude/projects/ encoded dirs).
  */
-function worktreesRoot(projectPath: string): string {
+export function worktreesRoot(projectPath: string): string {
   return `${projectPath}--worktrees`
 }
 
@@ -65,6 +70,7 @@ export interface CreateWorktreeOptions {
   branchRequest: string
   /** Skip copy globs and worktree.created actions. */
   skipSetup?: boolean
+  createdBySession?: string
 }
 
 async function branchExists(projectPath: string, branch: string): Promise<boolean> {
@@ -124,6 +130,15 @@ export async function createWorktree(
   }
 
   const head = (await git(wtPath, ['rev-parse', 'HEAD'])).trim()
+  recordWorktree({
+    path: wtPath,
+    projectPath,
+    branch,
+    baseRef: await mergeTargetFor(projectPath, baseRef),
+    head,
+    createdBySession: opts.createdBySession ?? null,
+    owned: true,
+  })
   if (opts.skipSetup) return { path: wtPath, branch, head }
   const setup = await runWorktreeCreatedHooks(projectPath, wtPath)
   return { path: wtPath, branch, head, ...(setup.outcome === 'none' ? {} : { setup }) }
@@ -172,7 +187,205 @@ export async function removeWorktree(
   args.push(worktreePath)
   await git(projectPath, args)
   releasePortOffset(path.resolve(worktreePath))
+  markWorktreeRemoved(worktreePath)
   return { removed: true, ...(cleanup.outcome === 'none' ? {} : { cleanup }) }
+}
+
+// ─── Ownership registry ──────────────────────────────────────────────────────
+
+/** Paths are compared after symlink resolution: git prints real paths, while
+ *  sessions keep the path createWorktree returned (e.g. /var vs /private/var). */
+export function canonicalPath(p: string): string {
+  const resolved = path.resolve(p)
+  try {
+    return fsSync.realpathSync.native(resolved)
+  } catch {
+    try {
+      return path.join(fsSync.realpathSync.native(path.dirname(resolved)), path.basename(resolved))
+    } catch {
+      return resolved
+    }
+  }
+}
+
+/** The branch a worktree should be merged back into. A bare `HEAD` base is
+ *  resolved to the checkout's current branch so "merged" stays meaningful
+ *  after the checkout moves on. */
+async function mergeTargetFor(projectPath: string, baseRef: string): Promise<string | null> {
+  if (baseRef !== 'HEAD') return baseRef
+  try {
+    return (await git(projectPath, ['symbolic-ref', '--short', 'HEAD'])).trim() || null
+  } catch {
+    return null
+  }
+}
+
+function rowToRecord(row: typeof worktrees.$inferSelect): WorktreeRecord {
+  return {
+    path: row.path,
+    projectPath: row.projectPath,
+    branch: row.branch,
+    baseRef: row.baseRef,
+    head: row.head,
+    createdBySession: row.createdBySession,
+    createdAt: row.createdAt,
+    owned: row.owned === 1,
+    status: row.status as WorktreeRecordStatus,
+    archivedTag: row.archivedTag,
+    removedAt: row.removedAt,
+  }
+}
+
+export function recordWorktree(entry: {
+  path: string
+  projectPath: string
+  branch: string | null
+  baseRef: string | null
+  head: string | null
+  createdBySession: string | null
+  owned: boolean
+  createdAt?: number
+}): void {
+  const key = canonicalPath(entry.path)
+  getDb().insert(worktrees).values({
+    path: key,
+    projectPath: canonicalPath(entry.projectPath),
+    branch: entry.branch,
+    baseRef: entry.baseRef,
+    head: entry.head,
+    createdBySession: entry.createdBySession,
+    createdAt: entry.createdAt ?? Date.now(),
+    owned: entry.owned ? 1 : 0,
+    status: 'active',
+  }).onConflictDoUpdate({
+    // A path reused after removal is a new worktree.
+    target: worktrees.path,
+    set: {
+      projectPath: canonicalPath(entry.projectPath),
+      branch: entry.branch,
+      baseRef: entry.baseRef,
+      head: entry.head,
+      createdBySession: entry.createdBySession,
+      createdAt: entry.createdAt ?? Date.now(),
+      owned: entry.owned ? 1 : 0,
+      status: 'active',
+      archivedTag: null,
+      removedAt: null,
+    },
+  }).run()
+}
+
+export function getWorktreeRecord(worktreePath: string): WorktreeRecord | null {
+  const row = getDb().select().from(worktrees).where(eq(worktrees.path, canonicalPath(worktreePath))).get()
+  return row ? rowToRecord(row) : null
+}
+
+export function listWorktreeRecords(projectPath?: string): WorktreeRecord[] {
+  const q = getDb().select().from(worktrees)
+  const rows = projectPath
+    ? q.where(eq(worktrees.projectPath, canonicalPath(projectPath))).orderBy(asc(worktrees.createdAt)).all()
+    : q.orderBy(asc(worktrees.createdAt)).all()
+  return rows.map(rowToRecord)
+}
+
+export function setWorktreeOwner(worktreePath: string, sessionLocalId: string): void {
+  getDb().update(worktrees)
+    .set({ createdBySession: sessionLocalId })
+    .where(and(eq(worktrees.path, canonicalPath(worktreePath)), eq(worktrees.owned, 1)))
+    .run()
+}
+
+export function markWorktreeArchived(worktreePath: string, tag: string): void {
+  getDb().update(worktrees)
+    .set({ archivedTag: tag, status: 'archived' })
+    .where(and(eq(worktrees.path, canonicalPath(worktreePath)), ne(worktrees.status, 'removed')))
+    .run()
+}
+
+export function markWorktreeRemoved(worktreePath: string): void {
+  getDb().update(worktrees)
+    .set({ status: 'removed', removedAt: Date.now() })
+    .where(and(eq(worktrees.path, canonicalPath(worktreePath)), ne(worktrees.status, 'removed')))
+    .run()
+}
+
+function sessionsUsing(worktreePath: string): Array<{ localId: string; startedAt: number }> {
+  const target = canonicalPath(worktreePath)
+  return getDb()
+    .select({ localId: sessions.localId, startedAt: sessions.startedAt, worktreePath: sessions.worktreePath })
+    .from(sessions)
+    .all()
+    .filter((row) => row.worktreePath && canonicalPath(row.worktreePath) === target)
+    .sort((a, b) => a.startedAt - b.startedAt)
+}
+
+function isInside(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child)
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+/** Bring the registry in line with `git worktree list`: rows whose worktree
+ *  is gone become removed, unknown worktrees are recorded as foreign unless
+ *  they sit under our worktree root and a session used them (created before
+ *  the registry existed). */
+export async function reconcileWorktrees(projectPath: string): Promise<void> {
+  if (isGeneralProject(projectPath)) return
+  let listed: WorktreeInfo[]
+  try {
+    await ensureGitRepo(projectPath)
+    listed = await listWorktrees(projectPath)
+  } catch {
+    return
+  }
+  const main = canonicalPath(projectPath)
+  const root = canonicalPath(worktreesRoot(projectPath))
+  const live = new Map(listed.map((wt) => [canonicalPath(wt.path), wt]))
+  live.delete(main)
+
+  for (const record of listWorktreeRecords(projectPath)) {
+    if (record.status !== 'removed' && !live.has(record.path)) markWorktreeRemoved(record.path)
+  }
+  for (const [wtPath, wt] of live) {
+    const record = getWorktreeRecord(wtPath)
+    const users = sessionsUsing(wtPath)
+    if (record && record.status !== 'removed') {
+      if (record.owned && !record.createdBySession && users[0]) setWorktreeOwner(wtPath, users[0].localId)
+      if (wt.head && wt.head !== record.head) {
+        getDb().update(worktrees).set({ head: wt.head }).where(eq(worktrees.path, wtPath)).run()
+      }
+      continue
+    }
+    const owned = isInside(root, wtPath) && users.length > 0
+    recordWorktree({
+      path: wtPath,
+      projectPath,
+      branch: wt.branch || null,
+      baseRef: null,
+      head: wt.head || null,
+      createdBySession: owned ? users[0]!.localId : null,
+      owned,
+      createdAt: users[0]?.startedAt ?? (await birthtime(wtPath)),
+    })
+  }
+}
+
+async function birthtime(p: string): Promise<number> {
+  try {
+    const stat = await fs.stat(p)
+    return Math.round(stat.birthtimeMs || stat.ctimeMs)
+  } catch {
+    return Date.now()
+  }
+}
+
+export async function reconcileAllWorktrees(projectPaths: string[]): Promise<void> {
+  for (const projectPath of projectPaths) {
+    try {
+      await reconcileWorktrees(projectPath)
+    } catch (err) {
+      console.warn('[worktrees] reconcile failed for', projectPath, err)
+    }
+  }
 }
 
 function parseNumstat(output: string): GitDiffStatFile[] {
