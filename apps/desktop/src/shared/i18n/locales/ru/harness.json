@@ -85,7 +85,8 @@
     "codexTurnFailed": "Codex ход не удался",
     "turnFailed": "поворот не удался",
     "opencodeSessionErrored": "Сеанс OpenCode завершился с ошибкой",
-    "opencodeUnknownError": "Неизвестная ошибка OpenCode"
+    "opencodeUnknownError": "Неизвестная ошибка OpenCode",
+    "opencodePermissionReplyFailed": "OpenCode отклонил ответ на запрос разрешения (HTTP {status})"
   },
   "transcript": {
     "interrupted": "Прервано.",

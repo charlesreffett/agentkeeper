@@ -85,7 +85,8 @@
     "codexTurnFailed": "Codex turn failed",
     "turnFailed": "turn failed",
     "opencodeSessionErrored": "OpenCode session errored",
-    "opencodeUnknownError": "Unknown OpenCode error"
+    "opencodeUnknownError": "Unknown OpenCode error",
+    "opencodePermissionReplyFailed": "OpenCode rejected the permission reply (HTTP {status})"
   },
   "transcript": {
     "interrupted": "Interrupted.",

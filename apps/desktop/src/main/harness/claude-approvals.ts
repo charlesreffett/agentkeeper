@@ -37,6 +37,10 @@ function prefixed(text: string, mark: '-' | '+'): string[] {
   return text === '' ? [] : text.split('\n').map(line => `${mark}${line}`)
 }
 
+export function textDiff(file: string, before: string | undefined, after: string): string {
+  return [`--- ${file}`, `+++ ${file}`, '@@', ...prefixed(before ?? '', '-'), ...prefixed(after, '+')].join('\n')
+}
+
 // A display diff for the card, not a patch: the CLI applies the edit itself.
 export function editPreview(toolName: string, input: Record<string, unknown>): string | undefined {
   const file = str(input.file_path) ?? str(input.notebook_path) ?? ''

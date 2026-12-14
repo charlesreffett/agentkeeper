@@ -2,11 +2,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { HarnessApprovalRequest } from '@agentkeeper/core'
 
 const fakeAgentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-fake-'))
 const fakeAgent = path.join(fakeAgentDir, 'fake-acp.js')
 fs.writeFileSync(fakeAgent, `#!/usr/bin/env node
 const rl = require('node:readline').createInterface({ input: process.stdin })
+let pendingPrompt
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
 rl.on('line', (line) => {
   const m = JSON.parse(line)
@@ -15,6 +17,17 @@ rl.on('line', (line) => {
   else if (m.method === 'session/load') {
     send({ method: 'session/update', params: { sessionId: m.params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'old reply' } } } })
     send({ id: m.id, result: {} })
+  }
+  else if (m.method === 'session/prompt' && m.params.prompt.some((p) => p.text.includes('touch'))) {
+    pendingPrompt = m.id
+    send({ id: 900, method: 'session/request_permission', params: { sessionId: 's1',
+      toolCall: { toolCallId: 'tc1', title: 'touch a.txt', kind: 'execute', rawInput: { command: 'touch a.txt' } },
+      options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] } })
+  }
+  else if (m.id === 900 && !m.method) {
+    const o = m.result.outcome
+    send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'outcome:' + (o.optionId || o.outcome) } } } })
+    send({ id: pendingPrompt, result: { stopReason: 'end_turn' } })
   }
   else if (m.method === 'session/prompt') {
     const text = m.params.prompt.map((p) => p.text).join('')
@@ -40,6 +53,33 @@ describe('ACP prompt delivery', () => {
       if (event.type === 'result') result = event.result
     }
     expect(result).toBe('echo:Hi! this is a test')
+  })
+
+  it('routes permission requests through the approval channel and answers with its choice', async () => {
+    async function* messages() {
+      yield { type: 'user' as const, message: { role: 'user' as const, content: 'touch it' } }
+    }
+    const requests: HarnessApprovalRequest[] = []
+    const approvals = { request: async (request: HarnessApprovalRequest) => { requests.push(request); return { optionId: 'no' } } }
+    let result: unknown
+    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, messageQueue: messages(), approvals })) {
+      if (event.type === 'result') result = event.result
+    }
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ id: 'tc1', kind: 'command', command: 'touch a.txt' })
+    expect(result).toBe('outcome:no')
+  })
+
+  it('cancels the permission request when the approval channel fails', async () => {
+    async function* messages() {
+      yield { type: 'user' as const, message: { role: 'user' as const, content: 'touch it' } }
+    }
+    const approvals = { request: async () => { throw new Error('stopped') } }
+    let result: unknown
+    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, messageQueue: messages(), approvals })) {
+      if (event.type === 'result') result = event.result
+    }
+    expect(result).toBe('outcome:cancelled')
   })
 
   it('keeps the resumed session id and drops replayed history on session/load', async () => {

@@ -5,6 +5,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
 import { createOpencodeClient } from '@opencode-ai/sdk'
+import { openCodeApprovalRequest, type OpenCodeReply } from './protocol-approvals'
 import type { OpencodeClient } from '@opencode-ai/sdk/client'
 import type { HarnessAdapter, HarnessAuth, HarnessLimitSnapshot, HarnessMaintenanceDescriptor, HarnessAuthDetail, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessSessionOptions } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
@@ -71,6 +72,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     modelSelection: 'idle',
     customModels: true,
     skillInvocation: 'none',
+    approvals: true,
   }
   get authentication() {
     return { login: { command: 'opencode', args: ['auth', 'login'], label: t('harness.config.authenticate') } }
@@ -150,8 +152,31 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     else this.restartWhenIdle = true
   }
 
+  /** Answers OpenCode permission asks through the approval broker. Without a
+   *  reply OpenCode blocks the turn indefinitely. */
+  private permissionRouter(url: string, options: HarnessSessionOptions, signal: AbortSignal) {
+    const channel = options.approvals!
+    const asked = new Set<string>()
+    return (props: Record<string, unknown>) => {
+      const request = openCodeApprovalRequest(props, options.cwd)
+      if (!request || asked.has(request.id)) return
+      asked.add(request.id)
+      const sessionID = String(props['sessionID'])
+      void channel.request(request, signal)
+        .then((decision) => {
+          const reply = (['once', 'always', 'reject'] as const).find(value => value === decision.optionId) ?? 'reject'
+          return replyToOpenCodePermission(url, options.cwd, sessionID, request.id, reply, decision.message)
+        })
+        .catch(() => replyToOpenCodePermission(url, options.cwd, sessionID, request.id, 'reject').catch(() => {}))
+    }
+  }
+
   private async *runSessionOnServer(prompt: string, options: HarnessSessionOptions, abortController: AbortController): AsyncIterable<HarnessEvent> {
-    const { client } = await this.getOrCreateServer()
+    const { client, url } = await this.getOrCreateServer()
+    const childSessions = new Set<string>()
+    const onPermission = options.approvals
+      ? this.permissionRouter(url, options, abortController.signal)
+      : undefined
     const mcpBridges: Array<{ close(): Promise<void> }> = []
     let ownMcpToolIds: string[] = []
     let mcpRegistration: { cwd: string; sessionId: string } | null = null
@@ -302,7 +327,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
         // into HarnessEvents that the agent driver understands.
         let sawResult = false
         let turnError: string | undefined
-        for await (const ev of this.consumeTurn(eventStream.stream, sessionId)) {
+        for await (const ev of this.consumeTurn(eventStream.stream, sessionId, childSessions, onPermission)) {
           yield ev
           if (ev.type === 'result') {
             sawResult = true
@@ -433,6 +458,8 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
   private async *consumeTurn(
     eventStream: Awaited<ReturnType<OpencodeClient['event']['subscribe']>>['stream'],
     sessionId: string,
+    childSessions: Set<string> = new Set(),
+    onPermission?: (props: Record<string, unknown>) => void,
   ): AsyncIterable<HarnessEvent> {
     // OpenCode streams parts for BOTH the user and assistant messages, and part
     // text is a full snapshot (not a delta). Suppress the user's echoed prompt
@@ -449,6 +476,21 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     for await (const event of eventStream) {
       // Only process events for our session.
       const props = (event as Record<string, unknown>)['properties'] as Record<string, unknown> | undefined
+      const type = (event as Record<string, unknown>)['type']
+      // Subagent (task) sessions are children of ours; their permission asks
+      // still need an answer or the parent turn stalls.
+      if (type === 'session.created' || type === 'session.updated') {
+        const info = props?.['info'] as Record<string, unknown> | undefined
+        const parent = info?.['parentID']
+        if (typeof info?.['id'] === 'string' && (parent === sessionId || (typeof parent === 'string' && childSessions.has(parent)))) {
+          childSessions.add(info['id'])
+        }
+      }
+      if ((type === 'permission.asked' || type === 'permission.updated') && props) {
+        const owner = props['sessionID']
+        if (owner === sessionId || (typeof owner === 'string' && childSessions.has(owner))) onPermission?.(props)
+        continue
+      }
       if (props && typeof props['sessionID'] === 'string' && props['sessionID'] !== sessionId) {
         continue
       }
@@ -919,4 +961,22 @@ export function assertOpenCodeTurnCompleted(sawResult: boolean): void {
   if (!sawResult) {
     throw new Error(t('errors.opencode.opencodeEventStreamEndedBeforeThe'))
   }
+}
+
+/** Servers since 1.x answer at `/permission/:id/reply`; older ones only at the
+ *  session-scoped route. */
+export async function replyToOpenCodePermission(
+  baseUrl: string, directory: string, sessionID: string, requestID: string,
+  reply: OpenCodeReply, message?: string, fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const query = `?directory=${encodeURIComponent(directory)}`
+  const post = (route: string, body: Record<string, unknown>) => fetchImpl(`${baseUrl}${route}${query}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const current = await post(`/permission/${encodeURIComponent(requestID)}/reply`, { reply, ...(message ? { message } : {}) })
+  if (current.ok) return
+  const legacy = await post(`/session/${encodeURIComponent(sessionID)}/permissions/${encodeURIComponent(requestID)}`, { response: reply })
+  if (!legacy.ok) throw new Error(t('harness.errors.opencodePermissionReplyFailed', { status: legacy.status }))
 }

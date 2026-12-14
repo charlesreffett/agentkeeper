@@ -85,7 +85,8 @@
     "codexTurnFailed": "Помилка повороту Codex",
     "turnFailed": "поворот не вдався",
     "opencodeSessionErrored": "Помилка сеансу OpenCode",
-    "opencodeUnknownError": "Невідома помилка OpenCode"
+    "opencodeUnknownError": "Невідома помилка OpenCode",
+    "opencodePermissionReplyFailed": "OpenCode відхилив відповідь на запит дозволу (HTTP {status})"
   },
   "transcript": {
     "interrupted": "Перерваний.",

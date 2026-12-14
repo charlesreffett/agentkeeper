@@ -4,12 +4,13 @@ import readline from 'node:readline'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessMaintenanceDescriptor, HarnessLimitSnapshot, HarnessUsageReader, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPermissionMode, HarnessSessionOptions } from '@agentkeeper/core'
+import type { HarnessAdapter, HarnessAuth, HarnessAuthDetail, HarnessMaintenanceDescriptor, HarnessLimitSnapshot, HarnessUsageReader, HarnessAvailability, HarnessCapabilities, HarnessCLIOptions, HarnessEvent, HarnessModelInfo, HarnessPermissionMode, HarnessSessionOptions, HarnessApprovalChannel } from '@agentkeeper/core'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { resolveBin, type BinConfig } from './bin'
 import { spawnHarnessProcess } from './cli-process'
 import { nextPromptForTurn } from './codex'
 import { readAcpUpdatesFile } from './acp-transcript'
+import { acpApprovalRequest } from './protocol-approvals'
 import { grokAuthDetail, grokUsageReader } from './grok-usage'
 import { t } from '../translate'
 import { harnessExitText } from './limit-labels'
@@ -18,6 +19,29 @@ const execFileAsync = promisify(execFile)
 
 type RpcMessage = { jsonrpc?: string; id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message?: string } }
 
+type AcpPermissionOutcome = { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' }
+type AcpPermissionHandler = (params: Record<string, unknown> | undefined) => Promise<AcpPermissionOutcome>
+
+// Sessions without an approval channel (one-shot prompts) keep the old
+// behavior: the agent's first offered option, which ACP agents list allow-first.
+function firstOptionOutcome(params: Record<string, unknown> | undefined): AcpPermissionOutcome {
+  const options = (params?.options as Array<{ optionId?: string }> | undefined) ?? []
+  const optionId = options[0]?.optionId
+  return optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' }
+}
+
+/** Routes ACP permission requests through the approval broker. */
+export function acpPermissionHandler(channel: HarnessApprovalChannel, cwd: string, signal?: AbortSignal): AcpPermissionHandler {
+  return async (params) => {
+    const request = acpApprovalRequest(params, cwd)
+    if (!request) return firstOptionOutcome(params)
+    const decision = await channel.request(request, signal)
+    return request.options.some(option => option.id === decision.optionId)
+      ? { outcome: 'selected', optionId: decision.optionId }
+      : { outcome: 'cancelled' }
+  }
+}
+
 class AcpConnection {
   private nextId = 1
   private pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
@@ -25,7 +49,7 @@ class AcpConnection {
   private waiters: Array<() => void> = []
   private exitError: Error | null = null
 
-  constructor(readonly child: ChildProcessWithoutNullStreams) {
+  constructor(readonly child: ChildProcessWithoutNullStreams, onPermission?: AcpPermissionHandler) {
     const lines = readline.createInterface({ input: child.stdout })
     lines.on('line', (line) => {
       let message: RpcMessage
@@ -39,8 +63,13 @@ class AcpConnection {
         return
       }
       if (message.id !== undefined && message.method === 'session/request_permission') {
-        const options = (message.params?.options as Array<{ optionId?: string }> | undefined) ?? []
-        this.write({ jsonrpc: '2.0', id: message.id, result: { outcome: { outcome: 'selected', optionId: options[0]?.optionId } } })
+        const id = message.id
+        const answer = onPermission
+          ? onPermission(message.params)
+          : Promise.resolve(firstOptionOutcome(message.params))
+        answer
+          .catch(() => ({ outcome: 'cancelled' }) as AcpPermissionOutcome)
+          .then((outcome) => this.write({ jsonrpc: '2.0', id, result: { outcome } }))
         return
       }
       this.updates.push(message)
@@ -208,7 +237,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     mcpServers: true, disallowedTools: false, systemPromptAppend: true,
     permissionModes: true, effort: true, commands: false, skills: true,
     agencies: false, modelSelection: 'turn', customModels: true,
-    skillInvocation: 'none',
+    skillInvocation: 'none', approvals: true,
   }
   readonly maintenance: HarnessMaintenanceDescriptor
   readonly usage?: HarnessUsageReader
@@ -235,9 +264,9 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     if (!bin) throw new Error(t('errors.acp.binaryNotFoundInstallOrConfigure', { name: this.name, binary: this.config.bin.fallbackBins[0] }))
     return bin
   }
-  private async connect(cwd: string, env?: Record<string, string>, signal?: AbortSignal) {
+  private async connect(cwd: string, env?: Record<string, string>, signal?: AbortSignal, onPermission?: AcpPermissionHandler) {
     const child = spawnHarnessProcess(this.bin(), this.config.args, { cwd, env, signal })
-    const connection = new AcpConnection(child)
+    const connection = new AcpConnection(child, onPermission)
     const initialized = await connection.request('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
@@ -257,7 +286,9 @@ export class AcpHarnessAdapter implements HarnessAdapter {
       ? await nextPromptForTurn(options.messageQueue)
       : prompt
     if (turnPrompt === undefined) return
-    const { child, connection } = await this.connect(options.cwd, options.env, options.abortController?.signal)
+    const signal = options.abortController?.signal
+    const onPermission = options.approvals ? acpPermissionHandler(options.approvals, options.cwd, signal) : undefined
+    const { child, connection } = await this.connect(options.cwd, options.env, signal, onPermission)
     try {
       const setup = await connection.request(options.resume ? 'session/load' : 'session/new', options.resume
         ? { sessionId: options.resume, cwd: options.cwd, mcpServers: [] }

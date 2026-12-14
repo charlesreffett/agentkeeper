@@ -85,7 +85,8 @@
     "codexTurnFailed": "Échec du tour Codex",
     "turnFailed": "échec du tour",
     "opencodeSessionErrored": "Erreur de la session OpenCode",
-    "opencodeUnknownError": "Erreur OpenCode inconnue"
+    "opencodeUnknownError": "Erreur OpenCode inconnue",
+    "opencodePermissionReplyFailed": "OpenCode a refusé la réponse d’autorisation (HTTP {status})"
   },
   "transcript": {
     "interrupted": "Interrompu.",

@@ -85,7 +85,8 @@
     "codexTurnFailed": "Falló el turno de Codex",
     "turnFailed": "el turno falló",
     "opencodeSessionErrored": "Error en la sesión de OpenCode",
-    "opencodeUnknownError": "Error desconocido de OpenCode"
+    "opencodeUnknownError": "Error desconocido de OpenCode",
+    "opencodePermissionReplyFailed": "OpenCode rechazó la respuesta de permiso (HTTP {status})"
   },
   "transcript": {
     "interrupted": "Interrumpido.",
