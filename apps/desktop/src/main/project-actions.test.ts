@@ -195,6 +195,19 @@ describe('lifecycle hooks', () => {
     expect(fs.readFileSync(path.join(worktree, '.env.local'), 'utf8')).toBe('B=main')
   })
 
+  it('does not copy through symlinks out of either tree', async () => {
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ak-outside-')))
+    fs.writeFileSync(path.join(outside, 'secret.env'), 'x')
+    fs.symlinkSync(outside, path.join(project, 'linked'))
+    fs.mkdirSync(path.join(project, 'conf'))
+    fs.writeFileSync(path.join(project, 'conf/app.env'), 'y')
+    fs.symlinkSync(outside, path.join(worktree, 'conf'))
+    const copied = await copyFromMainCheckout(project, worktree, ['linked/*.env', 'conf/*.env'])
+    expect(copied).toEqual([])
+    expect(fs.existsSync(path.join(outside, 'app.env'))).toBe(false)
+    fs.rmSync(outside, { recursive: true, force: true })
+  })
+
   it('skips worktree.created actions visibly when untrusted', async () => {
     fs.writeFileSync(path.join(project, '.env'), 'secret')
     writeConfig({ setup: { run: 'touch ran', on: ['worktree.created'], copy: ['.env'] } })

@@ -966,8 +966,8 @@ const streamingEventUuid = computed((): string | undefined => {
         </template>
         <template v-else>
           <span class="font-medium text-foreground">{{ contextScopeLabel }}</span>
-          <span v-if="rootSession?.branch" class="font-mono">· {{ rootSession.branch }}</span>
-          <span class="font-mono truncate">· {{ contextPath }}</span>
+          <span v-if="rootSession?.branch" class="font-mono shrink-0 whitespace-nowrap">· {{ rootSession.branch }}</span>
+          <span class="font-mono truncate min-w-0">· {{ contextPath }}</span>
           <ProjectActionsBar
             v-if="rootSession?.projectPath && !isGeneralProject(rootSession.projectPath)"
             class="ml-auto shrink-0"

@@ -530,6 +530,19 @@ export async function revokeProjectTrust(projectPath: string): Promise<ProjectAc
 
 // ─── Lifecycle hooks ─────────────────────────────────────────────────────────
 
+function within(root: string, target: string): boolean {
+  const relative = path.relative(root, target)
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+}
+
+async function mkdirInside(root: string, dir: string): Promise<boolean> {
+  let existing = dir
+  while (!(await fs.lstat(existing).then(() => true, () => false))) existing = path.dirname(existing)
+  if (!within(root, await fs.realpath(existing))) return false
+  await fs.mkdir(dir, { recursive: true })
+  return within(root, await fs.realpath(dir))
+}
+
 /** Copies matches from the main checkout; never overwrites, never leaves the worktree. */
 export async function copyFromMainCheckout(projectPath: string, worktreePath: string, globs: string[]): Promise<string[]> {
   if (!globs.length) return []
@@ -539,13 +552,16 @@ export async function copyFromMainCheckout(projectPath: string, worktreePath: st
   for await (const match of fs.glob(globs, { cwd: root })) {
     const source = path.resolve(root, match)
     const relative = path.relative(root, source)
-    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) continue
-    // A worktree nested inside the checkout would otherwise copy into itself.
+    if (!within(root, source) || !relative) continue
     if (relative.split(path.sep)[0] === '.git') continue
+    // Symlinked directories may point anywhere: the real source must be in
+    // the checkout and the real destination folder in the worktree.
+    const sourceDir = await fs.realpath(path.dirname(source)).catch(() => null)
+    if (!sourceDir || !within(root, sourceDir)) continue
     const stat = await fs.lstat(source).catch(() => null)
     if (!stat || (!stat.isFile() && !stat.isSymbolicLink())) continue
     const dest = path.join(destRoot, relative)
-    await fs.mkdir(path.dirname(dest), { recursive: true })
+    if (!(await mkdirInside(destRoot, path.dirname(dest)))) continue
     try {
       if (stat.isSymbolicLink()) await fs.symlink(await fs.readlink(source), dest)
       else await fs.copyFile(source, dest, fsConstants.COPYFILE_EXCL)
