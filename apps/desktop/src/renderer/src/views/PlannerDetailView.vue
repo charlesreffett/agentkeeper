@@ -37,6 +37,8 @@ import { projectColor } from '@/lib/projectColor'
 import PlanBriefPanel from '@/components/planner/PlanBriefPanel.vue'
 import PlanJobsPanel from '@/components/planner/PlanJobsPanel.vue'
 import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
+import { Checkbox } from '@/components/ui/checkbox'
+import { HintTooltip } from '@/components/ui/tooltip'
 import { defaultModelFor, rememberModel } from '@/composables/useModelMemory'
 import type { Plan, PlanStep, PlanStepStatus, Session } from '@shared/ipc-contract'
 import {
@@ -74,6 +76,7 @@ const generating = ref(false)
 const replanning = ref(false)
 const replanError = ref<string | null>(null)
 const starting = ref(false)
+const startError = ref<string | null>(null)
 const resuming = ref(false)
 const lastSession = ref<Session | null | undefined>(undefined)
 // undefined = not yet loaded, null = session not found / deleted
@@ -101,6 +104,7 @@ const canEditPrompt = computed(() =>
 const runAgencyKey = ref('')
 const runModel = ref('')
 const runHarnessId = ref<string | undefined>()
+const runUseWorktree = ref(false)
 const runAgency = computed(() =>
   agencies.value.find(a => `${a.scope}:${a.id}` === runAgencyKey.value) ?? null,
 )
@@ -118,6 +122,7 @@ watch(plan, async (p) => {
   if (runTargetSeededFor !== p.id) return
   runHarnessId.value = settings.harnessId
   runModel.value = defaultModelFor(settings, settings.harnessId)
+  runUseWorktree.value = settings.defaultUseWorktree
 }, { immediate: true })
 
 
@@ -499,8 +504,13 @@ async function launchPlanRun(prompt: string) {
   const agency = runAgency.value
   const model = runModel.value || undefined
   const harnessId = runHarnessId.value
+  // The orchestrator only creates an agency worktree when given a branch name.
+  const branchRequest = runUseWorktree.value
+    ? `plan/${cur.planRef ?? cur.id.slice(0, 8)}`
+    : null
   if (!agency && model) void rememberModel(model, harnessId)
   starting.value = true
+  startError.value = null
   try {
     const updated = await window.agentkeeper.plans.update(projectPath, planId.value, {
       status: 'running',
@@ -515,14 +525,13 @@ async function launchPlanRun(prompt: string) {
           agencyId: agency.id,
           agencyScope: agency.scope,
           initialPrompt: prompt,
-          useWorktree: false,
+          useWorktree: branchRequest !== null,
+          ...(branchRequest ? { branch: branchRequest } : {}),
           model,
           harnessId,
           workItem: cur.workItem ?? null,
         })).instanceId
-      : await sessionStore.start({
-          projectPath,
-          initialPrompt: prompt,
+      : await startSoloPlanRun(projectPath, prompt, branchRequest, {
           model,
           harnessId,
           workItem: cur.workItem ?? null,
@@ -536,11 +545,31 @@ async function launchPlanRun(prompt: string) {
     void router.push(`/sessions/${sessionId}`)
   } catch (err) {
     console.error('Failed to start plan:', err)
+    startError.value = err instanceof Error ? err.message : String(err)
     await window.agentkeeper.plans.update(projectPath, planId.value, { status: 'planned' }).catch(() => {})
     if (plan.value) plan.value = { ...plan.value, status: 'planned' }
   } finally {
     starting.value = false
   }
+}
+
+async function startSoloPlanRun(
+  projectPath: string,
+  prompt: string,
+  branchRequest: string | null,
+  opts: { model?: string; harnessId?: string; workItem: Plan['workItem'] | null },
+): Promise<string> {
+  const wt = branchRequest
+    ? await window.agentkeeper.worktrees.create(projectPath, { baseRef: 'HEAD', branchRequest })
+    : null
+  return sessionStore.start({
+    projectPath,
+    ...(wt ? { worktreePath: wt.path, branch: wt.branch } : {}),
+    initialPrompt: prompt,
+    model: opts.model,
+    harnessId: opts.harnessId,
+    workItem: opts.workItem ?? null,
+  })
 }
 
 async function resetToPlanned() {
@@ -642,6 +671,7 @@ async function replan() {
           <!-- Context-sensitive action buttons -->
           <div class="flex items-center gap-2 shrink-0">
             <span v-if="replanError" class="text-xs text-destructive max-w-48 truncate">{{ replanError }}</span>
+            <span v-if="startError" class="text-xs text-destructive max-w-48 truncate" :title="startError">{{ startError }}</span>
 
             <template v-if="canPickRunTarget">
               <span v-if="runAgencyBlocked" class="text-[11px] text-destructive">
@@ -655,6 +685,12 @@ async function replan() {
                 allow-agencies
                 harness-switchable
               />
+              <HintTooltip :label="t('sessions.launch.worktreeHint')">
+                <label class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer">
+                  <Checkbox :model-value="runUseWorktree" @update:model-value="runUseWorktree = $event === true" />
+                  <span>{{ t('sessions.launch.worktree') }}</span>
+                </label>
+              </HintTooltip>
             </template>
 
             <!-- Running state, session active: Open session + Pause -->
