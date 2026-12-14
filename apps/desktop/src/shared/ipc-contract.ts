@@ -488,6 +488,20 @@ export function isEffortId(value: unknown): value is RoleEffort {
   return typeof value === 'string' && /^[\w.-]{1,40}$/.test(value)
 }
 
+export type PolicyDecision = 'allow' | 'prompt' | 'forbidden'
+export type PolicyScope = 'global' | 'project' | 'role'
+
+/** A command prefix rule. Each pattern entry is one argv token; an array entry
+ *  lists alternatives for that position. `match`/`notMatch` are example
+ *  commands checked when the rule loads. */
+export interface PolicyRule {
+  pattern: Array<string | string[]>
+  decision: PolicyDecision
+  justification?: string
+  match?: string[]
+  notMatch?: string[]
+}
+
 export interface Role {
   id: string
   scope: RoleScope
@@ -500,6 +514,7 @@ export interface Role {
   systemPrompt: string
   icon?: string
   accent?: string
+  policy?: PolicyRule[]
 }
 
 export type RoleDraft = Omit<Role, 'scope' | 'path'>

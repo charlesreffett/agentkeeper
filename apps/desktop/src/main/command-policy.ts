@@ -1,0 +1,326 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { isGeneralProject, type PolicyDecision, type PolicyRule, type PolicyScope } from '../shared/ipc-contract'
+import { t } from './translate'
+
+export const POLICY_FILE = path.join('.agentkeeper', 'policy.json')
+
+export interface PolicyLayer {
+  scope: PolicyScope
+  source: string
+  rules: PolicyRule[]
+}
+
+export interface PolicyError {
+  scope: PolicyScope
+  source: string
+  index: number | null
+  message: string
+}
+
+export interface CommandPolicy {
+  layers: PolicyLayer[]
+  errors: PolicyError[]
+}
+
+export interface PolicyMatch {
+  scope: PolicyScope
+  source: string
+  rule: PolicyRule
+  segment: string[]
+}
+
+export interface PolicyVerdict {
+  /** null: no rule decided it; the harness's normal behavior applies. */
+  decision: PolicyDecision | null
+  match: PolicyMatch | null
+  segments: string[][]
+  /** The command used shell features (substitution, process substitution)
+   *  whose effect can't be read statically, so it is never auto-allowed. */
+  opaque: boolean
+}
+
+export const EMPTY_POLICY: CommandPolicy = { layers: [], errors: [] }
+
+// ─── Shell parsing ──────────────────────────────────────────────────────────
+
+const WRAPPERS = new Set(['command', 'nohup', 'time', 'exec', 'builtin'])
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'])
+const SUDO_ARG_FLAGS = new Set(['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D'])
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+interface Split {
+  segments: string[][]
+  opaque: boolean
+}
+
+function tokenize(command: string): Split {
+  const segments: string[][] = []
+  let opaque = false
+  let words: string[] = []
+  let word = ''
+  let inWord = false
+  let quote: '"' | "'" | null = null
+  let dropNext = false
+
+  const endWord = () => {
+    if (inWord) {
+      if (dropNext) dropNext = false
+      else words.push(word)
+    }
+    word = ''
+    inWord = false
+  }
+  const endSegment = () => {
+    endWord()
+    if (words.length) segments.push(words)
+    words = []
+  }
+
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]!
+    const next = command[i + 1]
+    if (quote === "'") {
+      if (c === "'") quote = null
+      else word += c
+      continue
+    }
+    if (c === '\\' && next !== undefined) {
+      if (next !== '\n') { word += next; inWord = true }
+      i++
+      continue
+    }
+    if (quote === '"') {
+      if (c === '"') quote = null
+      else {
+        if ((c === '$' && next === '(') || c === '`') opaque = true
+        word += c
+      }
+      continue
+    }
+    if (c === "'" || c === '"') { quote = c; inWord = true; continue }
+    if ((c === '$' && next === '(') || c === '`') { opaque = true; word += c; inWord = true; continue }
+    if ((c === '<' || c === '>') && next === '(') { opaque = true; endSegment(); i++; continue }
+    if (c === '#' && !inWord) {
+      while (i < command.length && command[i] !== '\n') i++
+      endSegment()
+      continue
+    }
+    if (c === ' ' || c === '\t') { endWord(); continue }
+    if (c === '\n' || c === ';' || c === '|' || c === '&' || c === '(' || c === ')') {
+      // `2>&1`/`&>` are redirections, not separators.
+      if (c === '&' && (command[i - 1] === '>' || next === '>')) continue
+      endSegment()
+      continue
+    }
+    if (c === '<' || c === '>') {
+      // A bare fd number before the operator belongs to the redirection.
+      if (inWord && /^\d+$/.test(word)) { word = ''; inWord = false }
+      endWord()
+      while (command[i + 1] === '>' || command[i + 1] === '<') i++
+      if (command[i + 1] === '&') {
+        i++
+        while (/\d|-/.test(command[i + 1] ?? '')) i++
+        continue
+      }
+      dropNext = true
+      continue
+    }
+    word += c
+    inWord = true
+  }
+  endSegment()
+  return { segments, opaque }
+}
+
+function unwrap(segment: string[]): string[] {
+  let words = segment
+  for (;;) {
+    while (words.length && ASSIGNMENT.test(words[0]!)) words = words.slice(1)
+    const head = words[0]
+    if (!head) return words
+    const base = path.basename(head)
+    if (base === 'sudo' || base === 'doas') {
+      let i = 1
+      while (i < words.length && words[i]!.startsWith('-')) i += SUDO_ARG_FLAGS.has(words[i]!) ? 2 : 1
+      words = words.slice(i)
+    } else if (base === 'env') {
+      let i = 1
+      while (i < words.length && (words[i]!.startsWith('-') || ASSIGNMENT.test(words[i]!))) i++
+      words = words.slice(i)
+    } else if (WRAPPERS.has(base)) {
+      words = words.slice(1)
+    } else {
+      return [base, ...words.slice(1)]
+    }
+  }
+}
+
+/** Splits a shell command into the argv of every simple command it runs.
+ *  `bash -c '…'` bodies are parsed too, so a wrapper can't hide a command. */
+export function splitCommand(command: string, depth = 0): Split {
+  const { segments, opaque } = tokenize(command)
+  const out: string[][] = []
+  let hidden = opaque
+  for (const raw of segments) {
+    const words = unwrap(raw)
+    if (!words.length) continue
+    const flagIndex = SHELLS.has(words[0]!) ? words.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w)) : -1
+    if (flagIndex > 0 && words[flagIndex + 1] !== undefined) {
+      if (depth >= 3) { hidden = true; out.push(words); continue }
+      const inner = splitCommand(words[flagIndex + 1]!, depth + 1)
+      hidden ||= inner.opaque
+      out.push(...inner.segments)
+      continue
+    }
+    out.push(words)
+  }
+  return { segments: out, opaque: hidden }
+}
+
+// ─── Matching ───────────────────────────────────────────────────────────────
+
+export function ruleMatches(rule: PolicyRule, segment: string[]): boolean {
+  if (segment.length < rule.pattern.length) return false
+  return rule.pattern.every((token, i) => {
+    const word = segment[i]!
+    return Array.isArray(token) ? token.includes(word) : token === word
+  })
+}
+
+const SCOPE_RANK: Record<PolicyScope, number> = { role: 3, project: 2, global: 1 }
+const DECISION_RANK: Record<PolicyDecision, number> = { forbidden: 3, prompt: 2, allow: 1 }
+
+// Forbidden wins from any scope: a project or role can tighten the global
+// policy but never loosen a forbidden rule. Otherwise the narrowest scope,
+// then the longest pattern, then the stricter decision.
+function pick(matches: PolicyMatch[]): PolicyMatch | null {
+  const forbidden = matches.filter(m => m.rule.decision === 'forbidden')
+  const pool = forbidden.length ? forbidden : matches
+  return [...pool].sort((a, b) =>
+    SCOPE_RANK[b.scope] - SCOPE_RANK[a.scope]
+    || b.rule.pattern.length - a.rule.pattern.length
+    || DECISION_RANK[b.rule.decision] - DECISION_RANK[a.rule.decision],
+  )[0] ?? null
+}
+
+export function evaluateCommand(command: string, policy: CommandPolicy): PolicyVerdict {
+  const { segments, opaque } = splitCommand(command)
+  const picks = segments.map(segment => pick(policy.layers.flatMap(layer =>
+    layer.rules.filter(rule => ruleMatches(rule, segment)).map(rule => ({ scope: layer.scope, source: layer.source, rule, segment })),
+  )))
+  const forbidden = picks.find(p => p?.rule.decision === 'forbidden')
+  if (forbidden) return { decision: 'forbidden', match: forbidden, segments, opaque }
+  const prompt = picks.find(p => p?.rule.decision === 'prompt')
+  if (prompt) return { decision: 'prompt', match: prompt, segments, opaque }
+  // Every part of the command must be allowed for the whole to be.
+  if (!opaque && segments.length && picks.every(p => p?.rule.decision === 'allow')) {
+    return { decision: 'allow', match: picks[0]!, segments, opaque }
+  }
+  return { decision: null, match: null, segments, opaque }
+}
+
+// ─── Validation + loading ───────────────────────────────────────────────────
+
+const DECISIONS = new Set<PolicyDecision>(['allow', 'prompt', 'forbidden'])
+
+function isToken(value: unknown): value is string | string[] {
+  if (typeof value === 'string') return value.length > 0
+  return Array.isArray(value) && value.length > 0 && value.every(v => typeof v === 'string' && v.length > 0)
+}
+
+function strings(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every(v => typeof v === 'string') ? value as string[] : undefined
+}
+
+/** Returns the normalized rule, or an error message. */
+export function validateRule(raw: unknown): PolicyRule | string {
+  const value = raw as Record<string, unknown> | null
+  if (!value || typeof value !== 'object') return t('errors.policy.notAnObject')
+  if (!Array.isArray(value.pattern) || !value.pattern.length || !value.pattern.every(isToken)) {
+    return t('errors.policy.badPattern')
+  }
+  if (!DECISIONS.has(value.decision as PolicyDecision)) return t('errors.policy.badDecision')
+  const pattern = (value.pattern as Array<string | string[]>).map((token, i) =>
+    // The program is matched by basename, so `/usr/bin/git` rules mean `git`.
+    i === 0 ? (Array.isArray(token) ? token.map(v => path.basename(v)) : path.basename(token)) : token)
+  const rule: PolicyRule = {
+    pattern,
+    decision: value.decision as PolicyDecision,
+    ...(typeof value.justification === 'string' && value.justification.trim() ? { justification: value.justification.trim() } : {}),
+    ...(strings(value.match) ? { match: strings(value.match) } : {}),
+    ...(strings(value.notMatch) ? { notMatch: strings(value.notMatch) } : {}),
+  }
+  for (const example of rule.match ?? []) {
+    if (!splitCommand(example).segments.some(segment => ruleMatches(rule, segment))) {
+      return t('errors.policy.exampleShouldMatch', { example })
+    }
+  }
+  for (const example of rule.notMatch ?? []) {
+    if (splitCommand(example).segments.some(segment => ruleMatches(rule, segment))) {
+      return t('errors.policy.exampleShouldNotMatch', { example })
+    }
+  }
+  return rule
+}
+
+export function buildLayer(scope: PolicyScope, source: string, raw: unknown, errors: PolicyError[]): PolicyLayer {
+  const list = Array.isArray(raw) ? raw : (raw as { rules?: unknown } | null)?.rules
+  if (!Array.isArray(list)) {
+    errors.push({ scope, source, index: null, message: t('errors.policy.notAList') })
+    return { scope, source, rules: [] }
+  }
+  const rules: PolicyRule[] = []
+  list.forEach((entry, index) => {
+    const result = validateRule(entry)
+    if (typeof result === 'string') errors.push({ scope, source, index, message: result })
+    else rules.push(result)
+  })
+  return { scope, source, rules }
+}
+
+async function readLayer(scope: PolicyScope, file: string, errors: PolicyError[]): Promise<PolicyLayer | null> {
+  let text: string
+  try {
+    text = await fs.readFile(file, 'utf8')
+  } catch {
+    return null
+  }
+  try {
+    return buildLayer(scope, file, JSON.parse(text), errors)
+  } catch (error) {
+    errors.push({ scope, source: file, index: null, message: error instanceof Error ? error.message : String(error) })
+    return null
+  }
+}
+
+export function globalPolicyPath(): string {
+  return path.join(os.homedir(), POLICY_FILE)
+}
+
+export function projectPolicyPath(projectPath: string): string {
+  return path.join(projectPath, POLICY_FILE)
+}
+
+// The role is passed in rather than looked up: roles.ts reaches the harness
+// registry, which imports the broker, which imports this module.
+export async function loadCommandPolicy(options: {
+  projectPath?: string | null
+  role?: { path: string; policy?: unknown[] } | null
+}): Promise<CommandPolicy> {
+  const errors: PolicyError[] = []
+  const layers: PolicyLayer[] = []
+  const projectPath = options.projectPath && !isGeneralProject(options.projectPath) ? options.projectPath : null
+  const global = await readLayer('global', globalPolicyPath(), errors)
+  if (global) layers.push(global)
+  if (projectPath) {
+    const project = await readLayer('project', projectPolicyPath(projectPath), errors)
+    if (project) layers.push(project)
+  }
+  if (options.role?.policy) layers.push(buildLayer('role', options.role.path, options.role.policy, errors))
+  for (const error of errors) {
+    console.warn(`[command-policy] ${error.source}${error.index != null ? ` rule ${error.index + 1}` : ''}: ${error.message}`)
+  }
+  return { layers, errors }
+}

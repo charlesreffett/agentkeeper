@@ -301,5 +301,13 @@
   },
   "approvals": {
     "unknownOption": "Невідомий варіант підтвердження: {option}"
+  },
+  "policy": {
+    "notAnObject": "Кожне правило має бути об’єктом",
+    "badPattern": "«pattern» має бути непорожнім списком слів (або списків альтернативних слів)",
+    "badDecision": "«decision» має бути allow, prompt або forbidden",
+    "exampleShouldMatch": "Приклад мав би збігатися, але не збігається: {example}",
+    "exampleShouldNotMatch": "Приклад не мав би збігатися, але збігається: {example}",
+    "notAList": "Очікується список правил або об’єкт зі списком «rules»"
   }
 }

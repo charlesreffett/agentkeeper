@@ -7,6 +7,7 @@ import type {
 } from '@agentkeeper/core'
 import type { Approval, ApprovalDecider, ApprovalStatus } from '../shared/ipc-contract'
 import { t } from './translate'
+import { evaluateCommand, type CommandPolicy, type PolicyVerdict } from './command-policy'
 
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 30 * 60_000
 
@@ -15,6 +16,7 @@ const MODEL_TEXT = {
   stopped: 'Session stopped.', // i18n-ignore: model-facing
   expired: 'No one answered the approval request in time.', // i18n-ignore: model-facing
   denied: 'The user denied this action.', // i18n-ignore: model-facing
+  forbidden: 'Blocked by the command policy', // i18n-ignore: model-facing
 }
 
 export interface ApprovalStore {
@@ -35,6 +37,13 @@ export interface ApprovalContext {
   agentLocalId: string
   sessionLocalId: string
   agentLabel?: string | null
+  policy?: CommandPolicy
+}
+
+export function forbiddenMessage(verdict: PolicyVerdict): string {
+  const rule = verdict.match?.rule
+  const what = rule ? `\`${rule.pattern.map(token => Array.isArray(token) ? `{${token.join(',')}}` : token).join(' ')}\`` : ''
+  return `${MODEL_TEXT.forbidden}${what ? ` (${what})` : ''}${rule?.justification ? `: ${rule.justification}` : '.'}`
 }
 
 interface Pending {
@@ -93,20 +102,28 @@ export class ApprovalBroker {
       decidedAt: null,
     }
 
-    const key = grantKey(request)
     const allowOnce = firstOption(request.options, 'allow')
+    const verdict = request.kind === 'command' && request.command && context.policy
+      ? evaluateCommand(request.command, context.policy)
+      : null
+    if (verdict?.decision === 'forbidden') {
+      const message = forbiddenMessage(verdict)
+      const deny = this.denial(request, message)
+      return Promise.resolve(this.settleNow(approval, 'denied', 'policy', deny.optionId || null, message, deny))
+    }
+    if (verdict?.decision === 'allow' && allowOnce) {
+      return Promise.resolve(this.settleNow(approval, 'allowed', 'policy', allowOnce.id, null, { optionId: allowOnce.id }))
+    }
+
+    // A `prompt` rule asks every time, even after "allow for this session".
+    const key = verdict?.decision === 'prompt' ? null : grantKey(request)
     if (key && allowOnce && this.grants.get(context.agentLocalId)?.has(key)) {
-      this.finish(approval, 'allowed', 'session-grant', allowOnce.id, null)
-      this.deps.store.insert(approval)
-      this.deps.publish(approval)
-      return Promise.resolve({ optionId: allowOnce.id })
+      return Promise.resolve(this.settleNow(approval, 'allowed', 'session-grant', allowOnce.id, null, { optionId: allowOnce.id }))
     }
 
     if (signal?.aborted) {
-      this.finish(approval, 'cancelled', 'system', firstOption(request.options, 'deny')?.id ?? null, MODEL_TEXT.stopped)
-      this.deps.store.insert(approval)
-      this.deps.publish(approval)
-      return Promise.resolve(this.denial(request, MODEL_TEXT.stopped))
+      const deny = this.denial(request, MODEL_TEXT.stopped)
+      return Promise.resolve(this.settleNow(approval, 'cancelled', 'system', deny.optionId || null, MODEL_TEXT.stopped, deny))
     }
 
     this.deps.store.insert(approval)
@@ -195,6 +212,21 @@ export class ApprovalBroker {
     this.deps.store.update(entry.approval)
     this.deps.publish(entry.approval)
     entry.resolve(decision)
+  }
+
+  // Decided without waiting; recorded so the history shows what policy did.
+  private settleNow(
+    approval: Approval,
+    status: ApprovalStatus,
+    decidedBy: ApprovalDecider,
+    optionId: string | null,
+    message: string | null,
+    decision: HarnessApprovalDecision,
+  ): HarnessApprovalDecision {
+    this.finish(approval, status, decidedBy, optionId, message)
+    this.deps.store.insert(approval)
+    this.deps.publish(approval)
+    return decision
   }
 
   private finish(

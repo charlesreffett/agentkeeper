@@ -301,5 +301,13 @@
   },
   "approvals": {
     "unknownOption": "Unknown approval option: {option}"
+  },
+  "policy": {
+    "notAnObject": "Each rule must be an object",
+    "badPattern": "\"pattern\" must be a non-empty list of words (or lists of alternative words)",
+    "badDecision": "\"decision\" must be allow, prompt or forbidden",
+    "exampleShouldMatch": "Example should match but doesn't: {example}",
+    "exampleShouldNotMatch": "Example shouldn't match but does: {example}",
+    "notAList": "Expected a list of rules or an object with a \"rules\" list"
   }
 }

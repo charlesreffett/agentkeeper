@@ -15,6 +15,8 @@ import { fallbackPermission, sessionPreview, prepareChoice, saveSessionNotes } f
 import type { ContextChoice } from '../shared/session-context'
 import { withHistory } from './session-transfer'
 import { approvalBroker } from './approvals'
+import { loadCommandPolicy } from './command-policy'
+import { listRoles } from './roles'
 import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
 import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, type HarnessFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
@@ -1103,6 +1105,12 @@ export async function startSession(
   const approvalLabel = sessionLocalId !== agentLocalId && params.roleName
     ? `${params.roleName}${params.roleInstanceIndex != null ? ` ${params.roleInstanceIndex}` : ''}`
     : null
+  // Read from the registered project, not the worktree, so an agent can't
+  // loosen its own policy by editing the worktree copy.
+  const policyRole = params.roleId
+    ? (await listRoles(isGeneralProject(params.projectPath) ? null : params.projectPath).catch(() => [])).find(r => r.id === params.roleId)
+    : null
+  const commandPolicy = await loadCommandPolicy({ projectPath: params.projectPath, role: policyRole })
   controller.signal.addEventListener('abort', () => approvalBroker.cancelForAgent(agentLocalId), { once: true })
   const stream = getHarness(harnessId).runSession('', {
     model: params.model,
@@ -1117,7 +1125,7 @@ export async function startSession(
     ...(harnessEffort ? { effort: harnessEffort } : {}),
     abortController: controller,
     ...(permissionMode ? { permissionMode } : {}),
-    approvals: approvalBroker.channel({ agentLocalId, sessionLocalId, agentLabel: approvalLabel }),
+    approvals: approvalBroker.channel({ agentLocalId, sessionLocalId, agentLabel: approvalLabel, policy: commandPolicy }),
     settingSources: ['user', 'project'],
     includePartialMessages: true,
     ...(disallowedTools.length ? { disallowedTools } : {}),

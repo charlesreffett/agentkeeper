@@ -301,5 +301,13 @@
   },
   "approvals": {
     "unknownOption": "Неизвестный вариант подтверждения: {option}"
+  },
+  "policy": {
+    "notAnObject": "Каждое правило должно быть объектом",
+    "badPattern": "«pattern» должен быть непустым списком слов (или списков альтернативных слов)",
+    "badDecision": "«decision» должен быть allow, prompt или forbidden",
+    "exampleShouldMatch": "Пример должен совпадать, но не совпадает: {example}",
+    "exampleShouldNotMatch": "Пример не должен совпадать, но совпадает: {example}",
+    "notAList": "Ожидается список правил или объект со списком «rules»"
   }
 }

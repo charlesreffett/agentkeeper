@@ -301,5 +301,13 @@
   },
   "approvals": {
     "unknownOption": "Option d’approbation inconnue : {option}"
+  },
+  "policy": {
+    "notAnObject": "Chaque règle doit être un objet",
+    "badPattern": "« pattern » doit être une liste non vide de mots (ou de listes de mots alternatifs)",
+    "badDecision": "« decision » doit valoir allow, prompt ou forbidden",
+    "exampleShouldMatch": "L’exemple devrait correspondre mais ne correspond pas : {example}",
+    "exampleShouldNotMatch": "L’exemple ne devrait pas correspondre mais correspond : {example}",
+    "notAList": "Une liste de règles ou un objet avec une liste « rules » est attendu"
   }
 }

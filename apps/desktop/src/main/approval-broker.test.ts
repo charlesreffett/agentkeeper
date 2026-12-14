@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HarnessApprovalRequest } from '@agentkeeper/core'
 import type { Approval } from '../shared/ipc-contract'
 import { ApprovalBroker, grantKey } from './approval-broker'
+import type { CommandPolicy } from './command-policy'
 
 const options = [
   { id: 'allow', label: 'Allow once', decision: 'allow' as const, scope: 'once' as const },
@@ -113,6 +114,41 @@ describe('ApprovalBroker', () => {
     expect(t.broker.expireStale()).toBe(2)
     t.broker.cancelForAgent('agent-1')
     t.broker.cancelForAgent('x')
+  })
+})
+
+describe('ApprovalBroker policy', () => {
+  const policy: CommandPolicy = {
+    errors: [],
+    layers: [{ scope: 'project', source: 'p.json', rules: [
+      { pattern: ['git', 'push', '--force'], decision: 'forbidden', justification: 'No history rewrites' },
+      { pattern: ['pnpm', 'test'], decision: 'allow' },
+      { pattern: ['pnpm', 'publish'], decision: 'prompt' },
+    ] }],
+  }
+
+  it('denies forbidden commands without asking and records the policy decision', async () => {
+    const t = setup()
+    const decision = await t.broker.request({ ...t.ctx, policy }, command('git push --force origin'))
+    expect(decision.optionId).toBe('deny')
+    expect(decision.message).toBe('Blocked by the command policy (`git push --force`): No history rewrites')
+    expect(t.broker.listPending()).toHaveLength(0)
+    expect([...t.rows.values()][0]).toMatchObject({ status: 'denied', decidedBy: 'policy' })
+  })
+
+  it('allows commands every part of which is allowed', async () => {
+    const t = setup()
+    await expect(t.broker.request({ ...t.ctx, policy }, command('pnpm test --run'))).resolves.toEqual({ optionId: 'allow' })
+    expect([...t.rows.values()][0]).toMatchObject({ status: 'allowed', decidedBy: 'policy' })
+  })
+
+  it('asks for prompt rules even after a session grant', async () => {
+    const t = setup()
+    const first = t.broker.request({ ...t.ctx, policy }, command('pnpm publish'))
+    t.broker.decide(t.broker.listPending()[0]!.id, 'allow-session', 'desktop')
+    await first
+    void t.broker.request({ ...t.ctx, policy }, command('pnpm publish'))
+    expect(t.broker.listPending()).toHaveLength(1)
   })
 })
 
