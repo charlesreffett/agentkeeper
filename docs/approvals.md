@@ -16,7 +16,7 @@ can ask are offered only on harnesses that route approvals
 | Claude Code | manual, acceptEdits, auto, plan (on exit) | `permissionPromptToolName` → in-process MCP tool `approval_prompt` (see [the spike](spikes/approvals.md)) |
 | Cursor, Grok (ACP) | whatever modes the agent reports | `session/request_permission` |
 | OpenCode | none of its own; asks when its config has `"ask"` rules | `permission.asked` events, answered on `/permission/:id/reply` |
-| Codex | none yet | Sessions use `codex exec`; the app-server migration is pending |
+| Codex (opt-in: `AGENTKEEPER_CODEX_APP_SERVER=1`) | read-only, workspace-write (approval policy `untrusted`) | app-server `item/commandExecution/requestApproval` and `item/fileChange/requestApproval`; without the flag, sessions use `codex exec` and never ask |
 
 `canUseTool` is still banned: functions can't cross the SDK's serialization
 boundary. The Claude route uses a tool name only.
@@ -130,7 +130,7 @@ harness.
 |---|---|---|
 | Claude Code | `enforced` | Forbidden rules compile to `Bash(<prefix>:*)` entries in `disallowedTools`. The CLI enforces them even under `bypassPermissions`. In asking modes, the broker also applies the full policy. |
 | Cursor, Grok, OpenCode | `when-asked` | The broker applies the policy to every permission request the harness sends. In modes where the harness doesn't ask, rules are not enforced. |
-| Codex | none | Codex reads execpolicy rules only from its config folders. Per-session rules would mean writing into `~/.codex` or the repository. This is deferred to the app-server migration. |
+| Codex | `when-asked` with the app-server flag, otherwise none | With the flag, the broker applies the policy to every approval request. Full access never asks, and Codex reads execpolicy rules only from its config folders, so forbidden rules aren't enforced there without writing into `~/.codex` or the repository. |
 
 Known gap: Claude's native prefix rules don't see through every wrapper the
 broker's parser does, for example `sudo` or `sh -c` bodies. In full access,

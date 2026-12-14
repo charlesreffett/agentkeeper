@@ -9,6 +9,7 @@ import { resolveBin, type BinConfig } from './bin'
 import { jsonLines, spawnHarnessProcess, waitForExit } from './cli-process'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
 import { withCodexAppServer } from './codex-app-server'
+import { CODEX_FULL_ACCESS, codexAppServerTurns, runCodexAppServerSession } from './codex-turns'
 import { cliFlagChoices } from './cli-help'
 import { codexLimitsFromAppServer, codexUsageReader, readCodexLimits, requestCodexRateLimits } from './codex-usage'
 import { t } from '../translate'
@@ -47,11 +48,14 @@ export class CodexHarnessAdapter implements HarnessAdapter {
       return logged.available ? logged : { ...logged, reason: error instanceof Error ? error.message : String(error) }
     }
   }
-  readonly capabilities: HarnessCapabilities = {
-    mcpServers: false, disallowedTools: false, systemPromptAppend: true,
-    permissionModes: true, effort: true, commands: false, skills: true,
-    agencies: false, modelSelection: 'turn', customModels: true,
-    skillInvocation: 'sigil',
+  get capabilities(): HarnessCapabilities {
+    return {
+      mcpServers: false, disallowedTools: false, systemPromptAppend: true,
+      permissionModes: true, effort: true, commands: false, skills: true,
+      agencies: false, modelSelection: 'turn', customModels: true,
+      skillInvocation: 'sigil',
+      ...(codexAppServerTurns() ? { approvals: true, commandPolicy: 'when-asked' as const } : {}),
+    }
   }
   get configuration() {
     return {
@@ -107,6 +111,10 @@ export class CodexHarnessAdapter implements HarnessAdapter {
 
   async *runSession(prompt: string, options: HarnessSessionOptions): AsyncIterable<HarnessEvent> {
     const env = await resolveHarnessEnvironment(this, options.env)
+    if (codexAppServerTurns() && options.purpose !== 'composer-prediction') {
+      yield* this.runAppServerSession(prompt, options, env)
+      return
+    }
     let turn = options.messageQueue
       ? await nextCodexTurnForTurn(options.messageQueue)
       : { prompt, images: [] }
@@ -173,6 +181,30 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     }
   }
 
+  private async *runAppServerSession(prompt: string, options: HarnessSessionOptions, env: Record<string, string>): AsyncIterable<HarnessEvent> {
+    let cleanup: (() => Promise<void>) | null = null
+    const release = async () => { await cleanup?.(); cleanup = null }
+    try {
+      yield* runCodexAppServerSession({
+        bin: this.bin(),
+        env,
+        options,
+        nextTurn: async (first) => {
+          await release()
+          const turn = first && !options.messageQueue
+            ? { prompt, images: [] }
+            : options.messageQueue ? await nextCodexTurnForTurn(options.messageQueue) : undefined
+          if (!turn) return undefined
+          const staged = await stageCodexImages(turn.images)
+          cleanup = staged.cleanup
+          return { prompt: turn.prompt, imagePaths: staged.paths }
+        },
+      })
+    } finally {
+      await release()
+    }
+  }
+
   async runPrompt(prompt: string, options: HarnessSessionOptions): Promise<string> {
     let text = ''
     for await (const event of this.runSession(prompt, options)) {
@@ -230,7 +262,6 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   }
 }
 
-const CODEX_FULL_ACCESS = 'danger-full-access'
 const CODEX_SANDBOX_TEXT: Record<string, { label: MessageKey; description: MessageKey }> = {
   'read-only': { label: 'harness.permission.codex.readOnly', description: 'harness.permission.codex.readOnlyHint' },
   'workspace-write': { label: 'harness.permission.codex.workspaceWrite', description: 'harness.permission.codex.workspaceWriteHint' },

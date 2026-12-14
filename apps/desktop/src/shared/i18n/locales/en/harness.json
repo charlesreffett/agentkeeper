@@ -86,7 +86,8 @@
     "turnFailed": "turn failed",
     "opencodeSessionErrored": "OpenCode session errored",
     "opencodeUnknownError": "Unknown OpenCode error",
-    "opencodePermissionReplyFailed": "OpenCode rejected the permission reply (HTTP {status})"
+    "opencodePermissionReplyFailed": "OpenCode rejected the permission reply (HTTP {status})",
+    "codexRequestUnsupported": "AgentKeeper can't answer Codex's {method} request"
   },
   "transcript": {
     "interrupted": "Interrupted.",

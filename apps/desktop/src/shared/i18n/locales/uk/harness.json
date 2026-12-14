@@ -86,7 +86,8 @@
     "turnFailed": "поворот не вдався",
     "opencodeSessionErrored": "Помилка сеансу OpenCode",
     "opencodeUnknownError": "Невідома помилка OpenCode",
-    "opencodePermissionReplyFailed": "OpenCode відхилив відповідь на запит дозволу (HTTP {status})"
+    "opencodePermissionReplyFailed": "OpenCode відхилив відповідь на запит дозволу (HTTP {status})",
+    "codexRequestUnsupported": "AgentKeeper не може відповісти на запит Codex {method}"
   },
   "transcript": {
     "interrupted": "Перерваний.",

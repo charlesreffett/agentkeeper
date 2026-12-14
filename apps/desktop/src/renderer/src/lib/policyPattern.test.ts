@@ -15,6 +15,8 @@ describe('suggestPrefix', () => {
     expect(suggestPrefix('git status')).toEqual(['git', 'status'])
     expect(suggestPrefix('ls -la')).toEqual(['ls'])
     expect(suggestPrefix('cat ./file.txt')).toEqual(['cat'])
+    expect(suggestPrefix("/bin/bash -lc 'pnpm test --run'")).toEqual(['pnpm', 'test'])
+    expect(suggestPrefix(`zsh -c "git status"`)).toEqual(['git', 'status'])
   })
 
   it('refuses compound or substituted commands', () => {

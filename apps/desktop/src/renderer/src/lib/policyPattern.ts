@@ -16,7 +16,12 @@ export function textToPattern(text: string): PolicyRule['pattern'] {
 /** Leading words of a command for an "always allow" rule. Stops at the first
  *  flag or path-like argument so the rule covers the subcommand rather than
  *  this exact invocation. Compound or substituted commands get none. */
+const SHELL_WRAPPER = /^(?:\S*\/)?(?:ba|z|da|k)?sh\s+-[a-z]*c[a-z]*\s+(['"])([\s\S]*)\1\s*$/
+
 export function suggestPrefix(command: string, maxWords = 2): string[] {
+  // Codex runs everything as `bash -lc '<command>'`; suggest for the inner command.
+  const wrapped = command.trim().match(SHELL_WRAPPER)
+  if (wrapped) return suggestPrefix(wrapped[2]!, maxWords)
   const words = command.trim().split(/\s+/).filter(Boolean)
   if (words.some(word => /[&|;<>()`]|\$\(/.test(word))) return []
   const prefix: string[] = []
