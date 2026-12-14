@@ -479,6 +479,13 @@ function waitForEnd(runId: string, timeoutMs: number): Promise<void> {
   })
 }
 
+export function liveRunsIn(worktreePath: string): Array<{ id: string; actionId: string; kind: ResolvedProjectAction['kind'] }> {
+  const target = path.resolve(worktreePath)
+  return [...live.values()]
+    .filter((e) => e.run.worktreePath === target && e.run.endedAt === null)
+    .map((e) => ({ id: e.run.id, actionId: e.run.actionId, kind: e.kind }))
+}
+
 export function stopAllRuns(): void {
   for (const entry of live.values()) entry.cancel('cancelled')
 }

@@ -2,13 +2,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import fsSync from 'node:fs'
 import { and, asc, eq, ne } from 'drizzle-orm'
 import type { GitDiffStatFile, RemoveWorktreeResult, WorktreeInfo, WorktreeRecord, WorktreeRecordStatus } from '../shared/ipc-contract'
 import { isGeneralProject } from '../shared/ipc-contract'
 import { t } from './translate'
 import { releasePortOffset, runWorktreeCreatedHooks, runWorktreeRemovingHooks } from './project-actions'
 import { getDb } from './db/index'
+import { canonicalPath } from './canonical-path'
 import { sessions, worktrees } from './db/schema'
 
 const exec = promisify(execFile)
@@ -193,20 +193,7 @@ export async function removeWorktree(
 
 // ─── Ownership registry ──────────────────────────────────────────────────────
 
-/** Paths are compared after symlink resolution: git prints real paths, while
- *  sessions keep the path createWorktree returned (e.g. /var vs /private/var). */
-export function canonicalPath(p: string): string {
-  const resolved = path.resolve(p)
-  try {
-    return fsSync.realpathSync.native(resolved)
-  } catch {
-    try {
-      return path.join(fsSync.realpathSync.native(path.dirname(resolved)), path.basename(resolved))
-    } catch {
-      return resolved
-    }
-  }
-}
+export { canonicalPath }
 
 /** The branch a worktree should be merged back into. A bare `HEAD` base is
  *  resolved to the checkout's current branch so "merged" stays meaningful

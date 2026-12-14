@@ -427,6 +427,52 @@ export interface WorktreeRecord {
   removedAt: number | null
 }
 
+export type WorktreeMergeState = 'merged' | 'squash-merged' | 'pr-merged' | 'archived' | 'unmerged'
+
+export type WorktreeSafetyReasonCode =
+  | 'main-checkout'
+  | 'not-owned'
+  | 'already-removed'
+  | 'uncommitted-changes'
+  | 'untracked-files'
+  | 'unmerged'
+  | 'git-error'
+  | 'live-session'
+  | 'parked-session'
+  | 'agency-runtime'
+  | 'running-action'
+  | 'pending-approval'
+
+export interface WorktreeSafetyReason {
+  code: WorktreeSafetyReasonCode
+  /** File count for uncommitted-changes / untracked-files. */
+  count?: number
+  /** Merge target for unmerged. */
+  base?: string | null
+  /** Agent, agency instance, action run, or approval id. */
+  id?: string
+  sessionLocalId?: string | null
+  detail?: string
+}
+
+export interface WorktreeEvaluation {
+  path: string
+  projectPath: string | null
+  exists: boolean
+  branch: string | null
+  head: string | null
+  base: string | null
+  merge: WorktreeMergeState | null
+  owned: boolean
+  status: WorktreeRecordStatus | null
+  createdBySession: string | null
+  createdAt: number | null
+  /** Tag cleanup will create (unmerged) or already created (archived). */
+  archiveTag: string | null
+  safe: boolean
+  reasons: WorktreeSafetyReason[]
+}
+
 export type RemoveWorktreeResult =
   | { removed: true; cleanup?: LifecycleReport }
   | { removed: false; cleanup: LifecycleReport }
