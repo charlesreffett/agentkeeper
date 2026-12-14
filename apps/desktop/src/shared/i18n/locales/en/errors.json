@@ -223,7 +223,8 @@
     "isNotAGitRepository": "{projectPath} is not a git repository",
     "exhaustedSearchForAFreeBranch": "Exhausted search for a free branch name starting with \"{base}\".",
     "cannotCreateWorktreeBaseRefDoes": "Cannot create worktree: base ref \"{baseRef}\" does not exist.",
-    "gitWorktreeAddFailed": "git worktree add failed: {message}"
+    "gitWorktreeAddFailed": "git worktree add failed: {message}",
+    "cannotRemoveMainCheckout": "The main checkout cannot be removed as a worktree."
   },
   "database": {
     "unrecognizedVersion": "an unrecognized schema version",
@@ -312,5 +313,12 @@
     "projectRequired": "Choose a project for project rules",
     "ruleInvalid": "Rule {index}: {message}",
     "fileHasErrors": "Fix the errors in {file} before adding a rule to it"
+  },
+  "projectActions": {
+    "cwdEscapes": "The working directory \"{cwd}\" is outside the worktree.",
+    "notFound": "This project has no action \"{id}\".",
+    "untrusted": "The project actions have changed or were never approved. Review and trust them in AgentKeeper before they can run.",
+    "timedOut": "Stopped after {seconds} seconds.",
+    "notAWorktree": "{path} is not a worktree of this project."
   }
 }

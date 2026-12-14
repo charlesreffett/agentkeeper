@@ -17,32 +17,64 @@ function appendBuffer(id: string, data: string): void {
   outputBuffers.set(id, next.length > BUFFER_MAX ? next.slice(next.length - BUFFER_MAX) : next)
 }
 
+function broadcastData(id: string, data: string): void {
+  appendBuffer(id, data)
+  for (const wc of webContents.getAllWebContents()) {
+    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.terminalData, id, data)
+  }
+}
+
+export interface SpawnPtyOptions {
+  file: string
+  args: string[]
+  cwd: string
+  env: Record<string, string>
+  onData?: (data: string) => void
+  onExit?: (exitCode: number, signal: number | undefined) => void
+}
+
+/** A PTY the renderer can attach to as a terminal tab, like one it created. */
+export function spawnPty(options: SpawnPtyOptions): { id: string; pty: pty.IPty } {
+  const id = randomUUID()
+  const ptyProcess = pty.spawn(options.file, options.args, {
+    name: 'xterm-color',
+    cols: 120,
+    rows: 30,
+    cwd: options.cwd,
+    env: options.env,
+  })
+  outputBuffers.set(id, '')
+  ptyProcess.onData(data => {
+    broadcastData(id, data)
+    options.onData?.(data)
+  })
+  ptyProcess.onExit(({ exitCode, signal }) => {
+    terminals.delete(id)
+    options.onExit?.(exitCode, signal)
+  })
+  terminals.set(id, ptyProcess)
+  return { id, pty: ptyProcess }
+}
+
+/** Shows a line in an attached tab without sending it to the process. */
+export function writeToPtyTab(id: string, data: string): void {
+  broadcastData(id, data)
+}
+
+export function killPty(id: string): void {
+  try { terminals.get(id)?.kill() } catch {}
+  terminals.delete(id)
+}
+
 export function registerTerminalHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.terminalCreate, (_e, cwd: string) => {
-    const id = randomUUID()
     const shell = process.env['SHELL'] ?? (process.platform === 'win32' ? 'cmd.exe' : '/bin/bash')
     const safeCwd = existsSync(cwd) ? cwd : homedir()
-    let ptyProcess: pty.IPty
     try {
-      ptyProcess = pty.spawn(shell, [], {
-        name: 'xterm-color',
-        cols: 80,
-        rows: 24,
-        cwd: safeCwd,
-        env: process.env as Record<string, string>,
-      })
+      return spawnPty({ file: shell, args: [], cwd: safeCwd, env: process.env as Record<string, string> }).id
     } catch (err) {
       throw new Error(t('errors.terminal.failedToSpawnTerminal', { err }))
     }
-    outputBuffers.set(id, '')
-    ptyProcess.onData(data => {
-      appendBuffer(id, data)
-      for (const wc of webContents.getAllWebContents()) {
-        if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.terminalData, id, data)
-      }
-    })
-    terminals.set(id, ptyProcess)
-    return id
   })
 
   // Returns buffered output for replay; does not create or kill anything.
@@ -65,8 +97,7 @@ export function registerTerminalHandlers(): void {
 
   // Actually terminates the PTY and clears state.
   ipcMain.handle(IPC_CHANNELS.terminalKill, (_e, id: string) => {
-    try { terminals.get(id)?.kill() } catch {}
-    terminals.delete(id)
+    killPty(id)
     outputBuffers.delete(id)
   })
 }

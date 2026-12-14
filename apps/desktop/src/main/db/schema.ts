@@ -153,6 +153,32 @@ export const approvals = sqliteTable('approvals', {
   decidedAt: integer('decided_at'),
 })
 
+export const projectTrust = sqliteTable('project_trust', {
+  projectPath: text('project_path').notNull(),
+  configHash: text('config_hash').notNull(),
+  trustedAt: integer('trusted_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.projectPath, t.configHash] })])
+
+export const actionRuns = sqliteTable('action_runs', {
+  id: text('id').primaryKey(),
+  projectPath: text('project_path').notNull(),
+  worktreePath: text('worktree_path').notNull(),
+  actionId: text('action_id').notNull(),
+  trigger: text('trigger').notNull(),
+  agentLocalId: text('agent_local_id'),
+  status: text('status').notNull(),
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+  exitCode: integer('exit_code'),
+  url: text('url'),
+  outputTail: text('output_tail').notNull().default(''),
+})
+
+export const worktreePorts = sqliteTable('worktree_ports', {
+  worktreePath: text('worktree_path').primaryKey(),
+  portOffset: integer('port_offset').notNull().unique(),
+})
+
 export const plans = sqliteTable('plans', {
   id: text('id').primaryKey(),
   projectId: text('project_id').notNull().references(() => projects.path, { onDelete: 'cascade' }),

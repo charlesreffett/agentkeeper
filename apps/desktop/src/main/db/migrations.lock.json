@@ -86,6 +86,14 @@
       "checksum": "bf1c9dcb04d74a49afd5acab8f7752ba7271f59e5046777b3294ca1cf6ed4fa0",
       "file": "core-migrations/012_approvals.ts",
       "sha256": "a2f39193f440f33d722bcdf07c725be4f961b211c6ac4fe8c451ae95b3a9a134"
+    },
+    {
+      "id": 13,
+      "name": "project-actions",
+      "epoch": 1,
+      "checksum": "162bc6fc4be96859c4cc8d474522c1b47fcddc2650dd45dbe173e9eaea5baf67",
+      "file": "core-migrations/013_project_actions.ts",
+      "sha256": "e85982c8be7598f0a5b11c2540bf1864746aaf0850b6c277d0422a4bc5dba8df"
     }
   ],
   "bridges": [

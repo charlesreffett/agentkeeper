@@ -38,6 +38,14 @@ import {
   type LiveSessionStats,
   type LiveSessionStatusUpdate,
   type AgentKeeperApi,
+  type ActionRun,
+  type ActionRunOutputEvent,
+  type ProjectActionNotice,
+  type ProjectActionsState,
+  type RemoveWorktreeResult,
+  type RunProjectActionInput,
+  type RunProjectActionResult,
+  type SaveProjectConfigResult,
   type Plan,
   type PlansCreateInput,
   type PlansUpdateInput,
@@ -297,8 +305,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.worktreesList, projectPath) as Promise<never>,
     create: (projectPath: string, options: { baseRef?: string; branchRequest: string }) =>
       invoke(IPC_CHANNELS.worktreesCreate, projectPath, options) as Promise<never>,
-    remove: (projectPath: string, worktreePath: string) =>
-      invoke(IPC_CHANNELS.worktreesRemove, projectPath, worktreePath) as Promise<void>,
+    remove: (projectPath: string, worktreePath: string, options?: { force?: boolean; ignoreCleanupFailure?: boolean }) =>
+      invoke(IPC_CHANNELS.worktreesRemove, projectPath, worktreePath, options ?? {}) as Promise<RemoveWorktreeResult>,
     gitDiffStat: (worktreePath: string, baseBranch?: string) =>
       invoke(IPC_CHANNELS.worktreesGitDiffStat, worktreePath, baseBranch) as Promise<GitDiffStatFile[]>,
   },
@@ -562,6 +570,28 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.policyAddRule, scope, projectPath, rule) as Promise<PolicyFileState>,
     test: (command: string, projectPath?: string | null, roleId?: string | null) =>
       invoke(IPC_CHANNELS.policyTest, command, projectPath ?? null, roleId ?? null) as Promise<PolicyTestResult>,
+  },
+  projectActions: {
+    get: (projectPath: string) =>
+      invoke(IPC_CHANNELS.projectActionsGet, projectPath) as Promise<ProjectActionsState>,
+    saveFile: (projectPath: string, file: 'project' | 'local', text: string) =>
+      invoke(IPC_CHANNELS.projectActionsSaveFile, projectPath, file, text) as Promise<SaveProjectConfigResult>,
+    trust: (projectPath: string, hash: string) =>
+      invoke(IPC_CHANNELS.projectActionsTrust, projectPath, hash) as Promise<ProjectActionsState>,
+    revokeTrust: (projectPath: string) =>
+      invoke(IPC_CHANNELS.projectActionsRevokeTrust, projectPath) as Promise<ProjectActionsState>,
+    run: (input: RunProjectActionInput) =>
+      invoke(IPC_CHANNELS.projectActionsRun, input) as Promise<RunProjectActionResult>,
+    cancel: (runId: string) =>
+      invoke(IPC_CHANNELS.projectActionsCancel, runId) as Promise<boolean>,
+    listRuns: (filter: { projectPath?: string; worktreePath?: string; limit?: number }) =>
+      invoke(IPC_CHANNELS.projectActionsListRuns, filter) as Promise<ActionRun[]>,
+    onRunChanged: (cb: (run: ActionRun) => void) =>
+      onChannel<ActionRun>(IPC_CHANNELS.projectActionsRunChanged, cb),
+    onOutput: (cb: (event: ActionRunOutputEvent) => void) =>
+      onChannel<ActionRunOutputEvent>(IPC_CHANNELS.projectActionsOutput, cb),
+    onNotice: (cb: (notice: ProjectActionNotice) => void) =>
+      onChannel<ProjectActionNotice>(IPC_CHANNELS.projectActionsNotice, cb),
   },
   approvals: {
     list: (filter?: { sessionLocalId?: string }) =>
