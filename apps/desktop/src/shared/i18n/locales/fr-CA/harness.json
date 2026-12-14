@@ -1,0 +1,11 @@
+{
+  "permission": {
+    "claude": {
+      "acceptEditsHint": "Approuver les modifications; les autres actions suivent vos règles d’autorisation."
+    }
+  },
+  "limits": {
+    "subscriptionOnly": "Les limites du forfait ne s’appliquent qu’aux abonnements Claude; l’utilisation via clé d’API, Bedrock et Vertex est facturée au jeton.",
+    "apiKeyLogin": "Les limites du forfait ne s’appliquent qu’aux abonnements Claude; cette connexion utilise une clé d’API, facturée au jeton."
+  }
+}

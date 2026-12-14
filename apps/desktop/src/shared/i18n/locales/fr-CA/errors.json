@@ -1,0 +1,20 @@
+{
+  "agent": {
+    "theSessionEndedBeforeTheEdit": "La session s’est terminée avant que la modification n’atteigne l’agent; le message est en attente."
+  },
+  "commands": {
+    "commandIsAmbiguousChooseASpecific": "La commande /{id} est ambiguë; choisissez une source de commande précise."
+  },
+  "harnessUpdates": {
+    "stillOn": "Toujours en {version}; l’outil de mise à jour n’a rien trouvé de plus récent."
+  },
+  "planOrchestration": {
+    "noCommitsAheadOfNothingTo": "Aucun commit en avance sur {ref}; rien à vérifier."
+  },
+  "pluginManager": {
+    "pendingInstallExpiredReviewThePackage": "L’installation en attente a expiré; vérifiez à nouveau le paquet"
+  },
+  "database": {
+    "repairDetail": "L’historique du schéma de la base de données ne correspond à aucune version publiée d’AgentKeeper; elle n’a donc pas été mise à niveau."
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "live": {
+    "helpPrompt": "Comment puis-je vous aider?"
+  },
+  "sidebar": {
+    "removeProjectTitle": "Retirer le projet local?",
+    "deleteTitle": "Supprimer la session?"
+  },
+  "manager": {
+    "deleteTitle": "Supprimer {count} session? | Supprimer {count} sessions?"
+  },
+  "git": {
+    "pushing": "Poussée en cours…"
+  }
+}

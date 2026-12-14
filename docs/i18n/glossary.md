@@ -43,3 +43,29 @@ app and both built-in plugins.
 
 This catalog is a machine draft until reviewers from Spain and Latin America
 have checked the base and their respective overlays.
+
+# French terminology
+
+The `fr` catalog follows France usage: `vous`, `« »` quotes with
+non-breaking spaces, a narrow non-breaking space (U+202F) before `; ! ?`, and a
+non-breaking space (U+00A0) before `:`. The `fr-CA` overlay removes the space
+before `; ! ?`, as the OQLF recommends, and uses *courriel*. It is generated
+from `fr`, so after editing `fr`, re-check `fr-CA`.
+
+| English | French draft | Meaning |
+| --- | --- | --- |
+| Agency | agence | Named group of agent roles |
+| Harness | environnement d’exécution | Claude Code, Codex, or another agent runtime |
+| Session | session | A conversation and its work history |
+| Role | rôle | Reusable agent configuration |
+| Skill | compétence | Installed agent instruction package |
+| Command | commande | Slash command |
+| Worktree | arbre de travail | Git worktree |
+| Transcript | transcription | Saved conversation text |
+| Token | jeton | Model usage unit |
+| Turn | tour | One agent request and response |
+| Settings | Réglages | App preferences |
+| Plugin | plugin | Installed AgentKeeper extension |
+| Pull request, commit, push | pull request, commit, push | Git and GitHub terms, kept as developers use them |
+
+This catalog has not yet been reviewed by native speakers from France or Québec.

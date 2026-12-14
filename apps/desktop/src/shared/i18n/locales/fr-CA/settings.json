@@ -1,0 +1,15 @@
+{
+  "updates": {
+    "noFeed": "Aucun flux de versions; son outil de mise à jour vérifie lors de son exécution"
+  },
+  "data": {
+    "confirmReset": "Réinitialiser définitivement : {scopes}? Cette action est irréversible."
+  },
+  "retention": {
+    "description": "Durée pendant laquelle la vue Utilisation conserve l’historique des jetons et des coûts. Les transcriptions des environnements d’exécution sont lues sur place; seuls les totaux sont stockés, quelques Mo par tranche de 90 jours."
+  },
+  "remote": {
+    "copied": "Copié!"
+  },
+  "leavePrompt": "Enregistrer vos modifications avant de quitter?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner."
+}

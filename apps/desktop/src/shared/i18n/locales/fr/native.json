@@ -1,0 +1,92 @@
+{
+  "menu": {
+    "app": {
+      "about": "À propos de {app}",
+      "checkForUpdates": "Rechercher des mises à jour…",
+      "services": "Services",
+      "hide": "Masquer {app}",
+      "hideOthers": "Masquer les autres",
+      "showAll": "Tout afficher",
+      "quit": "Quitter {app}"
+    },
+    "file": {
+      "title": "Fichier",
+      "quit": "Quitter",
+      "exit": "Quitter"
+    },
+    "edit": {
+      "title": "Édition",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "cut": "Couper",
+      "copy": "Copier",
+      "paste": "Coller",
+      "pasteAndMatchStyle": "Coller et adapter le style",
+      "delete": "Supprimer",
+      "selectAll": "Tout sélectionner",
+      "speech": "Parole",
+      "startSpeaking": "Commencer la lecture",
+      "stopSpeaking": "Arrêter la lecture"
+    },
+    "view": {
+      "title": "Présentation",
+      "reload": "Recharger",
+      "forceReload": "Forcer le rechargement",
+      "toggleDevTools": "Afficher/masquer les outils de développement",
+      "actualSize": "Taille réelle",
+      "zoomIn": "Zoom avant",
+      "zoomOut": "Zoom arrière",
+      "toggleFullScreen": "Activer/désactiver le plein écran"
+    },
+    "window": {
+      "title": "Fenêtre",
+      "minimize": "Réduire",
+      "zoom": "Zoom",
+      "close": "Fermer",
+      "bringAllToFront": "Tout ramener au premier plan"
+    },
+    "voice": {
+      "active": "● Voix active",
+      "stop": "Arrêter la conversation vocale"
+    }
+  },
+  "dialog": {
+    "mainProcessError": {
+      "title": "Une erreur JavaScript s’est produite dans le processus principal"
+    },
+    "openExternal": {
+      "title": "Ouvrir le lien externe ?",
+      "message": "Ouvrir {host} dans votre navigateur ?",
+      "open": "Ouvrir dans le navigateur"
+    },
+    "loadFailed": {
+      "title": "Impossible de charger AgentKeeper"
+    },
+    "startupFailed": {
+      "title": "Impossible de démarrer AgentKeeper",
+      "detail": "L’application a échoué au démarrage.\n\n{message}"
+    },
+    "openProject": {
+      "title": "Ouvrir un projet"
+    },
+    "pluginFile": {
+      "filterName": "Plugin AgentKeeper"
+    },
+    "pluginInstall": {
+      "titleDev": "Charger un plugin non empaqueté modifiable ?",
+      "title": "Installer un plugin non approuvé ?",
+      "messageDev": "Les fichiers d’un plugin non empaqueté sont des sources de développement non signées et peuvent changer après votre vérification.",
+      "message": "Les plugins ne sont pas signés. Vérifiez le paquet exact affiché dans AgentKeeper avant l’installation.",
+      "detail": "Le plugin reste soumis au bac à sable habituel, aux autorisations accordées, aux quotas et au contrôle des brokers. L’autorisation nativeProcess permet de sortir du bac à sable."
+    },
+    "developerMode": {
+      "title": "Activer le mode développeur des plugins ?",
+      "message": "Les fichiers d’un plugin non empaqueté sont des sources de développement modifiables et non signées.",
+      "detail": "Les fichiers peuvent changer après vérification. Chaque premier chargement et chaque changement d’autorisations nécessitent toujours une vérification des autorisations et une confirmation native.",
+      "confirm": "Activer le mode développeur"
+    }
+  },
+  "notification": {
+    "sessionComplete": "Session terminée"
+  }
+}

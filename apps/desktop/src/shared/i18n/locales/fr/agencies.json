@@ -1,0 +1,177 @@
+{
+  "addRolePanel": {
+    "roles": "Rôles",
+    "newRole": "Nouveau rôle",
+    "name": "NOM",
+    "icon": "ICÔNE",
+    "accent": "COULEUR",
+    "defaultModel": "MODÈLE PAR DÉFAUT",
+    "tagline": "ACCROCHE",
+    "createAdd": "Créer et ajouter",
+    "noRolesFound": "Aucun rôle trouvé",
+    "searchRoles": "Rechercher des rôles…",
+    "architect": "Architecte",
+    "developer": "Développeur",
+    "devOps": "DevOps",
+    "qATester": "QA/Testeur",
+    "reviewer": "Relecteur",
+    "writer": "Rédacteur",
+    "analyst": "Analyste",
+    "security": "Sécurité",
+    "automation": "Automatisation",
+    "plannerAI": "Planificateur/IA",
+    "addHint": "Cliquez sur un rôle pour le déposer sur le canevas.",
+    "namePlaceholder": "p. ex. Profileur de perf",
+    "taglinePlaceholder": "Une ligne sur ce qu’il fait"
+  },
+  "agencyDetailPanel": {
+    "agency": "Agence",
+    "entryPoints": "Points d’entrée",
+    "flows": "Flux",
+    "id": "ID",
+    "scope": "Portée",
+    "project": "Projet",
+    "global": "Global",
+    "name": "Nom",
+    "description": "Description",
+    "notes": "Notes",
+    "saveChanges": "Enregistrer les modifications",
+    "deleteAgency": "Supprimer l’agence…",
+    "anyToAny": "Tous vers tous",
+    "flowCount": "{count} flux explicite | {count} flux explicites",
+    "confirmDelete": "Supprimer « {name} » ? Cette action est irréversible.",
+    "nameRequired": "Le nom est obligatoire.",
+    "invalidId": "L’ID ne peut contenir que des lettres minuscules, des chiffres ou des tirets."
+  },
+  "agencyList": {
+    "noDescription": "(aucune description)",
+    "roleCount": "{count} rôle | {count} rôles",
+    "empty": "Aucune agence pour l’instant. Créez d’abord des rôles, puis regroupez-les dans une agence."
+  },
+  "connectionPanel": {
+    "connection": "Connexion",
+    "flipDirection": "Inverser le sens",
+    "removeConnection": "Supprimer la connexion"
+  },
+  "newAgencyModal": {
+    "newAgency": "Nouvelle agence",
+    "name": "Nom",
+    "id": "ID",
+    "autoFromName": "· déduit du nom",
+    "description": "Description",
+    "readyToCreate": "Prête à être créée.",
+    "create": "Créer",
+    "namePlaceholder": "Équipe de livraison",
+    "idPlaceholder": "equipe-livraison",
+    "descriptionPlaceholder": "Le PM planifie, le dev implémente, la QA vérifie",
+    "noRoles": "Aucun rôle disponible. Créez d’abord des rôles.",
+    "idRequired": "Définissez un ID.",
+    "nameRequired": "Définissez un nom.",
+    "invalidId": "L’ID ne peut contenir que des lettres minuscules, des chiffres ou des tirets.",
+    "entryRequired": "Marquez au moins un rôle comme point d’entrée ★.",
+    "roleRequired": "Ajoutez au moins un rôle."
+  },
+  "newAgencyTransfer": {
+    "searchAvailableRoles": "Rechercher des rôles disponibles…",
+    "remove": "Retirer",
+    "noMatches": "Aucun résultat.",
+    "allRolesAdded": "Tous les rôles sont ajoutés.",
+    "markAsEntryPoint": "Marquer comme point d’entrée",
+    "selectedCount": "{count} sélectionné(s)",
+    "entryRequired": "Marquez ≥1 entrée ★",
+    "empty": "Aucun rôle sélectionné. Cliquez sur un rôle à gauche pour l’ajouter.",
+    "unmarkEntry": "Point d’entrée : cliquez pour le retirer"
+  },
+  "roleInAgencyPanel": {
+    "agentThisAgency": "Agent · Cette agence",
+    "placement": "Position",
+    "entryPoint": "Point d’entrée",
+    "openMessaging": "Messagerie ouverte",
+    "instances": "Instances",
+    "parallelCopies": "copies parallèles",
+    "min": "Min",
+    "max": "Max",
+    "runPolicy": "Politique d’exécution",
+    "onFailure": "En cas d’échec",
+    "pauseForReview": "Pause pour vérification",
+    "openRoleEditor": "Ouvrir l’éditeur de rôle",
+    "removeFromThisAgency": "Retirer de cette agence",
+    "fixed": "Fixe",
+    "elastic": "Élastique",
+    "block": "Bloquer",
+    "continue": "Continuer",
+    "retry": "Réessayer",
+    "elasticDescription": "Garde {min} instance(s) prête(s) et monte jusqu’à {max} sous charge. Les instances supplémentaires terminent leur travail et s’arrêtent une fois inactives.",
+    "entryHint": "Reçoit le ticket en premier",
+    "messagingHint": "Tous vers tous, ignore les liens du graphe",
+    "reviewHint": "Retenir la sortie de cet agent pour une vérification humaine avant transmission",
+    "fixedDescription": "Chaque instance démarre avec la session et reste active pendant toute sa durée.",
+    "blockDescription": "Un échec ici arrête toute l’agence.",
+    "continueDescription": "Les autres agents poursuivent ; l’échec est consigné.",
+    "retryDescription": "L’agent est relancé jusqu’à la limite d’exécution avant de continuer."
+  },
+  "agencyInstanceNode": {
+    "entry": "entrée",
+    "collapseInstances": "Replier les instances"
+  },
+  "agencyRoleNode": {
+    "entry": "entrée",
+    "open": "ouvert",
+    "collapseInstances": "Replier les instances",
+    "expandInstances": "Déplier les instances"
+  },
+  "anyToAnyOverlay": {
+    "hint": "Messagerie tous vers tous : ajoutez un flux pour restreindre la communication"
+  },
+  "flowCanvas": {
+    "dragToConnect": "faites glisser pour connecter",
+    "toDelete": "⌫ pour supprimer"
+  },
+  "gradientEdge": {
+    "removeConnection": "Supprimer la connexion"
+  },
+  "useFlowGraph": {
+    "cannotRemoveEntryPoint": "Impossible de supprimer le point d’entrée",
+    "entryRequiredHint": "Marquez un autre rôle comme point d’entrée avant de supprimer celui-ci."
+  },
+  "agenciesView": {
+    "newAgency": "Nouvelle agence",
+    "saved": "Enregistré",
+    "addRole": "Ajouter un rôle",
+    "empty": "Sélectionnez une agence pour afficher son graphe"
+  },
+  "rolesView": {
+    "newRole": "Nouveau rôle",
+    "idFilename": "ID (nom de fichier)",
+    "name": "Nom",
+    "description": "Description",
+    "defaultModel": "Modèle par défaut",
+    "effort": "Effort",
+    "sdkDefault": "Valeur par défaut du SDK",
+    "generateWithAi": "Générer avec l’IA",
+    "systemPrompt": "Prompt système",
+    "generating": "Génération…",
+    "generate": "Générer",
+    "noDescription": "(aucune description)",
+    "confirmRemove": "Supprimer le rôle « {name} » ({scope}) ?",
+    "empty": "Aucun rôle pour l’instant. Créez-en un : ils se trouvent dans {projectPath} (projet) ou {globalPath} (global).",
+    "generatePlaceholder": "Décrivez le rôle, p. ex. « Un développeur TypeScript qui écrit des tests et relit les PR »",
+    "selectHint": "Sélectionnez un rôle à modifier, ou créez-en un.",
+    "systemPromptHint": "Ajouté au prompt système par défaut de Claude Code : inutile de répéter le comportement de base.",
+    "idPlaceholder": "developpeur",
+    "namePlaceholder": "Développeur",
+    "descriptionPlaceholder": "Développeur full-stack attaché à un code propre",
+    "systemPromptPlaceholder": "Vous êtes un développeur senior spécialisé dans…",
+    "nameRequired": "Le nom est obligatoire.",
+    "idRequired": "L’ID est obligatoire.",
+    "invalidId": "L’ID ne peut contenir que des lettres minuscules, des chiffres et des tirets ; il sert de nom de fichier."
+  },
+  "graph": {
+    "elasticGroup": "Élastique · à la demande"
+  },
+  "scope": {
+    "project": "projet",
+    "global": "global",
+    "plugin": "plugin"
+  }
+}

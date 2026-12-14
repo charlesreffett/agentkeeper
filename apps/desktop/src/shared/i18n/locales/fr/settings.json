@@ -1,0 +1,411 @@
+{
+  "language": {
+    "heading": "Langue et région",
+    "language": "Langue",
+    "languageHint": "Détectée à partir de votre système au premier lancement.",
+    "regionalFormat": "Format régional",
+    "regionalFormatHint": "Dates, heures, nombres et devises.",
+    "matchSystem": "Identique au système ({tag})",
+    "preview": "Aperçu : {sample}",
+    "restartNotice": "Les menus d’édition de texte et le correcteur orthographique changent de langue après un redémarrage.",
+    "restartNow": "Redémarrer maintenant",
+    "changed": "Langue modifiée",
+    "formatChanged": "Format régional modifié"
+  },
+  "appearance": {
+    "scheme": {
+      "system": "Système",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "status": {
+      "success": {
+        "label": "Réussite",
+        "hint": "États en cours et terminés"
+      },
+      "warning": {
+        "label": "Avertissement",
+        "hint": "Brouillons, points d’attention et réserves"
+      },
+      "info": {
+        "label": "Info",
+        "hint": "Statuts neutres et badges"
+      },
+      "destructive": {
+        "label": "Erreur",
+        "hint": "Échecs et actions destructrices"
+      },
+      "highlight": {
+        "label": "Mise en avant",
+        "hint": "Plans terminés et travail délégué"
+      },
+      "diffAdded": {
+        "label": "Diff : ajout",
+        "hint": "Lignes et fichiers ajoutés"
+      },
+      "diffRemoved": {
+        "label": "Diff : suppression",
+        "hint": "Lignes et fichiers supprimés"
+      }
+    },
+    "lightCopied": "Thème clair copié",
+    "darkCopied": "Thème sombre copié",
+    "copyFailed": "Impossible de copier dans le presse-papiers",
+    "notATheme": "Ce n’est pas un thème AgentKeeper",
+    "notAThemeHint": "Les chaînes de thème commencent par agentkeeper-theme-v1:",
+    "importedInto": {
+      "lightIntoDark": "Thème clair importé dans l’emplacement sombre",
+      "darkIntoLight": "Thème sombre importé dans l’emplacement clair"
+    },
+    "description": "Choisissez l’apparence d’AgentKeeper sur cet appareil.",
+    "colorScheme": "Mode de couleur",
+    "theme": "Thème",
+    "themeHint": "Les modes clair et sombre ont chacun leur propre thème. Le mode Système bascule de l’un à l’autre.",
+    "lightTheme": "Thème clair",
+    "darkTheme": "Thème sombre",
+    "preset": "Préréglage",
+    "custom": "Personnalisé",
+    "accent": "Couleur d’accent",
+    "accentHint": "Contours de focus, actions principales et mises en avant.",
+    "background": "Arrière-plan",
+    "backgroundHint": "Les surfaces, la barre latérale et les bordures en sont dérivées.",
+    "foreground": "Premier plan",
+    "contrast": "Contraste",
+    "contrastRaised": "Porté à au moins 85 tant que l’option Augmenter le contraste de votre système est activée.",
+    "contrastHint": "Degré de séparation des surfaces et du texte secondaire par rapport à l’arrière-plan.",
+    "uiFont": "Police de l’interface",
+    "customEllipsis": "Personnalisée…",
+    "customUiFont": "Famille de polices personnalisée pour l’interface",
+    "customUiFontPlaceholder": "p. ex. Avenir, sans-serif",
+    "codeFont": "Police du code",
+    "codeFontPlaceholder": "Par défaut (police à chasse fixe du système)",
+    "statusColors": "Couleurs d’état",
+    "customized": "{count} personnalisée | {count} personnalisées",
+    "automatic": "Automatique",
+    "show": "Afficher",
+    "hide": "Masquer",
+    "statusColorsHint": "Les couleurs automatiques sont ajustées pour rester lisibles sur votre arrière-plan. Les couleurs personnalisées sont utilisées telles quelles.",
+    "lowContrast": "Contraste faible par rapport à l’arrière-plan",
+    "useAutomatic": "Utiliser l’automatique",
+    "import": "Importer",
+    "copyTheme": "Copier le thème",
+    "reset": "Réinitialiser",
+    "themeString": "Chaîne de thème",
+    "apply": "Appliquer",
+    "textSize": "Taille du texte",
+    "uiFontSize": "Taille de police de l’interface",
+    "uiFontSizeHint": "Met à l’échelle toute l’interface. {size} px par défaut.",
+    "codeFontSize": "Taille de police du code",
+    "codeFontSizeHint": "Blocs de code et terminal. {size} px par défaut.",
+    "px": "{size} px",
+    "window": "Fenêtre",
+    "translucentSidebar": "Barre latérale translucide",
+    "translucentSidebarHint": "Laisser transparaître le bureau à travers la barre latérale.",
+    "pointerCursors": "Curseurs en forme de main",
+    "pointerCursorsHint": "Afficher une main au survol des boutons et des liens. Désactivé, le comportement est celui des applications natives.",
+    "presetName": {
+      "graphite": "Graphite",
+      "paper": "Papier",
+      "forest": "Forêt",
+      "dusk": "Crépuscule",
+      "high-contrast": "Contraste élevé"
+    },
+    "fontChoice": {
+      "default": "Par défaut (Inter)",
+      "system": "Identique au système",
+      "dyslexic": "Adaptée à la dyslexie (OpenDyslexic)"
+    }
+  },
+  "common": {
+    "discard": "Abandonner",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "loading": "Chargement des réglages…",
+    "preview": "Aperçu",
+    "saved": "Réglages enregistrés"
+  },
+  "general": {
+    "saved": "Réglages généraux enregistrés",
+    "description": "Définissez les valeurs par défaut des sessions, des notifications et de l’envoi des messages.",
+    "sessionDefaults": "Valeurs par défaut des sessions",
+    "useWorktree": "Utiliser un arbre de travail par défaut",
+    "useWorktreeHint": "Exécuter les nouvelles sessions dans des arbres de travail git isolés.",
+    "switchWithoutWarning": "Changer de branche sans avertissement",
+    "switchWithoutWarningHint": "Conserver les modifications non commitées lors d’un changement de branche sans demander.",
+    "autoDelete": "Supprimer automatiquement les anciennes sessions",
+    "autoDeleteHint": "Supprimer les sessions enregistrées inactives au démarrage et à la fermeture.",
+    "ageLimit": "Ancienneté maximale des sessions",
+    "ageLimitHint": "Les sessions inactives depuis plus longtemps peuvent être supprimées.",
+    "days": "{count} jour | {count} jours",
+    "never": "Jamais",
+    "notifications": "Notifications",
+    "sessionNotifications": "Notifications de session",
+    "sessionNotificationsHint": "Choisissez comment AgentKeeper vous prévient lorsque le travail est terminé.",
+    "notify": {
+      "all": "Notification système + son",
+      "notificationOnly": "Notification système uniquement",
+      "soundOnly": "Son uniquement",
+      "toast": "Message dans l’application uniquement",
+      "disabled": "Désactivées"
+    },
+    "sound": "Son de notification",
+    "soundHint": "Écouter le son utilisé pour les sessions terminées.",
+    "sounds": {
+      "chime": "Carillon",
+      "bell": "Cloche",
+      "ping": "Ping",
+      "ding": "Ding",
+      "pulse": "Pulsation"
+    },
+    "messageSending": "Envoi des messages",
+    "suggestedReplies": "Réponses suggérées",
+    "suggestedRepliesHint": "Utilise une requête supplémentaire via l’environnement d’exécution configuré pour la session après chaque réponse. N’appelle jamais de points de terminaison de prédiction privés des fournisseurs.",
+    "deliveryLegend": "Envoi par défaut pendant qu’un agent travaille",
+    "whileWorking": "Pendant que l’agent travaille",
+    "whileWorkingHint": "Entrée déclenche l’action principale. {shortcut} déclenche l’autre action. Maj+Entrée insère un saut de ligne.",
+    "queue": "File d’attente",
+    "steer": "Réorienter"
+  },
+  "updates": {
+    "source": {
+      "self": "Programme d’installation natif",
+      "npm": "npm global",
+      "pnpm": "pnpm global",
+      "bun": "Bun global",
+      "homebrew": "Homebrew",
+      "unknown": "Installation non reconnue"
+    },
+    "notInstalled": "Non installé",
+    "versionAvailable": "{version} disponible",
+    "upToDate": "À jour",
+    "checkFailed": "Impossible de rechercher des mises à jour : {error}",
+    "noFeed": "Aucun flux de versions ; son outil de mise à jour vérifie lors de son exécution",
+    "notChecked": "Pas encore vérifié",
+    "autoOff": "Les vérifications automatiques sont désactivées",
+    "commandCopied": "Commande copiée",
+    "description": "Maintenez à jour AgentKeeper et les CLI d’environnement d’exécution qu’il pilote.",
+    "version": "Version {version}",
+    "checking": "Recherche de mises à jour…",
+    "available": "La version {version} est disponible.",
+    "downloading": "Téléchargement de la version {version}… {percent}",
+    "downloaded": "La version {version} est prête à être installée.",
+    "appUpToDate": "AgentKeeper est à jour.",
+    "failed": "Échec de la recherche de mises à jour.",
+    "checkedAtStartup": "Les mises à jour sont recherchées peu après le démarrage.",
+    "download": "Télécharger la mise à jour",
+    "restartInstall": "Redémarrer et installer",
+    "check": "Rechercher des mises à jour",
+    "harnesses": "Environnements d’exécution",
+    "harnessesHint": "Chaque CLI se met à jour via l’outil qui l’a installée. Les tours en cours se terminent sur la version avec laquelle ils ont démarré.",
+    "updateAll": "Tout mettre à jour",
+    "checkingShort": "Vérification…",
+    "checkNow": "Vérifier maintenant",
+    "autoCheck": "Rechercher automatiquement les mises à jour des environnements d’exécution",
+    "autoCheckHint": "Consulte la dernière version sur le registre npm, Homebrew ou le flux propre à la CLI toutes les quelques heures.",
+    "lastChecked": "Dernière vérification {time}.",
+    "updating": "Mise à jour…",
+    "update": "Mettre à jour",
+    "runUpdater": "Lancer l’outil de mise à jour",
+    "copyCommand": "Copier la commande de mise à jour de {harness}",
+    "unrecognized": "Installé dans {path} par un outil qu’AgentKeeper ne reconnaît pas. Mettez-le à jour de la même manière que vous l’avez installé.",
+    "lastFailed": "Échec de la dernière mise à jour : {message}",
+    "loading": "Chargement des informations de mise à jour…"
+  },
+  "voice": {
+    "input": "Entrée",
+    "output": "Sortie",
+    "saved": "Réglages vocaux enregistrés",
+    "saveFailed": "Impossible d’enregistrer les réglages vocaux",
+    "toggles": {
+      "autoSendTranscripts": {
+        "title": "Envoyer automatiquement les transcriptions",
+        "hint": "Ignorer la vérification en mode conversation."
+      },
+      "backgroundConversation": {
+        "title": "Poursuivre la conversation en arrière-plan",
+        "hint": "Garder le microphone actif lorsque cette fenêtre est en arrière-plan."
+      },
+      "autoReadReplies": {
+        "title": "Lire automatiquement les réponses",
+        "hint": "Lire à voix haute les nouvelles réponses de la session active."
+      }
+    },
+    "description": "Choisissez où la voix est traitée. Les moteurs cloud et distants reçoivent votre audio ou le texte des réponses.",
+    "engine": "Moteur",
+    "kind": {
+      "os": "SYSTÈME",
+      "self-hosted": "AUTO-HÉBERGÉ",
+      "cloud": "CLOUD"
+    },
+    "field": {
+      "endpoint": "Point de terminaison",
+      "model": "Modèle",
+      "voiceId": "Voix",
+      "rate": "Débit",
+      "language": "Langue"
+    },
+    "default": "Par défaut",
+    "apiKey": "Clé d’API",
+    "apiKeyOptional": "Clé d’API (facultative)",
+    "keychainPlaceholder": "Enregistrée dans le trousseau en cas de modification",
+    "clearKey": "Effacer la clé",
+    "configured": "Configurée",
+    "checkConfiguration": "Vérifier la configuration",
+    "deleteModel": "Supprimer {model}",
+    "downloadModel": "Télécharger {model}",
+    "microphone": "Microphone",
+    "systemDefault": "Valeur par défaut du système",
+    "holdToTalk": "Maintenir pour parler",
+    "testRecording": "Tester l’enregistrement",
+    "stopRecording": "Arrêter l’enregistrement",
+    "previewPhrase": "Voici comment vos réponses seront lues.",
+    "previewVoice": "Écouter la voix",
+    "conversation": "Conversation"
+  },
+  "models": {
+    "authCompleted": "Authentification terminée",
+    "authFailed": "Échec de l’authentification",
+    "saved": "Modèles et environnements d’exécution enregistrés",
+    "saveFailed": "Impossible d’enregistrer les modèles et environnements d’exécution",
+    "description": "Choisissez comment AgentKeeper exécute les nouvelles sessions et authentifie les outils d’agent.",
+    "defaults": "Valeurs par défaut des nouvelles sessions",
+    "harnessAndModel": "Environnement d’exécution et modèle",
+    "harnessAndModelHint": "Utilisés au départ pour les nouvelles sessions et modifiables dans le compositeur.",
+    "defaultEffort": "Effort par défaut",
+    "defaultEffortHint": "Budget de réflexion utilisé pour les nouvelles sessions.",
+    "available": "Environnements d’exécution disponibles",
+    "statusAvailable": "Disponible",
+    "statusUnavailable": "Indisponible",
+    "authenticating": "Authentification…",
+    "authenticated": "Authentifié",
+    "authenticate": "S’authentifier",
+    "binary": "Exécutable",
+    "binaryFor": "pour {harness}",
+    "autoDetect": "Détecter automatiquement {harness}",
+    "configuration": "Configuration de {harness}",
+    "configurationHint": "Valeurs et identifiants propres à l’environnement d’exécution.",
+    "enabled": "Activé",
+    "storedReplace": "Enregistrée — saisissez une valeur pour la remplacer",
+    "storedInKeychain": "Stockée dans le trousseau du système.",
+    "remove": "Supprimer",
+    "loading": "Chargement des modèles et environnements d’exécution…"
+  },
+  "mcp": {
+    "nameRequired": "Le nom est obligatoire.",
+    "commandRequired": "La commande est obligatoire pour les serveurs stdio.",
+    "urlRequired": "L’URL est obligatoire pour les serveurs http/sse.",
+    "type": {
+      "stdio": "stdio — sous-processus",
+      "http": "http — HTTP en streaming",
+      "sse": "sse — Server-Sent Events"
+    },
+    "description": "Serveurs MCP externes disponibles pour les sessions. Activez chaque serveur au démarrage d’une session, ou marquez-en un comme « activé par défaut » pour le cocher automatiquement.",
+    "defaultOn": "activé par défaut",
+    "edit": "Modifier",
+    "remove": "Supprimer",
+    "empty": "Aucun serveur MCP configuré pour l’instant.",
+    "editServer": "Modifier le serveur",
+    "addServer": "Ajouter un serveur",
+    "name": "Nom",
+    "typeLabel": "Type",
+    "command": "Commande",
+    "arguments": "Arguments",
+    "spaceSeparated": "(séparés par des espaces)",
+    "url": "URL",
+    "example": "p. ex. {example}",
+    "enableByDefault": "Activer par défaut pour les nouvelles sessions",
+    "saveChanges": "Enregistrer les modifications",
+    "cancel": "Annuler",
+    "addMcpServer": "+ Ajouter un serveur MCP"
+  },
+  "data": {
+    "scope": {
+      "app": "réglages de l’application",
+      "project": "définitions du projet",
+      "global": "définitions globales"
+    },
+    "confirmReset": "Réinitialiser définitivement : {scopes} ? Cette action est irréversible.",
+    "nothing": "rien",
+    "clearedWithErrors": "Effacé : {cleared}. Erreurs : {errors}",
+    "cleared": "Effacé : {cleared}. Redémarrez AgentKeeper pour appliquer toutes les modifications.",
+    "description": "Conservation de l’historique d’utilisation et réinitialisation de la configuration de l’application ou des projets.",
+    "dangerZone": "Zone de danger",
+    "dangerZoneHint": "Les arbres de travail et l’état des CLI d’agent ne sont jamais supprimés.",
+    "appSettings": "Réglages de l’application",
+    "appSettingsHint": "Restaurer le modèle, l’effort, l’apparence et les préférences de l’application.",
+    "projectDefinitions": "Définitions du projet",
+    "globalDefinitions": "Définitions globales",
+    "resetting": "Réinitialisation…",
+    "resetSelected": "Réinitialiser la sélection"
+  },
+  "retention": {
+    "option": {
+      "30": "30 jours",
+      "90": "90 jours",
+      "365": "1 an",
+      "forever": "Toujours"
+    },
+    "confirmLower": "L’utilisation du {from} au {to} sera masquée dès maintenant et définitivement supprimée dans 7 jours.\n\nRelevez à nouveau ce réglage d’ici là pour la conserver. Après suppression, l’utilisation dont les transcriptions ont disparu (Claude Code les supprime au bout de 30 jours par défaut) ne pourra pas être reconstituée.",
+    "lowered": "Durée de conservation de l’utilisation réduite",
+    "updated": "Durée de conservation de l’utilisation mise à jour",
+    "title": "Historique d’utilisation",
+    "description": "Durée pendant laquelle la vue Utilisation conserve l’historique des jetons et des coûts. Les transcriptions des environnements d’exécution sont lues sur place ; seuls les totaux sont stockés, quelques Mo par tranche de 90 jours.",
+    "keep": "Conserver l’historique d’utilisation",
+    "oldest": "Plus ancienne utilisation stockée : {date}",
+    "none": "Aucune utilisation stockée pour l’instant",
+    "pending": "L’utilisation du {from} au {to} est masquée et sera supprimée le {on}. Relevez ce réglage d’ici là pour la conserver."
+  },
+  "colorField": {
+    "picker": "Sélecteur de couleur : {label}",
+    "hex": "Valeur hexadécimale : {label}"
+  },
+  "preview": {
+    "label": "Aperçu du thème",
+    "running": "en cours",
+    "summary": "Dérivation des jetons mise à jour et tests ajoutés.",
+    "filesChanged": "{count} fichier modifié | {count} fichiers modifiés",
+    "approve": "Approuver",
+    "cancel": "Annuler",
+    "hover": "Survol",
+    "needsReview": "À vérifier",
+    "exit": "Sortie {code}"
+  },
+  "pages": {
+    "mcpDescription": "Gérez les outils externes disponibles pour les sessions.",
+    "remoteDescription": "Connectez des appareils compagnons à cet hôte AgentKeeper."
+  },
+  "sections": {
+    "general": "Général",
+    "models": "Modèles et environnements",
+    "appearance": "Apparence",
+    "plugins": "Plugins",
+    "voice": "Voix",
+    "remote": "Accès distant",
+    "mcp": "Serveurs MCP",
+    "updates": "Mises à jour",
+    "data": "Données et réinitialisation"
+  },
+  "groups": {
+    "Settings": "Réglages",
+    "Integrations": "Intégrations",
+    "System": "Système"
+  },
+  "nav": {
+    "backTo": "Retour à {page}",
+    "back": "Retour",
+    "label": "Navigation des réglages",
+    "backFromSettings": "Quitter les réglages"
+  },
+  "remote": {
+    "enable": "Activer l’accès distant",
+    "port": "Port",
+    "secretKey": "Clé secrète",
+    "notSet": "(non définie)",
+    "regenerate": "Régénérer",
+    "copied": "Copié !",
+    "copy": "Copier",
+    "pairTitle": "Associer l’application compagnon AgentKeeper",
+    "pairHint": "Saisissez cette URL et votre clé secrète dans l’application compagnon iOS."
+  },
+  "leavePrompt": "Enregistrer vos modifications avant de quitter ?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner."
+}

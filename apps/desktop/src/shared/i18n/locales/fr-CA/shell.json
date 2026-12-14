@@ -1,0 +1,11 @@
+{
+  "branches": {
+    "dirtyDescription": "Basculer quand même sur {branch}? Les modifications sont conservées, jamais perdues."
+  },
+  "projects": {
+    "confirmRemove": "Retirer « {name} » d’AgentKeeper? Les fichiers sur le disque ne sont pas modifiés."
+  },
+  "updates": {
+    "updatedHint": "Les nouveaux tours utilisent la nouvelle version; les tours en cours se terminent sur l’ancienne."
+  }
+}

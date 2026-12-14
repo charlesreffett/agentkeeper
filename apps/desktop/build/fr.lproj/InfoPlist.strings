@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Enregistrer la voix pour la dictée et les conversations vocales.";
+"NSSpeechRecognitionUsageDescription" = "Transformer la parole dictée en messages.";

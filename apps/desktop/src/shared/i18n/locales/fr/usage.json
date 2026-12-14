@@ -1,0 +1,187 @@
+{
+  "cost": {
+    "label": "Coût estimé / valeur API",
+    "explanation": "Sessions avec clé d’API : dépense estimée. Sessions d’abonnement : valeur équivalente en API, sans frais supplémentaires. L’historique peut contenir les deux. Les montants reposent sur les coûts communiqués lorsqu’ils sont disponibles, sinon sur les tarifs API publiés, et peuvent différer de votre facture."
+  },
+  "range": {
+    "pastHours": "{count} dernière heure | {count} dernières heures",
+    "pastDays": "{count} dernier jour | {count} derniers jours",
+    "pastYear": "Dernière année",
+    "priorHours": "par rapport à {count} heure précédente | par rapport aux {count} heures précédentes",
+    "priorDays": "par rapport à {count} jour précédent | par rapport aux {count} jours précédents"
+  },
+  "window": {
+    "week": "Semaine",
+    "scopedWeek": "{scope} sem."
+  },
+  "dashboard": {
+    "usage": "Utilisation",
+    "period": "Période",
+    "metric": "Mesure",
+    "groupBy": "Regrouper par",
+    "group": "Groupe",
+    "cost": "Coût",
+    "tokens": "Jetons",
+    "model": "Modèle",
+    "harness": "Environnement d’exécution",
+    "project": "Projet",
+    "source": "Source",
+    "role": "Rôle",
+    "agency": "Agence",
+    "other": "Autre",
+    "input": "Entrée",
+    "cacheRead": "Lecture du cache",
+    "cacheWrite": "Écriture du cache",
+    "output": "Sortie",
+    "processedTokens": "Jetons traités",
+    "cacheHitRate": "Taux de succès du cache",
+    "cacheReadsAsAShareOfAllInput": "Part des lectures du cache dans l’ensemble des jetons d’entrée.",
+    "priorPercent": "{percent} précédemment",
+    "requests": "Requêtes",
+    "modelsCount": "{count} modèle | {count} modèles",
+    "harnessesCount": "{count} environnement d’exécution | {count} environnements d’exécution",
+    "unpricedNote": "{count} jeton concerne des modèles sans tarif publié et est exclu du coût. | {count} jetons concernent des modèles sans tarif publié et sont exclus du coût.",
+    "historyNote": "L’historique commence le {date} ; l’utilisation antérieure n’a pas été conservée.",
+    "ledgerNote": "Avant le {date}, seules les sessions exécutées dans AgentKeeper sont comptées.",
+    "scanProgress": "Lecture des transcriptions {done} / {total}",
+    "readingTranscripts": "Lecture des transcriptions…",
+    "scanFailed": "Échec de la dernière analyse : {error}",
+    "updated": "Mis à jour {time}",
+    "notScannedYet": "Pas encore analysé",
+    "projectScope": "{range} dans {project}, y compris les sessions exécutées hors d’AgentKeeper.",
+    "allScope": "{range} pour tous les projets, y compris les sessions exécutées hors d’AgentKeeper.",
+    "rescanTranscripts": "Réanalyser les transcriptions",
+    "totals": "Totaux",
+    "noPriorPeriod": "Aucune période précédente",
+    "composition": "Composition",
+    "tokensByType": "Jetons par type",
+    "harnessModel": "Environnement / modèle",
+    "estimatedCostApiValuePerTask": "Coût estimé / valeur API par tâche",
+    "agentkeeperSessionsLinkedToAWorkItemWhole": "Sessions AgentKeeper liées à un élément de travail ; totaux de session complets pour les sessions actives pendant cette période.",
+    "task": "Tâche",
+    "sessions": "Sessions",
+    "projectRange": "{range} · {project}"
+  },
+  "composition": {
+    "cost": {
+      "model": "Coût par modèle",
+      "harness": "Coût par environnement d’exécution",
+      "project": "Coût par projet",
+      "source": "Coût par source",
+      "role": "Coût par rôle",
+      "agency": "Coût par agence"
+    },
+    "tokens": {
+      "model": "Jetons par modèle",
+      "harness": "Jetons par environnement d’exécution",
+      "project": "Jetons par projet",
+      "source": "Jetons par source",
+      "role": "Jetons par rôle",
+      "agency": "Jetons par agence"
+    }
+  },
+  "breakdown": {
+    "breakdown": "Détail",
+    "costApiValue": "Coût / valeur API",
+    "tokens": "Jetons",
+    "requests": "Requêtes",
+    "share": "Part",
+    "cacheHit": "Succès du cache",
+    "cacheReadsAsAShareOfAllInput": "Part des lectures du cache dans l’ensemble des entrées",
+    "noUsageInThisPeriod": "Aucune utilisation pendant cette période.",
+    "modelCount": "{count} modèle | {count} modèles",
+    "detailsFor": "Détails de {model}",
+    "noPublishedPriceForThisModel": "Aucun tarif publié pour ce modèle",
+    "unpriced": "sans tarif",
+    "total": "Total"
+  },
+  "chart": {
+    "title": {
+      "hour": {
+        "cost": "Coût horaire",
+        "tokens": "Jetons traités par heure"
+      },
+      "day": {
+        "cost": "Coût quotidien",
+        "tokens": "Jetons traités par jour"
+      }
+    },
+    "description": {
+      "hour": {
+        "cost": "Coût par heure et par série ; utilisez Afficher sous forme de tableau pour les valeurs",
+        "tokens": "Jetons par heure et par série ; utilisez Afficher sous forme de tableau pour les valeurs"
+      },
+      "day": {
+        "cost": "Coût par jour et par série ; utilisez Afficher sous forme de tableau pour les valeurs",
+        "tokens": "Jetons par jour et par série ; utilisez Afficher sous forme de tableau pour les valeurs"
+      }
+    },
+    "caption": {
+      "hour": {
+        "cost": "Coût par heure",
+        "tokens": "Jetons traités par heure"
+      },
+      "day": {
+        "cost": "Coût par jour",
+        "tokens": "Jetons traités par jour"
+      }
+    },
+    "showChart": "Afficher le graphique",
+    "showAsTable": "Afficher sous forme de tableau",
+    "legend": "Légende",
+    "total": "Total",
+    "noUsage": "Aucune utilisation",
+    "hour": "Heure",
+    "day": "Jour"
+  },
+  "limits": {
+    "planLimits": "Limites du forfait",
+    "rightNow": "· en ce moment",
+    "refreshLimits": "Actualiser les limites",
+    "reading": "Lecture…",
+    "updated": "Mis à jour {time}",
+    "overPace": "Au-dessus du rythme",
+    "onPace": "Dans le rythme",
+    "reset": "Réinitialisé {time} · aucune lecture plus récente",
+    "used": "{percent} utilisé",
+    "resets": "réinitialisation {time}",
+    "limitReached": "limite atteinte",
+    "limitProjection": "à ce rythme, limite vers {time}",
+    "paceProjection": "en route vers ~{percent}",
+    "elapsed": "{percent} de la période est écoulé",
+    "theTickOnEachBarMarksHowMuch": "Le repère sur chaque barre indique la part écoulée de la période ; l’utilisation à sa gauche est dans le rythme."
+  },
+  "model": {
+    "unpriced": "Sans tarif",
+    "processedTokens": "Jetons traités",
+    "effective1MTokens": "$ effectif / 1M jetons",
+    "cacheHitRate": "Taux de succès du cache",
+    "requests": "Requêtes",
+    "outputTokens": "Jetons de sortie",
+    "input": "Entrée",
+    "cacheRead": "Lecture du cache",
+    "cacheWrite": "Écriture du cache",
+    "output": "Sortie",
+    "resumeCommandCopied": "Commande de reprise copiée",
+    "couldNotCopyToTheClipboard": "Impossible de copier dans le presse-papiers",
+    "costByTokenType": "Coût par type de jeton",
+    "tokensByTypeNoPublishedPrice": "Jetons par type (aucun tarif publié)",
+    "topProjects": "Principaux projets",
+    "sessionsUsingThisModel": "Sessions utilisant ce modèle",
+    "sessionTotalsMostCostlyFirst": "· totaux par session, les plus coûteuses d’abord",
+    "noSessionsInThisPeriod": "Aucune session pendant cette période.",
+    "outside": "externe",
+    "open": "Ouvrir",
+    "resumeCommand": "Commande de reprise",
+    "moreSessions": "{count} autre session aux totaux plus faibles. | {count} autres sessions aux totaux plus faibles."
+  },
+  "usage": {
+    "groups": {
+      "noProject": "Aucun projet",
+      "outside": "Hors d’AgentKeeper",
+      "noRole": "Aucun rôle",
+      "noAgency": "Aucune agence",
+      "other": "Autres ({count})"
+    }
+  }
+}
