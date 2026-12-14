@@ -1,0 +1,7 @@
+{
+  "skillsView": {
+    "partialRemoval": "{removed} supprimée(s); échec pour {count}. {error}",
+    "confirmRemove": "Supprimer la compétence « {name} »? | Supprimer {count} compétences?",
+    "noPreviews": "Impossible de détecter des compétences dans cette source. Tout installer?"
+  }
+}

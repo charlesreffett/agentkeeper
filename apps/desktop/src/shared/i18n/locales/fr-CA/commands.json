@@ -1,0 +1,5 @@
+{
+  "commandsView": {
+    "confirmRemove": "Supprimer la commande « /{id} » ({scope})?"
+  }
+}

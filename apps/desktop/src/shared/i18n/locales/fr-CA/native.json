@@ -1,0 +1,15 @@
+{
+  "dialog": {
+    "openExternal": {
+      "title": "Ouvrir le lien externe?",
+      "message": "Ouvrir {host} dans votre navigateur?"
+    },
+    "pluginInstall": {
+      "titleDev": "Charger un plugin non empaqueté modifiable?",
+      "title": "Installer un plugin non approuvé?"
+    },
+    "developerMode": {
+      "title": "Activer le mode développeur des plugins?"
+    }
+  }
+}

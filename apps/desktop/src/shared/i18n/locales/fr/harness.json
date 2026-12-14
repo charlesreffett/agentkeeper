@@ -1,0 +1,94 @@
+{
+  "permission": {
+    "claude": {
+      "bypassPermissions": "Accès complet",
+      "acceptEdits": "Accepter les modifications",
+      "manual": "Supervisé",
+      "dontAsk": "Ne pas demander",
+      "auto": "Auto",
+      "plan": "Plan",
+      "bypassPermissionsHint": "Autoriser commandes et modifications sans demander.",
+      "acceptEditsHint": "Approuver les modifications ; les autres actions suivent vos règles d’autorisation.",
+      "manualHint": "Les actions non permises par vos règles d’autorisation doivent être approuvées.",
+      "dontAskHint": "Refuser tout ce que vos règles d’autorisation ne permettent pas.",
+      "autoHint": "Claude décide quelles actions doivent être approuvées.",
+      "planHint": "Établir un plan avant d’apporter des modifications."
+    },
+    "codex": {
+      "readOnly": "Lecture seule",
+      "readOnlyHint": "Les commandes s’exécutent dans un bac à sable et ne peuvent pas écrire de fichiers.",
+      "workspaceWrite": "Écriture dans l’espace de travail",
+      "workspaceWriteHint": "Les commandes ne peuvent écrire que dans l’espace de travail.",
+      "fullAccess": "Accès complet",
+      "fullAccessHint": "Aucun bac à sable ni demande d’approbation."
+    }
+  },
+  "config": {
+    "claudeConfigDir": "Dossier de configuration",
+    "claudeConfigDirHint": "Utiliser un profil Claude Code distinct sans modifier HOME.",
+    "anthropicApiKey": "Clé d’API Anthropic",
+    "anthropicApiKeyHint": "Clé d’API Console facultative, stockée dans le trousseau du système.",
+    "authenticate": "S’authentifier",
+    "codexHome": "Dossier Codex",
+    "codexHomeHint": "Utiliser un profil Codex distinct.",
+    "openaiApiKey": "Clé d’API OpenAI",
+    "apiKeyHint": "Clé d’API facultative, stockée dans le trousseau du système."
+  },
+  "limits": {
+    "weekly": "Hebdomadaire",
+    "weeklyScoped": "Hebdomadaire · {scope}",
+    "fiveHour": "5 heures",
+    "usageLimit": "Limite d’utilisation",
+    "days": "{count} jour | {count} jours",
+    "hours": "{count} heure | {count} heures",
+    "apps": "applications",
+    "extraUsage": "Utilisation supplémentaire (mensuelle)",
+    "claudeNotReported": "Claude Code n’a pas communiqué de limites d’utilisation.",
+    "notAvailableForLogin": "Les limites du forfait ne sont pas disponibles pour cette connexion.",
+    "subscriptionOnly": "Les limites du forfait ne s’appliquent qu’aux abonnements Claude ; l’utilisation via clé d’API, Bedrock et Vertex est facturée au jeton.",
+    "apiKeyLogin": "Les limites du forfait ne s’appliquent qu’aux abonnements Claude ; cette connexion utilise une clé d’API, facturée au jeton.",
+    "codexNotReported": "Codex n’a pas communiqué de limites de forfait pour cette connexion.",
+    "noCodexSessions": "Aucune session Codex trouvée.",
+    "noRecentCodexActivity": "Aucune activité Codex récente n’a encore communiqué de limites de forfait."
+  },
+  "exit": {
+    "code": "L’environnement d’exécution s’est arrêté avec le code {code}",
+    "signal": "L’environnement d’exécution s’est arrêté avec le signal {signal}"
+  },
+  "auth": {
+    "signedInAs": "Connecté en tant que {account}.",
+    "notSignedInCursor": "Non connecté à Cursor.",
+    "reliesOnOwnLogin": "Utilise la connexion propre à {name}.",
+    "claudeBinaryNotFound": "Exécutable Claude introuvable : installez Claude Code, définissez CLAUDE_BIN ou configurez un chemin d’exécutable dans les réglages.",
+    "anthropicKeyStored": "Clé d’API Anthropic stockée dans le trousseau.",
+    "claudeLoginConfigured": "La connexion Claude Code est configurée.",
+    "claudeNotAuthenticated": "Non authentifié : exécutez `claude auth login`.",
+    "versionFailed": "Échec de `{command}` : {detail}",
+    "claudeNotOnPath": "`claude` introuvable dans le PATH : installez Claude Code ou définissez CLAUDE_BIN.",
+    "codexLoginConfigured": "La connexion Codex est configurée.",
+    "codexNotAuthenticated": "Non authentifié : exécutez `codex login`.",
+    "notSignedInGrok": "Non connecté à Grok.",
+    "signedInGrok": "Connecté à Grok.",
+    "opencodeBinaryNotFound": "Exécutable OpenCode introuvable : installez `opencode`, définissez OPENCODE_BIN ou configurez un chemin d’exécutable dans les réglages.",
+    "opencodeNotOnPath": "`opencode` introuvable dans le PATH : installez opencode ou définissez OPENCODE_BIN.",
+    "loggedIn": "Connecté : {providers}.",
+    "alsoApiKey": "{detail} Les sessions peuvent aussi utiliser la clé d’API Anthropic stockée.",
+    "opencodeNotAuthenticated": "Non authentifié : exécutez `opencode auth login` ou ajoutez une clé d’API Anthropic dans les Réglages.",
+    "noOpencodeProviders": "Aucun fournisseur `opencode auth login`.",
+    "apiKeyConfigured": "Clé d’API configurée.",
+    "reliesOnBinaryLogin": "Utilise la connexion propre à l’exécutable."
+  },
+  "errors": {
+    "defaultModel": "Par défaut",
+    "acpRequestFailed": "Échec de la requête ACP",
+    "codexRejected": "Codex a refusé la requête.",
+    "codexTurnFailed": "Échec du tour Codex",
+    "turnFailed": "échec du tour",
+    "opencodeSessionErrored": "Erreur de la session OpenCode",
+    "opencodeUnknownError": "Erreur OpenCode inconnue"
+  },
+  "transcript": {
+    "interrupted": "Interrompu.",
+    "edited": "{path} modifié"
+  }
+}

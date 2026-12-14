@@ -1,0 +1,21 @@
+{
+  "dashboard": {
+    "historyNote": "L’historique commence le {date}; l’utilisation antérieure n’a pas été conservée.",
+    "agentkeeperSessionsLinkedToAWorkItemWhole": "Sessions AgentKeeper liées à un élément de travail; totaux de session complets pour les sessions actives pendant cette période."
+  },
+  "chart": {
+    "description": {
+      "hour": {
+        "cost": "Coût par heure et par série; utilisez Afficher sous forme de tableau pour les valeurs",
+        "tokens": "Jetons par heure et par série; utilisez Afficher sous forme de tableau pour les valeurs"
+      },
+      "day": {
+        "cost": "Coût par jour et par série; utilisez Afficher sous forme de tableau pour les valeurs",
+        "tokens": "Jetons par jour et par série; utilisez Afficher sous forme de tableau pour les valeurs"
+      }
+    }
+  },
+  "limits": {
+    "theTickOnEachBarMarksHowMuch": "Le repère sur chaque barre indique la part écoulée de la période; l’utilisation à sa gauche est dans le rythme."
+  }
+}

@@ -3,10 +3,11 @@ import en from '../l10n/en.json'
 import ru from '../l10n/ru.json'
 import uk from '../l10n/uk.json'
 import es from '../l10n/es.json'
+import fr from '../l10n/fr.json'
 
 // Other languages add `l10n/<tag>.json` and an entry here. The host reads the
 // same files for `%key%` values in manifest.json.
-const catalogs = { en, ru, uk, es }
+const catalogs = { en, ru, uk, es, fr }
 
 export type MessageKey = keyof typeof en
 

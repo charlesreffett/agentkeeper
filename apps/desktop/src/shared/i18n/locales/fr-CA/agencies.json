@@ -1,0 +1,12 @@
+{
+  "agencyDetailPanel": {
+    "confirmDelete": "Supprimer « {name} »? Cette action est irréversible."
+  },
+  "roleInAgencyPanel": {
+    "continueDescription": "Les autres agents poursuivent; l’échec est consigné."
+  },
+  "rolesView": {
+    "confirmRemove": "Supprimer le rôle « {name} » ({scope})?",
+    "invalidId": "L’ID ne peut contenir que des lettres minuscules, des chiffres et des tirets; il sert de nom de fichier."
+  }
+}

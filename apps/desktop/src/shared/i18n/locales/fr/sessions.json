@@ -1,0 +1,491 @@
+{
+  "status": {
+    "starting": "Démarrage",
+    "draft": "Brouillon",
+    "running": "En cours",
+    "idle": "Inactive",
+    "suspended": "Suspendue",
+    "completed": "Terminée",
+    "inactive": "Inactive",
+    "error": "Erreur",
+    "blocked": "En attente"
+  },
+  "live": {
+    "noRepository": "Aucun dépôt",
+    "noRepositoryAttached": "Aucun dépôt associé",
+    "sourceHarnessUnknown": "L’environnement d’exécution d’origine est inconnu.",
+    "build": "Construire",
+    "buildDescription": "Travailler directement sur la demande.",
+    "worktree": "arbre de travail",
+    "noWorktree": "pas d’arbre de travail",
+    "continueConversation": "Poursuivre la conversation",
+    "sessionContext": "Contexte de la session",
+    "sessionActions": "Actions de la session",
+    "interrupt": "Interrompre",
+    "endSession": "Terminer la session",
+    "discardDraft": "Abandonner le brouillon",
+    "removeFromList": "Retirer de la liste",
+    "teamPaused": "Équipe en pause · Les messages vont à {role}, qui travaille seul sur {harness}.",
+    "chooseTeamHarness": "Choisir un environnement d’exécution d’équipe",
+    "switchHarness": "Changer d’environnement d’exécution",
+    "helpPrompt": "Comment puis-je vous aider ?",
+    "workingIn": "Contexte : {context}",
+    "firstMessageHint": "Saisissez le premier message pour démarrer la session.",
+    "changeContextHint": "Changez de contexte à l’aide du badge ci-dessus.",
+    "newMessages": "{count} nouveau message | {count} nouveaux messages",
+    "placeholder": {
+      "starting": "Démarrage…",
+      "firstMessage": "Saisissez le premier message pour démarrer la session…",
+      "waiting": "En attente du démarrage de la session…",
+      "ended": "Session terminée",
+      "interrupted": "Envoyez un message pour continuer, ou terminez la session"
+    },
+    "agenciesUnsupported": "agences non prises en charge par {harness}",
+    "permissionPolicy": "Politique d’autorisation",
+    "interactionMode": "Mode d’interaction",
+    "notFound": "Session introuvable.",
+    "dismiss": "Ignorer",
+    "messagesRemoved": "{count} message supprimé. | {count} messages supprimés.",
+    "undo": "Annuler"
+  },
+  "context": {
+    "main": "Principal",
+    "mainWithTitle": "Principal · {title}",
+    "agent": "Agent",
+    "mainAgent": "Agent principal",
+    "expand": "Déplier le panneau de contexte",
+    "collapse": "Replier le panneau de contexte",
+    "title": "Contexte",
+    "session": "Session",
+    "role": "Rôle",
+    "status": "Statut",
+    "reconnecting": "Reconnexion…",
+    "reconnectMcp": "Reconnecter MCP",
+    "model": "Modèle",
+    "turns": "Tours",
+    "tokens": "Jetons",
+    "cost": "Coût",
+    "started": "Démarrée",
+    "workItem": "Élément de travail",
+    "providerUnavailable": "Fournisseur indisponible",
+    "priorityUnknown": "Priorité inconnue",
+    "epic": "Epic",
+    "sprint": "Sprint",
+    "points": "Points",
+    "plan": "Plan",
+    "resuming": "Reprise…",
+    "resumePlan": "Reprendre le plan",
+    "progress": "Progression",
+    "progressState": {
+      "working": "en cours",
+      "stale": "inactif",
+      "blocked": "bloqué",
+      "done": "terminé",
+      "silent": "silencieux"
+    },
+    "pushApprovedFor": "Push approuvé pour {sha}",
+    "changesRequestedFor": "Modifications demandées pour {sha}",
+    "branch": "Branche",
+    "filesChanged": "Fichiers modifiés",
+    "loading": "Chargement…",
+    "noChanges": "Aucune modification détectée"
+  },
+  "contextDialog": {
+    "imageDamaged": "Image manquante ou endommagée. Désélectionnez-la avant de continuer.",
+    "switchTo": "Passer à {harness} · {model}",
+    "title": "Contexte de la session",
+    "switchDescription": "Vérifiez ce que le nouvel environnement d’exécution recevra avec le prochain message.",
+    "description": "Gardez décisions et références disponibles d’un environnement d’exécution à l’autre. Les modifications sont stockées localement.",
+    "soloNotice": "Mettre l’équipe en pause et continuer en tant que {role} en mode solo. La messagerie entre pairs s’arrête jusqu’à ce que vous repassiez ce rôle sur un environnement d’équipe.",
+    "teamNotice": "Exécuter {role} avec la coordination d’équipe. Cela permet à l’équipe de reprendre.",
+    "permissions": "Autorisations",
+    "heldNotice": "Le changement reprend immédiatement le tour interrompu avec sa saisie en attente.",
+    "continueNotice": "Le travail se poursuit dans cet espace de travail quand vous envoyez un message.",
+    "interruptedImages": "{count} image interrompue | {count} images interrompues",
+    "originalsIncluded": "Originaux inclus automatiquement",
+    "describeToContinue": "Sélectionnez chacune et ajoutez une description pour continuer sans les originaux",
+    "missing": "{count} segment de transcription ou pièce jointe indisponible. Vérifiez le contexte avant de continuer. | {count} segments de transcription ou pièces jointes indisponibles. Vérifiez le contexte avant de continuer.",
+    "summaryLabel": "Résumé et décisions",
+    "useLatest": "Utiliser les derniers extraits",
+    "summaryHint": "Vérifiez si ces extraits locaux contiennent des décisions obsolètes. Les modifications enregistrées sont conservées jusqu’à ce que vous les remplaciez.",
+    "lastActivity": "Dernière activité enregistrée · {time}",
+    "unpin": "Désépingler",
+    "findAndPin": "Rechercher et épingler des messages antérieurs",
+    "searchPlaceholder": "Rechercher dans la conversation",
+    "pin": "Épingler",
+    "imageReferences": "Références d’images · {count} sélectionnée(s)",
+    "originalsAttached": "Les originaux sélectionnés sont joints une seule fois. La prise en charge varie selon le modèle.",
+    "descriptionsOnly": "Cet adaptateur ne reçoit que des descriptions. Ajoutez une description pour chaque sélection.",
+    "preview": "Aperçu",
+    "interruptedInput": "Saisie interrompue",
+    "describeImage": "Décrivez cette image",
+    "allowSearch": "Autoriser les environnements d’exécution compatibles du projet à rechercher dans la conversation visible de cette session et à récupérer les images sélectionnées via MCP.",
+    "outgoingHistory": "Historique sortant · {count} caractère | Historique sortant · {count} caractères",
+    "reading": "Lecture de la conversation…",
+    "reload": "Recharger",
+    "cancel": "Annuler",
+    "saving": "Enregistrement…",
+    "save": "Enregistrer le contexte",
+    "continueSolo": "Continuer en solo",
+    "enableTeam": "Changer le rôle et activer l’équipe",
+    "switchAndContinue": "Changer et continuer",
+    "switchHarness": "Changer d’environnement d’exécution"
+  },
+  "composer": {
+    "keyEnter": "Entrée",
+    "keyCommand": "Commande",
+    "keyControl": "Contrôle",
+    "steer": "Réorienter avec ce message",
+    "queue": "Mettre le message en file d’attente",
+    "message": "Message",
+    "insertSuggestion": "Insérer la réponse suggérée",
+    "suggestionAvailable": "Réponse suggérée disponible. Appuyez sur Tab pour l’insérer.",
+    "attachFiles": "Joindre des fichiers",
+    "commandsAndSkills": "Commandes et compétences",
+    "browseCommands": "Parcourir les commandes et compétences",
+    "seconds": "{count} s",
+    "micState": {
+      "starting": "Démarrage…",
+      "listening": "Écoute…",
+      "transcribing": "Transcription…"
+    },
+    "stopDictation": "Arrêter la dictée",
+    "dictate": "Dicter",
+    "holdToTalk": "Maintenir pour parler",
+    "stopAgent": "Arrêter l’agent",
+    "deliveryAria": "{action} ({shortcut}). {alternative} avec {alternativeShortcut}",
+    "send": "Envoyer",
+    "sendMessage": "Envoyer le message"
+  },
+  "sidebar": {
+    "projects": "Projets",
+    "expand": "Déplier les sessions",
+    "newSession": "Nouvelle session",
+    "manage": "Gérer les sessions",
+    "projectActions": "Actions pour {name}",
+    "revealInFinder": "Afficher dans le Finder",
+    "editProject": "Modifier le projet",
+    "removeProject": "Retirer le projet local",
+    "newSessionIn": "Nouvelle session dans {name}",
+    "deleteItem": "Supprimer {title}",
+    "showMore": "Afficher plus",
+    "noSessions": "Aucune session",
+    "recents": "Récentes",
+    "removeProjectTitle": "Retirer le projet local ?",
+    "removeProjectBody": "« {name} » sera retiré d’AgentKeeper. Les fichiers du dossier source ne seront pas modifiés.",
+    "cancel": "Annuler",
+    "removing": "Retrait…",
+    "removeProjectAction": "Retirer le projet",
+    "deleteTitle": "Supprimer la session ?",
+    "deleteBody": "« {title} » sera définitivement supprimée. Cette action est irréversible.",
+    "deleting": "Suppression…",
+    "delete": "Supprimer"
+  },
+  "general": "Général",
+  "manager": {
+    "selected": "{count} session sélectionnée | {count} sessions sélectionnées",
+    "deleteFailed": "Impossible de supprimer toutes les sessions sélectionnées.",
+    "partialDelete": "{count} supprimée(s) avant qu’une erreur ne survienne. {message}",
+    "title": "Gestionnaire de sessions",
+    "description": "Sélectionnez des sessions et appliquez-leur une action.",
+    "search": "Rechercher des sessions",
+    "project": "Projet",
+    "filterByProject": "Filtrer par projet",
+    "allProjects": "Tous les projets",
+    "selectAllShown": "Sélectionner tout ce qui est affiché",
+    "delete": "Supprimer",
+    "selectItem": "Sélectionner {title}",
+    "noMatches": "Aucune session ne correspond à vos filtres.",
+    "empty": "Aucune session pour l’instant.",
+    "deleteTitle": "Supprimer {count} session ? | Supprimer {count} sessions ?",
+    "deleteBody": "Les sessions sélectionnées seront définitivement supprimées. Cette action est irréversible.",
+    "progress": "{done} session supprimée sur {count} | {done} sessions supprimées sur {count}",
+    "cancel": "Annuler",
+    "deleting": "Suppression…"
+  },
+  "queue": {
+    "afterTurn": "Envoyé après ce tour",
+    "theAgent": "L’agent",
+    "nextStep": "{name} le verra à sa prochaine étape",
+    "held": "En attente : partira avec votre prochain message",
+    "deliveredBeforeEdit": "Ce message a été remis avant l’enregistrement de votre modification.",
+    "label": "Messages en file d’attente",
+    "edit": "Modifier le message en file d’attente",
+    "attachments": "{count} pièce jointe | {count} pièces jointes",
+    "editHint": "Entrée pour enregistrer, Échap pour annuler",
+    "steerTitle": "Réorienter avec ce message",
+    "steerAria": "Réorienter avec le message en file d’attente : {message}",
+    "steer": "Réorienter",
+    "remove": "Retirer de la file d’attente",
+    "sendNow": "Envoyer maintenant"
+  },
+  "usageLimit": {
+    "inDuration": "dans {duration}",
+    "resetUnknown": "Heure de réinitialisation inconnue",
+    "windowResets": "La limite {window} se réinitialise {time} ({countdown})",
+    "resets": "Réinitialisation {time} ({countdown})",
+    "retryEvery15": "Réessayer automatiquement toutes les 15 minutes",
+    "continueOnReset": "Continuer automatiquement à la réinitialisation de la limite",
+    "autoContinueFailed": "Impossible de modifier la reprise automatique",
+    "continueFailed": "Impossible de poursuivre la session",
+    "checkInterrupted": "Vérifier le travail interrompu",
+    "reached": "Limite d’utilisation atteinte",
+    "deliveryUncertain": "La remise n’a pas pu être confirmée. Vérifiez le travail déjà effectué avant de réessayer.",
+    "nextTry": "prochain essai {time}",
+    "continueNow": "Continuer maintenant"
+  },
+  "git": {
+    "commitFailed": "Échec du commit {index} : {message}",
+    "commitsCreated": "{count} commit créé | {count} commits créés",
+    "commitWithClaude": "Commiter avec Claude",
+    "analyzing": "Analyse des modifications…",
+    "back": "← Retour",
+    "messagePlaceholder": "portée : description courte",
+    "reset": "← Réinitialiser",
+    "commitGroups": "Commiter {count} groupe | Commiter {count} groupes",
+    "newCommit": "← Nouveau commit",
+    "pushing": "Push en cours…",
+    "push": "Push",
+    "pushed": "Push effectué ✓"
+  },
+  "launch": {
+    "project": "Projet",
+    "chooseProject": "Choisir un projet",
+    "searchProjects": "Rechercher des projets…",
+    "noProjects": "Aucun projet correspondant",
+    "newProject": "Nouveau projet…",
+    "branch": "Branche",
+    "chooseBranch": "Choisir une branche",
+    "searchBranches": "Rechercher des branches…",
+    "loadingBranches": "Chargement des branches…",
+    "current": "actuelle",
+    "worktreeTag": "arbre de travail",
+    "worktreeHint": "Exécuter dans un arbre de travail git isolé",
+    "worktree": "Arbre de travail"
+  },
+  "tool": {
+    "running": "Exécution…",
+    "noResult": "Aucun résultat",
+    "success": "Réussite",
+    "exitCode": "Code de sortie {code}",
+    "failed": "Échec",
+    "exitShort": "sortie {code}",
+    "failedShort": "échec",
+    "showAll": "Afficher {count} caractère | Afficher les {count} caractères",
+    "noOutput": "Aucune sortie",
+    "copied": "Copié",
+    "copyOutput": "Copier la sortie"
+  },
+  "transcript": {
+    "you": "vous",
+    "agent": "agent",
+    "interrupted": "Interrompu",
+    "delegatedTask": "tâche déléguée",
+    "subAgent": "sous-agent",
+    "readAloud": "Lire à voix haute",
+    "editMessage": "Modifier le message",
+    "regenerate": "Régénérer la réponse",
+    "removeImage": "Retirer l’image",
+    "attachImage": "Joindre une image",
+    "cancel": "Annuler",
+    "sendEdit": "Envoyer la modification"
+  },
+  "tokens": {
+    "breakdownTitle": "Détail du coût des jetons",
+    "title": "Détail des jetons",
+    "estimated": "estimé",
+    "input": "Entrée",
+    "output": "Sortie",
+    "cacheRead": "Lecture du cache",
+    "cacheWrite": "Écriture du cache",
+    "total": "Total",
+    "perTypeHint": "Détail par type suivi à partir des nouveaux tours"
+  },
+  "welcome": {
+    "running": "{count} en cours | {count} en cours",
+    "blocked": "{count} bloquée | {count} bloquées",
+    "idle": "{count} inactive | {count} inactives",
+    "noActive": "Aucune session active",
+    "title": "Bienvenue dans AgentKeeper",
+    "subtitle": "Choisissez une session dans la liste pour continuer, ou démarrez-en une nouvelle.",
+    "newSession": "Nouvelle session",
+    "usage": "Utilisation"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "closeTab": "Fermer l’onglet (arrête le shell)",
+    "newTab": "Nouvel onglet de terminal (⌘T)",
+    "restart": "Arrêter et redémarrer l’onglet actif",
+    "closePanel": "Fermer le panneau (les terminaux continuent de tourner)"
+  },
+  "gitChanges": {
+    "loading": "Chargement…",
+    "empty": "Aucune modification",
+    "staged": "Indexées ({count})",
+    "unstaged": "Non indexées ({count})",
+    "untracked": "Non suivies ({count})"
+  },
+  "turn": {
+    "working": "En cours",
+    "worked": "Terminé",
+    "workingFor": "En cours depuis {duration}",
+    "workedFor": "A travaillé pendant {duration}",
+    "stoppedAfter": "Vous avez arrêté après {duration}",
+    "stopped": "Vous avez arrêté ce tour"
+  },
+  "voiceBar": {
+    "end": "● Terminer la voix",
+    "start": "Démarrer la voix",
+    "autoSend": "Envoi automatique",
+    "readReplies": "Lire les réponses"
+  },
+  "workspace": {
+    "loading": "Chargement de la session…",
+    "preparingDraft": "Préparation du brouillon…",
+    "notFound": "Session introuvable.",
+    "back": "Retour aux sessions"
+  },
+  "listItem": {
+    "unsent": "Contient un message non envoyé",
+    "dismiss": "Ignorer",
+    "messages": "{count} msg | {count} msg"
+  },
+  "activity": {
+    "subAgent": "Activité des sous-agents",
+    "system": "Activité système",
+    "failed": "{count} échec | {count} échecs"
+  },
+  "thinking": {
+    "live": "Réflexion…",
+    "thoughtFor": "A réfléchi pendant {duration}",
+    "thought": "Réflexion"
+  },
+  "blocks": {
+    "copied": "Copié",
+    "copyCode": "Copier le code",
+    "toolError": "Erreur de l’outil",
+    "result": "Résultat",
+    "attachedImage": "Image jointe",
+    "image": "Image"
+  },
+  "default": "Par défaut",
+  "work": {
+    "thinking": "Réflexion…",
+    "withDetail": "{verb} {detail}",
+    "phrase": "{verb} {things}",
+    "searchFor": "« {query} »",
+    "searchForIn": "« {query} » dans {path}",
+    "verb": {
+      "read": {
+        "past": "Lu",
+        "running": "Lit"
+      },
+      "create": {
+        "past": "Créé",
+        "running": "Crée"
+      },
+      "write": {
+        "past": "Écrit",
+        "running": "Écrit"
+      },
+      "edit": {
+        "past": "Modifié",
+        "running": "Modifie"
+      },
+      "delete": {
+        "past": "Supprimé",
+        "running": "Supprime"
+      },
+      "run": {
+        "past": "Exécuté",
+        "running": "Exécute"
+      },
+      "fetch": {
+        "past": "Récupéré",
+        "running": "Récupère"
+      },
+      "search": {
+        "past": "Recherché",
+        "running": "Recherche"
+      },
+      "list": {
+        "past": "Listé",
+        "running": "Liste"
+      },
+      "delegate": {
+        "past": "Délégué",
+        "running": "Délègue"
+      },
+      "call": {
+        "past": "Appelé",
+        "running": "Appelle"
+      },
+      "change": {
+        "past": "Modifié",
+        "running": "Modifie"
+      },
+      "receive": {
+        "past": "Reçu",
+        "running": "Reçoit"
+      }
+    },
+    "noun": {
+      "files": "{count} fichier | {count} fichiers",
+      "commands": "{count} commande | {count} commandes",
+      "pages": "{count} page | {count} pages",
+      "searches": "{count} recherche | {count} recherches",
+      "paths": "{count} chemin | {count} chemins",
+      "tasks": "{count} tâche | {count} tâches",
+      "subagentActions": "{count} action de sous-agent | {count} actions de sous-agents",
+      "systemEvents": "{count} événement système | {count} événements système",
+      "tools": "{count} outil | {count} outils"
+    }
+  },
+  "store": {
+    "ready": "Session prête",
+    "open": "Ouvrir",
+    "notFound": "Session {id} introuvable",
+    "interrupted": "Interrompu.",
+    "notDraft": "Ce n’est pas une session brouillon",
+    "dirtyTree": "L’arbre de travail contient des modifications non commitées.",
+    "sessionRunning": "Une autre session est en cours dans ce projet.",
+    "switchFailed": "Impossible de basculer sur {branch} : {reason}",
+    "agencyNotFound": "Agence sélectionnée introuvable"
+  },
+  "picker": {
+    "navigate": "↑↓ Naviguer",
+    "insert": "↵ ou Tab Insérer",
+    "close": "Échap Fermer",
+    "searchingFiles": "Recherche de fichiers…",
+    "noResults": "Aucun résultat",
+    "typeToSearch": "Saisissez du texte pour rechercher des fichiers",
+    "source": {
+      "project": "Projet",
+      "global": "Global",
+      "plugin": "Plugin",
+      "fromPlugin": "De {plugin}"
+    },
+    "kind": {
+      "command": "commande",
+      "skill": "compétence"
+    }
+  },
+  "effort": {
+    "notSupported": "Non pris en charge par ce modèle",
+    "tooltip": "Effort de raisonnement"
+  },
+  "voice": {
+    "checkMicrophone": "Vérifiez votre microphone et vos réglages vocaux.",
+    "checkSession": "Vérifiez la session.",
+    "transcribing": "Transcription…",
+    "review": "Vérification · Dites « envoyer » ou appuyez sur ⌘↩",
+    "working": "En cours…",
+    "settings": "Réglages vocaux",
+    "micDisconnected": "Microphone déconnecté",
+    "processingFailed": "Échec du traitement audio",
+    "noSystemVoice": "Aucune voix système locale disponible"
+  },
+  "list": {
+    "noUserMessage": "(aucun message de l’utilisateur)"
+  }
+}

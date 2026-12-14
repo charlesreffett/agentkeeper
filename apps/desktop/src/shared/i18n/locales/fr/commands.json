@@ -1,0 +1,29 @@
+{
+  "commandsView": {
+    "newCommand": "Nouvelle commande",
+    "readOnly": "lecture seule",
+    "shared": "partagée",
+    "conflict": "conflit",
+    "idSlashCommandName": "ID (nom de la commande slash)",
+    "makeShared": "Partager",
+    "generateWithAi": "Générer avec l’IA",
+    "bodyMarkdown": "Contenu (Markdown)",
+    "agentkeeperOnly": "AgentKeeper uniquement",
+    "generating": "Génération…",
+    "generate": "Générer",
+    "plugin": "plugin",
+    "confirmRemove": "Supprimer la commande « /{id} » ({scope}) ?",
+    "empty": "Aucune commande pour l’instant. Créez-en une : elles se trouvent dans {projectPath} (projet) ou {globalPath} (global).",
+    "pluginHint": "Fournie par un plugin Claude Code installé. Disponible dans toutes les sessions AgentKeeper : saisissez {command} dans le champ de saisie de la session pour l’utiliser.",
+    "bodyHint": "Le premier titre H1 devient le nom affiché. Utilisez {arguments} pour récupérer le texte saisi après la commande slash.",
+    "registrations": "Enregistrements par environnement d’exécution : {harnesses}",
+    "selectHint": "Sélectionnez une commande à modifier, ou créez-en une.",
+    "conflictHint": "Résolvez le conflit d’ID avant de partager.",
+    "idPlaceholder": "ma-commande",
+    "generatePlaceholder": "Décrivez ce que cette commande doit faire…",
+    "bodyPlaceholder": "# Ma commande\n\nDécrivez ce que fait cette commande…",
+    "descriptionRequired": "Décrivez d’abord la commande.",
+    "idRequired": "L’ID est obligatoire.",
+    "invalidId": "L’ID ne peut contenir que des lettres minuscules, des chiffres et des tirets."
+  }
+}

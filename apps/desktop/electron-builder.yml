@@ -33,6 +33,7 @@ electronLanguages:
   - uk
   - es
   - es-419
+  - fr
 
 npmRebuild: true
 
@@ -48,13 +49,17 @@ mac:
       to: es.lproj
     - from: build/es_419.lproj
       to: es_419.lproj
+    - from: build/fr.lproj
+      to: fr.lproj
+    - from: build/fr_CA.lproj
+      to: fr_CA.lproj
   binaries:
     - Contents/Resources/speech-helper
   entitlements: build/voice.plist
   entitlementsInherit: build/voice.plist
   extendInfo:
     CFBundleDevelopmentRegion: en
-    CFBundleLocalizations: [en, en_GB, ru, uk, es, es_419]
+    CFBundleLocalizations: [en, en_GB, ru, uk, es, es_419, fr, fr_CA]
     NSMicrophoneUsageDescription: Record speech for dictation and voice conversations.
     NSSpeechRecognitionUsageDescription: Turn dictated speech into messages.
   target:

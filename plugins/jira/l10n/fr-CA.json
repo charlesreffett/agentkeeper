@@ -1,0 +1,8 @@
+{
+  "manifest.setting.email.title": "Adresse courriel du compte",
+  "manifest.setting.email.description": "Adresse courriel associée au jeton d’API Atlassian",
+  "error.missingCredentials": "Ajoutez l’URL de votre site Jira, votre adresse courriel et votre jeton d’API dans les réglages Jira.",
+  "error.authFailed": "Échec de l’authentification Jira. Vérifiez l’URL du site, l’adresse courriel et le jeton d’API ci-dessous.",
+  "error.invalidConnection": "Saisissez une URL de site Jira, une adresse courriel de compte et un jeton d’API valides.",
+  "settings.email": "Adresse courriel du compte Atlassian"
+}

@@ -1,0 +1,121 @@
+{
+  "version": "v{version}",
+  "permission": {
+    "workItems": "Lire et créer des éléments de travail",
+    "secrets": "Stocker des identifiants dans le trousseau du système",
+    "commands": "Enregistrer des commandes slash dans les sessions",
+    "ui": "Ajouter des pages et de la navigation au plugin",
+    "background": "Exécuter des tâches en arrière-plan",
+    "network": "Effectuer des requêtes réseau sortantes",
+    "projects": "Lire vos projets AgentKeeper enregistrés",
+    "nativeProcess": "Exécuter n’importe quel programme avec vos droits d’utilisateur",
+    "environment": "Lire les variables d’environnement déclarées",
+    "environmentDeclaredBelow": "Lire les variables d’environnement déclarées ci-dessous"
+  },
+  "source": {
+    "bundled": "intégré",
+    "local": "local",
+    "dev": "dév."
+  },
+  "status": {
+    "active": "actif",
+    "inactive": "inactif",
+    "unhealthy": "défaillant"
+  },
+  "toast": {
+    "updatedAndDisabled": "Plugin mis à jour et désactivé",
+    "updatedAndDisabledHint": "Les accès qu’il demande ont changé. Vérifiez les nouvelles autorisations pour continuer à l’utiliser.",
+    "permissionsApproved": "Autorisations du plugin approuvées"
+  },
+  "list": {
+    "title": "Plugins",
+    "installedCount": "{count} installé | {count} installés",
+    "activeCount": "{count} actif | {count} actifs",
+    "search": "Rechercher des plugins",
+    "developerMode": "Mode développeur",
+    "developerModeWarning": "Le mode développeur est activé. Les fichiers non empaquetés sont modifiables, non signés et peuvent changer après vérification.",
+    "noUnpacked": "Aucun dossier de plugin non empaqueté n’est actif.",
+    "loadUnpacked": "Charger un plugin non empaqueté",
+    "installFromAkp": "Installer depuis un AKP",
+    "loading": "Chargement des plugins…",
+    "empty": "Aucun plugin installé. Cliquez sur {install} pour ajouter un plugin empaqueté, ou sur {unpacked} pour pointer vers un dossier local pendant le développement.",
+    "noMatch": "Aucun plugin ne correspond à « {query} ».",
+    "actionRequired": "Action requise",
+    "updateAvailable": "Mise à jour disponible",
+    "permissions": "Autorisations :",
+    "viewOnGithub": "Voir sur GitHub",
+    "settings": "Réglages",
+    "reviewPermissions": "Vérifier les autorisations…",
+    "disable": "Désactiver",
+    "enable": "Activer",
+    "removeEllipsis": "Supprimer…"
+  },
+  "installDialog": {
+    "description": "Collez l’URL d’un manifeste de mise à jour de plugin, ou recherchez un fichier {extension} sur votre ordinateur.",
+    "browse": "Parcourir…",
+    "trustWarning": "N’installez que des plugins provenant de sources de confiance. Les plugins ont accès à vos sessions, à vos secrets et à votre système de fichiers.",
+    "continue": "Continuer",
+    "noPermissions": "Ce plugin ne demande aucune autorisation particulière.",
+    "permissionsRequested": "Autorisations demandées",
+    "networkAccess": "Accès réseau",
+    "deny": "Refuser",
+    "installing": "Installation…"
+  },
+  "install": {
+    "title": "Installer le plugin",
+    "reviewBefore": "Vérifiez les autorisations demandées par {plugin} {version} avant l’installation.",
+    "noPermissions": "Aucune autorisation particulière demandée.",
+    "permissions": "Autorisations",
+    "networkAllowlist": "Liste d’origines réseau autorisées",
+    "environmentVariables": "Variables d’environnement"
+  },
+  "remove": {
+    "title": "Supprimer le plugin ?",
+    "description": "{plugin} sera désinstallé et tous les fichiers associés seront supprimés. Cette action est irréversible.",
+    "confirm": "Supprimer"
+  },
+  "update": {
+    "title": "Mettre à jour le plugin ?",
+    "description": "Mise à jour de {from} vers {to}.",
+    "confirm": "Mettre à jour"
+  },
+  "review": {
+    "title": "Vérifier les accès modifiés du plugin",
+    "description": "{plugin} a été mis à jour mais reste désactivé jusqu’à ce que vous approuviez ses nouveaux accès.",
+    "newPermissions": "Nouvelles autorisations",
+    "newNetworkOrigins": "Nouvelles origines réseau",
+    "newEnvironmentVariables": "Nouvelles variables d’environnement",
+    "keepDisabled": "Laisser désactivé",
+    "approveAndEnable": "Approuver et activer"
+  },
+  "workItem": {
+    "title": "Démarrer une session",
+    "defaultPrompt": "Travailler sur {ref} : {title}",
+    "branchRequired": "Saisissez un nom de branche pour l’arbre de travail",
+    "agencyRequired": "Sélectionnez une agence",
+    "project": "Projet",
+    "selectProject": "Sélectionner un projet…",
+    "modelOrAgency": "Modèle ou agence",
+    "initialPrompt": "Prompt initial",
+    "effort": "Effort",
+    "modelsUnavailable": "Les modèles de l’environnement d’exécution ne sont pas disponibles.",
+    "agenciesUnsupported": "L’environnement d’exécution sélectionné ne prend pas en charge les agences. Choisissez d’abord un environnement compatible dans l’onglet Modèles.",
+    "createWorktree": "Créer un arbre de travail git",
+    "branchName": "Nom de la branche",
+    "starting": "Démarrage…",
+    "startAgency": "Démarrer l’agence"
+  },
+  "view": {
+    "loading": "Chargement du fournisseur…",
+    "notAvailable": "Fournisseur indisponible",
+    "noUiPermission": "Le fournisseur n’a pas l’autorisation d’interface",
+    "viewNotAvailable": "Vue du fournisseur indisponible",
+    "loadTimeout": "La vue du fournisseur n’a pas fini de se charger. Réessayez pour la recharger.",
+    "frameTitle": "Vue du plugin"
+  },
+  "settings": {
+    "title": "Réglages de {plugin}",
+    "none": "Ce plugin n’a aucun réglage configurable.",
+    "enabled": "Activé"
+  }
+}

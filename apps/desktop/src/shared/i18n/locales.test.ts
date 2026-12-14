@@ -64,6 +64,8 @@ describe('speechLocale', () => {
     expect(speechLocale('uk')).toBe('uk-UA')
     expect(speechLocale('es-ES')).toBe('es-ES')
     expect(speechLocale('es-419')).toBe('es-MX')
+    expect(speechLocale('fr')).toBe('fr-FR')
+    expect(speechLocale('fr-CA')).toBe('fr-CA')
     expect(speechLocale('en-XA')).toBe('en-US')
   })
 })
