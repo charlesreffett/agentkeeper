@@ -73,6 +73,7 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
     customModels: true,
     skillInvocation: 'none',
     approvals: true,
+    commandPolicy: 'when-asked',
   }
   get authentication() {
     return { login: { command: 'opencode', args: ['auth', 'login'], label: t('harness.config.authenticate') } }

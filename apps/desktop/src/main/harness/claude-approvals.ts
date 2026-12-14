@@ -191,3 +191,12 @@ export function createClaudeApprovalServer(
   )
   return createSdkMcpServer({ name: APPROVAL_SERVER, version: '1.0.0', tools: [approve] })
 }
+
+// Claude Code honors `Bash(prefix:*)` deny rules even under bypassPermissions
+// (see docs/spikes/approvals.md).
+export function claudeDenyRules(forbidden: string[][] | undefined): string[] {
+  return (forbidden ?? [])
+    .map(tokens => tokens.map(token => /[\s"'\\]/.test(token) ? JSON.stringify(token) : token).join(' '))
+    .filter(Boolean)
+    .map(prefix => `Bash(${prefix}:*)`)
+}

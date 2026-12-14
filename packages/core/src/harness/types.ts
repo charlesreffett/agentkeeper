@@ -156,6 +156,10 @@ export interface HarnessSessionOptions {
   /** Present when the selected permission mode can stop and ask. Adapters
    *  without `capabilities.approvals` ignore it. */
   approvals?: HarnessApprovalChannel
+  /** Command prefixes (argv tokens) the harness must refuse even in modes
+   *  that never ask. Adapters with `capabilities.commandPolicy: 'enforced'`
+   *  compile them to native deny rules. */
+  forbiddenCommands?: string[][]
 }
 
 export interface HarnessInputControl {
@@ -234,6 +238,10 @@ export interface HarnessCapabilities {
    *  Absent means modes with `requiresApproval` must not be offered: the
    *  harness would either block on a prompt nobody sees or skip it. */
   approvals?: boolean
+  /** How forbidden command rules hold. `enforced`: in every mode, through
+   *  native deny rules. `when-asked`: only when the harness asks before
+   *  running a command. Absent: not enforced. */
+  commandPolicy?: 'enforced' | 'when-asked'
 }
 
 export type HarnessApprovalKind = 'command' | 'file-edit' | 'plan' | 'tool' | 'network' | 'other'

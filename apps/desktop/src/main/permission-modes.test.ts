@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('./harness', () => ({ getHarness: () => ({ id: 'test' }), harnessRegistry: { list: () => [] } }))
+const adapters: Record<string, unknown> = {
+  test: { id: 'test', capabilities: {} },
+  routed: { id: 'routed', capabilities: { approvals: true }, getPermissionModes: async () => [{ value: 'ask', label: 'Ask', requiresApproval: true }] },
+  unrouted: { id: 'unrouted', capabilities: {}, getPermissionModes: async () => [{ value: 'ask', label: 'Ask', requiresApproval: true }] },
+}
+vi.mock('./harness', () => ({ getHarness: (id?: string) => adapters[id ?? 'test'], harnessRegistry: { list: () => [] } }))
 
-import { resolvePermissionMode } from './permission-modes'
+import { getPermissionModes, resolvePermissionMode } from './permission-modes'
+
+describe('getPermissionModes', () => {
+  it('offers prompting modes only on harnesses that route approvals', async () => {
+    expect((await getPermissionModes('routed'))[0]?.requiresApproval).toBeUndefined()
+    expect((await getPermissionModes('unrouted'))[0]?.requiresApproval).toBe(true)
+  })
+})
 
 const modes = [
   { value: 'full', label: 'Full', isDefault: true },

@@ -243,9 +243,9 @@ export interface SessionTranscript {
 /** Harness-defined; valid values come from `HarnessInfo.permissionModes`. */
 export type PermissionMode = string
 
-/** Whether a mode may be offered for selection. AgentKeeper has no approval
- *  prompt UI yet, so a mode that waits on approvals would stall or block the
- *  agent. Sessions already in such a mode keep it; it just isn't offered. */
+/** Whether a mode may be offered for selection. Harnesses without approval
+ *  routing keep `requiresApproval` on modes that would stall on a prompt
+ *  nobody sees. Sessions already in such a mode keep it; it just isn't offered. */
 export function isOfferedPermissionMode(mode: HarnessPermissionMode): boolean {
   return !mode.requiresApproval
 }

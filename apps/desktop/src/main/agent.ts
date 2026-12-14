@@ -15,7 +15,7 @@ import { fallbackPermission, sessionPreview, prepareChoice, saveSessionNotes } f
 import type { ContextChoice } from '../shared/session-context'
 import { withHistory } from './session-transfer'
 import { approvalBroker } from './approvals'
-import { loadCommandPolicy } from './command-policy'
+import { forbiddenPrefixes, loadCommandPolicy } from './command-policy'
 import { listRoles } from './roles'
 import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
@@ -1126,6 +1126,7 @@ export async function startSession(
     abortController: controller,
     ...(permissionMode ? { permissionMode } : {}),
     approvals: approvalBroker.channel({ agentLocalId, sessionLocalId, agentLabel: approvalLabel, policy: commandPolicy }),
+    forbiddenCommands: forbiddenPrefixes(commandPolicy),
     settingSources: ['user', 'project'],
     includePartialMessages: true,
     ...(disallowedTools.length ? { disallowedTools } : {}),

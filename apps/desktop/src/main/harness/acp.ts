@@ -237,7 +237,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     mcpServers: true, disallowedTools: false, systemPromptAppend: true,
     permissionModes: true, effort: true, commands: false, skills: true,
     agencies: false, modelSelection: 'turn', customModels: true,
-    skillInvocation: 'none', approvals: true,
+    skillInvocation: 'none', approvals: true, commandPolicy: 'when-asked',
   }
   readonly maintenance: HarnessMaintenanceDescriptor
   readonly usage?: HarnessUsageReader

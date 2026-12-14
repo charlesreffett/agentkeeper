@@ -16,7 +16,7 @@ import { parseSkillFrontmatter } from '../skill-frontmatter'
 import { cliFlagChoices } from './cli-help'
 import { t } from '../translate'
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from '../approval-broker'
-import { APPROVAL_SERVER, APPROVAL_TOOL_NAME, SubagentTracker, claudeModeAsks, createClaudeApprovalServer } from './claude-approvals'
+import { APPROVAL_SERVER, APPROVAL_TOOL_NAME, SubagentTracker, claudeDenyRules, claudeModeAsks, createClaudeApprovalServer } from './claude-approvals'
 import type { MessageKey } from '../../shared/i18n/messages'
 
 const execFileAsync = promisify(execFile)
@@ -125,6 +125,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     skillInvocation: 'slash',
     inputDelivery: 'next-step',
     approvals: true,
+    commandPolicy: 'enforced',
   }
   get configuration() {
     return {
@@ -249,7 +250,11 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
 
     const subagents = new SubagentTracker()
     const routeApprovals = !!options.approvals && claudeModeAsks(options.permissionMode)
-    const disallowed = [...(options.disallowedTools ?? []), ...(routeApprovals ? [APPROVAL_TOOL_NAME] : [])]
+    const disallowed = [
+      ...(options.disallowedTools ?? []),
+      ...claudeDenyRules(options.forbiddenCommands),
+      ...(routeApprovals ? [APPROVAL_TOOL_NAME] : []),
+    ]
     if (disallowed.length) {
       sdkOptions!.disallowedTools = disallowed
     }

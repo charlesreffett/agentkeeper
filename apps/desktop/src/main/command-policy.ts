@@ -221,6 +221,35 @@ export function evaluateCommand(command: string, policy: CommandPolicy): PolicyV
   return { decision: null, match: null, segments, opaque }
 }
 
+const MAX_EXPANSION = 64
+
+/** Every forbidden rule as concrete argv prefixes, alternatives expanded, for
+ *  harnesses that enforce deny rules natively. */
+export function forbiddenPrefixes(policy: CommandPolicy): string[][] {
+  const out: string[][] = []
+  const seen = new Set<string>()
+  for (const layer of policy.layers) {
+    for (const rule of layer.rules) {
+      if (rule.decision !== 'forbidden') continue
+      let prefixes: string[][] = [[]]
+      for (const token of rule.pattern) {
+        const options = Array.isArray(token) ? token : [token]
+        prefixes = prefixes.flatMap(prefix => options.map(option => [...prefix, option]))
+        if (prefixes.length > MAX_EXPANSION) break
+      }
+      if (prefixes.length > MAX_EXPANSION) {
+        console.warn(`[command-policy] ${layer.source}: forbidden rule expands to more than ${MAX_EXPANSION} commands; enforced only when the harness asks`)
+        continue
+      }
+      for (const prefix of prefixes) {
+        const key = JSON.stringify(prefix)
+        if (!seen.has(key)) { seen.add(key); out.push(prefix) }
+      }
+    }
+  }
+  return out
+}
+
 // ─── Validation + loading ───────────────────────────────────────────────────
 
 const DECISIONS = new Set<PolicyDecision>(['allow', 'prompt', 'forbidden'])

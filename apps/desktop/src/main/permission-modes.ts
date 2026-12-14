@@ -11,7 +11,12 @@ async function discover(id: string): Promise<HarnessPermissionMode[]> {
   const adapter = getHarness(id)
   if (!adapter.getPermissionModes) return []
   try {
-    return await adapter.getPermissionModes()
+    const modes = await adapter.getPermissionModes()
+    // The flag only means "needs someone to answer prompts"; with the approval
+    // broker wired in, those modes are safe to offer.
+    return adapter.capabilities.approvals
+      ? modes.map(({ requiresApproval: _answered, ...mode }) => mode)
+      : modes
   } catch (error) {
     console.warn(`[permission-modes] ${id} did not report permission modes:`, error)
     return []

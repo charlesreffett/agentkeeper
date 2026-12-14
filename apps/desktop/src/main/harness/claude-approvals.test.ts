@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SubagentTracker, claudeModeAsks, editPreview, toApprovalRequest, toPermissionResult } from './claude-approvals'
+import { SubagentTracker, claudeDenyRules, claudeModeAsks, editPreview, toApprovalRequest, toPermissionResult } from './claude-approvals'
 
 describe('claudeModeAsks', () => {
   it('routes every mode that can stop and ask', () => {
@@ -85,5 +85,12 @@ describe('SubagentTracker', () => {
 
   it('gives up after the wait', async () => {
     await expect(new SubagentTracker().subagentFor('never', 5)).resolves.toBeUndefined()
+  })
+})
+
+describe('claudeDenyRules', () => {
+  it('compiles argv prefixes to Bash deny rules, quoting odd tokens', () => {
+    expect(claudeDenyRules([['git', 'push', '--force'], ['rm', 'a b']])).toEqual(['Bash(git push --force:*)', 'Bash(rm "a b":*)'])
+    expect(claudeDenyRules(undefined)).toEqual([])
   })
 })

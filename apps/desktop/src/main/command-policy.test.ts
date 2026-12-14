@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildLayer, evaluateCommand, splitCommand, validateRule, type CommandPolicy, type PolicyError } from './command-policy'
+import { buildLayer, evaluateCommand, forbiddenPrefixes, splitCommand, validateRule, type CommandPolicy, type PolicyError } from './command-policy'
 import type { PolicyRule, PolicyScope } from '../shared/ipc-contract'
 
 function policy(...layers: Array<[PolicyScope, PolicyRule[]]>): CommandPolicy {
@@ -104,5 +104,15 @@ describe('validateRule', () => {
 
   it('matches the program by basename', () => {
     expect(validateRule({ pattern: ['/usr/bin/rm', '-rf'], decision: 'forbidden' })).toMatchObject({ pattern: ['rm', '-rf'] })
+  })
+})
+
+describe('forbiddenPrefixes', () => {
+  it('expands alternatives and skips non-forbidden rules', () => {
+    const p = policy(['global', [
+      { pattern: ['git', 'push', ['--force', '-f']], decision: 'forbidden' },
+      { pattern: ['git', 'status'], decision: 'allow' },
+    ]], ['project', [{ pattern: ['git', 'push', '-f'], decision: 'forbidden' }]])
+    expect(forbiddenPrefixes(p)).toEqual([['git', 'push', '--force'], ['git', 'push', '-f']])
   })
 })
