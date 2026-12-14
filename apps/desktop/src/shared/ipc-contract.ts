@@ -473,6 +473,113 @@ export interface WorktreeEvaluation {
   reasons: WorktreeSafetyReason[]
 }
 
+// ─── Task cleanup ────────────────────────────────────────────────────────────
+
+export type CleanupScope =
+  | { kind: 'session'; id: string }
+  | { kind: 'agencyInstance'; id: string }
+  | { kind: 'plan'; id: string; projectPath: string }
+  /** Settings → Worktrees: remove chosen worktrees without stopping anything. */
+  | { kind: 'worktrees'; projectPath: string; paths: string[] }
+
+export interface CleanupPlanSession {
+  localId: string
+  title: string | null
+  agencyName: string | null
+  /** At least one agent is running, parked, or waiting on a usage limit. */
+  live: boolean
+  agents: Array<{ agentLocalId: string; label: string; status: string }>
+}
+
+export interface CleanupPlan {
+  scope: CleanupScope
+  projectPath: string | null
+  sessions: CleanupPlanSession[]
+  worktrees: WorktreeEvaluation[]
+  /** Plan marked complete when the cleanup finishes. */
+  planId: string | null
+  generatedAt: number
+}
+
+export interface CleanupOptions {
+  /** Worktrees the user chose to remove despite uncommitted or untracked files. */
+  forcePaths?: string[]
+  /** Push archive tags to the remote as well. */
+  pushArchiveTags?: boolean
+  /** Worktrees to leave alone this time. */
+  skipPaths?: string[]
+}
+
+export type CleanupWorktreeOutcome = 'removed' | 'kept' | 'skipped' | 'failed'
+
+export interface CleanupWorktreeReport {
+  path: string
+  branch: string | null
+  outcome: CleanupWorktreeOutcome
+  archiveTag: string | null
+  tagPushed: boolean
+  forced: boolean
+  reasons: WorktreeSafetyReason[]
+  cleanup?: LifecycleReport
+  error?: string
+}
+
+export interface CleanupReport {
+  runId: string
+  scope: CleanupScope
+  status: CleanupRunStatus
+  stoppedSessions: string[]
+  worktrees: CleanupWorktreeReport[]
+  planCompleted: string | null
+  startedAt: number
+  endedAt: number | null
+  error?: string
+}
+
+export type CleanupRunStatus = 'running' | 'completed' | 'failed' | 'interrupted'
+
+export interface CleanupRunSummary {
+  id: string
+  scope: CleanupScope
+  projectPath: string | null
+  status: CleanupRunStatus
+  startedAt: number
+  endedAt: number | null
+  report: CleanupReport | null
+}
+
+export type CleanupProgressStep = 'stop-sessions' | 'archive' | 'push-tag' | 'remove' | 'complete-plan' | 'done'
+
+export interface CleanupProgressEvent {
+  runId: string
+  step: CleanupProgressStep
+  path?: string
+  state: 'started' | 'finished' | 'failed'
+  message?: string
+}
+
+/** A provider said work linked to a task finished; the app may offer cleanup. */
+export interface CleanupOffer {
+  id: string
+  trigger: 'pull-request-merged' | 'work-item-done'
+  title: string
+  scope: CleanupScope
+  projectPath: string | null
+  /** PR number or issue key the offer came from. */
+  reference: string
+  createdAt: number
+}
+
+export type TaskCleanupTriggerMode = 'ask' | 'automatic' | 'off'
+
+export interface ManagedWorktree extends WorktreeEvaluation {
+  /** Title of the session that created it, when still known. */
+  ownerTitle: string | null
+  /** No commit or session activity for 14 days. */
+  stale: boolean
+  lastActivityAt: number | null
+}
+
 export type RemoveWorktreeResult =
   | { removed: true; cleanup?: LifecycleReport }
   | { removed: false; cleanup: LifecycleReport }
@@ -926,6 +1033,8 @@ export interface AppSettings {
   composerPredictionsEnabled: boolean
   /** Delivery used by the primary send action while an agent is running. */
   midTurnDelivery: 'queue' | 'steer'
+  /** What happens when a linked PR merges or work item is done: offer cleanup, run it, or nothing. */
+  taskCleanupTrigger: TaskCleanupTriggerMode
   /** When true, persisted sessions older than sessionExpiryDays are pruned on app startup and shutdown. Opt-in; default false. */
   sessionExpiryEnabled: boolean
   /** Days of inactivity before a persisted session is auto-pruned, when sessionExpiryEnabled. null = never expire. */
@@ -1589,6 +1698,13 @@ export interface AgentKeeperApi {
     remove: (projectPath: string, worktreePath: string, options?: { force?: boolean; ignoreCleanupFailure?: boolean }) => Promise<RemoveWorktreeResult>
     gitDiffStat: (worktreePath: string, baseBranch?: string) => Promise<GitDiffStatFile[]>
   }
+  taskCleanup: {
+    preview: (scope: CleanupScope) => Promise<CleanupPlan>
+    execute: (scope: CleanupScope, options?: CleanupOptions) => Promise<CleanupReport>
+    runs: () => Promise<CleanupRunSummary[]>
+    worktrees: (projectPath: string) => Promise<ManagedWorktree[]>
+    onProgress: (listener: (event: CleanupProgressEvent) => void) => () => void
+  }
   roles: {
     list: (projectPath: string | null) => Promise<Role[]>
     save: (
@@ -1889,6 +2005,11 @@ export const IPC_CHANNELS = {
   worktreesCreate: 'worktrees:create',
   worktreesRemove: 'worktrees:remove',
   worktreesGitDiffStat: 'worktrees:gitDiffStat',
+  taskCleanupPreview: 'task-cleanup:preview',
+  taskCleanupExecute: 'task-cleanup:execute',
+  taskCleanupRuns: 'task-cleanup:runs',
+  taskCleanupWorktrees: 'task-cleanup:worktrees',
+  taskCleanupProgress: 'task-cleanup:progress',
   rolesList: 'roles:list',
   rolesSave: 'roles:save',
   rolesRemove: 'roles:remove',

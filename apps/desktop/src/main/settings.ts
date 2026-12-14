@@ -23,6 +23,7 @@ const DEFAULTS: AppSettings = {
   defaultUseWorktree: false,
   composerPredictionsEnabled: false,
   midTurnDelivery: 'queue' as const,
+  taskCleanupTrigger: 'ask' as const,
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
   usageRetentionDays: 90,
@@ -85,6 +86,9 @@ function read(): AppSettings {
     }
     if (!MID_TURN_DELIVERY_VALUES.includes(merged.midTurnDelivery)) {
       merged.midTurnDelivery = DEFAULTS.midTurnDelivery
+    }
+    if (!(['ask', 'automatic', 'off'] as const).includes(merged.taskCleanupTrigger)) {
+      merged.taskCleanupTrigger = DEFAULTS.taskCleanupTrigger
     }
     if (!THEME_VALUES.includes(merged.theme)) {
       merged.theme = DEFAULTS.theme

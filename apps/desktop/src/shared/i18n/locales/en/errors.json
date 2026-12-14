@@ -320,5 +320,13 @@
     "untrusted": "The project actions have changed or were never approved. Review and trust them in AgentKeeper before they can run.",
     "timedOut": "Stopped after {seconds} seconds.",
     "notAWorktree": "{path} is not a worktree of this project."
+  },
+  "taskCleanup": {
+    "planNotFound": "Plan {id} was not found.",
+    "sessionNotFound": "Session {id} was not found.",
+    "agencyStopped": "Task cleanup stopped the agency.",
+    "noFreeArchiveTag": "No archive tag is available for {tag}.",
+    "alreadyCleaning": "This worktree is already being cleaned.",
+    "cleanupActionFailed": "A worktree cleanup action failed."
   }
 }

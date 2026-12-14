@@ -43,6 +43,9 @@ import {
   type ProjectActionNotice,
   type ProjectActionsState,
   type RemoveWorktreeResult,
+  type CleanupScope,
+  type CleanupOptions,
+  type CleanupProgressEvent,
   type RunProjectActionInput,
   type RunProjectActionResult,
   type SaveProjectConfigResult,
@@ -309,6 +312,13 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.worktreesRemove, projectPath, worktreePath, options ?? {}) as Promise<RemoveWorktreeResult>,
     gitDiffStat: (worktreePath: string, baseBranch?: string) =>
       invoke(IPC_CHANNELS.worktreesGitDiffStat, worktreePath, baseBranch) as Promise<GitDiffStatFile[]>,
+  },
+  taskCleanup: {
+    preview: (scope: CleanupScope) => invoke(IPC_CHANNELS.taskCleanupPreview, scope) as ReturnType<AgentKeeperApi['taskCleanup']['preview']>,
+    execute: (scope: CleanupScope, options?: CleanupOptions) => invoke(IPC_CHANNELS.taskCleanupExecute, scope, options ?? {}) as ReturnType<AgentKeeperApi['taskCleanup']['execute']>,
+    runs: () => invoke(IPC_CHANNELS.taskCleanupRuns) as ReturnType<AgentKeeperApi['taskCleanup']['runs']>,
+    worktrees: (projectPath: string) => invoke(IPC_CHANNELS.taskCleanupWorktrees, projectPath) as ReturnType<AgentKeeperApi['taskCleanup']['worktrees']>,
+    onProgress: (cb: (event: CleanupProgressEvent) => void) => onChannel<CleanupProgressEvent>(IPC_CHANNELS.taskCleanupProgress, cb),
   },
   roles: {
     list: (projectPath: string | null) =>

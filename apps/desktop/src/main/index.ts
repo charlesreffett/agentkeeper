@@ -31,6 +31,7 @@ import { initDb } from './db/index'
 import { approvalBroker } from './approvals'
 import { markInterruptedRuns, stopAllRuns } from './project-actions'
 import { reconcileAllWorktrees } from './worktrees'
+import { resumeInterruptedCleanups } from './task-cleanup'
 import { recentProjectsStore } from './store'
 import { describeDatabaseStartupFailure } from './db/startup-errors'
 import { startUsageScanner, stopUsageScanner } from './usage/scanner'
@@ -316,6 +317,8 @@ app.whenReady().then(async () => {
   approvalBroker.expireStale()
   markInterruptedRuns()
   void reconcileAllWorktrees(recentProjectsStore.list().map((p) => p.path))
+    .then(() => resumeInterruptedCleanups())
+    .catch((error) => console.error('[task-cleanup] startup recovery failed:', error))
   initPricing()
   initCostLedger(userData)
   pruneLegacyBundledPlugins()
