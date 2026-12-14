@@ -6,8 +6,8 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build && node -e \"if(process.platform==='darwin')require('child_process').execSync('bash native/speech-helper/build.sh')\"",
+    "dev": "pnpm --filter @agentkeeper/sdk build && electron-vite dev",
+    "build": "pnpm --filter @agentkeeper/sdk build && electron-vite build && node -e \"if(process.platform==='darwin')require('child_process').execSync('bash native/speech-helper/build.sh')\"",
     "preview": "electron-vite preview",
     "typecheck": "vue-tsc --noEmit",
     "test": "node ../../scripts/electron-vitest.mjs",

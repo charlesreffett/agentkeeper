@@ -2,10 +2,9 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'node:path'
 
-// Workspace packages ship .ts source (no build step — see their package.json
-// "build": "tsc --emitDeclarationOnly"). They must be bundled into the
-// main/preload output, NOT externalized, otherwise Node tries to import
-// `src/index.ts` at runtime and fails with ERR_UNKNOWN_FILE_EXTENSION.
+// Bundle workspace packages into main/preload. Core resolves to TypeScript
+// source, while the SDK resolves to dist (refreshed by the dev/build scripts).
+// Externalizing core would make Node load .ts files at runtime.
 const WORKSPACE_PKGS = [
   '@agentkeeper/sdk',
   '@agentkeeper/core',
