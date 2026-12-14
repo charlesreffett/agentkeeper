@@ -223,7 +223,8 @@
     "isNotAGitRepository": "{projectPath} не є репозиторієм git",
     "exhaustedSearchForAFreeBranch": "Вичерпаний пошук вільної назви гілки, що починається з \"{base}\".",
     "cannotCreateWorktreeBaseRefDoes": "Неможливо створити робоче дерево: базове посилання \"{baseRef}\" не існує.",
-    "gitWorktreeAddFailed": "Помилка додавання робочого дерева git: {message}"
+    "gitWorktreeAddFailed": "Помилка додавання робочого дерева git: {message}",
+    "cannotRemoveMainCheckout": "Основну робочу копію не можна видалити як worktree."
   },
   "database": {
     "unrecognizedVersion": "нерозпізнана версія схеми",
@@ -312,5 +313,12 @@
     "projectRequired": "Виберіть проєкт для правил проєкту",
     "ruleInvalid": "Правило {index}: {message}",
     "fileHasErrors": "Виправте помилки в {file}, перш ніж додавати до нього правило"
+  },
+  "projectActions": {
+    "cwdEscapes": "Робоча тека «{cwd}» розташована поза межами worktree.",
+    "notFound": "У цьому проєкті немає дії «{id}».",
+    "untrusted": "Дії проєкту змінилися або ще не були схвалені. Перевірте їх і підтвердьте довіру в AgentKeeper, перш ніж запускати.",
+    "timedOut": "Зупинено через {seconds} с.",
+    "notAWorktree": "{path} не є worktree цього проєкту."
   }
 }

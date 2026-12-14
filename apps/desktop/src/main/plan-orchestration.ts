@@ -29,10 +29,14 @@ import type {
   SessionActivity,
 } from '../shared/ipc-contract'
 import { t } from './translate'
+import { runCheckFor, type FeatureCheckResult } from './project-actions'
+import { authorizeAgentAction } from './project-action-auth'
+import { stripAnsi } from '../shared/project-config'
 
 const exec = promisify(execFile)
 
 const MAX_REVIEW_DIFF_CHARS = 60_000
+const MAX_CHECK_OUTPUT_CHARS = 6_000
 
 export interface McpCaller {
   agentLocalId: string
@@ -265,6 +269,7 @@ function buildReviewPrompt(input: {
   log: string
   diff: string
   truncated: boolean
+  check: string | null
 }): string {
   return [
     'You are a strict code reviewer gating a git push. Review ONLY the diff below.',
@@ -278,6 +283,7 @@ function buildReviewPrompt(input: {
     `Commits since ${input.baseRef}:`,
     input.log || '(none)',
     '',
+    ...(input.check ? ['Project check:', input.check, ''] : []),
     'Diff stat:',
     input.stat,
     '',
@@ -305,6 +311,26 @@ export async function reviewPush(caller: McpCaller): Promise<PushReview> {
   const planId = planIdForSession(caller.sessionLocalId)
   const plan = planId && caller.projectPath ? await getPlan(caller.projectPath, planId) : null
 
+  const check: FeatureCheckResult = caller.projectPath
+    ? await runCheckFor(caller.projectPath, cwd, caller.agentLocalId, (action, actionCwd) => authorizeAgentAction(caller, action, actionCwd, 'review_push'))
+    : { kind: 'none' }
+  if (check.kind === 'ran' && check.run.status !== 'succeeded') {
+    if ((await headOf(cwd)) !== headSha) throw new Error('HEAD changed during review; run review_push again.')
+    return recordReview(caller, cwd, planId, base.sha, headSha, {
+      verdict: 'changes_requested',
+      summary: `The project check (\`${check.action.command}\`) ${check.run.status === 'timed_out' ? 'timed out' : `failed${check.run.exitCode !== null ? ` with exit code ${check.run.exitCode}` : ''}`}. Fix it before pushing.`,
+      // i18n-ignore: model-facing review finding
+      findings: [{ severity: 'blocker', message: `check output (last ${MAX_CHECK_OUTPUT_CHARS} characters):\n${stripAnsi(check.run.outputTail).slice(-MAX_CHECK_OUTPUT_CHARS)}` }],
+    })
+  }
+  const checkNote = check.kind === 'ran'
+    ? `\`${check.action.command}\` passed (exit 0). Do not re-litigate build or type errors it would have caught.`
+    : check.kind === 'untrusted'
+      ? 'Not run: the user has not trusted this project\'s actions yet.'
+      : check.kind === 'denied'
+        ? `Not run: ${check.message}`
+        : null
+
   const prompt = buildReviewPrompt({
     planTitle: plan?.title ?? null,
     brief: plan?.brief ?? null,
@@ -313,6 +339,7 @@ export async function reviewPush(caller: McpCaller): Promise<PushReview> {
     log,
     diff: truncated ? fullDiff.slice(0, MAX_REVIEW_DIFF_CHARS) : fullDiff,
     truncated,
+    check: checkNote,
   })
 
   // An empty scratch cwd keeps a harness that ignores disallowedTools away
@@ -335,19 +362,29 @@ export async function reviewPush(caller: McpCaller): Promise<PushReview> {
   const headAfter = await headOf(cwd)
   if (headAfter !== headSha) throw new Error('HEAD changed during review; run review_push again.')
 
+  return recordReview(caller, cwd, planId, base.sha, headSha, parsed)
+}
+
+async function recordReview(
+  caller: McpCaller,
+  cwd: string,
+  planId: string | null,
+  baseSha: string,
+  headSha: string,
+  result: { verdict: PushReviewVerdict; summary: string; findings: PushReviewFinding[] },
+): Promise<PushReview> {
   const branch = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() => null)
-  const id = randomUUID()
   const row = getDb().insert(pushReviewsTable).values({
-    id,
+    id: randomUUID(),
     sessionLocalId: caller.sessionLocalId,
     agentLocalId: caller.agentLocalId,
     planId,
     branch,
-    baseSha: base.sha,
+    baseSha,
     headSha,
-    verdict: parsed.verdict,
-    summary: parsed.summary,
-    findings: JSON.stringify(parsed.findings),
+    verdict: result.verdict,
+    summary: result.summary,
+    findings: JSON.stringify(result.findings),
     createdAt: Date.now(),
   }).returning().get()
   broadcastProgress(caller.sessionLocalId, planId)

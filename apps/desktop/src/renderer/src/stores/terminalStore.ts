@@ -40,6 +40,16 @@ export const useTerminalStore = defineStore('terminal', () => {
     return tab
   }
 
+  /** Shows a PTY main already started, such as a project server action. */
+  function attachPty(ptyId: string, base: string): TerminalTab {
+    const existing = tabs.value.find(t => t.ptyId === ptyId)
+    const tab = existing ?? { key: crypto.randomUUID(), ptyId, title: titleFor(base), epoch: 0 }
+    if (!existing) tabs.value.push(tab)
+    activeKey.value = tab.key
+    isOpen.value = true
+    return tab
+  }
+
   function renameTab(key: string, title: string): void {
     const t = tabs.value.find(t => t.key === key)
     const trimmed = title.trim()
@@ -77,6 +87,6 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   return {
     isOpen, height, tabs, activeKey, focused,
-    toggle, setFocused, setHeight, titleFor, addTab, renameTab, setPtyId, removeTab, restartTab, setActive,
+    toggle, setFocused, setHeight, titleFor, addTab, attachPty, renameTab, setPtyId, removeTab, restartTab, setActive,
   }
 })

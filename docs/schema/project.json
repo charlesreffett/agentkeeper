@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/charlesreffett/agentkeeper/main/docs/schema/project.json",
+  "title": "AgentKeeper project actions",
+  "description": "Commands AgentKeeper can run in a project's worktrees: .agentkeeper/project.json (shared) and .agentkeeper/project.local.json (personal override, git-ignored). See docs/project-actions.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "actions": {
+      "description": "Actions by id. Reserved ids: setup (installs dependencies), dev (development server), check (build/typecheck/test gate), cleanup (tears down per-worktree state). In project.local.json an entry replaces the project action with the same id.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+      "additionalProperties": { "$ref": "#/definitions/action" }
+    }
+  },
+  "required": ["actions"],
+  "definitions": {
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "not": { "pattern": "^([\\\\/]|[A-Za-z]:)" },
+      "description": "Relative to the worktree root. Must not leave the worktree."
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Button label. Defaults to the id (reserved ids get a translated name)." },
+        "run": { "type": "string", "minLength": 1, "description": "Shell command. Runs with sh on macOS/Linux and cmd.exe on Windows." },
+        "windows": { "type": "string", "minLength": 1, "description": "Replaces run on Windows." },
+        "macos": { "type": "string", "minLength": 1, "description": "Replaces run on macOS." },
+        "linux": { "type": "string", "minLength": 1, "description": "Replaces run on Linux." },
+        "cwd": { "$ref": "#/definitions/relativePath" },
+        "env": {
+          "type": "object",
+          "description": "Extra environment variables.",
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "additionalProperties": { "type": "string" }
+        },
+        "kind": {
+          "enum": ["task", "server"],
+          "description": "task runs to completion and reports an exit code. server keeps running in a terminal tab; one per worktree. Defaults to server for dev, task otherwise."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Base port. Each worktree gets a stable offset; PORT is set to port + offset and the server counts as ready once it accepts connections."
+        },
+        "on": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["worktree.created", "worktree.removing"] },
+          "description": "Lifecycle events that run this action automatically."
+        },
+        "copy": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/relativePath" },
+          "description": "Globs copied from the main checkout into a new worktree before worktree.created actions run (e.g. \".env*\"). Existing files are never overwritten."
+        },
+        "timeoutSec": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "description": "Kill the action after this many seconds. For servers, how long to wait for the port."
+        }
+      }
+    }
+  }
+}

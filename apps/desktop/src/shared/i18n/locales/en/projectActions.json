@@ -1,0 +1,110 @@
+{
+  "reserved": {
+    "setup": "Setup",
+    "dev": "Dev",
+    "check": "Check",
+    "cleanup": "Cleanup"
+  },
+  "validation": {
+    "pathEscapes": "Must be a relative path that stays inside the worktree.",
+    "envName": "Environment variable names may only use letters, digits, and underscores, and cannot start with a digit.",
+    "actionId": "Action ids may only use letters, digits, \".\", \"_\", and \"-\".",
+    "invalidJson": "This is not valid JSON."
+  },
+  "kind": {
+    "task": "Task",
+    "server": "Server"
+  },
+  "field": {
+    "action": "Action",
+    "command": "Command",
+    "details": "Details",
+    "platform": "OS override",
+    "cwd": "Folder",
+    "env": "Environment",
+    "copy": "Copies",
+    "port": "Port"
+  },
+  "trust": {
+    "title": "Trust the actions in {project}?",
+    "description": "These commands run on your computer with your permissions when you, a lifecycle event, or an agent starts them. Review every command before trusting. Any change to the files asks again.",
+    "changedWhileOpen": "The configuration changed while this dialog was open. Review the updated commands.",
+    "listLabel": "Commands to trust",
+    "localOverride": "Local override",
+    "runsOn": "Runs on {event}",
+    "portWithOffset": "{port} plus the worktree's offset",
+    "hasIssues": "Some entries have errors and are left out. Fix them in Settings → Project actions.",
+    "notNow": "Not now",
+    "trust": "Trust",
+    "trustAndRun": "Trust and run"
+  },
+  "trustState": {
+    "trusted": "Trusted",
+    "untrusted": "Needs review",
+    "none": "No actions"
+  },
+  "notice": {
+    "review": "Review",
+    "trustRequired": "The actions in {project} need your review before they can run.",
+    "skipped": "Skipped {event} actions for {where}.",
+    "skippedDetail": "This project's actions are not trusted yet. Review them to run them next time.",
+    "runningSetup": "Running setup ({action}) in {where}…",
+    "runningCleanup": "Running cleanup ({action}) in {where}…",
+    "failed": "{action} failed in {where}.",
+    "done": "Setup finished in {where}."
+  },
+  "bar": {
+    "label": "Project actions",
+    "untrustedHint": "The project's actions changed or were never approved.",
+    "review": "Review actions",
+    "run": "Run {action}",
+    "stop": "Stop {action}",
+    "openUrl": "Open in browser",
+    "showTerminal": "Show terminal",
+    "more": "More actions",
+    "history": "Run history",
+    "runningCount": "{count} running | {count} running",
+    "startFailed": "Could not start {action}."
+  },
+  "status": {
+    "running": "Running",
+    "ready": "Ready",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "cancelled": "Stopped",
+    "timed_out": "Timed out",
+    "interrupted": "Interrupted"
+  },
+  "trigger": {
+    "user": "You",
+    "lifecycle": "Lifecycle",
+    "agent": "Agent",
+    "feature": "Push review"
+  },
+  "history": {
+    "title": "Action runs",
+    "empty": "No actions have run in this worktree yet.",
+    "exit": "exit {code}",
+    "stop": "Stop",
+    "noOutput": "(no output)"
+  },
+  "settings": {
+    "project": "Project",
+    "intro": "Actions are commands a project declares in .agentkeeper/project.json: setup, dev, check, cleanup, and your own.",
+    "noProjects": "Add a project to configure its actions.",
+    "trustTitle": "Trust",
+    "review": "Review and trust",
+    "revoke": "Revoke trust",
+    "reload": "Reload",
+    "trustHint": "Nothing runs until you trust the exact commands. Editing either file, here or elsewhere, needs a new review.",
+    "resolvedTitle": "Actions on this computer",
+    "noActions": "This project has no actions yet.",
+    "projectFile": "Shared configuration (project.json)",
+    "localFile": "Personal override (project.local.json)",
+    "localHint": "An action here replaces the shared action with the same id, on this computer only.",
+    "localNotIgnored": "project.local.json is not ignored by Git, so it could be committed. Add it to .gitignore.",
+    "startFromTemplate": "Start from a template",
+    "save": "Save",
+    "saved": "Saved."
+  }
+}

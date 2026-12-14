@@ -5,6 +5,7 @@ import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
+import type { ActionKind, ActionLifecycleEvent, ActionPlatform, ProjectConfigIssue, ResolvedProjectAction } from './project-config'
 import type { HarnessApprovalRequest, HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
 export type { HarnessLimitSnapshot, HarnessLimitWindow } from '@agentkeeper/core'
 export type { HarnessCapabilities, HarnessPermissionMode, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
@@ -396,7 +397,97 @@ export interface WorktreeInfo {
   path: string
   branch: string
   head: string
+  /** Present when worktree.created actions ran (or were skipped). */
+  setup?: LifecycleReport
 }
+
+export interface LifecycleReport {
+  event: ActionLifecycleEvent
+  /** `untrusted`: nothing ran; the user was told why. */
+  outcome: 'ok' | 'failed' | 'untrusted' | 'none'
+  copied: string[]
+  runs: ActionRun[]
+}
+
+export type RemoveWorktreeResult =
+  | { removed: true; cleanup?: LifecycleReport }
+  | { removed: false; cleanup: LifecycleReport }
+
+// ─── Project actions ─────────────────────────────────────────────────────────
+
+export type ActionRunTrigger = 'user' | 'lifecycle' | 'agent' | 'feature'
+export type ActionRunStatus = 'running' | 'ready' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out' | 'interrupted'
+
+export interface ActionRun {
+  id: string
+  projectPath: string
+  worktreePath: string
+  actionId: string
+  trigger: ActionRunTrigger
+  agentLocalId: string | null
+  status: ActionRunStatus
+  startedAt: number
+  endedAt: number | null
+  exitCode: number | null
+  url: string | null
+  /** Last 64 KB of combined output. */
+  outputTail: string
+  /** Live server runs only: attach as a terminal tab. */
+  terminalId: string | null
+}
+
+export type ProjectTrustState = 'none' | 'trusted' | 'untrusted'
+
+export interface ProjectConfigFileInfo {
+  path: string
+  exists: boolean
+  text: string | null
+}
+
+export interface ProjectActionsState {
+  projectPath: string
+  platform: ActionPlatform
+  actions: ResolvedProjectAction[]
+  issues: ProjectConfigIssue[]
+  hash: string | null
+  trust: ProjectTrustState
+  files: { project: ProjectConfigFileInfo; local: ProjectConfigFileInfo }
+  /** False when project.local.json is not git-ignored, so it might be committed. */
+  localIgnored: boolean
+}
+
+export interface RunProjectActionInput {
+  projectPath: string
+  /** Defaults to the project checkout. */
+  worktreePath?: string | null
+  actionId: string
+}
+
+export type RunProjectActionResult =
+  | { status: 'started'; run: ActionRun }
+  | { status: 'untrusted'; state: ProjectActionsState }
+
+export type SaveProjectConfigResult =
+  | { ok: true; state: ProjectActionsState }
+  | { ok: false; issues: ProjectConfigIssue[] }
+
+export interface ActionRunOutputEvent {
+  runId: string
+  chunk: string
+}
+
+export interface ProjectActionNotice {
+  projectPath: string
+  worktreePath: string | null
+  kind: 'trust-required' | 'lifecycle-skipped' | 'lifecycle-running' | 'lifecycle-failed' | 'lifecycle-done'
+  event?: ActionLifecycleEvent
+  actionId?: string
+  run?: ActionRun
+  /** On lifecycle-done: whether every hook succeeded. */
+  ok?: boolean
+}
+
+export type { ActionKind, ActionLifecycleEvent, ResolvedProjectAction, ProjectConfigIssue }
 
 export interface GitDiffStatFile {
   file: string
@@ -1430,7 +1521,8 @@ export interface AgentKeeperApi {
   worktrees: {
     list: (projectPath: string) => Promise<WorktreeInfo[]>
     create: (projectPath: string, options: { baseRef?: string; branchRequest: string }) => Promise<WorktreeInfo>
-    remove: (projectPath: string, worktreePath: string) => Promise<void>
+    /** Runs worktree.removing actions first; a failure stops removal unless `ignoreCleanupFailure`. */
+    remove: (projectPath: string, worktreePath: string, options?: { force?: boolean; ignoreCleanupFailure?: boolean }) => Promise<RemoveWorktreeResult>
     gitDiffStat: (worktreePath: string, baseBranch?: string) => Promise<GitDiffStatFile[]>
   }
   roles: {
@@ -1597,6 +1689,19 @@ export interface AgentKeeperApi {
     save: (scope: 'global' | 'project', projectPath: string | null, rules: PolicyRule[]) => Promise<PolicyFileState>
     addRule: (scope: 'global' | 'project', projectPath: string | null, rule: PolicyRule) => Promise<PolicyFileState>
     test: (command: string, projectPath?: string | null, roleId?: string | null) => Promise<PolicyTestResult>
+  }
+  projectActions: {
+    get: (projectPath: string) => Promise<ProjectActionsState>
+    saveFile: (projectPath: string, file: 'project' | 'local', text: string) => Promise<SaveProjectConfigResult>
+    /** `hash` is the one the user reviewed; a mismatch leaves the project untrusted. */
+    trust: (projectPath: string, hash: string) => Promise<ProjectActionsState>
+    revokeTrust: (projectPath: string) => Promise<ProjectActionsState>
+    run: (input: RunProjectActionInput) => Promise<RunProjectActionResult>
+    cancel: (runId: string) => Promise<boolean>
+    listRuns: (filter: { projectPath?: string; worktreePath?: string; limit?: number }) => Promise<ActionRun[]>
+    onRunChanged: (cb: (run: ActionRun) => void) => () => void
+    onOutput: (cb: (event: ActionRunOutputEvent) => void) => () => void
+    onNotice: (cb: (notice: ProjectActionNotice) => void) => () => void
   }
   approvals: {
     list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
@@ -1846,6 +1951,16 @@ export const IPC_CHANNELS = {
   policySave: 'policy:save',
   policyAddRule: 'policy:add-rule',
   policyTest: 'policy:test',
+  projectActionsGet: 'project-actions:get',
+  projectActionsSaveFile: 'project-actions:save-file',
+  projectActionsTrust: 'project-actions:trust',
+  projectActionsRevokeTrust: 'project-actions:revoke-trust',
+  projectActionsRun: 'project-actions:run',
+  projectActionsCancel: 'project-actions:cancel',
+  projectActionsListRuns: 'project-actions:list-runs',
+  projectActionsRunChanged: 'project-actions:run-changed',
+  projectActionsOutput: 'project-actions:output',
+  projectActionsNotice: 'project-actions:notice',
   approvalsList: 'approvals:list',
   approvalsDecide: 'approvals:decide',
   approvalsChanged: 'approvals:changed',

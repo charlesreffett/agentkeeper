@@ -223,7 +223,8 @@
     "isNotAGitRepository": "{projectPath} n’est pas un dépôt git",
     "exhaustedSearchForAFreeBranch": "Aucun nom de branche libre trouvé commençant par « {base} ».",
     "cannotCreateWorktreeBaseRefDoes": "Impossible de créer l’arbre de travail : la référence de base « {baseRef} » n’existe pas.",
-    "gitWorktreeAddFailed": "Échec de git worktree add : {message}"
+    "gitWorktreeAddFailed": "Échec de git worktree add : {message}",
+    "cannotRemoveMainCheckout": "La copie principale ne peut pas être supprimée comme un worktree."
   },
   "database": {
     "unrecognizedVersion": "une version de schéma non reconnue",
@@ -312,5 +313,12 @@
     "projectRequired": "Choisissez un projet pour les règles de projet",
     "ruleInvalid": "Règle {index} : {message}",
     "fileHasErrors": "Corrigez les erreurs de {file} avant d’y ajouter une règle"
+  },
+  "projectActions": {
+    "cwdEscapes": "Le dossier de travail « {cwd} » est en dehors du worktree.",
+    "notFound": "Ce projet n'a pas d'action « {id} ».",
+    "untrusted": "Les actions du projet ont changé ou n'ont jamais été approuvées. Vérifiez-les et approuvez-les dans AgentKeeper avant de les lancer.",
+    "timedOut": "Arrêté après {seconds} secondes.",
+    "notAWorktree": "{path} n'est pas un worktree de ce projet."
   }
 }

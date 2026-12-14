@@ -70,6 +70,11 @@ export const queryKeys = {
     all: () => ['policy'] as const,
     file: (scope: 'global' | 'project', projectPath: string | null) => ['policy', 'file', scope, projectPath] as const,
   },
+  projectActions: {
+    all: () => ['projectActions'] as const,
+    state: (projectPath: string | null) => ['projectActions', 'state', projectPath] as const,
+    runs: (worktreePath: string | null) => ['projectActions', 'runs', worktreePath] as const,
+  },
   approvals: {
     all: () => ['approvals'] as const,
     pending: () => ['approvals', 'pending'] as const,

@@ -2,8 +2,9 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import type { GitDiffStatFile, WorktreeInfo } from '../shared/ipc-contract'
+import type { GitDiffStatFile, RemoveWorktreeResult, WorktreeInfo } from '../shared/ipc-contract'
 import { t } from './translate'
+import { releasePortOffset, runWorktreeCreatedHooks, runWorktreeRemovingHooks } from './project-actions'
 
 const exec = promisify(execFile)
 
@@ -62,6 +63,8 @@ export interface CreateWorktreeOptions {
   /** Exact commit-ish to branch from. Defaults to HEAD for legacy callers. */
   baseRef?: string
   branchRequest: string
+  /** Skip copy globs and worktree.created actions. */
+  skipSetup?: boolean
 }
 
 async function branchExists(projectPath: string, branch: string): Promise<boolean> {
@@ -121,7 +124,9 @@ export async function createWorktree(
   }
 
   const head = (await git(wtPath, ['rev-parse', 'HEAD'])).trim()
-  return { path: wtPath, branch, head }
+  if (opts.skipSetup) return { path: wtPath, branch, head }
+  const setup = await runWorktreeCreatedHooks(projectPath, wtPath)
+  return { path: wtPath, branch, head, ...(setup.outcome === 'none' ? {} : { setup }) }
 }
 
 export async function listWorktrees(
@@ -155,12 +160,19 @@ export async function listWorktrees(
 export async function removeWorktree(
   projectPath: string,
   worktreePath: string,
-  options: { force?: boolean } = {},
-): Promise<void> {
+  options: { force?: boolean; ignoreCleanupFailure?: boolean } = {},
+): Promise<RemoveWorktreeResult> {
+  if (path.resolve(worktreePath) === path.resolve(projectPath)) {
+    throw new Error(t('errors.worktrees.cannotRemoveMainCheckout'))
+  }
+  const cleanup = await runWorktreeRemovingHooks(projectPath, worktreePath)
+  if (cleanup.outcome === 'failed' && !options.ignoreCleanupFailure) return { removed: false, cleanup }
   const args = ['worktree', 'remove']
   if (options.force) args.push('--force')
   args.push(worktreePath)
   await git(projectPath, args)
+  releasePortOffset(path.resolve(worktreePath))
+  return { removed: true, ...(cleanup.outcome === 'none' ? {} : { cleanup }) }
 }
 
 function parseNumstat(output: string): GitDiffStatFile[] {

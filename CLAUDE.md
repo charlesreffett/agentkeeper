@@ -88,6 +88,14 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   Desktop keys use the OS keychain. Review is the default and background
   capture requires opt-in. After building, run `node scripts/voice-e2e.cjs`
   from `apps/desktop` to exercise the loop with synthetic audio.
+- Project actions — `.agentkeeper/project.json` (+ git-ignored
+  `project.local.json`) declares setup/dev/check/cleanup and custom commands.
+  They run on worktree create/remove, from the session header, from agents
+  (`run_project_action` MCP tool), and before push review (`check`). Nothing
+  runs until the user trusts the exact commands; any file change needs a new
+  review. Config is always read from the registered checkout, never a
+  worktree. See `docs/project-actions.md`; this repo's own config runs
+  `pnpm typecheck && pnpm build` as `check`.
 
 ## Commands
 

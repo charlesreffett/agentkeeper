@@ -109,8 +109,20 @@ import type {
   StartAgencyParams,
   SwitchBranchOptions,
   SwitchResult,
+  RunProjectActionInput,
+  RunProjectActionResult,
 } from '../shared/ipc-contract'
 import { InternalError } from './translate'
+import {
+  cancelRun,
+  getProjectActionsState,
+  listRuns as listActionRuns,
+  revokeProjectTrust,
+  saveProjectConfig,
+  startAction,
+  trustProject,
+} from './project-actions'
+import { TrustRequiredError } from './project-trust'
 import { approvalBroker } from './approvals'
 import { isResponseLanguage } from '../shared/session-language'
 
@@ -122,6 +134,18 @@ async function isSearchableRoot(root: string): Promise<boolean> {
     if (worktrees.some((w) => path.resolve(w.path) === root)) return true
   }
   return false
+}
+
+// The renderer names the directory; only the checkout and its own worktrees
+// may run that project's commands.
+async function assertProjectWorktree(projectPath: string, worktreePath: string): Promise<string> {
+  const target = path.resolve(worktreePath)
+  if (target === path.resolve(projectPath)) return target
+  const known = await listWorktrees(projectPath)
+  if (!known.some((wt) => path.resolve(wt.path) === target)) {
+    throw new Error(t('errors.projectActions.notAWorktree', { path: worktreePath }))
+  }
+  return target
 }
 
 async function pickProject(): Promise<RecentProject | null> {
@@ -529,9 +553,12 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
   ipcMain.handle(
     IPC_CHANNELS.worktreesRemove,
-    async (_event, projectPath: string, worktreePath: string) => {
+    async (_event, projectPath: string, worktreePath: string, options?: { force?: boolean; ignoreCleanupFailure?: boolean }) => {
       try {
-        return await removeWorktree(projectPath, worktreePath)
+        return await removeWorktree(projectPath, worktreePath, {
+          force: options?.force === true,
+          ignoreCleanupFailure: options?.ignoreCleanupFailure === true,
+        })
       } catch (err) {
         console.error('[ipc] worktrees:remove failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
@@ -1518,6 +1545,32 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     const policy = await loadCommandPolicy({ projectPath: project, role })
     return toTestResult(evaluateCommand(command, policy), policy)
   })
+  ipcMain.handle(IPC_CHANNELS.projectActionsGet, (_e, projectPath: string) =>
+    getProjectActionsState(projectPath),
+  )
+  ipcMain.handle(IPC_CHANNELS.projectActionsSaveFile, (_e, projectPath: string, file: 'project' | 'local', text: string) =>
+    saveProjectConfig(projectPath, file === 'local' ? 'local' : 'project', String(text)),
+  )
+  ipcMain.handle(IPC_CHANNELS.projectActionsTrust, (_e, projectPath: string, hash: string) =>
+    trustProject(projectPath, hash),
+  )
+  ipcMain.handle(IPC_CHANNELS.projectActionsRevokeTrust, (_e, projectPath: string) =>
+    revokeProjectTrust(projectPath),
+  )
+  ipcMain.handle(IPC_CHANNELS.projectActionsRun, async (_e, input: RunProjectActionInput): Promise<RunProjectActionResult> => {
+    const worktreePath = await assertProjectWorktree(input.projectPath, input.worktreePath ?? input.projectPath)
+    try {
+      const { run } = await startAction({ projectPath: input.projectPath, worktreePath, actionId: input.actionId, trigger: 'user' })
+      return { status: 'started', run }
+    } catch (err) {
+      if (err instanceof TrustRequiredError) return { status: 'untrusted', state: await getProjectActionsState(input.projectPath) }
+      throw err
+    }
+  })
+  ipcMain.handle(IPC_CHANNELS.projectActionsCancel, (_e, runId: string) => cancelRun(runId))
+  ipcMain.handle(IPC_CHANNELS.projectActionsListRuns, (_e, filter: { projectPath?: string; worktreePath?: string; limit?: number }) =>
+    listActionRuns(filter ?? {}),
+  )
   ipcMain.handle(IPC_CHANNELS.approvalsList, (_e, filter: { sessionLocalId?: string }) =>
     approvalBroker.listPending(filter ?? {}),
   )

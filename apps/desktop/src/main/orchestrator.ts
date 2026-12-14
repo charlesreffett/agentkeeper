@@ -36,6 +36,13 @@ import * as registry from './session-registry'
 import type { Agent } from './session-registry'
 import { createPlan, updatePlan, getPlanByRef, linkSessionToPlan } from './plans'
 import { describePlanForAgent, formatReview, recordProgress, resolveCaller, reviewPush } from './plan-orchestration'
+import path from 'node:path'
+import type { ActionRun } from '../shared/ipc-contract'
+import { stripAnsi, type ResolvedProjectAction } from '../shared/project-config'
+import { loadProjectConfig, resolveActionCwd } from './project-config'
+import { authorizeAgentAction } from './project-action-auth'
+import { TrustRequiredError, trustStateOf } from './project-trust'
+import { listRuns as listActionRuns, publishNotice, requireTrustedAction, runAction } from './project-actions'
 import { t, InternalError } from './translate'
 
 interface AgencyRoleRestartParams {
@@ -957,6 +964,9 @@ function buildContextPreamble(opts: {
     `- If replying to peer X requires input from peer Z, you CAN call send_message(Z) first,`,
     `  then use Z's answer when composing your plain-text reply to X.`,
     ``,
+    `Project commands: call list_project_actions and run_project_action("check") to build, test,`,
+    `and verify instead of guessing commands; use "setup" and "dev" the same way when defined.`,
+    ``,
     `Collaborate — don't try to do every role's job yourself.`,
     isEntry
       ? `You are an entry point — you receive the initial task from the user.`
@@ -1074,6 +1084,91 @@ function buildPlanTools(projectPath: string, sessionId?: string): SdkMcpToolDefi
       },
     ),
     ...(sessionId ? buildJobTools(sessionId) : []),
+    ...(sessionId ? buildActionTools(projectPath, sessionId) : []),
+  ]
+}
+
+const AGENT_OUTPUT_CHARS = 12_000
+
+function describeRun(run: ActionRun): string {
+  const seconds = run.endedAt ? Math.round((run.endedAt - run.startedAt) / 1000) : null
+  const head = run.status === 'ready'
+    ? `${run.actionId}: server ready at ${run.url}`
+    : run.status === 'running'
+      ? `${run.actionId}: still running${run.url ? ` at ${run.url}` : ' (no port configured, or the port did not open in time)'}`
+      : `${run.actionId}: ${run.status}${run.exitCode !== null ? ` (exit ${run.exitCode})` : ''}${seconds !== null ? ` after ${seconds}s` : ''}`
+  const plain = stripAnsi(run.outputTail)
+  const output = plain.length > AGENT_OUTPUT_CHARS
+    ? `[…truncated]\n${plain.slice(-AGENT_OUTPUT_CHARS)}`
+    : plain
+  return `${head}\n--- output ---\n${output || '(no output)'}`
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function buildActionTools(projectPath: string, callerId: string): SdkMcpToolDefinition<any>[] {
+  const untrusted = 'The project actions in .agentkeeper/project.json have not been approved by the user (or changed since). ' + // i18n-ignore: model-facing
+    'The user must review and trust them in AgentKeeper before they can run; a prompt has been shown. Tell the user, and do not try to run the commands another way.' // i18n-ignore: model-facing
+  return [
+    tool(
+      'list_project_actions',
+      'List the commands this project defines in .agentkeeper/project.json (setup, dev, check, cleanup, and custom ones) and the last result of each in your worktree. Prefer these over guessing build, test, or server commands.',
+      {},
+      async () => {
+        try {
+          const config = await loadProjectConfig(projectPath)
+          if (!config.actions.length) return textResult('This project defines no actions (.agentkeeper/project.json is missing or empty).')
+          const caller = resolveCaller(callerId)
+          const runs = caller.cwd ? listActionRuns({ worktreePath: path.resolve(caller.cwd), limit: 100 }) : []
+          const trust = trustStateOf(config)
+          const lines = config.actions.map((a) => {
+            const last = runs.find((r) => r.actionId === a.id)
+            const lastText = last ? ` — last: ${last.status}${last.exitCode !== null ? ` (exit ${last.exitCode})` : ''}${last.url ? ` ${last.url}` : ''}` : ''
+            return `- ${a.id} [${a.kind}${a.port ? `, port ${a.port}+offset` : ''}]: ${a.command}${lastText}`
+          })
+          return textResult([
+            trust === 'trusted' ? 'Trusted by the user; run with run_project_action.' : untrusted,
+            ...lines,
+            ...(config.issues.length ? [`Config errors (those actions are unavailable): ${config.issues.map((i) => `${i.file}:${i.path} ${i.message}`).join('; ')}`] : []),
+          ].join('\n'))
+        } catch (err) {
+          return errorResult(err)
+        }
+      },
+    ),
+    tool(
+      'run_project_action',
+      'Run a project action (from list_project_actions) in your worktree. Tasks return their exit code and output when they finish; servers return their URL once the port accepts connections and keep running. Use `check` to verify your work instead of guessing build or test commands.',
+      { id: z.string().min(1).describe('Action id, e.g. "check", "setup", "dev".') },
+      async ({ id }) => {
+        try {
+          const caller = resolveCaller(callerId)
+          if (!caller.cwd) return textResult('Error: this session has no working directory.')
+          const worktreePath = path.resolve(caller.cwd)
+          let action: ResolvedProjectAction
+          try {
+            action = (await requireTrustedAction(projectPath, id)).action
+          } catch (err) {
+            if (err instanceof TrustRequiredError) {
+              publishNotice({ projectPath, worktreePath, kind: 'trust-required', actionId: id })
+              return { ...textResult(`Error: ${untrusted}`), isError: true }
+            }
+            throw err
+          }
+          const denied = await authorizeAgentAction(caller, action, await resolveActionCwd(worktreePath, action.cwd))
+          if (denied) return { ...textResult(`Error: ${denied}`), isError: true }
+          const run = await runAction({
+            projectPath,
+            worktreePath,
+            actionId: id,
+            trigger: 'agent',
+            agentLocalId: caller.agentLocalId,
+          })
+          return textResult(describeRun(run))
+        } catch (err) {
+          return errorResult(err)
+        }
+      },
+    ),
   ]
 }
 

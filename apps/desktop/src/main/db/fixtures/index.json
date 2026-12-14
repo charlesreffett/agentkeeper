@@ -100,6 +100,12 @@
       "epoch": 1,
       "revision": 11,
       "source": "commit:18522454813f"
+    },
+    {
+      "file": "releases/commit-0a06d69ec1d6.sql",
+      "epoch": 1,
+      "revision": 12,
+      "source": "commit:0a06d69ec1d6"
     }
   ]
 }

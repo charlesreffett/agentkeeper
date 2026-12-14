@@ -3,6 +3,7 @@ import { i18nState, t } from '@/i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
+import ProjectActionNotices from '@/components/project/ProjectActionNotices.vue'
 import AppLayout from '@/components/AppLayout.vue'
 import { Toaster } from '@/components/ui/sonner'
 import QueryDevtools from '@/components/QueryDevtools.vue'
@@ -110,6 +111,7 @@ onUnmounted(() => {
 <template>
   <AppLayout />
   <Toaster :theme="layoutStore.resolvedTheme" />
+  <ProjectActionNotices />
   <PluginInstallModal
     v-if="openFileManifest"
     :open="true"

@@ -29,6 +29,7 @@ import { initPricing } from './pricing'
 import { init as initCostLedger, flush as flushCostLedger } from './cost-ledger'
 import { initDb } from './db/index'
 import { approvalBroker } from './approvals'
+import { markInterruptedRuns, stopAllRuns } from './project-actions'
 import { describeDatabaseStartupFailure } from './db/startup-errors'
 import { startUsageScanner, stopUsageScanner } from './usage/scanner'
 import { runLegacyImport } from './db/legacy-import'
@@ -288,6 +289,7 @@ app.on('before-quit', () => {
   void teardownMobileServer()
   cliServer?.close()
   cliServer = null
+  stopAllRuns()
 })
 
 app.whenReady().then(async () => {
@@ -310,6 +312,7 @@ app.whenReady().then(async () => {
   pruneOrphanedDrafts()
   // Agents from the last run are gone, so nothing can answer their prompts.
   approvalBroker.expireStale()
+  markInterruptedRuns()
   initPricing()
   initCostLedger(userData)
   pruneLegacyBundledPlugins()

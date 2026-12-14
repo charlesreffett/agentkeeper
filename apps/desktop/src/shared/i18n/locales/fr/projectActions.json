@@ -1,0 +1,110 @@
+{
+  "reserved": {
+    "setup": "Installation",
+    "dev": "Développement",
+    "check": "Vérification",
+    "cleanup": "Nettoyage"
+  },
+  "validation": {
+    "pathEscapes": "Doit être un chemin relatif qui reste dans le worktree.",
+    "envName": "Les noms de variables d'environnement ne peuvent contenir que des lettres, des chiffres et des tirets bas, et ne peuvent pas commencer par un chiffre.",
+    "actionId": "Les identifiants d'action ne peuvent contenir que des lettres, des chiffres, « . », « _ » et « - ».",
+    "invalidJson": "Ce n'est pas du JSON valide."
+  },
+  "kind": {
+    "task": "Tâche",
+    "server": "Serveur"
+  },
+  "field": {
+    "action": "Action à exécuter",
+    "command": "Commande",
+    "details": "Détails",
+    "platform": "Variante par système",
+    "cwd": "Dossier",
+    "env": "Environnement",
+    "copy": "Fichiers copiés",
+    "port": "Port réseau"
+  },
+  "trust": {
+    "title": "Faire confiance aux actions de {project} ?",
+    "description": "Ces commandes s'exécutent sur votre ordinateur avec vos autorisations quand vous, un événement du cycle de vie ou un agent les lancez. Vérifiez chaque commande avant d'accorder votre confiance. Toute modification des fichiers redemande une validation.",
+    "changedWhileOpen": "La configuration a changé pendant que cette fenêtre était ouverte. Vérifiez les commandes mises à jour.",
+    "listLabel": "Commandes à approuver",
+    "localOverride": "Surcharge locale",
+    "runsOn": "S'exécute sur {event}",
+    "portWithOffset": "{port} plus le décalage du worktree",
+    "hasIssues": "Certaines entrées contiennent des erreurs et sont ignorées. Corrigez-les dans Réglages → Actions du projet.",
+    "notNow": "Plus tard",
+    "trust": "Faire confiance",
+    "trustAndRun": "Faire confiance et lancer"
+  },
+  "trustState": {
+    "trusted": "Approuvé",
+    "untrusted": "À vérifier",
+    "none": "Aucune action"
+  },
+  "notice": {
+    "review": "Vérifier",
+    "trustRequired": "Les actions de {project} doivent être vérifiées avant de pouvoir s'exécuter.",
+    "skipped": "Actions {event} ignorées pour {where}.",
+    "skippedDetail": "Les actions de ce projet ne sont pas encore approuvées. Vérifiez-les pour qu'elles s'exécutent la prochaine fois.",
+    "runningSetup": "Installation en cours ({action}) dans {where}…",
+    "runningCleanup": "Nettoyage en cours ({action}) dans {where}…",
+    "failed": "{action} a échoué dans {where}.",
+    "done": "Installation terminée dans {where}."
+  },
+  "bar": {
+    "label": "Actions du projet",
+    "untrustedHint": "Les actions du projet ont changé ou n'ont jamais été approuvées.",
+    "review": "Vérifier les actions",
+    "run": "Lancer {action}",
+    "stop": "Arrêter {action}",
+    "openUrl": "Ouvrir dans le navigateur",
+    "showTerminal": "Afficher le terminal",
+    "more": "Autres actions",
+    "history": "Historique des exécutions",
+    "runningCount": "{count} en cours | {count} en cours",
+    "startFailed": "Impossible de lancer {action}."
+  },
+  "status": {
+    "running": "En cours",
+    "ready": "Prêt",
+    "succeeded": "Réussi",
+    "failed": "Échec",
+    "cancelled": "Arrêté",
+    "timed_out": "Délai dépassé",
+    "interrupted": "Interrompu"
+  },
+  "trigger": {
+    "user": "Vous",
+    "lifecycle": "Cycle de vie",
+    "agent": "Agent IA",
+    "feature": "Revue avant push"
+  },
+  "history": {
+    "title": "Exécutions d'actions",
+    "empty": "Aucune action n'a encore été exécutée dans ce worktree.",
+    "exit": "code de sortie {code}",
+    "stop": "Arrêter",
+    "noOutput": "(aucune sortie)"
+  },
+  "settings": {
+    "project": "Projet",
+    "intro": "Les actions sont des commandes qu'un projet déclare dans .agentkeeper/project.json : installation, développement, vérification, nettoyage et les vôtres.",
+    "noProjects": "Ajoutez un projet pour configurer ses actions.",
+    "trustTitle": "Confiance",
+    "review": "Vérifier et approuver",
+    "revoke": "Retirer la confiance",
+    "reload": "Recharger",
+    "trustHint": "Rien ne s'exécute tant que vous n'avez pas approuvé les commandes exactes. Toute modification de l'un des fichiers, ici ou ailleurs, demande une nouvelle vérification.",
+    "resolvedTitle": "Actions sur cet ordinateur",
+    "noActions": "Ce projet n'a pas encore d'actions.",
+    "projectFile": "Configuration partagée (project.json)",
+    "localFile": "Surcharge personnelle (project.local.json)",
+    "localHint": "Une action définie ici remplace l'action partagée de même identifiant, sur cet ordinateur uniquement.",
+    "localNotIgnored": "Git n'ignore pas project.local.json : il pourrait être commité. Ajoutez-le à .gitignore.",
+    "startFromTemplate": "Partir d'un modèle",
+    "save": "Enregistrer",
+    "saved": "Enregistré."
+  }
+}
