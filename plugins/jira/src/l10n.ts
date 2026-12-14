@@ -2,10 +2,11 @@ import { createPluginTranslator, DEFAULT_PLUGIN_LOCALE, type PluginLocale, type 
 import en from '../l10n/en.json'
 import ru from '../l10n/ru.json'
 import uk from '../l10n/uk.json'
+import es from '../l10n/es.json'
 
 // Other languages add `l10n/<tag>.json` and an entry here. The host reads the
 // same files for `%key%` values in manifest.json.
-const catalogs = { en, ru, uk }
+const catalogs = { en, ru, uk, es }
 
 export type MessageKey = keyof typeof en
 

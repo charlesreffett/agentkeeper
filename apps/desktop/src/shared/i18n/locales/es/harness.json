@@ -1,0 +1,94 @@
+{
+  "permission": {
+    "claude": {
+      "bypassPermissions": "Acceso completo",
+      "acceptEdits": "Aceptar cambios automáticamente",
+      "manual": "Supervisado",
+      "dontAsk": "No preguntes.",
+      "auto": "Automático",
+      "plan": "Plan",
+      "bypassPermissionsHint": "Permitir comandos y ediciones sin indicaciones.",
+      "acceptEditsHint": "Aprobar ediciones; otras acciones siguen las reglas de su permiso.",
+      "manualHint": "Las acciones no permitidas por las reglas de su permiso necesitan aprobación.",
+      "dontAskHint": "Negar cualquier cosa que sus reglas de permiso no permiten.",
+      "autoHint": "Claude decide qué acciones necesitan aprobación.",
+      "planHint": "Crea un plan antes de hacer cambios."
+    },
+    "codex": {
+      "readOnly": "Sólo lectura",
+      "readOnlyHint": "Los comandos ejecutan sandboxed y no pueden escribir archivos.",
+      "workspaceWrite": "Escritura en el espacio de trabajo",
+      "workspaceWriteHint": "Los comandos sólo pueden escribir dentro del espacio de trabajo.",
+      "fullAccess": "Acceso completo",
+      "fullAccessHint": "No hay caja de arena ni avisos de aprobación."
+    }
+  },
+  "config": {
+    "claudeConfigDir": "Directorio de configuración",
+    "claudeConfigDirHint": "Utiliza un perfil Claude Code separado sin cambiar HOME.",
+    "anthropicApiKey": "Clave de API de Anthropic",
+    "anthropicApiKeyHint": "Consola opcional API clave almacenada en el llavero OS.",
+    "authenticate": "Autenticar",
+    "codexHome": "Directorio de Codex",
+    "codexHomeHint": "Utiliza un perfil Codex separado.",
+    "openaiApiKey": "Clave de API de OpenAI",
+    "apiKeyHint": "Clave API opcional almacenada en el llavero OS."
+  },
+  "limits": {
+    "weekly": "Semanal",
+    "weeklyScoped": "Semanal · {scope}",
+    "fiveHour": "5 horas",
+    "usageLimit": "Límite de uso",
+    "days": "{count} días | {count} días",
+    "hours": "{count} horas | {count} horas",
+    "apps": "aplicaciones",
+    "extraUsage": "Uso adicional (mensual)",
+    "claudeNotReported": "Claude Code no reportó límites de uso.",
+    "notAvailableForLogin": "Los límites del plan no están disponibles para este inicio de sesión.",
+    "subscriptionOnly": "Los límites del plan se aplican sólo a las suscripciones Claude; la clave API, el uso de Bedrock y Vertex se factura por token.",
+    "apiKeyLogin": "Los límites del plan se aplican sólo a las suscripciones Claude; este login utiliza una clave de API, facturada por token.",
+    "codexNotReported": "Codex no reportó los límites del plan para este inicio de sesión.",
+    "noCodexSessions": "No se encontraron sesiones de Codex.",
+    "noRecentCodexActivity": "Ninguna actividad reciente de Codex ha reportado límites de plan todavía."
+  },
+  "exit": {
+    "code": "Arnés salido con código {code}",
+    "signal": "Arnés salido con señal {signal}"
+  },
+  "auth": {
+    "signedInAs": "Firmado como {account}.",
+    "notSignedInCursor": "No se ha iniciado sesión en Cursor.",
+    "reliesOnOwnLogin": "Confía en el propio login de {name}.",
+    "claudeBinaryNotFound": "Claude binario no encontrado — instalar Claude Code, establecer CLAUDE_BIN, o configurar una ruta de bin en la configuración.",
+    "anthropicKeyStored": "Anthropic API clave almacenada en el llavero.",
+    "claudeLoginConfigured": "Claude Code login está configurado.",
+    "claudeNotAuthenticated": "No autenticado: ejecutar `claude auth login`.",
+    "versionFailed": "`{command}` falló: {detail}",
+    "claudeNotOnPath": "`claude` no se encuentra en PATH: instala Claude Code o define CLAUDE_BIN.",
+    "codexLoginConfigured": "Codex login está configurado.",
+    "codexNotAuthenticated": "No autenticado: ejecuta `codex login`.",
+    "notSignedInGrok": "No se ha iniciado sesión en Grok.",
+    "signedInGrok": "Firmado en Grok.",
+    "opencodeBinaryNotFound": "OpenCode binario no se encuentra — instalar `opencode`, establecer OPENCODE_BIN, o configurar una ruta de bin en la configuración.",
+    "opencodeNotOnPath": "`opencode` no se encuentra en PATH: instala opencode o define OPENCODE_BIN.",
+    "loggedIn": "Inicia sesión: {providers}.",
+    "alsoApiKey": "{detail} Sessions también puede utilizar la clave de API de Anthropic almacenada.",
+    "opencodeNotAuthenticated": "No autenticado — ejecuta `opencode auth login` o agrega una clave de API de Anthropic en Configuración.",
+    "noOpencodeProviders": "No hay proveedores de `código abierto auth login`.",
+    "apiKeyConfigured": "Clave de API configurada.",
+    "reliesOnBinaryLogin": "Confía en el propio login del binario."
+  },
+  "errors": {
+    "defaultModel": "Predeterminado",
+    "acpRequestFailed": "Falló la solicitud ACP",
+    "codexRejected": "Codex rechazó la solicitud.",
+    "codexTurnFailed": "Falló el turno de Codex",
+    "turnFailed": "el turno falló",
+    "opencodeSessionErrored": "Error en la sesión de OpenCode",
+    "opencodeUnknownError": "Error desconocido de OpenCode"
+  },
+  "transcript": {
+    "interrupted": "Interrumpido.",
+    "edited": "Editado {path}"
+  }
+}

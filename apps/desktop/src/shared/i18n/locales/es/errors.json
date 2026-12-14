@@ -1,0 +1,302 @@
+{
+  "agent": {
+    "teamIsPausedForSoloWork": "El equipo se detiene para trabajar en solitario.",
+    "theDestinationClosedBeforeAcknowledgingThe": "El destino se cerró antes de reconocer el turno.",
+    "recoveryWasCancelled": "La recuperación fue cancelada.",
+    "sessionIsRestartingTryAgainIn": "La sesión se está reiniciando. Inténtalo de nuevo en un momento.",
+    "thePausedTurnIsResumingTry": "El turno pausado se está reanudando. Inténtalo de nuevo en un momento.",
+    "theSessionChangedSendYourMessage": "La sesión cambió. Envía tu mensaje de nuevo.",
+    "thisMessageIsStillBeingPrepared": "Este mensaje todavía está siendo preparado. Intenta dirigirlo de nuevo.",
+    "theSessionEndedBeforeTheMessage": "La sesión terminó antes de que el mensaje pudiera dirigirlo.",
+    "theSessionEndedBeforeTheEdit": "La sesión terminó antes de que la edición llegara al agente; el mensaje se mantiene.",
+    "noPersistedSessionFoundForId": "No se encontró ninguna sesión persistente para el id \"{localId}\"",
+    "sessionIsRestarting": "La sesión se está reiniciando.",
+    "sessionIsAlreadyRestarting": "Sesión {localId} ya se está reiniciando",
+    "aQueuedMessageHasAnImage": "Un mensaje en cola tiene una imagen. Quítala o elige un entorno de ejecución con capacidad de imagen.",
+    "editingAcrossHarnessSwitchesIsUnavailable": "No está disponible la edición a través de interruptores de entorno de ejecución.",
+    "interruptedDuringRecovery": "Interrupción durante la recuperación",
+    "usageLimitReached": "Límite de uso alcanzado — {detail}",
+    "agenciesUnsupported": "El entorno de ejecución '{harness}' no puede dirigir agencias; la coordinación de agentes múltiples necesita MCP y restricción de herramientas, que este entorno de ejecución no soporta.",
+    "reconnectFailed": "Error al reconectar: {detail}",
+    "sessionWasNotFound": "Sesión {id} no se encontró.",
+    "selectTeamMember": "Selecciona un miembro del equipo y revisa su entrega.",
+    "sessionHasNoAgent": "La sesión no tiene agente.",
+    "chooseHarness": "Elige un entorno de ejecución.",
+    "unknownHarness": "Arnés desconocido.",
+    "modelUnavailable": "El modelo seleccionado no está disponible para este entorno de ejecución.",
+    "capabilitiesChanged": "Capacidades de entorno de ejecución cambiadas. Recargar la vista previa.",
+    "teamNotSettled": "Espera a que el equipo se estabilice o devuelve el rol en solitario al modo de equipo primero.",
+    "waitForTurn": "Espera a que termine el turno actual antes de cambiar."
+  },
+  "appUpdater": {
+    "noApplicationUpdateIsAvailable": "No hay ninguna actualización de la aplicación está disponible",
+    "theApplicationUpdateHasNotFinished": "La actualización de la aplicación no ha terminado de descargar",
+    "installedOnly": "Las actualizaciones sólo están disponibles en las construcciones instaladas."
+  },
+  "commands": {
+    "commandIsAmbiguousChooseASpecific": "El comando /{id} es ambiguo; elige una fuente de comando específica.",
+    "commandIdMustUseLowercaseLetters": "El ID de órdenes debe usar letras minúsculas, números y guiones sencillos.",
+    "commandIdentityCannotBeChangedWhile": "La identidad de órdenes no puede cambiarse mientras se edita.",
+    "commandIsNoLongerInstalled": "El comando ya no está instalado.",
+    "pluginCommandsAreReadOnly": "Los comandos de complemento son de sólo lectura.",
+    "refusingToRemoveACommandOutside": "No se puede eliminar un comando fuera de los directorios registrados.",
+    "resolveTheSameIdConflictBefore": "Resolver el conflicto de la misma ID antes de compartir este comando.",
+    "commandIsOutsideRegisteredCommandDirectories": "El comando está fuera de los directorios de comandos registrados.",
+    "aSharedCommandNamedAlreadyExists": "Ya existe una orden compartida llamada '{id}'.",
+    "couldNotCreateCompatibilityLink": "No se pudo crear el enlace de compatibilidad.",
+    "generationReturnedUnexpectedFormatTryRephrasing": "La generación devolvió un formato inesperado; intenta reformular el prompt."
+  },
+  "contextStore": {
+    "aSelectedImageIsMissingOr": "Falta o se daña una imagen seleccionada. Revisa el contexto de la sesión."
+  },
+  "harnessUpdates": {
+    "harnessCanTBeUpdatedFrom": "El entorno de ejecución '{harnessId}' no se puede actualizar desde AgentKeeper.",
+    "isAlreadyUpdating": "{name} ya se está actualizando.",
+    "runInTerminal": "{name} no se puede actualizar desde AgentKeeper. Ejecuta `{command}` en un terminal.",
+    "updatedTo": "Actualizado a {version}.",
+    "exitedCode": "`{command}` salió con el código {code}.",
+    "unknownInstaller": "{name} fue instalado por una herramienta que AgentKeeper no reconoce. Actualícelo de la manera en que lo instaló.",
+    "stillOn": "Todavía en {version}; el actualizador no encontró nada más nuevo.",
+    "sameVersion": "la misma versión",
+    "exitedSignal": "`{command}` salió con una señal."
+  },
+  "acp": {
+    "cursorCliDoesNotReportPlan": "Cursor CLI no informa de los límites del plan todavía.",
+    "binaryNotFoundInstallOrConfigure": "{name} binario no encontrado: instala `{binary}` o configura su ruta en la configuración.",
+    "didNotReturnASessionId": "{name} no devolvió un id de sesión",
+    "sessionLoadTimedOut": "{name} sesión/carga cronometrada"
+  },
+  "claudeCode": {
+    "claudeCodeReleaseFeedAnswered": "Alimentación de liberación Claude Code respondió {status}",
+    "promptFailed": "Prompt falló: {detail}",
+    "thisClaudeAgentSdkVersionCannot": "Esta versión de Claude Agent SDK no puede retirar los mensajes en cola."
+  },
+  "codexAppServer": {
+    "codexAppServerDidNotRespond": "Codex app-server no respondió a tiempo.",
+    "codexAppServerExitedBeforeResponding": "Codex servidor de aplicaciones salió antes de responder."
+  },
+  "codex": {
+    "codexReturnedNoPlanLimits": "Codex no devolvió ningún límite de plan.",
+    "codexBinaryNotFoundInstallCodex": "Codex binario no encontrado — instalar `codex`, establecer CODEX_BIN, o configurar una ruta de bin en la configuración."
+  },
+  "grokUsage": {
+    "grokDoesNotReportPlanLimits": "Grok no reporta límites del plan fuera de su aplicación todavía."
+  },
+  "maintenance": {
+    "npmRegistryAnsweredFor": "El registro de npm respondió {status} para {pkg}",
+    "npmRegistryReturnedNoVersionFor": "El registro npm no devolvió ninguna versión para {pkg}"
+  },
+  "opencode": {
+    "opencodeDoesNotReportPlanLimits": "OpenCode no informa de los límites del plan todavía.",
+    "failedToCreateOpencodeSession": "No se pudo crear la sesión de OpenCode: {detail}",
+    "opencodePromptFailed": "Falló la solicitud de OpenCode: {status}",
+    "timeoutWaitingForOpencodeServerTo": "Tiempo de espera para que el servidor OpenCode comience después de {timeout}ms",
+    "opencodeServerExitedWithCode": "El servidor OpenCode salió con el código {code}",
+    "failedToConnectOpencodeMcpServer": "No se pudo conectar al servidor MCP {name} de OpenCode: {detail}",
+    "opencodeEventStreamEndedBeforeThe": "El flujo de eventos OpenCode terminó antes de completar la vuelta"
+  },
+  "ipc": {
+    "projectNameIsRequired": "Se requiere el nombre del proyecto",
+    "sourceFolderMustBeADirectory": "Carpeta de origen debe ser un directorio",
+    "directoryAlreadyExists": "El directorio ya existe: {projectPath}",
+    "pluginDeveloperModeIsDisabled": "El modo desarrollador de complementos está desactivado",
+    "pluginInstallationCancelled": "Instalación del complemento cancelada",
+    "enablePluginDeveloperModeInSettings": "Activar el modo de desarrollador de complementos en Configuración antes de cargar complementos desembalados",
+    "noUpdateAvailableForPlugin": "No hay actualización disponible para el complemento {pluginId}",
+    "providerNotAvailable": "El proveedor no está disponible",
+    "theOriginalConversationIsUnavailable": "La conversación original no está disponible.",
+    "openTheExistingTrackedSessionInstead": "Abrir la sesión de seguimiento existente en su lugar.",
+    "onlyCompletedSoloConversationsCanBe": "Sólo se pueden reabrir conversaciones en solitario.",
+    "fileSearchIsLimitedToRegistered": "La búsqueda de archivos se limita a los proyectos registrados y sus árboles de trabajo.",
+    "planNotFound": "Plan \"{planId}\" no encontrado.",
+    "retentionMustBeAPositiveWhole": "La retención debe ser un número entero positivo de días o nulo",
+    "doesNotProvideAnAuthenticationAction": "{name} no proporciona una acción de autenticación."
+  },
+  "orchestrator": {
+    "agencyNotFound": "Agencia \"{agencyId}\" ({agencyScope}) no encontrado.",
+    "agencyHasNoRoles": "La Agencia no tiene roles.",
+    "agencyHasNoEntryPoints": "La Agencia no tiene puntos de entrada.",
+    "roleReferencedByAgencyNotFound": "Rol \"{roleId}\" referenciado por la agencia no encontrado.",
+    "roleIsUnavailableCheckTheAgency": "El rol no está disponible. Comprueba la configuración de la agencia.",
+    "agencyNoLongerExists": "La agencia \"{agencyId}\" ({agencyScope}) ya no existe."
+  },
+  "planOrchestration": {
+    "couldNotFindABaseBranch": "No se pudo encontrar una rama base (origen de prueba/HEAD, origen/main, origen/main, main, master).",
+    "thisSessionHasNoWorkingDirectory": "Esta sesión no tiene directorio de trabajo para revisar.",
+    "uncommittedChangesToTrackedFilesCommit": "Cambios no comprometidos en los archivos rastreados. Commit primero — un recibo de revisión cubre una confirmación exacta.",
+    "noCommitsAheadOfNothingTo": "No hay compromisos por delante de {ref}; nada que revisar."
+  },
+  "pluginArchive": {
+    "invalidZip": "ZIP no válido",
+    "pluginPackageExceedsThe200Mib": "El paquete Plugin supera el límite comprimido de 200 MiB",
+    "pluginArchiveContainsTooManyEntries": "El archivo de complementos contiene demasiadas entradas",
+    "unsupportedArchiveEntry": "Entrada de archivo no soportada: {fileName}",
+    "pluginArchiveExpandsBeyondThe200": "El archivo de complementos se expande más allá del límite de 200 MiB",
+    "suspiciousCompressionRatio": "Relación de compresión sospechosa: {fileName}",
+    "manifestJsonNotFoundInAkp": "manifest.json no se encuentra en el paquete .akp",
+    "pluginArchiveHasASuspiciousOverall": "El archivo de complementos tiene una relación de compresión general sospechosa",
+    "couldNotReadZipEntry": "No se pudo leer la entrada ZIP",
+    "invalidOrMissing": "No válido o falta {wanted}",
+    "couldNotRead": "No se pudo leer {wanted}",
+    "exceedsItsSizeLimit": "{wanted} supera su límite de tamaño"
+  },
+  "pluginManager": {
+    "mustBeAValidUrl": "{label} debe ser un URL válido",
+    "mustUseHttps": "{label} debe usar HTTPS",
+    "mustNotContainCredentials": "{label} no debe contener credenciales",
+    "pluginPackageMustBeARegular": "El paquete de complemento debe ser un archivo regular",
+    "pluginPackageExceedsThe200Mib": "El paquete Plugin supera el límite de 200 MiB",
+    "downloadFailed": "Falló la descarga: {status} {url}",
+    "pluginPackageDownloadReturnedNoBody": "Descarga del paquete del complemento no devolvió cuerpo",
+    "invalidManifest": "Manifiesto no válido: {detail}",
+    "pluginIsAlreadyInstalledUseUpdateplugin": "Plugin {id} ya está instalado. Utiliza updatePlugin() en su lugar.",
+    "providerNotAvailable": "El proveedor no está disponible",
+    "providerViewNotAvailable": "Vista del proveedor no disponible",
+    "pluginNotFound": "No se ha encontrado el complemento {pluginId}",
+    "sha256MismatchForExpectedGot": "Desajuste SHA-256 para {pluginId}: {expected} esperado, obtuvo {actual}",
+    "invalidManifestInUpdatePackage": "Manifiesto no válido en el paquete de actualización",
+    "provideExactlyOnePluginFileOr": "Proporcionar exactamente un archivo de complemento o manifiesto de actualización URL",
+    "failedToFetchPluginManifest": "Falló al obtener el manifiesto del complemento: {status}",
+    "urlDidNotReturnAValid": "URL no devolvió un manifiesto de actualización de plugin válido",
+    "noCompatibleReleaseFoundInUpdate": "No se ha encontrado ninguna versión compatible en el manifiesto de actualización",
+    "sha256MismatchExpectedGot": "Desajuste SHA-256: {expected} esperado, con {actual}",
+    "pluginDeveloperModeIsDisabled": "El modo desarrollador de complementos está desactivado",
+    "noPendingInstallFoundItMay": "No se encontró ninguna instalación pendiente — puede haber expirado",
+    "pendingInstallExpiredReviewThePackage": "Pendiente de instalación expirada; revisa el paquete de nuevo",
+    "theDevelopmentPluginManifestChangedAfter": "El manifiesto del complemento de desarrollo cambió después de la revisión",
+    "theStagedPluginPackageChangedAfter": "El paquete de complemento escalonado cambió después de la revisión",
+    "cannotUninstallBundledPlugin": "No se puede desinstalar el complemento {pluginId}",
+    "pluginPermissionsChangedReviewAndApprove": "Los permisos de plugins cambiaron. Revisa y aprueba antes de habilitar este plugin.",
+    "developmentPluginAuthorityChangedAfterReview": "Autoridad del plugin de desarrollo cambiado después de la revisión",
+    "packageUrl": "Paquete de complemento URL",
+    "updateUrl": "Actualización del complemento URL",
+    "updateManifestUrl": "Manifiesto de actualización de complementos URL"
+  },
+  "pushReviewPolicy": {
+    "reviewerDidNotReturnJson": "El revisor no devolvió JSON."
+  },
+  "roles": {
+    "unexpectedResponseShapeFromClaude": "Forma de respuesta inesperada de Claude",
+    "cliNotFoundMakeSureThe": "CLI no se encuentra, asegúrate de que el entorno de ejecución de agente está instalado.",
+    "roleGenerationFailed": "Falló la generación de roles: {detail}",
+    "unknownError": "error desconocido"
+  },
+  "sessionContext": {
+    "sessionNoLongerExists": "La sesión ya no existe.",
+    "sessionChangedRefreshThePreviewAnd": "La sesión cambió. Actualiza la vista previa y vuelve a intentarlo.",
+    "imageUnavailable": "Imagen no disponible.",
+    "describeOrDeselectImagesForThis": "Describe o deselecciona imágenes para este adaptador de sólo texto.",
+    "selectAndDescribeEachInterruptedImage": "Selecciona y describe cada imagen interrumpida o elige un entorno de ejecución con capacidad de imagen.",
+    "selectUpTo8ImagesTotaling": "Selecciona hasta 8 imágenes con un total de 12 MB.",
+    "shortenYourNotesOrRemoveSome": "Acorta tus notas o elimina algunos pines para ajustarlos al presupuesto contextual."
+  },
+  "skills": {
+    "skillsCliFailed": "habilidades CLI falló: {detail}",
+    "skillIsNoLongerInstalled": "La habilidad ya no está instalada.",
+    "refusingToRemoveASkillOutside": "No se puede eliminar una habilidad fuera de los directorios registrados.",
+    "theSkillSOwningProjectIs": "El proyecto de propiedad de la habilidad es desconocido.",
+    "resolveTheSameNameSkillConflict": "Resolver el conflicto de habilidades del mismo nombre antes de hacer esta habilidad disponible en todas partes.",
+    "thisSkillIsLinkedFromOutside": "Esta habilidad está vinculada desde fuera de un directorio de habilidades registrado y no puede ser adoptada de forma segura.",
+    "aCanonicalSkillNamedAlreadyExists": "Ya existe una habilidad canónica llamada '{id}'.",
+    "couldNotLinkTheCanonicalSkill": "No se pudo vincular la habilidad canónica en '{source}'.",
+    "generationReturnedUnexpectedFormatTryRephrasing": "La generación devolvió un formato inesperado; intenta reformular el prompt.",
+    "cliNotFoundInPathMake": "CLI no se encuentra en PATH — asegúrate de que el entorno de ejecución de agente está instalado.",
+    "skillGenerationFailed": "Falló la generación de habilidades: {detail}",
+    "skillIdMustUseLowercaseLetters": "El ID de habilidad debe usar letras minúsculas, números y guiones sencillos.",
+    "couldNotContact": "No se pudo contactar con {repo} para resolver el SHA del commit — comprueba tu conexión de red.",
+    "pathGone": "\"{path}\" ya no existe en la rama \"{branch}\" de {repo}. El repositorio puede haber cambiado desde que se creó este enlace ({commit})."
+  },
+  "store": {
+    "projectNotFound": "No se encontró el proyecto: {oldPath}",
+    "thatSourceFolderIsAlreadyUsed": "Esa carpeta fuente ya es usada por otro proyecto"
+  },
+  "terminal": {
+    "failedToSpawnTerminal": "No se pudo iniciar la terminal: {err}"
+  },
+  "usageLimitHolds": {
+    "reviewTheInterruptedRequestBeforeContinuing": "Revisar la solicitud interrumpida antes de continuar."
+  },
+  "scanner": {
+    "usageScannerExitedBeforeFinishingCode": "El escáner de uso salió antes de terminar (código {code})"
+  },
+  "worktrees": {
+    "isNotAGitRepository": "{projectPath} no es un repositorio git",
+    "exhaustedSearchForAFreeBranch": "Búsqueda agotada de un nombre de rama libre que comienza con \"{base}\".",
+    "cannotCreateWorktreeBaseRefDoes": "No se puede crear worktree: la referencia base \"{baseRef}\" no existe.",
+    "gitWorktreeAddFailed": "Falló git worktree add: {message}"
+  },
+  "database": {
+    "unrecognizedVersion": "una versión de esquema no reconocida",
+    "supported": "Esta construcción soporta las bases de datos {oldest} de época y {current} de época a través de la revisión {revision}.",
+    "interruptedTitle": "AgentKeeper no pudo terminar una actualización de la base de datos",
+    "interruptedDetail": "Se interrumpió un reemplazo de base de datos anterior y sus archivos están en un estado inesperado.",
+    "backups": "Copias de seguridad: {path}",
+    "newerTitle": "La base de datos AgentKeeper es de una versión más reciente",
+    "newerDetail": "Instala la última versión de AgentKeeper para abrirlo. Esta base de datos no fue modificada.",
+    "olderTitle": "La base de datos AgentKeeper es demasiado antigua para esta versión",
+    "olderDetail": "Instala la versión puente nombrada en las notas de la versión AgentKeeper, ábrela una vez para actualizar la base de datos y luego actualiza a esta versión.",
+    "repairTitle": "La base de datos AgentKeeper necesita reparación",
+    "repairDetail": "El historial del esquema de base de datos no coincide con ninguna compilación de AgentKeeper publicada, por lo que no se actualizó.",
+    "repairRestore": "Restaurar una copia de {path} o mover la base de datos a un lado para empezar de nuevo.",
+    "version": "época {epoch}, revisión {revision}",
+    "interruptedPreserved": "AgentKeeper conservó cada archivo de base de datos y no eligió entre ellos.",
+    "path": "Base de datos: {path}",
+    "yourVersion": "Tu base de datos está en {version}. {supported}",
+    "notModified": "Esta base de datos no fue modificada."
+  },
+  "git": {
+    "truncated": "... (truncado)",
+    "pushFailed": "Falló el empuje de git",
+    "pullFailed": "Falló la tracción de git",
+    "switchFailed": "Falló el interruptor git",
+    "branchExists": "La rama \"{branch}\" ya existe"
+  },
+  "harness": {
+    "usageLimitReached": "Límite de uso alcanzado — {detail}",
+    "authFailed": "Autenticación fallida — {detail}",
+    "turnFailed": "Falló el turno del entorno de ejecución",
+    "turnFailedWithReason": "Falló el turno del entorno de ejecución ({reason})"
+  },
+  "models": {
+    "fixedAtStart": "Este entorno de ejecución corrige el modelo cuando la sesión comienza.",
+    "waitForTurn": "Espera a que termine el turno actual antes de cambiar los modelos.",
+    "terminalSession": "No se puede cambiar el modelo en una sesión que ha terminado."
+  },
+  "reset": {
+    "appSettings": "Configuración de la aplicación: {detail}",
+    "projectDefinitions": "definiciones de proyecto: {detail}",
+    "globalDefinitions": "definiciones globales: {detail}"
+  },
+  "voice": {
+    "addApiKey": "Añadir una clave de API en la configuración de voz",
+    "keychainUnavailable": "No se puede acceder a la clave de API de voz en el llavero del sistema",
+    "enterServerAddress": "Introduce una dirección del servidor HTTP o HTTPS",
+    "unreachable": "No se puede llegar al servidor de voz. Comprueba la dirección y la conexión.",
+    "rejectedKey": "El servidor de voz rechazó la clave de API",
+    "httpStatus": "Servidor de voz devuelto HTTP {status}",
+    "configChanged": "Configuración de voz cambiada o texto demasiado largo",
+    "noApiKeyNeeded": "Este motor no utiliza una clave de API",
+    "enterApiKey": "Introduce una clave de API",
+    "setServerFirst": "Establecer la dirección del servidor antes de guardar la clave",
+    "unknownEngine": "Motor desconocido {id}",
+    "unavailable": "No disponible",
+    "noEngine": "No hay motor disponible",
+    "downloadFailed": "No se pudo descargar el modelo Whisper",
+    "integrityFailed": "Falló la comprobación de integridad del modelo",
+    "whisperLocal": "Whisper · en este dispositivo",
+    "downloadModel": "Descargar un modelo en la configuración de voz",
+    "tinyModel": "Tiny · multilingüe (78 MB)",
+    "appleDisclosure": "Si este Mac no puede reconocer el idioma en el dispositivo, Apple puede procesar el audio en sus servidores.",
+    "requiresMacos": "Requiere macOS",
+    "buildHelper": "Construya primero el ayudante de voz macOS",
+    "appleFailed": "Apple Speech falló. Comprueba los permisos de reconocimiento de voz y el idioma.",
+    "systemSpeech": "Habla del sistema",
+    "selectElevenVoice": "Selecciona una voz ElevenLabs",
+    "audioTooLong": "Se espera hasta cinco minutos de audio mono PCM16",
+    "invalidResponse": "Respuesta al habla no válida",
+    "invalidResult": "Resultado de voz no válido",
+    "emptyResponse": "Respuesta del habla vacía",
+    "synthesisFailed": "Falló la síntesis del habla",
+    "transcriptionFailed": "Falló la transcripción. Comprueba la configuración de la voz del escritorio."
+  }
+}

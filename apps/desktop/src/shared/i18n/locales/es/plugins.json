@@ -1,0 +1,121 @@
+{
+  "version": "v{version}",
+  "permission": {
+    "workItems": "Leer y crear elementos de trabajo",
+    "secrets": "Almacenar credenciales en el llavero OS",
+    "commands": "Registrar comandos de barra en sesiones",
+    "ui": "Añadir rutas de complementos y navegación",
+    "background": "Ejecutar tareas en segundo plano",
+    "network": "Realizar solicitudes de la red de salida",
+    "projects": "Leer tus proyectos AgentKeeper registrados",
+    "nativeProcess": "Ejecuta programas arbitrarios con tus permisos de usuario",
+    "environment": "Leer las variables de entorno declaradas",
+    "environmentDeclaredBelow": "Lea las variables de entorno declaradas a continuación"
+  },
+  "source": {
+    "bundled": "embalado",
+    "local": "local",
+    "dev": "desarrollo"
+  },
+  "status": {
+    "active": "activo",
+    "inactive": "inactivo",
+    "unhealthy": "insalubres"
+  },
+  "toast": {
+    "updatedAndDisabled": "Complemento actualizado y desactivado",
+    "updatedAndDisabledHint": "El acceso solicitado cambió. Revisa los nuevos permisos para continuar usándolo.",
+    "permissionsApproved": "Permisos de complementos aprobados"
+  },
+  "list": {
+    "title": "Complementos",
+    "installedCount": "{count} instalados | {count} instalado",
+    "activeCount": "{count} activos | {count} activos",
+    "search": "Buscar complementos",
+    "developerMode": "Modo desarrollador",
+    "developerModeWarning": "El modo desarrollador está activado. Los archivos descomprimidos son mutables y no están firmados, y pueden cambiar después de la revisión.",
+    "noUnpacked": "No hay directorios de complementos sin empaquetar activos.",
+    "loadUnpacked": "Cargar sin empaquetar",
+    "installFromAkp": "Instalar desde AKP",
+    "loading": "Cargando complementos…",
+    "empty": "No hay complementos instalados. Selecciona {install} para añadir uno empaquetado o {unpacked} para elegir un directorio local durante el desarrollo.",
+    "noMatch": "Ningún complemento coincide con «{query}».",
+    "actionRequired": "Acción necesaria",
+    "updateAvailable": "Actualización disponible",
+    "permissions": "Permisos:",
+    "viewOnGithub": "Ver en GitHub",
+    "settings": "Configuración",
+    "reviewPermissions": "Revisar permisos…",
+    "disable": "Desactivar",
+    "enable": "Activar",
+    "removeEllipsis": "Quitar…"
+  },
+  "installDialog": {
+    "description": "Pega la URL de un manifiesto de actualización de un complemento o busca un archivo {extension} en tu equipo.",
+    "browse": "Examinar…",
+    "trustWarning": "Instala solo complementos de fuentes de confianza. Pueden acceder a tus sesiones, secretos y archivos.",
+    "continue": "Continuar",
+    "noPermissions": "Este complemento no requiere permisos especiales.",
+    "permissionsRequested": "Permisos solicitados",
+    "networkAccess": "Acceso a la red",
+    "deny": "Denegar",
+    "installing": "Instalando…"
+  },
+  "install": {
+    "title": "Instalar complemento",
+    "reviewBefore": "Revisar los permisos solicitados por {plugin} {version} antes de instalar.",
+    "noPermissions": "No se han solicitado permisos especiales.",
+    "permissions": "Permisos",
+    "networkAllowlist": "Lista de permisos de red",
+    "environmentVariables": "Variables de entorno"
+  },
+  "remove": {
+    "title": "¿Borrar plugin?",
+    "description": "Esto desinstalará {plugin} y eliminará todos los archivos asociados. Esto no puede deshacerse.",
+    "confirm": "Eliminar"
+  },
+  "update": {
+    "title": "Actualizar plugin?",
+    "description": "Actualización de {from} a {to}.",
+    "confirm": "Actualizar"
+  },
+  "review": {
+    "title": "Revisión cambia el acceso al complemento",
+    "description": "{plugin} fue actualizado pero permanece desactivado hasta que apruebes su nuevo acceso.",
+    "newPermissions": "Nuevos permisos",
+    "newNetworkOrigins": "Nuevos orígenes de la red",
+    "newEnvironmentVariables": "Nuevas variables de entorno",
+    "keepDisabled": "Mantener desactivado",
+    "approveAndEnable": "Aprobar y habilitar"
+  },
+  "workItem": {
+    "title": "Inicio del sesión",
+    "defaultPrompt": "Trabajo en {ref}: {title}",
+    "branchRequired": "Introduce un nombre de rama para el árbol de trabajo",
+    "agencyRequired": "Seleccionar una agencia",
+    "project": "Proyecto",
+    "selectProject": "Seleccionar proyecto…",
+    "modelOrAgency": "Modelo u agencia",
+    "initialPrompt": "Indicación inicial",
+    "effort": "Esfuerzo",
+    "modelsUnavailable": "Los modelos de entorno de ejecución no están disponibles.",
+    "agenciesUnsupported": "El entorno de ejecución seleccionado no puede funcionar con agencias. Elige primero un entorno de ejecución con capacidad de agencia en la pestaña Modelos.",
+    "createWorktree": "Crear árbol de trabajo git",
+    "branchName": "Nombre de la sucursal",
+    "starting": "Comenzando…",
+    "startAgency": "Agencia de inicio"
+  },
+  "view": {
+    "loading": "Cargando proveedor…",
+    "notAvailable": "El proveedor no está disponible",
+    "noUiPermission": "El proveedor no tiene permiso de interfaz de usuario",
+    "viewNotAvailable": "Vista del proveedor no disponible",
+    "loadTimeout": "La vista del proveedor no terminó de cargar. Intenta volver a cargarla.",
+    "frameTitle": "Vista del complemento"
+  },
+  "settings": {
+    "title": "Configuración de {plugin}",
+    "none": "Este complemento no tiene configuración configurable.",
+    "enabled": "Activado"
+  }
+}

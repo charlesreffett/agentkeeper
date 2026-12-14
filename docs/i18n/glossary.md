@@ -21,3 +21,25 @@ Product names, provider names, CLI flags, keyboard shortcut labels, API names,
 file paths, and interpolation tokens keep their original spelling. `en.json`
 remains the source for facts and placeholders. Russian and Ukrainian catalogs
 are machine drafts until a native speaker reviews them.
+
+# Spanish terminology
+
+The `es` catalog uses neutral wording where possible. The `es-ES` and `es-419`
+overlays carry regional alternatives. Reviewers should check these terms in the
+app and both built-in plugins.
+
+| English | Spanish draft | Meaning |
+| --- | --- | --- |
+| Agency | agencia | Named group of agent roles |
+| Harness | entorno de ejecución | Claude Code, Codex, or another agent runtime |
+| Session | sesión | A conversation and its work history |
+| Role | rol | Reusable agent configuration |
+| Skill | habilidad | Installed agent instruction package |
+| Command | comando | Slash command |
+| Worktree | árbol de trabajo | Git worktree |
+| Transcript | transcripción | Saved conversation text |
+| Token | token | Model usage unit |
+| Commit | commit | Git commit |
+
+This catalog is a machine draft until reviewers from Spain and Latin America
+have checked the base and their respective overlays.

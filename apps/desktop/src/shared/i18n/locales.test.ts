@@ -62,6 +62,8 @@ describe('speechLocale', () => {
   it('uses the supported speech region for each shipped language', () => {
     expect(speechLocale('ru')).toBe('ru-RU')
     expect(speechLocale('uk')).toBe('uk-UA')
+    expect(speechLocale('es-ES')).toBe('es-ES')
+    expect(speechLocale('es-419')).toBe('es-MX')
     expect(speechLocale('en-XA')).toBe('en-US')
   })
 })

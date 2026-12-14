@@ -1,0 +1,29 @@
+{
+  "commandsView": {
+    "newCommand": "Nuevo comando",
+    "readOnly": "solo lectura",
+    "shared": "compartido",
+    "conflict": "conflicto armado",
+    "idSlashCommandName": "ID (nombre de la orden de barra)",
+    "makeShared": "Hacer compartido",
+    "generateWithAi": "Generar con IA",
+    "bodyMarkdown": "Cuerpo (marca)",
+    "agentkeeperOnly": "Sólo AgentKeeper",
+    "generating": "Generando…",
+    "generate": "Generar",
+    "plugin": "complemento",
+    "confirmRemove": "¿Quitar el comando \"/{id}\" ({scope})?",
+    "empty": "Todavía no hay comandos. Crea uno — viven en {projectPath} (proyecto) o {globalPath} (global).",
+    "pluginHint": "Gentileza de un complemento Claude Code instalado. Disponible en todas las sesiones de AgentKeeper, úselo escribiendo {command} en la entrada de sesión.",
+    "bodyHint": "El primer encabezado H1 se convierte en el nombre de la pantalla. Utiliza {arguments} para capturar la entrada después del comando slash.",
+    "registrations": "Registros de entorno de ejecución: {harnesses}",
+    "selectHint": "Selecciona una orden para editar, o crea una nueva.",
+    "conflictHint": "Resolver el conflicto de la misma ID antes de compartir.",
+    "idPlaceholder": "mi-comando",
+    "generatePlaceholder": "Describa lo que este comando debería hacer…",
+    "bodyPlaceholder": "# Mi comando\n\n Describir lo que este comando hace…",
+    "descriptionRequired": "Describa primero el comando.",
+    "idRequired": "Se requiere identificación.",
+    "invalidId": "La identificación debe ser letras minúsculas, dígitos y guiones."
+  }
+}

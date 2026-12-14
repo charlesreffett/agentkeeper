@@ -1,0 +1,187 @@
+{
+  "cost": {
+    "label": "Costo estimado / valor API",
+    "explanation": "Sesiones clave de API: gasto estimado. Sesiones de suscripción: valor equivalente de API, no un cargo adicional. El historial puede incluir ambos. Las cantidades utilizan los costos reportados cuando están disponibles, las tasas API publicadas de otro modo, y pueden diferir de su factura."
+  },
+  "range": {
+    "pastHours": "Más de {count} horas | Pasadas {count} horas",
+    "pastDays": "Pasado el día {count} | Pasados {count} días",
+    "pastYear": "Año anterior",
+    "priorHours": "frente a las {count} horas anteriores | frente a {count} horas anteriores",
+    "priorDays": "frente a {count} días anteriores | frente a {count} días previos"
+  },
+  "window": {
+    "week": "Semana",
+    "scopedWeek": "Sem. de {scope}"
+  },
+  "dashboard": {
+    "usage": "Uso",
+    "period": "Período",
+    "metric": "Métrico",
+    "groupBy": "Agrupar por",
+    "group": "Grupo",
+    "cost": "Costo",
+    "tokens": "Tokens",
+    "model": "Modelo",
+    "harness": "Entorno de ejecución",
+    "project": "Proyecto",
+    "source": "Fuente",
+    "role": "Rol",
+    "agency": "Agencia",
+    "other": "Otros",
+    "input": "Entrada",
+    "cacheRead": "Caché leído",
+    "cacheWrite": "Escribe caché",
+    "output": "Producto",
+    "processedTokens": "Tokens procesados",
+    "cacheHitRate": "Tasa de éxito de caché",
+    "cacheReadsAsAShareOfAllInput": "Cache se lee como una parte de todos los tokens de entrada.",
+    "priorPercent": "{percent} anterior",
+    "requests": "Solicitudes",
+    "modelsCount": "Modelo {count} | {count} modelos",
+    "harnessesCount": "{count} entorno de ejecución | {count} entornos de ejecución",
+    "unpricedNote": "{count} token está en modelos sin precio publicado y está excluido del costo. | {count} tokens están en modelos sin precio publicado y están excluidos del coste.",
+    "historyNote": "El historial inicia {date}; el uso anterior no se mantuvo.",
+    "ledgerNote": "Antes de {date}, sólo se cuentan las sesiones ejecutadas en AgentKeeper.",
+    "scanProgress": "Lectura de transcripciones {done} / {total}",
+    "readingTranscripts": "Leyendo transcripciones…",
+    "scanFailed": "Falló el último escaneo: {error}",
+    "updated": "Actualizado {time}",
+    "notScannedYet": "Aún no se ha escaneado",
+    "projectScope": "{range} en {project}, incluyendo sesiones fuera de AgentKeeper.",
+    "allScope": "{range} en todos los proyectos, incluyendo sesiones fuera de AgentKeeper.",
+    "rescanTranscripts": "Rescan transcripciones",
+    "totals": "Totales",
+    "noPriorPeriod": "Ningún período anterior",
+    "composition": "Composición",
+    "tokensByType": "Tokens por tipo",
+    "harnessModel": "Arnés/modelo",
+    "estimatedCostApiValuePerTask": "Costo estimado / valor API por tarea",
+    "agentkeeperSessionsLinkedToAWorkItemWhole": "AgentKeeper sesiones vinculadas a un tema de trabajo; totales de sesiones enteras para las sesiones activas en este período.",
+    "task": "Tarea",
+    "sessions": "Períodos de sesiones",
+    "projectRange": "{range} · {project}"
+  },
+  "composition": {
+    "cost": {
+      "model": "Costo por modelo",
+      "harness": "Costo por entorno de ejecución",
+      "project": "Costo por proyecto",
+      "source": "Costo por fuente",
+      "role": "Costo por rol",
+      "agency": "Costo por agencia"
+    },
+    "tokens": {
+      "model": "Tokens por modelo",
+      "harness": "Tokens por entorno de ejecución",
+      "project": "Tokens por proyecto",
+      "source": "Tokens por origen",
+      "role": "Tokens por rol",
+      "agency": "Tokens por agencia"
+    }
+  },
+  "breakdown": {
+    "breakdown": "Desglose",
+    "costApiValue": "Costo / valor API",
+    "tokens": "Tokens",
+    "requests": "Solicitudes",
+    "share": "Compartir",
+    "cacheHit": "Acierto de caché",
+    "cacheReadsAsAShareOfAllInput": "Cache lee como una parte de toda la entrada",
+    "noUsageInThisPeriod": "No hay uso en este período.",
+    "modelCount": "Modelo {count} | {count} modelos",
+    "detailsFor": "Detalles de {model}",
+    "noPublishedPriceForThisModel": "No se ha publicado el precio de este modelo",
+    "unpriced": "sin precio",
+    "total": "Total"
+  },
+  "chart": {
+    "title": {
+      "hour": {
+        "cost": "Costo por hora",
+        "tokens": "Tokens procesados por hora"
+      },
+      "day": {
+        "cost": "Costo diario",
+        "tokens": "Tokens procesados diariamente"
+      }
+    },
+    "description": {
+      "hour": {
+        "cost": "Costo por hora por serie; uso Mostrar como tabla de valores",
+        "tokens": "Tokens por hora por serie; use Mostrar como tabla para valores"
+      },
+      "day": {
+        "cost": "Costo por día por serie; uso Mostrar como tabla de valores",
+        "tokens": "Tokens diarios por serie; usa Mostrar como tabla para ver los valores"
+      }
+    },
+    "caption": {
+      "hour": {
+        "cost": "Costo por hora",
+        "tokens": "Tokens procesados por hora"
+      },
+      "day": {
+        "cost": "Costo por día",
+        "tokens": "Tokens procesados por día"
+      }
+    },
+    "showChart": "Mostrar gráfico",
+    "showAsTable": "Mostrar como tabla",
+    "legend": "Leyenda",
+    "total": "Total",
+    "noUsage": "Sin uso",
+    "hour": "Hora",
+    "day": "Día"
+  },
+  "limits": {
+    "planLimits": "Límites del plan",
+    "rightNow": "· ahora mismo",
+    "refreshLimits": "Actualizar los límites",
+    "reading": "Leyendo…",
+    "updated": "Actualizado {time}",
+    "overPace": "Sobre el ritmo",
+    "onPace": "En marcha",
+    "reset": "Reiniciar {time} · ninguna lectura más reciente",
+    "used": "{percent} utilizado",
+    "resets": "reinicia {time}",
+    "limitReached": "límite alcanzado",
+    "limitProjection": "a este ritmo, limite ~{time}",
+    "paceProjection": "Al ritmo previsto para ~{percent}",
+    "elapsed": "{percent} de la ventana ha pasado",
+    "theTickOnEachBarMarksHowMuch": "La marca en cada barra marca cuánto de la ventana ha pasado; el uso que queda de ella está en el ritmo."
+  },
+  "model": {
+    "unpriced": "Sin precio",
+    "processedTokens": "Tokens procesados",
+    "effective1MTokens": "Tokens efectivos $ / 1M",
+    "cacheHitRate": "Tasa de éxito de caché",
+    "requests": "Solicitudes",
+    "outputTokens": "tokens de salida",
+    "input": "Entrada",
+    "cacheRead": "Caché leído",
+    "cacheWrite": "Escribe caché",
+    "output": "Producto",
+    "resumeCommandCopied": "Reanudar el comando copiado",
+    "couldNotCopyToTheClipboard": "No se pudo copiar al portapapeles",
+    "costByTokenType": "Costo por tipo de token",
+    "tokensByTypeNoPublishedPrice": "Tokens por tipo (sin precio publicado)",
+    "topProjects": "Principales proyectos",
+    "sessionsUsingThisModel": "Sesiones utilizando este modelo",
+    "sessionTotalsMostCostlyFirst": "· Totales de sesiones, los más costosos primero",
+    "noSessionsInThisPeriod": "No hay sesiones en este período.",
+    "outside": "exterior",
+    "open": "Abrir",
+    "resumeCommand": "Reanudar el comando",
+    "moreSessions": "{count} sesiones más con totales más pequeños. | {count} sesiones más con totales más pequeños."
+  },
+  "usage": {
+    "groups": {
+      "noProject": "Sin proyecto",
+      "outside": "Fuera de AgentKeeper",
+      "noRole": "Sin rol",
+      "noAgency": "Ningún agencia",
+      "other": "Otros ({count})"
+    }
+  }
+}

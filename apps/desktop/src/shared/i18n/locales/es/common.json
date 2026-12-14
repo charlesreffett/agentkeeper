@@ -1,0 +1,20 @@
+{
+  "action": {
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "discard": "Descartar",
+    "close": "Cerrar",
+    "delete": "Eliminar",
+    "retry": "Reintentar",
+    "install": "Instalar",
+    "restart": "Reiniciar",
+    "later": "Más tarde"
+  },
+  "state": {
+    "loading": "Cargando…"
+  },
+  "time": {
+    "justNow": "ahora mismo"
+  }
+}
