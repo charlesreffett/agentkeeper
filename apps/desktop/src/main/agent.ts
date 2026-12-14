@@ -1,5 +1,5 @@
 import { webContents } from 'electron'
-import { pushToMobile } from './mobile-push'
+import { notifyMobileSessionsChanged, pushToMobile } from './mobile-push'
 import { scheduleUsageScan } from './usage/scanner'
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -169,13 +169,7 @@ export function setDefaultMcpFactoryResolver(fn: DefaultMcpFactoryResolver): voi
 const active = new Map<string, ActiveSession>()
 const restartingIds = new Set<string>()
 
-let mobileSessionsNotifier: (() => void) | null = null
-
-export { setMobileEventNotifier } from './mobile-push'
-
-export function setMobileSessionsNotifier(fn: () => void): void {
-  mobileSessionsNotifier = fn
-}
+export { setMobileEventNotifier, setMobileSessionsNotifier } from './mobile-push'
 
 // A session can be created by any client (desktop renderer, mobile, agency
 // orchestrator). Whoever didn't initiate it has no entry in its list yet, so
@@ -184,7 +178,7 @@ function broadcastSessionCreated(localId: string): void {
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:created', localId)
   }
-  mobileSessionsNotifier?.()
+  notifyMobileSessionsChanged()
 }
 
 registry.setSessionRegisteredNotifier(broadcastSessionCreated)
@@ -196,7 +190,7 @@ function broadcastSessionDeleted(localId: string): void {
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:deleted', localId)
   }
-  mobileSessionsNotifier?.()
+  notifyMobileSessionsChanged()
 }
 
 registry.setSessionDeletedNotifier((localId) => {
@@ -371,7 +365,7 @@ export function broadcastStatus(update: LiveSessionStatusUpdate): void {
   for (const wc of webContents.getAllWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:status', payload)
   }
-  mobileSessionsNotifier?.()
+  notifyMobileSessionsChanged()
   if (update.status !== undefined || update.title !== undefined) {
     pushToMobile(update.sessionId, {
       type: 'status',

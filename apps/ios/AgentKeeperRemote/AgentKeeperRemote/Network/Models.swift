@@ -11,6 +11,8 @@ struct SessionSummary: Codable, Identifiable {
     let startedAt: Double
     let lastActivityAt: Double?
     let usageLimitHolds: [UsageLimitHold]?
+    // Absent from desktop builds that predate approvals.
+    let pendingApprovals: Int?
     var id: String { localId }
 
     // Earliest known reset; holds with no reset time sort last.
@@ -311,6 +313,53 @@ enum SessionStreamItem {
     case activity(LiveActivity)
     // Something in the session's plan changed; refetch it.
     case plan
+    // An approval was requested or settled; refetch the pending list.
+    case approvals
+}
+
+// A harness asking permission before running a command, editing a file or
+// calling a tool. Times are epoch milliseconds.
+struct Approval: Codable, Identifiable, Equatable {
+    let id: String
+    let agentLocalId: String
+    let sessionLocalId: String
+    let agentLabel: String?
+    let request: ApprovalRequest
+    let status: String
+    let createdAt: Double
+}
+
+struct ApprovalRequest: Codable, Equatable {
+    struct Option: Codable, Identifiable, Equatable {
+        let id: String
+        let label: String
+        let decision: String
+        let scope: String
+        var isDeny: Bool { decision == "deny" }
+    }
+    struct Subagent: Codable, Equatable {
+        let label: String
+    }
+    let kind: String
+    let title: String
+    let toolName: String?
+    let command: String?
+    let cwd: String?
+    let diff: String?
+    let filePath: String?
+    let plan: String?
+    let subagent: Subagent?
+    let options: [Option]
+
+    var kindLabel: String {
+        switch kind {
+        case "command": return "Run command"
+        case "file-edit": return "Edit file"
+        case "plan": return "Approve plan"
+        case "network": return "Network access"
+        default: return "Use tool"
+        }
+    }
 }
 
 // An agent stopped by a plan usage limit. Times are epoch milliseconds.

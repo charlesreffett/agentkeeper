@@ -302,9 +302,20 @@ private struct SessionRowView: View {
                     .accessibilityLabel(SessionStatus(raw: session.status).label)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.title ?? session.initialPrompt?.prefix(60).description ?? session.localId)
-                    .font(.body)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(session.title ?? session.initialPrompt?.prefix(60).description ?? session.localId)
+                        .font(.body)
+                        .lineLimit(1)
+                    if let pending = session.pendingApprovals, pending > 0 {
+                        Text("\(pending)")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.2), in: Capsule())
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel(pending == 1 ? "1 approval waiting" : "\(pending) approvals waiting")
+                    }
+                }
                 HStack {
                     if let hold = session.nextUsageReset {
                         Text(UsageLimitFormat.shortResetLine(hold))

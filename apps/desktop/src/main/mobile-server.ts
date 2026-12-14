@@ -29,6 +29,7 @@ import { recentProjectsStore } from './store'
 import { getAvailableModels, getDefaultModel } from './models'
 import { getPermissionModes } from './permission-modes'
 import { getCapabilities } from './capabilities'
+import { approvalBroker } from './approvals'
 import { harnessRegistry, getHarness } from './harness/index'
 import { checkHarnessUpdates, getHarnessUpdatesState, subscribeHarnessUpdates, updateHarness } from './harness-updates'
 import { isOfferedPermissionMode, type AvailableModel } from '../shared/ipc-contract'
@@ -48,6 +49,14 @@ function parseAttachments(value: unknown): Attachment[] {
     out.push({ name: a.name, mimeType: a.mimeType, content: a.content })
   }
   return out
+}
+
+function pendingApprovalCounts(): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const approval of approvalBroker.listPending()) {
+    counts.set(approval.sessionLocalId, (counts.get(approval.sessionLocalId) ?? 0) + 1)
+  }
+  return counts
 }
 
 function holdsBySession(): Map<string, UsageLimitHold[]> {
@@ -216,10 +225,36 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
 
     if (req.method === 'GET' && pathname === '/api/sessions') {
       const holds = holdsBySession()
+      const approvals = pendingApprovalCounts()
       send(res, 200, sessionRegistry.listAllSessions().map((session) => ({
         ...session,
         usageLimitHolds: holds.get(session.localId) ?? [],
+        pendingApprovals: approvals.get(session.localId) ?? 0,
       })))
+      return
+    }
+
+    if (req.method === 'GET' && pathname === '/api/approvals') {
+      const sessionId = url.searchParams.get('sessionId')
+      const session = sessionId ? resolveSession(sessionId) : null
+      if (sessionId && !session) { send(res, 404, { error: 'not found' }); return }
+      send(res, 200, approvalBroker.listPending(session ? { sessionLocalId: session.localId } : {}))
+      return
+    }
+
+    const approvalMatch = pathname.match(/^\/api\/approvals\/([^/]+)$/)
+    if (approvalMatch && req.method === 'POST') {
+      const body = await parseBody(req)
+      if (typeof body.optionId !== 'string') { send(res, 400, { error: 'optionId required' }); return }
+      const message = typeof body.message === 'string' && body.message.trim() ? body.message.trim() : undefined
+      try {
+        const decided = approvalBroker.decide(decodeURIComponent(approvalMatch[1]!), body.optionId, 'mobile', message)
+        // Someone else (desktop, a timeout) answered first.
+        if (!decided) { send(res, 409, { error: 'approval is no longer pending' }); return }
+        send(res, 200, decided)
+      } catch (err) {
+        send(res, 409, { error: err instanceof Error ? err.message : String(err) })
+      }
       return
     }
 
