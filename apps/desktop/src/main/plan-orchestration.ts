@@ -30,6 +30,7 @@ import type {
 } from '../shared/ipc-contract'
 import { t } from './translate'
 import { runCheckFor, type FeatureCheckResult } from './project-actions'
+import { authorizeAgentAction } from './project-action-auth'
 
 const exec = promisify(execFile)
 
@@ -310,7 +311,7 @@ export async function reviewPush(caller: McpCaller): Promise<PushReview> {
   const plan = planId && caller.projectPath ? await getPlan(caller.projectPath, planId) : null
 
   const check: FeatureCheckResult = caller.projectPath
-    ? await runCheckFor(caller.projectPath, cwd, caller.agentLocalId)
+    ? await runCheckFor(caller.projectPath, cwd, caller.agentLocalId, (action, actionCwd) => authorizeAgentAction(caller, action, actionCwd, 'review_push'))
     : { kind: 'none' }
   if (check.kind === 'ran' && check.run.status !== 'succeeded') {
     if ((await headOf(cwd)) !== headSha) throw new Error('HEAD changed during review; run review_push again.')
@@ -325,7 +326,9 @@ export async function reviewPush(caller: McpCaller): Promise<PushReview> {
     ? `\`${check.action.command}\` passed (exit 0). Do not re-litigate build or type errors it would have caught.`
     : check.kind === 'untrusted'
       ? 'Not run: the user has not trusted this project\'s actions yet.'
-      : null
+      : check.kind === 'denied'
+        ? `Not run: ${check.message}`
+        : null
 
   const prompt = buildReviewPrompt({
     planTitle: plan?.title ?? null,

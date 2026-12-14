@@ -2,17 +2,34 @@ import { describe, expect, it, vi } from 'vitest'
 
 const adapters: Record<string, unknown> = {
   test: { id: 'test', capabilities: {} },
-  routed: { id: 'routed', capabilities: { approvals: true }, getPermissionModes: async () => [{ value: 'ask', label: 'Ask', requiresApproval: true }] },
+  routed: { id: 'routed', capabilities: { approvals: true }, getPermissionModes: async () => [
+    { value: 'ask', label: 'Ask', requiresApproval: true, aliases: ['old-ask'] },
+    { value: 'full', label: 'Full' },
+  ] },
   unrouted: { id: 'unrouted', capabilities: {}, getPermissionModes: async () => [{ value: 'ask', label: 'Ask', requiresApproval: true }] },
 }
 vi.mock('./harness', () => ({ getHarness: (id?: string) => adapters[id ?? 'test'], harnessRegistry: { list: () => [] } }))
 
-import { getPermissionModes, resolvePermissionMode } from './permission-modes'
+import { getPermissionModes, modeRequiresApproval, resolvePermissionMode } from './permission-modes'
 
 describe('getPermissionModes', () => {
   it('offers prompting modes only on harnesses that route approvals', async () => {
     expect((await getPermissionModes('routed'))[0]?.requiresApproval).toBeUndefined()
     expect((await getPermissionModes('unrouted'))[0]?.requiresApproval).toBe(true)
+  })
+})
+
+describe('modeRequiresApproval', () => {
+  it('remembers asking modes even after discovery strips the flag', async () => {
+    expect(await modeRequiresApproval('routed', 'ask')).toBe(true)
+    expect(await modeRequiresApproval('routed', 'old-ask')).toBe(true)
+    expect(await modeRequiresApproval('routed', 'full')).toBe(false)
+    expect(await modeRequiresApproval('routed', null)).toBe(false)
+  })
+
+  it('fails closed for modes the harness never reported', async () => {
+    expect(await modeRequiresApproval('routed', 'mystery')).toBe(true)
+    expect(await modeRequiresApproval('test', 'anything')).toBe(true)
   })
 })
 

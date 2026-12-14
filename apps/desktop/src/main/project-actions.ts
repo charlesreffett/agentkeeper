@@ -666,16 +666,29 @@ export async function runWorktreeRemovingHooks(projectPath: string, worktreePath
 export type FeatureCheckResult =
   | { kind: 'none' }
   | { kind: 'untrusted' }
+  | { kind: 'denied'; message: string }
   | { kind: 'ran'; action: ResolvedProjectAction; run: ActionRun }
 
-/** Runs the project's `check` action for a feature such as push review. */
-export async function runCheckFor(projectPath: string, worktreePath: string, agentLocalId: string | null): Promise<FeatureCheckResult> {
+/**
+ * Runs the project's `check` action for a feature such as push review.
+ * `authorize` gates runs an agent caused; it gets the effective cwd.
+ */
+export async function runCheckFor(
+  projectPath: string,
+  worktreePath: string,
+  agentLocalId: string | null,
+  authorize?: (action: ResolvedProjectAction, cwd: string) => Promise<string | null>,
+): Promise<FeatureCheckResult> {
   const config = await loadProjectConfig(projectPath)
   const action = config.actions.find((a) => a.id === 'check')
   if (!action) return { kind: 'none' }
   if (trustStateOf(config) !== 'trusted') {
     publishNotice({ projectPath, worktreePath, kind: 'trust-required', actionId: action.id })
     return { kind: 'untrusted' }
+  }
+  if (authorize) {
+    const denied = await authorize(action, await resolveActionCwd(worktreePath, action.cwd))
+    if (denied) return { kind: 'denied', message: denied }
   }
   const run = await runAction({ projectPath, worktreePath, actionId: action.id, trigger: 'feature', agentLocalId })
   return { kind: 'ran', action, run }

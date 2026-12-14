@@ -15,7 +15,7 @@ async function discover(id: string): Promise<HarnessPermissionMode[]> {
   if (!adapter.getPermissionModes) return []
   try {
     const modes = await adapter.getPermissionModes()
-    asking.set(id, new Set(modes.filter((m) => m.requiresApproval).map((m) => m.value)))
+    asking.set(id, new Set(modes.filter((m) => m.requiresApproval).flatMap((m) => [m.value, ...(m.aliases ?? [])])))
     // The flag only means "needs someone to answer prompts"; with the approval
     // broker wired in, those modes are safe to offer.
     return adapter.capabilities.approvals
@@ -52,11 +52,14 @@ export function warmPermissionModes(): void {
 
 export function invalidatePermissionModes(harnessId: string): void {
   cache.delete(harnessId)
+  asking.delete(harnessId)
 }
 
-/** Whether a session in this mode expects actions to be approved first. */
+/** Whether a session in this mode expects actions to be approved first.
+ *  Fails closed: a mode the harness never reported is treated as asking. */
 export async function modeRequiresApproval(harnessId: string | undefined, mode: string | null | undefined): Promise<boolean> {
   if (!mode) return false
-  await getPermissionModes(harnessId)
+  const known = await getPermissionModes(harnessId)
+  if (!known.some((m) => m.value === mode || m.aliases?.includes(mode))) return true
   return asking.get(getHarness(harnessId).id)?.has(mode) ?? false
 }

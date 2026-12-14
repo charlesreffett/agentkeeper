@@ -110,8 +110,9 @@ git-ignored.
 `run_project_action` treats the action's command like a Bash command:
 
 - `forbidden` command-policy rules block it.
-- In permission modes that ask, the approval broker shows the command before
-  it runs. Session grants and `allow` rules apply as usual.
+- In permission modes that ask, the approval broker shows the command and
+  its effective folder before it runs. Session grants and `allow` rules apply
+  as usual. A mode the harness never reported is treated as one that asks.
 
 The output returned to the agent is the last 12,000 characters, with ANSI
 escapes removed. The agency preamble tells agents to use `check`, `setup`, and
@@ -138,6 +139,10 @@ When `check` exists and is trusted, `review_push` runs it with trigger
 - If it fails or times out, the review is recorded as `changes_requested`. The
   check's output is the blocker finding, and the model reviewer is skipped.
 - If it passes, the review prompt notes that.
+- An agent calls `review_push`, and the agent controls the worktree's scripts.
+  So the check goes through the same command policy and approval mode as
+  `run_project_action`. If it is denied, the check is skipped and the review
+  prompt says why.
 
 ## Run history
 

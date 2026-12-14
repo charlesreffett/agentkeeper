@@ -31,23 +31,18 @@ import {
   startSession,
   waitForNextIdle,
   interruptSession,
-  sessionPolicyFor,
 } from './agent'
 import * as registry from './session-registry'
 import type { Agent } from './session-registry'
 import { createPlan, updatePlan, getPlanByRef, linkSessionToPlan } from './plans'
-import { describePlanForAgent, formatReview, recordProgress, resolveCaller, reviewPush, type McpCaller } from './plan-orchestration'
+import { describePlanForAgent, formatReview, recordProgress, resolveCaller, reviewPush } from './plan-orchestration'
 import path from 'node:path'
-import type { HarnessApprovalOption } from '@agentkeeper/core'
 import type { ActionRun } from '../shared/ipc-contract'
 import { stripAnsi, type ResolvedProjectAction } from '../shared/project-config'
-import { loadProjectConfig } from './project-config'
+import { loadProjectConfig, resolveActionCwd } from './project-config'
+import { authorizeAgentAction } from './project-action-auth'
 import { TrustRequiredError, trustStateOf } from './project-trust'
 import { listRuns as listActionRuns, publishNotice, requireTrustedAction, runAction } from './project-actions'
-import { evaluateCommand, loadCommandPolicy } from './command-policy'
-import { forbiddenMessage } from './approval-broker'
-import { approvalBroker } from './approvals'
-import { modeRequiresApproval } from './permission-modes'
 import { t, InternalError } from './translate'
 
 interface AgencyRoleRestartParams {
@@ -1095,37 +1090,6 @@ function buildPlanTools(projectPath: string, sessionId?: string): SdkMcpToolDefi
 
 const AGENT_OUTPUT_CHARS = 12_000
 
-const actionApprovalOptions = (): HarnessApprovalOption[] => [
-  { id: 'allow', label: t('harness.approval.allowOnce'), decision: 'allow', scope: 'once' },
-  { id: 'allow-session', label: t('harness.approval.allowSession'), decision: 'allow', scope: 'session' },
-  { id: 'deny', label: t('harness.approval.deny'), decision: 'deny', scope: 'once' },
-]
-
-// Project actions are trusted by the user, but they are still commands: the
-// command policy and the session's approval mode apply as they would to Bash.
-async function authorizeAgentAction(caller: McpCaller, action: ResolvedProjectAction, cwd: string): Promise<string | null> {
-  const policy = sessionPolicyFor(caller.agentLocalId) ?? await loadCommandPolicy({ projectPath: caller.projectPath })
-  const verdict = evaluateCommand(action.command, policy)
-  if (verdict.decision === 'forbidden') return forbiddenMessage(verdict)
-  const session = registry.getSession(caller.sessionLocalId)
-  if (!(await modeRequiresApproval(caller.harnessId, session?.permissionMode))) return null
-  const options = actionApprovalOptions()
-  const decision = await approvalBroker.request(
-    { agentLocalId: caller.agentLocalId, sessionLocalId: caller.sessionLocalId, policy: () => policy },
-    {
-      id: randomUUID(),
-      kind: 'command',
-      title: `run_project_action ${action.id}`, // i18n-ignore: tool name
-      toolName: 'run_project_action',
-      command: action.command,
-      cwd,
-      options,
-    },
-  )
-  if (options.find((o) => o.id === decision.optionId)?.decision === 'allow') return null
-  return decision.message ?? 'The user denied this action.' // i18n-ignore: model-facing
-}
-
 function describeRun(run: ActionRun): string {
   const seconds = run.endedAt ? Math.round((run.endedAt - run.startedAt) / 1000) : null
   const head = run.status === 'ready'
@@ -1190,7 +1154,7 @@ function buildActionTools(projectPath: string, callerId: string): SdkMcpToolDefi
             }
             throw err
           }
-          const denied = await authorizeAgentAction(caller, action, worktreePath)
+          const denied = await authorizeAgentAction(caller, action, await resolveActionCwd(worktreePath, action.cwd))
           if (denied) return { ...textResult(`Error: ${denied}`), isError: true }
           const run = await runAction({
             projectPath,
