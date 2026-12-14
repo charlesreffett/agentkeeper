@@ -31,6 +31,7 @@ import type {
 import { t } from './translate'
 import { runCheckFor, type FeatureCheckResult } from './project-actions'
 import { authorizeAgentAction } from './project-action-auth'
+import { stripAnsi } from '../shared/project-config'
 
 const exec = promisify(execFile)
 
@@ -319,7 +320,7 @@ export async function reviewPush(caller: McpCaller): Promise<PushReview> {
       verdict: 'changes_requested',
       summary: `The project check (\`${check.action.command}\`) ${check.run.status === 'timed_out' ? 'timed out' : `failed${check.run.exitCode !== null ? ` with exit code ${check.run.exitCode}` : ''}`}. Fix it before pushing.`,
       // i18n-ignore: model-facing review finding
-      findings: [{ severity: 'blocker', message: `check output (last ${MAX_CHECK_OUTPUT_CHARS} characters):\n${check.run.outputTail.slice(-MAX_CHECK_OUTPUT_CHARS)}` }],
+      findings: [{ severity: 'blocker', message: `check output (last ${MAX_CHECK_OUTPUT_CHARS} characters):\n${stripAnsi(check.run.outputTail).slice(-MAX_CHECK_OUTPUT_CHARS)}` }],
     })
   }
   const checkNote = check.kind === 'ran'

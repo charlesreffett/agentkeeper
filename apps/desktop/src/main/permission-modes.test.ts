@@ -24,7 +24,8 @@ describe('modeRequiresApproval', () => {
     expect(await modeRequiresApproval('routed', 'ask')).toBe(true)
     expect(await modeRequiresApproval('routed', 'old-ask')).toBe(true)
     expect(await modeRequiresApproval('routed', 'full')).toBe(false)
-    expect(await modeRequiresApproval('routed', null)).toBe(false)
+    expect(await modeRequiresApproval('routed', null)).toBe(true)
+    expect(await modeRequiresApproval('test', null)).toBe(false)
   })
 
   it('fails closed for modes the harness never reported', async () => {

@@ -57,9 +57,11 @@ export function invalidatePermissionModes(harnessId: string): void {
 
 /** Whether a session in this mode expects actions to be approved first.
  *  Fails closed: a mode the harness never reported is treated as asking. */
-export async function modeRequiresApproval(harnessId: string | undefined, mode: string | null | undefined): Promise<boolean> {
-  if (!mode) return false
+export async function modeRequiresApproval(harnessId: string | undefined, requested: string | null | undefined): Promise<boolean> {
   const known = await getPermissionModes(harnessId)
+  // No stored mode means the session runs in the harness default.
+  const mode = requested ?? resolvePermissionMode(known, null)
+  if (!mode) return false
   if (!known.some((m) => m.value === mode || m.aliases?.includes(mode))) return true
   return asking.get(getHarness(harnessId).id)?.has(mode) ?? false
 }
