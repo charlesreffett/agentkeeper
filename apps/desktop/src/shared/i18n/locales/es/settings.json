@@ -10,7 +10,12 @@
     "restartNotice": "Menús de edición de texto y cambio de idioma de verificación ortográfica después de un reinicio.",
     "restartNow": "Reiniciar ahora",
     "changed": "Cambio de idioma",
-    "formatChanged": "Modificación del formato regional"
+    "formatChanged": "Modificación del formato regional",
+    "sessionLanguage": "Idioma de las sesiones",
+    "sessionLanguageHint": "El idioma en el que responden los agentes. Cada sesión puede cambiarlo.",
+    "sessionLanguageApp": "Igual que el idioma de la aplicación",
+    "sessionLanguageNone": "Sin indicación",
+    "sessionLanguageChanged": "Idioma de las sesiones cambiado"
   },
   "appearance": {
     "scheme": {

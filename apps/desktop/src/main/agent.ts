@@ -53,6 +53,7 @@ import { prepareInput } from './invocables'
 import type { WorkItemRegistryFull } from './plugins'
 import * as registry from './session-registry'
 import { appendQuotedFileReferenceContext } from '../shared/file-mentions'
+import { responseLanguageInstruction, responseLanguageNote, stripSessionNote, type ResponseLanguage } from '../shared/session-language'
 import { t, InternalError } from './translate'
 
 export interface ActiveSession {
@@ -945,6 +946,16 @@ export async function startSession(
       }
     }
   }
+  // An existing row keeps the language it launched with, so a resume after
+  // the app language changed still replies the way the session always has.
+  const storedSession = registry.getSession(sessionLocalId)
+  const responseLanguage = storedSession
+    ? storedSession.responseLanguage ?? null
+    : registry.launchResponseLanguage(params.responseLanguage)
+  const languageInstruction = responseLanguageInstruction(responseLanguage)
+  if (languageInstruction) {
+    systemPromptAppend = [systemPromptAppend, languageInstruction].filter(Boolean).join('\n\n')
+  }
   const now = Date.now()
 
   // Pin the harness for this session: explicit param > the harness the agent
@@ -968,6 +979,7 @@ export async function startSession(
   const inputControl: HarnessInputControl = {}
   const input = new AsyncQueue<UserInput>((message) => {
     if (!session) return
+    noteDelivered(session, message)
     const queued = message.uuid ? inputQueue.findByDelivery(session.agentLocalId, message.uuid) : undefined
     // A next-step harness takes queued input off our queue as soon as it is
     // pushed, mid-turn; that is neither delivery nor a new turn. With no turn
@@ -1023,6 +1035,7 @@ export async function startSession(
       lastActivityAt: now,
       lastUserMessageAt: null,
       planState: null,
+      responseLanguage,
     })
   }
 
@@ -1176,9 +1189,52 @@ function cwdFor(s: ActiveSession): string {
   return s.worktreePath ?? s.projectPath ?? os.homedir()
 }
 
-function prepareEntry(s: ActiveSession, text: string, attachments: Attachment[] | undefined): Promise<UserInput> {
+async function prepareEntry(s: ActiveSession, text: string, attachments: Attachment[] | undefined): Promise<UserInput> {
   captureImages(s.agentLocalId, s.harnessId, attachments)
-  return messageFromInput(text, attachments, cwdFor(s), { projectPath: s.worktreePath ?? s.projectPath, harnessId: s.harnessId })
+  const message = await messageFromInput(text, attachments, cwdFor(s), { projectPath: s.worktreePath ?? s.projectPath, harnessId: s.harnessId })
+  const language = languageNotes.get(s.agentLocalId)
+  // A leading note would stop a slash command from being recognized; the
+  // note waits for the next plain message instead.
+  if (language === undefined || text.trimStart().startsWith('/')) return message
+  const note = responseLanguageNote(language)
+  const content = message.message.content
+  return {
+    ...message,
+    message: {
+      ...message.message,
+      content: typeof content === 'string' ? note + content : [{ type: 'text', text: note }, ...(content as unknown[])],
+    },
+  }
+}
+
+// The harness's system prompt is fixed once it starts, so a mid-session
+// language change rides along with the agent's next user turn.
+const languageNotes = new Map<string, ResponseLanguage>()
+
+function noteDelivered(s: ActiveSession, message: UserInput): void {
+  if (message !== withoutSessionNote(message)) languageNotes.delete(s.agentLocalId)
+}
+
+/** The message as the user wrote it, for the transcript. */
+function withoutSessionNote(message: UserInput): UserInput {
+  const content = message.message.content
+  if (typeof content === 'string') {
+    const text = stripSessionNote(content)
+    return text === content ? message : { ...message, message: { ...message.message, content: text } }
+  }
+  if (!Array.isArray(content)) return message
+  const first = content[0] as { type?: string; text?: string } | undefined
+  if (first?.type !== 'text' || typeof first.text !== 'string' || stripSessionNote(first.text) === first.text) return message
+  return { ...message, message: { ...message.message, content: content.slice(1) } }
+}
+
+/** Record a session's new reply language and tell each of its agents on their next turn. */
+export function setResponseLanguage(sessionLocalId: string, language: ResponseLanguage): void {
+  const session = registry.getSession(sessionLocalId)
+  if (!session) throw new InternalError(`session ${sessionLocalId} not found`)
+  if ((session.responseLanguage ?? 'none') === language) return
+  registry.updateSession(sessionLocalId, { responseLanguage: language })
+  for (const agent of registry.listAgentsBySession(sessionLocalId)) languageNotes.set(agent.localId, language)
 }
 
 // The transcript gets a queued message only here, when the harness actually
@@ -1188,7 +1244,7 @@ function markDelivered(s: ActiveSession, entry: QueueEntry): void {
   inputQueue.remove(entry.id)
   if (message) {
     rememberLine(s.agentLocalId, 'user', entry.text)
-    broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message })
+    broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: withoutSessionNote(message as UserInput) })
   }
 }
 
@@ -1325,7 +1381,7 @@ export async function sendInput(
   const userMsg = await prepareEntry(s, text, attachments)
   if (s.interrupted || openSession(sessionId) !== s) throw new Error(t('errors.agent.theSessionChangedSendYourMessage'))
   rememberLine(s.agentLocalId, 'user', text)
-  broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: userMsg })
+  broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: withoutSessionNote(userMsg) })
   s.input.push(userMsg)
   markRunning(s)
 }

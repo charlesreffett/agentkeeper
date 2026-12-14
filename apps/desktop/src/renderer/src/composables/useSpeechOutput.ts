@@ -3,7 +3,7 @@ import { player } from '@/voice/player'
 import { useSettingsQuery } from './useSettingsQuery'
 const overrides = reactive(new Map<string, boolean>())
 export type Reply = { session: string; chunks: string[] }
-export function useSpeechOutput(id: () => string, receive: (chunks: string[]) => boolean) {
+export function useSpeechOutput(id: () => string, receive: (chunks: string[]) => boolean, language?: () => string | undefined) {
   const { settings } = useSettingsQuery()
   const autoRead = computed({
     get: () => overrides.get(id()) ?? settings.value?.voice.autoReadReplies ?? false,
@@ -14,7 +14,7 @@ export function useSpeechOutput(id: () => string, receive: (chunks: string[]) =>
   function reply(event: Event) {
     const { session, chunks } = (event as CustomEvent<Reply>).detail
     if (session !== id() || !chunks.length || receive(chunks)) return
-    if (document.hasFocus() && autoRead.value) void player.speak(chunks)
+    if (document.hasFocus() && autoRead.value) void player.speak(chunks, language?.())
   }
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape' || e.key.length === 1) player.stop()

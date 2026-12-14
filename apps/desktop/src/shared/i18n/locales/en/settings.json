@@ -10,7 +10,12 @@
     "restartNotice": "Text-editing menus and spellcheck switch language after a restart.",
     "restartNow": "Restart now",
     "changed": "Language changed",
-    "formatChanged": "Regional format changed"
+    "formatChanged": "Regional format changed",
+    "sessionLanguage": "Session language",
+    "sessionLanguageHint": "The language agents reply in. Each session can change it.",
+    "sessionLanguageApp": "Same as app language",
+    "sessionLanguageNone": "No instruction",
+    "sessionLanguageChanged": "Session language changed"
   },
   "appearance": {
     "scheme": {

@@ -10,7 +10,12 @@
     "restartNotice": "Меню редактирования текста и проверка орфографии переключают язык после перезагрузки.",
     "restartNow": "Перезапустить сейчас",
     "changed": "Язык изменен",
-    "formatChanged": "Региональный формат изменен"
+    "formatChanged": "Региональный формат изменен",
+    "sessionLanguage": "Язык сеансов",
+    "sessionLanguageHint": "Язык, на котором отвечают агенты. В каждом сеансе его можно изменить.",
+    "sessionLanguageApp": "Как язык приложения",
+    "sessionLanguageNone": "Без указания",
+    "sessionLanguageChanged": "Язык сеансов изменен"
   },
   "appearance": {
     "scheme": {

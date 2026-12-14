@@ -8,14 +8,15 @@ import ImageBlock from './ImageBlock.vue'
 import UnknownBlock from './UnknownBlock.vue'
 import { CornerDownRight, Info, Pencil, Plus, RefreshCw } from '@/components/icons/app-icons'
 import { formatTimestamp } from '@/lib/format'
-import { computed, ref, toRaw } from 'vue'
+import { computed, inject, ref, toRaw } from 'vue'
 import { useHarnessList } from '@/composables/useHarness'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 
 import { speakable } from '@shared/speakable'
-import { player } from '@/voice/player'
+import { SPEECH_LOCALE_KEY, player } from '@/voice/player'
 import { t } from '@/i18n'
 const speech = computed(() => (props.streaming ? [] : speakable(props.event)))
+const speechLocale = inject(SPEECH_LOCALE_KEY, undefined)
 const props = defineProps<{
   event: TranscriptEvent
   /** Display name for the agent that produced this event. Used for sub-agent progress events. */
@@ -318,7 +319,7 @@ function onEditKeydown(e: KeyboardEvent) {
         <span class="ml-auto tabular-nums text-muted-foreground/50">
           {{ formatTimestamp(event.timestamp) }}
         </span>
-        <button v-if="speech.length" @click="player.speak(speech)">{{ t('sessions.transcript.readAloud') }}</button>
+        <button v-if="speech.length" @click="player.speak(speech, speechLocale)">{{ t('sessions.transcript.readAloud') }}</button>
         <!-- Edit button — only for user messages that can be rewritten -->
         <button
           v-if="isUser && canRewrite !== false"

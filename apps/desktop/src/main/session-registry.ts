@@ -4,6 +4,7 @@ import { getDb } from './db/index'
 import { agencyHandoffs, agents, sessions } from './db/schema'
 import type { Agent, AgencyScope, LiveSessionStatus, PlanTodo, RoleEffort, Session } from '../shared/ipc-contract'
 import { settingsStore } from './settings'
+import { isResponseLanguage, resolveResponseLanguage, type ResponseLanguage, type SessionLanguageSetting } from '../shared/session-language'
 export type { Agent, Session }
 
 const SESSION_CAP = 100
@@ -46,6 +47,7 @@ function rowToSession(row: typeof sessions.$inferSelect): Session {
     startedAt: row.startedAt,
     lastActivityAt: row.lastActivityAt,
     lastUserMessageAt: row.lastUserMessageAt ?? null,
+    responseLanguage: isResponseLanguage(row.responseLanguage) ? row.responseLanguage : null,
   }
 }
 
@@ -125,6 +127,7 @@ export function registerSession(session: Session): void {
     status: session.status ?? 'idle',
     startedAt: session.startedAt,
     lastActivityAt: session.lastActivityAt,
+    responseLanguage: session.responseLanguage ?? null,
   }).onConflictDoUpdate({
     target: sessions.localId,
     set: {
@@ -423,4 +426,10 @@ export function listSessionsByAgency(agencyInstanceId: string): Agent[] {
 
 export function getSessionRoleInstanceIndex(localId: string): number | null {
   return getAgent(localId)?.roleInstanceIndex ?? null
+}
+
+/** The reply language a session launched now gets. */
+export function launchResponseLanguage(requested?: SessionLanguageSetting | null): ResponseLanguage {
+  const settings = settingsStore.get()
+  return resolveResponseLanguage(requested, settings.defaultSessionLanguage, settings.locale)
 }

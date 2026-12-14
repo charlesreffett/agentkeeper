@@ -10,7 +10,12 @@
     "restartNotice": "Les menus d’édition de texte et le correcteur orthographique changent de langue après un redémarrage.",
     "restartNow": "Redémarrer maintenant",
     "changed": "Langue modifiée",
-    "formatChanged": "Format régional modifié"
+    "formatChanged": "Format régional modifié",
+    "sessionLanguage": "Langue des sessions",
+    "sessionLanguageHint": "La langue dans laquelle les agents répondent. Chaque session peut la modifier.",
+    "sessionLanguageApp": "Identique à la langue de l’application",
+    "sessionLanguageNone": "Aucune consigne",
+    "sessionLanguageChanged": "Langue des sessions modifiée"
   },
   "appearance": {
     "scheme": {

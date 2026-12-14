@@ -66,7 +66,7 @@ import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitR
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
+import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
 import { harnessSecrets } from './secrets'
 import { registerVoice } from './voice'
 import { settingsStore } from './settings'
@@ -108,6 +108,7 @@ import type {
   SwitchResult,
 } from '../shared/ipc-contract'
 import { InternalError } from './translate'
+import { isResponseLanguage } from '../shared/session-language'
 
 async function isSearchableRoot(root: string): Promise<boolean> {
   const projects = recentProjectsStore.list().filter((p) => !isGeneralProject(p.path))
@@ -1170,6 +1171,11 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.sessionsSetModel, (event, localId, model, harnessId, choice) => {
     assertTrustedMainRenderer(event)
     return setModel(localId, model, harnessId, choice)
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsSetResponseLanguage, (event, sessionLocalId: unknown, language: unknown) => {
+    assertTrustedMainRenderer(event)
+    if (typeof sessionLocalId !== 'string' || !isResponseLanguage(language)) throw new InternalError('invalid response language request')
+    setResponseLanguage(sessionLocalId, language)
   })
   ipcMain.handle(
     IPC_CHANNELS.sessionsSetEffort,

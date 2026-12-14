@@ -6,18 +6,18 @@
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 712 | script | agent | 🤖 Session completed⏎⏎Branch: ˋ${…}ˋ⏎Finished: ${…} |
-| 760 | script | agent | Agent disconnected — reconnecting (attempt ${…} of ${…})… |
-| 775 | script | agent | ${…} (gave up after ${…} reconnect attempts) |
-| 870 | prop:text | agent | User attached file "${…}" (${…} chars, too large to inline). Saved to ${…} — use the Read tool to read it. |
-| 874 | prop:text | agent | <file name="${…}">⏎${…}⏎</file> |
-| 898 | script | agent | ## Work Item: ${…} |
-| 917 | script | agent | ⏎⏎## Resumed session — incomplete steps |
-| 918 | script | agent | Your previous session was interrupted. The following plan steps were not finished: |
-| 920 | script | agent | ⏎Resume from the first incomplete step above. |
-| 1072 | script | agent | Agent |
-| 1372 | constant | agent | The agent already received this message. |
-| 1751 | script | agent | Harness unavailable. |
+| 713 | script | agent | 🤖 Session completed⏎⏎Branch: ˋ${…}ˋ⏎Finished: ${…} |
+| 761 | script | agent | Agent disconnected — reconnecting (attempt ${…} of ${…})… |
+| 776 | script | agent | ${…} (gave up after ${…} reconnect attempts) |
+| 871 | prop:text | agent | User attached file "${…}" (${…} chars, too large to inline). Saved to ${…} — use the Read tool to read it. |
+| 875 | prop:text | agent | <file name="${…}">⏎${…}⏎</file> |
+| 899 | script | agent | ## Work Item: ${…} |
+| 918 | script | agent | ⏎⏎## Resumed session — incomplete steps |
+| 919 | script | agent | Your previous session was interrupted. The following plan steps were not finished: |
+| 921 | script | agent | ⏎Resume from the first incomplete step above. |
+| 1085 | script | agent | Agent |
+| 1428 | constant | agent | The agent already received this message. |
+| 1807 | script | agent | Harness unavailable. |
 
 ## `apps/desktop/src/main/composer-predictions.ts` (4)
 
@@ -157,7 +157,7 @@
 | 1245 | script | agent | Summarize the following task as a concise title of at most 8 words. Output only the title, no punctuation, no quotes.⏎⏎${…} |
 | 1271 | script | agent | Agency halted: role "${…}" failed. |
 | 1330 | script | agent | retired (failed, role now ${…} live) |
-| 1478 | script | agent | Agency "${…}" is initializing. Await messages from peers. |
+| 1479 | script | agent | Agency "${…}" is initializing. Await messages from peers. |
 
 ## `apps/desktop/src/main/plan-orchestration.ts` (26)
 

@@ -70,6 +70,14 @@
       "checksum": "7c82a36a9e0fedaa95664ef58aadb28b5ac24c1b765435cd11a0dd56c79fcd6e",
       "file": "core-migrations/010_session_context.ts",
       "sha256": "641094e81a3580a74b70493538c7fe40e114804a7052fea45273e1809bc67fa5"
+    },
+    {
+      "id": 11,
+      "name": "session-response-language",
+      "epoch": 1,
+      "checksum": "efc319383f4a3d5e92381a3e511b8c5a1b3073ff1df7f81639e7c8dbda95da79",
+      "file": "core-migrations/011_session_response_language.ts",
+      "sha256": "8c6536c575e2993ebe41133b93f31966ac267bba1f1ebeee19defc93c8bddaee"
     }
   ],
   "bridges": [

@@ -1,3 +1,4 @@
+import type { InjectionKey, Ref } from 'vue'
 import type { EngineConfig } from '@shared/voice'
 import { i18nState, t } from '@/i18n'
 import { speechLocale } from '@shared/i18n/locales'
@@ -8,15 +9,17 @@ export function systemVoices() {
     .filter((v) => v.localService)
     .map((v) => ({ id: v.voiceURI, label: v.name + ' · ' + v.lang }))
 }
+/** Speech locale of the session being viewed, for read-aloud inside it. */
+export const SPEECH_LOCALE_KEY: InjectionKey<Ref<string>> = Symbol('speech-locale')
 class BrowserSpeechAdapter {
-  constructor(private cfg: EngineConfig) {}
+  constructor(private cfg: EngineConfig, private language?: string) {}
   async prepare(text: string, signal: AbortSignal) {
     return () =>
       new Promise<void>((resolve, reject) => {
         signal.throwIfAborted()
         const u = new SpeechSynthesisUtterance(text)
         u.rate = this.cfg.rate ?? 1
-        u.lang = speechLocale(i18nState.value?.locale ?? 'en')
+        u.lang = this.language ?? speechLocale(i18nState.value?.locale ?? 'en')
         const voices = speechSynthesis.getVoices().filter((v) => v.localService)
         u.voice =
           voices.find((v) => v.voiceURI === this.cfg.voiceId) ??
@@ -116,7 +119,8 @@ export class TtsPlayer {
     this.adapter?.stop()
     this.adapter = undefined
   }
-  async speak(chunks: string[]) {
+  /** `language` is a speech locale such as `es-MX`; omitted means the app's. */
+  async speak(chunks: string[], language?: string) {
     this.stop()
     if (!chunks.length) return
     const job = (this.job = new AbortController())
@@ -126,7 +130,7 @@ export class TtsPlayer {
       if (reason) toast.warning(reason)
       const adapter = (this.adapter =
         descriptor.runsIn === 'renderer'
-          ? new BrowserSpeechAdapter(cfg)
+          ? new BrowserSpeechAdapter(cfg, language)
           : new MainProcessAdapter(descriptor.id))
       const prepare = (s: string) =>
         adapter.prepare(s, job.signal).catch((e: unknown) => () => Promise.reject(e))

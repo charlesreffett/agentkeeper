@@ -1,4 +1,5 @@
-import type { Agent, SessionTranscript, TranscriptEvent } from './ipc-contract'
+import type { Agent, ContentBlock, SessionTranscript, TranscriptEvent } from './ipc-contract'
+import { stripSessionNote } from './session-language'
 
 const start = '<agentkeeper-history>'
 const end = '</agentkeeper-history>'
@@ -66,6 +67,13 @@ export async function readAgentEvents(
           if (block.type !== 'text' || !block.text.startsWith(start + '\n' + guidance)) return block
           const offset = block.text.indexOf(end)
           return offset < 0 ? block : { ...block, text: block.text.slice(offset + end.length).trimStart() }
+        })
+      }
+      if (event.role === 'user') {
+        content = content.flatMap((block): ContentBlock[] => {
+          if (block.type !== 'text') return [block]
+          const text = stripSessionNote(block.text)
+          return text === block.text ? [block] : text ? [{ ...block, text }] : []
         })
       }
       events.push({ ...event, content, harnessId: segment.harnessId })

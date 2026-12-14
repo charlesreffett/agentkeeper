@@ -1,6 +1,7 @@
 import type { Migration } from './Migration'
 import agentTranscriptHistory from './009_agent_transcript_history'
 import sessionContext from './010_session_context'
+import sessionResponseLanguage from './011_session_response_language'
 
 // Only migrations newer than the current epoch checkpoint live here; fresh
 // databases use the snapshot instead. Add entries with
@@ -9,4 +10,5 @@ import sessionContext from './010_session_context'
 export const coreMigrations: readonly Migration[] = [
   agentTranscriptHistory,
   sessionContext,
+  sessionResponseLanguage,
 ]

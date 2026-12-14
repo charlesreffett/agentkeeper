@@ -253,6 +253,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsSetModel, localId, model, harnessId, choice) as Promise<SetModelResult>,
     setEffort: (localId: string, effort: RoleEffort) =>
       invoke(IPC_CHANNELS.sessionsSetEffort, localId, effort) as Promise<void>,
+    setResponseLanguage: (sessionLocalId, language) =>
+      invoke(IPC_CHANNELS.sessionsSetResponseLanguage, sessionLocalId, language) as Promise<void>,
     setPermissionMode: (localId: string, mode: PermissionMode) =>
       invoke(IPC_CHANNELS.sessionsSetPermissionMode, localId, mode) as Promise<void>,
     listUsageLimitHolds: () =>
