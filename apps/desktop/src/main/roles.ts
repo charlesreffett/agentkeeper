@@ -13,6 +13,7 @@ import {
 } from '../shared/ipc-contract'
 import { getHarness } from './harness/index'
 import { t } from './translate'
+import { notifyPolicyChanged, validateRule } from './command-policy'
 
 function stripAnsi(s: string): string {
   return s
@@ -71,9 +72,16 @@ function parseRoleFile(
   const effort: RoleEffort | null = isEffortId(parsed['effort']) ? parsed['effort'] : null
   const icon = typeof parsed['icon'] === 'string' ? parsed['icon'] : undefined
   const accent = typeof parsed['accent'] === 'string' ? parsed['accent'] : undefined
-  // Validated where it is enforced (command-policy.ts), so a bad rule is
-  // reported instead of silently dropping the role.
-  const policy = Array.isArray(parsed['policy']) ? parsed['policy'] as PolicyRule[] : undefined
+  // Fully validated where it is enforced (command-policy.ts), so a bad rule
+  // is reported instead of dropping the role. Entries without a pattern list
+  // can't even be shown in the editor.
+  const policy = Array.isArray(parsed['policy'])
+    ? (parsed['policy'] as unknown[]).filter((rule): rule is PolicyRule => {
+        const ok = !!rule && typeof rule === 'object' && Array.isArray((rule as { pattern?: unknown }).pattern)
+        if (!ok) console.warn(`[roles] ${meta.path}: ignoring malformed policy entry`, rule)
+        return ok
+      })
+    : undefined
   return {
     id: meta.id,
     scope: meta.scope,
@@ -159,8 +167,16 @@ export async function saveRole(
   const policy = role.policy ?? await fs.readFile(filePath, 'utf8')
     .then(source => parseRoleFile(source, { scope, path: filePath, id: role.id })?.policy)
     .catch(() => undefined)
-  const saved = { ...role, ...(policy?.length ? { policy } : { policy: undefined }) }
+  // Rules kept from the file are written back as they are; an unrelated edit
+  // shouldn't fail on them.
+  const valid = role.policy === undefined ? policy : policy?.map((rule, index) => {
+    const result = validateRule(rule)
+    if (typeof result === 'string') throw new Error(t('errors.policy.ruleInvalid', { index: index + 1, message: result }))
+    return result
+  })
+  const saved = { ...role, ...(valid?.length ? { policy: valid } : { policy: undefined }) }
   await fs.writeFile(filePath, serializeRole(saved), 'utf8')
+  await notifyPolicyChanged()
   return { ...saved, scope, path: filePath }
 }
 
@@ -176,6 +192,7 @@ export async function deleteRole(
     const code = (err as NodeJS.ErrnoException).code
     if (code !== 'ENOENT') throw err
   }
+  await notifyPolicyChanged()
 }
 
 const ROLE_GENERATION_PROMPT = (prompt: string) =>

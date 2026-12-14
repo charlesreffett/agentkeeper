@@ -419,7 +419,7 @@
     "howTitle": "How rules apply",
     "how": "Each rule matches a command's leading words. Use {'|'} for alternatives, e.g. git push --force{'|'}-f. Forbidden wins over everything; otherwise role rules beat project rules, which beat global ones. A command is allowed only when every part of it is.",
     "level": {
-      "enforced": "Forbidden rules hold in every mode",
+      "enforced": "Forbidden rules hold in every mode, matched on the command's leading words",
       "when-asked": "Rules apply when it asks before running a command",
       "none": "Rules are not enforced yet"
     },

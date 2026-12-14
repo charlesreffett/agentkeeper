@@ -28,3 +28,10 @@ export function useAddPolicyRule() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.policy.all() }),
   })
 }
+
+export function useTestPolicyCommand() {
+  return useMutation({
+    mutationFn: ({ command, projectPath }: { command: string; projectPath: string | null }) =>
+      window.agentkeeper.policy.test(command, projectPath),
+  })
+}

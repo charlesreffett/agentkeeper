@@ -15,7 +15,7 @@ import { fallbackPermission, sessionPreview, prepareChoice, saveSessionNotes } f
 import type { ContextChoice } from '../shared/session-context'
 import { withHistory } from './session-transfer'
 import { approvalBroker } from './approvals'
-import { forbiddenPrefixes, loadCommandPolicy } from './command-policy'
+import { forbiddenPrefixes, loadCommandPolicy, setPolicyChangeHandler, type CommandPolicy } from './command-policy'
 import { listRoles } from './roles'
 import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
@@ -170,6 +170,22 @@ export function setDefaultMcpFactoryResolver(fn: DefaultMcpFactoryResolver): voi
 
 const active = new Map<string, ActiveSession>()
 const restartingIds = new Set<string>()
+
+// Policy is read per approval request, so an edit (such as "Always allow" on a
+// card) applies to the next request without restarting the agent.
+const sessionPolicies = new Map<string, { load: () => Promise<CommandPolicy>; policy: CommandPolicy }>()
+setPolicyChangeHandler(async () => {
+  await Promise.all([...sessionPolicies.values()].map(async (entry) => {
+    entry.policy = await entry.load().catch(() => entry.policy)
+  }))
+})
+
+export function forgetSessionApprovals(sessionLocalId: string): void {
+  for (const agent of registry.listAgentsBySession(sessionLocalId)) {
+    approvalBroker.forgetAgent(agent.localId)
+    sessionPolicies.delete(agent.localId)
+  }
+}
 
 export { setMobileEventNotifier, setMobileSessionsNotifier } from './mobile-push'
 
@@ -1096,7 +1112,17 @@ export async function startSession(
     }
   }
 
+  // Read from the registered project, not the worktree, so an agent can't
+  // loosen its own policy by editing the worktree copy.
+  const loadPolicy = async () => {
+    const role = params.roleId
+      ? (await listRoles(isGeneralProject(params.projectPath) ? null : params.projectPath).catch(() => [])).find(r => r.id === params.roleId)
+      : null
+    return loadCommandPolicy({ projectPath: params.projectPath, role })
+  }
+  const policyEntry = { load: loadPolicy, policy: await loadPolicy() }
   const harnessEffort = await effortForModel(harnessId, params.model, params.effort)
+  // Nothing may be awaited between these guards and the spawn below.
   if (!isNewSession) {
     const owner = registry.soloRole(sessionLocalId)
     if (owner && owner.localId !== agentLocalId) throw new Error(t('errors.agent.teamIsPausedForSoloWork'))
@@ -1105,12 +1131,7 @@ export async function startSession(
   const approvalLabel = sessionLocalId !== agentLocalId && params.roleName
     ? `${params.roleName}${params.roleInstanceIndex != null ? ` ${params.roleInstanceIndex}` : ''}`
     : null
-  // Read from the registered project, not the worktree, so an agent can't
-  // loosen its own policy by editing the worktree copy.
-  const policyRole = params.roleId
-    ? (await listRoles(isGeneralProject(params.projectPath) ? null : params.projectPath).catch(() => [])).find(r => r.id === params.roleId)
-    : null
-  const commandPolicy = await loadCommandPolicy({ projectPath: params.projectPath, role: policyRole })
+  sessionPolicies.set(agentLocalId, policyEntry)
   controller.signal.addEventListener('abort', () => approvalBroker.cancelForAgent(agentLocalId), { once: true })
   const stream = getHarness(harnessId).runSession('', {
     model: params.model,
@@ -1125,8 +1146,8 @@ export async function startSession(
     ...(harnessEffort ? { effort: harnessEffort } : {}),
     abortController: controller,
     ...(permissionMode ? { permissionMode } : {}),
-    approvals: approvalBroker.channel({ agentLocalId, sessionLocalId, agentLabel: approvalLabel, policy: commandPolicy }),
-    forbiddenCommands: forbiddenPrefixes(commandPolicy),
+    approvals: approvalBroker.channel({ agentLocalId, sessionLocalId, agentLabel: approvalLabel, policy: () => policyEntry.policy }),
+    forbiddenCommands: forbiddenPrefixes(policyEntry.policy),
     settingSources: ['user', 'project'],
     includePartialMessages: true,
     ...(disallowedTools.length ? { disallowedTools } : {}),

@@ -419,7 +419,7 @@
     "howTitle": "Application des règles",
     "how": "Chaque règle correspond aux premiers mots d’une commande. Utilisez {'|'} pour les alternatives, p. ex. git push --force{'|'}-f. Le blocage l’emporte toujours ; sinon les règles de rôle priment sur celles du projet, qui priment sur les globales. Une commande n’est autorisée que si toutes ses parties le sont.",
     "level": {
-      "enforced": "Les règles de blocage s’appliquent dans tous les modes",
+      "enforced": "Les règles de blocage s’appliquent dans tous les modes, selon les premiers mots de la commande",
       "when-asked": "Les règles s’appliquent quand il demande avant de lancer une commande",
       "none": "Les règles ne sont pas encore appliquées"
     },

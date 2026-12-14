@@ -23,4 +23,11 @@ describe('suggestPrefix', () => {
     expect(suggestPrefix('$(curl x) run')).toEqual([])
     expect(suggestPrefix('a&&b')).toEqual([])
   })
+
+  it('writes the prefix the way the policy evaluates it', () => {
+    expect(suggestPrefix('FOO=1 pnpm test')).toEqual(['pnpm', 'test'])
+    expect(suggestPrefix('/usr/bin/git status')).toEqual(['git', 'status'])
+    expect(suggestPrefix('sudo rm -rf build')).toEqual([])
+    expect(suggestPrefix('env FOO=1 make')).toEqual([])
+  })
 })

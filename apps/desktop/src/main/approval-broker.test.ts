@@ -129,7 +129,7 @@ describe('ApprovalBroker policy', () => {
 
   it('denies forbidden commands without asking and records the policy decision', async () => {
     const t = setup()
-    const decision = await t.broker.request({ ...t.ctx, policy }, command('git push --force origin'))
+    const decision = await t.broker.request({ ...t.ctx, policy: () => policy }, command('git push --force origin'))
     expect(decision.optionId).toBe('deny')
     expect(decision.message).toBe('Blocked by the command policy (`git push --force`): No history rewrites')
     expect(t.broker.listPending()).toHaveLength(0)
@@ -138,16 +138,42 @@ describe('ApprovalBroker policy', () => {
 
   it('allows commands every part of which is allowed', async () => {
     const t = setup()
-    await expect(t.broker.request({ ...t.ctx, policy }, command('pnpm test --run'))).resolves.toEqual({ optionId: 'allow' })
+    await expect(t.broker.request({ ...t.ctx, policy: () => policy }, command('pnpm test --run'))).resolves.toEqual({ optionId: 'allow' })
     expect([...t.rows.values()][0]).toMatchObject({ status: 'allowed', decidedBy: 'policy' })
   })
 
   it('asks for prompt rules even after a session grant', async () => {
     const t = setup()
-    const first = t.broker.request({ ...t.ctx, policy }, command('pnpm publish'))
+    const first = t.broker.request({ ...t.ctx, policy: () => policy }, command('pnpm publish'))
     t.broker.decide(t.broker.listPending()[0]!.id, 'allow-session', 'desktop')
     await first
-    void t.broker.request({ ...t.ctx, policy }, command('pnpm publish'))
+    void t.broker.request({ ...t.ctx, policy: () => policy }, command('pnpm publish'))
+    expect(t.broker.listPending()).toHaveLength(1)
+  })
+
+  it('applies the policy to network requests that carry a command', async () => {
+    const t = setup()
+    const decision = await t.broker.request({ ...t.ctx, policy: () => policy }, { ...command('git push --force'), kind: 'network' })
+    expect(decision.optionId).toBe('deny')
+  })
+
+  it('reads the policy per request', async () => {
+    const t = setup()
+    let current: CommandPolicy = { errors: [], layers: [] }
+    const ctx = { ...t.ctx, policy: () => current }
+    void t.broker.request(ctx, command('git push --force'))
+    expect(t.broker.listPending()).toHaveLength(1)
+    current = policy
+    await expect(t.broker.request(ctx, command('git push --force'))).resolves.toMatchObject({ optionId: 'deny' })
+  })
+
+  it('does not grant opaque commands for the session', async () => {
+    const t = setup()
+    const ctx = { ...t.ctx, policy: () => policy }
+    const first = t.broker.request(ctx, command('echo $(cat x)'))
+    t.broker.decide(t.broker.listPending()[0]!.id, 'allow-session', 'desktop')
+    await first
+    void t.broker.request(ctx, command('echo $(cat x)'))
     expect(t.broker.listPending()).toHaveLength(1)
   })
 })
@@ -158,5 +184,6 @@ describe('grantKey', () => {
     expect(grantKey({ id: '1', kind: 'file-edit', title: '', toolName: 'Write', options })).toBe('edit:Write')
     expect(grantKey({ id: '1', kind: 'plan', title: '', options })).toBeNull()
     expect(grantKey({ id: '1', kind: 'tool', title: '', toolName: 'WebFetch', options })).toBe('tool:WebFetch')
+    expect(grantKey({ id: '1', kind: 'network', title: '', toolName: 'commandExecution', command: 'npm i', options })).toBe('network:npm i')
   })
 })

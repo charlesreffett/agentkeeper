@@ -15,6 +15,13 @@ describe('acpApprovalRequest', () => {
     expect(request?.options.map(o => [o.id, o.decision, o.scope])).toEqual([['a1', 'allow', 'once'], ['a2', 'allow', 'session'], ['r1', 'deny', 'once']])
   })
 
+  it('unwraps a code-span title when the agent sends no raw input', () => {
+    const request = acpApprovalRequest({ toolCall: { toolCallId: 't', title: '`touch x.txt`', kind: 'execute' }, options }, '/repo')
+    expect(request?.command).toBe('touch x.txt')
+    const plain = acpApprovalRequest({ toolCall: { toolCallId: 't', title: 'echo `date`', kind: 'execute' }, options }, '/repo')
+    expect(plain?.command).toBe('echo `date`')
+  })
+
   it('renders diff content for edits relative to the cwd', () => {
     const request = acpApprovalRequest({
       toolCall: { toolCallId: 't', kind: 'edit', content: [{ type: 'diff', path: '/repo/src/a.ts', oldText: 'x', newText: 'y' }] },

@@ -30,7 +30,6 @@ function firstOptionOutcome(params: Record<string, unknown> | undefined): AcpPer
   return optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' }
 }
 
-/** Routes ACP permission requests through the approval broker. */
 export function acpPermissionHandler(channel: HarnessApprovalChannel, cwd: string, signal?: AbortSignal): AcpPermissionHandler {
   return async (params) => {
     const request = acpApprovalRequest(params, cwd)

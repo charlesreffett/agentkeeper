@@ -66,7 +66,7 @@ import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitR
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit } from './agent'
+import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from './agent'
 import { harnessSecrets } from './secrets'
 import { registerVoice } from './voice'
 import { settingsStore } from './settings'
@@ -1119,6 +1119,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       if (session) {
         await removeSessionFromPlans(session.projectPath, localId).catch(() => {})
       }
+      forgetSessionApprovals(localId)
       sessionRegistry.deleteSession(localId)
     },
   )

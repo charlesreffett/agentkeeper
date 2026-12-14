@@ -46,8 +46,16 @@ export const EMPTY_POLICY: CommandPolicy = { layers: [], errors: [] }
 // ─── Shell parsing ──────────────────────────────────────────────────────────
 
 const WRAPPERS = new Set(['command', 'nohup', 'time', 'exec', 'builtin'])
+// Wrappers whose flags take a value, so the value isn't mistaken for the command.
+const ARG_WRAPPERS: Record<string, Set<string>> = {
+  sudo: new Set(['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D']),
+  doas: new Set(['-u', '-C']),
+  xargs: new Set(['-I', '-n', '-P', '-L', '-d', '-E', '-s', '-a']),
+  nice: new Set(['-n']),
+  timeout: new Set(['-s', '-k', '--signal', '--kill-after']),
+}
+const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', '{', '}', 'fi', 'done'])
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'])
-const SUDO_ARG_FLAGS = new Set(['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D'])
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
 interface Split {
@@ -55,8 +63,33 @@ interface Split {
   opaque: boolean
 }
 
-function tokenize(command: string): Split {
+interface Tokens extends Split {
+  /** Bodies of `$(…)`, backticks, and `<(…)`; they run too. */
+  nested: string[]
+}
+
+// Index of the `)` closing a `$(`/`<(` opened just before `start`, or -1.
+function closingParen(command: string, start: number): number {
+  let depth = 1
+  let quote: '"' | "'" | null = null
+  for (let i = start; i < command.length; i++) {
+    const c = command[i]!
+    if (quote) {
+      if (c === quote) quote = null
+      else if (c === '\\' && quote === '"') i++
+      continue
+    }
+    if (c === '\\') { i++; continue }
+    if (c === '"' || c === "'") quote = c
+    else if (c === '(') depth++
+    else if (c === ')' && --depth === 0) return i
+  }
+  return -1
+}
+
+function tokenize(command: string): Tokens {
   const segments: string[][] = []
+  const nested: string[] = []
   let opaque = false
   let words: string[] = []
   let word = ''
@@ -77,6 +110,25 @@ function tokenize(command: string): Split {
     if (words.length) segments.push(words)
     words = []
   }
+  // Substituted output can't be read statically, so the command is opaque,
+  // but the body still runs and is checked like any other command.
+  const substitution = (i: number): number => {
+    opaque = true
+    if (command[i] === '`') {
+      let end = i + 1
+      while (end < command.length && command[end] !== '`') end += command[end] === '\\' ? 2 : 1
+      nested.push(command.slice(i + 1, end))
+      word += command.slice(i, end + 1)
+      inWord = true
+      return end
+    }
+    const end = closingParen(command, i + 2)
+    const stop = end < 0 ? command.length : end
+    nested.push(command.slice(i + 2, stop))
+    word += command.slice(i, stop + 1)
+    inWord = true
+    return stop
+  }
 
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!
@@ -93,15 +145,21 @@ function tokenize(command: string): Split {
     }
     if (quote === '"') {
       if (c === '"') quote = null
-      else {
-        if ((c === '$' && next === '(') || c === '`') opaque = true
-        word += c
-      }
+      else if ((c === '$' && next === '(') || c === '`') i = substitution(i)
+      else word += c
       continue
     }
     if (c === "'" || c === '"') { quote = c; inWord = true; continue }
-    if ((c === '$' && next === '(') || c === '`') { opaque = true; word += c; inWord = true; continue }
-    if ((c === '<' || c === '>') && next === '(') { opaque = true; endSegment(); i++; continue }
+    if ((c === '$' && next === '(') || c === '`') { i = substitution(i); continue }
+    if ((c === '<' || c === '>') && next === '(') {
+      endSegment()
+      opaque = true
+      const end = closingParen(command, i + 2)
+      const stop = end < 0 ? command.length : end
+      nested.push(command.slice(i + 2, stop))
+      i = stop
+      continue
+    }
     if (c === '#' && !inWord) {
       while (i < command.length && command[i] !== '\n') i++
       endSegment()
@@ -131,24 +189,31 @@ function tokenize(command: string): Split {
     inWord = true
   }
   endSegment()
-  return { segments, opaque }
+  return { segments, nested, opaque }
+}
+
+function skipFlags(words: string[], valued: Set<string> | undefined, start = 1): number {
+  let i = start
+  while (i < words.length && words[i]!.startsWith('-') && words[i] !== '--') i += valued?.has(words[i]!) ? 2 : 1
+  return words[i] === '--' ? i + 1 : i
 }
 
 function unwrap(segment: string[]): string[] {
   let words = segment
   for (;;) {
-    while (words.length && ASSIGNMENT.test(words[0]!)) words = words.slice(1)
+    while (words.length && (ASSIGNMENT.test(words[0]!) || KEYWORDS.has(words[0]!))) words = words.slice(1)
     const head = words[0]
     if (!head) return words
     const base = path.basename(head)
-    if (base === 'sudo' || base === 'doas') {
-      let i = 1
-      while (i < words.length && words[i]!.startsWith('-')) i += SUDO_ARG_FLAGS.has(words[i]!) ? 2 : 1
-      words = words.slice(i)
-    } else if (base === 'env') {
+    if (base === 'env') {
       let i = 1
       while (i < words.length && (words[i]!.startsWith('-') || ASSIGNMENT.test(words[i]!))) i++
       words = words.slice(i)
+    } else if (base === 'timeout') {
+      // The duration comes before the command.
+      words = words.slice(skipFlags(words, ARG_WRAPPERS.timeout) + 1)
+    } else if (ARG_WRAPPERS[base]) {
+      words = words.slice(skipFlags(words, ARG_WRAPPERS[base]))
     } else if (WRAPPERS.has(base)) {
       words = words.slice(1)
     } else {
@@ -158,24 +223,39 @@ function unwrap(segment: string[]): string[] {
 }
 
 /** Splits a shell command into the argv of every simple command it runs.
- *  `bash -c '…'` bodies are parsed too, so a wrapper can't hide a command. */
+ *  `bash -c '…'`, `eval`, and substitution bodies are parsed too, so a
+ *  wrapper can't hide a command. */
 export function splitCommand(command: string, depth = 0): Split {
-  const { segments, opaque } = tokenize(command)
+  const { segments, nested, opaque } = tokenize(command)
   const out: string[][] = []
   let hidden = opaque
+  const parseInner = (body: string) => {
+    if (depth >= 3) { hidden = true; return }
+    const inner = splitCommand(body, depth + 1)
+    hidden ||= inner.opaque
+    out.push(...inner.segments)
+  }
   for (const raw of segments) {
     const words = unwrap(raw)
     if (!words.length) continue
-    const flagIndex = SHELLS.has(words[0]!) ? words.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w)) : -1
-    if (flagIndex > 0 && words[flagIndex + 1] !== undefined) {
-      if (depth >= 3) { hidden = true; out.push(words); continue }
-      const inner = splitCommand(words[flagIndex + 1]!, depth + 1)
-      hidden ||= inner.opaque
-      out.push(...inner.segments)
+    if (words[0] === 'eval') {
+      hidden = true
+      parseInner(words.slice(1).join(' '))
       continue
+    }
+    if (SHELLS.has(words[0]!)) {
+      const flagIndex = words.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w))
+      if (flagIndex > 0 && words[flagIndex + 1] !== undefined) {
+        if (depth >= 3) { hidden = true; out.push(words); continue }
+        parseInner(words[flagIndex + 1]!)
+        continue
+      }
+      // No script to read, so it runs whatever arrives on stdin.
+      if (words.slice(1).every(w => w.startsWith('-'))) hidden = true
     }
     out.push(words)
   }
+  for (const body of nested) parseInner(body)
   return { segments: out, opaque: hidden }
 }
 
@@ -263,7 +343,6 @@ function strings(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every(v => typeof v === 'string') ? value as string[] : undefined
 }
 
-/** Returns the normalized rule, or an error message. */
 export function validateRule(raw: unknown): PolicyRule | string {
   const value = raw as Record<string, unknown> | null
   if (!value || typeof value !== 'object') return t('errors.policy.notAnObject')
@@ -378,6 +457,17 @@ export async function readPolicyFile(scope: EditableScope, projectPath?: string 
 }
 
 /** Replaces the file's rules. Every rule must validate; nothing is written otherwise. */
+let policyChanged: (() => Promise<void>) | null = null
+
+/** Lets running sessions reload before a policy write resolves. */
+export function setPolicyChangeHandler(handler: () => Promise<void>): void {
+  policyChanged = handler
+}
+
+export async function notifyPolicyChanged(): Promise<void> {
+  await policyChanged?.().catch(() => {})
+}
+
 export async function writePolicyFile(scope: EditableScope, projectPath: string | null | undefined, rules: unknown[]): Promise<PolicyFileState> {
   const file = policyPathFor(scope, projectPath)
   const valid: PolicyRule[] = []
@@ -388,11 +478,14 @@ export async function writePolicyFile(scope: EditableScope, projectPath: string 
   })
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(file, `${JSON.stringify({ rules: valid }, null, 2)}\n`, 'utf8')
+  await notifyPolicyChanged()
   return readPolicyFile(scope, projectPath)
 }
 
 export async function addPolicyRule(scope: EditableScope, projectPath: string | null | undefined, rule: unknown): Promise<PolicyFileState> {
   const current = await readPolicyFile(scope, projectPath)
+  // Rewriting from the parsed rules would silently drop the ones that failed.
+  if (current.errors.length) throw new Error(t('errors.policy.fileHasErrors', { file: current.path }))
   return writePolicyFile(scope, projectPath, [...current.rules, rule])
 }
 

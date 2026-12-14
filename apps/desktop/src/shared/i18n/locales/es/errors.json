@@ -310,6 +310,7 @@
     "exampleShouldNotMatch": "El ejemplo no debería coincidir y coincide: {example}",
     "notAList": "Se esperaba una lista de reglas o un objeto con una lista \"rules\"",
     "projectRequired": "Elige un proyecto para las reglas de proyecto",
-    "ruleInvalid": "Regla {index}: {message}"
+    "ruleInvalid": "Regla {index}: {message}",
+    "fileHasErrors": "Corrige los errores de {file} antes de añadirle una regla"
   }
 }

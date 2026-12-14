@@ -15,6 +15,12 @@ function shownPath(file: string, cwd: string): string {
   return path.isAbsolute(file) ? path.relative(cwd, file) || file : file
 }
 
+// Cursor sends no rawInput and renders the command as a markdown code span in
+// the title; left wrapped, the policy would read the backticks as substitution.
+function titleCommand(title: string): string {
+  return /^`[^`]+`$/.test(title) ? title.slice(1, -1) : title
+}
+
 function commandText(value: unknown): string | undefined {
   if (Array.isArray(value)) return value.filter((part): part is string => typeof part === 'string').join(' ') || undefined
   return str(value)
@@ -47,7 +53,7 @@ export function acpApprovalRequest(params: Record<string, unknown> | undefined, 
   const title = str(toolCall.title) ?? toolKind ?? 'tool' // i18n-ignore: tool id fallback
   const base = { id, title, toolName: toolKind, input, options }
   if (toolKind === 'execute') {
-    return { ...base, kind: 'command', command: commandText(input.command) ?? title, cwd: str(input.cwd) ?? cwd }
+    return { ...base, kind: 'command', command: commandText(input.command) ?? titleCommand(title), cwd: str(input.cwd) ?? cwd }
   }
   if (toolKind === 'edit' || toolKind === 'delete' || toolKind === 'move') {
     const diffs = (Array.isArray(toolCall.content) ? toolCall.content as unknown[] : [])

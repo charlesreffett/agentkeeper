@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import PolicyRulesEditor from '@/components/policy/PolicyRulesEditor.vue'
-import { usePolicyFile } from '@/composables/usePolicy'
+import { usePolicyFile, useTestPolicyCommand } from '@/composables/usePolicy'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useHarnessList } from '@/composables/useHarness'
 import { patternToText } from '@/lib/policyPattern'
@@ -31,17 +31,15 @@ async function save(target: typeof global, rules: PolicyRule[]) {
 
 const testCommand = ref('')
 const testResult = ref<PolicyTestResult | null>(null)
-const testing = ref(false)
+const tester = useTestPolicyCommand()
+const testing = tester.isPending
 async function runTest() {
   const command = testCommand.value.trim()
   if (!command) return
-  testing.value = true
   try {
-    testResult.value = await window.agentkeeper.policy.test(command, projectPath.value)
+    testResult.value = await tester.mutateAsync({ command, projectPath: projectPath.value })
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error))
-  } finally {
-    testing.value = false
   }
 }
 watch(projectPath, () => { testResult.value = null })

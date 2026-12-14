@@ -15,7 +15,6 @@ export function setMobileSessionsNotifier(fn: () => void): void {
   sessionsTarget = fn
 }
 
-/** Tells companion clients to refetch the session list. */
 export function notifyMobileSessionsChanged(): void {
   sessionsTarget?.()
 }

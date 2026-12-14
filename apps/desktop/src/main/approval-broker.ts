@@ -37,7 +37,8 @@ export interface ApprovalContext {
   agentLocalId: string
   sessionLocalId: string
   agentLabel?: string | null
-  policy?: CommandPolicy
+  /** Read per request so rules added mid-session apply to the next one. */
+  policy?: () => CommandPolicy
 }
 
 export function forbiddenMessage(verdict: PolicyVerdict): string {
@@ -59,6 +60,11 @@ export function grantKey(request: HarnessApprovalRequest): string | null {
   switch (request.kind) {
     case 'command':
       return request.command ? `command:${request.command.trim()}` : null
+    case 'network':
+      // Codex asks network access for a specific command; granting the tool
+      // would approve every later networked command.
+      if (request.command) return `network:${request.command.trim()}`
+      return request.toolName ? `tool:${request.toolName}` : null
     case 'file-edit':
       return `edit:${request.toolName ?? 'edit'}`
     case 'plan':
@@ -103,8 +109,8 @@ export class ApprovalBroker {
     }
 
     const allowOnce = firstOption(request.options, 'allow')
-    const verdict = request.kind === 'command' && request.command && context.policy
-      ? evaluateCommand(request.command, context.policy)
+    const verdict = request.command && context.policy
+      ? evaluateCommand(request.command, context.policy())
       : null
     if (verdict?.decision === 'forbidden') {
       const message = forbiddenMessage(verdict)
@@ -115,8 +121,9 @@ export class ApprovalBroker {
       return Promise.resolve(this.settleNow(approval, 'allowed', 'policy', allowOnce.id, null, { optionId: allowOnce.id }))
     }
 
-    // A `prompt` rule asks every time, even after "allow for this session".
-    const key = verdict?.decision === 'prompt' ? null : grantKey(request)
+    // A `prompt` rule asks every time, even after "allow for this session",
+    // and so does a command whose substitutions can't be read statically.
+    const key = verdict?.decision === 'prompt' || verdict?.opaque ? null : grantKey(request)
     if (key && allowOnce && this.grants.get(context.agentLocalId)?.has(key)) {
       return Promise.resolve(this.settleNow(approval, 'allowed', 'session-grant', allowOnce.id, null, { optionId: allowOnce.id }))
     }

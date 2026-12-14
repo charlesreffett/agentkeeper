@@ -310,6 +310,7 @@
     "exampleShouldNotMatch": "Пример не должен совпадать, но совпадает: {example}",
     "notAList": "Ожидается список правил или объект со списком «rules»",
     "projectRequired": "Выберите проект для правил проекта",
-    "ruleInvalid": "Правило {index}: {message}"
+    "ruleInvalid": "Правило {index}: {message}",
+    "fileHasErrors": "Исправьте ошибки в {file}, прежде чем добавлять в него правило"
   }
 }

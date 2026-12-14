@@ -310,6 +310,7 @@
     "exampleShouldNotMatch": "Приклад не мав би збігатися, але збігається: {example}",
     "notAList": "Очікується список правил або об’єкт зі списком «rules»",
     "projectRequired": "Виберіть проєкт для правил проєкту",
-    "ruleInvalid": "Правило {index}: {message}"
+    "ruleInvalid": "Правило {index}: {message}",
+    "fileHasErrors": "Виправте помилки в {file}, перш ніж додавати до нього правило"
   }
 }

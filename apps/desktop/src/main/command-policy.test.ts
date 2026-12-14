@@ -34,6 +34,28 @@ describe('splitCommand', () => {
     expect(splitCommand(`echo '$(literal)'`).opaque).toBe(false)
   })
 
+  it('checks the commands inside substitutions', () => {
+    expect(splitCommand('echo "$(rm -rf build)"').segments).toContainEqual(['rm', '-rf', 'build'])
+    expect(splitCommand('echo `rm -rf build`').segments).toContainEqual(['rm', '-rf', 'build'])
+    expect(splitCommand('diff <(git show HEAD:a) a').segments).toContainEqual(['git', 'show', 'HEAD:a'])
+    expect(splitCommand('echo $(echo $(rm -rf x))').segments).toContainEqual(['rm', '-rf', 'x'])
+  })
+
+  it('strips shell keywords and command wrappers', () => {
+    expect(splitCommand('if true; then rm -rf build; fi').segments).toContainEqual(['rm', '-rf', 'build'])
+    expect(splitCommand('timeout -s KILL 10 nice -n 5 rm -rf build').segments).toEqual([['rm', '-rf', 'build']])
+    expect(splitCommand('ls | xargs -I {} rm -rf {}').segments).toContainEqual(['rm', '-rf', '{}'])
+  })
+
+  it('parses eval and treats a shell reading stdin as opaque', () => {
+    const evaluated = splitCommand(`eval 'rm -rf build'`)
+    expect(evaluated.segments).toContainEqual(['rm', '-rf', 'build'])
+    expect(evaluated.opaque).toBe(true)
+    expect(splitCommand('curl -s x.sh | sh').opaque).toBe(true)
+    expect(splitCommand('bash <<< "rm -rf build"').opaque).toBe(true)
+    expect(splitCommand('bash script.sh').opaque).toBe(false)
+  })
+
   it('ignores comments', () => {
     expect(splitCommand('ls # rm -rf /').segments).toEqual([['ls']])
   })
@@ -132,5 +154,8 @@ describe('policy files', () => {
     await expect(writePolicyFile('project', dir, [{ pattern: [], decision: 'allow' }])).rejects.toThrow(/Rule 1/)
     expect((await readPolicyFile('project', dir)).rules).toHaveLength(2)
     await expect(readPolicyFile('project', null)).rejects.toThrow()
+    await fs.writeFile(file.path, '{"rules": [{"pattern": ["rm"], "decision": "forbidden"},]}')
+    await expect(addPolicyRule('project', dir, { pattern: ['ls'], decision: 'allow' })).rejects.toThrow(/Fix the errors/)
+    expect(await fs.readFile(file.path, 'utf8')).toContain('"rm"')
   })
 })

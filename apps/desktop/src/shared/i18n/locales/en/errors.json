@@ -310,6 +310,7 @@
     "exampleShouldNotMatch": "Example shouldn't match but does: {example}",
     "notAList": "Expected a list of rules or an object with a \"rules\" list",
     "projectRequired": "Choose a project for project rules",
-    "ruleInvalid": "Rule {index}: {message}"
+    "ruleInvalid": "Rule {index}: {message}",
+    "fileHasErrors": "Fix the errors in {file} before adding a rule to it"
   }
 }

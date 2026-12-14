@@ -21,7 +21,6 @@ export function claudeModeAsks(mode: string | undefined): boolean {
   return !!mode && !SILENT_MODES.has(mode)
 }
 
-// Claude Code tool names.
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) // i18n-ignore: tool ids
 
 const allowOnce = (): HarnessApprovalOption => ({ id: 'allow', label: t('harness.approval.allowOnce'), decision: 'allow', scope: 'once' })

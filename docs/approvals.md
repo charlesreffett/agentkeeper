@@ -14,7 +14,7 @@ can ask are offered only on harnesses that route approvals
 | Harness | Asking modes | How requests arrive |
 |---|---|---|
 | Claude Code | manual, acceptEdits, auto, plan (on exit) | `permissionPromptToolName` → in-process MCP tool `approval_prompt` (see [the spike](spikes/approvals.md)) |
-| Cursor, Grok (ACP) | whatever modes the agent reports | `session/request_permission` |
+| Cursor, Grok (ACP) | whatever modes the agent reports | `session/request_permission`. Cursor asks in `agent` mode for commands outside its own allowlist. Grok reports no modes and ran commands without asking when tested. |
 | OpenCode | none of its own; asks when its config has `"ask"` rules | `permission.asked` events, answered on `/permission/:id/reply` |
 | Codex (opt-in: `AGENTKEEPER_CODEX_APP_SERVER=1`) | read-only, workspace-write (approval policy `untrusted`) | app-server `item/commandExecution/requestApproval` and `item/fileChange/requestApproval`; without the flag, sessions use `codex exec` and never ask |
 
@@ -37,8 +37,11 @@ boundary. The Claude route uses a tool name only.
 - Every decision records who made it: `desktop`, `mobile`, `policy`,
   `session-grant`, or `system`.
 
-Agency members' requests show in the entry session with the member's name.
-Claude subagent requests show a subagent label, matched through the `Agent` or
+Agencies run unattended, so their members always start in full access and never
+ask. Forbidden rules, including those in a role's `policy`, still apply to
+members where the harness enforces them in full access (Claude). The broker
+labels any member request with the member's name in the entry session, ready
+for when agencies accept an asking mode. Claude subagent requests show a subagent label, matched through the `Agent` or
 `Task` tool call that started the subagent.
 
 ### Surfaces
@@ -66,7 +69,10 @@ worktree. An agent can't loosen its own rules by editing its worktree copy.
 
 Edit rules in Settings → Command policy, or in a role's editor. The approval
 card's "Always allow" button adds a project rule for the command's first
-words, after you confirm.
+words, after you confirm. Running sessions pick up saved rules on their next
+request. It isn't offered for compound commands or ones run under `sudo`,
+`env`, a shell, or another wrapper. It refuses to write to a policy file that
+has errors, so it can't drop the rules that failed to parse.
 
 ### Format
 
@@ -132,6 +138,17 @@ harness.
 | Cursor, Grok, OpenCode | `when-asked` | The broker applies the policy to every permission request the harness sends. In modes where the harness doesn't ask, rules are not enforced. |
 | Codex | `when-asked` with the app-server flag, otherwise none | With the flag, the broker applies the policy to every approval request. Full access never asks, and Codex reads execpolicy rules only from its config folders, so forbidden rules aren't enforced there without writing into `~/.codex` or the repository. |
 
-Known gap: Claude's native prefix rules don't see through every wrapper the
-broker's parser does, for example `sudo` or `sh -c` bodies. In full access,
-those forms rely on Claude's own matching.
+Known gaps for Claude in full access:
+
+- Native prefix rules don't see through every wrapper the broker's parser
+  does, for example `sudo`, `sh -c` bodies, or an absolute program path like
+  `/bin/rm`. Those forms rely on Claude's own matching.
+- `disallowedTools` is fixed when the agent starts, so a forbidden rule added
+  mid-session reaches full-access Claude at its next start. In asking modes the
+  broker rereads the policy on every request, so new rules apply right away.
+
+The broker's parser checks every command it can find: `&&`/`;`/`|` parts,
+`sh -c` and `eval` bodies, `$(…)`, backticks and `<(…)`, after stripping shell
+keywords, `VAR=` assignments and wrappers such as `sudo`, `env`, `timeout`,
+`nice` and `xargs`. A command with substitutions, or one that pipes into a
+shell, is never auto-allowed and never covered by "Allow for this session".

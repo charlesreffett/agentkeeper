@@ -419,7 +419,7 @@
     "howTitle": "Cómo se aplican las reglas",
     "how": "Cada regla coincide con las primeras palabras de un comando. Usa {'|'} para alternativas, p. ej. git push --force{'|'}-f. Bloquear gana sobre todo; si no, las reglas de rol prevalecen sobre las de proyecto, y estas sobre las globales. Un comando solo se permite si todas sus partes lo están.",
     "level": {
-      "enforced": "Las reglas de bloqueo se cumplen en todos los modos",
+      "enforced": "Las reglas de bloqueo se aplican en todos los modos, comparando las primeras palabras del comando",
       "when-asked": "Las reglas se aplican cuando pregunta antes de ejecutar un comando",
       "none": "Las reglas aún no se aplican"
     },
