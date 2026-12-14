@@ -1,0 +1,92 @@
+{
+  "menu": {
+    "app": {
+      "about": "Acerca de {app}",
+      "checkForUpdates": "Comprobar si hay actualizaciones…",
+      "services": "Servicios",
+      "hide": "Ocultar {app}",
+      "hideOthers": "Ocultar otros",
+      "showAll": "Mostrar todo",
+      "quit": "Salir de {app}"
+    },
+    "file": {
+      "title": "Archivo",
+      "quit": "Salir",
+      "exit": "Salir"
+    },
+    "edit": {
+      "title": "Editar",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "cut": "Cortar",
+      "copy": "Copiar",
+      "paste": "Pegar",
+      "pasteAndMatchStyle": "Pegar y combinar estilo",
+      "delete": "Eliminar",
+      "selectAll": "Seleccionar todo",
+      "speech": "Voz",
+      "startSpeaking": "Iniciar lectura en voz alta",
+      "stopSpeaking": "Detener lectura en voz alta"
+    },
+    "view": {
+      "title": "Ver",
+      "reload": "Recargar",
+      "forceReload": "Forzar recarga",
+      "toggleDevTools": "Mostrar u ocultar herramientas de desarrollo",
+      "actualSize": "Tamaño real",
+      "zoomIn": "Ampliar",
+      "zoomOut": "Reducir",
+      "toggleFullScreen": "Activar o desactivar pantalla completa"
+    },
+    "window": {
+      "title": "Ventana",
+      "minimize": "Minimizar",
+      "zoom": "Ampliar",
+      "close": "Cerrar",
+      "bringAllToFront": "Traer todo al frente"
+    },
+    "voice": {
+      "active": "● Voz activa",
+      "stop": "Detener conversación por voz"
+    }
+  },
+  "dialog": {
+    "mainProcessError": {
+      "title": "Se produjo un error de JavaScript en el proceso principal"
+    },
+    "openExternal": {
+      "title": "¿Abrir enlace externo?",
+      "message": "¿Abrir {host} en tu navegador?",
+      "open": "Abrir en el navegador"
+    },
+    "loadFailed": {
+      "title": "AgentKeeper no pudo cargar"
+    },
+    "startupFailed": {
+      "title": "AgentKeeper no pudo iniciar",
+      "detail": "La aplicación falló durante el inicio.\n\n{message}"
+    },
+    "openProject": {
+      "title": "Abrir proyecto"
+    },
+    "pluginFile": {
+      "filterName": "Complemento de AgentKeeper"
+    },
+    "pluginInstall": {
+      "titleDev": "¿Cargar un complemento de desarrollo sin empaquetar?",
+      "title": "¿Instalar este complemento?",
+      "messageDev": "Los archivos de plugin desempacados son entradas de desarrollo no firmadas y pueden cambiar después de revisarlos.",
+      "message": "Los complementos no están firmados. Confirme el paquete exacto mostrado en AgentKeeper antes de instalar.",
+      "detail": "El complemento se ejecutará dentro del entorno aislado habitual, con los permisos y límites concedidos."
+    },
+    "developerMode": {
+      "title": "¿Habilitar el modo de desarrollador de complementos?",
+      "message": "Los archivos de plugin desempacados son entradas de desarrollo mutables y sin firmar.",
+      "detail": "Los archivos pueden cambiar después de la revisión. Cada cambio inicial de carga y autoridad todavía requiere revisión de permisos y confirmación nativa.",
+      "confirm": "Activar modo desarrollador"
+    }
+  },
+  "notification": {
+    "sessionComplete": "Sesión completa"
+  }
+}

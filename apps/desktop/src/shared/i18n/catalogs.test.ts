@@ -8,11 +8,13 @@ describe('shipped catalogs', () => {
     expect(checkCatalogs(CATALOGS, { untranslatedAllowlist })).toEqual([])
   })
 
-  it('ships English, Russian, and Ukrainian', () => {
+  it('ships English, Russian, Ukrainian, and both Spanish variants', () => {
     expect(SHIPPED_LOCALES).toContain('en')
     expect(SHIPPED_LOCALES).toContain('en-GB')
     expect(SHIPPED_LOCALES).toContain('ru')
     expect(SHIPPED_LOCALES).toContain('uk')
+    expect(SHIPPED_LOCALES).toContain('es-ES')
+    expect(SHIPPED_LOCALES).toContain('es-419')
   })
 
   it('uses British overrides and falls back to English for other messages', () => {
@@ -24,9 +26,22 @@ describe('shipped catalogs', () => {
     expect(t('common.action.save')).toBe('Save')
   })
 
+  it('uses Spanish regional wording and falls back to the shared Spanish catalog', () => {
+    const spain = createAppI18n({ locale: 'es-ES', includePseudo: false, development: false })
+    const latinAmerica = createAppI18n({ locale: 'es-419', includePseudo: false, development: false })
+    const es = bindTranslate(() => spain)
+    const latam = bindTranslate(() => latinAmerica)
+    expect(es('settings.appearance.colorScheme')).toBe('Combinación de colores')
+    expect(latam('settings.appearance.colorScheme')).toBe('Esquema de colores')
+    expect(es('common.action.save')).toBe('Guardar')
+    expect(latam('common.action.save')).toBe('Guardar')
+  })
+
   it.each([
     ['ru', 'Сохранить', ['1 новое сообщение', '2 новых сообщения', '5 новых сообщений']],
     ['uk', 'Зберегти', ['1 нове повідомлення', '2 нові повідомлення', '5 нових повідомлень']],
+    ['es-ES', 'Guardar', ['1 mensaje nuevo', '2 mensajes nuevos', '5 mensajes nuevos']],
+    ['es-419', 'Guardar', ['1 mensaje nuevo', '2 mensajes nuevos', '5 mensajes nuevos']],
   ] as const)('renders %s messages and plural forms', (locale, save, messages) => {
     const i18n = createAppI18n({ locale, includePseudo: false, development: false })
     const t = bindTranslate(() => i18n)

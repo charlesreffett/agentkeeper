@@ -1,0 +1,177 @@
+{
+  "addRolePanel": {
+    "roles": "Roles",
+    "newRole": "Nuevo rol",
+    "name": "NOMBRE",
+    "icon": "ICONO",
+    "accent": "ACENTO",
+    "defaultModel": "MODELO PREDETERMINADO",
+    "tagline": "DESCRIPCIÓN BREVE",
+    "createAdd": "Crear & añadir",
+    "noRolesFound": "No se encontraron roles",
+    "searchRoles": "Buscar roles…",
+    "architect": "Arquitecto",
+    "developer": "Desarrollador",
+    "devOps": "DevOps",
+    "qATester": "Control de calidad / pruebas",
+    "reviewer": "Revisor",
+    "writer": "Escritor",
+    "analyst": "Analista",
+    "security": "Seguridad",
+    "automation": "Automatización",
+    "plannerAI": "Planificador / IA",
+    "addHint": "Haz clic en un rol para soltarlo en el lienzo.",
+    "namePlaceholder": "p. ej., analista de rendimiento",
+    "taglinePlaceholder": "Una línea sobre lo que hace"
+  },
+  "agencyDetailPanel": {
+    "agency": "Agencia",
+    "entryPoints": "Puntos de entrada",
+    "flows": "Flujos",
+    "id": "ID",
+    "scope": "Ámbito de aplicación",
+    "project": "Proyecto",
+    "global": "Global",
+    "name": "Nombre",
+    "description": "Descripción",
+    "notes": "Notas",
+    "saveChanges": "Guardar cambios",
+    "deleteAgency": "Borrar agencia…",
+    "anyToAny": "Cualquier-a-cualquier",
+    "flowCount": "{count} flujo | {count} flujos",
+    "confirmDelete": "¿Borrar \"{name}\"? Esto no se puede deshacer.",
+    "nameRequired": "Se requiere el nombre.",
+    "invalidId": "La identificación debe ser letras minúsculas, dígitos o guiones."
+  },
+  "agencyList": {
+    "noDescription": "(sin descripción)",
+    "roleCount": "{count} rol | {count} roles",
+    "empty": "No hay agencias todavía. Crear roles primero, luego agruparlos en una agencia."
+  },
+  "connectionPanel": {
+    "connection": "Conexión",
+    "flipDirection": "Voltear dirección",
+    "removeConnection": "Eliminar la conexión"
+  },
+  "newAgencyModal": {
+    "newAgency": "Nueva agencia",
+    "name": "Nombre",
+    "id": "ID",
+    "autoFromName": "· Auto desde el nombre",
+    "description": "Descripción",
+    "readyToCreate": "Listos para crear.",
+    "create": "Crear",
+    "namePlaceholder": "Equipo de entrega",
+    "idPlaceholder": "Equipo de entrega",
+    "descriptionPlaceholder": "Planes PM, implementaciones Dev, revisiones de QA",
+    "noRoles": "No hay roles disponibles. Crear roles primero.",
+    "idRequired": "Pon una identificación.",
+    "nameRequired": "Pon un nombre.",
+    "invalidId": "La identificación debe ser letras minúsculas, dígitos o guiones.",
+    "entryRequired": "Marca al menos un rol como punto de entrada.",
+    "roleRequired": "Agrega al menos un rol."
+  },
+  "newAgencyTransfer": {
+    "searchAvailableRoles": "Buscar roles disponibles…",
+    "remove": "Eliminar",
+    "noMatches": "No hay coincidencias.",
+    "allRolesAdded": "Todos los roles añadidos.",
+    "markAsEntryPoint": "Marcar como punto de entrada",
+    "selectedCount": "{count} seleccionado",
+    "entryRequired": "Marca ≥1 entrada",
+    "empty": "No hay roles seleccionados. Haz clic en un rol a la izquierda para añadirlo.",
+    "unmarkEntry": "Punto de entrada: haz clic para desmarcar"
+  },
+  "roleInAgencyPanel": {
+    "agentThisAgency": "Agente · Esta Agencia",
+    "placement": "Colocación",
+    "entryPoint": "Punto de entrada",
+    "openMessaging": "Abrir mensajería",
+    "instances": "Instancias",
+    "parallelCopies": "copias paralelas",
+    "min": "Mín.",
+    "max": "Máx.",
+    "runPolicy": "Ejecutar la política",
+    "onFailure": "En caso de fallo",
+    "pauseForReview": "Pausa para revisión",
+    "openRoleEditor": "Abrir editor de roles",
+    "removeFromThisAgency": "Eliminar de esta agencia",
+    "fixed": "Fijo",
+    "elastic": "Elástico",
+    "block": "Bloque",
+    "continue": "Continuar",
+    "retry": "Reintentar",
+    "elasticDescription": "Mantiene a {min} caliente, crece a {max} bajo carga. Las instancias de desbordamiento descargan su trabajo y se retiran cuando están inactivos.",
+    "entryHint": "Recibe el billete primero",
+    "messagingHint": "Cualquiera-a-cualquier, ignora bordes cableados",
+    "reviewHint": "Sostenga la salida de este agente para un humano antes de la entrega",
+    "fixedDescription": "Cada instancia comienza con la sesión y se queda toda su vida.",
+    "blockDescription": "Un fracaso aquí detiene a toda la agencia.",
+    "continueDescription": "Otros agentes proceden; este fracaso se nota.",
+    "retryDescription": "El agente se vuelve a procesar hasta el límite de ejecución antes de continuar."
+  },
+  "agencyInstanceNode": {
+    "entry": "entrada",
+    "collapseInstances": "Casos de colapso"
+  },
+  "agencyRoleNode": {
+    "entry": "entrada",
+    "open": "abierto",
+    "collapseInstances": "Casos de colapso",
+    "expandInstances": "Expandir instancias"
+  },
+  "anyToAnyOverlay": {
+    "hint": "Cualquier mensaje — añadir un flujo para restringir la comunicación"
+  },
+  "flowCanvas": {
+    "dragToConnect": "arrastrar para conectar",
+    "toDelete": "• Eliminar"
+  },
+  "gradientEdge": {
+    "removeConnection": "Eliminar la conexión"
+  },
+  "useFlowGraph": {
+    "cannotRemoveEntryPoint": "No se puede eliminar el punto de entrada",
+    "entryRequiredHint": "Marca otro rol como el punto de entrada antes de eliminar éste."
+  },
+  "agenciesView": {
+    "newAgency": "Nueva agencia",
+    "saved": "Guardado",
+    "addRole": "Añadir rol",
+    "empty": "Selecciona una agencia para ver su gráfico"
+  },
+  "rolesView": {
+    "newRole": "Nuevo rol",
+    "idFilename": "ID (nombre del archivo)",
+    "name": "Nombre",
+    "description": "Descripción",
+    "defaultModel": "Modelo predeterminado",
+    "effort": "Esfuerzo",
+    "sdkDefault": "Valor predeterminado del SDK",
+    "generateWithAi": "Generar con IA",
+    "systemPrompt": "Indicación del sistema",
+    "generating": "Generando…",
+    "generate": "Generar",
+    "noDescription": "(sin descripción)",
+    "confirmRemove": "¿Quitar el rol \"{name}\" ({scope})?",
+    "empty": "Todavía no hay roles. Crea uno — viven en {projectPath} (proyecto) o {globalPath} (global).",
+    "generatePlaceholder": "Describe el rol, por ejemplo, \"Un desarrollador TypeScript que escribe pruebas y revisa PRs\"",
+    "selectHint": "Selecciona un rol para editar, o crea uno nuevo.",
+    "systemPromptHint": "Se ha añadido al prompt de sistema predeterminado de Claude Code: no es necesario repetir el comportamiento básico.",
+    "idPlaceholder": "desarrollador",
+    "namePlaceholder": "Desarrollador",
+    "descriptionPlaceholder": "Desarrollador completo centrado en código limpio",
+    "systemPromptPlaceholder": "Eres un desarrollador senior centrado en…",
+    "nameRequired": "Se requiere el nombre.",
+    "idRequired": "Se requiere identificación.",
+    "invalidId": "El ID debe ser letras minúsculas, dígitos y guiones, utilizados como nombre de archivo."
+  },
+  "graph": {
+    "elasticGroup": "Elástico · bajo demanda"
+  },
+  "scope": {
+    "project": "proyecto",
+    "global": "global",
+    "plugin": "complemento"
+  }
+}
