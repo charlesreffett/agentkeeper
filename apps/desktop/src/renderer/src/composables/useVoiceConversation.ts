@@ -12,6 +12,7 @@ export function useVoiceConversation(
   status: () => string | undefined,
   composer: () => InstanceType<typeof MessageInput> | null,
   interrupt: () => Promise<void>,
+  language?: () => string | undefined,
 ) {
   const { settings } = useSettingsQuery()
   const config = computed(() => settings.value?.voice)
@@ -117,7 +118,7 @@ export function useVoiceConversation(
     if (phase.value === 'working') reply.push(...chunks)
     return true
   }
-  const autoRead = useSpeechOutput(id, receive)
+  const autoRead = useSpeechOutput(id, receive, language)
   async function speak() {
     mic.cancel()
     const current = ++epoch
@@ -127,7 +128,7 @@ export function useVoiceConversation(
     void mic.start()
     const chunks = reply
     reply = []
-    await player.speak(chunks)
+    await player.speak(chunks, language?.())
     if (current === epoch && phase.value === 'speaking') {
       mic.cancel()
       listen()

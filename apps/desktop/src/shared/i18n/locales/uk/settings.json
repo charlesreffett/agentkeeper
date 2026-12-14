@@ -10,7 +10,12 @@
     "restartNotice": "Текстове меню та мови перемикача за замовчуванням.",
     "restartNow": "Решта зараз",
     "changed": "Зміна мови",
-    "formatChanged": "Змінено регіональний формат"
+    "formatChanged": "Змінено регіональний формат",
+    "sessionLanguage": "Мова сеансів",
+    "sessionLanguageHint": "Мова, якою відповідають агенти. У кожному сеансі її можна змінити.",
+    "sessionLanguageApp": "Як мова застосунку",
+    "sessionLanguageNone": "Без вказівки",
+    "sessionLanguageChanged": "Мову сеансів змінено"
   },
   "appearance": {
     "scheme": {

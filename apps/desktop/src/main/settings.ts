@@ -8,6 +8,7 @@ import {
 } from '../shared/ipc-contract'
 import { DEFAULT_LOCALE, MATCH_SYSTEM_FORMAT, isValidFormatTag } from '../shared/i18n/locales'
 import { isUiLocale } from '../shared/i18n/messages'
+import { DEFAULT_SESSION_LANGUAGE, isSessionLanguageSetting } from '../shared/session-language'
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE, clampFontSize, normalizeThemeSettings } from '../shared/theme'
 
 const DEFAULTS: AppSettings = {
@@ -15,6 +16,7 @@ const DEFAULTS: AppSettings = {
   locale: DEFAULT_LOCALE,
   localeChosen: false,
   regionalFormat: MATCH_SYSTEM_FORMAT,
+  defaultSessionLanguage: DEFAULT_SESSION_LANGUAGE,
   pluginDeveloperMode: false,
   defaultModel: 'default',
   defaultEffort: 'medium',
@@ -71,6 +73,9 @@ function read(): AppSettings {
     merged.localeChosen = merged.localeChosen === true
     if (typeof merged.regionalFormat !== 'string' || (merged.regionalFormat !== MATCH_SYSTEM_FORMAT && !isValidFormatTag(merged.regionalFormat))) {
       merged.regionalFormat = MATCH_SYSTEM_FORMAT
+    }
+    if (!isSessionLanguageSetting(merged.defaultSessionLanguage)) {
+      merged.defaultSessionLanguage = DEFAULTS.defaultSessionLanguage
     }
     // Guard against stale / malformed data on disk (e.g. an older
     // settings.json written before `defaultEffort` existed, or a manual

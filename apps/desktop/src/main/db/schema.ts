@@ -24,6 +24,8 @@ export const sessions = sqliteTable('sessions', {
   startedAt: integer('started_at').notNull(),
   lastActivityAt: integer('last_activity_at').notNull(),
   lastUserMessageAt: integer('last_user_message_at'),
+  /** null = created before session languages existed; no instruction. */
+  responseLanguage: text('response_language'),
 })
 
 export const agents = sqliteTable('agents', {

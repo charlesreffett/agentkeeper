@@ -259,6 +259,7 @@ The variant matters to the model. It affects spelling, vocabulary, and forms of
 address such as *vosotros* or *ustedes*.
 
 - **Changing it mid-session.** The system prompt is fixed once a harness session starts. A change mid-session is sent as a short system note prepended to the next user turn, the same way steering text is delivered, and the column is updated. A resumed session gets the current value in its rebuilt system prompt.
+  The note is wrapped in `<agentkeeper-session-note>` tags. `shared/transcript-history.ts` strips it when a transcript is read back, and live transcript events never carry it, so the user sees only what they typed. A message that starts with `/` is sent without the note so slash commands still work. The note goes out with the next plain message.
 - **Agencies.** Every agent instance in the session gets the instruction, so peer agents that reply to the user use the same language. Messages between agents follow the same rule, because they are read in the monitor view.
 - **Plans.** Plan titles and step text are shown in the UI, so plan agents write them in the session language. Plan *prompts* stay English.
 - **Voice.** When the session language is set, read-aloud (TTS) for that session uses it instead of the app locale (§6.7).
@@ -455,6 +456,8 @@ change any English copy.
 - Add `docs/i18n/contributing.md`, covering how to add a string and how to add a language.
 
 ### Phase 1b: Session language (`feat/session-language`)
+
+**Status: shipped.** The code is in `shared/session-language.ts`, migration 011 (`sessions.response_language`), and `agent.ts` (`startSession`, `setResponseLanguage`). Sessions that existed before this migration have `null` and get no instruction until the user picks a language.
 
 This can ship in parallel with Phase 2. It is useful before any translation
 lands, because the models already speak these languages.

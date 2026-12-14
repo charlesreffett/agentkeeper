@@ -88,6 +88,12 @@
       "epoch": 1,
       "revision": 9,
       "source": "release:desktop-v0.4.0"
+    },
+    {
+      "file": "releases/commit-0f53749bce82.sql",
+      "epoch": 1,
+      "revision": 10,
+      "source": "commit:0f53749bce82"
     }
   ]
 }

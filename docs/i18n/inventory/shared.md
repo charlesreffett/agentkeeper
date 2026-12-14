@@ -1,6 +1,6 @@
 # Shared — labels and messages crossing main ↔ renderer
 
-60 strings in 7 files. [Back to index](README.md)
+65 strings in 8 files. [Back to index](README.md)
 
 ## `apps/desktop/src/shared/file-mentions.ts` (1)
 
@@ -91,8 +91,18 @@
 | 52 | script | agent | Progress and open work |
 | 53 | script | agent | Recent conversation |
 
+## `apps/desktop/src/shared/session-language.ts` (5)
+
+| Line | Kind | Audience | String |
+| ---: | --- | --- | --- |
+| 34 | script | agent | Reply to the user in ${…} unless they ask for another language.  |
+| 35 | script | agent | Keep code, identifiers, commit messages, and branch names in the project's existing conventions.  |
+| 36 | script | agent | Plan titles and step text are shown to the user, so write them in ${…} too. |
+| 41 | script | agent | The session no longer has a reply-language preference. Reply in whatever language fits the conversation. |
+| 42 | script | agent | ${…}⏎The user changed this session's reply language. ${…}⏎${…}⏎⏎ |
+
 ## `apps/desktop/src/shared/transcript-history.ts` (1)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
-| 5 | script | agent | Prior conversation for context only. Check the current workspace before continuing. The current request follows the closing tag. |
+| 6 | script | agent | Prior conversation for context only. Check the current workspace before continuing. The current request follows the closing tag. |

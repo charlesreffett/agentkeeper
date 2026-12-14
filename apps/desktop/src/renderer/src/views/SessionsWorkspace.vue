@@ -55,6 +55,7 @@ const settings = ref<AppSettings>({
   locale: 'en',
   localeChosen: false,
   regionalFormat: 'match',
+  defaultSessionLanguage: 'app',
   pluginDeveloperMode: false,
   defaultModel: 'default',
   defaultEffort: 'medium',

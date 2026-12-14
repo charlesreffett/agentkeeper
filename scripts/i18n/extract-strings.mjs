@@ -357,7 +357,7 @@ const PLUGIN_RUNTIME = /src\/(main\/(plugin-work-item-policy|plugin-host|plugin-
 const AGENT_TEXT = /^(You are|You generate|Analyze this task|Execute the following|Revise the steps|Generate an agent|Create an agent skill|Use the "|Your previous turn was interrupted|Check what you already completed)|\b(update_plan|create_plan|get_plan|report_progress|send_messages?|review_push|MCP tool)\b/
 for (const e of entries) {
   e.area = AREAS.find((a) => a.match(e.file)).id
-  if (e.file.includes('/shared/prompts/') || e.file.endsWith('renderer/src/lib/composerPrediction.ts') || /\/shared\/(session-context|file-mentions|transcript-history)\.ts$/.test(e.file) || AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
+  if (e.file.includes('/shared/prompts/') || e.file.endsWith('renderer/src/lib/composerPrediction.ts') || /\/shared\/(session-context|session-language|file-mentions|transcript-history)\.ts$/.test(e.file) || AGENT_TEXT.test(e.text) || (e.area === 'main-llm' && !/^(error|toast|native-dialog|prop:message)/.test(e.kind))) e.audience = 'agent'
   // The i18n machinery itself holds endonyms and model-facing language names.
   // The plugin runtime's errors go to plugin authors over the protocol (§6.5).
   else if (PLUGIN_RUNTIME.test(e.file)) e.audience = 'developer'

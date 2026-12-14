@@ -3,6 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronLeft, ChevronRight, Circle as CircleIcon, CircleCheckBig, CornerDownRight, FileCode2, GitBranch, Layers, ListTodo, Loader2, Play, Tag, User2 } from '@/components/icons/app-icons'
 import TokenBreakdownPopover from './TokenBreakdownPopover.vue'
+import SessionLanguagePicker from '@/components/SessionLanguagePicker.vue'
+import { useSessionLanguage } from '@/composables/useSessionLanguage'
+import type { ResponseLanguage } from '@shared/session-language'
 import { useSessionStore } from '@/stores/sessions'
 import { formatCost, formatRelativeTime } from '@/lib/format'
 import { useModelsQuery } from '@/composables/useModelsQuery'
@@ -26,6 +29,12 @@ const router = useRouter()
 const { resolvedLabelFor } = useModelsQuery(() => store.getSession(props.rootSessionId)?.harnessId)
 
 const rootSession = computed(() => store.getSession(props.rootSessionId))
+const { effectiveLanguage } = useSessionLanguage()
+const responseLanguage = computed(() => effectiveLanguage(rootSession.value?.responseLanguage))
+
+async function changeResponseLanguage(language: ResponseLanguage) {
+  if (language !== responseLanguage.value) await store.setResponseLanguage(props.rootSessionId, language)
+}
 
 // ─── Agent list ───────────────────────────────────────────────────────────────
 
@@ -448,6 +457,10 @@ async function reconnectMcp() {
           <div class="flex items-center justify-between gap-2">
             <span class="text-muted-foreground shrink-0">{{ t('sessions.context.model') }}</span>
             <span class="font-mono text-primary truncate text-right">{{ resolvedLabelFor(rootSession?.model ?? null) }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted-foreground shrink-0">{{ t('sessions.context.replyLanguage') }}</span>
+            <SessionLanguagePicker :model-value="responseLanguage" @update:model-value="changeResponseLanguage" />
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-muted-foreground shrink-0">{{ t('sessions.context.turns') }}</span>

@@ -8,7 +8,7 @@ const h = vi.hoisted(() => {
   const agents = new Map<string, Record<string, unknown>>()
   const sessions = new Map<string, Record<string, unknown>>()
   const rows = new Map<string, unknown>()
-  return { sent, agents, sessions, rows, harness: null as unknown }
+  return { sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string }
 })
 
 vi.mock('./context-store', () => ({
@@ -61,9 +61,10 @@ vi.mock('./session-registry', () => ({
   getAgent: (id: string) => h.agents.get(id) ?? null,
   listAgentsBySession: (id: string) => [...h.agents.values()].filter((a) => a['sessionLocalId'] === id),
   computeSessionStatus: () => 'idle',
+  launchResponseLanguage: (requested?: string) => requested && requested !== 'app' ? requested : h.language,
 }))
 
-import { previewContext, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
+import { previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -74,6 +75,7 @@ class FakeHarness {
   readonly capabilities: { inputDelivery: 'next-step' | 'next-turn' }
   readonly received: string[] = []
   readonly cancelled: string[] = []
+  readonly systemPrompts: Array<string | undefined> = []
   private emit: ((event: Event | null) => void) | null = null
   private backlog: Array<Event | null> = []
   private cliQueue: Msg[] = []
@@ -101,8 +103,9 @@ class FakeHarness {
     }
   }
 
-  runSession(_prompt: string, options: { messageQueue: AsyncIterable<Msg>; inputControl: { cancelQueued?: (uuid: string) => Promise<boolean> } }) {
+  runSession(_prompt: string, options: { messageQueue: AsyncIterable<Msg>; inputControl: { cancelQueued?: (uuid: string) => Promise<boolean> }; systemPrompt?: string }) {
     const self = this
+    this.systemPrompts.push(options.systemPrompt)
     const iterator = options.messageQueue[Symbol.asyncIterator]()
     if (this.capabilities.inputDelivery === 'next-step') {
       options.inputControl.cancelQueued = async (uuid) => {
@@ -168,6 +171,7 @@ async function start(delivery: 'next-step' | 'next-turn', id: string) {
 beforeEach(() => {
   h.sent.length = 0
   h.rows.clear()
+  h.language = 'none'
 })
 
 describe('queued input on a next-turn harness', () => {
@@ -660,5 +664,72 @@ describe('switching execution targets', () => {
     expect(userEvents()).toEqual(['first', 'queued'])
     target.endTurn()
     await flush()
+  })
+})
+
+describe('session reply language', () => {
+  it('stores the launch default and names the variant in the system prompt', async () => {
+    h.language = 'es-419'
+    const harness = await start('next-turn', 'lang-default')
+    expect(h.sessions.get('lang-default')?.['responseLanguage']).toBe('es-419')
+    expect(harness.systemPrompts[0]).toContain('Reply to the user in Latin American Spanish unless they ask for another language.')
+  })
+
+  it('uses an explicit launch choice over the default', async () => {
+    h.language = 'en'
+    const harness = new FakeHarness('next-turn')
+    h.harness = harness
+    await startSession({ localId: 'lang-explicit', projectPath: '/tmp/project', initialPrompt: 'first', responseLanguage: 'fr-CA' } as never)
+    await flush()
+    expect(h.sessions.get('lang-explicit')?.['responseLanguage']).toBe('fr-CA')
+    expect(harness.systemPrompts[0]).toContain('Canadian French')
+  })
+
+  it('adds no instruction when the session has none', async () => {
+    const harness = await start('next-turn', 'lang-none')
+    expect(h.sessions.get('lang-none')?.['responseLanguage']).toBe('none')
+    expect(harness.systemPrompts[0]).toBeUndefined()
+  })
+
+  it('rebuilds a resumed session with its stored language, not the current default', async () => {
+    h.language = 'uk'
+    await start('next-turn', 'lang-resume')
+    await interruptSession('lang-resume')
+    await flush()
+    h.language = 'ru'
+    const resumed = new FakeHarness('next-turn')
+    h.harness = resumed
+    await sendInput('lang-resume', 'again')
+    await flush()
+    expect(resumed.systemPrompts[0]).toContain('Reply to the user in Ukrainian')
+  })
+
+  it('sends a mid-session change with the next turn and keeps it out of the transcript', async () => {
+    const harness = await start('next-turn', 'lang-change')
+    setResponseLanguage('lang-change', 'en-GB')
+    expect(h.sessions.get('lang-change')?.['responseLanguage']).toBe('en-GB')
+    await sendInput('lang-change', 'second')
+    harness.endTurn()
+    await flush()
+    expect(harness.received[1]).toMatch(/^<agentkeeper-session-note>\n.*British English[\s\S]*<\/agentkeeper-session-note>\n\nsecond$/)
+    expect(userEvents()).toEqual(['first', 'second'])
+
+    await sendInput('lang-change', 'third')
+    harness.endTurn()
+    await flush()
+    expect(harness.received[2]).toBe('third')
+  })
+
+  it('holds the note back from a slash command', async () => {
+    const harness = await start('next-turn', 'lang-slash')
+    setResponseLanguage('lang-slash', 'ru')
+    await sendInput('lang-slash', '/compact')
+    harness.endTurn()
+    await flush()
+    expect(harness.received[1]).toBe('/compact')
+    await sendInput('lang-slash', 'next')
+    harness.endTurn()
+    await flush()
+    expect(harness.received[2]).toContain('Reply to the user in Russian')
   })
 })

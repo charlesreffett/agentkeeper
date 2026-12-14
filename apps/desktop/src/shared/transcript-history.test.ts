@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionTranscript, TranscriptEvent } from './ipc-contract'
 import { historyPrefix, readAgentEvents } from './transcript-history'
+import { responseLanguageNote } from './session-language'
 
 function message(role: 'assistant' | 'user', text: string): TranscriptEvent {
   return { role, kind: role, content: [{ type: 'text', text }] } as TranscriptEvent
@@ -19,6 +20,15 @@ describe('transcript transfer', () => {
     expect(events.map(e => e.harnessId)).toEqual(['claude-code', 'codex'])
     expect(events[1]?.content).toEqual([{ type: 'text', text: 'continue' }])
     expect(historyPrefix(events, 'do the work').match(/<agentkeeper-history>/g)).toHaveLength(1)
+  })
+
+  it('hides a reply-language note from the user turn it rode along with', async () => {
+    const noted = message('user', responseLanguageNote('fr') + 'next step')
+    const alone = { ...message('user', 'x'), content: [{ type: 'text', text: responseLanguageNote('fr') }, { type: 'image', source: {} }] } as TranscriptEvent
+    const read = vi.fn(async () => ({ events: [noted, alone] } as SessionTranscript))
+    const events = await readAgentEvents({ harnessId: 'claude-code', sdkSessionId: 'one' }, null, read)
+    expect(events[0]?.content).toEqual([{ type: 'text', text: 'next step' }])
+    expect(events[1]?.content).toEqual([{ type: 'image', source: {} }])
   })
 
   it('prioritizes recent visible text and excludes internal blocks and side conversations', () => {

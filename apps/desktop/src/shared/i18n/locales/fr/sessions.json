@@ -88,7 +88,8 @@
     "branch": "Branche",
     "filesChanged": "Fichiers modifiés",
     "loading": "Chargement…",
-    "noChanges": "Aucune modification détectée"
+    "noChanges": "Aucune modification détectée",
+    "replyLanguage": "Langue des réponses"
   },
   "contextDialog": {
     "imageDamaged": "Image manquante ou endommagée. Désélectionnez-la avant de continuer.",
@@ -487,5 +488,10 @@
   },
   "list": {
     "noUserMessage": "(aucun message de l’utilisateur)"
+  },
+  "language": {
+    "label": "Langue des réponses",
+    "none": "Aucune consigne",
+    "noneDescription": "Le modèle choisit la langue de réponse."
   }
 }

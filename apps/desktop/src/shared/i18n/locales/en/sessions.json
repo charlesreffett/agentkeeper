@@ -88,7 +88,8 @@
     "branch": "Branch",
     "filesChanged": "Files Changed",
     "loading": "Loading…",
-    "noChanges": "No changes detected"
+    "noChanges": "No changes detected",
+    "replyLanguage": "Reply language"
   },
   "contextDialog": {
     "imageDamaged": "Image missing or damaged. Deselect it before continuing.",
@@ -487,5 +488,10 @@
   },
   "list": {
     "noUserMessage": "(no user message)"
+  },
+  "language": {
+    "label": "Reply language",
+    "none": "No instruction",
+    "noneDescription": "The model chooses the reply language."
   }
 }

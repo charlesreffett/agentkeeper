@@ -313,6 +313,8 @@ export interface Session {
   workItem: WorkItemReference | null
   title: string | null
   planState: PlanTodo[] | null
+  /** Reply language resolved at launch. null = created before session languages; no instruction. */
+  responseLanguage?: import('./session-language').ResponseLanguage | null
   /** Computed — not stored; populated by registry queries. */
   agentCount?: number
 }
@@ -374,6 +376,8 @@ export interface StartSessionParams {
   isEntryPoint?: boolean
   /** IDs of McpServerEntry entries from AppSettings.mcpServers to activate for this session. */
   mcpServerIds?: string[]
+  /** Reply language for a new session. Omitted = `defaultSessionLanguage`. Ignored when attaching to an existing session. */
+  responseLanguage?: import('./session-language').SessionLanguageSetting
 }
 
 export interface AddAgentParams {
@@ -576,6 +580,8 @@ export interface StartAgencyParams {
   /** Harness adapter used by every member of this agency. */
   harnessId?: string
   workItem?: WorkItemReference | null
+  /** Reply language for every member. Omitted = `defaultSessionLanguage`. */
+  responseLanguage?: import('./session-language').SessionLanguageSetting
 }
 
 export interface AgencyInstanceSession {
@@ -720,6 +726,8 @@ export interface AppSettings {
   localeChosen: boolean
   /** BCP-47 tag for dates and numbers, or `'match'` to follow the system region. */
   regionalFormat: string
+  /** Reply language new sessions start with. */
+  defaultSessionLanguage: import('./session-language').SessionLanguageSetting
   /** Explicit user consent for loading mutable unpacked plugins. Default false. */
   pluginDeveloperMode: boolean
   defaultModel: string
@@ -1338,6 +1346,8 @@ export interface AgentKeeperApi {
     saveContext: (id: string, choice: import('./session-context').ContextChoice) => Promise<void>
     setModel: (localId: string, model: string, harnessId?: string, choice?: import('./session-context').ContextChoice) => Promise<SetModelResult>
     setEffort: (localId: string, effort: RoleEffort) => Promise<void>
+    /** Change a session's reply language; agents hear about it on their next turn. */
+    setResponseLanguage: (sessionLocalId: string, language: import('./session-language').ResponseLanguage) => Promise<void>
     setPermissionMode: (localId: string, mode: PermissionMode) => Promise<void>
     listUsageLimitHolds: () => Promise<UsageLimitHold[]>
     setUsageLimitAutoContinue: (agentLocalId: string, enabled: boolean) => Promise<UsageLimitHold | null>
@@ -1709,6 +1719,7 @@ export const IPC_CHANNELS = {
   sessionsSaveContext: 'sessions:saveContext',
   sessionsSetModel: 'sessions:setModel',
   sessionsSetEffort: 'sessions:setEffort',
+  sessionsSetResponseLanguage: 'sessions:setResponseLanguage',
   sessionsSetPermissionMode: 'sessions:setPermissionMode',
   sessionsListUsageLimitHolds: 'sessions:listUsageLimitHolds',
   sessionsSetUsageLimitAutoContinue: 'sessions:setUsageLimitAutoContinue',

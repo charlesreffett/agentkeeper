@@ -88,7 +88,8 @@
     "branch": "Subdivisión",
     "filesChanged": "Archivos cambiados",
     "loading": "Cargando…",
-    "noChanges": "No se detectaron cambios"
+    "noChanges": "No se detectaron cambios",
+    "replyLanguage": "Idioma de respuesta"
   },
   "contextDialog": {
     "imageDamaged": "Imagen perdida o dañada. Deseleccione antes de continuar.",
@@ -487,5 +488,10 @@
   },
   "list": {
     "noUserMessage": "(sin mensaje de usuario)"
+  },
+  "language": {
+    "label": "Idioma de respuesta",
+    "none": "Sin indicación",
+    "noneDescription": "El modelo elige el idioma de respuesta."
   }
 }

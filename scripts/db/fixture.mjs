@@ -50,7 +50,7 @@ fs.rmSync(build, { recursive: true, force: true })
 fs.mkdirSync(build, { recursive: true })
 const output = path.join(build, 'result.json')
 try {
-  const archive = execFileSync('git', ['archive', sha, 'apps/desktop/src/main/db', 'apps/desktop/src/shared'], { cwd: root })
+  const archive = execFileSync('git', ['archive', sha, 'apps/desktop/src/main/db', 'apps/desktop/src/shared'], { cwd: root, maxBuffer: 256 * 1024 * 1024 })
   execFileSync('tar', ['-x', '-C', build], { input: archive })
   const dbDirectory = path.join(build, 'apps/desktop/src/main/db')
   if (!fs.existsSync(path.join(dbDirectory, 'index.ts'))) throw new Error(`${ref} has no desktop database module`)

@@ -4,10 +4,14 @@ import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useLocale } from '@/composables/useLocale'
 import { t } from '@/i18n'
-import { MATCH_SYSTEM_FORMAT, isValidFormatTag, type UiLocale } from '@shared/i18n/locales'
+import { LOCALE_DEFINITIONS, MATCH_SYSTEM_FORMAT, isValidFormatTag, type LocaleId, type UiLocale } from '@shared/i18n/locales'
 import { createFormatters } from '@shared/i18n/format'
+import { DEFAULT_SESSION_LANGUAGE, type SessionLanguageSetting } from '@shared/session-language'
+import { useSettingsQuery } from '@/composables/useSettingsQuery'
 
 const { state, format, setLocale, setRegionalFormat, relaunch } = useLocale()
+const { settings, saveSettings } = useSettingsQuery()
+const sessionLanguageIds = Object.keys(LOCALE_DEFINITIONS) as LocaleId[]
 
 // Regions people pick most often for the shipped and planned languages. The
 // system tag is always added, so an unlisted region still round-trips.
@@ -52,6 +56,11 @@ async function onLocaleChange(event: Event) {
   toast.success(t('settings.language.changed'))
 }
 
+async function onSessionLanguageChange(event: Event) {
+  await saveSettings({ defaultSessionLanguage: (event.target as HTMLSelectElement).value as SessionLanguageSetting })
+  toast.success(t('settings.language.sessionLanguageChanged'))
+}
+
 async function onFormatChange(event: Event) {
   await setRegionalFormat((event.target as HTMLSelectElement).value)
   toast.success(t('settings.language.formatChanged'))
@@ -91,6 +100,22 @@ async function onFormatChange(event: Event) {
         </select>
       </label>
       <p class="px-4 py-3 text-xs text-muted-foreground">{{ t('settings.language.preview', { sample: preview }) }}</p>
+      <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-medium">{{ t('settings.language.sessionLanguage') }}</span>
+          <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.language.sessionLanguageHint') }}</span>
+        </span>
+        <select
+          :value="settings?.defaultSessionLanguage ?? DEFAULT_SESSION_LANGUAGE"
+          :disabled="!settings"
+          class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-60"
+          @change="onSessionLanguageChange"
+        >
+          <option value="app">{{ t('settings.language.sessionLanguageApp') }}</option>
+          <option v-for="id in sessionLanguageIds" :key="id" :value="id">{{ LOCALE_DEFINITIONS[id].endonym }}</option>
+          <option value="none">{{ t('settings.language.sessionLanguageNone') }}</option>
+        </select>
+      </label>
       <div v-if="state.restartPending" class="flex items-center gap-3 px-4 py-3">
         <p class="min-w-0 flex-1 text-xs text-muted-foreground">{{ t('settings.language.restartNotice') }}</p>
         <Button size="sm" variant="outline" @click="relaunch">{{ t('settings.language.restartNow') }}</Button>

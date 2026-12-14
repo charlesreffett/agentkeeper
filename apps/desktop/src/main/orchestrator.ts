@@ -1391,6 +1391,7 @@ export async function startAgency(
     lastActivityAt: sessionNow,
     lastUserMessageAt: null,
     planState: null,
+    responseLanguage: registry.launchResponseLanguage(params.responseLanguage),
   })
 
   const runtime: RuntimeAgency = {

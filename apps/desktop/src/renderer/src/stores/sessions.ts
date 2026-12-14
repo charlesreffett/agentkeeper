@@ -26,6 +26,7 @@ import { playNotificationSound } from '@/lib/notificationSound'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
+import type { ResponseLanguage } from '@shared/session-language'
 
 /** Renderer-only configuration captured while a session is still a draft. */
 export interface DraftSessionConfig {
@@ -290,6 +291,14 @@ export const useSessionStore = defineStore('sessions', () => {
 
   function usageLimitHoldsFor(sessionId: string): UsageLimitHold[] {
     return Object.values(usageLimitHolds).filter((h) => h.sessionId === sessionId)
+  }
+
+  /** A draft keeps the choice for launch; a started session hears about it on its next turn. */
+  async function setResponseLanguage(id: string, language: ResponseLanguage) {
+    const session = sessions[id]
+    if (!session) return
+    if (!session.isDraft) await window.agentkeeper.sessions.setResponseLanguage(id, language)
+    session.responseLanguage = language
   }
 
   async function setUsageLimitAutoContinue(agentLocalId: string, enabled: boolean) {
@@ -1041,6 +1050,7 @@ export const useSessionStore = defineStore('sessions', () => {
           : {}),
         ...(draft.model ? { model: draft.model } : {}),
         ...(draft.harnessId ? { harnessId: draft.harnessId } : {}),
+        ...(draft.responseLanguage ? { responseLanguage: draft.responseLanguage } : {}),
       })
       delete sessions[localId]
       void window.agentkeeper.drafts.clear(localId)
@@ -1061,6 +1071,7 @@ export const useSessionStore = defineStore('sessions', () => {
         })
       }
       const agencySession = sessions[instance.instanceId]
+      if (agencySession && draft.responseLanguage) agencySession.responseLanguage = draft.responseLanguage
       const entryAgent = agencySession?.agents.find(agent => agent.isEntryPoint)
       if (agencySession && entryAgent) {
         ensureInitialUserEvent(agencySession, entryAgent.localId, trimmedPrompt, attachments)
@@ -1165,6 +1176,7 @@ export const useSessionStore = defineStore('sessions', () => {
       ...(role?.name ? { roleName: role.name } : {}),
       ...(attachments && attachments.length > 0 ? { initialAttachments: attachments } : {}),
       ...(cfg.mcpServerIds.length > 0 ? { mcpServerIds: cfg.mcpServerIds } : {}),
+      ...(draft.responseLanguage ? { responseLanguage: draft.responseLanguage } : {}),
     }
 
     try {
@@ -1809,6 +1821,7 @@ export const useSessionStore = defineStore('sessions', () => {
   })
 
   return {
+    setResponseLanguage,
     sessions,
     queuedFor,
     loadQueued,

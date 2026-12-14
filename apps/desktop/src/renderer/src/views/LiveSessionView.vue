@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Hammer,
@@ -13,6 +13,10 @@ import QueuedMessages from '@/components/QueuedMessages.vue'
 import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
 import SessionLaunchContext from '@/components/SessionLaunchContext.vue'
 import SessionControlPicker from '@/components/SessionControlPicker.vue'
+import SessionLanguagePicker from '@/components/SessionLanguagePicker.vue'
+import { useSessionLanguage } from '@/composables/useSessionLanguage'
+import { SPEECH_LOCALE_KEY } from '@/voice/player'
+import type { ResponseLanguage } from '@shared/session-language'
 import EffortPicker from '@/components/EffortPicker.vue'
 import ContextPanel from '@/components/session/ContextPanel.vue'
 import SessionContextDialog from '@/components/session/SessionContextDialog.vue'
@@ -72,12 +76,17 @@ const selectedAgentLocalId = ref(
 import VoiceConversationBar from '@/components/VoiceConversationBar.vue'
 import { useVoiceConversation } from '@/composables/useVoiceConversation'
 import { t } from '@/i18n'
+const { effectiveLanguage, speechLocaleFor } = useSessionLanguage()
+const sessionLanguage = computed(() => effectiveLanguage(rootSession.value?.responseLanguage))
+const speechLanguage = computed(() => speechLocaleFor(sessionLanguage.value))
+provide(SPEECH_LOCALE_KEY, speechLanguage)
 const conversation = useVoiceConversation(
   () => props.liveId,
   () => selectedAgentLocalId.value,
   () => rootSession.value?.status,
   () => messageInputRef.value,
   onStop,
+  () => speechLanguage.value,
 )
 const prevLiveId = ref(props.liveId)
 const session = computed(
@@ -751,6 +760,12 @@ async function changeEffort(val: string) {
   session.value.effort = val as RoleEffort
 }
 
+// Not gated on idle: a running session picks the change up with its next turn.
+async function changeResponseLanguage(language: ResponseLanguage) {
+  if (!rootSession.value || language === sessionLanguage.value) return
+  await store.setResponseLanguage(rootSession.value.localId, language)
+}
+
 async function changePermissionMode(mode: PermissionMode) {
   if (!session.value) return
   if (isDraft.value) { session.value.permissionMode = mode; return }
@@ -1103,6 +1118,8 @@ const streamingEventUuid = computed((): string | undefined => {
           <span v-if="agenciesBlocked" class="text-[11px] text-destructive shrink-0">
             {{ t('sessions.live.agenciesUnsupported', { harness: session.harnessId }) }}
           </span>
+          <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <SessionLanguagePicker :model-value="sessionLanguage" @update:model-value="changeResponseLanguage" />
           <span v-if="showEffort" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
           <EffortPicker
             v-if="showEffort"
