@@ -1,0 +1,94 @@
+{
+  "permission": {
+    "claude": {
+      "bypassPermissions": "Повний доступ",
+      "acceptEdits": "Автоматичне прийняття змін",
+      "manual": "Під наглядом",
+      "dontAsk": "Не питай",
+      "auto": "Авто",
+      "plan": "План",
+      "bypassPermissionsHint": "Дозволити команди та редагування без підказок.",
+      "acceptEditsHint": "Затвердити правки; інші дії відповідають вашим правилам дозволу.",
+      "manualHint": "Дії, заборонені вашими правилами дозволу, потребують схвалення.",
+      "dontAskHint": "Забороніть усе, що не дозволяють ваші правила дозволу.",
+      "autoHint": "Claude вирішує, які дії потребують схвалення.",
+      "planHint": "Створіть план, перш ніж вносити зміни."
+    },
+    "codex": {
+      "readOnly": "Тільки для читання",
+      "readOnlyHint": "Команди запускаються в ізольованому програмному середовищі та не можуть записувати файли.",
+      "workspaceWrite": "Робоча область запису",
+      "workspaceWriteHint": "Команди можна писати лише всередині робочої області.",
+      "fullAccess": "Повний доступ",
+      "fullAccessHint": "Без пісочниці та запитів на схвалення."
+    }
+  },
+  "config": {
+    "claudeConfigDir": "Каталог конфігурації",
+    "claudeConfigDirHint": "Використовуйте окремий профіль Claude Code, не змінюючи HOME.",
+    "anthropicApiKey": "Ключ Anthropic API",
+    "anthropicApiKeyHint": "Додатковий консольний ключ API, який зберігається в брелоку OS.",
+    "authenticate": "Автентифікувати",
+    "codexHome": "Codex додому",
+    "codexHomeHint": "Використовуйте окремий профіль Codex.",
+    "openaiApiKey": "Ключ OpenAI API",
+    "apiKeyHint": "Додатковий ключ API, який зберігається в брелоку OS."
+  },
+  "limits": {
+    "weekly": "Щотижня",
+    "weeklyScoped": "Щотижня · {scope}",
+    "fiveHour": "5-годинний",
+    "usageLimit": "Ліміт використання",
+    "days": "{count}-денний | {count}-денний | {count}-денний | {count}-денний",
+    "hours": "{count}-годинний | {count}-годинний | {count}-годинний | {count} години",
+    "apps": "програми",
+    "extraUsage": "Додаткове використання (щомісяця)",
+    "claudeNotReported": "Claude Code не повідомив про обмеження використання.",
+    "notAvailableForLogin": "Обмеження плану недоступні для цього входу.",
+    "subscriptionOnly": "Обмеження плану застосовуються лише до підписок Claude; Використання ключа API, Bedrock і Vertex виставляється за токен.",
+    "apiKeyLogin": "Обмеження плану застосовуються лише до підписок Claude; для цього входу використовується ключ API, плата виставляється за маркер.",
+    "codexNotReported": "Codex не повідомив про обмеження плану для цього входу.",
+    "noCodexSessions": "Сеансів Codex не знайдено.",
+    "noRecentCodexActivity": "Жодна остання діяльність Codex ще не повідомляла про обмеження плану."
+  },
+  "exit": {
+    "code": "Вихід із інструмента з кодом {code}",
+    "signal": "Інструмент вийшов із сигналом {signal}"
+  },
+  "auth": {
+    "signedInAs": "Ви ввійшли як {account}.",
+    "notSignedInCursor": "Ви не ввійшли в Cursor.",
+    "reliesOnOwnLogin": "Покладається на власний логін {name}.",
+    "claudeBinaryNotFound": "Двійковий файл Claude не знайдено — інсталюйте Claude Code, установіть CLAUDE_BIN або налаштуйте шлях до кошика в налаштуваннях.",
+    "anthropicKeyStored": "Ключ Anthropic API зберігається в брелоку.",
+    "claudeLoginConfigured": "Вхід Claude Code налаштовано.",
+    "claudeNotAuthenticated": "Не автентифіковано — запустіть `claude auth login`.",
+    "versionFailed": "`{command}` не вдалося: {detail}",
+    "claudeNotOnPath": "`claude` не знайдено на PATH — установіть Claude Code або встановіть CLAUDE_BIN.",
+    "codexLoginConfigured": "Вхід Codex налаштовано.",
+    "codexNotAuthenticated": "Не автентифіковано — запустіть `codex login`.",
+    "notSignedInGrok": "Ви не ввійшли в Grok.",
+    "signedInGrok": "Ви ввійшли в Grok.",
+    "opencodeBinaryNotFound": "Двійковий файл OpenCode не знайдено — установіть `opencode`, установіть OPENCODE_BIN або налаштуйте шлях до кошика в налаштуваннях.",
+    "opencodeNotOnPath": "`opencode` не знайдено на PATH — установіть opencode або встановіть OPENCODE_BIN.",
+    "loggedIn": "Увійшли: {providers}.",
+    "alsoApiKey": "Сеанси {detail} також можуть використовувати збережений ключ Anthropic API.",
+    "opencodeNotAuthenticated": "Не автентифіковано — запустіть `автентифікацію з відкритим кодом` або додайте ключ Anthropic API у налаштуваннях.",
+    "noOpencodeProviders": "Немає постачальників `автентифікації входу з відкритим кодом`.",
+    "apiKeyConfigured": "Ключ API налаштовано.",
+    "reliesOnBinaryLogin": "Покладається на власний логін двійкового файлу."
+  },
+  "errors": {
+    "defaultModel": "За замовчуванням",
+    "acpRequestFailed": "Помилка запиту ACP",
+    "codexRejected": "Codex відхилив запит.",
+    "codexTurnFailed": "Помилка повороту Codex",
+    "turnFailed": "поворот не вдався",
+    "opencodeSessionErrored": "Помилка сеансу OpenCode",
+    "opencodeUnknownError": "Невідома помилка OpenCode"
+  },
+  "transcript": {
+    "interrupted": "Перерваний.",
+    "edited": "Відредаговано {path}"
+  }
+}

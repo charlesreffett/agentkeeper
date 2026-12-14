@@ -13,9 +13,9 @@ descriptions sent to the model; **developer** strings are SDK/CLI/log-style diag
 | Area | Files | Strings | User | Agent | Developer | Low confidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Renderer — other components, composables, stores, lib](renderer-other.md) | 1 | 1 | 0 | 1 | 0 | 0 |
-| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 7 | 59 | 0 | 19 | 40 | 1 |
+| [Shared — labels and messages crossing main ↔ renderer](shared.md) | 7 | 60 | 0 | 19 | 41 | 1 |
 | [Main — agent-facing text (prompts, MCP tool descriptions)](main-llm.md) | 6 | 166 | 0 | 166 | 0 | 7 |
 | [Main — errors and status text surfaced to the UI](main-other.md) | 22 | 141 | 0 | 10 | 131 | 6 |
 | [Packages — core, sdk, cli (developer-facing)](packages.md) | 6 | 61 | 0 | 0 | 61 | 12 |
 | [Build config and static assets](build-config.md) | 2 | 3 | 3 | 0 | 0 | 0 |
-| **Total** | **44** | **431** | **3** | **196** | **232** | **26** |
+| **Total** | **44** | **432** | **3** | **196** | **233** | **26** |

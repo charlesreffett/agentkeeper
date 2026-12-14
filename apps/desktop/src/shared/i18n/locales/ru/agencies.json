@@ -1,0 +1,177 @@
+{
+  "addRolePanel": {
+    "roles": "Роли",
+    "newRole": "Новая роль",
+    "name": "ИМЯ",
+    "icon": "ЗНАЧОК",
+    "accent": "АКЦЕНТ",
+    "defaultModel": "МОДЕЛЬ ПО УМОЛЧАНИЮ",
+    "tagline": "ТОГЛАЙН",
+    "createAdd": "Создать и добавить",
+    "noRolesFound": "Роли не найдены",
+    "searchRoles": "Искать роли...",
+    "architect": "Архитектор",
+    "developer": "Разработчик",
+    "devOps": "DevOps",
+    "qATester": "Контроль качества/Тестер",
+    "reviewer": "Рецензент",
+    "writer": "Писатель",
+    "analyst": "Аналитик",
+    "security": "Безопасность",
+    "automation": "Автоматизация",
+    "plannerAI": "Планировщик/ИИ",
+    "addHint": "Щелкните роль, чтобы поместить ее на холст.",
+    "namePlaceholder": "например Профилировщик производительности",
+    "taglinePlaceholder": "Одна строка о том, что он делает"
+  },
+  "agencyDetailPanel": {
+    "agency": "Агентство",
+    "entryPoints": "Точки входа",
+    "flows": "Потоки",
+    "id": "идентификатор",
+    "scope": "Область применения",
+    "project": "Проект",
+    "global": "Глобальный",
+    "name": "Имя",
+    "description": "Описание",
+    "notes": "Примечания",
+    "saveChanges": "Сохранить изменения",
+    "deleteAgency": "Удалить агентство…",
+    "anyToAny": "Любой к любому",
+    "flowCount": "{count} явный поток | {count} явных потока | {count} явных потоков | {count} явных потоков",
+    "confirmDelete": "Удалить \"{name}\"? Это невозможно отменить.",
+    "nameRequired": "Требуется имя.",
+    "invalidId": "Идентификатор должен состоять из строчных букв, цифр или тире."
+  },
+  "agencyList": {
+    "noDescription": "(без описания)",
+    "roleCount": "{count} роль | {count} роли | {count} ролей | {count} роли",
+    "empty": "Агентств пока нет. Сначала создайте роли, а затем объедините их в агентство."
+  },
+  "connectionPanel": {
+    "connection": "Связь",
+    "flipDirection": "Изменить направление",
+    "removeConnection": "Удалить соединение"
+  },
+  "newAgencyModal": {
+    "newAgency": "Новое агентство",
+    "name": "Имя",
+    "id": "идентификатор",
+    "autoFromName": "· авто от имени",
+    "description": "Описание",
+    "readyToCreate": "Готов творить.",
+    "create": "Создать",
+    "namePlaceholder": "Команда доставки",
+    "idPlaceholder": "команда доставки",
+    "descriptionPlaceholder": "Планы проекта, реализация разработки, проверки качества",
+    "noRoles": "Нет доступных ролей. Сначала создайте роли.",
+    "idRequired": "Установите идентификатор.",
+    "nameRequired": "Установите имя.",
+    "invalidId": "Идентификатор должен состоять из строчных букв, цифр или тире.",
+    "entryRequired": "Отметьте хотя бы одну роль как точку входа ★.",
+    "roleRequired": "Добавьте хотя бы одну роль."
+  },
+  "newAgencyTransfer": {
+    "searchAvailableRoles": "Искать доступные роли…",
+    "remove": "Удалить",
+    "noMatches": "Никаких совпадений.",
+    "allRolesAdded": "Все роли добавлены.",
+    "markAsEntryPoint": "Отметить как точку входа",
+    "selectedCount": "{count} выбрано",
+    "entryRequired": "Отметить ≥1 запись ★",
+    "empty": "Роли не выбраны. Нажмите на роль слева, чтобы добавить ее.",
+    "unmarkEntry": "Точка входа — нажмите, чтобы снять отметку"
+  },
+  "roleInAgencyPanel": {
+    "agentThisAgency": "Агент · Это агентство",
+    "placement": "Размещение",
+    "entryPoint": "Точка входа",
+    "openMessaging": "Открыть обмен сообщениями",
+    "instances": "Экземпляры",
+    "parallelCopies": "параллельные копии",
+    "min": "Мин",
+    "max": "Макс",
+    "runPolicy": "Запустить политику",
+    "onFailure": "При неудаче",
+    "pauseForReview": "Пауза для проверки",
+    "openRoleEditor": "Открыть редактор ролей",
+    "removeFromThisAgency": "Удалить из этого агентства",
+    "fixed": "Исправлено",
+    "elastic": "Эластичный",
+    "block": "Блокировать",
+    "continue": "Продолжить",
+    "retry": "Повторить попытку",
+    "elasticDescription": "Сохраняет {min} в тепле, под нагрузкой вырастает до {max}. Экземпляры переполнения сбрасывают свою работу и отключаются при простое.",
+    "entryHint": "получает билет первым",
+    "messagingHint": "Любой к любому, игнорирует проводные края",
+    "reviewHint": "Сохраняйте выходные данные этого агента для человека перед передачей",
+    "fixedDescription": "Каждый экземпляр начинается с сеанса и остается на всю жизнь.",
+    "blockDescription": "Неудача здесь останавливает работу всего агентства.",
+    "continueDescription": "Другие агенты продолжают работу; эта неудача отмечена.",
+    "retryDescription": "Прежде чем продолжить, агент повторяет попытку до достижения предела запуска."
+  },
+  "agencyInstanceNode": {
+    "entry": "вход",
+    "collapseInstances": "Свернуть экземпляры"
+  },
+  "agencyRoleNode": {
+    "entry": "вход",
+    "open": "открыть",
+    "collapseInstances": "Свернуть экземпляры",
+    "expandInstances": "Развернуть экземпляры"
+  },
+  "anyToAnyOverlay": {
+    "hint": "Обмен сообщениями «любой к любому» — добавьте поток, чтобы ограничить общение."
+  },
+  "flowCanvas": {
+    "dragToConnect": "перетащите, чтобы подключиться",
+    "toDelete": "⌫ удалить"
+  },
+  "gradientEdge": {
+    "removeConnection": "Удалить соединение"
+  },
+  "useFlowGraph": {
+    "cannotRemoveEntryPoint": "Не могу удалить точку входа",
+    "entryRequiredHint": "Прежде чем удалять эту, отметьте другую роль как точку входа."
+  },
+  "agenciesView": {
+    "newAgency": "Новое агентство",
+    "saved": "Сохранено",
+    "addRole": "Добавить роль",
+    "empty": "Выберите агентство, чтобы просмотреть его график"
+  },
+  "rolesView": {
+    "newRole": "Новая роль",
+    "idFilename": "Идентификатор (имя файла)",
+    "name": "Имя",
+    "description": "Описание",
+    "defaultModel": "Модель по умолчанию",
+    "effort": "Усилие",
+    "sdkDefault": "SDK по умолчанию",
+    "generateWithAi": "Генерируйте с помощью ИИ",
+    "systemPrompt": "Системная подсказка",
+    "generating": "Создание…",
+    "generate": "Генерировать",
+    "noDescription": "(без описания)",
+    "confirmRemove": "Удалить роль «{name}» ({scope})?",
+    "empty": "Ролей пока нет. Создайте один — они живут в {projectPath} (проект) или {globalPath} (глобально).",
+    "generatePlaceholder": "Опишите роль, например. «Разработчик TypeScript, который пишет тесты и просматривает PR»",
+    "selectHint": "Выберите роль для редактирования или создайте новую.",
+    "systemPromptHint": "Добавлено к системной подсказке Claude Code по умолчанию — вам не нужно повторять основное поведение.",
+    "idPlaceholder": "разработчик",
+    "namePlaceholder": "Разработчик",
+    "descriptionPlaceholder": "Full-stack разработчик, ориентированный на чистый код",
+    "systemPromptPlaceholder": "Вы старший разработчик, специализирующийся на…",
+    "nameRequired": "Требуется имя.",
+    "idRequired": "Требуется удостоверение личности.",
+    "invalidId": "Идентификатор должен состоять из строчных букв, цифр и тире — используется в качестве имени файла."
+  },
+  "graph": {
+    "elasticGroup": "Эластичный · по требованию"
+  },
+  "scope": {
+    "project": "проект",
+    "global": "глобальный",
+    "plugin": "плагин"
+  }
+}

@@ -1,0 +1,491 @@
+{
+  "status": {
+    "starting": "Почати",
+    "draft": "Проекти",
+    "running": "Виконується",
+    "idle": "Бездіяльність",
+    "suspended": "Підвіска",
+    "completed": "Виконаний",
+    "inactive": "Неактивний",
+    "error": "Про нас",
+    "blocked": "Офіціант"
+  },
+  "live": {
+    "noRepository": "Немає репозиторій",
+    "noRepositoryAttached": "немає репозиторійного кріплення",
+    "sourceHarnessUnknown": "Джерело інструмент невідомо.",
+    "build": "Почати",
+    "buildDescription": "Робота безпосередньо на запит.",
+    "worktree": "Увійти",
+    "noWorktree": "не працює",
+    "continueConversation": "Продовжити розмову",
+    "sessionContext": "контекст сесії",
+    "sessionActions": "Дії сеансу",
+    "interrupt": "Про нас",
+    "endSession": "Кінцевий сеанс",
+    "discardDraft": "Розробка сайту",
+    "removeFromList": "Видалити з списку",
+    "teamPaused": "Команду призупинено · Повідомлення надходять до {role}, який працює самостійно в {harness}.",
+    "chooseTeamHarness": "Підбір команди",
+    "switchHarness": "Перемикач інструмент",
+    "helpPrompt": "Що я можу допомогти?",
+    "workingIn": "Робота в {context}",
+    "firstMessageHint": "Введіть перше повідомлення для початку сеансу.",
+    "changeContextHint": "Зміна контексту від значка вище.",
+    "newMessages": "{count} нове повідомлення | {count} нові повідомлення | {count} нових повідомлень | {count} нових повідомлень",
+    "placeholder": {
+      "starting": "Початок...",
+      "firstMessage": "Введіть перше повідомлення для запуску сеансу...",
+      "waiting": "Очікується на сеанс для запуску ...",
+      "ended": "Сесія завершилася",
+      "interrupted": "Надіслати повідомлення продовжити або закінчити сеанс"
+    },
+    "agenciesUnsupported": "Агентства, які не підтримуються на {harness}",
+    "permissionPolicy": "Політика конфіденційності",
+    "interactionMode": "Режим роботи",
+    "notFound": "Не знайдено сеансу.",
+    "dismiss": "Відмова",
+    "messagesRemoved": "{count} видалено повідомлення. | {count} повідомлень вилучено. | {count} повідомлень вилучено. | {count} видалено повідомлення.",
+    "undo": "Скасувати"
+  },
+  "context": {
+    "main": "Головна",
+    "mainWithTitle": "Головна · {title}",
+    "agent": "Про компанію",
+    "mainAgent": "Головний агент",
+    "expand": "Розширення контекстної панелі",
+    "collapse": "Згорнути панель контексту",
+    "title": "Контекст",
+    "session": "Сеанс",
+    "role": "роль",
+    "status": "Статус",
+    "reconnecting": "Відключення",
+    "reconnectMcp": "Відключення MCP",
+    "model": "Модель",
+    "turns": "Повороти",
+    "tokens": "Токени",
+    "cost": "Вартість",
+    "started": "Почати",
+    "workItem": "Робота",
+    "providerUnavailable": "Постачальник недоступний",
+    "priorityUnknown": "Пріоритет невідомий",
+    "epic": "Епікі",
+    "sprint": "Спринт",
+    "points": "Твитнуть",
+    "plan": "План",
+    "resuming": "Відновлення...",
+    "resumePlan": "План резюме",
+    "progress": "Прогрес",
+    "progressState": {
+      "working": "робота",
+      "stale": "стебла",
+      "blocked": "заблокований",
+      "done": "Увійти",
+      "silent": "свінгери"
+    },
+    "pushApprovedFor": "Надсилання затверджено для {sha}",
+    "changesRequestedFor": "Зміна запиту на {sha}",
+    "branch": "Афіша",
+    "filesChanged": "Файли Змінені",
+    "loading": "Завантаження…",
+    "noChanges": "Немає змін"
+  },
+  "contextDialog": {
+    "imageDamaged": "Зображення відсутній або пошкоджений. Зніміть його до продовження.",
+    "switchTo": "Перемкнутися на {harness} · {model}",
+    "title": "контекст сесії",
+    "switchDescription": "Рекомендую, що новий інструмент отримає з наступного повідомлення.",
+    "description": "Зберігайте рішення та посилання, доступні через інструменти. Зміни зберігаються локально.",
+    "soloNotice": "Призупиніть команду й продовжуйте як {role} самостійно. Обмін повідомленнями між агентами зупиниться, доки ви не перемкнете цю роль на командний інструмент.",
+    "teamNotice": "Запуск {role} з координацією команди. Це дозволяє команді відновити.",
+    "permissions": "Дозволи",
+    "heldNotice": "Переключення відразу відновлює перерву з його заднім входом.",
+    "continueNotice": "Продовжуємо роботу в цьому робочому просторі при надсиланні повідомлення.",
+    "interruptedImages": "{count} перервана зображення | {count} перервані зображення | {count} перерваних зображень | {count} перервані зображення",
+    "originalsIncluded": "Оригінали, включені автоматично",
+    "describeToContinue": "Виберіть кожен і додайте опис для продовження без оригінальних",
+    "missing": "Недоступний {count} сегмент транскрипту або вкладення. Перевірте контекст, перш ніж продовжити. | Недоступні {count} сегменти транскрипту або вкладення. Перевірте контекст, перш ніж продовжити. | Недоступні {count} сегментів транскрипту або вкладення. Перевірте контекст, перш ніж продовжити. | Недоступні {count} сегмента транскрипту або вкладення. Перевірте контекст, перш ніж продовжити.",
+    "summaryLabel": "Резюме та рішення",
+    "useLatest": "Використовуйте останні рецепти",
+    "summaryHint": "Ознайомтеся з цими місцевими винятками для застарілих рішень. Збережені редагування зберігаються до тих пір, поки ви заміните їх.",
+    "lastActivity": "Остання записана активність · {time}",
+    "unpin": "Непін",
+    "findAndPin": "Знайдіть і сколите раніше повідомлення",
+    "searchPlaceholder": "Пошук бесіди",
+    "pin": "Помилка",
+    "imageReferences": "Посилання на зображення · {count} вибрано",
+    "originalsAttached": "Вибрані оригінали кріпляться один раз. Підтримка моделі може відрізнятися.",
+    "descriptionsOnly": "Цей адаптер отримує лише описи. Додати опис для кожного вибору.",
+    "preview": "Огляд",
+    "interruptedInput": "Вхід",
+    "describeImage": "Опишіть цей образ",
+    "allowSearch": "Дозвольте підтримуваним інструментам проєкту шукати у видимому чаті сеансу та отримувати вибрані зображення через MCP.",
+    "outgoingHistory": "Історія виходу · {count} символ | Історія виходу · {count} символи | Історія виходу · {count} символів | Історія виходу · {count} символи",
+    "reading": "Читання розмови...",
+    "reload": "Перезавантажити",
+    "cancel": "Скасувати",
+    "saving": "Збереження…",
+    "save": "Зберегти контекст",
+    "continueSolo": "Продовжити соло",
+    "enableTeam": "Увімкніть роль і ввімкніть команду",
+    "switchAndContinue": "Перемикач і продовження",
+    "switchHarness": "Перемикач інструмент"
+  },
+  "composer": {
+    "keyEnter": "Увійти",
+    "keyCommand": "Про компанію",
+    "keyControl": "Контроль",
+    "steer": "Стере повідомлення",
+    "queue": "Ім'я користувача",
+    "message": "Новини",
+    "insertSuggestion": "Вставити запропоновані відповіді",
+    "suggestionAvailable": "Випробувано відповідь. Натисніть кнопку Вставити його.",
+    "attachFiles": "Файли",
+    "commandsAndSkills": "Команди та навички",
+    "browseCommands": "Перегляд команд і навичок",
+    "seconds": "{count} с",
+    "micState": {
+      "starting": "Початок...",
+      "listening": "Послухати...",
+      "transcribing": "Транскримінація ..."
+    },
+    "stopDictation": "Стоп диктація",
+    "dictate": "Діктати",
+    "holdToTalk": "Про нас",
+    "stopAgent": "Зупинка агента",
+    "deliveryAria": "{action} ({shortcut}). {alternative} з {alternativeShortcut}",
+    "send": "Надіслати",
+    "sendMessage": "Надіслати повідомлення"
+  },
+  "sidebar": {
+    "projects": "Проекти",
+    "expand": "Додаткові сеанси",
+    "newSession": "Новий сеанс",
+    "manage": "Управління сеансами",
+    "projectActions": "Дії для {name}",
+    "revealInFinder": "Ревекція в Finder",
+    "editProject": "Редагування проекту",
+    "removeProject": "Видалити локальний проект",
+    "newSessionIn": "Нова сесія в {name}",
+    "deleteItem": "Видалити {title}",
+    "showMore": "Показати більше",
+    "noSessions": "Немає сеансів",
+    "recents": "Новини",
+    "removeProjectTitle": "Видалити локальний проект?",
+    "removeProjectBody": "\"{name}\" буде видалено з AgentKeeper. Файли в папці джерела не будуть змінені.",
+    "cancel": "Скасувати",
+    "removing": "Видалення ...",
+    "removeProjectAction": "Видалити проект",
+    "deleteTitle": "Видалення сеансу?",
+    "deleteBody": "Це буде остаточно видалити “{title}”. Ця дія не може бути неоновою.",
+    "deleting": "Видалення ...",
+    "delete": "Видалити"
+  },
+  "general": "Загальні",
+  "manager": {
+    "selected": "{count} сесія обрана | {count} сеанси вибрані | {count} сеансів | {count} сеанси вибрані",
+    "deleteFailed": "Неможливо видалити всі вибрані сеанси.",
+    "partialDelete": "{count} видалено до помилки. {message}",
+    "title": "Менеджер з сесія",
+    "description": "Виберіть сеанси та застосувати дію до всіх з них.",
+    "search": "Пошук сесій",
+    "project": "Проект",
+    "filterByProject": "Фільтр за проектом",
+    "allProjects": "Всі проекти",
+    "selectAllShown": "Виберіть всі показані",
+    "delete": "Видалити",
+    "selectItem": "Виберіть {title}",
+    "noMatches": "Немає сеансів, які відповідають вашим фільтрам.",
+    "empty": "Немає сеансів.",
+    "deleteTitle": "Видалити {count} сеанс? | Видалити {count} сеанси? | Видалити {count} сеансів? | Видалити {count} сеанси?",
+    "deleteBody": "Це остаточно видаляє вибрані сеанси і не може бути ундоном.",
+    "progress": "Видалити {done} {count} сеанс | Видалити {done} на {count} сеанси | Видалено {done} {count} сеансів | Видалено {done} {count} сеанси",
+    "cancel": "Скасувати",
+    "deleting": "Видалення ..."
+  },
+  "queue": {
+    "afterTurn": "Відправляється після цього повороту",
+    "theAgent": "агент",
+    "nextStep": "{name} бачить це на наступному етапі",
+    "held": "Зварювання — виходить з наступного повідомлення",
+    "deliveredBeforeEdit": "Що було доставлено до вашого редагування.",
+    "label": "Оголошені повідомлення",
+    "edit": "Редагувати повідомлення",
+    "attachments": "{count} вставка | {count} вкладення | {count} вкладення | {count} вкладення",
+    "editHint": "Введіть для збереження, Esc для скасування",
+    "steerTitle": "Стійка з цим повідомленням",
+    "steerAria": "Стійка з черги повідомлення: {message}",
+    "steer": "Стійка",
+    "remove": "Видалити з черги",
+    "sendNow": "Надіслати"
+  },
+  "usageLimit": {
+    "inDuration": "в {duration}",
+    "resetUnknown": "Час очікування невідомо",
+    "windowResets": "{window} ліміт скидає {time} ({countdown})",
+    "resets": "Ресивери {time} ({countdown})",
+    "retryEvery15": "Порада автоматично кожні 15 хвилин",
+    "continueOnReset": "Продовжити автоматично при скороченні ліміту",
+    "autoContinueFailed": "Чи не змінить автоперерву",
+    "continueFailed": "Продовжити сеанс",
+    "checkInterrupted": "Перевірити переривання роботи",
+    "reached": "Обмеження використання",
+    "deliveryUncertain": "Доставка не може бути підтверджена. Перевірити виконану роботу перед подачею.",
+    "nextTry": "{time}",
+    "continueNow": "Продовжити"
+  },
+  "git": {
+    "commitFailed": "{index} не вдалося: {message}",
+    "commitsCreated": "{count} комісія | {count} комісії створених | {count} комітів створених | {count} Комутатори створюються",
+    "commitWithClaude": "Створити коміт із Claude",
+    "analyzing": "Аналіз змін...",
+    "back": "← Назад",
+    "messagePlaceholder": "обсяг: короткий опис",
+    "reset": "← Ресет",
+    "commitGroups": "Комітити {count} групу | Комітити {count} групи | Комітити {count} груп | Комітити {count} групи",
+    "newCommit": "← Новий коміт",
+    "pushing": "Плеймейт",
+    "push": "Надіслати",
+    "pushed": "Посуд ✓"
+  },
+  "launch": {
+    "project": "Проект",
+    "chooseProject": "Оберіть проект",
+    "searchProjects": "Пошук проектів",
+    "noProjects": "Без узгодження проектів",
+    "newProject": "Новий проект...",
+    "branch": "Афіша",
+    "chooseBranch": "Оберіть відділення",
+    "searchBranches": "Пошук гілок...",
+    "loadingBranches": "Навантаження гілок ...",
+    "current": "струм",
+    "worktreeTag": "Увійти",
+    "worktreeHint": "Запуск у ізольованій робочій дереві git",
+    "worktree": "Мапа"
+  },
+  "tool": {
+    "running": "Запуск",
+    "noResult": "Немає результату",
+    "success": "Про нас",
+    "exitCode": "Код завершення {code}",
+    "failed": "В'язниця",
+    "exitShort": "вихід {code}",
+    "failedShort": "не вдалося",
+    "showAll": "Показати всі {count} персонажа | Показати всі {count} символи | Показати всі {count} символів | Показати всі символи {count}",
+    "noOutput": "Немає виходу",
+    "copied": "Пробити",
+    "copyOutput": "Статус на сервери"
+  },
+  "transcript": {
+    "you": "Ви",
+    "agent": "агенти",
+    "interrupted": "Про нас",
+    "delegatedTask": "делеговане завдання",
+    "subAgent": "суб-агент",
+    "readAloud": "Прочитати вголос",
+    "editMessage": "Редагування повідомлення",
+    "regenerate": "Регенерація",
+    "removeImage": "Видалити зображення",
+    "attachImage": "Прикріпити зображення",
+    "cancel": "Скасувати",
+    "sendEdit": "Відправити"
+  },
+  "tokens": {
+    "breakdownTitle": "Поломка вартості токена",
+    "title": "Розподіл токенів",
+    "estimated": "оцінка",
+    "input": "Вхід",
+    "output": "Вихідний",
+    "cacheRead": "Читання кешу",
+    "cacheWrite": "Запис у кеш",
+    "total": "Всього",
+    "perTypeHint": "Пертипові дані відстежуються від нових обертань"
+  },
+  "welcome": {
+    "running": "{count} біг | {count} біг | {count} біг | {count} біг",
+    "blocked": "{count} заблокований | {count} заблокований | {count} заблокованих | {count} заблокований",
+    "idle": "{count} свічка | {count} свічка | {count} свічка | {count} свічка",
+    "noActive": "Немає активних сеансів",
+    "title": "Ласкаво просимо до AgentKeeper",
+    "subtitle": "Підберіть сеанс зі списку, щоб продовжити або почати новий.",
+    "newSession": "Новий сеанс",
+    "usage": "Використання"
+  },
+  "terminal": {
+    "title": "Термінали",
+    "closeTab": "Закрита табличка (навички оболонки)",
+    "newTab": "Нова вкладка терміналу (T)",
+    "restart": "Вбити та перезапустити активну вкладку",
+    "closePanel": "Закрита панель (термінали тримати роботу)"
+  },
+  "gitChanges": {
+    "loading": "Завантаження…",
+    "empty": "Немає змін",
+    "staged": "Стенд ({count})",
+    "unstaged": "Непристойна ({count})",
+    "untracked": "Нетрекінг ({count})"
+  },
+  "turn": {
+    "working": "Працює",
+    "worked": "Працював",
+    "workingFor": "Робота для {duration}",
+    "workedFor": "Робота для {duration}",
+    "stoppedAfter": "Після {duration}",
+    "stopped": "Ви припинили цей поворот"
+  },
+  "voiceBar": {
+    "end": "● Кінець голос",
+    "start": "Почати голос",
+    "autoSend": "Авто-сенд",
+    "readReplies": "Читати відповіді"
+  },
+  "workspace": {
+    "loading": "Дата завантаження...",
+    "preparingDraft": "Підготовка проекту...",
+    "notFound": "Не знайдено сеансу.",
+    "back": "Зворотній зв'язок"
+  },
+  "listItem": {
+    "unsent": "Невід’ємне повідомлення",
+    "dismiss": "Відмова",
+    "messages": "{count} кв.м. | {count} кв.м | {count} мс | {count} мс"
+  },
+  "activity": {
+    "subAgent": "Субактивна активність",
+    "system": "Системна діяльність",
+    "failed": "{count} не вдалося | {count} не вдалося | {count} не вдалося | {count} не вдалося"
+  },
+  "thinking": {
+    "live": "Роздуми...",
+    "thoughtFor": "Думка для {duration}",
+    "thought": "Думка"
+  },
+  "blocks": {
+    "copied": "Пробити",
+    "copyCode": "Статус на сервери",
+    "toolError": "Мапа сайту",
+    "result": "Почати",
+    "attachedImage": "Прикріплений зображення",
+    "image": "Відео"
+  },
+  "default": "За замовчуванням",
+  "work": {
+    "thinking": "Роздуми...",
+    "withDetail": "{verb} {detail}",
+    "phrase": "{verb} {things}",
+    "searchFor": "для {query}",
+    "searchForIn": "{query} в {path}",
+    "verb": {
+      "read": {
+        "past": "Читати далі",
+        "running": "Читання"
+      },
+      "create": {
+        "past": "Про нас",
+        "running": "Створення"
+      },
+      "write": {
+        "past": "Смоктати",
+        "running": "Написання"
+      },
+      "edit": {
+        "past": "Редагування",
+        "running": "Редагування"
+      },
+      "delete": {
+        "past": "Зняття",
+        "running": "Видалення"
+      },
+      "run": {
+        "past": "РАН",
+        "running": "Виконується"
+      },
+      "fetch": {
+        "past": "Пробити",
+        "running": "Фетиш"
+      },
+      "search": {
+        "past": "Пошук",
+        "running": "Пошук"
+      },
+      "list": {
+        "past": "Список",
+        "running": "Список"
+      },
+      "delegate": {
+        "past": "Делегування",
+        "running": "Делегування"
+      },
+      "call": {
+        "past": "Зателефонувати",
+        "running": "Дзвінки"
+      },
+      "change": {
+        "past": "Змінено",
+        "running": "Розгортання"
+      },
+      "receive": {
+        "past": "Отриманий",
+        "running": "Редагування"
+      }
+    },
+    "noun": {
+      "files": "{count} файл | {count} файли | {count} файлів | {count} фото",
+      "commands": "{count} команда | {count} команди | {count} команд | {count} команд",
+      "pages": "{count} сторінка | {count} сторінки | {count} сторінок | {count} сторінки",
+      "searches": "{count} Пошук | {count} пошуки | {count} пошуків | {count} пошуки",
+      "paths": "{count} шлях | {count} доріжки | {count} доріжок | {count} доріжки",
+      "tasks": "{count} задача | {count} завдання | {count} завдань | {count} завдання",
+      "subagentActions": "{count} субагентна дія | {count} субагентні дії | {count} субактивних дій | {count} субактивних дій",
+      "systemEvents": "{count} системна подія | {count} системних заходів | {count} системних заходів | {count} системних заходів",
+      "tools": "{count} інструмент | {count} інструменти | {count} інструменти | {count} інструменти"
+    }
+  },
+  "store": {
+    "ready": "Засідання готової",
+    "open": "Відкрито",
+    "notFound": "Сесія {id} не знайдено",
+    "interrupted": "Перерваний.",
+    "notDraft": "Не проєкту",
+    "dirtyTree": "Робоче дерево не містить змін.",
+    "sessionRunning": "Ще один сеанс працює в цьому проекті.",
+    "switchFailed": "Не вдалося перемкнутися на {branch}: {reason}",
+    "agencyNotFound": "Вибране агентство не знайдено"
+  },
+  "picker": {
+    "navigate": "↑↓ Навігатор",
+    "insert": "⸐s⸑⸐α⸑⸐α⸑⸐н⸑",
+    "close": "Екзотика Закрити",
+    "searchingFiles": "Пошук файлів",
+    "noResults": "Немає результатів",
+    "typeToSearch": "Тип пошуку файлів",
+    "source": {
+      "project": "Проект",
+      "global": "Глобальний",
+      "plugin": "Плагін",
+      "fromPlugin": "Від {plugin}"
+    },
+    "kind": {
+      "command": "Головна",
+      "skill": "майстерність"
+    }
+  },
+  "effort": {
+    "notSupported": "Не підтримується цією моделлю",
+    "tooltip": "Розуміння зусиль"
+  },
+  "voice": {
+    "checkMicrophone": "Будь ласка, перевірте мікрофон та голосові налаштування.",
+    "checkSession": "Будь ласка, перевірте сеанс.",
+    "transcribing": "Транскримінація ...",
+    "review": "Перевірка · Скажіть «надіслати» або натисніть ⌘↩",
+    "working": "Робота",
+    "settings": "Параметри голосу",
+    "micDisconnected": "Мікрофон відключений",
+    "processingFailed": "Аудіообробка не вдалося",
+    "noSystemVoice": "Відсутні локальні системи"
+  },
+  "list": {
+    "noUserMessage": "(без повідомлення користувачів)"
+  }
+}

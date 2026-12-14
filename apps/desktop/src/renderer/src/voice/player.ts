@@ -1,5 +1,6 @@
 import type { EngineConfig } from '@shared/voice'
-import { t } from '@/i18n'
+import { i18nState, t } from '@/i18n'
+import { speechLocale } from '@shared/i18n/locales'
 import { toast } from 'vue-sonner'
 export function systemVoices() {
   return speechSynthesis
@@ -15,11 +16,13 @@ class BrowserSpeechAdapter {
         signal.throwIfAborted()
         const u = new SpeechSynthesisUtterance(text)
         u.rate = this.cfg.rate ?? 1
+        u.lang = speechLocale(i18nState.value?.locale ?? 'en')
         const voices = speechSynthesis.getVoices().filter((v) => v.localService)
         u.voice =
           voices.find((v) => v.voiceURI === this.cfg.voiceId) ??
+          voices.find((v) => v.lang.toLowerCase() === u.lang.toLowerCase()) ??
+          voices.find((v) => v.lang.startsWith(u.lang.slice(0, 2))) ??
           voices.find((v) => v.default) ??
-          voices.find((v) => v.lang.startsWith(navigator.language.slice(0, 2))) ??
           voices[0] ??
           null
         if (!u.voice) return reject(Error(t('sessions.voice.noSystemVoice')))

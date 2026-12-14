@@ -4,6 +4,8 @@ out
 build
 !apps/desktop/build/
 apps/desktop/build/*
+!apps/desktop/build/*.lproj/
+!apps/desktop/build/*.lproj/InfoPlist.strings
 !apps/desktop/build/AppIcon.icon/
 !apps/desktop/build/AppIcon.icon/**
 !apps/desktop/build/icon.icns

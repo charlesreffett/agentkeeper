@@ -8,6 +8,8 @@ import { local, downloadModel, deleteModel } from './stt/local'
 import { httpStt } from './stt/http'
 import { macSpeech } from './stt/os-macos'
 import { InternalError, t } from '../translate'
+import { getI18nState } from '../i18n'
+import { speechLocale } from '../../shared/i18n/locales'
 export const registry = new Registry()
 for (const engine of [
   systemSpeech,
@@ -34,7 +36,7 @@ export async function transcribe(audio: ArrayBuffer, signal: AbortSignal, langua
   const { engine, cfg, reason } = await registry.resolve('stt', settings())
   const { text } = await engine.transcribe(audio, {
     ...cfg,
-    language: language || cfg.language,
+    language: language || cfg.language || speechLocale(getI18nState().locale),
     signal,
     localOnly: !!reason,
   })

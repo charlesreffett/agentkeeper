@@ -1,6 +1,6 @@
 # Shared — labels and messages crossing main ↔ renderer
 
-59 strings in 7 files. [Back to index](README.md)
+60 strings in 7 files. [Back to index](README.md)
 
 ## `apps/desktop/src/shared/file-mentions.ts` (1)
 
@@ -8,7 +8,7 @@
 | ---: | --- | --- | --- |
 | 49 | script | agent | ${…}⏎⏎Referenced file paths relative to the session cwd (contents are not included): ${…} |
 
-## `apps/desktop/src/shared/i18n/catalog-check.ts` (11)
+## `apps/desktop/src/shared/i18n/catalog-check.ts` (12)
 
 | Line | Kind | Audience | String |
 | ---: | --- | --- | --- |
@@ -19,10 +19,11 @@
 | 80 | script | developer | ${…}: unknown key ${…} |
 | 84 | script | developer | ${…}: ${…} does not compile: ${…} |
 | 87 | script | developer | en: ${…} has ${…} plural branches; English uses one \| other |
-| 91 | script | developer | ${…}: ${…} placeholders {${…}} differ from {${…}} |
-| 96 | script | developer | ${…}: ${…} has ${…} plural branches; expected ${…} |
-| 98 | script | developer | ${…}: ${…} repeats the ${…} text; delete it from the overlay |
-| 100 | script | developer | ${…}: ${…} is still English; translate it or add it to the untranslated allowlist |
+| 94 | script | developer | ${…}: ${…} placeholders {${…}} differ from {${…}} |
+| 101 | script | developer | ${…}: ${…} branch ${…} placeholders {${…}} differ from {${…}} |
+| 108 | script | developer | ${…}: ${…} has ${…} plural branches; expected ${…} |
+| 110 | script | developer | ${…}: ${…} repeats the ${…} text; delete it from the overlay |
+| 112 | script | developer | ${…}: ${…} is still English; translate it or add it to the untranslated allowlist |
 
 ## `apps/desktop/src/shared/i18n/format.ts` (2)
 
@@ -49,19 +50,19 @@
 | 28 | script | developer | French |
 | 29 | script | developer | Français (Canada) |
 | 29 | script | developer | Canadian French |
-| 39 | script | developer | GB |
-| 39 | script | developer | UK |
-| 39 | script | developer | AU |
-| 39 | script | developer | NZ |
-| 39 | script | developer | IE |
-| 39 | script | developer | IN |
-| 39 | script | developer | ZA |
-| 39 | script | developer | SG |
-| 39 | script | developer | HK |
-| 39 | script | developer | MT |
-| 39 | script | developer | PK |
-| 39 | script | developer | NG |
-| 39 | script | developer | KE |
+| 43 | script | developer | GB |
+| 43 | script | developer | UK |
+| 43 | script | developer | AU |
+| 43 | script | developer | NZ |
+| 43 | script | developer | IE |
+| 43 | script | developer | IN |
+| 43 | script | developer | ZA |
+| 43 | script | developer | SG |
+| 43 | script | developer | HK |
+| 43 | script | developer | MT |
+| 43 | script | developer | PK |
+| 43 | script | developer | NG |
+| 43 | script | developer | KE |
 
 ## `apps/desktop/src/shared/prompts/planner.ts` (13)
 

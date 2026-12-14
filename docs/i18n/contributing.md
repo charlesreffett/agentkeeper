@@ -89,3 +89,5 @@ Leave these alone:
 3. **Packaging.** Add the Chromium pack to `electronLanguages` in `apps/desktop/electron-builder.yml`. Add `build/<lang>.lproj/InfoPlist.strings` when native permission wording differs or a new language is added.
 4. **Plugins.** Add plugin `l10n/<locale>.json` files when plugin copy differs from English, then register them in the plugin's `src/l10n.ts`. A regional variant with no plugin-specific wording falls back to the base catalog (README §4.6).
 5. **Review.** Update `glossary.md`, check every screen in the new language, and get a native-speaker review before merging.
+
+The Russian and Ukrainian terminology draft is in [glossary.md](glossary.md).

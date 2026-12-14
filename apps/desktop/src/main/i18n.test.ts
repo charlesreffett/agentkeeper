@@ -42,6 +42,14 @@ describe('main-process locale', () => {
     expect(t('native.menu.window.minimize')).toBe('Minimise')
   })
 
+  it('selects Ukrainian when the system prefers it', async () => {
+    state.languages = ['uk-UA', 'en-US']
+    const { initLocale, t } = await freshModules()
+    expect(initLocale()).toBe('uk')
+    expect(t('common.action.save')).toBe('Зберегти')
+    expect(state.switches).toEqual([['lang', 'uk']])
+  })
+
   it('stops re-detecting once the user picks a language', async () => {
     const first = await freshModules()
     first.initLocale()

@@ -35,7 +35,7 @@ export function httpStt(id: string, label: string, endpoint?: string): SpeechToT
       if (deep) {
         const query = new URLSearchParams({
           model: c.model || 'nova-3',
-          language: c.language || 'en',
+          language: c.language?.split('-')[0] || 'en',
           smart_format: 'true',
           encoding: 'linear16',
           sample_rate: '16000',
@@ -47,7 +47,7 @@ export function httpStt(id: string, label: string, endpoint?: string): SpeechToT
       const form = new FormData()
       form.set('file', new Blob([new Uint8Array(wav(pcm))], { type: 'audio/wav' }), 'speech.wav')
       form.set('model', c.model || 'whisper-1')
-      if (c.language) form.set('language', c.language)
+      if (c.language) form.set('language', c.language.split('-')[0]!)
       const res = await request(id, base + '/v1/audio/transcriptions', form, signal)
       return { text: (await res.json()).text }
     },

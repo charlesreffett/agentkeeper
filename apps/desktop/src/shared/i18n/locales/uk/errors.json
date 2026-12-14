@@ -1,0 +1,302 @@
+{
+  "agent": {
+    "teamIsPausedForSoloWork": "Команда призупинена для самостійної роботи.",
+    "theDestinationClosedBeforeAcknowledgingThe": "Пункт призначення закрився до підтвердження повороту.",
+    "recoveryWasCancelled": "Відновлення скасовано.",
+    "sessionIsRestartingTryAgainIn": "Сеанс перезапускається. Повторіть спробу за мить.",
+    "thePausedTurnIsResumingTry": "Призупинений хід відновлюється. Повторіть спробу за мить.",
+    "theSessionChangedSendYourMessage": "Сесія змінилася. Надішліть своє повідомлення знову.",
+    "thisMessageIsStillBeingPrepared": "Це повідомлення ще готується. Спробуйте ще раз кермувати.",
+    "theSessionEndedBeforeTheMessage": "Сеанс завершився до того, як повідомлення встигло керувати ним.",
+    "theSessionEndedBeforeTheEdit": "Сеанс завершився до того, як редагування дійшло до агента; повідомлення утримується.",
+    "noPersistedSessionFoundForId": "Не знайдено постійного сеансу для ідентифікатора \"{localId}\"",
+    "sessionIsRestarting": "Сеанс перезапускається.",
+    "sessionIsAlreadyRestarting": "Сеанс {localId} уже перезапускається",
+    "aQueuedMessageHasAnImage": "Повідомлення в черзі має зображення. Зніміть його або виберіть інструмент, який підтримує зображення.",
+    "editingAcrossHarnessSwitchesIsUnavailable": "Редагування між перемикачами інструментів недоступне.",
+    "interruptedDuringRecovery": "Перервано під час відновлення",
+    "usageLimitReached": "Досягнуто ліміту використання — {detail}",
+    "agenciesUnsupported": "Програма «{harness}» не може керувати агентствами — для координації з кількома агентами потрібен MCP і обмеження інструментів, які ця система не підтримує.",
+    "reconnectFailed": "Помилка повторного підключення — {detail}",
+    "sessionWasNotFound": "Сеанс {id} не знайдено.",
+    "selectTeamMember": "Виберіть члена команди та перегляньте його передачу.",
+    "sessionHasNoAgent": "Сеанс не має агента.",
+    "chooseHarness": "Виберіть інструмент.",
+    "unknownHarness": "Невідомий інструмент.",
+    "modelUnavailable": "Вибрана модель недоступна для цього інструмента.",
+    "capabilitiesChanged": "Можливості інструмента змінено. Перезавантажте попередній перегляд.",
+    "teamNotSettled": "Зачекайте, доки команда домовиться, або спочатку поверніть сольну роль у командний режим.",
+    "waitForTurn": "Перед перемиканням зачекайте, поки завершиться поточний хід."
+  },
+  "appUpdater": {
+    "noApplicationUpdateIsAvailable": "Оновлення програми недоступне",
+    "theApplicationUpdateHasNotFinished": "Оновлення програми не завантажено",
+    "installedOnly": "Оновлення доступні лише у встановлених збірках."
+  },
+  "commands": {
+    "commandIsAmbiguousChooseASpecific": "Команда /{id} неоднозначна; вибрати конкретне джерело команд.",
+    "commandIdMustUseLowercaseLetters": "Ідентифікатор команди має містити малі літери, цифри та одинарні дефіси.",
+    "commandIdentityCannotBeChangedWhile": "Ідентифікатор команди не можна змінити під час редагування.",
+    "commandIsNoLongerInstalled": "Команда більше не встановлена.",
+    "pluginCommandsAreReadOnly": "Команди плагіна доступні лише для читання.",
+    "refusingToRemoveACommandOutside": "Відмова видаляти команду поза зареєстрованими каталогами команд.",
+    "resolveTheSameIdConflictBefore": "Вирішіть конфлікт однакових ідентифікаторів, перш ніж зробити цю команду спільною.",
+    "commandIsOutsideRegisteredCommandDirectories": "Команда знаходиться поза зареєстрованими каталогами команд.",
+    "aSharedCommandNamedAlreadyExists": "Спільна команда під назвою \"{id}\" уже існує.",
+    "couldNotCreateCompatibilityLink": "Не вдалося створити посилання сумісності.",
+    "generationReturnedUnexpectedFormatTryRephrasing": "Генерація повернула неочікуваний формат — спробуйте перефразувати підказку."
+  },
+  "contextStore": {
+    "aSelectedImageIsMissingOr": "Вибране зображення відсутнє або пошкоджене. Перегляньте контекст сеансу."
+  },
+  "harnessUpdates": {
+    "harnessCanTBeUpdatedFrom": "Інструмент «{harnessId}» не можна оновити з AgentKeeper.",
+    "isAlreadyUpdating": "{name} вже оновлюється.",
+    "runInTerminal": "{name} не можна оновити з AgentKeeper. Запустіть `{command}` в терміналі.",
+    "updatedTo": "Оновлено до {version}.",
+    "exitedCode": "`{command}` вийшов із кодом {code}.",
+    "unknownInstaller": "{name} було встановлено інструментом, який AgentKeeper не розпізнає. Оновіть його так, як ви його встановили.",
+    "stillOn": "Все ще на {version}; оновлювач не знайшов нічого новішого.",
+    "sameVersion": "та сама версія",
+    "exitedSignal": "`{command}` вийшов із сигналом."
+  },
+  "acp": {
+    "cursorCliDoesNotReportPlan": "Cursor CLI ще не повідомляє про обмеження плану.",
+    "binaryNotFoundInstallOrConfigure": "Двійковий файл {name} не знайдено — інсталюйте `{binary}` або налаштуйте його шлях до кошика в налаштуваннях.",
+    "didNotReturnASessionId": "{name} не повернув ідентифікатор сеансу",
+    "sessionLoadTimedOut": "Час очікування сеансу/завантаження {name} минув"
+  },
+  "claudeCode": {
+    "claudeCodeReleaseFeedAnswered": "Claude Code канал випуску відповів {status}",
+    "promptFailed": "Помилка запиту: {detail}",
+    "thisClaudeAgentSdkVersionCannot": "Ця версія Claude Agent SDK не може відкликати повідомлення в черзі."
+  },
+  "codexAppServer": {
+    "codexAppServerDidNotRespond": "Сервер додатків Codex не відповів вчасно.",
+    "codexAppServerExitedBeforeResponding": "Сервер додатків Codex завершив роботу, перш ніж відповісти."
+  },
+  "codex": {
+    "codexReturnedNoPlanLimits": "Codex не повернув жодних обмежень плану.",
+    "codexBinaryNotFoundInstallCodex": "Двійковий файл Codex не знайдено — інсталюйте `codex`, установіть CODEX_BIN або налаштуйте шлях до кошика в налаштуваннях."
+  },
+  "grokUsage": {
+    "grokDoesNotReportPlanLimits": "Grok ще не повідомляє про обмеження плану за межами свого додатка."
+  },
+  "maintenance": {
+    "npmRegistryAnsweredFor": "Реєстр npm відповів на {status} на {pkg}",
+    "npmRegistryReturnedNoVersionFor": "Реєстр npm не повернув жодної версії для {pkg}"
+  },
+  "opencode": {
+    "opencodeDoesNotReportPlanLimits": "OpenCode ще не повідомляє про обмеження плану.",
+    "failedToCreateOpencodeSession": "Не вдалося створити сеанс OpenCode: {detail}",
+    "opencodePromptFailed": "Помилка запиту OpenCode: {status}",
+    "timeoutWaitingForOpencodeServerTo": "Час очікування запуску сервера OpenCode після {timeout}ms",
+    "opencodeServerExitedWithCode": "Сервер OpenCode завершив роботу з кодом {code}",
+    "failedToConnectOpencodeMcpServer": "Не вдалося підключитися до сервера OpenCode MCP '{name}'{detail}",
+    "opencodeEventStreamEndedBeforeThe": "Потік подій OpenCode завершився до завершення ходу"
+  },
+  "ipc": {
+    "projectNameIsRequired": "Потрібно вказати назву проекту",
+    "sourceFolderMustBeADirectory": "Вихідна папка має бути каталогом",
+    "directoryAlreadyExists": "Каталог уже існує: {projectPath}",
+    "pluginDeveloperModeIsDisabled": "Режим розробника плагінів вимкнено",
+    "pluginInstallationCancelled": "Встановлення плагіна скасовано",
+    "enablePluginDeveloperModeInSettings": "Увімкніть режим розробника плагінів у налаштуваннях перед завантаженням розпакованих плагінів",
+    "noUpdateAvailableForPlugin": "Немає оновлень для плагіна {pluginId}",
+    "providerNotAvailable": "Постачальник недоступний",
+    "theOriginalConversationIsUnavailable": "Оригінальна розмова недоступна.",
+    "openTheExistingTrackedSessionInstead": "Натомість відкрийте наявний відстежуваний сеанс.",
+    "onlyCompletedSoloConversationsCanBe": "Лише завершені сольні розмови можна відкрити повторно.",
+    "fileSearchIsLimitedToRegistered": "Пошук файлів обмежено зареєстрованими проектами та їхніми робочими деревами.",
+    "planNotFound": "План \"{planId}\" не знайдено.",
+    "retentionMustBeAPositiveWhole": "Зберігання має бути позитивним цілим числом днів або нульовим",
+    "doesNotProvideAnAuthenticationAction": "{name} не забезпечує дію автентифікації."
+  },
+  "orchestrator": {
+    "agencyNotFound": "Агентство \"{agencyId}\" ({agencyScope}) не знайдено.",
+    "agencyHasNoRoles": "Агентство не має ролей.",
+    "agencyHasNoEntryPoints": "Агентство не має точок входу.",
+    "roleReferencedByAgencyNotFound": "Роль \"{roleId}\", на яку посилається агентство, не знайдено.",
+    "roleIsUnavailableCheckTheAgency": "Роль недоступна. Перевірте конфігурацію агентства.",
+    "agencyNoLongerExists": "Агентство \"{agencyId}\" ({agencyScope}) більше не існує."
+  },
+  "planOrchestration": {
+    "couldNotFindABaseBranch": "Не вдалося знайти базову гілку (спроба origin/HEAD, origin/main, origin/master, main, master).",
+    "thisSessionHasNoWorkingDirectory": "Цей сеанс не має робочого каталогу для перегляду.",
+    "uncommittedChangesToTrackedFilesCommit": "Незафіксовані зміни відстежуваних файлів. Спершу закріпити — квитанція про перевірку охоплює одне точне закріплення.",
+    "noCommitsAheadOfNothingTo": "Ніяких зобов’язань перед {ref}; нічого переглядати."
+  },
+  "pluginArchive": {
+    "invalidZip": "Недійсний ZIP",
+    "pluginPackageExceedsThe200Mib": "Пакет плагіна перевищує ліміт у 200 МіБ у стисненому вигляді",
+    "pluginArchiveContainsTooManyEntries": "Архів плагінів містить забагато записів",
+    "unsupportedArchiveEntry": "Непідтримуваний запис архіву: {fileName}",
+    "pluginArchiveExpandsBeyondThe200": "Архів плагінів розширюється за межі 200 МіБ",
+    "suspiciousCompressionRatio": "Підозрілий ступінь стиснення: {fileName}",
+    "manifestJsonNotFoundInAkp": "manifest.json не знайдено в пакеті .akp",
+    "pluginArchiveHasASuspiciousOverall": "Архів плагінів має підозрілий загальний коефіцієнт стиснення",
+    "couldNotReadZipEntry": "Не вдалося прочитати запис ZIP",
+    "invalidOrMissing": "Недійсний або відсутній {wanted}",
+    "couldNotRead": "Не вдалося прочитати {wanted}",
+    "exceedsItsSizeLimit": "{wanted} перевищує ліміт розміру"
+  },
+  "pluginManager": {
+    "mustBeAValidUrl": "{label} має бути дійсним URL",
+    "mustUseHttps": "{label} повинен використовувати HTTPS",
+    "mustNotContainCredentials": "{label} не має містити облікові дані",
+    "pluginPackageMustBeARegular": "Пакет плагіна має бути звичайним файлом",
+    "pluginPackageExceedsThe200Mib": "Пакет плагіна перевищує ліміт у 200 МіБ",
+    "downloadFailed": "Помилка завантаження: {status} {url}",
+    "pluginPackageDownloadReturnedNoBody": "Завантаження пакета плагіна не повернуло жодного тіла",
+    "invalidManifest": "Недійсний маніфест: {detail}",
+    "pluginIsAlreadyInstalledUseUpdateplugin": "Плагін {id} вже встановлено. Натомість використовуйте updatePlugin().",
+    "providerNotAvailable": "Постачальник недоступний",
+    "providerViewNotAvailable": "Перегляд постачальника недоступний",
+    "pluginNotFound": "Плагін {pluginId} не знайдено",
+    "sha256MismatchForExpectedGot": "Невідповідність SHA-256 для {pluginId}: очікується {expected}, отримано {actual}",
+    "invalidManifestInUpdatePackage": "Недійсний маніфест у пакеті оновлення",
+    "provideExactlyOnePluginFileOr": "Надайте лише один файл плагіна або оновіть маніфест URL",
+    "failedToFetchPluginManifest": "Не вдалося отримати маніфест плагіна: {status}",
+    "urlDidNotReturnAValid": "URL не повернув дійсний маніфест оновлення плагіна",
+    "noCompatibleReleaseFoundInUpdate": "У маніфесті оновлення не знайдено сумісного випуску",
+    "sha256MismatchExpectedGot": "Невідповідність SHA-256: очікується {expected}, отримано {actual}",
+    "pluginDeveloperModeIsDisabled": "Режим розробника плагінів вимкнено",
+    "noPendingInstallFoundItMay": "Не знайдено жодної інсталяції, що очікує на встановлення — можливо, термін її дії минув",
+    "pendingInstallExpiredReviewThePackage": "Термін очікуваної інсталяції закінчився; ще раз перегляньте пакет",
+    "theDevelopmentPluginManifestChangedAfter": "Маніфест плагіна розробки змінено після перевірки",
+    "theStagedPluginPackageChangedAfter": "Пакет поетапного плагіна змінено після перевірки",
+    "cannotUninstallBundledPlugin": "Неможливо видалити наданий плагін {pluginId}",
+    "pluginPermissionsChangedReviewAndApprove": "Дозволи плагіна змінено. Перегляньте та підтвердьте їх, перш ніж увімкнути цей плагін.",
+    "developmentPluginAuthorityChangedAfterReview": "Повноваження щодо розробки плагіна змінено після перевірки",
+    "packageUrl": "Пакет плагінів URL",
+    "updateUrl": "Оновлення плагіна URL",
+    "updateManifestUrl": "Маніфест оновлення плагіна URL"
+  },
+  "pushReviewPolicy": {
+    "reviewerDidNotReturnJson": "Рецензент не повернув JSON."
+  },
+  "roles": {
+    "unexpectedResponseShapeFromClaude": "Неочікувана форма відповіді від Claude",
+    "cliNotFoundMakeSureThe": "CLI не знайдено — переконайтеся, що інструмент агентів встановлено.",
+    "roleGenerationFailed": "Помилка створення ролі: {detail}",
+    "unknownError": "невідома помилка"
+  },
+  "sessionContext": {
+    "sessionNoLongerExists": "Сеанс більше не існує.",
+    "sessionChangedRefreshThePreviewAnd": "Сеанс змінено. Оновіть попередній перегляд і повторіть спробу.",
+    "imageUnavailable": "Зображення недоступне.",
+    "describeOrDeselectImagesForThis": "Опишіть або скасуйте вибір зображень для цього текстового адаптера.",
+    "selectAndDescribeEachInterruptedImage": "Виберіть і опишіть кожне перерване зображення або виберіть інструмент, який підтримує зображення.",
+    "selectUpTo8ImagesTotaling": "Виберіть до 8 зображень загальним розміром 12 Мб.",
+    "shortenYourNotesOrRemoveSome": "Скоротіть свої нотатки або видаліть деякі шпильки, щоб відповідати бюджету контексту."
+  },
+  "skills": {
+    "skillsCliFailed": "навички CLI не вдалося: {detail}",
+    "skillIsNoLongerInstalled": "Навички більше не встановлюються.",
+    "refusingToRemoveASkillOutside": "Відмова видаляти навички поза зареєстрованими каталогами навичок.",
+    "theSkillSOwningProjectIs": "Проект володіння навичками невідомий.",
+    "resolveTheSameNameSkillConflict": "Вирішіть конфлікт навичок з однаковою назвою, перш ніж зробити цю навичку доступною всюди.",
+    "thisSkillIsLinkedFromOutside": "Посилання на цей навик наведено поза зареєстрованим каталогом навичок, і його не можна безпечно використовувати.",
+    "aCanonicalSkillNamedAlreadyExists": "Канонічний навик під назвою \"{id}\" уже існує.",
+    "couldNotLinkTheCanonicalSkill": "Не вдалося пов’язати канонічний навик у «{source}».",
+    "generationReturnedUnexpectedFormatTryRephrasing": "Генерація повернула неочікуваний формат — спробуйте перефразувати підказку.",
+    "cliNotFoundInPathMake": "CLI не знайдено в PATH — переконайтеся, що інструмент агентів встановлено.",
+    "skillGenerationFailed": "Помилка створення навичок: {detail}",
+    "skillIdMustUseLowercaseLetters": "Ідентифікатор навичок має містити малі літери, цифри та одиничні дефіси.",
+    "couldNotContact": "Не вдалося зв’язатися з {repo}, щоб вирішити проблему SHA — перевірте підключення до мережі.",
+    "pathGone": "\"{path}\" більше не існує в гілці \"{branch}\" {repo}. Репозиторій міг змінитися після створення цього посилання ({commit})."
+  },
+  "store": {
+    "projectNotFound": "Проект не знайдено: {oldPath}",
+    "thatSourceFolderIsAlreadyUsed": "Цю вихідну папку вже використовує інший проект"
+  },
+  "terminal": {
+    "failedToSpawnTerminal": "Не вдалося створити термінал: {err}"
+  },
+  "usageLimitHolds": {
+    "reviewTheInterruptedRequestBeforeContinuing": "Перш ніж продовжити, перегляньте перерваний запит."
+  },
+  "scanner": {
+    "usageScannerExitedBeforeFinishingCode": "Сканер використання вийшов до завершення (код {code})"
+  },
+  "worktrees": {
+    "isNotAGitRepository": "{projectPath} не є репозиторієм git",
+    "exhaustedSearchForAFreeBranch": "Вичерпаний пошук вільної назви гілки, що починається з \"{base}\".",
+    "cannotCreateWorktreeBaseRefDoes": "Неможливо створити робоче дерево: базове посилання \"{baseRef}\" не існує.",
+    "gitWorktreeAddFailed": "Помилка додавання робочого дерева git: {message}"
+  },
+  "database": {
+    "unrecognizedVersion": "нерозпізнана версія схеми",
+    "supported": "Ця збірка підтримує застарілі бази даних епохи {oldest} і епохи {current} через версію {revision}.",
+    "interruptedTitle": "AgentKeeper не вдалося завершити оновлення бази даних",
+    "interruptedDetail": "Попередню заміну бази даних було перервано, а її файли знаходяться в неочікуваному стані.",
+    "backups": "Резервні копії: {path}",
+    "newerTitle": "База даних AgentKeeper з новішої версії",
+    "newerDetail": "Установіть останню версію AgentKeeper, щоб відкрити її. Ця база даних не була змінена.",
+    "olderTitle": "База даних AgentKeeper занадто стара для цієї версії",
+    "olderDetail": "Установіть випуск моста, названий у примітках до випуску AgentKeeper, відкрийте його один раз, щоб оновити базу даних, а потім оновіть до цієї версії.",
+    "repairTitle": "База даних AgentKeeper потребує ремонту",
+    "repairDetail": "Історія схеми бази даних не відповідає жодній випущеній збірці AgentKeeper, тому її не було оновлено.",
+    "repairRestore": "Відновіть копію з {path} або перемістіть базу даних, щоб почати заново.",
+    "version": "епоха {epoch}, ревізія {revision}",
+    "interruptedPreserved": "AgentKeeper зберіг кожен файл бази даних і не вибирав між ними.",
+    "path": "База даних: {path}",
+    "yourVersion": "Ваша база даних знаходиться за адресою {version}. {supported}",
+    "notModified": "Ця база даних не була змінена."
+  },
+  "git": {
+    "truncated": "…(урізано)",
+    "pushFailed": "git push не вдалося",
+    "pullFailed": "Не вдалося отримати git",
+    "switchFailed": "Збій перемикача git",
+    "branchExists": "Гілка \"{branch}\" вже існує"
+  },
+  "harness": {
+    "usageLimitReached": "Досягнуто ліміту використання — {detail}",
+    "authFailed": "Помилка автентифікації — {detail}",
+    "turnFailed": "Помилка повороту інструмента",
+    "turnFailedWithReason": "Помилка повороту інструмента ({reason})"
+  },
+  "models": {
+    "fixedAtStart": "Цей інструмент фіксує модель на початку сеансу.",
+    "waitForTurn": "Перш ніж змінювати моделі, зачекайте, поки завершиться поточний хід.",
+    "terminalSession": "Неможливо змінити модель під час сеансу, який завершився."
+  },
+  "reset": {
+    "appSettings": "налаштування програми: {detail}",
+    "projectDefinitions": "визначення проекту: {detail}",
+    "globalDefinitions": "глобальні визначення: {detail}"
+  },
+  "voice": {
+    "addApiKey": "Додайте ключ API у налаштуваннях голосу",
+    "keychainUnavailable": "Неможливо отримати доступ до голосового ключа API у системному брелоку",
+    "enterServerAddress": "Введіть адресу сервера HTTP або HTTPS",
+    "unreachable": "Неможливо підключитися до мовного сервера. Перевірте адресу та підключення.",
+    "rejectedKey": "Сервер мовлення відхилив ключ API",
+    "httpStatus": "Сервер мовлення повернув HTTP {status}",
+    "configChanged": "Конфігурацію голосу змінено або текст задовгий",
+    "noApiKeyNeeded": "Ця система не використовує ключ API",
+    "enterApiKey": "Введіть ключ API",
+    "setServerFirst": "Перед збереженням ключа встановіть адресу сервера",
+    "unknownEngine": "Невідомий двигун {id}",
+    "unavailable": "Недоступний",
+    "noEngine": "Немає доступного двигуна",
+    "downloadFailed": "Не вдалося завантажити модель Whisper",
+    "integrityFailed": "Не вдалося перевірити цілісність моделі",
+    "whisperLocal": "Whisper · на цьому пристрої",
+    "downloadModel": "Завантажте модель у налаштуваннях Voice",
+    "tinyModel": "Маленький · багатомовний (78 MB)",
+    "appleDisclosure": "Якщо цей Mac не може розпізнати мову на пристрої, Apple може обробити ваше аудіо на своїх серверах.",
+    "requiresMacos": "Потрібен macOS",
+    "buildHelper": "Спочатку створіть помічник мовлення macOS",
+    "appleFailed": "Apple Speech не вдалося. Перевірте дозволи розпізнавання мовлення та мову.",
+    "systemSpeech": "Системна мова",
+    "selectElevenVoice": "Виберіть голос ElevenLabs",
+    "audioTooLong": "Очікується до п’яти хвилин монофонічного звуку PCM16",
+    "invalidResponse": "Недійсна реакція мовлення",
+    "invalidResult": "Недійсний результат мовлення",
+    "emptyResponse": "Порожня реакція",
+    "synthesisFailed": "Помилка синтезу мовлення",
+    "transcriptionFailed": "Помилка транскрипції. Перевірте налаштування голосу на робочому столі."
+  }
+}
