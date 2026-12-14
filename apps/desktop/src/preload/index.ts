@@ -46,6 +46,7 @@ import {
   type CleanupScope,
   type CleanupOptions,
   type CleanupProgressEvent,
+  type CleanupOffer,
   type RunProjectActionInput,
   type RunProjectActionResult,
   type SaveProjectConfigResult,
@@ -319,6 +320,9 @@ const api: AgentKeeperApi = {
     runs: () => invoke(IPC_CHANNELS.taskCleanupRuns) as ReturnType<AgentKeeperApi['taskCleanup']['runs']>,
     worktrees: (projectPath: string) => invoke(IPC_CHANNELS.taskCleanupWorktrees, projectPath) as ReturnType<AgentKeeperApi['taskCleanup']['worktrees']>,
     onProgress: (cb: (event: CleanupProgressEvent) => void) => onChannel<CleanupProgressEvent>(IPC_CHANNELS.taskCleanupProgress, cb),
+    offers: () => invoke(IPC_CHANNELS.taskCleanupOffers) as Promise<CleanupOffer[]>,
+    dismissOffer: (id: string) => invoke(IPC_CHANNELS.taskCleanupDismissOffer, id) as Promise<void>,
+    onOffer: (cb: (offer: CleanupOffer) => void) => onChannel<CleanupOffer>(IPC_CHANNELS.taskCleanupOffer, cb),
   },
   roles: {
     list: (projectPath: string | null) =>

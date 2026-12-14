@@ -392,7 +392,8 @@
     "updates": "Обновления",
     "data": "Данные и сброс",
     "policy": "Политика команд",
-    "projectActions": "Действия проекта"
+    "projectActions": "Действия проекта",
+    "worktrees": "Рабочие деревья"
   },
   "groups": {
     "Settings": "Настройки",

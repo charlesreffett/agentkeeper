@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { t, formatters } from '@/i18n'
+import { useTaskCleanup } from '@/composables/useTaskCleanup'
 import { buildPlanExecutionPrompt, buildRemainingStepsPrompt, buildPlanRevisionPrompt } from '@shared/prompts/planner'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -57,6 +58,7 @@ const { resolvedLabelFor } = useModelsQuery()
 const { agenciesCapable } = useHarnessCapabilities()
 
 const planId = computed(() => route.params.id as string)
+const taskCleanup = useTaskCleanup()
 const plan = ref<Plan | null>(null)
 const { stateFor: providerStateFor } = useProviderWorkItems(computed(() =>
   plan.value?.workItem ? [plan.value.workItem] : [],
@@ -670,6 +672,9 @@ async function replan() {
 
           <!-- Context-sensitive action buttons -->
           <div class="flex items-center gap-2 shrink-0">
+            <button v-if="planProjectPath && plan.status !== 'complete'" class="rounded border px-3 py-1.5 text-sm" @click="void taskCleanup.preview({ kind: 'plan', id: planId, projectPath: planProjectPath })">
+              {{ t('projectActions.cleanup.title') }}
+            </button>
             <span v-if="replanError" class="text-xs text-destructive max-w-48 truncate">{{ replanError }}</span>
             <span v-if="startError" class="text-xs text-destructive max-w-48 truncate" :title="startError">{{ startError }}</span>
 

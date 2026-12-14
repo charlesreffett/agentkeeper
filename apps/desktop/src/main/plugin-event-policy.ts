@@ -1,4 +1,6 @@
 export type PluginEmittedEvent =
+  | { event: 'pullRequest.merged'; payload: { repo: string; number: number; headBranch: string; baseBranch: string } }
+  | { event: 'workItem.statusChanged'; payload: { workItemId: string; statusCategory: 'todo' | 'in-progress' | 'done' } }
   | { event: 'plugin.healthy'; payload: { pluginId: string } }
   | { event: 'plugin.unhealthy'; payload: { pluginId: string; reason: string } }
 
@@ -7,6 +9,21 @@ export function normalizePluginEmittedEvent(
   event: string,
   payload: unknown,
 ): PluginEmittedEvent {
+  if (pluginId === 'github' && event === 'pullRequest.merged') {
+    const p = payload as Record<string, unknown> | null
+    if (p && typeof p.repo === 'string' && typeof p.number === 'number' && Number.isSafeInteger(p.number)
+      && p.number > 0 && typeof p.headBranch === 'string' && typeof p.baseBranch === 'string'
+      && p.repo.length < 300 && p.headBranch.length < 300 && p.baseBranch.length < 300) {
+      return { event, payload: { repo: p.repo, number: p.number, headBranch: p.headBranch, baseBranch: p.baseBranch } }
+    }
+  }
+  if (pluginId === 'jira' && event === 'workItem.statusChanged') {
+    const p = payload as Record<string, unknown> | null
+    if (p && typeof p.workItemId === 'string' && p.workItemId.length < 300
+      && (p.statusCategory === 'todo' || p.statusCategory === 'in-progress' || p.statusCategory === 'done')) {
+      return { event, payload: { workItemId: p.workItemId, statusCategory: p.statusCategory } }
+    }
+  }
   if (event === 'plugin.healthy') {
     return { event, payload: { pluginId } }
   }

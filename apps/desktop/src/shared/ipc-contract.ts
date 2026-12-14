@@ -1704,6 +1704,9 @@ export interface AgentKeeperApi {
     runs: () => Promise<CleanupRunSummary[]>
     worktrees: (projectPath: string) => Promise<ManagedWorktree[]>
     onProgress: (listener: (event: CleanupProgressEvent) => void) => () => void
+    offers: () => Promise<CleanupOffer[]>
+    dismissOffer: (id: string) => Promise<void>
+    onOffer: (listener: (offer: CleanupOffer) => void) => () => void
   }
   roles: {
     list: (projectPath: string | null) => Promise<Role[]>
@@ -2010,6 +2013,9 @@ export const IPC_CHANNELS = {
   taskCleanupRuns: 'task-cleanup:runs',
   taskCleanupWorktrees: 'task-cleanup:worktrees',
   taskCleanupProgress: 'task-cleanup:progress',
+  taskCleanupOffer: 'task-cleanup:offer',
+  taskCleanupOffers: 'task-cleanup:offers',
+  taskCleanupDismissOffer: 'task-cleanup:dismiss-offer',
   rolesList: 'roles:list',
   rolesSave: 'roles:save',
   rolesRemove: 'roles:remove',

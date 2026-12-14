@@ -392,7 +392,8 @@
     "updates": "Mises à jour",
     "data": "Données et réinitialisation",
     "policy": "Politique de commandes",
-    "projectActions": "Actions du projet"
+    "projectActions": "Actions du projet",
+    "worktrees": "Arbres de travail"
   },
   "groups": {
     "Settings": "Réglages",

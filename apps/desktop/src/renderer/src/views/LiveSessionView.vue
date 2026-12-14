@@ -28,6 +28,7 @@ import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionApprovals } from '@/composables/useApprovals'
 import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
 import ProjectActionsBar from '@/components/project/ProjectActionsBar.vue'
+import { useTaskCleanup } from '@/composables/useTaskCleanup'
 import { toast } from 'vue-sonner'
 import { projectColor } from '@/lib/projectColor'
 import { useModelsQuery } from '@/composables/useModelsQuery'
@@ -55,6 +56,7 @@ const props = defineProps<{
 }>()
 
 const router = useRouter()
+const taskCleanup = useTaskCleanup()
 const store = useSessionStore()
 const { projects, pickAndAdd } = useProjectsQuery()
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
@@ -937,6 +939,13 @@ const streamingEventUuid = computed((): string | undefined => {
               </button>
 
               <!-- Separator before destructive action -->
+              <button
+                v-if="!rootIsDraft"
+                class="w-full text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
+                @click="actionsMenuOpen = false; void taskCleanup.preview({ kind: isAgencySession ? 'agencyInstance' : 'session', id: props.liveId })"
+              >
+                {{ t('projectActions.cleanup.title') }}
+              </button>
               <div
                 v-if="!rootIsDraft"
                 class="my-1 border-t border-border/50"

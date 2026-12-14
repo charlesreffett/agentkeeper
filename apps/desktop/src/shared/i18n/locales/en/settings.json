@@ -392,7 +392,8 @@
     "updates": "Updates",
     "data": "Data & Reset",
     "policy": "Command policy",
-    "projectActions": "Project actions"
+    "projectActions": "Project actions",
+    "worktrees": "Worktrees"
   },
   "groups": {
     "Settings": "Settings",

@@ -78,7 +78,7 @@ async function baseCandidates(cwd: string, base: string): Promise<string[]> {
   const out = [base]
   if (!base.includes('/') || !(await gitOk(cwd, ['rev-parse', '--verify', '--quiet', `refs/remotes/${base}`]))) {
     try {
-      const upstream = (await git(cwd, ['rev-parse', '--abbrev-ref', `${base}@{upstream}`])).trim()
+      const upstream = (await git(cwd, ['rev-parse', '--abbrev-ref', `${base}@{upstream}`])).trim() // i18n-ignore: git revspec
       if (upstream && !out.includes(upstream)) out.push(upstream)
     } catch { /* no upstream */ }
     const origin = `origin/${base}`
@@ -99,7 +99,7 @@ async function squashMergedInto(cwd: string, base: string, head: string): Promis
     const mergeBase = (await git(cwd, ['merge-base', base, head])).trim()
     if (!mergeBase) return false
     const tree = (await git(cwd, ['rev-parse', `${head}^{tree}`])).trim() // i18n-ignore: git revspec
-    const squashed = (await git(cwd, ['commit-tree', tree, '-p', mergeBase, '-m', 'agentkeeper squash probe'])).trim()
+    const squashed = (await git(cwd, ['commit-tree', tree, '-p', mergeBase, '-m', 'agentkeeper squash probe'])).trim() // i18n-ignore: internal git commit
     const cherry = (await git(cwd, ['cherry', base, squashed])).trim()
     return cherry.startsWith('-')
   } catch {

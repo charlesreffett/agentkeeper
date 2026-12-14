@@ -22,6 +22,24 @@ let cancelPolling: (() => void) | null = null
 let pluginCtx: PluginContext | null = null
 let activeSource: GitHubWorkItemProvider | null = null
 let knownRepos = new Set<string>()
+const seenMerged = new Set<string>()
+let mergedPrimed = false
+
+async function refreshMergedPullRequests(ctx: PluginContext): Promise<void> {
+  const rows = await Promise.allSettled([...knownRepos].map(async (repo) => listPRs(repo, { state: 'merged' })))
+  for (const row of rows) {
+    if (row.status !== 'fulfilled') continue
+    for (const pr of row.value) {
+      const key = `${pr.repo}#${pr.number}`
+      if (seenMerged.has(key)) continue
+      seenMerged.add(key)
+      if (mergedPrimed) ctx.events.emit('pullRequest.merged', {
+        repo: pr.repo, number: pr.number, headBranch: pr.headRef, baseBranch: pr.baseRef,
+      })
+    }
+  }
+  if (rows.some((row) => row.status === 'fulfilled')) mergedPrimed = true
+}
 
 async function listGitHubProjects(ctx: PluginContext): Promise<GitHubProject[]> {
   const projects = await ctx.projects.list()
@@ -46,7 +64,11 @@ async function restartWorkItems(ctx: PluginContext): Promise<void> {
   const source = new GitHubWorkItemProvider(repos)
   activeSource = source
   ctx.workItems.register(source)
-  cancelPolling = ctx.background.every(5 * 60 * 1000, () => source.refresh())
+  await refreshMergedPullRequests(ctx)
+  cancelPolling = ctx.background.every(5 * 60 * 1000, async () => {
+    await source.refresh()
+    await refreshMergedPullRequests(ctx)
+  })
   ctx.logger.info(`github plugin active (${repos.length} project repositories)`)
 }
 
@@ -102,7 +124,14 @@ const githubPlugin: Plugin = {
     ctx.commands.register({ id: 'github.pulls.comments', label: 'Get GitHub pull request comments', handler: (args) => { const input = args as { repo?: string; number: number }; return getPRComments(requireRepo(input.repo), input.number) } })
     ctx.commands.register({ id: 'github.pulls.comment', label: 'Comment on GitHub pull request', handler: (args) => { const input = args as { repo?: string; number: number; body: string }; return addComment(requireRepo(input.repo), input.number, input.body) } })
     ctx.commands.register({ id: 'github.pulls.review', label: 'Review GitHub pull request', handler: (args) => { const input = args as Parameters<typeof submitReview> extends [string, number, infer E, string] ? { repo?: string; number: number; event: E; body: string } : never; return submitReview(requireRepo(input.repo), input.number, input.event, input.body) } })
-    ctx.commands.register({ id: 'github.pulls.merge', label: 'Merge GitHub pull request', handler: (args) => { const input = args as Parameters<typeof mergePR> extends [string, number, infer M] ? { repo?: string; number: number; method: M } : never; return mergePR(requireRepo(input.repo), input.number, input.method) } })
+    ctx.commands.register({ id: 'github.pulls.merge', label: 'Merge GitHub pull request', handler: async (args) => {
+      const input = args as Parameters<typeof mergePR> extends [string, number, infer M] ? { repo?: string; number: number; method: M } : never
+      const repo = requireRepo(input.repo)
+      const pr = await getPR(repo, input.number)
+      await mergePR(repo, input.number, input.method)
+      seenMerged.add(`${repo}#${input.number}`)
+      ctx.events.emit('pullRequest.merged', { repo, number: input.number, headBranch: pr.headRef, baseBranch: pr.baseRef })
+    } })
     ctx.commands.register({ id: 'github.pulls.create', label: 'Create GitHub pull request', handler: (args) => { const input = args as Parameters<typeof createPR>[1] & { repo?: string }; return createPR(requireRepo(input.repo), input) } })
     ctx.commands.register({ id: 'github.workItems.get', label: 'Get GitHub issue', handler: (args) => activeSource?.get(String((args as { itemId?: unknown })?.itemId ?? '')) })
 
@@ -120,6 +149,8 @@ const githubPlugin: Plugin = {
     pluginCtx?.workItems.unregister('github')
     activeSource = null
     knownRepos.clear()
+    seenMerged.clear()
+    mergedPrimed = false
     pluginCtx = null
   },
 }

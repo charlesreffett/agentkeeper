@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
-import { webContents } from 'electron'
+import { BrowserWindow, Notification, webContents } from 'electron'
 import { desc, eq } from 'drizzle-orm'
 import {
   IPC_CHANNELS,
   isGeneralProject,
   type CleanupOptions,
+  type CleanupOffer,
   type CleanupPlan,
   type CleanupPlanSession,
   type CleanupProgressEvent,
@@ -31,9 +32,9 @@ import {
   terminateSession,
 } from './agent'
 import { disposeAgencyRuntime, listBusyAgencyRuntimes } from './orchestrator'
-import { liveRunsIn, stopRunsIn } from './project-actions'
+import { liveRunsIn, stopServersIn } from './project-actions'
 import { approvalBroker } from './approvals'
-import { completePlan, getPlan, planSessionIds } from './plans'
+import { completePlan, getPlan, listPlans, planSessionIds } from './plans'
 import {
   canonicalPath,
   getWorktreeRecord,
@@ -46,6 +47,7 @@ import {
 } from './worktrees'
 import { evaluateWorktree, isInsidePath, samePath, type SafetyDeps, type WorkspaceUser } from './worktree-safety'
 import { recentProjectsStore } from './store'
+import { settingsStore } from './settings'
 import { t } from './translate'
 
 const exec = promisify(execFile)
@@ -60,6 +62,69 @@ async function git(cwd: string, args: string[]): Promise<string> {
 const FORCEABLE: ReadonlySet<WorktreeSafetyReasonCode> = new Set(['uncommitted-changes', 'untracked-files'])
 
 const STALE_AFTER_MS = 14 * 24 * 60 * 60 * 1000
+const cleanupOffers = new Map<string, CleanupOffer>()
+
+export function listCleanupOffers(): CleanupOffer[] {
+  return [...cleanupOffers.values()]
+}
+
+export function dismissCleanupOffer(id: string): void {
+  cleanupOffers.delete(id)
+}
+
+async function offerCleanup(
+  trigger: CleanupOffer['trigger'],
+  reference: string,
+  title: string,
+  matchSession: (projectPath: string, session: ReturnType<typeof registry.listSessions>[number]) => boolean,
+  matchPlan: (projectPath: string, plan: Awaited<ReturnType<typeof listPlans>>[number]) => boolean,
+): Promise<void> {
+  const mode = settingsStore.get().taskCleanupTrigger
+  if (mode === 'off') return
+  for (const project of recentProjectsStore.list()) {
+    const plans = await listPlans(project.path)
+    const plan = plans.find((p) => p.status !== 'complete' && matchPlan(project.path, p))
+    const session = registry.listSessions(project.path).find((s) => matchSession(project.path, s))
+    const scope: CleanupScope | null = plan
+      ? { kind: 'plan', id: plan.id, projectPath: project.path }
+      : session ? { kind: 'session', id: session.localId } : null
+    if (!scope) continue
+    const id = `${trigger}:${reference}:${project.path}`
+    if (cleanupOffers.has(id)) continue
+    const offer: CleanupOffer = { id, trigger, reference, title, scope, projectPath: project.path, createdAt: Date.now() }
+    cleanupOffers.set(id, offer)
+    send(IPC_CHANNELS.taskCleanupOffer, offer)
+    if (mode === 'ask' && ['all', 'notification-only'].includes(settingsStore.get().notifications) && Notification.isSupported()) {
+      const notification = new Notification({ title: 'AgentKeeper', body: title }) // i18n-ignore: product name; body is localized above
+      notification.on('click', () => {
+        BrowserWindow.getAllWindows()[0]?.show()
+        send(IPC_CHANNELS.taskCleanupOffer, offer)
+      })
+      notification.show()
+    }
+    if (mode === 'automatic') {
+      void executeCleanup(scope).catch((error) => console.error('[task-cleanup] automatic cleanup failed:', error))
+    }
+  }
+}
+
+export async function onPullRequestMerged(pr: MergedPullRequest): Promise<void> {
+  noteMergedPullRequest(pr)
+  await offerCleanup('pull-request-merged', `${pr.repo}#${pr.number}`, t('projectActions.cleanup.prMergedOffer', { number: pr.number }),
+    (projectPath, session) => projectRepositories(projectPath).includes(pr.repo.toLowerCase())
+      && session.worktreePath != null && getWorktreeRecord(session.worktreePath)?.branch === pr.headBranch,
+    (projectPath, plan) => projectRepositories(projectPath).includes(pr.repo.toLowerCase()) && plan.sessionIds.some((id) => {
+      const session = registry.getSession(id)
+      return session?.worktreePath != null && getWorktreeRecord(session.worktreePath)?.branch === pr.headBranch
+    }))
+}
+
+export async function onWorkItemStatusChanged(item: { workItemId: string; statusCategory: string }): Promise<void> {
+  if (item.statusCategory !== 'done') return
+  await offerCleanup('work-item-done', item.workItemId, t('projectActions.cleanup.workItemDoneOffer', { id: item.workItemId }),
+    (_projectPath, session) => session.workItem?.sourceId === 'jira' && session.workItem.itemId === item.workItemId,
+    (_projectPath, plan) => plan.workItem?.sourceId === 'jira' && plan.workItem.itemId === item.workItemId)
+}
 
 // ─── Merged pull requests reported by providers ─────────────────────────────
 
@@ -391,10 +456,9 @@ async function runCleanup(state: RunState): Promise<CleanupReport> {
     progress({ runId: state.id, step: 'stop-sessions', state: 'started' })
     for (const id of resolved.sessionIds) {
       if (journalled(state, `stop:${id}`)) continue
-      if (isLive(id)) {
-        await stopSession(id)
-        state.report.stoppedSessions.push(id)
-      }
+      const wasLive = isLive(id)
+      await stopSession(id)
+      if (wasLive) state.report.stoppedSessions.push(id)
       journal(state, `stop:${id}`)
     }
     progress({ runId: state.id, step: 'stop-sessions', state: 'finished' })
@@ -402,7 +466,8 @@ async function runCleanup(state: RunState): Promise<CleanupReport> {
     state.report.worktrees = []
     if (projectPath && !isGeneralProject(projectPath)) {
       for (const wt of resolved.worktreePaths) {
-        await stopRunsIn(wt)
+        const preflight = await evaluateWorktree(wt, safetyDeps, evaluationOptions(resolved.sessionIds))
+        if (preflight.safe) await stopServersIn(wt)
         state.report.worktrees.push(await cleanWorktree(state, projectPath, wt, resolved.sessionIds))
         persist(state, 'running')
       }
@@ -522,8 +587,8 @@ export async function listManagedWorktrees(projectPath: string): Promise<Managed
   const main = canonicalPath(projectPath)
   const listed = (await listWorktrees(projectPath)).map((wt) => canonicalPath(wt.path)).filter((p) => p !== main)
   const known = new Set(listed)
-  // Archived rows whose folder is already gone still show, so their tags stay findable.
-  const extra = listWorktreeRecords(projectPath).filter((r) => r.status === 'archived' && !known.has(r.path)).map((r) => r.path)
+  // Historical rows stay visible so owners and archive tags remain findable.
+  const extra = listWorktreeRecords(projectPath).filter((r) => !known.has(r.path)).map((r) => r.path)
   const sessionsByPath = new Map<string, Array<{ title: string | null; lastActivityAt: number; localId: string }>>()
   for (const s of registry.listSessions(projectPath)) {
     if (!s.worktreePath) continue

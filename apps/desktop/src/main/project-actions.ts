@@ -468,6 +468,13 @@ export async function stopRunsIn(worktreePath: string): Promise<void> {
   await Promise.all(entries.map((e) => waitForEnd(e.run.id, KILL_GRACE_MS * 2)))
 }
 
+export async function stopServersIn(worktreePath: string): Promise<void> {
+  const target = path.resolve(worktreePath)
+  const entries = [...live.values()].filter((e) => e.run.worktreePath === target && e.kind === 'server')
+  for (const entry of entries) entry.cancel('cancelled')
+  await Promise.all(entries.map((e) => waitForEnd(e.run.id, KILL_GRACE_MS * 2)))
+}
+
 function waitForEnd(runId: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve) => {
     const started = Date.now()
