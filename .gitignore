@@ -36,6 +36,9 @@ xcuserdata/
 # Plans are runtime-generated and must not be committed.
 .agentkeeper/plans/
 
+# Personal overrides of the shared project actions (docs/project-actions.md).
+.agentkeeper/project.local.json
+
 # Local reference fixtures (downloaded pages)
 /fixtures/
 

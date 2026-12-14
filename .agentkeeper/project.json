@@ -1,0 +1,25 @@
+{
+  "$schema": "../docs/schema/project.json",
+  "actions": {
+    "setup": {
+      "run": "pnpm install --frozen-lockfile",
+      "on": ["worktree.created"],
+      "copy": [".env*", "apps/desktop/.env*"],
+      "timeoutSec": 900
+    },
+    "check": {
+      "run": "pnpm typecheck && pnpm build",
+      "timeoutSec": 1200
+    },
+    "dev": {
+      "label": "Dev app",
+      "run": "pnpm dev",
+      "kind": "server"
+    },
+    "test": {
+      "label": "Tests",
+      "run": "pnpm --filter desktop test",
+      "timeoutSec": 900
+    }
+  }
+}
