@@ -40,7 +40,7 @@ import { describePlanForAgent, formatReview, recordProgress, resolveCaller, revi
 import path from 'node:path'
 import type { HarnessApprovalOption } from '@agentkeeper/core'
 import type { ActionRun } from '../shared/ipc-contract'
-import type { ResolvedProjectAction } from '../shared/project-config'
+import { stripAnsi, type ResolvedProjectAction } from '../shared/project-config'
 import { loadProjectConfig } from './project-config'
 import { TrustRequiredError, trustStateOf } from './project-trust'
 import { listRuns as listActionRuns, publishNotice, requireTrustedAction, runAction } from './project-actions'
@@ -1133,9 +1133,10 @@ function describeRun(run: ActionRun): string {
     : run.status === 'running'
       ? `${run.actionId}: still running${run.url ? ` at ${run.url}` : ' (no port configured, or the port did not open in time)'}`
       : `${run.actionId}: ${run.status}${run.exitCode !== null ? ` (exit ${run.exitCode})` : ''}${seconds !== null ? ` after ${seconds}s` : ''}`
-  const output = run.outputTail.length > AGENT_OUTPUT_CHARS
-    ? `[…truncated]\n${run.outputTail.slice(-AGENT_OUTPUT_CHARS)}`
-    : run.outputTail
+  const plain = stripAnsi(run.outputTail)
+  const output = plain.length > AGENT_OUTPUT_CHARS
+    ? `[…truncated]\n${plain.slice(-AGENT_OUTPUT_CHARS)}`
+    : plain
   return `${head}\n--- output ---\n${output || '(no output)'}`
 }
 

@@ -603,7 +603,7 @@ export async function runWorktreeCreatedHooks(projectPath: string, worktreePath:
       publishNotice({ projectPath, worktreePath, kind: 'lifecycle-failed', event, actionId: action.id })
     }
   }
-  publishNotice({ projectPath, worktreePath, kind: 'lifecycle-done', event })
+  publishNotice({ projectPath, worktreePath, kind: 'lifecycle-done', event, ok: report.outcome === 'ok' })
   return report
 }
 
@@ -641,7 +641,7 @@ export async function runWorktreeRemovingHooks(projectPath: string, worktreePath
       return report
     }
   }
-  publishNotice({ projectPath, worktreePath, kind: 'lifecycle-done', event })
+  publishNotice({ projectPath, worktreePath, kind: 'lifecycle-done', event, ok: true })
   return report
 }
 

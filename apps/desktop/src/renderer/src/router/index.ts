@@ -42,6 +42,7 @@ const router = createRouter({
         { path: 'remote', component: () => import('../views/settings/RemoteSettingsView.vue') },
         { path: 'mcp', component: () => import('../views/settings/McpSettingsView.vue') },
         { path: 'policy', component: () => import('../views/settings/PolicySettingsView.vue') },
+        { path: 'actions', component: () => import('../views/settings/ProjectActionsSettingsView.vue') },
         { path: 'updates', component: () => import('../views/settings/UpdatesSettingsView.vue') },
         { path: 'data', component: () => import('../views/settings/DataSettingsView.vue') },
       ],

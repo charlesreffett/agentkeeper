@@ -1,0 +1,110 @@
+{
+  "reserved": {
+    "setup": "Preparación",
+    "dev": "Desarrollo",
+    "check": "Comprobación",
+    "cleanup": "Limpieza"
+  },
+  "validation": {
+    "pathEscapes": "Debe ser una ruta relativa que permanezca dentro del worktree.",
+    "envName": "Los nombres de variables de entorno solo pueden usar letras, dígitos y guiones bajos, y no pueden empezar por un dígito.",
+    "actionId": "Los identificadores de acción solo pueden usar letras, dígitos, \".\", \"_\" y \"-\".",
+    "invalidJson": "Esto no es JSON válido."
+  },
+  "kind": {
+    "task": "Tarea",
+    "server": "Servidor"
+  },
+  "field": {
+    "action": "Acción",
+    "command": "Comando",
+    "details": "Detalles",
+    "platform": "Variante por sistema",
+    "cwd": "Carpeta",
+    "env": "Entorno",
+    "copy": "Copia",
+    "port": "Puerto"
+  },
+  "trust": {
+    "title": "¿Confiar en las acciones de {project}?",
+    "description": "Estos comandos se ejecutan en tu equipo con tus permisos cuando tú, un evento del ciclo de vida o un agente los inicia. Revisa cada comando antes de confiar. Cualquier cambio en los archivos vuelve a pedir confirmación.",
+    "changedWhileOpen": "La configuración cambió mientras este diálogo estaba abierto. Revisa los comandos actualizados.",
+    "listLabel": "Comandos para confiar",
+    "localOverride": "Ajuste local",
+    "runsOn": "Se ejecuta en {event}",
+    "portWithOffset": "{port} más el desplazamiento del worktree",
+    "hasIssues": "Algunas entradas tienen errores y se omiten. Corrígelas en Ajustes → Acciones del proyecto.",
+    "notNow": "Ahora no",
+    "trust": "Confiar",
+    "trustAndRun": "Confiar y ejecutar"
+  },
+  "trustState": {
+    "trusted": "De confianza",
+    "untrusted": "Requiere revisión",
+    "none": "Sin acciones"
+  },
+  "notice": {
+    "review": "Revisar",
+    "trustRequired": "Las acciones de {project} necesitan tu revisión antes de ejecutarse.",
+    "skipped": "Se omitieron las acciones de {event} para {where}.",
+    "skippedDetail": "Las acciones de este proyecto aún no son de confianza. Revísalas para que se ejecuten la próxima vez.",
+    "runningSetup": "Ejecutando la preparación ({action}) en {where}…",
+    "runningCleanup": "Ejecutando la limpieza ({action}) en {where}…",
+    "failed": "{action} falló en {where}.",
+    "done": "Preparación terminada en {where}."
+  },
+  "bar": {
+    "label": "Acciones del proyecto",
+    "untrustedHint": "Las acciones del proyecto cambiaron o nunca se aprobaron.",
+    "review": "Revisar acciones",
+    "run": "Ejecutar {action}",
+    "stop": "Detener {action}",
+    "openUrl": "Abrir en el navegador",
+    "showTerminal": "Mostrar terminal",
+    "more": "Más acciones",
+    "history": "Historial de ejecuciones",
+    "runningCount": "{count} en curso | {count} en curso",
+    "startFailed": "No se pudo iniciar {action}."
+  },
+  "status": {
+    "running": "En curso",
+    "ready": "Listo",
+    "succeeded": "Correcto",
+    "failed": "Falló",
+    "cancelled": "Detenido",
+    "timed_out": "Tiempo agotado",
+    "interrupted": "Interrumpido"
+  },
+  "trigger": {
+    "user": "Tú",
+    "lifecycle": "Ciclo de vida",
+    "agent": "Agente",
+    "feature": "Revisión de push"
+  },
+  "history": {
+    "title": "Ejecuciones de acciones",
+    "empty": "Todavía no se ha ejecutado ninguna acción en este worktree.",
+    "exit": "salida {code}",
+    "stop": "Detener",
+    "noOutput": "(sin salida)"
+  },
+  "settings": {
+    "project": "Proyecto",
+    "intro": "Las acciones son comandos que un proyecto declara en .agentkeeper/project.json: preparación, desarrollo, comprobación, limpieza y las tuyas.",
+    "noProjects": "Añade un proyecto para configurar sus acciones.",
+    "trustTitle": "Confianza",
+    "review": "Revisar y confiar",
+    "revoke": "Retirar la confianza",
+    "reload": "Recargar",
+    "trustHint": "No se ejecuta nada hasta que confíes en los comandos exactos. Editar cualquiera de los archivos, aquí o en otro sitio, requiere una nueva revisión.",
+    "resolvedTitle": "Acciones en este equipo",
+    "noActions": "Este proyecto todavía no tiene acciones.",
+    "projectFile": "Configuración compartida (project.json)",
+    "localFile": "Ajuste personal (project.local.json)",
+    "localHint": "Una acción aquí sustituye a la acción compartida con el mismo identificador, solo en este equipo.",
+    "localNotIgnored": "Git no ignora project.local.json, así que podría acabar en un commit. Añádelo a .gitignore.",
+    "startFromTemplate": "Empezar con una plantilla",
+    "save": "Guardar",
+    "saved": "Guardado."
+  }
+}

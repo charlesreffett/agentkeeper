@@ -378,7 +378,8 @@
   "pages": {
     "mcpDescription": "Gestiona las herramientas externas disponibles para las sesiones.",
     "remoteDescription": "Conecta los dispositivos acompañantes a este host AgentKeeper.",
-    "policyDescription": "Reglas que permiten, consultan o bloquean los comandos de shell que ejecutan los agentes."
+    "policyDescription": "Reglas que permiten, consultan o bloquean los comandos de shell que ejecutan los agentes.",
+    "projectActionsDescription": "Comandos que cada proyecto declara para preparación, servidores de desarrollo, comprobaciones y limpieza."
   },
   "sections": {
     "general": "General",
@@ -390,7 +391,8 @@
     "mcp": "Servidores MCP",
     "updates": "Actualizaciones",
     "data": "Datos y restablecimiento",
-    "policy": "Política de comandos"
+    "policy": "Política de comandos",
+    "projectActions": "Acciones del proyecto"
   },
   "groups": {
     "Settings": "Configuración",

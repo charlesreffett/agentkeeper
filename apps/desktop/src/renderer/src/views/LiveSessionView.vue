@@ -27,6 +27,7 @@ import { useSessionStore } from '@/stores/sessions'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionApprovals } from '@/composables/useApprovals'
 import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
+import ProjectActionsBar from '@/components/project/ProjectActionsBar.vue'
 import { toast } from 'vue-sonner'
 import { projectColor } from '@/lib/projectColor'
 import { useModelsQuery } from '@/composables/useModelsQuery'
@@ -34,7 +35,7 @@ import { defaultModelFor, rememberModel } from '@/composables/useModelMemory'
 import { resolveModelSelectionState, useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
 import { buildComposerPredictionRequest } from '@/lib/composerPrediction'
 import { useHarnessList } from '@/composables/useHarness'
-import { isOfferedPermissionMode, type Agency, type Attachment, type PermissionMode, type RoleEffort, type TranscriptEvent } from '@shared/ipc-contract'
+import { isGeneralProject, isOfferedPermissionMode, type Agency, type Attachment, type PermissionMode, type RoleEffort, type TranscriptEvent } from '@shared/ipc-contract'
 
 interface UndoBuf {
   agentLocalId: string
@@ -967,6 +968,12 @@ const streamingEventUuid = computed((): string | undefined => {
           <span class="font-medium text-foreground">{{ contextScopeLabel }}</span>
           <span v-if="rootSession?.branch" class="font-mono">· {{ rootSession.branch }}</span>
           <span class="font-mono truncate">· {{ contextPath }}</span>
+          <ProjectActionsBar
+            v-if="rootSession?.projectPath && !isGeneralProject(rootSession.projectPath)"
+            class="ml-auto shrink-0"
+            :project-path="rootSession.projectPath"
+            :worktree-path="rootSession.worktreePath ?? rootSession.projectPath"
+          />
         </template>
       </div>
 

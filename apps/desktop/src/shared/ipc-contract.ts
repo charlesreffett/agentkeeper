@@ -483,6 +483,8 @@ export interface ProjectActionNotice {
   event?: ActionLifecycleEvent
   actionId?: string
   run?: ActionRun
+  /** On lifecycle-done: whether every hook succeeded. */
+  ok?: boolean
 }
 
 export type { ActionKind, ActionLifecycleEvent, ResolvedProjectAction, ProjectConfigIssue }

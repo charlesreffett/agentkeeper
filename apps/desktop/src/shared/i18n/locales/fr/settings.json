@@ -378,7 +378,8 @@
   "pages": {
     "mcpDescription": "Gérez les outils externes disponibles pour les sessions.",
     "remoteDescription": "Connectez des appareils compagnons à cet hôte AgentKeeper.",
-    "policyDescription": "Règles qui autorisent, demandent ou bloquent les commandes shell lancées par les agents."
+    "policyDescription": "Règles qui autorisent, demandent ou bloquent les commandes shell lancées par les agents.",
+    "projectActionsDescription": "Commandes que chaque projet déclare pour l'installation, les serveurs de développement, les vérifications et le nettoyage."
   },
   "sections": {
     "general": "Général",
@@ -390,7 +391,8 @@
     "mcp": "Serveurs MCP",
     "updates": "Mises à jour",
     "data": "Données et réinitialisation",
-    "policy": "Politique de commandes"
+    "policy": "Politique de commandes",
+    "projectActions": "Actions du projet"
   },
   "groups": {
     "Settings": "Réglages",

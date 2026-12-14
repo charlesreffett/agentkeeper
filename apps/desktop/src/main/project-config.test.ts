@@ -196,6 +196,13 @@ describe('config hash', () => {
   })
 })
 
+describe('this repository', () => {
+  it('ships a valid .agentkeeper/project.json', () => {
+    const text = readFileSync(path.resolve(__dirname, '../../../../.agentkeeper/project.json'), 'utf8')
+    expect(parseProjectConfigText(text, 'project')).toMatchObject({ ok: true })
+  })
+})
+
 describe('JSON schema file', () => {
   it('lists the same action fields as the zod schema', () => {
     const file = JSON.parse(readFileSync(path.resolve(__dirname, '../../../../docs/schema/project.json'), 'utf8'))

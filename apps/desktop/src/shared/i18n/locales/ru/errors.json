@@ -223,7 +223,8 @@
     "isNotAGitRepository": "{projectPath} не является репозиторием git.",
     "exhaustedSearchForAFreeBranch": "Утомлен поиск свободного названия ветки, начинающегося с «{base}».",
     "cannotCreateWorktreeBaseRefDoes": "Невозможно создать рабочее дерево: базовая ссылка «{baseRef}» не существует.",
-    "gitWorktreeAddFailed": "Не удалось добавить рабочее дерево git: {message}."
+    "gitWorktreeAddFailed": "Не удалось добавить рабочее дерево git: {message}.",
+    "cannotRemoveMainCheckout": "Основную рабочую копию нельзя удалить как worktree."
   },
   "database": {
     "unrecognizedVersion": "нераспознанная версия схемы",
@@ -312,5 +313,12 @@
     "projectRequired": "Выберите проект для правил проекта",
     "ruleInvalid": "Правило {index}: {message}",
     "fileHasErrors": "Исправьте ошибки в {file}, прежде чем добавлять в него правило"
+  },
+  "projectActions": {
+    "cwdEscapes": "Рабочая папка «{cwd}» находится за пределами worktree.",
+    "notFound": "В этом проекте нет действия «{id}».",
+    "untrusted": "Действия проекта изменились или ещё не были одобрены. Проверьте их и подтвердите доверие в AgentKeeper, прежде чем запускать.",
+    "timedOut": "Остановлено через {seconds} с.",
+    "notAWorktree": "{path} не является worktree этого проекта."
   }
 }

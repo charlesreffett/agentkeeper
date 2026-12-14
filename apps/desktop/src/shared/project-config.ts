@@ -203,3 +203,11 @@ export function canonicalActionsJson(actions: ResolvedProjectAction[]): string {
     source: a.source,
   })))
 }
+
+// Server output comes from a PTY; history and agents want plain text.
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]/g
+
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI, '').replace(/\r(?!\n)/g, '\n')
+}

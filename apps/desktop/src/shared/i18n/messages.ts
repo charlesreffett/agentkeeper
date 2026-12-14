@@ -12,12 +12,13 @@ import usage from './locales/en/usage.json'
 import plugins from './locales/en/plugins.json'
 import errors from './locales/en/errors.json'
 import harness from './locales/en/harness.json'
+import projectActions from './locales/en/projectActions.json'
 import { LOCALE_DEFINITIONS, PSEUDO_LOCALE, fallbackChain, isLocaleId, type LocaleId, type UiLocale } from './locales'
 import { createPluralRule } from './plural'
 import { pseudoCatalog } from './pseudo'
 
 /** English is the source of truth; every other catalog mirrors these keys. */
-export const EN_MESSAGES = { common, native, settings, shell, sessions, planner, agencies, commands, skills, usage, plugins, errors, harness }
+export const EN_MESSAGES = { common, native, settings, shell, sessions, planner, agencies, commands, skills, usage, plugins, errors, harness, projectActions }
 export type MessageSchema = typeof EN_MESSAGES
 
 type Leaves<T, Prefix extends string = ''> = {

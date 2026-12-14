@@ -378,7 +378,8 @@
   "pages": {
     "mcpDescription": "Manage external tools available to sessions.",
     "remoteDescription": "Connect companion devices to this AgentKeeper host.",
-    "policyDescription": "Rules that allow, ask about, or block shell commands agents run."
+    "policyDescription": "Rules that allow, ask about, or block shell commands agents run.",
+    "projectActionsDescription": "Commands each project declares for setup, development servers, checks, and cleanup."
   },
   "sections": {
     "general": "General",
@@ -390,7 +391,8 @@
     "mcp": "MCP Servers",
     "updates": "Updates",
     "data": "Data & Reset",
-    "policy": "Command policy"
+    "policy": "Command policy",
+    "projectActions": "Project actions"
   },
   "groups": {
     "Settings": "Settings",
