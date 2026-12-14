@@ -6,12 +6,16 @@ export { resolvePermissionMode } from '../shared/permission-mode'
 // Discovery can spawn the harness CLI, so resolve once per harness and cache.
 const cache = new Map<string, HarnessPermissionMode[]>()
 const inflight = new Map<string, Promise<HarnessPermissionMode[]>>()
+// Discovery strips requiresApproval once the broker can answer; AgentKeeper's
+// own tools still need to know which modes ask.
+const asking = new Map<string, Set<string>>()
 
 async function discover(id: string): Promise<HarnessPermissionMode[]> {
   const adapter = getHarness(id)
   if (!adapter.getPermissionModes) return []
   try {
     const modes = await adapter.getPermissionModes()
+    asking.set(id, new Set(modes.filter((m) => m.requiresApproval).map((m) => m.value)))
     // The flag only means "needs someone to answer prompts"; with the approval
     // broker wired in, those modes are safe to offer.
     return adapter.capabilities.approvals
@@ -48,4 +52,11 @@ export function warmPermissionModes(): void {
 
 export function invalidatePermissionModes(harnessId: string): void {
   cache.delete(harnessId)
+}
+
+/** Whether a session in this mode expects actions to be approved first. */
+export async function modeRequiresApproval(harnessId: string | undefined, mode: string | null | undefined): Promise<boolean> {
+  if (!mode) return false
+  await getPermissionModes(harnessId)
+  return asking.get(getHarness(harnessId).id)?.has(mode) ?? false
 }

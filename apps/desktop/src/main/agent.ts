@@ -180,6 +180,11 @@ setPolicyChangeHandler(async () => {
   }))
 })
 
+/** The policy the agent's approvals are checked against, if it is running. */
+export function sessionPolicyFor(agentLocalId: string): CommandPolicy | null {
+  return sessionPolicies.get(agentLocalId)?.policy ?? null
+}
+
 export function forgetSessionApprovals(sessionLocalId: string): void {
   for (const agent of registry.listAgentsBySession(sessionLocalId)) {
     approvalBroker.forgetAgent(agent.localId)

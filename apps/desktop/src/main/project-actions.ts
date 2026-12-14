@@ -33,6 +33,9 @@ import type { ActionLifecycleEvent, ResolvedProjectAction } from '../shared/proj
 
 const exec = promisify(execFile)
 
+/** Entry point for features that build on actions (cleanup, browser dev server, workflows). */
+export { getAction } from './project-config'
+
 export const OUTPUT_TAIL_MAX = 64 * 1024
 const DEFAULT_TASK_TIMEOUT_SEC = 30 * 60
 const DEFAULT_SERVER_READY_TIMEOUT_SEC = 120
@@ -640,4 +643,24 @@ export async function runWorktreeRemovingHooks(projectPath: string, worktreePath
   }
   publishNotice({ projectPath, worktreePath, kind: 'lifecycle-done', event })
   return report
+}
+
+// ─── Feature hooks ───────────────────────────────────────────────────────────
+
+export type FeatureCheckResult =
+  | { kind: 'none' }
+  | { kind: 'untrusted' }
+  | { kind: 'ran'; action: ResolvedProjectAction; run: ActionRun }
+
+/** Runs the project's `check` action for a feature such as push review. */
+export async function runCheckFor(projectPath: string, worktreePath: string, agentLocalId: string | null): Promise<FeatureCheckResult> {
+  const config = await loadProjectConfig(projectPath)
+  const action = config.actions.find((a) => a.id === 'check')
+  if (!action) return { kind: 'none' }
+  if (trustStateOf(config) !== 'trusted') {
+    publishNotice({ projectPath, worktreePath, kind: 'trust-required', actionId: action.id })
+    return { kind: 'untrusted' }
+  }
+  const run = await runAction({ projectPath, worktreePath, actionId: action.id, trigger: 'feature', agentLocalId })
+  return { kind: 'ran', action, run }
 }
