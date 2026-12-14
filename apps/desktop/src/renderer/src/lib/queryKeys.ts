@@ -66,6 +66,14 @@ export const queryKeys = {
   plans: {
     jobs: (projectPath: string, planId: string) => ['plans', 'jobs', projectPath, planId] as const,
   },
+  policy: {
+    all: () => ['policy'] as const,
+    file: (scope: 'global' | 'project', projectPath: string | null) => ['policy', 'file', scope, projectPath] as const,
+  },
+  approvals: {
+    all: () => ['approvals'] as const,
+    pending: () => ['approvals', 'pending'] as const,
+  },
   progress: {
     all: () => ['progress'] as const,
     session: (sessionLocalId: string) => ['progress', 'session', sessionLocalId] as const,

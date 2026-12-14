@@ -203,6 +203,17 @@ actor APIClient {
         return try JSONDecoder().decode(UsageLimitHold.self, from: data)
     }
 
+    func listApprovals(sessionId: String) async throws -> [Approval] {
+        let data = try await request("/api/approvals" + queryString([("sessionId", sessionId)]))
+        return try JSONDecoder().decode([Approval].self, from: data)
+    }
+
+    func decideApproval(id: String, optionId: String, message: String?) async throws {
+        var body: [String: Any] = ["optionId": optionId]
+        if let message, !message.isEmpty { body["message"] = message }
+        _ = try await request("/api/approvals/\(id)", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
+    }
+
     func listInvocables(sessionId: String) async throws -> [Invocable] {
         let data = try await request("/api/sessions/\(sessionId)/invocables")
         return try JSONDecoder().decode([Invocable].self, from: data)

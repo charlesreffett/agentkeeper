@@ -46,6 +46,9 @@ struct SessionDetailView: View {
     // Keyed by agent: each queue push replaces one agent's whole queue.
     @State private var queuesByAgent: [String: [QueuedMessage]] = [:]
     @State private var usageHolds: [String: UsageLimitHold] = [:]
+    @State private var approvals: [Approval] = []
+    @State private var approvalBusyId: String? = nil
+    @State private var approvalError: String? = nil
     @State private var usageBusyAgent: String? = nil
     @State private var usageError: String? = nil
     @State private var queueBusyId: String? = nil
@@ -318,6 +321,15 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private var handoffBanners: some View {
+        ForEach(approvals) { approval in
+            ApprovalCard(
+                approval: approval,
+                agentLabel: approval.agentLabel ?? agentLabel(approval.agentLocalId),
+                busy: approvalBusyId == approval.id,
+                error: approvalError,
+                onDecide: { option, reason in decideApproval(approval, option: option, reason: reason) }
+            )
+        }
         if let solo = detail?.agents.first(where: { $0.handoff?.solo == true }) {
             Button("Team paused · \(solo.roleName ?? "Solo") · \(solo.harnessId ?? "Switch harness")") { targetAgent = solo }
                 .font(.caption)
@@ -798,6 +810,31 @@ struct SessionDetailView: View {
         events = kept
     }
 
+    private func reloadApprovals() async {
+        // Desktop builds without approvals answer 404; nothing is pending there.
+        approvals = (try? await client.listApprovals(sessionId: session.localId)) ?? []
+    }
+
+    private func decideApproval(_ approval: Approval, option: ApprovalRequest.Option, reason: String) {
+        approvalBusyId = approval.id
+        approvalError = nil
+        Task {
+            defer { approvalBusyId = nil }
+            do {
+                try await client.decideApproval(id: approval.id, optionId: option.id, message: option.isDeny ? reason : nil)
+            } catch let error as APIError {
+                if case .conflict = error {
+                    // Answered on the desktop first.
+                } else {
+                    approvalError = error.localizedDescription
+                }
+            } catch {
+                approvalError = error.localizedDescription
+            }
+            await reloadApprovals()
+        }
+    }
+
     private func reloadQueue() async {
         guard let all = try? await client.listQueued(sessionId: session.localId) else { return }
         queuesByAgent = Dictionary(grouping: all, by: \.agentLocalId)
@@ -852,6 +889,7 @@ struct SessionDetailView: View {
         // Queue, plan and status changes made while disconnected never arrive as pushes.
         await reloadQueue()
         await reloadPlan()
+        await reloadApprovals()
         if let fresh = try? await client.getSession(id: session.localId) {
             detail = fresh
             applyAgents(fresh.agents)
@@ -869,6 +907,9 @@ struct SessionDetailView: View {
                 continue
             case .plan:
                 await reloadPlan()
+                continue
+            case .approvals:
+                await reloadApprovals()
                 continue
             case .activity(let update):
                 liveActivity = update.label
@@ -1062,6 +1103,79 @@ enum UsageLimitFormat {
     static func shortResetLine(_ hold: UsageLimitHold) -> String {
         guard let reset = hold.resetDate else { return "Usage limit" }
         return "Usage limit · resets \(clock(reset))"
+    }
+}
+
+private struct ApprovalCard: View {
+    let approval: Approval
+    let agentLabel: String?
+    let busy: Bool
+    let error: String?
+    let onDecide: (ApprovalRequest.Option, String) -> Void
+    @State private var reason = ""
+
+    private var request: ApprovalRequest { approval.request }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(request.kindLabel, systemImage: "hand.raised")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.orange)
+            if let source {
+                Text(source).font(.caption).foregroundStyle(.secondary)
+            }
+            Text(request.title).font(.subheadline.weight(.medium))
+            if let command = request.command {
+                Text(command)
+                    .font(.system(.caption, design: .monospaced))
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.1))
+                    .textSelection(.enabled)
+            }
+            if let diff = request.diff {
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(diff.split(separator: "\n", omittingEmptySubsequences: false).prefix(80).enumerated()), id: \.offset) { _, line in
+                            Text(String(line))
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(line.hasPrefix("+") ? .green : line.hasPrefix("-") ? .red : .secondary)
+                        }
+                    }
+                    .padding(8)
+                }
+                .frame(maxHeight: 220)
+                .background(Color.secondary.opacity(0.1))
+            }
+            if let plan = request.plan {
+                ScrollView { Text(plan).font(.caption).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 220)
+            }
+            if request.options.contains(where: \.isDeny) {
+                TextField("Reason (sent when you deny)", text: $reason)
+                    .font(.caption)
+                    .textFieldStyle(.roundedBorder)
+            }
+            ForEach(request.options) { option in
+                Button(role: option.isDeny ? .destructive : nil) {
+                    onDecide(option, reason.trimmingCharacters(in: .whitespacesAndNewlines))
+                } label: {
+                    Text(option.label).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(busy)
+            }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.08))
+    }
+
+    private var source: String? {
+        let parts = [agentLabel, request.subagent.map { "Subagent: \($0.label)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 

@@ -5,6 +5,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import {
   isGeneralProject,
   isEffortId,
+  type PolicyRule,
   type Role,
   type RoleEffort,
   type RolesGenerateResult,
@@ -12,6 +13,7 @@ import {
 } from '../shared/ipc-contract'
 import { getHarness } from './harness/index'
 import { t } from './translate'
+import { notifyPolicyChanged, validateRule } from './command-policy'
 
 function stripAnsi(s: string): string {
   return s
@@ -70,6 +72,16 @@ function parseRoleFile(
   const effort: RoleEffort | null = isEffortId(parsed['effort']) ? parsed['effort'] : null
   const icon = typeof parsed['icon'] === 'string' ? parsed['icon'] : undefined
   const accent = typeof parsed['accent'] === 'string' ? parsed['accent'] : undefined
+  // Fully validated where it is enforced (command-policy.ts), so a bad rule
+  // is reported instead of dropping the role. Entries without a pattern list
+  // can't even be shown in the editor.
+  const policy = Array.isArray(parsed['policy'])
+    ? (parsed['policy'] as unknown[]).filter((rule): rule is PolicyRule => {
+        const ok = !!rule && typeof rule === 'object' && Array.isArray((rule as { pattern?: unknown }).pattern)
+        if (!ok) console.warn(`[roles] ${meta.path}: ignoring malformed policy entry`, rule)
+        return ok
+      })
+    : undefined
   return {
     id: meta.id,
     scope: meta.scope,
@@ -82,6 +94,7 @@ function parseRoleFile(
     systemPrompt: body.trimEnd(),
     icon,
     accent,
+    ...(policy ? { policy } : {}),
   }
 }
 
@@ -95,6 +108,7 @@ function serializeRole(role: Omit<Role, 'scope' | 'path'>): string {
   if (role.effort) fm['effort'] = role.effort
   if (role.icon) fm['icon'] = role.icon
   if (role.accent) fm['accent'] = role.accent
+  if (role.policy?.length) fm['policy'] = role.policy
   return `---\n${stringifyYaml(fm).trimEnd()}\n---\n\n${role.systemPrompt.trim()}\n`
 }
 
@@ -148,8 +162,22 @@ export async function saveRole(
   const dir = scopeDir(scope, projectPath)
   await fs.mkdir(dir, { recursive: true })
   const filePath = rolePath(scope, projectPath, role.id)
-  await fs.writeFile(filePath, serializeRole(role), 'utf8')
-  return { ...role, scope, path: filePath }
+  // Editors that don't know about policy send none; keep the file's rules.
+  // An empty array clears them.
+  const policy = role.policy ?? await fs.readFile(filePath, 'utf8')
+    .then(source => parseRoleFile(source, { scope, path: filePath, id: role.id })?.policy)
+    .catch(() => undefined)
+  // Rules kept from the file are written back as they are; an unrelated edit
+  // shouldn't fail on them.
+  const valid = role.policy === undefined ? policy : policy?.map((rule, index) => {
+    const result = validateRule(rule)
+    if (typeof result === 'string') throw new Error(t('errors.policy.ruleInvalid', { index: index + 1, message: result }))
+    return result
+  })
+  const saved = { ...role, ...(valid?.length ? { policy: valid } : { policy: undefined }) }
+  await fs.writeFile(filePath, serializeRole(saved), 'utf8')
+  await notifyPolicyChanged()
+  return { ...saved, scope, path: filePath }
 }
 
 export async function deleteRole(
@@ -164,6 +192,7 @@ export async function deleteRole(
     const code = (err as NodeJS.ErrnoException).code
     if (code !== 'ENOENT') throw err
   }
+  await notifyPolicyChanged()
 }
 
 const ROLE_GENERATION_PROMPT = (prompt: string) =>

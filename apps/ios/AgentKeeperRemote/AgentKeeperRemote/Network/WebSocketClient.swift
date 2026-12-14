@@ -140,6 +140,8 @@ actor WebSocketClient {
                             continuation.yield(.activity(try decoder.decode(LiveActivity.self, from: data)))
                         case "status":
                             continuation.yield(.status(try decoder.decode(StatusUpdate.self, from: data)))
+                        case "approval":
+                            continuation.yield(.approvals)
                         case "usage-limit":
                             continuation.yield(.usageLimit(try decoder.decode(UsageLimitUpdate.self, from: data)))
                         case nil:

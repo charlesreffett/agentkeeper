@@ -25,6 +25,9 @@ import ScopeBar from '@/components/ScopeBar.vue'
 import type { ScopeOption } from '@/composables/usePageScope'
 import { useSessionStore } from '@/stores/sessions'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { useSessionApprovals } from '@/composables/useApprovals'
+import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
+import { toast } from 'vue-sonner'
 import { projectColor } from '@/lib/projectColor'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { defaultModelFor, rememberModel } from '@/composables/useModelMemory'
@@ -54,6 +57,19 @@ const router = useRouter()
 const store = useSessionStore()
 const { projects, pickAndAdd } = useProjectsQuery()
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
+
+const { pending: pendingApprovals, decide: decideApproval } = useSessionApprovals(computed(() => props.liveId))
+const decidingApproval = ref<string | null>(null)
+async function onDecideApproval(id: string, optionId: string, message?: string) {
+  decidingApproval.value = id
+  try {
+    await decideApproval.mutateAsync({ id, optionId, ...(message ? { message } : {}) })
+  } catch (err) {
+    toast.error(t('sessions.approval.decideFailed'), { description: err instanceof Error ? err.message : String(err) })
+  } finally {
+    decidingApproval.value = null
+  }
+}
 
 // Root session — fixed to props.liveId. Used for header title, project name, agent list.
 const rootSession = computed(() => store.getSession(props.liveId))
@@ -961,6 +977,20 @@ const streamingEventUuid = computed((): string | undefined => {
             <span class="flex-1">{{ t('sessions.live.teamPaused', { role: soloRole.roleName, harness: soloRole.harnessId }) }}</span>
             <button class="underline" @click="selectedAgentLocalId = soloRole.localId; nextTick(() => picker?.show())">{{ t('sessions.live.chooseTeamHarness') }}</button>
           </div>
+          <section
+            v-if="pendingApprovals.length"
+            class="max-w-4xl mx-auto w-full shrink-0 space-y-3 px-6 pt-4"
+            :aria-label="t('sessions.approval.region')"
+          >
+            <ApprovalCard
+              v-for="approval in pendingApprovals"
+              :key="approval.id"
+              :approval="approval"
+              :busy="decidingApproval === approval.id"
+              :project-path="contextPath"
+              @decide="(optionId, message) => onDecideApproval(approval.id, optionId, message)"
+            />
+          </section>
           <div v-if="usageLimitHolds.length" class="max-w-4xl mx-auto p-6 w-full shrink-0">
             <UsageLimitBanner
               :holds="usageLimitHolds"

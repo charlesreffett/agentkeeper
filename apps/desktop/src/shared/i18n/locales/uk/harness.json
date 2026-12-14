@@ -85,10 +85,19 @@
     "codexTurnFailed": "Помилка повороту Codex",
     "turnFailed": "поворот не вдався",
     "opencodeSessionErrored": "Помилка сеансу OpenCode",
-    "opencodeUnknownError": "Невідома помилка OpenCode"
+    "opencodeUnknownError": "Невідома помилка OpenCode",
+    "opencodePermissionReplyFailed": "OpenCode відхилив відповідь на запит дозволу (HTTP {status})",
+    "codexRequestUnsupported": "AgentKeeper не може відповісти на запит Codex {method}"
   },
   "transcript": {
     "interrupted": "Перерваний.",
     "edited": "Відредаговано {path}"
+  },
+  "approval": {
+    "allowOnce": "Дозволити один раз",
+    "allowSession": "Дозволити для цього сеансу",
+    "deny": "Відхилити",
+    "approvePlan": "Схвалити план",
+    "keepPlanning": "Продовжити планування"
   }
 }

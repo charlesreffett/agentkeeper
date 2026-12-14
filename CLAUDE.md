@@ -181,9 +181,13 @@ plain-text reply is returned as the caller's tool_result. Rules and limits:
 - **IPC structured-clone**: never pass Vue Proxy objects, class instances,
   AbortControllers, or functions across IPC. `toRaw()` + spread, or JSON
   round-trip, before `ipcRenderer.invoke` or `webContents.send`.
-- **Permission mode**: currently `'bypassPermissions'` — no prompt UI yet.
-  Do not introduce a `canUseTool` callback; functions in SDK options
-  can't cross its internal serialization boundary.
+- **Permission mode**: full access (`'bypassPermissions'`) stays the default.
+  Modes that ask route through the approval broker (`main/approval-broker.ts`).
+  Claude reaches it via `permissionPromptToolName` → an in-process MCP tool;
+  ACP and OpenCode reach it through their permission requests. Still never
+  introduce a `canUseTool` callback; functions in SDK options can't cross its
+  internal serialization boundary. Command policy rules
+  (`.agentkeeper/policy.json`) and per-harness guarantees: `docs/approvals.md`.
 - **`allowedTools` restricts nothing**: it is only a permission-prompt bypass
   list, inert under `bypassPermissions`. A real restriction is
   `disallowedTools`, which removes the tool from the model's context — that

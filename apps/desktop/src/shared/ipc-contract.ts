@@ -5,7 +5,7 @@ import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
-import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
+import type { HarnessApprovalRequest, HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
 export type { HarnessLimitSnapshot, HarnessLimitWindow } from '@agentkeeper/core'
 export type { HarnessCapabilities, HarnessPermissionMode, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
 
@@ -243,9 +243,9 @@ export interface SessionTranscript {
 /** Harness-defined; valid values come from `HarnessInfo.permissionModes`. */
 export type PermissionMode = string
 
-/** Whether a mode may be offered for selection. AgentKeeper has no approval
- *  prompt UI yet, so a mode that waits on approvals would stall or block the
- *  agent. Sessions already in such a mode keep it; it just isn't offered. */
+/** Whether a mode may be offered for selection. Harnesses without approval
+ *  routing keep `requiresApproval` on modes that would stall on a prompt
+ *  nobody sees. Sessions already in such a mode keep it; it just isn't offered. */
 export function isOfferedPermissionMode(mode: HarnessPermissionMode): boolean {
   return !mode.requiresApproval
 }
@@ -488,6 +488,38 @@ export function isEffortId(value: unknown): value is RoleEffort {
   return typeof value === 'string' && /^[\w.-]{1,40}$/.test(value)
 }
 
+export type PolicyDecision = 'allow' | 'prompt' | 'forbidden'
+export type PolicyScope = 'global' | 'project' | 'role'
+
+/** A command prefix rule. Each pattern entry is one argv token; an array entry
+ *  lists alternatives for that position. `match`/`notMatch` are example
+ *  commands checked when the rule loads. */
+export interface PolicyRule {
+  pattern: Array<string | string[]>
+  decision: PolicyDecision
+  justification?: string
+  match?: string[]
+  notMatch?: string[]
+}
+
+export interface PolicyFileState {
+  scope: Exclude<PolicyScope, 'role'>
+  path: string
+  exists: boolean
+  /** Valid rules only; invalid ones are listed in `errors` and dropped on save. */
+  rules: PolicyRule[]
+  errors: Array<{ index: number | null; message: string }>
+}
+
+export interface PolicyTestResult {
+  /** null: no rule decides; the harness's own behavior applies. */
+  decision: PolicyDecision | null
+  match: { scope: PolicyScope; source: string; rule: PolicyRule } | null
+  segments: string[][]
+  opaque: boolean
+  errors: Array<{ scope: PolicyScope; source: string; index: number | null; message: string }>
+}
+
 export interface Role {
   id: string
   scope: RoleScope
@@ -500,6 +532,7 @@ export interface Role {
   systemPrompt: string
   icon?: string
   accent?: string
+  policy?: PolicyRule[]
 }
 
 export type RoleDraft = Omit<Role, 'scope' | 'path'>
@@ -1264,6 +1297,36 @@ export interface HarnessUpdatesSnapshot {
   autoCheck: boolean
 }
 
+export type ApprovalStatus = 'pending' | 'allowed' | 'denied' | 'expired' | 'cancelled'
+export type ApprovalDecider = 'desktop' | 'mobile' | 'policy' | 'session-grant' | 'mcp' | 'system'
+
+export interface Approval {
+  id: string
+  agentLocalId: string
+  sessionLocalId: string
+  /** Agency role label of the asking agent, when it is not the entry point. */
+  agentLabel: string | null
+  request: HarnessApprovalRequest
+  status: ApprovalStatus
+  decidedBy: ApprovalDecider | null
+  optionId: string | null
+  message: string | null
+  createdAt: number
+  decidedAt: number | null
+}
+
+export interface ApprovalDecisionInput {
+  id: string
+  optionId: string
+  message?: string
+}
+
+export interface ApprovalsChangedEvent {
+  sessionLocalId: string
+  approvalId: string
+  status: ApprovalStatus
+}
+
 // ─── IPC API exposed to renderer as window.agentkeeper ──────────────────────
 
 export interface AgentKeeperApi {
@@ -1529,6 +1592,17 @@ export interface AgentKeeperApi {
     listJobs: (projectPath: string, planId: string) => Promise<PlanJob[]>
     linkSession: (projectPath: string, planId: string, sessionLocalId: string, stepId?: string | null) => Promise<void>
   }
+  policy: {
+    get: (scope: 'global' | 'project', projectPath?: string | null) => Promise<PolicyFileState>
+    save: (scope: 'global' | 'project', projectPath: string | null, rules: PolicyRule[]) => Promise<PolicyFileState>
+    addRule: (scope: 'global' | 'project', projectPath: string | null, rule: PolicyRule) => Promise<PolicyFileState>
+    test: (command: string, projectPath?: string | null, roleId?: string | null) => Promise<PolicyTestResult>
+  }
+  approvals: {
+    list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
+    decide: (input: ApprovalDecisionInput) => Promise<Approval | null>
+    onChanged: (cb: (event: ApprovalsChangedEvent) => void) => () => void
+  }
   progress: {
     forSession: (sessionLocalId: string) => Promise<SessionActivity>
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) => () => void
@@ -1768,6 +1842,13 @@ export const IPC_CHANNELS = {
   plansListJobs: 'plans:listJobs',
   plansLinkSession: 'plans:linkSession',
   progressForSession: 'progress:forSession',
+  policyGet: 'policy:get',
+  policySave: 'policy:save',
+  policyAddRule: 'policy:add-rule',
+  policyTest: 'policy:test',
+  approvalsList: 'approvals:list',
+  approvalsDecide: 'approvals:decide',
+  approvalsChanged: 'approvals:changed',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',
   usageGetScanStatus: 'usage:getScanStatus',

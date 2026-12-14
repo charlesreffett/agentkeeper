@@ -85,10 +85,19 @@
     "codexTurnFailed": "Falló el turno de Codex",
     "turnFailed": "el turno falló",
     "opencodeSessionErrored": "Error en la sesión de OpenCode",
-    "opencodeUnknownError": "Error desconocido de OpenCode"
+    "opencodeUnknownError": "Error desconocido de OpenCode",
+    "opencodePermissionReplyFailed": "OpenCode rechazó la respuesta de permiso (HTTP {status})",
+    "codexRequestUnsupported": "AgentKeeper no puede responder a la solicitud {method} de Codex"
   },
   "transcript": {
     "interrupted": "Interrumpido.",
     "edited": "Editado {path}"
+  },
+  "approval": {
+    "allowOnce": "Permitir una vez",
+    "allowSession": "Permitir en esta sesión",
+    "deny": "Denegar",
+    "approvePlan": "Aprobar plan",
+    "keepPlanning": "Seguir planificando"
   }
 }

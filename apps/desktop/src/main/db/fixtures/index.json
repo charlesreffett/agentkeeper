@@ -94,6 +94,12 @@
       "epoch": 1,
       "revision": 10,
       "source": "commit:0f53749bce82"
+    },
+    {
+      "file": "releases/commit-18522454813f.sql",
+      "epoch": 1,
+      "revision": 11,
+      "source": "commit:18522454813f"
     }
   ]
 }

@@ -20,3 +20,25 @@ describe('OpenCode effort variants', () => {
     expect(opencodeVariants({})).toEqual([])
   })
 })
+
+describe('OpenCode permission routing', () => {
+  it('forwards asks from the session and its subagent sessions only', async () => {
+    const { OpenCodeHarnessAdapter } = await import('./opencode')
+    const opencodeHarness = new OpenCodeHarnessAdapter()
+    async function* stream() {
+      yield { type: 'session.created', properties: { info: { id: 'child', parentID: 's1' } } }
+      yield { type: 'permission.asked', properties: { id: 'p1', sessionID: 's1', permission: 'bash', patterns: ['ls'] } }
+      yield { type: 'permission.asked', properties: { id: 'p2', sessionID: 'child', permission: 'edit', patterns: ['a.ts'] } }
+      yield { type: 'permission.asked', properties: { id: 'p3', sessionID: 'other', permission: 'bash', patterns: ['ls'] } }
+      yield { type: 'session.idle', properties: { sessionID: 's1' } }
+    }
+    const seen: unknown[] = []
+    const turn = (opencodeHarness as unknown as {
+      consumeTurn(s: AsyncIterable<unknown>, id: string, children: Set<string>, cb: (p: Record<string, unknown>) => void): AsyncIterable<{ type: string }>
+    }).consumeTurn(stream(), 's1', new Set(), (props) => seen.push(props.id))
+    const types: string[] = []
+    for await (const event of turn) types.push(event.type)
+    expect(seen).toEqual(['p1', 'p2'])
+    expect(types).toEqual(['result'])
+  })
+})

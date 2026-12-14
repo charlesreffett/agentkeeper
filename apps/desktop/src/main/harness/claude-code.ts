@@ -15,6 +15,8 @@ import { claudeLimitsFromUsage } from './claude-limits'
 import { parseSkillFrontmatter } from '../skill-frontmatter'
 import { cliFlagChoices } from './cli-help'
 import { t } from '../translate'
+import { DEFAULT_APPROVAL_TIMEOUT_MS } from '../approval-broker'
+import { APPROVAL_SERVER, APPROVAL_TOOL_NAME, SubagentTracker, claudeDenyRules, claudeModeAsks, createClaudeApprovalServer } from './claude-approvals'
 import type { MessageKey } from '../../shared/i18n/messages'
 
 const execFileAsync = promisify(execFile)
@@ -68,9 +70,9 @@ const CLAUDE_MODE_TEXT: Record<string, { label: MessageKey; description: Message
 // Modes that can stop and ask before acting.
 const CLAUDE_APPROVAL_MODES = new Set(['manual', 'acceptEdits', 'auto'])
 
-/** Modes from `claude --help`. Full access is the default because
- *  AgentKeeper has no approval prompt yet, so it keeps unattended runs
- *  working. `default` is the id the CLI used before it renamed it to `manual`. */
+/** Modes from `claude --help`. Full access stays the default so unattended
+ *  runs never stop on a prompt. `default` is the id the CLI used before it
+ *  renamed it to `manual`. */
 export function claudePermissionModes(help: string): HarnessPermissionMode[] {
   return cliFlagChoices(help, '--permission-mode').map((value) => ({
     value,
@@ -122,6 +124,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     customModels: true,
     skillInvocation: 'slash',
     inputDelivery: 'next-step',
+    approvals: true,
+    commandPolicy: 'enforced',
   }
   get configuration() {
     return {
@@ -229,8 +233,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       abortController: sdkAbort,
       env: childEnv,
       // Ids come from the CLI's own --help and it validates them. Without one
-      // (discovery failed) stay on full access: the CLI default would wait on
-      // approvals AgentKeeper cannot answer yet.
+      // (discovery failed) stay on full access rather than guess a mode.
       permissionMode: (options.permissionMode ?? 'bypassPermissions') as 'bypassPermissions',
       settingSources: (options.settingSources ?? ['user', 'project']) as ['user', 'project'],
       includePartialMessages: options.includePartialMessages ?? true,
@@ -245,13 +248,28 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       }
     }
 
-    if (options.disallowedTools?.length) {
-      sdkOptions!.disallowedTools = options.disallowedTools
+    const subagents = new SubagentTracker()
+    const routeApprovals = !!options.approvals && claudeModeAsks(options.permissionMode)
+    const disallowed = [
+      ...(options.disallowedTools ?? []),
+      ...claudeDenyRules(options.forbiddenCommands),
+      ...(routeApprovals ? [APPROVAL_TOOL_NAME] : []),
+    ]
+    if (disallowed.length) {
+      sdkOptions!.disallowedTools = disallowed
     }
 
-    if (options.mcpServers && Object.keys(options.mcpServers).length > 0) {
+    const mcpServers: Record<string, unknown> = { ...(options.mcpServers ?? {}) }
+    if (routeApprovals) {
+      mcpServers[APPROVAL_SERVER] = createClaudeApprovalServer(options.approvals!, options.cwd, subagents)
+      sdkOptions!.permissionPromptToolName = APPROVAL_TOOL_NAME
+      // The CLI caps each MCP call; a person may take longer than its default
+      // to answer, and the broker already expires requests on its own clock.
+      childEnv['MCP_TOOL_TIMEOUT'] ??= String(DEFAULT_APPROVAL_TIMEOUT_MS + 5 * 60_000)
+    }
+    if (Object.keys(mcpServers).length > 0) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      sdkOptions!.mcpServers = options.mcpServers as any
+      sdkOptions!.mcpServers = mcpServers as any
     }
 
     const promptInput: string | AsyncIterable<unknown> = options.messageQueue ?? prompt
@@ -281,6 +299,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     }
 
     for await (const msg of q) {
+      if (routeApprovals) subagents.observe(msg)
       yield msg as unknown as HarnessEvent
     }
   }

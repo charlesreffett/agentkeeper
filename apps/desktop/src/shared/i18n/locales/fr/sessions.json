@@ -493,5 +493,24 @@
     "label": "Langue des réponses",
     "none": "Aucune consigne",
     "noneDescription": "Le modèle choisit la langue de réponse."
+  },
+  "approval": {
+    "kind": {
+      "command": "Exécuter une commande",
+      "file-edit": "Modifier un fichier",
+      "plan": "Approuver le plan",
+      "tool": "Utiliser un outil",
+      "network": "Accéder au réseau",
+      "other": "Autorisation requise"
+    },
+    "from": "De {agent}",
+    "subagent": "Sous-agent : {label}",
+    "workingDir": "dans {path}",
+    "reasonPlaceholder": "Motif du refus (facultatif, envoyé à l’agent)",
+    "decideFailed": "Impossible d’envoyer la décision",
+    "awaiting": "En attente d’approbation",
+    "region": "Approbations en attente",
+    "alwaysAllow": "Toujours autoriser « {prefix} » ici",
+    "alwaysAllowConfirm": "Ajouter une règle de projet qui autorise les commandes « {prefix} » sans demander ? Vous pourrez la modifier dans Réglages → Politique de commandes."
   }
 }

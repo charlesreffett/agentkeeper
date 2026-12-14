@@ -298,5 +298,19 @@
     "emptyResponse": "Respuesta del habla vacía",
     "synthesisFailed": "Falló la síntesis del habla",
     "transcriptionFailed": "Falló la transcripción. Comprueba la configuración de la voz del escritorio."
+  },
+  "approvals": {
+    "unknownOption": "Opción de aprobación desconocida: {option}"
+  },
+  "policy": {
+    "notAnObject": "Cada regla debe ser un objeto",
+    "badPattern": "\"pattern\" debe ser una lista no vacía de palabras (o de listas de palabras alternativas)",
+    "badDecision": "\"decision\" debe ser allow, prompt o forbidden",
+    "exampleShouldMatch": "El ejemplo debería coincidir y no coincide: {example}",
+    "exampleShouldNotMatch": "El ejemplo no debería coincidir y coincide: {example}",
+    "notAList": "Se esperaba una lista de reglas o un objeto con una lista \"rules\"",
+    "projectRequired": "Elige un proyecto para las reglas de proyecto",
+    "ruleInvalid": "Regla {index}: {message}",
+    "fileHasErrors": "Corrige los errores de {file} antes de añadirle una regla"
   }
 }

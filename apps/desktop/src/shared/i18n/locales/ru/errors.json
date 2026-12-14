@@ -298,5 +298,19 @@
     "emptyResponse": "Пустой речевой ответ",
     "synthesisFailed": "Синтез речи не удался",
     "transcriptionFailed": "Транскрипция не удалась. Проверьте настройки голоса на рабочем столе."
+  },
+  "approvals": {
+    "unknownOption": "Неизвестный вариант подтверждения: {option}"
+  },
+  "policy": {
+    "notAnObject": "Каждое правило должно быть объектом",
+    "badPattern": "«pattern» должен быть непустым списком слов (или списков альтернативных слов)",
+    "badDecision": "«decision» должен быть allow, prompt или forbidden",
+    "exampleShouldMatch": "Пример должен совпадать, но не совпадает: {example}",
+    "exampleShouldNotMatch": "Пример не должен совпадать, но совпадает: {example}",
+    "notAList": "Ожидается список правил или объект со списком «rules»",
+    "projectRequired": "Выберите проект для правил проекта",
+    "ruleInvalid": "Правило {index}: {message}",
+    "fileHasErrors": "Исправьте ошибки в {file}, прежде чем добавлять в него правило"
   }
 }

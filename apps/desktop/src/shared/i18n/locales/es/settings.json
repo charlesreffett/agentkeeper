@@ -377,7 +377,8 @@
   },
   "pages": {
     "mcpDescription": "Gestiona las herramientas externas disponibles para las sesiones.",
-    "remoteDescription": "Conecta los dispositivos acompañantes a este host AgentKeeper."
+    "remoteDescription": "Conecta los dispositivos acompañantes a este host AgentKeeper.",
+    "policyDescription": "Reglas que permiten, consultan o bloquean los comandos de shell que ejecutan los agentes."
   },
   "sections": {
     "general": "General",
@@ -388,7 +389,8 @@
     "remote": "Remoto",
     "mcp": "Servidores MCP",
     "updates": "Actualizaciones",
-    "data": "Datos y restablecimiento"
+    "data": "Datos y restablecimiento",
+    "policy": "Política de comandos"
   },
   "groups": {
     "Settings": "Configuración",
@@ -412,5 +414,55 @@
     "pairTitle": "Par con la aplicación de acompañamiento AgentKeeper",
     "pairHint": "Introduce esta URL y tu clave secreta en la aplicación de acompañamiento iOS."
   },
-  "leavePrompt": "¿Guarda tus cambios antes de irte?\n\n Elige Aceptar para guardar o Cancelar para descartar."
+  "leavePrompt": "¿Guarda tus cambios antes de irte?\n\n Elige Aceptar para guardar o Cancelar para descartar.",
+  "policy": {
+    "howTitle": "Cómo se aplican las reglas",
+    "how": "Cada regla coincide con las primeras palabras de un comando. Usa {'|'} para alternativas, p. ej. git push --force{'|'}-f. Bloquear gana sobre todo; si no, las reglas de rol prevalecen sobre las de proyecto, y estas sobre las globales. Un comando solo se permite si todas sus partes lo están.",
+    "level": {
+      "enforced": "Las reglas de bloqueo se aplican en todos los modos, comparando las primeras palabras del comando",
+      "when-asked": "Las reglas se aplican cuando pregunta antes de ejecutar un comando",
+      "none": "Las reglas aún no se aplican"
+    },
+    "globalTitle": "Reglas globales",
+    "projectTitle": "Reglas del proyecto",
+    "project": "Proyecto",
+    "noProjects": "Añade un proyecto para darle sus propias reglas.",
+    "roleHint": "Los roles también pueden tener reglas: añade una lista policy al frontmatter del archivo del rol.",
+    "loadErrors": "Algunas reglas de este archivo no son válidas y se descartarán al guardar:",
+    "noRules": "Aún no hay reglas.",
+    "pattern": "Palabras del comando",
+    "patternPlaceholder": "git push --force{'|'}-f",
+    "decision": "Decisión",
+    "decisions": {
+      "forbidden": "Bloquear",
+      "prompt": "Preguntar siempre",
+      "allow": "Permitir"
+    },
+    "justification": "Motivo",
+    "justificationPlaceholder": "Motivo que verá el agente (opcional)",
+    "examplesKept": "Se conservan las comprobaciones de ejemplo de esta regla.",
+    "remove": "Quitar",
+    "addRule": "Añadir regla",
+    "discard": "Descartar cambios",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Reglas guardadas",
+    "testTitle": "Probar un comando",
+    "testPlaceholder": "pnpm test && git push --force",
+    "test": "Probar",
+    "result": {
+      "forbidden": "Bloqueado",
+      "prompt": "Siempre pregunta",
+      "allow": "Permitido",
+      "none": "Ninguna regla aplica"
+    },
+    "opaque": "Usa sustitución de comandos, así que nunca se permite automáticamente.",
+    "matched": "Coincide con una regla de {scope}:",
+    "scope": {
+      "global": "ámbito global",
+      "project": "proyecto",
+      "role": "rol"
+    },
+    "parsed": "Comandos que ejecuta:"
+  }
 }

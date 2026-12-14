@@ -377,7 +377,8 @@
   },
   "pages": {
     "mcpDescription": "Gérez les outils externes disponibles pour les sessions.",
-    "remoteDescription": "Connectez des appareils compagnons à cet hôte AgentKeeper."
+    "remoteDescription": "Connectez des appareils compagnons à cet hôte AgentKeeper.",
+    "policyDescription": "Règles qui autorisent, demandent ou bloquent les commandes shell lancées par les agents."
   },
   "sections": {
     "general": "Général",
@@ -388,7 +389,8 @@
     "remote": "Accès distant",
     "mcp": "Serveurs MCP",
     "updates": "Mises à jour",
-    "data": "Données et réinitialisation"
+    "data": "Données et réinitialisation",
+    "policy": "Politique de commandes"
   },
   "groups": {
     "Settings": "Réglages",
@@ -412,5 +414,55 @@
     "pairTitle": "Associer l’application compagnon AgentKeeper",
     "pairHint": "Saisissez cette URL et votre clé secrète dans l’application compagnon iOS."
   },
-  "leavePrompt": "Enregistrer vos modifications avant de quitter ?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner."
+  "leavePrompt": "Enregistrer vos modifications avant de quitter ?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner.",
+  "policy": {
+    "howTitle": "Application des règles",
+    "how": "Chaque règle correspond aux premiers mots d’une commande. Utilisez {'|'} pour les alternatives, p. ex. git push --force{'|'}-f. Le blocage l’emporte toujours ; sinon les règles de rôle priment sur celles du projet, qui priment sur les globales. Une commande n’est autorisée que si toutes ses parties le sont.",
+    "level": {
+      "enforced": "Les règles de blocage s’appliquent dans tous les modes, selon les premiers mots de la commande",
+      "when-asked": "Les règles s’appliquent quand il demande avant de lancer une commande",
+      "none": "Les règles ne sont pas encore appliquées"
+    },
+    "globalTitle": "Règles globales",
+    "projectTitle": "Règles du projet",
+    "project": "Projet",
+    "noProjects": "Ajoutez un projet pour lui donner ses propres règles.",
+    "roleHint": "Les rôles peuvent aussi avoir des règles : ajoutez une liste policy au frontmatter du fichier de rôle.",
+    "loadErrors": "Certaines règles de ce fichier sont invalides et seront supprimées à l’enregistrement :",
+    "noRules": "Aucune règle pour l’instant.",
+    "pattern": "Mots de la commande",
+    "patternPlaceholder": "git push --force{'|'}-f",
+    "decision": "Décision",
+    "decisions": {
+      "forbidden": "Bloquer",
+      "prompt": "Toujours demander",
+      "allow": "Autoriser"
+    },
+    "justification": "Raison",
+    "justificationPlaceholder": "Raison montrée à l’agent (facultatif)",
+    "examplesKept": "Les exemples de vérification de cette règle sont conservés.",
+    "remove": "Retirer",
+    "addRule": "Ajouter une règle",
+    "discard": "Annuler les modifications",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Règles enregistrées",
+    "testTitle": "Tester une commande",
+    "testPlaceholder": "pnpm test && git push --force",
+    "test": "Tester",
+    "result": {
+      "forbidden": "Bloquée",
+      "prompt": "Demande toujours",
+      "allow": "Autorisée",
+      "none": "Aucune règle ne s’applique"
+    },
+    "opaque": "Utilise une substitution de commande : jamais autorisée automatiquement.",
+    "matched": "Correspond à une règle de portée {scope} :",
+    "scope": {
+      "global": "globale",
+      "project": "projet",
+      "role": "rôle"
+    },
+    "parsed": "Commandes exécutées :"
+  }
 }

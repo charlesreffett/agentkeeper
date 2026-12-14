@@ -164,7 +164,9 @@
     "systemPromptPlaceholder": "You are a senior developer focused on…",
     "nameRequired": "Name is required.",
     "idRequired": "ID is required.",
-    "invalidId": "ID must be lowercase letters, digits, and dashes — used as the filename."
+    "invalidId": "ID must be lowercase letters, digits, and dashes — used as the filename.",
+    "policy": "Command rules",
+    "policyHint": "Apply to agents in this role, on top of project and global rules. Block rules from any level still win."
   },
   "graph": {
     "elasticGroup": "Elastic · on demand"
