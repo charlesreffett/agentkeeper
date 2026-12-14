@@ -14,6 +14,7 @@ import { captureImages, imageBlocks, imageIds, readContext, recoveries, remember
 import { fallbackPermission, sessionPreview, prepareChoice, saveSessionNotes } from './session-context'
 import type { ContextChoice } from '../shared/session-context'
 import { withHistory } from './session-transfer'
+import { approvalBroker } from './approvals'
 import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
 import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, type HarnessFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
@@ -1105,6 +1106,10 @@ export async function startSession(
     if (owner && owner.localId !== agentLocalId) throw new Error(t('errors.agent.teamIsPausedForSoloWork'))
   }
   if (extras.recovering && !usageLimitHolds.isRetrying(agentLocalId)) throw new Error(t('errors.agent.recoveryWasCancelled'))
+  const approvalLabel = sessionLocalId !== agentLocalId && params.roleName
+    ? `${params.roleName}${params.roleInstanceIndex != null ? ` ${params.roleInstanceIndex}` : ''}`
+    : null
+  controller.signal.addEventListener('abort', () => approvalBroker.cancelForAgent(agentLocalId), { once: true })
   const stream = getHarness(harnessId).runSession('', {
     model: params.model,
     cwd,
@@ -1118,6 +1123,7 @@ export async function startSession(
     ...(harnessEffort ? { effort: harnessEffort } : {}),
     abortController: controller,
     ...(permissionMode ? { permissionMode } : {}),
+    approvals: approvalBroker.channel({ agentLocalId, sessionLocalId, agentLabel: approvalLabel }),
     settingSources: ['user', 'project'],
     includePartialMessages: true,
     ...(disallowedTools.length ? { disallowedTools } : {}),

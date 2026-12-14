@@ -298,5 +298,8 @@
     "emptyResponse": "Réponse vocale vide",
     "synthesisFailed": "Échec de la synthèse vocale",
     "transcriptionFailed": "Échec de la transcription. Vérifiez les réglages vocaux de l’ordinateur."
+  },
+  "approvals": {
+    "unknownOption": "Option d’approbation inconnue : {option}"
   }
 }

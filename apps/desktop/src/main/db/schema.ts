@@ -140,6 +140,19 @@ export const queuedMessages = sqliteTable('queued_messages', {
   createdAt: integer('created_at').notNull(),
 })
 
+export const approvals = sqliteTable('approvals', {
+  id: text('id').primaryKey(),
+  agentId: text('agent_id').notNull().references(() => agents.localId, { onDelete: 'cascade' }),
+  sessionId: text('session_id').notNull(),
+  requestKey: text('request_key').notNull(),
+  request: text('request').notNull(),
+  status: text('status').notNull(),
+  decidedBy: text('decided_by'),
+  decision: text('decision'),
+  createdAt: integer('created_at').notNull(),
+  decidedAt: integer('decided_at'),
+})
+
 export const plans = sqliteTable('plans', {
   id: text('id').primaryKey(),
   projectId: text('project_id').notNull().references(() => projects.path, { onDelete: 'cascade' }),

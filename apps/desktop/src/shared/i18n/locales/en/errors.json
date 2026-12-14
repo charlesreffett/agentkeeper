@@ -298,5 +298,8 @@
     "emptyResponse": "Empty speech response",
     "synthesisFailed": "Speech synthesis failed",
     "transcriptionFailed": "Transcription failed. Check desktop Voice settings."
+  },
+  "approvals": {
+    "unknownOption": "Unknown approval option: {option}"
   }
 }

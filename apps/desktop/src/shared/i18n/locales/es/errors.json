@@ -298,5 +298,8 @@
     "emptyResponse": "Respuesta del habla vacía",
     "synthesisFailed": "Falló la síntesis del habla",
     "transcriptionFailed": "Falló la transcripción. Comprueba la configuración de la voz del escritorio."
+  },
+  "approvals": {
+    "unknownOption": "Opción de aprobación desconocida: {option}"
   }
 }

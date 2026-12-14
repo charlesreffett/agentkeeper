@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 11
+export const CURRENT_SCHEMA_REVISION = 12
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -327,6 +327,22 @@ CREATE TABLE queued_messages (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX queued_messages_agent_idx ON queued_messages(agent_local_id, position);
+
+CREATE TABLE approvals (
+  id TEXT PRIMARY KEY NOT NULL,
+  agent_id TEXT NOT NULL REFERENCES agents(local_id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  request_key TEXT NOT NULL,
+  request TEXT NOT NULL,
+  status TEXT NOT NULL,
+  decided_by TEXT,
+  decision TEXT,
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER
+);
+
+CREATE INDEX approvals_agent_status_idx ON approvals(agent_id, status);
+CREATE INDEX approvals_status_idx ON approvals(status, created_at);
 `
 
 export function createCurrentSchema(

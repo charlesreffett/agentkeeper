@@ -73,6 +73,9 @@ import {
   type AppUpdateState,
   type HarnessUpdatesSnapshot,
   type HarnessVersionState,
+  type Approval,
+  type ApprovalDecisionInput,
+  type ApprovalsChangedEvent,
 } from '../shared/ipc-contract'
 
 /**
@@ -546,6 +549,14 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.plansListJobs, projectPath, planId) as Promise<PlanJob[]>,
     linkSession: (projectPath: string, planId: string, sessionLocalId: string, stepId?: string | null) =>
       invoke(IPC_CHANNELS.plansLinkSession, projectPath, planId, sessionLocalId, stepId ?? null) as Promise<void>,
+  },
+  approvals: {
+    list: (filter?: { sessionLocalId?: string }) =>
+      invoke(IPC_CHANNELS.approvalsList, filter ?? {}) as Promise<Approval[]>,
+    decide: (input: ApprovalDecisionInput) =>
+      invoke(IPC_CHANNELS.approvalsDecide, input) as Promise<Approval | null>,
+    onChanged: (cb: (event: ApprovalsChangedEvent) => void) =>
+      onChannel<ApprovalsChangedEvent>(IPC_CHANNELS.approvalsChanged, cb),
   },
   progress: {
     forSession: (sessionLocalId: string) =>

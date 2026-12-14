@@ -153,6 +153,9 @@ export interface HarnessSessionOptions {
    *  (`inputDelivery: 'next-step'`). Once the SDK has taken a message off
    *  `messageQueue`, withdrawing it has to go through the harness. */
   inputControl?: HarnessInputControl
+  /** Present when the selected permission mode can stop and ask. Adapters
+   *  without `capabilities.approvals` ignore it. */
+  approvals?: HarnessApprovalChannel
 }
 
 export interface HarnessInputControl {
@@ -227,6 +230,54 @@ export interface HarnessCapabilities {
    *  (Claude Code). `next-turn`: it waits for the turn to finish and runs as
    *  its own turn. Absent means `next-turn`. */
   inputDelivery?: 'next-step' | 'next-turn'
+  /** Routes the harness's own approval prompts to `HarnessSessionOptions.approvals`.
+   *  Absent means modes with `requiresApproval` must not be offered: the
+   *  harness would either block on a prompt nobody sees or skip it. */
+  approvals?: boolean
+}
+
+export type HarnessApprovalKind = 'command' | 'file-edit' | 'plan' | 'tool' | 'network' | 'other'
+
+export interface HarnessApprovalOption {
+  id: string
+  label: string
+  decision: 'allow' | 'deny'
+  /** How long an allow holds. `session` grants are remembered by AgentKeeper
+   *  for the rest of the session; `always` is only offered when the harness
+   *  can persist the rule itself. */
+  scope: 'once' | 'session' | 'always'
+}
+
+export interface HarnessApprovalRequest {
+  /** Harness-scoped id, unique within the session (e.g. Claude's tool_use_id). */
+  id: string
+  kind: HarnessApprovalKind
+  title: string
+  toolName?: string
+  command?: string
+  cwd?: string
+  /** Unified diff for file edits, when the adapter can build one. */
+  diff?: string
+  filePath?: string
+  /** Markdown for `plan` approvals. */
+  plan?: string
+  input?: Record<string, unknown>
+  /** Set when a subagent inside the session asked, not the session's own agent. */
+  subagent?: { id?: string; label: string }
+  options: HarnessApprovalOption[]
+}
+
+export interface HarnessApprovalDecision {
+  optionId: string
+  /** Shown to the model on deny. */
+  message?: string
+  updatedInput?: Record<string, unknown>
+}
+
+/** Adapter-facing approval channel. Lives on session options as a plain
+ *  object the adapter calls; it is never handed to an SDK. */
+export interface HarnessApprovalChannel {
+  request(request: HarnessApprovalRequest, signal?: AbortSignal): Promise<HarnessApprovalDecision>
 }
 
 export interface HarnessSkillLocation {

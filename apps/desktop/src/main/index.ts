@@ -28,6 +28,7 @@ import { restoreUsageHolds, setWorkItemRegistry } from './agent'
 import { initPricing } from './pricing'
 import { init as initCostLedger, flush as flushCostLedger } from './cost-ledger'
 import { initDb } from './db/index'
+import { approvalBroker } from './approvals'
 import { describeDatabaseStartupFailure } from './db/startup-errors'
 import { startUsageScanner, stopUsageScanner } from './usage/scanner'
 import { runLegacyImport } from './db/legacy-import'
@@ -307,6 +308,8 @@ app.whenReady().then(async () => {
   // Legacy sessions are imported without their ambiguous provider references.
   runLegacyImport(userData)
   pruneOrphanedDrafts()
+  // Agents from the last run are gone, so nothing can answer their prompts.
+  approvalBroker.expireStale()
   initPricing()
   initCostLedger(userData)
   pruneLegacyBundledPlugins()

@@ -5,7 +5,7 @@ import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
-import type { HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
+import type { HarnessApprovalRequest, HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
 export type { HarnessLimitSnapshot, HarnessLimitWindow } from '@agentkeeper/core'
 export type { HarnessCapabilities, HarnessPermissionMode, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
 
@@ -1264,6 +1264,36 @@ export interface HarnessUpdatesSnapshot {
   autoCheck: boolean
 }
 
+export type ApprovalStatus = 'pending' | 'allowed' | 'denied' | 'expired' | 'cancelled'
+export type ApprovalDecider = 'desktop' | 'mobile' | 'policy' | 'session-grant' | 'mcp' | 'system'
+
+export interface Approval {
+  id: string
+  agentLocalId: string
+  sessionLocalId: string
+  /** Agency role label of the asking agent, when it is not the entry point. */
+  agentLabel: string | null
+  request: HarnessApprovalRequest
+  status: ApprovalStatus
+  decidedBy: ApprovalDecider | null
+  optionId: string | null
+  message: string | null
+  createdAt: number
+  decidedAt: number | null
+}
+
+export interface ApprovalDecisionInput {
+  id: string
+  optionId: string
+  message?: string
+}
+
+export interface ApprovalsChangedEvent {
+  sessionLocalId: string
+  approvalId: string
+  status: ApprovalStatus
+}
+
 // ─── IPC API exposed to renderer as window.agentkeeper ──────────────────────
 
 export interface AgentKeeperApi {
@@ -1529,6 +1559,11 @@ export interface AgentKeeperApi {
     listJobs: (projectPath: string, planId: string) => Promise<PlanJob[]>
     linkSession: (projectPath: string, planId: string, sessionLocalId: string, stepId?: string | null) => Promise<void>
   }
+  approvals: {
+    list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
+    decide: (input: ApprovalDecisionInput) => Promise<Approval | null>
+    onChanged: (cb: (event: ApprovalsChangedEvent) => void) => () => void
+  }
   progress: {
     forSession: (sessionLocalId: string) => Promise<SessionActivity>
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) => () => void
@@ -1768,6 +1803,9 @@ export const IPC_CHANNELS = {
   plansListJobs: 'plans:listJobs',
   plansLinkSession: 'plans:linkSession',
   progressForSession: 'progress:forSession',
+  approvalsList: 'approvals:list',
+  approvalsDecide: 'approvals:decide',
+  approvalsChanged: 'approvals:changed',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',
   usageGetScanStatus: 'usage:getScanStatus',

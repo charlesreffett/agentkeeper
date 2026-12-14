@@ -90,5 +90,12 @@
   "transcript": {
     "interrupted": "Interrompu.",
     "edited": "{path} modifié"
+  },
+  "approval": {
+    "allowOnce": "Autoriser une fois",
+    "allowSession": "Autoriser pour cette session",
+    "deny": "Refuser",
+    "approvePlan": "Approuver le plan",
+    "keepPlanning": "Continuer à planifier"
   }
 }

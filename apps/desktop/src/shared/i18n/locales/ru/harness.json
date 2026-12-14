@@ -90,5 +90,12 @@
   "transcript": {
     "interrupted": "Прервано.",
     "edited": "Отредактировано {path}"
+  },
+  "approval": {
+    "allowOnce": "Разрешить один раз",
+    "allowSession": "Разрешить для этого сеанса",
+    "deny": "Отклонить",
+    "approvePlan": "Одобрить план",
+    "keepPlanning": "Продолжить планирование"
   }
 }

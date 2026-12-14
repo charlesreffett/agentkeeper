@@ -92,6 +92,7 @@ import { checkHarnessUpdates, getHarnessUpdatesState, onHarnessUpdateSettingsCha
 import { cancelComposerPrediction, generateComposerPrediction } from './composer-predictions'
 import type {
   AgencyDraft,
+  ApprovalDecisionInput,
   AgencyScope,
   FsEntry,
   PermissionMode,
@@ -108,6 +109,7 @@ import type {
   SwitchResult,
 } from '../shared/ipc-contract'
 import { InternalError } from './translate'
+import { approvalBroker } from './approvals'
 import { isResponseLanguage } from '../shared/session-language'
 
 async function isSearchableRoot(root: string): Promise<boolean> {
@@ -1498,6 +1500,13 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       broadcastPlanUpdated(projectPath, planId)
     },
   )
+  ipcMain.handle(IPC_CHANNELS.approvalsList, (_e, filter: { sessionLocalId?: string }) =>
+    approvalBroker.listPending(filter ?? {}),
+  )
+  ipcMain.handle(IPC_CHANNELS.approvalsDecide, (_e, input: ApprovalDecisionInput) =>
+    approvalBroker.decide(input.id, input.optionId, 'desktop', input.message),
+  )
+
   ipcMain.handle(IPC_CHANNELS.progressForSession, (_e, sessionLocalId: string) =>
     sessionActivity(sessionLocalId),
   )
