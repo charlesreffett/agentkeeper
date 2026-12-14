@@ -493,5 +493,22 @@
     "label": "Idioma de respuesta",
     "none": "Sin indicación",
     "noneDescription": "El modelo elige el idioma de respuesta."
+  },
+  "approval": {
+    "kind": {
+      "command": "Ejecutar un comando",
+      "file-edit": "Editar un archivo",
+      "plan": "Aprobar el plan",
+      "tool": "Usar una herramienta",
+      "network": "Acceder a la red",
+      "other": "Se necesita permiso"
+    },
+    "from": "De {agent}",
+    "subagent": "Subagente: {label}",
+    "workingDir": "en {path}",
+    "reasonPlaceholder": "Motivo del rechazo (opcional, se envía al agente)",
+    "decideFailed": "No se pudo enviar la decisión",
+    "awaiting": "Pendiente de aprobación",
+    "region": "Aprobaciones pendientes"
   }
 }

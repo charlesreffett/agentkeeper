@@ -26,6 +26,7 @@ import ProjectHoverTooltip from '@/components/project/ProjectHoverTooltip.vue'
 import SessionManagerDialog from '@/components/session/SessionManagerDialog.vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
+import { usePendingApprovals } from '@/composables/useApprovals'
 import { formatRelativeTime } from '@/lib/format'
 import { t } from '@/i18n'
 import type { LiveSessionStatus, RecentProject } from '@shared/ipc-contract'
@@ -55,6 +56,7 @@ function readExpandedProjects(): string[] | null {
 }
 
 const router = useRouter()
+const { countBySession: approvalCounts } = usePendingApprovals()
 const { projects, reorder, remove: removeProject } = useProjectsQuery()
 const { unifiedSessions, open, remove, createNewSession } = useUnifiedSessions()
 const sessionToDelete = ref<UnifiedSession | null>(null)
@@ -539,6 +541,12 @@ function handleProjectDragEnd() {
               >
                 <StatusDot :variant="statusDotVariant(item.value.session.status)" />
                 <span class="min-w-0 flex-1 truncate text-sm">{{ item.value.session.title }}</span>
+                <span
+                  v-if="approvalCounts.get(item.value.session.localId)"
+                  class="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-300"
+                  :title="t('sessions.approval.awaiting')"
+                  :aria-label="t('sessions.approval.awaiting')"
+                >{{ approvalCounts.get(item.value.session.localId) }}</span>
                 <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground/60 group-hover:invisible">{{ formatRelativeTime(item.value.session.lastActivityAt) }}</span>
               </button>
               <button
@@ -594,6 +602,12 @@ function handleProjectDragEnd() {
           >
             <StatusDot :variant="statusDotVariant(session.status)" />
             <span class="min-w-0 flex-1 truncate text-sm">{{ session.title }}</span>
+            <span
+              v-if="approvalCounts.get(session.localId)"
+              class="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-300"
+              :title="t('sessions.approval.awaiting')"
+              :aria-label="t('sessions.approval.awaiting')"
+            >{{ approvalCounts.get(session.localId) }}</span>
             <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground/60 group-hover:invisible">{{ formatRelativeTime(session.lastActivityAt) }}</span>
           </button>
           <button

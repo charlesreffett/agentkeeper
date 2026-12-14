@@ -493,5 +493,22 @@
     "label": "Reply language",
     "none": "No instruction",
     "noneDescription": "The model chooses the reply language."
+  },
+  "approval": {
+    "kind": {
+      "command": "Run a command",
+      "file-edit": "Edit a file",
+      "plan": "Approve the plan",
+      "tool": "Use a tool",
+      "network": "Access the network",
+      "other": "Permission needed"
+    },
+    "from": "From {agent}",
+    "subagent": "Subagent: {label}",
+    "workingDir": "in {path}",
+    "reasonPlaceholder": "Reason for denying (optional, sent to the agent)",
+    "decideFailed": "Couldn't send the decision",
+    "awaiting": "Awaiting approval",
+    "region": "Pending approvals"
   }
 }
