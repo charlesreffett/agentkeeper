@@ -164,7 +164,9 @@
     "systemPromptPlaceholder": "Eres un desarrollador senior centrado en…",
     "nameRequired": "Se requiere el nombre.",
     "idRequired": "Se requiere identificación.",
-    "invalidId": "El ID debe ser letras minúsculas, dígitos y guiones, utilizados como nombre de archivo."
+    "invalidId": "El ID debe ser letras minúsculas, dígitos y guiones, utilizados como nombre de archivo.",
+    "policy": "Reglas de comandos",
+    "policyHint": "Se aplican a los agentes con este rol, además de las reglas de proyecto y globales. Las reglas de bloqueo de cualquier nivel siguen ganando."
   },
   "graph": {
     "elasticGroup": "Elástico · bajo demanda"

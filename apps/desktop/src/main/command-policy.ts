@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { isGeneralProject, type PolicyDecision, type PolicyRule, type PolicyScope } from '../shared/ipc-contract'
+import { isGeneralProject, type PolicyDecision, type PolicyFileState, type PolicyRule, type PolicyScope, type PolicyTestResult } from '../shared/ipc-contract'
 import { t } from './translate'
 
 export const POLICY_FILE = path.join('.agentkeeper', 'policy.json')
@@ -352,4 +352,56 @@ export async function loadCommandPolicy(options: {
     console.warn(`[command-policy] ${error.source}${error.index != null ? ` rule ${error.index + 1}` : ''}: ${error.message}`)
   }
   return { layers, errors }
+}
+
+// ─── Editing ────────────────────────────────────────────────────────────────
+
+export type EditableScope = Exclude<PolicyScope, 'role'>
+
+function policyPathFor(scope: EditableScope, projectPath: string | null | undefined): string {
+  if (scope === 'global') return globalPolicyPath()
+  if (!projectPath || isGeneralProject(projectPath)) throw new Error(t('errors.policy.projectRequired'))
+  return projectPolicyPath(projectPath)
+}
+
+export async function readPolicyFile(scope: EditableScope, projectPath?: string | null): Promise<PolicyFileState> {
+  const file = policyPathFor(scope, projectPath)
+  const errors: PolicyError[] = []
+  const layer = await readLayer(scope, file, errors)
+  return {
+    scope,
+    path: file,
+    exists: layer !== null || errors.length > 0,
+    rules: layer?.rules ?? [],
+    errors: errors.map(({ index, message }) => ({ index, message })),
+  }
+}
+
+/** Replaces the file's rules. Every rule must validate; nothing is written otherwise. */
+export async function writePolicyFile(scope: EditableScope, projectPath: string | null | undefined, rules: unknown[]): Promise<PolicyFileState> {
+  const file = policyPathFor(scope, projectPath)
+  const valid: PolicyRule[] = []
+  rules.forEach((raw, index) => {
+    const result = validateRule(raw)
+    if (typeof result === 'string') throw new Error(t('errors.policy.ruleInvalid', { index: index + 1, message: result }))
+    valid.push(result)
+  })
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, `${JSON.stringify({ rules: valid }, null, 2)}\n`, 'utf8')
+  return readPolicyFile(scope, projectPath)
+}
+
+export async function addPolicyRule(scope: EditableScope, projectPath: string | null | undefined, rule: unknown): Promise<PolicyFileState> {
+  const current = await readPolicyFile(scope, projectPath)
+  return writePolicyFile(scope, projectPath, [...current.rules, rule])
+}
+
+export function toTestResult(verdict: PolicyVerdict, policy: CommandPolicy): PolicyTestResult {
+  return {
+    decision: verdict.decision,
+    match: verdict.match ? { scope: verdict.match.scope, source: verdict.match.source, rule: verdict.match.rule } : null,
+    segments: verdict.segments,
+    opaque: verdict.opaque,
+    errors: policy.errors.map(({ scope, source, index, message }) => ({ scope, source, index, message })),
+  }
 }

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
 import {
   type Role,
+  type PolicyRule,
   type RoleDraft,
   type RoleScope,
 } from '@shared/ipc-contract'
@@ -15,6 +16,7 @@ import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
 import { useRolesQuery } from '@/composables/useRolesQuery'
 import ScopeBar from '@/components/ScopeBar.vue'
 import ModelPicker from '@/components/ModelPicker.vue'
+import PolicyRulesEditor from '@/components/policy/PolicyRulesEditor.vue'
 import { Plus } from '@/components/icons/app-icons'
 
 const { scope, options, label, color, setScope, pickAndAdd, isAll, isGlobal, isProject, currentProject } =
@@ -118,6 +120,7 @@ function beginNew() {
     model: null,
     effort: 'medium',
     systemPrompt: '',
+    policy: [],
     // Global/All scopes have no project to write to — new roles go global.
     scope: isGlobal.value || isAll.value ? 'global' : 'project',
   }
@@ -135,6 +138,7 @@ function beginEdit(role: Role) {
     model: role.model,
     effort: role.effort,
     systemPrompt: role.systemPrompt,
+    policy: role.policy ?? [],
     scope: role.scope,
   }
   resetGenerate()
@@ -184,6 +188,7 @@ async function save() {
       model: form.value.model || null,
       effort: form.value.effort || null,
       systemPrompt: form.value.systemPrompt.trim(),
+      policy: JSON.parse(JSON.stringify(form.value.policy ?? [])) as PolicyRule[],
     }
     await saveRole({ scope: form.value.scope, path: rolesQueryPath.value, draft })
     invalidateAllScope()
@@ -355,6 +360,17 @@ watch(
                 </Button>
                 <span v-if="generateError" class="text-xs text-destructive">{{ generateError }}</span>
               </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium">{{ t('agencies.rolesView.policy') }}</label>
+              <p class="text-[11px] text-muted-foreground">{{ t('agencies.rolesView.policyHint') }}</p>
+              <PolicyRulesEditor
+                :key="selectedId ?? 'new'"
+                embedded
+                :rules="form.policy ?? []"
+                @change="rules => (form.policy = rules)"
+              />
             </div>
 
             <div

@@ -509,6 +509,8 @@
     "reasonPlaceholder": "Motivo del rechazo (opcional, se envía al agente)",
     "decideFailed": "No se pudo enviar la decisión",
     "awaiting": "Pendiente de aprobación",
-    "region": "Aprobaciones pendientes"
+    "region": "Aprobaciones pendientes",
+    "alwaysAllow": "Permitir siempre «{prefix}» aquí",
+    "alwaysAllowConfirm": "¿Añadir una regla de proyecto que permita los comandos «{prefix}» sin preguntar? Puedes cambiarla en Ajustes → Política de comandos."
   }
 }

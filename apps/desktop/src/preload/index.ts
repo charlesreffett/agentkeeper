@@ -75,6 +75,9 @@ import {
   type HarnessVersionState,
   type Approval,
   type ApprovalDecisionInput,
+  type PolicyFileState,
+  type PolicyRule,
+  type PolicyTestResult,
   type ApprovalsChangedEvent,
 } from '../shared/ipc-contract'
 
@@ -549,6 +552,16 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.plansListJobs, projectPath, planId) as Promise<PlanJob[]>,
     linkSession: (projectPath: string, planId: string, sessionLocalId: string, stepId?: string | null) =>
       invoke(IPC_CHANNELS.plansLinkSession, projectPath, planId, sessionLocalId, stepId ?? null) as Promise<void>,
+  },
+  policy: {
+    get: (scope: 'global' | 'project', projectPath?: string | null) =>
+      invoke(IPC_CHANNELS.policyGet, scope, projectPath ?? null) as Promise<PolicyFileState>,
+    save: (scope: 'global' | 'project', projectPath: string | null, rules: PolicyRule[]) =>
+      invoke(IPC_CHANNELS.policySave, scope, projectPath, rules) as Promise<PolicyFileState>,
+    addRule: (scope: 'global' | 'project', projectPath: string | null, rule: PolicyRule) =>
+      invoke(IPC_CHANNELS.policyAddRule, scope, projectPath, rule) as Promise<PolicyFileState>,
+    test: (command: string, projectPath?: string | null, roleId?: string | null) =>
+      invoke(IPC_CHANNELS.policyTest, command, projectPath ?? null, roleId ?? null) as Promise<PolicyTestResult>,
   },
   approvals: {
     list: (filter?: { sessionLocalId?: string }) =>

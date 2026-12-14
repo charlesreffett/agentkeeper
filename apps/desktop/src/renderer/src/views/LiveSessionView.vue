@@ -987,6 +987,7 @@ const streamingEventUuid = computed((): string | undefined => {
               :key="approval.id"
               :approval="approval"
               :busy="decidingApproval === approval.id"
+              :project-path="contextPath"
               @decide="(optionId, message) => onDecideApproval(approval.id, optionId, message)"
             />
           </section>

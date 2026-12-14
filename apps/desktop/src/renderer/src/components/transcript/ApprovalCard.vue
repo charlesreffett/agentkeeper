@@ -3,12 +3,17 @@ import { computed, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import TextBlock from '@/components/transcript/TextBlock.vue'
 import { t } from '@/i18n'
-import type { Approval } from '@shared/ipc-contract'
+import { isGeneralProject, type Approval } from '@shared/ipc-contract'
+import { suggestPrefix } from '@/lib/policyPattern'
+import { useAddPolicyRule } from '@/composables/usePolicy'
+import { toast } from 'vue-sonner'
 import type { MessageKey } from '@shared/i18n/messages'
 
 const props = defineProps<{
   approval: Approval
   busy?: boolean
+  /** Enables "always allow" for commands; rules are written to this project. */
+  projectPath?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -26,6 +31,27 @@ function lineClass(line: string): string {
   if (line.startsWith('+')) return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
   if (line.startsWith('-')) return 'bg-red-500/10 text-red-700 dark:text-red-300'
   return ''
+}
+
+const addRule = useAddPolicyRule()
+const allowOnce = computed(() =>
+  request.value.options.find(o => o.decision === 'allow' && o.scope === 'once') ?? request.value.options.find(o => o.decision === 'allow'))
+const alwaysPrefix = computed(() =>
+  request.value.kind === 'command' && request.value.command && props.projectPath && !isGeneralProject(props.projectPath)
+    ? suggestPrefix(request.value.command)
+    : [])
+
+async function alwaysAllow() {
+  const prefix = alwaysPrefix.value.join(' ')
+  if (!allowOnce.value || !props.projectPath) return
+  if (!window.confirm(t('sessions.approval.alwaysAllowConfirm', { prefix }))) return
+  try {
+    await addRule.mutateAsync({ scope: 'project', projectPath: props.projectPath, rule: { pattern: [...alwaysPrefix.value], decision: 'allow' } })
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : String(error))
+    return
+  }
+  emit('decide', allowOnce.value.id)
 }
 
 function choose(optionId: string, decision: 'allow' | 'deny') {
@@ -83,6 +109,15 @@ function choose(optionId: string, decision: 'allow' | 'deny') {
         @click="choose(option.id, option.decision)"
       >
         {{ option.label }}
+      </Button>
+      <Button
+        v-if="alwaysPrefix.length && allowOnce"
+        size="sm"
+        variant="ghost"
+        :disabled="busy || addRule.isPending.value"
+        @click="alwaysAllow"
+      >
+        {{ t('sessions.approval.alwaysAllow', { prefix: alwaysPrefix.join(' ') }) }}
       </Button>
     </div>
   </article>

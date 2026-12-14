@@ -509,6 +509,8 @@
     "reasonPlaceholder": "Reason for denying (optional, sent to the agent)",
     "decideFailed": "Couldn't send the decision",
     "awaiting": "Awaiting approval",
-    "region": "Pending approvals"
+    "region": "Pending approvals",
+    "alwaysAllow": "Always allow “{prefix}” here",
+    "alwaysAllowConfirm": "Add a project rule that allows “{prefix}” commands without asking? You can change it in Settings → Command policy."
   }
 }

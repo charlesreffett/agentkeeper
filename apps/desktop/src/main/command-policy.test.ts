@@ -116,3 +116,21 @@ describe('forbiddenPrefixes', () => {
     expect(forbiddenPrefixes(p)).toEqual([['git', 'push', '--force'], ['git', 'push', '-f']])
   })
 })
+
+describe('policy files', () => {
+  it('writes validated rules, appends one, and refuses invalid ones', async () => {
+    const fs = await import('node:fs/promises')
+    const os = await import('node:os')
+    const path = await import('node:path')
+    const { addPolicyRule, readPolicyFile, writePolicyFile } = await import('./command-policy')
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'policy-'))
+    expect(await readPolicyFile('project', dir)).toMatchObject({ exists: false, rules: [] })
+    await writePolicyFile('project', dir, [{ pattern: ['git', 'push', ['--force', '-f']], decision: 'forbidden' }])
+    const file = await addPolicyRule('project', dir, { pattern: ['pnpm', 'test'], decision: 'allow' })
+    expect(file.rules.map(r => r.decision)).toEqual(['forbidden', 'allow'])
+    expect(JSON.parse(await fs.readFile(file.path, 'utf8')).rules).toHaveLength(2)
+    await expect(writePolicyFile('project', dir, [{ pattern: [], decision: 'allow' }])).rejects.toThrow(/Rule 1/)
+    expect((await readPolicyFile('project', dir)).rules).toHaveLength(2)
+    await expect(readPolicyFile('project', null)).rejects.toThrow()
+  })
+})

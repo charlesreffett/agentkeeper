@@ -308,6 +308,8 @@
     "badDecision": "« decision » doit valoir allow, prompt ou forbidden",
     "exampleShouldMatch": "L’exemple devrait correspondre mais ne correspond pas : {example}",
     "exampleShouldNotMatch": "L’exemple ne devrait pas correspondre mais correspond : {example}",
-    "notAList": "Une liste de règles ou un objet avec une liste « rules » est attendu"
+    "notAList": "Une liste de règles ou un objet avec une liste « rules » est attendu",
+    "projectRequired": "Choisissez un projet pour les règles de projet",
+    "ruleInvalid": "Règle {index} : {message}"
   }
 }

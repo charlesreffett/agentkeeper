@@ -164,7 +164,9 @@
     "systemPromptPlaceholder": "Vous êtes un développeur senior spécialisé dans…",
     "nameRequired": "Le nom est obligatoire.",
     "idRequired": "L’ID est obligatoire.",
-    "invalidId": "L’ID ne peut contenir que des lettres minuscules, des chiffres et des tirets ; il sert de nom de fichier."
+    "invalidId": "L’ID ne peut contenir que des lettres minuscules, des chiffres et des tirets ; il sert de nom de fichier.",
+    "policy": "Règles de commandes",
+    "policyHint": "S’appliquent aux agents de ce rôle, en plus des règles du projet et globales. Les règles de blocage de tout niveau l’emportent toujours."
   },
   "graph": {
     "elasticGroup": "Élastique · à la demande"

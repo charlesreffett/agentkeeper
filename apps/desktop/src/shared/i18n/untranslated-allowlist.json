@@ -12,7 +12,9 @@
     "shell.updates.appName",
     "shell.keys.ctrl",
     "shell.keys.escape",
-    "usage.dashboard.projectRange"
+    "usage.dashboard.projectRange",
+    "settings.policy.patternPlaceholder",
+    "settings.policy.testPlaceholder"
   ],
   "uk": [
     "agencies.addRolePanel.devOps",
@@ -29,7 +31,9 @@
     "shell.updates.appName",
     "shell.keys.ctrl",
     "shell.keys.escape",
-    "usage.dashboard.projectRange"
+    "usage.dashboard.projectRange",
+    "settings.policy.patternPlaceholder",
+    "settings.policy.testPlaceholder"
   ],
   "es": [
     "agencies.addRolePanel.devOps",
@@ -81,7 +85,9 @@
     "usage.breakdown.total",
     "usage.chart.total",
     "usage.dashboard.projectRange",
-    "usage.dashboard.tokens"
+    "usage.dashboard.tokens",
+    "settings.policy.patternPlaceholder",
+    "settings.policy.testPlaceholder"
   ],
   "fr": [
     "agencies.addRolePanel.devOps",
@@ -173,6 +179,8 @@
     "usage.dashboard.composition",
     "usage.dashboard.projectRange",
     "usage.dashboard.sessions",
-    "usage.dashboard.source"
+    "usage.dashboard.source",
+    "settings.policy.patternPlaceholder",
+    "settings.policy.testPlaceholder"
   ]
 }

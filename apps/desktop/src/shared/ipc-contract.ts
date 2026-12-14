@@ -502,6 +502,24 @@ export interface PolicyRule {
   notMatch?: string[]
 }
 
+export interface PolicyFileState {
+  scope: Exclude<PolicyScope, 'role'>
+  path: string
+  exists: boolean
+  /** Valid rules only; invalid ones are listed in `errors` and dropped on save. */
+  rules: PolicyRule[]
+  errors: Array<{ index: number | null; message: string }>
+}
+
+export interface PolicyTestResult {
+  /** null: no rule decides; the harness's own behavior applies. */
+  decision: PolicyDecision | null
+  match: { scope: PolicyScope; source: string; rule: PolicyRule } | null
+  segments: string[][]
+  opaque: boolean
+  errors: Array<{ scope: PolicyScope; source: string; index: number | null; message: string }>
+}
+
 export interface Role {
   id: string
   scope: RoleScope
@@ -1574,6 +1592,12 @@ export interface AgentKeeperApi {
     listJobs: (projectPath: string, planId: string) => Promise<PlanJob[]>
     linkSession: (projectPath: string, planId: string, sessionLocalId: string, stepId?: string | null) => Promise<void>
   }
+  policy: {
+    get: (scope: 'global' | 'project', projectPath?: string | null) => Promise<PolicyFileState>
+    save: (scope: 'global' | 'project', projectPath: string | null, rules: PolicyRule[]) => Promise<PolicyFileState>
+    addRule: (scope: 'global' | 'project', projectPath: string | null, rule: PolicyRule) => Promise<PolicyFileState>
+    test: (command: string, projectPath?: string | null, roleId?: string | null) => Promise<PolicyTestResult>
+  }
   approvals: {
     list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
     decide: (input: ApprovalDecisionInput) => Promise<Approval | null>
@@ -1818,6 +1842,10 @@ export const IPC_CHANNELS = {
   plansListJobs: 'plans:listJobs',
   plansLinkSession: 'plans:linkSession',
   progressForSession: 'progress:forSession',
+  policyGet: 'policy:get',
+  policySave: 'policy:save',
+  policyAddRule: 'policy:add-rule',
+  policyTest: 'policy:test',
   approvalsList: 'approvals:list',
   approvalsDecide: 'approvals:decide',
   approvalsChanged: 'approvals:changed',

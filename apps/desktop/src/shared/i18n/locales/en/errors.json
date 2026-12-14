@@ -308,6 +308,8 @@
     "badDecision": "\"decision\" must be allow, prompt or forbidden",
     "exampleShouldMatch": "Example should match but doesn't: {example}",
     "exampleShouldNotMatch": "Example shouldn't match but does: {example}",
-    "notAList": "Expected a list of rules or an object with a \"rules\" list"
+    "notAList": "Expected a list of rules or an object with a \"rules\" list",
+    "projectRequired": "Choose a project for project rules",
+    "ruleInvalid": "Rule {index}: {message}"
   }
 }

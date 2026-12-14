@@ -74,6 +74,7 @@ import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
 import { isKnownSearchRoot, searchFiles } from './fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
+import { addPolicyRule, evaluateCommand, loadCommandPolicy, readPolicyFile, toTestResult, writePolicyFile, type EditableScope } from './command-policy'
 import { deleteAgency, listAgencies, saveAgency } from './agencies'
 import { roleRuntime, ensureRoleRuntime, generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
 import * as sessionRegistry from './session-registry'
@@ -93,6 +94,7 @@ import { cancelComposerPrediction, generateComposerPrediction } from './composer
 import type {
   AgencyDraft,
   ApprovalDecisionInput,
+  PolicyRule,
   AgencyScope,
   FsEntry,
   PermissionMode,
@@ -1500,6 +1502,21 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       broadcastPlanUpdated(projectPath, planId)
     },
   )
+  ipcMain.handle(IPC_CHANNELS.policyGet, (_e, scope: EditableScope, projectPath: string | null) =>
+    readPolicyFile(scope, projectPath),
+  )
+  ipcMain.handle(IPC_CHANNELS.policySave, (_e, scope: EditableScope, projectPath: string | null, rules: PolicyRule[]) =>
+    writePolicyFile(scope, projectPath, rules),
+  )
+  ipcMain.handle(IPC_CHANNELS.policyAddRule, (_e, scope: EditableScope, projectPath: string | null, rule: PolicyRule) =>
+    addPolicyRule(scope, projectPath, rule),
+  )
+  ipcMain.handle(IPC_CHANNELS.policyTest, async (_e, command: string, projectPath: string | null, roleId: string | null) => {
+    const project = projectPath && !isGeneralProject(projectPath) ? projectPath : null
+    const role = roleId ? (await listRoles(project)).find(r => r.id === roleId) : null
+    const policy = await loadCommandPolicy({ projectPath: project, role })
+    return toTestResult(evaluateCommand(command, policy), policy)
+  })
   ipcMain.handle(IPC_CHANNELS.approvalsList, (_e, filter: { sessionLocalId?: string }) =>
     approvalBroker.listPending(filter ?? {}),
   )

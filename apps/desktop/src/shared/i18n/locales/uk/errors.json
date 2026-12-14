@@ -308,6 +308,8 @@
     "badDecision": "«decision» має бути allow, prompt або forbidden",
     "exampleShouldMatch": "Приклад мав би збігатися, але не збігається: {example}",
     "exampleShouldNotMatch": "Приклад не мав би збігатися, але збігається: {example}",
-    "notAList": "Очікується список правил або об’єкт зі списком «rules»"
+    "notAList": "Очікується список правил або об’єкт зі списком «rules»",
+    "projectRequired": "Виберіть проєкт для правил проєкту",
+    "ruleInvalid": "Правило {index}: {message}"
   }
 }

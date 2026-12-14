@@ -5,7 +5,7 @@ import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, Bot, Download, GitPullRequest, Layers, Palette, Plug,
-  Puzzle, Radio, RotateCcw, Settings2,
+  Puzzle, Radio, RotateCcw, Settings2, ShieldCheck,
 } from '@/components/icons/app-icons'
 import { leaveSettings, readSettingsOrigin, replaceSettingsRoute } from '@/lib/settingsNavigation'
 import { settingsGroups, settingsSections } from '@/lib/settingsSections'
@@ -25,7 +25,7 @@ const { data: plugins } = useQuery({
   staleTime: 30_000,
 })
 const iconMap: Record<string, Component> = {
-  Settings2, Bot, Palette, Puzzle, Radio, GitPullRequest, Layers, Plug, Download, RotateCcw,
+  Settings2, Bot, Palette, Puzzle, Radio, GitPullRequest, Layers, Plug, Download, RotateCcw, ShieldCheck,
 }
 
 const NAV_PAGES = ['sessions', 'planner', 'agencies', 'roles', 'skills', 'commands', 'usage'] as const

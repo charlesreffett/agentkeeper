@@ -509,6 +509,8 @@
     "reasonPlaceholder": "Motif du refus (facultatif, envoyé à l’agent)",
     "decideFailed": "Impossible d’envoyer la décision",
     "awaiting": "En attente d’approbation",
-    "region": "Approbations en attente"
+    "region": "Approbations en attente",
+    "alwaysAllow": "Toujours autoriser « {prefix} » ici",
+    "alwaysAllowConfirm": "Ajouter une règle de projet qui autorise les commandes « {prefix} » sans demander ? Vous pourrez la modifier dans Réglages → Politique de commandes."
   }
 }

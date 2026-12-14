@@ -377,7 +377,8 @@
   },
   "pages": {
     "mcpDescription": "Manage external tools available to sessions.",
-    "remoteDescription": "Connect companion devices to this AgentKeeper host."
+    "remoteDescription": "Connect companion devices to this AgentKeeper host.",
+    "policyDescription": "Rules that allow, ask about, or block shell commands agents run."
   },
   "sections": {
     "general": "General",
@@ -388,7 +389,8 @@
     "remote": "Remote",
     "mcp": "MCP Servers",
     "updates": "Updates",
-    "data": "Data & Reset"
+    "data": "Data & Reset",
+    "policy": "Command policy"
   },
   "groups": {
     "Settings": "Settings",
@@ -412,5 +414,55 @@
     "pairTitle": "Pair with the AgentKeeper companion app",
     "pairHint": "Enter this URL and your secret key in the iOS companion app."
   },
-  "leavePrompt": "Save your changes before leaving?\n\nChoose OK to save or Cancel to discard."
+  "leavePrompt": "Save your changes before leaving?\n\nChoose OK to save or Cancel to discard.",
+  "policy": {
+    "howTitle": "How rules apply",
+    "how": "Each rule matches a command's leading words. Use {'|'} for alternatives, e.g. git push --force{'|'}-f. Forbidden wins over everything; otherwise role rules beat project rules, which beat global ones. A command is allowed only when every part of it is.",
+    "level": {
+      "enforced": "Forbidden rules hold in every mode",
+      "when-asked": "Rules apply when it asks before running a command",
+      "none": "Rules are not enforced yet"
+    },
+    "globalTitle": "Global rules",
+    "projectTitle": "Project rules",
+    "project": "Project",
+    "noProjects": "Add a project to give it its own rules.",
+    "roleHint": "Roles can carry rules too: add a policy list to the role file's frontmatter.",
+    "loadErrors": "Some rules in this file are invalid and will be dropped when you save:",
+    "noRules": "No rules yet.",
+    "pattern": "Command words",
+    "patternPlaceholder": "git push --force{'|'}-f",
+    "decision": "Decision",
+    "decisions": {
+      "forbidden": "Block",
+      "prompt": "Always ask",
+      "allow": "Allow"
+    },
+    "justification": "Reason",
+    "justificationPlaceholder": "Reason shown to the agent (optional)",
+    "examplesKept": "This rule's example checks from the file are kept.",
+    "remove": "Remove",
+    "addRule": "Add rule",
+    "discard": "Discard changes",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Rules saved",
+    "testTitle": "Test a command",
+    "testPlaceholder": "pnpm test && git push --force",
+    "test": "Test",
+    "result": {
+      "forbidden": "Blocked",
+      "prompt": "Always asks",
+      "allow": "Allowed",
+      "none": "No rule applies"
+    },
+    "opaque": "Uses command substitution, so it is never allowed automatically.",
+    "matched": "Matched a {scope} rule:",
+    "scope": {
+      "global": "global",
+      "project": "project",
+      "role": "role"
+    },
+    "parsed": "Commands it runs:"
+  }
 }
