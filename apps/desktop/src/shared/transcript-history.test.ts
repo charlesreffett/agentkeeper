@@ -89,14 +89,16 @@ describe('activityDigest', () => {
   it('does not claim a success it cannot see', () => {
     expect(activityDigest([
       ...bash('pnpm test | tail -5', 'Tests 1 failed'),
+      ...bash('pnpm lint\necho done', 'done'),
+      ...bash('rm a.ts; echo done', 'done'),
       ...bash('pnpm dev', 'Command running in background with ID: x'),
       ...call('opencode', 'bash', { command: 'ls' }, 'a.ts'),
       ...call('claude-code', 'mcp__agentkeeper__run_project_action', { id: 'check' }, [{ type: 'text', text: 'check: failed (exit 1) after 3s\n--- output ---\nbroken' }]),
       ...call('claude-code', 'Edit', { file_path: 'unfinished.ts' }, '').slice(0, 1),
     ])).toEqual({
       failedCommands: [{ command: 'project action: check', exit: 1, output: 'check: failed (exit 1) after 3s\n--- output ---\nbroken' }],
-      checks: [{ command: 'pnpm test | tail -5', output: 'Tests 1 failed' }],
-      otherCommands: [{ command: 'ls' }, { command: 'pnpm dev' }],
+      checks: [{ command: 'pnpm lint\necho done', output: 'done' }, { command: 'pnpm test | tail -5', output: 'Tests 1 failed' }],
+      otherCommands: [{ command: 'ls' }, { command: 'pnpm dev' }, { command: 'rm a.ts; echo done', exit: 0 }],
     })
   })
 

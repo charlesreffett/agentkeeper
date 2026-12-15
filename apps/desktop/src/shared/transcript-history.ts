@@ -89,11 +89,12 @@ function changedFiles(use: ToolUse, output: string): Array<[string, FileAction]>
   }
 }
 
-// Claude and OpenCode have no delete tool. Accept only literal paths, and no
-// `cd`, so a path is never attributed to the wrong directory.
+// Claude and OpenCode have no delete tool. Accept only literal paths, no
+// `cd` that changes what they refer to, and only `&&` chains, where the
+// command's success proves that `rm` succeeded.
 function removedFiles(command: string): string[] {
-  if (/<<|\bcd\s/.test(command)) return []
-  return command.split(/&&|;|\n/).flatMap(part => {
+  if (/[|;\n]|\bcd\s/.test(command)) return []
+  return command.split('&&').flatMap(part => {
     const match = part.trim().match(/^(?:git )?rm((?: +[\w@%+=:,./-]+)+)$/)
     return match ? match[1]!.trim().split(/ +/).filter(token => !token.startsWith('-')) : []
   })
@@ -163,7 +164,7 @@ export function activityDigest(
       if (!failed) for (const file of removedFiles(command)) touch(file, 'deleted')
       const check = action || CHECK.test(command)
       // `pnpm test | tail` exits with tail's status, not the suite's.
-      if (check && exit === 0 && /[|;]/.test(command) && !command.includes('pipefail')) exit = undefined
+      if (check && exit === 0 && /[|;\n]/.test(command) && !command.includes('pipefail')) exit = undefined
       const shown = failed ? clip(redact(output), 300, true) : check ? clip(checkResult(redact(output)), 200, true) : ''
       commands.delete(command)
       commands.set(command, {
