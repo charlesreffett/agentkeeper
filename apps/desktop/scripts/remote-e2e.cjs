@@ -239,9 +239,14 @@ async function checkCliSetup(url, secret, certificatePath) {
     }
     console.log('TLS: pinned phone, trusted MCP client, LAN debug refusal, and plain-HTTP LAN refusal passed')
 
-    const replaced = (await remote('regenerateCertificate')).mobile
-    assert.equal(replaced.state, 'running')
-    assert.notEqual(replaced.fingerprint, tls.fingerprint)
+    // The keychain is shared with the installed app, whose paired phones pin
+    // this certificate.
+    if (hadIdentity) console.log('TLS: certificate replacement skipped, this computer may already use one')
+    else {
+      const replaced = (await remote('regenerateCertificate')).mobile
+      assert.equal(replaced.state, 'running')
+      assert.notEqual(replaced.fingerprint, tls.fingerprint)
+    }
 
     await remote('configure', 'mcp', endpoint(mcpPort))
     await window.evaluate(() => { location.hash = '#/settings/remote' })
