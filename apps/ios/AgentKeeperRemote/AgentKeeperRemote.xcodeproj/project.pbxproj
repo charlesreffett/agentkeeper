@@ -10,12 +10,15 @@
 		7A9FC900303CFDA5006E71D0 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7A9FC8FF303CFDA5006E71D0 /* AppIcon.icon */; };
 		BF100001000000000000001A /* AgentKeeperRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200001000000000000001A /* AgentKeeperRemoteApp.swift */; };
 		BF100002000000000000001A /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200002000000000000001A /* AppConfig.swift */; };
+		BF1000F1000000000000001A /* PairingLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2000F1000000000000001A /* PairingLink.swift */; };
 		BF100003000000000000001A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200003000000000000001A /* ContentView.swift */; };
 		BF100004000000000000001A /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200004000000000000001A /* APIClient.swift */; };
+		BF1000F0000000000000001A /* RemoteSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2000F0000000000000001A /* RemoteSession.swift */; };
 		BF100005000000000000001A /* WebSocketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200005000000000000001A /* WebSocketClient.swift */; };
 		BF100006000000000000001A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200006000000000000001A /* Models.swift */; };
 		BF100008000000000000001A /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF200009000000000000001A /* Security.framework */; };
 		BF100009000000000000001A /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000B000000000000001A /* SetupView.swift */; };
+		BF1000F2000000000000001A /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2000F2000000000000001A /* QRScannerView.swift */; };
 		BF10000A000000000000001A /* SessionsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000C000000000000001A /* SessionsListView.swift */; };
 		BF100020000000000000001A /* UsageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200020000000000000001A /* UsageView.swift */; };
 		BF100021000000000000001A /* PlanProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200021000000000000001A /* PlanProgressView.swift */; };
@@ -32,14 +35,17 @@
 		7A9FC8FF303CFDA5006E71D0 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		BF200001000000000000001A /* AgentKeeperRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentKeeperRemoteApp.swift; sourceTree = "<group>"; };
 		BF200002000000000000001A /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
+		BF2000F1000000000000001A /* PairingLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingLink.swift; sourceTree = "<group>"; };
 		BF200003000000000000001A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		BF200004000000000000001A /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		BF2000F0000000000000001A /* RemoteSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSession.swift; sourceTree = "<group>"; };
 		BF200005000000000000001A /* WebSocketClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSocketClient.swift; sourceTree = "<group>"; };
 		BF200006000000000000001A /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		BF200007000000000000001A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BF200009000000000000001A /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		BF20000A000000000000001A /* AgentKeeperRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AgentKeeperRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BF20000B000000000000001A /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
+		BF2000F2000000000000001A /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		BF20000C000000000000001A /* SessionsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsListView.swift; sourceTree = "<group>"; };
 		BF200020000000000000001A /* UsageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageView.swift; sourceTree = "<group>"; };
 		BF200021000000000000001A /* PlanProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanProgressView.swift; sourceTree = "<group>"; };
@@ -98,6 +104,7 @@
 			children = (
 				BF200001000000000000001A /* AgentKeeperRemoteApp.swift */,
 				BF200002000000000000001A /* AppConfig.swift */,
+				BF2000F1000000000000001A /* PairingLink.swift */,
 				BF200003000000000000001A /* ContentView.swift */,
 				BF20000F000000000000001A /* OptionsStore.swift */,
 				BF200023000000000000001A /* HarnessUpdatesStore.swift */,
@@ -110,6 +117,7 @@
 			isa = PBXGroup;
 			children = (
 				BF200004000000000000001A /* APIClient.swift */,
+				BF2000F0000000000000001A /* RemoteSession.swift */,
 				BF200005000000000000001A /* WebSocketClient.swift */,
 				BF200006000000000000001A /* Models.swift */,
 			);
@@ -128,6 +136,7 @@
 			isa = PBXGroup;
 			children = (
 				BF20000B000000000000001A /* SetupView.swift */,
+				BF2000F2000000000000001A /* QRScannerView.swift */,
 				BF20000C000000000000001A /* SessionsListView.swift */,
 				BF200020000000000000001A /* UsageView.swift */,
 				BF200021000000000000001A /* PlanProgressView.swift */,
@@ -210,11 +219,14 @@
 			files = (
 				BF100001000000000000001A /* AgentKeeperRemoteApp.swift in Sources */,
 				BF100002000000000000001A /* AppConfig.swift in Sources */,
+				BF1000F1000000000000001A /* PairingLink.swift in Sources */,
 				BF100003000000000000001A /* ContentView.swift in Sources */,
 				BF100004000000000000001A /* APIClient.swift in Sources */,
+				BF1000F0000000000000001A /* RemoteSession.swift in Sources */,
 				BF100005000000000000001A /* WebSocketClient.swift in Sources */,
 				BF100006000000000000001A /* Models.swift in Sources */,
 				BF100009000000000000001A /* SetupView.swift in Sources */,
+				BF1000F2000000000000001A /* QRScannerView.swift in Sources */,
 				BF10000A000000000000001A /* SessionsListView.swift in Sources */,
 				BF100020000000000000001A /* UsageView.swift in Sources */,
 				BF100021000000000000001A /* PlanProgressView.swift in Sources */,

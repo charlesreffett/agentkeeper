@@ -1,3 +1,4 @@
+import './log-capture'
 import { allowPermission } from './renderer-security-policy'
 import { systemPreferences, app, BrowserWindow, shell, dialog } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
@@ -18,7 +19,7 @@ import { registerIpcHandlers, wirePluginEventRelay } from './ipc'
 import { warmAvailableModels } from './models'
 import { warmCapabilities } from './capabilities'
 import { initHarnessDefault, harnessRegistry } from './harness'
-import { syncMobileServer, teardownMobileServer } from './mobile-server'
+import { startRemoteAccess, stopRemoteAccess } from './remote'
 import { settingsStore } from './settings'
 import { pruneExpiredIfEnabled } from './session-registry'
 import { activatePlugins, pruneLegacyBundledPlugins, WorkItemRegistryImpl } from './plugins'
@@ -289,7 +290,7 @@ app.on('before-quit', () => {
   stopUsageScanner()
   clearDevPluginRegistry()
   for (const adapter of harnessRegistry.list()) void adapter.dispose?.()
-  void teardownMobileServer()
+  void stopRemoteAccess()
   cliServer?.close()
   cliServer = null
   stopAllRuns()
@@ -327,7 +328,7 @@ app.whenReady().then(async () => {
   initHarnessDefault(settingsStore.get().harnessId)
   warmAvailableModels()
   warmCapabilities()
-  syncMobileServer(settingsStore.get())
+  startRemoteAccess()
   startUsageScanner()
   const win = createWindow()
   const replaceMainRenderer = registerIpcHandlers(registry, win.webContents)

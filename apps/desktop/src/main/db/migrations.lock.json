@@ -110,6 +110,14 @@
       "checksum": "9920e8c5c80d76826647fb301f6da02b811695b3d524494b06e95b813e5fb75f",
       "file": "core-migrations/015_turn_snapshots.ts",
       "sha256": "ba21c831659e813bbe6b2933cc1b75664b496986e5fa1b866d04eb9480afb8dd"
+    },
+    {
+      "id": 16,
+      "name": "remote-access",
+      "epoch": 1,
+      "checksum": "1c3560ea84ab9d42801e048235ac17638633371144d7cf1ae98f8115e363fd4f",
+      "file": "core-migrations/016_remote_access.ts",
+      "sha256": "c6b047e2eda78dd6ca4b973806d1f5e59b7783093336a951ecbf4b613c30837b"
     }
   ],
   "bridges": [

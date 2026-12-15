@@ -3,6 +3,7 @@
 <plist version="1.0">
 <dict>
 <key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>NSCameraUsageDescription</key><string>Scan the pairing code shown by the AgentKeeper desktop app.</string>
 <key>NSMicrophoneUsageDescription</key><string>Record messages for dictation.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Transcribe your messages on this device.</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>

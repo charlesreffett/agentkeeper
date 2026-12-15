@@ -1,23 +1,39 @@
 import keytar from 'keytar'
+import { registerSecret } from './remote/redact'
 
 const SERVICE = 'orchestral-ai'
 const HARNESS_PREFIX = 'harness:'
 
 export const SECRET_KEYS = {
   anthropicApiKey: 'anthropic-api-key',
+  /** Private key and certificate of the self-signed remote-access identity. */
+  remoteTlsIdentity: 'remote-tls-identity',
 } as const
 
 export type SecretKey = `voice:${string}` | (typeof SECRET_KEYS)[keyof typeof SECRET_KEYS]
 
+// Any value this process has handled could end up in a log line or tool result
+// served to a remote client, so each one is masked by its exact text.
+async function readSecret(account: string): Promise<string | null> {
+  const value = await keytar.getPassword(SERVICE, account)
+  registerSecret(value)
+  return value
+}
+
+async function writeSecret(account: string, value: string): Promise<void> {
+  registerSecret(value)
+  await keytar.setPassword(SERVICE, account, value)
+}
+
 export const secrets = {
   async get(key: SecretKey): Promise<string | null> {
-    return keytar.getPassword(SERVICE, key)
+    return readSecret(key)
   },
   async set(key: SecretKey, value: string): Promise<void> {
-    await keytar.setPassword(SERVICE, key, value)
+    await writeSecret(key, value)
   },
   async has(key: SecretKey): Promise<boolean> {
-    const v = await keytar.getPassword(SERVICE, key)
+    const v = await readSecret(key)
     return v !== null && v.length > 0
   },
   async delete(key: SecretKey): Promise<void> {
@@ -27,10 +43,10 @@ export const secrets = {
 
 export const harnessSecrets = {
   get(harnessId: string, fieldId: string): Promise<string | null> {
-    return keytar.getPassword(SERVICE, `${HARNESS_PREFIX}${harnessId}:${fieldId}`)
+    return readSecret(`${HARNESS_PREFIX}${harnessId}:${fieldId}`)
   },
   set(harnessId: string, fieldId: string, value: string): Promise<void> {
-    return keytar.setPassword(SERVICE, `${HARNESS_PREFIX}${harnessId}:${fieldId}`, value)
+    return writeSecret(`${HARNESS_PREFIX}${harnessId}:${fieldId}`, value)
   },
   async has(harnessId: string, fieldId: string): Promise<boolean> {
     return Boolean(await this.get(harnessId, fieldId))
@@ -69,10 +85,10 @@ export function createPluginSecrets(pluginId: string): {
   const prefix = `plugin:${pluginId}:`
   return {
     async get(key) {
-      return (await keytar.getPassword(SERVICE, `${prefix}${key}`)) ?? undefined
+      return (await readSecret(`${prefix}${key}`)) ?? undefined
     },
     async set(key, value) {
-      await keytar.setPassword(SERVICE, `${prefix}${key}`, value)
+      await writeSecret(`${prefix}${key}`, value)
     },
     async delete(key) {
       await keytar.deletePassword(SERVICE, `${prefix}${key}`)

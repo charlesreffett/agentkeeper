@@ -377,7 +377,7 @@
   },
   "pages": {
     "mcpDescription": "Gestiona las herramientas externas disponibles para las sesiones.",
-    "remoteDescription": "Conecta los dispositivos acompañantes a este host AgentKeeper.",
+    "remoteDescription": "Conecta agentes y dispositivos a este equipo y controla lo que pueden hacer.",
     "policyDescription": "Reglas que permiten, consultan o bloquean los comandos de shell que ejecutan los agentes.",
     "projectActionsDescription": "Comandos que cada proyecto declara para preparación, servidores de desarrollo, comprobaciones y limpieza."
   },
@@ -387,7 +387,7 @@
     "appearance": "Apariencia",
     "plugins": "Complementos",
     "voice": "Voz",
-    "remote": "Remoto",
+    "remote": "Uso compartido y acceso",
     "mcp": "Servidores MCP",
     "updates": "Actualizaciones",
     "data": "Datos y restablecimiento",
@@ -407,15 +407,107 @@
     "backFromSettings": "Volver desde Configuración"
   },
   "remote": {
-    "enable": "Habilitar el acceso remoto",
+    "enableMcp": "Activar el punto de conexión MCP",
+    "enableMobile": "Activar el acceso desde el teléfono",
+    "mcpTitle": "Punto de conexión MCP",
+    "mcpDescription": "Permite que Claude Code, Codex y otros clientes MCP consulten y controlen AgentKeeper.",
+    "mobileTitle": "Aplicación para el teléfono",
+    "mobileDescription": "Sigue y dirige las sesiones desde la aplicación AgentKeeper para iOS.",
+    "connectAgent": "Conectar un agente",
+    "pairPhone": "Vincular un teléfono",
+    "createToken": "Crear token",
+    "showPairingCode": "Mostrar código de vinculación",
+    "defaultAgentName": "Agente de la terminal",
+    "defaultPhoneName": "Mi teléfono",
     "port": "Puerto",
-    "secretKey": "Clave secreta",
-    "notSet": "(desconectado)",
-    "regenerate": "Regenerar",
     "copied": "¡Copiado!",
     "copy": "Copiar",
-    "pairTitle": "Par con la aplicación de acompañamiento AgentKeeper",
-    "pairHint": "Introduce esta URL y tu clave secreta en la aplicación de acompañamiento iOS."
+    "browse": "Examinar…",
+    "state": {
+      "off": "Desactivado",
+      "needs-token": "Falta un token",
+      "starting": "Iniciando…",
+      "running": "En ejecución",
+      "error": "No se pudo iniciar"
+    },
+    "mode": "Accesible desde",
+    "modes": {
+      "loopback": "Solo este equipo",
+      "lan": "Red local",
+      "proxy": "Proxy inverso en este equipo"
+    },
+    "interface": "Interfaz de red",
+    "allInterfaces": "Todas las interfaces",
+    "encryption": "Cifrado",
+    "tls": {
+      "none": "Ninguno (HTTP sin cifrar)",
+      "selfSigned": "Certificado autofirmado",
+      "user": "Mi propio certificado"
+    },
+    "certPath": "Archivo del certificado",
+    "keyPath": "Archivo de la clave privada",
+    "allowedHosts": "Nombres de host permitidos",
+    "allowedHostsHint": "Nombres que usan los clientes para llegar a este equipo, separados por comas.",
+    "trustedProxies": "Proxies de confianza",
+    "trustedProxiesHint": "Los encabezados de reenvío solo se aceptan desde estas direcciones.",
+    "insecureWarning": "El tráfico no está cifrado. Cualquiera en esta red puede leer el token y tus sesiones. Elige un certificado autofirmado cuando tu teléfono tenga una versión de la aplicación que pueda escanear códigos de vinculación.",
+    "address": "Dirección",
+    "fingerprint": "Huella del certificado (SHA-256)",
+    "replaceCertificate": "Reemplazar certificado",
+    "replaceCertificateConfirm": "Los teléfonos y clientes MCP que confían en este certificado tendrán que conectarse de nuevo.",
+    "certificateReplaced": "Certificado reemplazado",
+    "secretOnce": "Copia este token ahora. No se volverá a mostrar.",
+    "enableFirst": "Activa el punto de conexión de arriba para ver su dirección.",
+    "qrLabel": "Código de vinculación",
+    "qrHint": "En la aplicación para iOS, abre la configuración y escanea este código. Contiene la dirección, la huella del certificado y el token, así que no lo compartas.",
+    "token": "Token",
+    "certificateEnvHint": "Define la variable del certificado donde ejecutes el cliente, por ejemplo en el perfil de tu shell, para que confíe en el certificado autofirmado.",
+    "tokenName": "Nombre",
+    "expires": "Caducidad",
+    "expiresInDays": "En {count} día | En {count} días",
+    "never": "Nunca",
+    "permissions": "Permisos",
+    "scopes": {
+      "read": "Lectura",
+      "control": "Control",
+      "debug": "Depuración"
+    },
+    "scopeHints": {
+      "read": "Proyectos, sesiones, transcripciones, planes y uso.",
+      "control": "Iniciar y detener sesiones, enviarles mensajes y responder aprobaciones. Los agentes pueden ejecutar comandos en este equipo.",
+      "debug": "Registros, diagnósticos, consultas de solo lectura a la base de datos y capturas de la ventana. Solo funciona desde este equipo."
+    },
+    "tokensTitle": "Tokens de acceso",
+    "noTokens": "Aún no hay tokens.",
+    "clients": {
+      "mobile": "Teléfono",
+      "mcp": "Cliente MCP"
+    },
+    "lastUsed": "Último uso: {time}",
+    "neverUsed": "Sin usar",
+    "noExpiry": "No caduca",
+    "expired": "Caducado",
+    "expiresOn": "Caduca el {date}",
+    "revoke": "Revocar",
+    "revokeNamed": "Revocar {name}",
+    "revoked": "Se revocó {name}",
+    "activityTitle": "Actividad reciente",
+    "activityDescription": "Todas las solicitudes hechas con un token, conservadas hasta 30 días.",
+    "noActivity": "Aún no hay solicitudes.",
+    "unknownToken": "Desconocido",
+    "columns": {
+      "time": "Hora",
+      "token": "Token",
+      "action": "Solicitud",
+      "result": "Resultado",
+      "from": "Origen"
+    },
+    "results": {
+      "ok": "Correcto",
+      "denied": "Denegada",
+      "unauthorized": "Rechazada",
+      "error": "Fallo"
+    }
   },
   "leavePrompt": "¿Guarda tus cambios antes de irte?\n\n Elige Aceptar para guardar o Cancelar para descartar.",
   "policy": {

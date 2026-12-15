@@ -87,7 +87,10 @@
     "usage.dashboard.projectRange",
     "usage.dashboard.tokens",
     "settings.policy.patternPlaceholder",
-    "settings.policy.testPlaceholder"
+    "settings.policy.testPlaceholder",
+    "settings.remote.token",
+    "settings.remote.scopes.control",
+    "settings.remote.columns.token"
   ],
   "fr": [
     "agencies.addRolePanel.devOps",

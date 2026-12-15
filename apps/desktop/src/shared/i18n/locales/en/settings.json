@@ -377,7 +377,7 @@
   },
   "pages": {
     "mcpDescription": "Manage external tools available to sessions.",
-    "remoteDescription": "Connect companion devices to this AgentKeeper host.",
+    "remoteDescription": "Connect agents and companion devices to this computer, and control what they may do.",
     "policyDescription": "Rules that allow, ask about, or block shell commands agents run.",
     "projectActionsDescription": "Commands each project declares for setup, development servers, checks, and cleanup."
   },
@@ -387,7 +387,7 @@
     "appearance": "Appearance",
     "plugins": "Plugins",
     "voice": "Voice",
-    "remote": "Remote",
+    "remote": "Sharing & access",
     "mcp": "MCP Servers",
     "updates": "Updates",
     "data": "Data & Reset",
@@ -407,15 +407,107 @@
     "backFromSettings": "Back from Settings"
   },
   "remote": {
-    "enable": "Enable remote access",
+    "enableMcp": "Enable the MCP endpoint",
+    "enableMobile": "Enable phone access",
+    "mcpTitle": "MCP endpoint",
+    "mcpDescription": "Let Claude Code, Codex, and other MCP clients inspect and drive AgentKeeper.",
+    "mobileTitle": "Phone companion",
+    "mobileDescription": "Follow and steer sessions from the AgentKeeper iOS app.",
+    "connectAgent": "Connect an agent",
+    "pairPhone": "Pair a phone",
+    "createToken": "Create token",
+    "showPairingCode": "Show pairing code",
+    "defaultAgentName": "Terminal agent",
+    "defaultPhoneName": "My phone",
     "port": "Port",
-    "secretKey": "Secret key",
-    "notSet": "(not set)",
-    "regenerate": "Regenerate",
     "copied": "Copied!",
     "copy": "Copy",
-    "pairTitle": "Pair with the AgentKeeper companion app",
-    "pairHint": "Enter this URL and your secret key in the iOS companion app."
+    "browse": "Browse…",
+    "state": {
+      "off": "Off",
+      "needs-token": "Waiting for a token",
+      "starting": "Starting…",
+      "running": "Running",
+      "error": "Could not start"
+    },
+    "mode": "Reachable from",
+    "modes": {
+      "loopback": "This computer only",
+      "lan": "Local network",
+      "proxy": "Reverse proxy on this computer"
+    },
+    "interface": "Network interface",
+    "allInterfaces": "All interfaces",
+    "encryption": "Encryption",
+    "tls": {
+      "none": "None (plain HTTP)",
+      "selfSigned": "Self-signed certificate",
+      "user": "My own certificate"
+    },
+    "certPath": "Certificate file",
+    "keyPath": "Private key file",
+    "allowedHosts": "Allowed host names",
+    "allowedHostsHint": "Names clients use to reach this computer, separated by commas.",
+    "trustedProxies": "Trusted proxies",
+    "trustedProxiesHint": "Forwarding headers are believed only from these addresses.",
+    "insecureWarning": "Traffic is not encrypted. Anyone on this network can read the token and your sessions. Choose a self-signed certificate once your phone runs an app version that can scan pairing codes.",
+    "address": "Address",
+    "fingerprint": "Certificate fingerprint (SHA-256)",
+    "replaceCertificate": "Replace certificate",
+    "replaceCertificateConfirm": "Paired phones and MCP clients that trust this certificate will have to connect again.",
+    "certificateReplaced": "Certificate replaced",
+    "secretOnce": "Copy this token now. It will not be shown again.",
+    "enableFirst": "Turn on the endpoint above to see its address.",
+    "qrLabel": "Pairing code",
+    "qrHint": "In the iOS app, open Setup and scan this code. It contains the address, the certificate fingerprint, and the token, so don't share it.",
+    "token": "Token",
+    "certificateEnvHint": "Set the certificate variable wherever you run the client, such as your shell profile, so it trusts the self-signed certificate.",
+    "tokenName": "Name",
+    "expires": "Expires",
+    "expiresInDays": "In {count} day | In {count} days",
+    "never": "Never",
+    "permissions": "Permissions",
+    "scopes": {
+      "read": "Read",
+      "control": "Control",
+      "debug": "Debug"
+    },
+    "scopeHints": {
+      "read": "Projects, sessions, transcripts, plans, and usage.",
+      "control": "Start, message, and stop sessions, and answer approvals. Agents can run commands on this computer.",
+      "debug": "Logs, diagnostics, read-only database queries, and window screenshots. Works only from this computer."
+    },
+    "tokensTitle": "Access tokens",
+    "noTokens": "No tokens yet.",
+    "clients": {
+      "mobile": "Phone",
+      "mcp": "MCP client"
+    },
+    "lastUsed": "Last used {time}",
+    "neverUsed": "Never used",
+    "noExpiry": "No expiry",
+    "expired": "Expired",
+    "expiresOn": "Expires {date}",
+    "revoke": "Revoke",
+    "revokeNamed": "Revoke {name}",
+    "revoked": "Revoked {name}",
+    "activityTitle": "Recent activity",
+    "activityDescription": "Every request made with a token, kept for up to 30 days.",
+    "noActivity": "No requests yet.",
+    "unknownToken": "Unknown",
+    "columns": {
+      "time": "Time",
+      "token": "Token",
+      "action": "Request",
+      "result": "Result",
+      "from": "From"
+    },
+    "results": {
+      "ok": "OK",
+      "denied": "Denied",
+      "unauthorized": "Rejected",
+      "error": "Error"
+    }
   },
   "leavePrompt": "Save your changes before leaving?\n\nChoose OK to save or Cancel to discard.",
   "policy": {

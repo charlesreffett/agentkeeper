@@ -88,5 +88,8 @@
   },
   "notification": {
     "sessionComplete": "Sesión completa"
+  },
+  "remote": {
+    "migratedToken": "Teléfono vinculado antes de los tokens"
   }
 }

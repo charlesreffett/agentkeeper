@@ -334,3 +334,26 @@ export const reviewNotes = sqliteTable('review_notes', {
   createdAt: integer('created_at').notNull(),
   sentAt: integer('sent_at'),
 })
+
+export const remoteTokens = sqliteTable('remote_tokens', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  client: text('client').$type<import('../../shared/ipc-contract').RemoteClient>().notNull(),
+  scopes: text('scopes', { mode: 'json' }).$type<import('../../shared/ipc-contract').RemoteScope[]>().notNull(),
+  /** SHA-256 of the secret; the secret itself is never stored. */
+  secretHash: text('secret_hash').notNull().unique(),
+  createdAt: integer('created_at').notNull(),
+  lastUsedAt: integer('last_used_at'),
+  expiresAt: integer('expires_at'),
+  revokedAt: integer('revoked_at'),
+})
+
+export const remoteAudit = sqliteTable('remote_audit', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  tokenId: text('token_id'),
+  client: text('client').$type<import('../../shared/ipc-contract').RemoteClient>().notNull(),
+  action: text('action').notNull(),
+  result: text('result').$type<import('../../shared/ipc-contract').RemoteAuditResult>().notNull(),
+  address: text('address'),
+  createdAt: integer('created_at').notNull(),
+})

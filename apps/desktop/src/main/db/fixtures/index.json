@@ -118,6 +118,12 @@
       "epoch": 1,
       "revision": 14,
       "source": "commit:48925ec02adc"
+    },
+    {
+      "file": "releases/commit-564c23ec9abc.sql",
+      "epoch": 1,
+      "revision": 15,
+      "source": "commit:564c23ec9abc"
     }
   ]
 }

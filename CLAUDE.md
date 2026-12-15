@@ -96,6 +96,13 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   review. Config is always read from the registered checkout, never a
   worktree. See `docs/project-actions.md`; this repo's own config runs
   `pnpm typecheck && pnpm build` as `check`.
+- Remote access — the phone companion and an MCP endpoint for outside agents share
+  `main/remote/`: `service.ts` holds the logic, `mobile-server.ts` and
+  `remote/mcp-server.ts` are thin adapters, `listener.ts` owns binding, TLS, and
+  Host/Origin checks, `tokens.ts` owns scoped tokens and the audit log. Add
+  behavior to the service, not to an adapter. See `docs/remote-access.md`. After
+  building, run `node scripts/remote-e2e.cjs` from `apps/desktop` to exercise it
+  against the real app.
 
 ## Commands
 
@@ -213,8 +220,8 @@ plain-text reply is returned as the caller's tool_result. Rules and limits:
 
 ## iOS Companion
 
-Enable via Settings → Mobile tab in the desktop app. Set a secret key, note the URL shown.
+Turn on phone access in Settings → Sharing & access in the desktop app and create a pairing code.
 Open `apps/ios/AgentKeeperRemote/AgentKeeperRemote.xcodeproj` in Xcode, set your
-development team, build and run on device or simulator. Enter the desktop URL + secret key
-in the iOS app's Setup screen to pair. For TestFlight: archive → Distribute App → App Store
+development team, build and run on device or simulator. Scan the code in the iOS app's Setup
+screen, or enter the address, token, and certificate fingerprint by hand. For TestFlight: archive → Distribute App → App Store
 Connect → upload. Bundle ID: `com.agentkeeper.remote`.

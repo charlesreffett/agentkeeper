@@ -9,6 +9,7 @@ import {
 import { DEFAULT_LOCALE, MATCH_SYSTEM_FORMAT, isValidFormatTag } from '../shared/i18n/locales'
 import { isUiLocale } from '../shared/i18n/messages'
 import { DEFAULT_SESSION_LANGUAGE, isSessionLanguageSetting } from '../shared/session-language'
+import { DEFAULT_ENDPOINTS, normalizeRemoteEndpoint } from './remote/endpoint-settings'
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE, clampFontSize, normalizeThemeSettings } from '../shared/theme'
 
 const DEFAULTS: AppSettings = {
@@ -41,7 +42,8 @@ const DEFAULTS: AppSettings = {
   harnessBins: {},
   harnessConfig: {},
   customModels: {},
-  mobileServer: { enabled: false, port: 57372, secretKey: '' },
+  mobileServer: DEFAULT_ENDPOINTS.mobile,
+  mcpEndpoint: DEFAULT_ENDPOINTS.mcp,
   gitSwitchWithoutSoftReject: false,
   lastUsedModels: {},
   harnessUpdateChecks: true,
@@ -115,6 +117,10 @@ function read(): AppSettings {
     if (!Array.isArray(merged.mcpServers)) {
       merged.mcpServers = []
     }
+    // Kept until startup moves it into the token store.
+    const secretKey = parsed.mobileServer?.secretKey
+    merged.mobileServer = { ...normalizeRemoteEndpoint('mobile', parsed.mobileServer), ...(secretKey ? { secretKey } : {}) }
+    merged.mcpEndpoint = normalizeRemoteEndpoint('mcp', parsed.mcpEndpoint)
     return merged
   } catch {
     return { ...DEFAULTS }
