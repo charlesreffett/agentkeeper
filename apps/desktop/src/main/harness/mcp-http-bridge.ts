@@ -20,7 +20,7 @@ export async function bridgeSdkMcpServer(value: unknown): Promise<{
 }> {
   const instance = (value as { type?: string; instance?: ConnectableMcpServer })?.instance
   if (!instance || typeof instance.connect !== 'function') {
-    throw new InternalError('OpenCode can only bridge SDK MCP server objects')
+    throw new InternalError('Only SDK MCP server objects can be bridged')
   }
 
   const transport = new StreamableHTTPServerTransport({
@@ -49,7 +49,7 @@ export async function bridgeSdkMcpServer(value: unknown): Promise<{
   if (!address || typeof address === 'string') {
     server.close()
     await transport.close()
-    throw new InternalError('Failed to bind the OpenCode MCP bridge')
+    throw new InternalError('Failed to bind the MCP bridge')
   }
 
   return {

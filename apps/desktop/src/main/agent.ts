@@ -1093,6 +1093,12 @@ export async function startSession(
     extras.mcpFactory ??
     defaultMcpFactoryResolver?.({ projectPath: params.projectPath, agentLocalId, isAgency })
   const mcpServer = extras.mcpServer ?? mcpFactory?.()
+  if (mcpServer) {
+    systemPromptAppend = [systemPromptAppend,
+      // i18n-ignore: model-facing session identity
+      `You are running inside AgentKeeper. Your AgentKeeper session ID is ${sessionLocalId}; your agent ID is ${agentLocalId}; your harness is ${harnessId}. AgentKeeper supplies session tools through the agentkeeper MCP server.`,
+    ].filter(Boolean).join('\n\n')
+  }
   const hasBuiltin = !!mcpServer
   const hasExternal = extras.additionalMcpServers && Object.keys(extras.additionalMcpServers).length > 0
 

@@ -10,6 +10,7 @@ import { jsonLines, spawnHarnessProcess, waitForExit } from './cli-process'
 import { resolveHarnessEnvironment, resolveHarnessPath } from './configuration'
 import { withCodexAppServer } from './codex-app-server'
 import { CODEX_FULL_ACCESS, codexAppServerTurns, runCodexAppServerSession } from './codex-turns'
+import { prepareCodexMcp } from './codex-mcp'
 import { cliFlagChoices } from './cli-help'
 import { codexLimitsFromAppServer, codexUsageReader, readCodexLimits, requestCodexRateLimits } from './codex-usage'
 import { t } from '../translate'
@@ -50,7 +51,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   }
   get capabilities(): HarnessCapabilities {
     return {
-      mcpServers: false, disallowedTools: false, systemPromptAppend: true,
+      mcpServers: true, disallowedTools: false, systemPromptAppend: true,
       permissionModes: true, effort: true, commands: false, skills: true,
       agencies: false, modelSelection: 'turn', customModels: true,
       skillInvocation: 'sigil',
@@ -126,6 +127,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     // its messageQueue contract matches the long-lived harnesses.
     while (!options.abortController?.signal.aborted) {
       const stagedImages = await stageCodexImages(turn.images)
+      let mcp: Awaited<ReturnType<typeof prepareCodexMcp>> | undefined
       let stderr = ''
       let sessionId = resume
       let finalText = ''
@@ -135,7 +137,8 @@ export class CodexHarnessAdapter implements HarnessAdapter {
       // `turn.failed` or a non-zero exit means the turn actually failed.
       let turnFailed = false
       try {
-        const child = spawnHarnessProcess(this.bin(), this.args(turn.prompt, { ...options, resume }, stagedImages.paths), { cwd: options.cwd, env, signal: options.abortController?.signal })
+        mcp = await prepareCodexMcp(options.mcpServers)
+        const child = spawnHarnessProcess(this.bin(), [...mcp.args, ...this.args(turn.prompt, { ...options, resume }, stagedImages.paths)], { cwd: options.cwd, env, signal: options.abortController?.signal })
         // A prompt is always supplied as an argument. Closing stdin prevents the
         // CLI from silently waiting for input if the prompt is empty or rejected.
         child.stdin.end()
@@ -164,6 +167,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
         }
         outcome = await exit
       } finally {
+        await mcp?.close()
         await stagedImages.cleanup()
       }
       if (!outcome || outcome.error || turnFailed) {
@@ -184,8 +188,10 @@ export class CodexHarnessAdapter implements HarnessAdapter {
   private async *runAppServerSession(prompt: string, options: HarnessSessionOptions, env: Record<string, string>): AsyncIterable<HarnessEvent> {
     let cleanup: (() => Promise<void>) | null = null
     const release = async () => { await cleanup?.(); cleanup = null }
+    const mcp = await prepareCodexMcp(options.mcpServers)
     try {
       yield* runCodexAppServerSession({
+        configArgs: mcp.args,
         bin: this.bin(),
         env,
         options,
@@ -202,6 +208,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
       })
     } finally {
       await release()
+      await mcp.close()
     }
   }
 
