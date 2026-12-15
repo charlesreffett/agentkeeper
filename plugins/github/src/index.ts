@@ -34,7 +34,7 @@ async function refreshMergedPullRequests(ctx: PluginContext): Promise<void> {
       if (seenMerged.has(key)) continue
       seenMerged.add(key)
       if (mergedPrimed) ctx.events.emit('pullRequest.merged', {
-        repo: pr.repo, number: pr.number, headBranch: pr.headRef, baseBranch: pr.baseRef,
+        repo: pr.repo, number: pr.number, headBranch: pr.headRef, baseBranch: pr.baseRef, headSha: pr.headSha,
       })
     }
   }
@@ -130,7 +130,7 @@ const githubPlugin: Plugin = {
       const pr = await getPR(repo, input.number)
       await mergePR(repo, input.number, input.method)
       seenMerged.add(`${repo}#${input.number}`)
-      ctx.events.emit('pullRequest.merged', { repo, number: input.number, headBranch: pr.headRef, baseBranch: pr.baseRef })
+      ctx.events.emit('pullRequest.merged', { repo, number: input.number, headBranch: pr.headRef, baseBranch: pr.baseRef, headSha: pr.headSha })
     } })
     ctx.commands.register({ id: 'github.pulls.create', label: 'Create GitHub pull request', handler: (args) => { const input = args as Parameters<typeof createPR>[1] & { repo?: string }; return createPR(requireRepo(input.repo), input) } })
     ctx.commands.register({ id: 'github.workItems.get', label: 'Get GitHub issue', handler: (args) => activeSource?.get(String((args as { itemId?: unknown })?.itemId ?? '')) })

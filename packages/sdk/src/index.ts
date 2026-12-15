@@ -179,7 +179,7 @@ export interface SecretsApi {
 }
 
 export type EventMap = {
-  'pullRequest.merged': { repo: string; number: number; headBranch: string; baseBranch: string }
+  'pullRequest.merged': { repo: string; number: number; headBranch: string; baseBranch: string; headSha: string }
   'workItem.statusChanged': { workItemId: string; statusCategory: 'todo' | 'in-progress' | 'done' }
   'task.selected': { workItemId: string }
   'job.started': { jobId: string }

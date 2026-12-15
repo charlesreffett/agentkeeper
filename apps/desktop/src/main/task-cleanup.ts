@@ -133,7 +133,7 @@ interface MergedPullRequest {
   number: number
   headBranch: string
   baseBranch: string
-  headSha?: string
+  headSha: string
 }
 
 const mergedPullRequests = new Map<string, MergedPullRequest>()
@@ -153,7 +153,7 @@ function pullRequestMerged(projectPath: string, branch: string, head: string | n
   for (const repo of projectRepositories(projectPath)) {
     const pr = mergedPullRequests.get(`${repo}#${branch}`)
     // A newer commit on the branch is work the merged PR did not include.
-    if (pr && (!pr.headSha || !head || pr.headSha === head)) return true
+    if (pr && head && pr.headSha === head) return true
   }
   return false
 }
@@ -231,7 +231,14 @@ interface ResolvedScope {
 
 async function resolveScope(scope: CleanupScope): Promise<ResolvedScope> {
   if (scope.kind === 'worktrees') {
-    return { projectPath: scope.projectPath, sessionIds: [], worktreePaths: scope.paths, planId: null }
+    const paths = new Set(scope.paths.map(canonicalPath))
+    // Manager cleanup may close idle sessions associated with the chosen
+    // folders. Live or parked sessions remain outside the scope and block
+    // removal in the safety evaluator.
+    const sessionIds = registry.listSessions(scope.projectPath)
+      .filter((session) => session.worktreePath && paths.has(canonicalPath(session.worktreePath)) && !isLive(session.localId))
+      .map((session) => session.localId)
+    return { projectPath: scope.projectPath, sessionIds, worktreePaths: [...paths], planId: null }
   }
   if (scope.kind === 'plan') {
     const plan = await getPlan(scope.projectPath, scope.id)

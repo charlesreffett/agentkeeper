@@ -1,5 +1,5 @@
 export type PluginEmittedEvent =
-  | { event: 'pullRequest.merged'; payload: { repo: string; number: number; headBranch: string; baseBranch: string } }
+  | { event: 'pullRequest.merged'; payload: { repo: string; number: number; headBranch: string; baseBranch: string; headSha: string } }
   | { event: 'workItem.statusChanged'; payload: { workItemId: string; statusCategory: 'todo' | 'in-progress' | 'done' } }
   | { event: 'plugin.healthy'; payload: { pluginId: string } }
   | { event: 'plugin.unhealthy'; payload: { pluginId: string; reason: string } }
@@ -13,8 +13,9 @@ export function normalizePluginEmittedEvent(
     const p = payload as Record<string, unknown> | null
     if (p && typeof p.repo === 'string' && typeof p.number === 'number' && Number.isSafeInteger(p.number)
       && p.number > 0 && typeof p.headBranch === 'string' && typeof p.baseBranch === 'string'
-      && p.repo.length < 300 && p.headBranch.length < 300 && p.baseBranch.length < 300) {
-      return { event, payload: { repo: p.repo, number: p.number, headBranch: p.headBranch, baseBranch: p.baseBranch } }
+      && p.repo.length < 300 && p.headBranch.length < 300 && p.baseBranch.length < 300
+      && typeof p.headSha === 'string' && /^[0-9a-f]{40,64}$/i.test(p.headSha)) {
+      return { event, payload: { repo: p.repo, number: p.number, headBranch: p.headBranch, baseBranch: p.baseBranch, headSha: p.headSha } }
     }
   }
   if (pluginId === 'jira' && event === 'workItem.statusChanged') {
