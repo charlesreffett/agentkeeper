@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { canonicalPath } from './canonical-path'
 import { promisify } from 'node:util'
 import { webContents } from 'electron'
 import { and, desc, eq, inArray } from 'drizzle-orm'
@@ -461,9 +462,19 @@ export function cancelRun(runId: string): boolean {
   return true
 }
 
+function isRunInside(worktreePath: string, runPath: string): boolean {
+  const relative = path.relative(canonicalPath(worktreePath), canonicalPath(runPath))
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+}
+
 export async function stopRunsIn(worktreePath: string): Promise<void> {
-  const target = path.resolve(worktreePath)
-  const entries = [...live.values()].filter((e) => e.run.worktreePath === target)
+  const entries = [...live.values()].filter((e) => isRunInside(worktreePath, e.run.worktreePath))
+  for (const entry of entries) entry.cancel('cancelled')
+  await Promise.all(entries.map((e) => waitForEnd(e.run.id, KILL_GRACE_MS * 2)))
+}
+
+export async function stopServersIn(worktreePath: string): Promise<void> {
+  const entries = [...live.values()].filter((e) => isRunInside(worktreePath, e.run.worktreePath) && e.kind === 'server')
   for (const entry of entries) entry.cancel('cancelled')
   await Promise.all(entries.map((e) => waitForEnd(e.run.id, KILL_GRACE_MS * 2)))
 }
@@ -477,6 +488,12 @@ function waitForEnd(runId: string, timeoutMs: number): Promise<void> {
     }
     check()
   })
+}
+
+export function liveRunsIn(worktreePath: string): Array<{ id: string; actionId: string; kind: ResolvedProjectAction['kind'] }> {
+  return [...live.values()]
+    .filter((e) => isRunInside(worktreePath, e.run.worktreePath) && e.run.endedAt === null)
+    .map((e) => ({ id: e.run.id, actionId: e.run.actionId, kind: e.kind }))
 }
 
 export function stopAllRuns(): void {

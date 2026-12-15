@@ -94,6 +94,14 @@
       "checksum": "162bc6fc4be96859c4cc8d474522c1b47fcddc2650dd45dbe173e9eaea5baf67",
       "file": "core-migrations/013_project_actions.ts",
       "sha256": "e85982c8be7598f0a5b11c2540bf1864746aaf0850b6c277d0422a4bc5dba8df"
+    },
+    {
+      "id": 14,
+      "name": "task-cleanup",
+      "epoch": 1,
+      "checksum": "879f40c00aab20bdf34fa5d4a87648f33e9166ac2e976cebb05f96a47c388689",
+      "file": "core-migrations/014_task_cleanup.ts",
+      "sha256": "63a6d2a4e4821f9a74f8c81fabd0a5f8db29bea6bc876829bccd82a224ab02fd"
     }
   ],
   "bridges": [

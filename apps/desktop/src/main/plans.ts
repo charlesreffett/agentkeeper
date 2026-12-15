@@ -315,6 +315,20 @@ export async function removeAllSessionsFromPlans(projectPath: string | null): Pr
   db.delete(planSessionsTable).where(inArray(planSessionsTable.planId, planIds)).run()
 }
 
+export function planSessionIds(planId: string): string[] {
+  return linkedSessionIds(planId)
+}
+
+export async function completePlan(projectPath: string, id: string): Promise<boolean> {
+  const plan = await getPlan(projectPath, id)
+  if (!plan) return false
+  if (plan.status !== 'complete') {
+    await updatePlan(projectPath, id, { status: 'complete' })
+    broadcastPlanUpdated(projectPath, id)
+  }
+  return true
+}
+
 export function broadcastPlanUpdated(projectPath: string, id: string): void {
   BrowserWindow.getAllWindows().forEach((win) =>
     win.webContents.send(IPC_CHANNELS.planUpdated, { projectPath, id }),

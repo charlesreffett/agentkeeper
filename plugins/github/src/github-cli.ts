@@ -165,6 +165,7 @@ function mapToPRSummary(raw: RawGHPR, repo: string): PRSummary {
     isDraft: raw.isDraft,
     author: raw.author?.login ?? '',
     headRef: raw.headRefName,
+    headSha: raw.headRefOid ?? '',
     baseRef: raw.baseRefName,
     reviewDecision: mapReviewDecision(raw.reviewDecision),
     checksState: aggregateChecksState(raw.statusCheckRollup),
@@ -201,7 +202,7 @@ function mapAPIComment(c: RawAPIComment, opts?: { path?: string; line?: number }
 // ─── PR JSON fields ──────────────────────────────────────────────────────────
 
 const PR_SUMMARY_FIELDS =
-  'number,title,state,isDraft,author,headRefName,baseRefName,reviewDecision,statusCheckRollup,updatedAt,url,labels'
+  'number,title,state,isDraft,author,headRefName,headRefOid,baseRefName,reviewDecision,statusCheckRollup,updatedAt,url,labels'
 
 const PR_DETAIL_FIELDS =
   `${PR_SUMMARY_FIELDS},body,additions,deletions,changedFiles,mergeable,reviews`
@@ -292,12 +293,12 @@ export async function getPR(repo: string, number: number): Promise<PRDetail> {
 
 function mapRestPR(row: Record<string, unknown>, repo: string): PRSummary {
   const user = row.user as { login?: string } | null
-  const head = row.head as { ref?: string } | null
+  const head = row.head as { ref?: string; sha?: string } | null
   const base = row.base as { ref?: string } | null
   return {
     number: Number(row.number), title: String(row.title ?? ''),
     state: row.merged_at ? 'merged' : String(row.state ?? 'open') === 'closed' ? 'closed' : 'open',
-    isDraft: Boolean(row.draft), author: user?.login ?? '', headRef: head?.ref ?? '', baseRef: base?.ref ?? '',
+    isDraft: Boolean(row.draft), author: user?.login ?? '', headRef: head?.ref ?? '', headSha: head?.sha ?? '', baseRef: base?.ref ?? '',
     reviewDecision: null, checksState: null, updatedAt: String(row.updated_at ?? ''), url: String(row.html_url ?? ''),
     labels: ((row.labels as Array<{ name?: string }> | undefined) ?? []).map(label => label.name ?? ''), repo,
   }

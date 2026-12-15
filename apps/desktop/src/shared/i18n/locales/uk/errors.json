@@ -320,5 +320,13 @@
     "untrusted": "Дії проєкту змінилися або ще не були схвалені. Перевірте їх і підтвердьте довіру в AgentKeeper, перш ніж запускати.",
     "timedOut": "Зупинено через {seconds} с.",
     "notAWorktree": "{path} не є worktree цього проєкту."
+  },
+  "taskCleanup": {
+    "planNotFound": "План {id} не знайдено.",
+    "sessionNotFound": "Сеанс {id} не знайдено.",
+    "agencyStopped": "Очищення зупинило агентство.",
+    "noFreeArchiveTag": "Немає вільного архівного тегу для {tag}.",
+    "alreadyCleaning": "Це робоче дерево вже очищується.",
+    "cleanupActionFailed": "Не вдалося виконати дію очищення робочого дерева."
   }
 }

@@ -22,6 +22,7 @@ export class JiraWorkItemProvider implements WorkItemProvider {
   constructor(
     private projectKeys: string[] = [],
     private legacyProjectKey?: string,
+    private onStatusChanged?: (id: string, status: WorkItemStatus) => void,
   ) {}
 
   async list(): Promise<WorkItem[]> {
@@ -40,6 +41,7 @@ export class JiraWorkItemProvider implements WorkItemProvider {
 
   async updateStatus(id: string, status: WorkItemStatus): Promise<void> {
     await updateIssueStatus(id, status)
+    this.onStatusChanged?.(id, status)
   }
 
   async addComment(id: string, body: string): Promise<void> {
@@ -52,6 +54,8 @@ export class JiraWorkItemProvider implements WorkItemProvider {
 
   async transition(id: string, name: string): Promise<void> {
     await transitionIssue(id, name)
+    const item = await this.get(id)
+    if (item) this.onStatusChanged?.(id, item.status)
   }
 
   async create(params: WorkItemCreateParams): Promise<WorkItem> {

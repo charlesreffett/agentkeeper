@@ -42,6 +42,7 @@ export interface RawGHPR {
   isDraft: boolean
   author: RawGHAuthor
   headRefName: string
+  headRefOid?: string
   baseRefName: string
   reviewDecision: string | null
   statusCheckRollup: RawCheckItem[] | null
@@ -97,6 +98,7 @@ export interface PRSummary {
   isDraft: boolean
   author: string
   headRef: string
+  headSha: string
   baseRef: string
   reviewDecision: ReviewDecision
   checksState: CheckState | null

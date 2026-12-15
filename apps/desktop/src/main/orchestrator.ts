@@ -21,7 +21,7 @@ import type {
 import { isGeneralProject } from '../shared/ipc-contract'
 import { listAgencies } from './agencies'
 import { listRoles } from './roles'
-import { createWorktree } from './worktrees'
+import { createWorktree, setWorktreeOwner } from './worktrees'
 import {
   broadcastAgencyScaling,
   broadcastStatus,
@@ -31,6 +31,7 @@ import {
   startSession,
   waitForNextIdle,
   interruptSession,
+  terminateSession,
 } from './agent'
 import * as registry from './session-registry'
 import type { Agent } from './session-registry'
@@ -1462,6 +1463,7 @@ export async function startAgency(
 
   const instanceId = randomUUID()
   const harnessId = params.harnessId ?? getHarness().id
+  if (worktreePath) setWorktreeOwner(worktreePath, instanceId)
 
   // Register the single session row that represents this agency run.
   const sessionNow = Date.now()
@@ -1864,6 +1866,32 @@ export async function resumeAgency(instanceId: string, metadataOnly = false): Pr
     branch,
     sessions: sessionsMeta,
   }
+}
+
+/** Agency runtimes still coordinating work (deliveries in flight, queued
+ *  messages, flushing or respawning members). An idle runtime is only
+ *  metadata and does not hold its worktree. */
+export function listBusyAgencyRuntimes(): Array<{ instanceId: string; worktreePath: string | null; projectPath: string | null }> {
+  return Array.from(instances.values())
+    .filter((r) =>
+      r.busySessions.size > 0 || r.restoringFloor.size > 0 ||
+      [...r.pendingByRole.values()].some((queue) => queue.length > 0) ||
+      [...r.sessionToInstance.values()].some((inst) => inst.state === 'flushing'))
+    .map((r) => ({ instanceId: r.instanceId, worktreePath: r.worktreePath, projectPath: r.projectPath }))
+}
+
+/** Stops every member and drops the runtime, failing queued deliveries so
+ *  blocked senders return instead of waiting out the send timeout. */
+export async function disposeAgencyRuntime(instanceId: string, reason: string): Promise<void> {
+  const runtime = instances.get(instanceId)
+  if (runtime) {
+    for (const [, queue] of runtime.pendingByRole) {
+      for (const p of queue.splice(0)) p.reject(new Error(reason))
+    }
+    for (const localId of runtime.sessionToInstance.keys()) sessionToRuntimeId.delete(localId)
+    instances.delete(instanceId)
+  }
+  await terminateSession(instanceId)
 }
 
 export function isAgencyRuntimeActive(instanceId: string): boolean {

@@ -26,6 +26,8 @@ const requiredSchema: Readonly<Record<string, readonly string[]>> = {
   project_trust: ['project_path', 'config_hash', 'trusted_at'],
   action_runs: ['id', 'project_path', 'worktree_path', 'action_id', 'trigger', 'status', 'started_at', 'output_tail'],
   worktree_ports: ['worktree_path', 'port_offset'],
+  worktrees: ['path', 'project_path', 'branch', 'base_ref', 'head', 'created_by_session', 'created_at', 'owned', 'status', 'archived_tag', 'removed_at'],
+  cleanup_runs: ['id', 'scope_kind', 'scope_id', 'project_path', 'status', 'plan', 'options', 'journal', 'report', 'started_at', 'ended_at'],
   plugin_registry: ['id', 'name', 'version', 'enabled', 'manifest', 'source', 'dev_path', 'granted_authority', 'action_required'],
 }
 

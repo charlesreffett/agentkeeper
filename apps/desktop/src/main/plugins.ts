@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import Database from 'better-sqlite3'
 import { getRawSqlite } from './db/index'
 import { initPluginLoader } from './plugin-loader.js'
+import { onPullRequestMerged, onWorkItemStatusChanged } from './task-cleanup'
 import type {
   EventBus,
   EventHandler,
@@ -149,6 +150,8 @@ export async function activatePlugins(
   // Initialize event bus before loader so getPluginEventBus() is non-null during activation
   if (!pluginEventBus) {
     pluginEventBus = buildEventBus()
+    pluginEventBus.on('pullRequest.merged', (event) => { void onPullRequestMerged(event).catch(console.error) })
+    pluginEventBus.on('workItem.statusChanged', (event) => { void onWorkItemStatusChanged(event).catch(console.error) })
   }
   await initPluginLoader(workItemRegistry, webContents)
 }

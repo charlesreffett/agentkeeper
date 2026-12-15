@@ -4,6 +4,8 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
 import ProjectActionNotices from '@/components/project/ProjectActionNotices.vue'
+import TaskCleanupDialog from '@/components/project/TaskCleanupDialog.vue'
+import { useTaskCleanup } from '@/composables/useTaskCleanup'
 import AppLayout from '@/components/AppLayout.vue'
 import { Toaster } from '@/components/ui/sonner'
 import QueryDevtools from '@/components/QueryDevtools.vue'
@@ -18,6 +20,8 @@ const isDev = import.meta.env.DEV
 const layoutStore = useLayoutStore()
 const uiStore = useUIContributionsStore()
 const queryClient = useQueryClient()
+const taskCleanup = useTaskCleanup()
+let cleanupOfferListener: (() => void) | null = null
 
 let cleanupOpenFile: (() => void) | null = null
 let cleanupUiContribution: (() => void) | null = null
@@ -55,6 +59,12 @@ watch(() => i18nState.value?.locale, (locale, previous) => {
 })
 
 onMounted(async () => {
+  cleanupOfferListener = window.agentkeeper.taskCleanup.onOffer((offer) => {
+    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
+  })
+  for (const offer of await window.agentkeeper.taskCleanup.offers()) {
+    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
+  }
   const settings = await window.agentkeeper.settings.get()
   layoutStore.initTheme(settings)
 
@@ -101,6 +111,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  cleanupOfferListener?.()
   closeOpenFileReview()
   cleanupOpenFile?.()
   cleanupUiContribution?.()
@@ -112,6 +123,7 @@ onUnmounted(() => {
   <AppLayout />
   <Toaster :theme="layoutStore.resolvedTheme" />
   <ProjectActionNotices />
+  <TaskCleanupDialog />
   <PluginInstallModal
     v-if="openFileManifest"
     :open="true"

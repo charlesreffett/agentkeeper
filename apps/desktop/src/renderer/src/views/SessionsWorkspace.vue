@@ -62,6 +62,7 @@ const settings = ref<AppSettings>({
   defaultUseWorktree: false,
   composerPredictionsEnabled: false,
   midTurnDelivery: 'queue',
+  taskCleanupTrigger: 'ask',
   sessionExpiryEnabled: false,
   sessionExpiryDays: 14,
   usageRetentionDays: 90,

@@ -320,5 +320,13 @@
     "untrusted": "Les actions du projet ont changé ou n'ont jamais été approuvées. Vérifiez-les et approuvez-les dans AgentKeeper avant de les lancer.",
     "timedOut": "Arrêté après {seconds} secondes.",
     "notAWorktree": "{path} n'est pas un worktree de ce projet."
+  },
+  "taskCleanup": {
+    "planNotFound": "Plan {id} introuvable.",
+    "sessionNotFound": "Session {id} introuvable.",
+    "agencyStopped": "Le nettoyage a arrêté l’agence.",
+    "noFreeArchiveTag": "Aucune étiquette d’archive disponible pour {tag}.",
+    "alreadyCleaning": "Cet arbre de travail est déjà en cours de nettoyage.",
+    "cleanupActionFailed": "Une action de nettoyage de l’arbre de travail a échoué."
   }
 }

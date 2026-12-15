@@ -1939,6 +1939,34 @@ export async function setPermissionMode(localId: string, permissionMode: Permiss
   return restartIdle(localId, { permissionMode })
 }
 
+/** Every running agent with where it works, for worktree safety checks. */
+export function listLiveWorkspaceUsers(): Array<{
+  agentLocalId: string
+  sessionLocalId: string
+  cwd: string | null
+  parked: boolean
+}> {
+  const users = Array.from(active.values()).map((s) => ({
+    agentLocalId: s.agentLocalId,
+    sessionLocalId: s.sessionLocalId,
+    cwd: s.worktreePath ?? s.projectPath,
+    parked: s.backgroundParked,
+  }))
+  // A usage-limit hold continues on its own later, so it still owns its folder.
+  for (const hold of usageLimitHolds.list()) {
+    if (active.has(hold.agentLocalId)) continue
+    const agent = registry.getAgent(hold.agentLocalId)
+    const session = registry.getSession(agent?.sessionLocalId ?? hold.sessionId)
+    users.push({
+      agentLocalId: hold.agentLocalId,
+      sessionLocalId: session?.localId ?? hold.sessionId,
+      cwd: session?.worktreePath ?? session?.projectPath ?? null,
+      parked: true,
+    })
+  }
+  return users
+}
+
 export function listActiveSessions(): Array<{
   id: string
   agentLocalId: string

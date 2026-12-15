@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/vue-query'
 import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowLeft, Bot, Download, GitPullRequest, Layers, Palette, Plug,
+  ArrowLeft, Bot, Download, GitBranch, GitPullRequest, Layers, Palette, Plug,
   Puzzle, Radio, RotateCcw, Settings2, ShieldCheck, Wrench,
 } from '@/components/icons/app-icons'
 import { leaveSettings, readSettingsOrigin, replaceSettingsRoute } from '@/lib/settingsNavigation'
@@ -25,7 +25,7 @@ const { data: plugins } = useQuery({
   staleTime: 30_000,
 })
 const iconMap: Record<string, Component> = {
-  Settings2, Bot, Palette, Puzzle, Radio, GitPullRequest, Layers, Plug, Download, RotateCcw, ShieldCheck, Wrench,
+  Settings2, Bot, Palette, Puzzle, Radio, GitBranch, GitPullRequest, Layers, Plug, Download, RotateCcw, ShieldCheck, Wrench,
 }
 
 const NAV_PAGES = ['sessions', 'planner', 'agencies', 'roles', 'skills', 'commands', 'usage'] as const

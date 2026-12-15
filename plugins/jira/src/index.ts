@@ -35,6 +35,10 @@ async function startJira(ctx: PluginContext<JiraSettings>): Promise<void> {
   const source = new JiraWorkItemProvider(
     projectKeys,
     ctx.config.projectKey,
+    (id, status) => ctx.events.emit('workItem.statusChanged', {
+      workItemId: id,
+      statusCategory: status === 'done' || status === 'closed' ? 'done' : status === 'in_progress' ? 'in-progress' : 'todo',
+    }),
   )
   activeSource = source
   ctx.workItems.register(source)
@@ -153,9 +157,9 @@ const jiraPlugin: Plugin<JiraSettings> = {
     ctx.commands.register({
       id: 'jira.workItems.updateStatus',
       label: 'Update Jira work item status',
-      handler: (args) => {
+      handler: async (args) => {
         const input = args as { itemId: string; status: Parameters<JiraWorkItemProvider['updateStatus']>[1] }
-        return activeSource?.updateStatus(input.itemId, input.status)
+        await activeSource?.updateStatus(input.itemId, input.status)
       },
     })
     ctx.commands.register({

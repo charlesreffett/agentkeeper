@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 13
+export const CURRENT_SCHEMA_REVISION = 14
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -373,6 +373,38 @@ CREATE TABLE worktree_ports (
   worktree_path TEXT PRIMARY KEY NOT NULL,
   port_offset INTEGER NOT NULL UNIQUE
 );
+
+CREATE TABLE worktrees (
+  path TEXT PRIMARY KEY NOT NULL,
+  project_path TEXT NOT NULL,
+  branch TEXT,
+  base_ref TEXT,
+  head TEXT,
+  created_by_session TEXT,
+  created_at INTEGER NOT NULL,
+  owned INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'active',
+  archived_tag TEXT,
+  removed_at INTEGER
+);
+
+CREATE INDEX worktrees_project_idx ON worktrees(project_path, status);
+
+CREATE TABLE cleanup_runs (
+  id TEXT PRIMARY KEY NOT NULL,
+  scope_kind TEXT NOT NULL,
+  scope_id TEXT NOT NULL,
+  project_path TEXT,
+  status TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  options TEXT NOT NULL DEFAULT '{}',
+  journal TEXT NOT NULL DEFAULT '[]',
+  report TEXT,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER
+);
+
+CREATE INDEX cleanup_runs_status_idx ON cleanup_runs(status, started_at);
 `
 
 export function createCurrentSchema(

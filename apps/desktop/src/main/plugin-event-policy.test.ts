@@ -17,6 +17,19 @@ describe('plugin event policy', () => {
     )
   })
 
+  it('accepts only provider-owned cleanup triggers with bounded payloads', () => {
+    const merged = { repo: 'acme/repo', number: 42, headBranch: 'feature', baseBranch: 'main', headSha: 'a'.repeat(40) }
+    expect(normalizePluginEmittedEvent('github', 'pullRequest.merged', merged))
+      .toEqual({ event: 'pullRequest.merged', payload: merged })
+    expect(() => normalizePluginEmittedEvent('jira', 'pullRequest.merged', merged)).toThrow()
+    expect(() => normalizePluginEmittedEvent('github', 'pullRequest.merged', { ...merged, number: -1 })).toThrow()
+    expect(() => normalizePluginEmittedEvent('github', 'pullRequest.merged', { ...merged, headSha: '' })).toThrow()
+    const done = { workItemId: 'ADE-5', statusCategory: 'done' }
+    expect(normalizePluginEmittedEvent('jira', 'workItem.statusChanged', done))
+      .toEqual({ event: 'workItem.statusChanged', payload: done })
+    expect(() => normalizePluginEmittedEvent('github', 'workItem.statusChanged', done)).toThrow()
+  })
+
   it('delivers settings changes only to their owning plugin', () => {
     const own = { pluginId: 'jira', config: { project: 'APP' } }
     expect(filterPluginSubscription('jira', 'settings.changed', own)).toBe(own)

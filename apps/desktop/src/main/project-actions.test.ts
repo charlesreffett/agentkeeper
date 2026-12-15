@@ -39,6 +39,7 @@ import {
   cancelRun,
   copyFromMainCheckout,
   listRuns,
+  liveRunsIn,
   OUTPUT_TAIL_MAX,
   portOffsetFor,
   releasePortOffset,
@@ -47,6 +48,7 @@ import {
   runWorktreeRemovingHooks,
   shellInvocation,
   startAction,
+  stopRunsIn,
   trustProject,
 } from './project-actions'
 import { TrustRequiredError } from './project-trust'
@@ -161,6 +163,18 @@ describe('tasks', () => {
     const { run, settled } = await startAction({ projectPath: project, worktreePath: worktree, actionId: 'slower', trigger: 'user' })
     expect(cancelRun(run.id)).toBe(true)
     expect((await settled).status).toBe('cancelled')
+  }, 20_000)
+
+  it('includes actions started in a worktree subdirectory', async () => {
+    const nested = path.join(worktree, 'nested')
+    fs.mkdirSync(nested)
+    writeConfig({ slow: { run: 'sleep 30' } })
+    await trustCurrent()
+    const { run, settled } = await startAction({ projectPath: project, worktreePath: nested, actionId: 'slow', trigger: 'user' })
+    expect(liveRunsIn(worktree)).toContainEqual({ id: run.id, actionId: 'slow', kind: 'task' })
+    await stopRunsIn(worktree)
+    expect((await settled).status).toBe('cancelled')
+    expect(liveRunsIn(worktree)).toEqual([])
   }, 20_000)
 })
 

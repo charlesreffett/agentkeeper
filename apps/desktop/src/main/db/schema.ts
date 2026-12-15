@@ -179,6 +179,34 @@ export const worktreePorts = sqliteTable('worktree_ports', {
   portOffset: integer('port_offset').notNull().unique(),
 })
 
+export const worktrees = sqliteTable('worktrees', {
+  path: text('path').primaryKey(),
+  projectPath: text('project_path').notNull(),
+  branch: text('branch'),
+  baseRef: text('base_ref'),
+  head: text('head'),
+  createdBySession: text('created_by_session'),
+  createdAt: integer('created_at').notNull(),
+  owned: integer('owned').notNull().default(1),
+  status: text('status').notNull().default('active'),
+  archivedTag: text('archived_tag'),
+  removedAt: integer('removed_at'),
+})
+
+export const cleanupRuns = sqliteTable('cleanup_runs', {
+  id: text('id').primaryKey(),
+  scopeKind: text('scope_kind').notNull(),
+  scopeId: text('scope_id').notNull(),
+  projectPath: text('project_path'),
+  status: text('status').notNull(),
+  plan: text('plan').notNull(),
+  options: text('options').notNull().default('{}'),
+  journal: text('journal').notNull().default('[]'),
+  report: text('report'),
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+})
+
 export const plans = sqliteTable('plans', {
   id: text('id').primaryKey(),
   projectId: text('project_id').notNull().references(() => projects.path, { onDelete: 'cascade' }),

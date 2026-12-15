@@ -72,6 +72,8 @@ import { registerVoice } from './voice'
 import { settingsStore } from './settings'
 import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
+import { dismissCleanupOffer, executeCleanup, listCleanupOffers, listCleanupRuns, listManagedWorktrees, previewCleanup } from './task-cleanup'
+import type { CleanupOptions, CleanupScope } from '../shared/ipc-contract'
 import { isKnownSearchRoot, searchFiles } from './fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
 import { addPolicyRule, evaluateCommand, loadCommandPolicy, readPolicyFile, toTestResult, writePolicyFile, type EditableScope } from './command-policy'
@@ -529,6 +531,12 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
 
   // Worktrees
+  ipcMain.handle(IPC_CHANNELS.taskCleanupPreview, (_event, scope: CleanupScope) => previewCleanup(scope))
+  ipcMain.handle(IPC_CHANNELS.taskCleanupExecute, (_event, scope: CleanupScope, options?: CleanupOptions) => executeCleanup(scope, options))
+  ipcMain.handle(IPC_CHANNELS.taskCleanupRuns, () => listCleanupRuns())
+  ipcMain.handle(IPC_CHANNELS.taskCleanupWorktrees, (_event, projectPath: string) => listManagedWorktrees(projectPath))
+  ipcMain.handle(IPC_CHANNELS.taskCleanupOffers, () => listCleanupOffers())
+  ipcMain.handle(IPC_CHANNELS.taskCleanupDismissOffer, (_event, id: string) => dismissCleanupOffer(id))
   ipcMain.handle(
     IPC_CHANNELS.worktreesList,
     async (_event, projectPath: string) => {

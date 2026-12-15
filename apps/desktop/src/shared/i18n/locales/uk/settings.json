@@ -392,7 +392,8 @@
     "updates": "Оновлення",
     "data": "Дані та скидання",
     "policy": "Політика команд",
-    "projectActions": "Дії проєкту"
+    "projectActions": "Дії проєкту",
+    "worktrees": "Робочі дерева"
   },
   "groups": {
     "Settings": "Налаштування",
