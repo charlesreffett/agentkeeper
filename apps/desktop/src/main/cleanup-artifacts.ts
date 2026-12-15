@@ -10,6 +10,20 @@ async function git(projectPath: string, args: string[]): Promise<string> {
   return stdout
 }
 
+/** A changed or already deleted ref belongs to another writer. Other update
+ * failures still surface so recovery can retry them. */
+export async function deleteTurnRefIfUnchanged(projectPath: string, ref: string, old: string): Promise<boolean> {
+  try {
+    await git(projectPath, ['update-ref', '-d', ref, old])
+    return true
+  } catch (error) {
+    const output = await git(projectPath, ['for-each-ref', '--format=%(refname) %(objectname)', ref])
+    const current = output.split('\n').find((line) => line.startsWith(`${ref} `))?.slice(ref.length + 1)
+    if (current !== old) return false
+    throw error
+  }
+}
+
 /** ADE #1 stores turn snapshots below this prefix. Expected old values keep
  * a concurrent writer's updated ref from being deleted. */
 export async function pruneTurnRefs(projectPath: string, agentLocalIds: readonly string[]): Promise<number> {
@@ -23,8 +37,7 @@ export async function pruneTurnRefs(projectPath: string, agentLocalIds: readonly
       const ref = line.slice(0, divider)
       const old = line.slice(divider + 1)
       if (!ref.startsWith(prefix) || !/^[0-9a-f]{40,64}$/i.test(old)) continue
-      await git(projectPath, ['update-ref', '-d', ref, old])
-      removed++
+      if (await deleteTurnRefIfUnchanged(projectPath, ref, old)) removed++
     }
   }
   return removed

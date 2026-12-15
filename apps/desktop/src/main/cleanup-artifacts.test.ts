@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
-import { archiveReviewNotes, pruneTurnRefs } from './cleanup-artifacts'
+import { archiveReviewNotes, deleteTurnRefIfUnchanged, pruneTurnRefs } from './cleanup-artifacts'
 import { canonicalPath } from './canonical-path'
 
 const roots: string[] = []
@@ -37,6 +37,18 @@ describe('cleanup artifacts', () => {
     expect(await pruneTurnRefs(root, ['agent-a'])).toBe(1)
     expect(await pruneTurnRefs(root, ['agent-a'])).toBe(0)
     expect(git(root, 'for-each-ref', '--format=%(refname)', 'refs/agentkeeper/turns')).toBe(refB)
+  })
+
+  it('leaves a ref changed by another writer in place', async () => {
+    const root = repo()
+    const ref = 'refs/agentkeeper/turns/agent-a/1-start'
+    const old = git(root, 'rev-parse', 'HEAD')
+    git(root, 'update-ref', ref, old)
+    git(root, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-q', '-m', 'next')
+    const next = git(root, 'rev-parse', 'HEAD')
+    git(root, 'update-ref', ref, next)
+    expect(await deleteTurnRefIfUnchanged(root, ref, old)).toBe(false)
+    expect(git(root, 'rev-parse', ref)).toBe(next)
   })
 
   it('archives only notes for the removed worktree and tolerates a missing future table', () => {
