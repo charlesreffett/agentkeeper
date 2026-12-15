@@ -2,6 +2,8 @@ import type { HarnessSessionOptions } from '@agentkeeper/core'
 import type { Agent, Session } from '../shared/ipc-contract'
 import { historyPrefix, readAgentEvents } from '../shared/transcript-history'
 import { imageBlocks, imageIds, readContext } from './context-store'
+import { historyBudget } from './models'
+import { redactText } from './remote/redact'
 import { readSession } from './sessions'
 
 type Queue = NonNullable<HarnessSessionOptions['messageQueue']>
@@ -19,8 +21,12 @@ export function withHistory(input: Queue, agent: Agent, session: Session): Queue
         }
         first = false
         const pending = readContext(agent.localId, 'pending')
+        const cwd = session.worktreePath ?? session.projectPath
         const prefix = pending?.prefix ?? historyPrefix(
-          await readAgentEvents(agent, session.worktreePath ?? session.projectPath, readSession), session.initialPrompt)
+          await readAgentEvents(agent, cwd, readSession), session.initialPrompt, {
+            budget: await historyBudget(agent.harnessId ?? session.harnessId ?? undefined, agent.model ?? session.model),
+            search: readContext(agent.localId, 'notes')?.search, root: cwd, redact: redactText,
+          })
         const raw = turn.message.content
         const existing = imageIds(raw)
         const images = pending ? imageBlocks(agent.localId, pending.images.filter(id => !existing.includes(id))) : []

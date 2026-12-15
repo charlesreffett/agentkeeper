@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 vi.mock('./harness', () => ({ getHarness: () => adapter }))
 vi.mock('./settings', () => ({ settingsStore: { get: () => settings } }))
 
-import { effortForModel, getAvailableModels, refreshAvailableModels, resetModelSnapshotsForTest } from './models'
+import { effortForModel, getAvailableModels, historyBudget, refreshAvailableModels, resetModelSnapshotsForTest } from './models'
 
 describe('model snapshots', () => {
   beforeEach(() => {
@@ -93,5 +93,22 @@ describe('effortForModel', () => {
 
   it('passes through for models the harness does not list', async () => {
     expect(await effortForModel('test', 'custom-model', 'medium')).toBe('medium')
+  })
+})
+
+describe('historyBudget', () => {
+  it('scales with the reported window between a floor and a ceiling', async () => {
+    resetModelSnapshotsForTest()
+    adapter.getSupportedModels.mockReset()
+    adapter.getSupportedModels.mockResolvedValue([
+      { value: 'default', label: 'Default', resolvedModel: 'mid-1', isDefault: true, contextWindow: 200_000 },
+      { value: 'tiny', label: 'Tiny', contextWindow: 8_000 },
+      { value: 'small', label: 'Small', contextWindow: 32_000 },
+      { value: 'huge', label: 'Huge', contextWindow: 1_000_000 },
+      { value: 'silent', label: 'Silent' },
+    ])
+    const budgets = await Promise.all(['default', undefined, 'mid-1', 'tiny', 'small', 'huge', 'silent', 'unlisted']
+      .map(model => historyBudget('test', model)))
+    expect(budgets).toEqual([60_000, 60_000, 60_000, 12_000, 16_000, 80_000, 40_000, 40_000])
   })
 })

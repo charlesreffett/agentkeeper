@@ -1,10 +1,11 @@
 import { getCapabilities } from './capabilities'
 import { getAgent, getSession } from './session-registry'
-import { getAvailableModels } from './models'
+import { historyBudget } from './models'
 import { permissionModeFor } from './permission-modes'
+import { redactText } from './remote/redact'
 import { readSession } from './sessions'
 import { captureImages, digest, readContext, storedImages, writeContext } from './context-store'
-import { composeHistory, readAgentEvents, recentHistory, visibleText } from '../shared/transcript-history'
+import { activityDigest, composeHistory, historyShares, readAgentEvents, recentHistory, visibleText } from '../shared/transcript-history'
 import { contextText, suggestSummary, type ContextChoice, type ContextNotes, type ContextPreview } from '../shared/session-context'
 import { t } from './translate'
 
@@ -21,13 +22,11 @@ export async function sessionPreview(id: string, harness?: string, model?: strin
   const agencyMode = session.agencyId ? ((await getCapabilities(target)).agencies ? 'team' : 'solo') : undefined
   const permission = await permissionModeFor(target, agencyMode ? undefined : session.permissionMode)
     ?? fallbackPermission(target)
-  const catalog = await getAvailableModels(target)
-  const window = catalog.models.find(m => m.value === (model ?? session.model))?.contextWindow
-  // This is a conservative text estimate. Model catalogs do not expose tokenizers.
-  const budget = Math.min(40_000, window ? Math.floor(window * 1.5) : 40_000)
+  const budget = await historyBudget(target, model ?? session.model)
+  const cwd = session.worktreePath ?? session.projectPath
   let missing = 0
   const events = await readAgentEvents({ ...agent, harnessId: agent.harnessId ?? session.harnessId },
-    session.worktreePath ?? session.projectPath, readSession, () => missing++)
+    cwd, readSession, () => missing++)
   const lines: string[] = []
   for (const event of events) {
     const text = visibleText(event)
@@ -46,12 +45,15 @@ export async function sessionPreview(id: string, harness?: string, model?: strin
   const saved = readContext(id, 'notes')
   const notes = saved ?? { summary: suggested, pins: [], captions: {}, images: [], search: false }
   const objective = (agencyMode ? agent.initialPrompt : session.initialPrompt).slice(0, 3000)
-  const recent = recentHistory(events, Math.min(24_000, Math.max(0, budget - objective.length - 8000)))
+  const shares = historyShares(budget)
+  const activity = activityDigest(events, shares.activity, { root: cwd, redact: redactText })
+  const { recent, omitted } = recentHistory(events,
+    Math.min(shares.recent, Math.max(0, budget - objective.length - 8000 - shares.activity)))
   const images = storedImages(id)
-  const revision = digest(JSON.stringify([agent, agencyMode, objective, session.model, target, model, permission, held, pendingImages, notes, recent,
+  const revision = digest(JSON.stringify([agent, agencyMode, objective, session.model, target, model, permission, held, pendingImages, notes, recent, omitted, activity,
     images.map(i => i.digest), missing, checkpoint?.updated, budget]))
   return {
-    revision, agencyMode, role: agent.roleName ?? undefined, notes, suggested, objective, recent,
+    revision, agencyMode, role: agent.roleName ?? undefined, notes, suggested, objective, recent, omitted, activity,
     sources: lines, images, missing, updated: checkpoint?.updated ?? null, permission,
     imageInput: target === 'claude-code' || target === 'codex', held, pendingImages, budget,
   }
@@ -77,7 +79,8 @@ export function prepareChoice(preview: ContextPreview, choice: ContextChoice, sw
     summary: choice.summary.trim(), images, captions, pins: [...new Set(choice.pins)],
     search: !preview.agencyMode && choice.search === true,
   }
-  const prefix = composeHistory(preview.objective, preview.recent, contextText(notes))
+  const prefix = composeHistory(preview.objective, preview.recent,
+    { notes: contextText(notes), activity: preview.activity, omitted: preview.omitted, search: notes.search })
   if (contextText(notes).length > 6500 || prefix.length > preview.budget) throw new Error(t('errors.sessionContext.shortenYourNotesOrRemoveSome'))
   const descriptions = preview.imageInput ? undefined : preview.pendingImages.filter(key => captions[key])
   return { notes, pending: { prefix, images: preview.imageInput ? images : [], descriptions } }

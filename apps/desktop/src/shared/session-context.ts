@@ -1,3 +1,5 @@
+import type { ActivityDigest } from './transcript-history'
+
 export interface ContextNotes {
   summary: string
   pins: string[]
@@ -14,6 +16,8 @@ export interface ContextPreview {
   suggested: string
   objective: string
   recent: string
+  omitted: number
+  activity?: ActivityDigest
   sources: string[]
   images: Array<{ digest: string; name: string; mime: string; size: number; source: string }>
   missing: number
