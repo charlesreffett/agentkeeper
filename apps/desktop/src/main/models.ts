@@ -102,10 +102,11 @@ const HISTORY_FALLBACK = 40_000
 /** Characters of prior conversation to hand `model` after a switch. Catalogs
  *  expose no tokenizer, so assume 2 characters per token (English runs near 4)
  *  and spend at most 15% of the window. Harnesses that don't report a window
- *  get the fallback. The ceiling also keeps the prompt below the argument size
- *  limit, because Codex takes it on the command line. */
+ *  get the fallback. Codex takes its prompt as a command-line argument, so check
+ *  the platform's byte limit before letting it exceed the fallback. */
 export async function historyBudget(harnessId: string | undefined, model: string | null | undefined): Promise<number> {
-  const { models } = await getAvailableModels(harnessId)
+  let models: AvailableModel[]
+  try { models = (await getAvailableModels(harnessId)).models } catch { return HISTORY_FALLBACK }
   const entry = !model || model === 'default'
     ? models.find((m) => m.isDefault)
     : models.find((m) => m.value === model) ?? models.find((m) => m.resolvedModel === model)

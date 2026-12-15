@@ -331,7 +331,7 @@ export async function switchSessionTarget(
   if (revision === undefined) {
     return {
       revision: p.revision, agencyMode: p.agencyMode, role: p.role, harnessId, model, permission: p.permission, held: p.held,
-      history: composeHistory(p.objective, p.recent, { notes: contextText(p.notes), activity: p.activity, omitted: p.omitted, search: p.notes.search }), missing: p.missing, search: p.notes.search,
+      history: composeHistory(p.objective, p.recent, { notes: contextText(p.notes), activity: p.activity, omitted: p.omitted, search: !p.agencyMode && p.notes.search }), missing: p.missing, search: p.notes.search,
       images: p.images.filter((i) => p.notes.images.includes(i.digest)).map((i) => i.name),
       imageInput: p.imageInput, pendingImages: p.pendingImages.length,
     }

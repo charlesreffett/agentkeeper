@@ -123,7 +123,7 @@ function checkResult(output: string): string {
 }
 
 /** What the tools did, for a harness that only receives the visible text.
- *  `redact` runs before clipping so a secret is never cut into a half it
+ *  `redact` runs before filtering and clipping so a secret is never cut into a half it
  *  can't recognize. */
 export function activityDigest(
   events: TranscriptEvent[],
@@ -164,7 +164,7 @@ export function activityDigest(
       const check = action || CHECK.test(command)
       // `pnpm test | tail` exits with tail's status, not the suite's.
       if (check && exit === 0 && /[|;]/.test(command) && !command.includes('pipefail')) exit = undefined
-      const shown = failed ? clip(redact(output), 300, true) : check ? clip(redact(checkResult(output)), 200, true) : ''
+      const shown = failed ? clip(redact(output), 300, true) : check ? clip(checkResult(redact(output)), 200, true) : ''
       commands.delete(command)
       commands.set(command, {
         command: clip(redact(command), 200), ...(exit !== undefined ? { exit } : {}),
