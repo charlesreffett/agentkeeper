@@ -160,7 +160,8 @@
   "rightPanel": {
     "files": "Files",
     "gitChanges": "Git Changes",
-    "noFiles": "No files"
+    "noFiles": "No files",
+    "browser": "Browser"
   },
   "terminal": {
     "title": "Terminal"
@@ -202,5 +203,61 @@
     "revertPreview": "Reverse this turn’s changes in these files? A snapshot will allow undo.",
     "confirmRevert": "Confirm revert",
     "undoRevert": "Undo last revert"
+  },
+  "browser": {
+    "tabs": "Browser tabs",
+    "newTab": "New tab",
+    "closeTab": "Close {title}",
+    "address": "Address",
+    "addressPlaceholder": "Enter a web address",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "stop": "Stop loading",
+    "more": "More browser actions",
+    "openExternal": "Open in system browser",
+    "devTools": "Developer tools",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom ({percent})",
+    "find": "Find in page",
+    "findMatches": "{active} of {matches}",
+    "findPrevious": "Previous match",
+    "findNext": "Next match",
+    "findClose": "Close find bar",
+    "secure": "Encrypted connection",
+    "insecure": "Not encrypted",
+    "local": "Local address",
+    "userProfile": "Project profile",
+    "userProfileHint": "Cookies and sign-ins are kept on this computer and shared by this project’s sessions. Agents can’t use this tab.",
+    "agentProfile": "Agent tab",
+    "agentProfileHint": "An agent controls this tab. Its cookies are temporary and separate from yours.",
+    "lastAction": {
+      "open": "Agent opened {detail}",
+      "read": "Agent read the page",
+      "click": "Agent clicked {detail}",
+      "type": "Agent typed in {detail}",
+      "press": "Agent pressed {detail}",
+      "screenshot": "Agent took a screenshot",
+      "eval": "Agent asked to run a script"
+    },
+    "empty": "Open a page to see it beside the conversation.",
+    "openServer": "Open {url}",
+    "noSession": "Open a session to use the browser.",
+    "loadFailed": "This page couldn’t be loaded",
+    "retry": "Try again",
+    "covered": "The page is hidden while a menu or dialog is open.",
+    "failed": "Browser action failed",
+    "pick": "Pick an element",
+    "picking": "Click an element on the page. Press Esc to cancel.",
+    "picked": "Element attached to your message",
+    "annotate": "Annotate a screenshot",
+    "annotation": {
+      "hint": "Drag to draw a box around the part you mean.",
+      "note": "Note",
+      "placeholder": "What should change here?",
+      "attach": "Attach to message",
+      "cancel": "Cancel"
+    }
   }
 }

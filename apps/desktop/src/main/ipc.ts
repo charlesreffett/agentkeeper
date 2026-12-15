@@ -74,6 +74,7 @@ import { listSessions, readSession, deleteHistoricalSession, deleteAllHistorical
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from './agent'
 import { harnessSecrets } from './secrets'
 import { registerVoice } from './voice'
+import { registerBrowserIpc } from './browser'
 import { settingsStore } from './settings'
 import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
@@ -189,6 +190,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     }
   }
   registerVoice(assertTrustedMainRenderer, mainWebContents)
+  registerBrowserIpc(assertTrustedMainRenderer)
   ipcMain.handle(IPC_CHANNELS.appUpdatesGetState, () => getAppUpdateState())
   ipcMain.handle(IPC_CHANNELS.appUpdatesCheck, () => checkForAppUpdate())
   ipcMain.handle(IPC_CHANNELS.appUpdatesDownload, () => downloadAppUpdate())

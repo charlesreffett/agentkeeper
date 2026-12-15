@@ -357,5 +357,14 @@
     "portInUse": "El puerto {port} ya está en uso. Elige otro.",
     "addressUnavailable": "La dirección {address} no está disponible en este equipo.",
     "invalidSettings": "Esta configuración de acceso remoto no es válida."
+  },
+  "browser": {
+    "noWindow": "El navegador necesita una ventana de AgentKeeper abierta.",
+    "blocked": "Esta dirección no se puede abrir en el navegador integrado: {url}",
+    "badAddress": "Escribe una dirección web que empiece por http:// o https://.",
+    "tooManyTabs": "Esta sesión ya tiene {count} pestañas del navegador. Cierra una primero.",
+    "agentDevTools": "Las herramientas para desarrolladores no están disponibles en la pestaña de un agente.",
+    "tabNotFound": "Esta pestaña del navegador está cerrada.",
+    "crashed": "La página dejó de funcionar."
   }
 }

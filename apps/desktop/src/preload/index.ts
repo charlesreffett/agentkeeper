@@ -1,3 +1,4 @@
+import type { BrowserBounds, BrowserCommand, BrowserFindResult, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from '../shared/browser'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared/diffs'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
@@ -627,6 +628,28 @@ const api: AgentKeeperApi = {
       onChannel<ActionRunOutputEvent>(IPC_CHANNELS.projectActionsOutput, cb),
     onNotice: (cb: (notice: ProjectActionNotice) => void) =>
       onChannel<ProjectActionNotice>(IPC_CHANNELS.projectActionsNotice, cb),
+  },
+  browser: {
+    list: (sessionLocalId: string) => invoke(IPC_CHANNELS.browserList, sessionLocalId) as Promise<BrowserTab[]>,
+    open: (input: { sessionLocalId: string; projectPath: string | null; url: string }) =>
+      invoke(IPC_CHANNELS.browserOpen, input) as Promise<BrowserTab>,
+    navigate: (tabId: string, url: string) => invoke(IPC_CHANNELS.browserNavigate, tabId, url) as Promise<void>,
+    close: (tabId: string) => invoke(IPC_CHANNELS.browserClose, tabId) as Promise<void>,
+    command: (tabId: string, command: BrowserCommand) => invoke(IPC_CHANNELS.browserCommand, tabId, command) as Promise<void>,
+    find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) =>
+      invoke(IPC_CHANNELS.browserFind, tabId, text, options ?? {}) as Promise<void>,
+    show: (target: { tabId: string; bounds: BrowserBounds } | null) => invoke(IPC_CHANNELS.browserShow, target) as Promise<void>,
+    screenshot: (tabId: string) => invoke(IPC_CHANNELS.browserScreenshot, tabId) as Promise<string>,
+    pickElement: (tabId: string) => invoke(IPC_CHANNELS.browserPickElement, tabId) as Promise<PickedElement | null>,
+    cancelPick: (tabId: string) => invoke(IPC_CHANNELS.browserCancelPick, tabId) as Promise<void>,
+    onChanged: (cb: (event: BrowserTabsChanged) => void) => onChannel<BrowserTabsChanged>(IPC_CHANNELS.browserChanged, cb),
+    onFound: (cb: (event: BrowserFindResult) => void) => onChannel<BrowserFindResult>(IPC_CHANNELS.browserFound, cb),
+    onShortcut: (cb: (event: BrowserShortcut) => void) => onChannel<BrowserShortcut>(IPC_CHANNELS.browserShortcut, cb),
+  },
+  links: {
+    open: (input: OpenLinkInput) => invoke(IPC_CHANNELS.linksOpen, input) as Promise<'in-app' | 'handled'>,
+    openExternal: (url: string) => invoke(IPC_CHANNELS.linksOpenExternal, url) as Promise<void>,
+    onOpenInApp: (cb: (url: string) => void) => onChannel<string>(IPC_CHANNELS.linksOpenInApp, cb),
   },
   approvals: {
     list: (filter?: { sessionLocalId?: string }) =>

@@ -84,6 +84,24 @@
       "message": "Les fichiers d’un plugin non empaqueté sont des sources de développement modifiables et non signées.",
       "detail": "Les fichiers peuvent changer après vérification. Chaque premier chargement et chaque changement d’autorisations nécessitent toujours une vérification des autorisations et une confirmation native.",
       "confirm": "Activer le mode développeur"
+    },
+    "openLink": {
+      "title": "Ouvrir le lien",
+      "message": "Choisissez où ouvrir {host}.",
+      "inApp": "Ouvrir dans AgentKeeper"
+    },
+    "browserPermission": {
+      "title": "Autorisation de la page",
+      "microphone": "{origin} souhaite utiliser votre micro.",
+      "clipboardRead": "{origin} souhaite lire votre presse-papiers.",
+      "clipboardWrite": "{origin} souhaite copier dans votre presse-papiers.",
+      "notifications": "{origin} souhaite afficher des notifications.",
+      "detail": "Votre réponse s’applique à ce site jusqu’à la fermeture de l’onglet.",
+      "allow": "Autoriser",
+      "deny": "Ne pas autoriser"
+    },
+    "browserDownload": {
+      "title": "Enregistrer le téléchargement"
     }
   },
   "notification": {

@@ -45,6 +45,8 @@ import { authorizeAgentAction } from './project-action-auth'
 import { TrustRequiredError, trustStateOf } from './project-trust'
 import { listRuns as listActionRuns, publishNotice, requireTrustedAction, runAction } from './project-actions'
 import { t, InternalError } from './translate'
+import { buildBrowserTools } from './browser-tools'
+import { settingsStore } from './settings'
 
 interface AgencyRoleRestartParams {
   systemPromptAppend: string
@@ -1086,6 +1088,7 @@ function buildPlanTools(projectPath: string, sessionId?: string): SdkMcpToolDefi
     ),
     ...(sessionId ? buildJobTools(sessionId) : []),
     ...(sessionId ? buildActionTools(projectPath, sessionId) : []),
+    ...(sessionId && settingsStore.get().browser.agentTools ? buildBrowserTools(sessionId) : []),
   ]
 }
 

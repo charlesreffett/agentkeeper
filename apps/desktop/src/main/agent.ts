@@ -1,5 +1,6 @@
 import { beginTurn, endTurn, takeRevertNotice } from './turn-snapshots'
-import { webContents } from 'electron'
+import { appWebContents } from './app-web-contents'
+import { closeSessionTabs } from './browser'
 import { notifyMobileSessionsChanged, pushToMobile } from './mobile-push'
 import { scheduleUsageScan } from './usage/scanner'
 import { randomUUID } from 'node:crypto'
@@ -199,7 +200,7 @@ export { setMobileEventNotifier, setMobileSessionsNotifier } from './mobile-push
 // orchestrator). Whoever didn't initiate it has no entry in its list yet, so
 // fan a one-shot "created" signal out to every renderer and to mobile.
 function broadcastSessionCreated(localId: string): void {
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:created', localId)
   }
   notifyMobileSessionsChanged()
@@ -211,7 +212,7 @@ registry.setSessionRegisteredNotifier(broadcastSessionCreated)
 // store, and mobile gets a sessions-list ping to refetch.
 function broadcastSessionDeleted(localId: string): void {
   inputQueue.forgetSession(localId)
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:deleted', localId)
   }
   notifyMobileSessionsChanged()
@@ -219,6 +220,7 @@ function broadcastSessionDeleted(localId: string): void {
 
 registry.setSessionDeletedNotifier((localId) => {
   usageLimitHolds.release(localId)
+  closeSessionTabs(localId)
   broadcastSessionDeleted(localId)
 })
 
@@ -242,7 +244,7 @@ function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
     sessionLocalId,
     messages: inputQueue.listForAgent(agentLocalId).map(toQueuedMessage),
   }
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.sessionQueue, payload)
   }
   // Typed so the companion can tell it apart from untyped transcript events.
@@ -378,7 +380,7 @@ function toPlain<T>(value: T): T {
 
 function broadcastEvent(event: LiveSessionEvent): void {
   const payload = toPlain(event)
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:event', payload)
   }
   pushToMobile(event.sessionId, payload)
@@ -386,7 +388,7 @@ function broadcastEvent(event: LiveSessionEvent): void {
 
 export function broadcastStatus(update: LiveSessionStatusUpdate): void {
   const payload = toPlain(update)
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:status', payload)
   }
   notifyMobileSessionsChanged()
@@ -413,7 +415,7 @@ export function broadcastStatus(update: LiveSessionStatusUpdate): void {
 
 export function broadcastAgencyScaling(update: AgencyScalingUpdate): void {
   const payload = toPlain(update)
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.agencyScaling, payload)
   }
 }
@@ -421,7 +423,7 @@ export function broadcastAgencyScaling(update: AgencyScalingUpdate): void {
 function broadcastStats(stats: LiveSessionStats): void {
   if (stats.turnUsage) scheduleUsageScan()
   const payload = toPlain(stats)
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send('session:stats', payload)
   }
 }
@@ -1615,6 +1617,7 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
 }
 
 export async function terminateSession(sessionId: string): Promise<void> {
+  closeSessionTabs(sessionId, 'agent')
   usageLimitHolds.release(sessionId)
   const targets = [...active.values()].filter(
     s => s.agentLocalId === sessionId || s.sessionLocalId === sessionId

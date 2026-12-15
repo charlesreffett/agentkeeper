@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { BrowserWindow, Notification, webContents } from 'electron'
+import { BrowserWindow, Notification } from 'electron'
+import { appWebContents } from './app-web-contents'
 import { desc, eq, inArray } from 'drizzle-orm'
 import {
   IPC_CHANNELS,
@@ -301,7 +302,7 @@ export async function previewCleanup(scope: CleanupScope): Promise<CleanupPlan> 
 // ─── Execution ──────────────────────────────────────────────────────────────
 
 function send(channel: string, payload: unknown): void {
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(channel, payload)
   }
 }

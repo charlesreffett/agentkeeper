@@ -1,6 +1,7 @@
 import type { Stats } from 'node:fs'
 import chokidar, { type FSWatcher } from 'chokidar'
-import { utilityProcess, webContents, type UtilityProcess } from 'electron'
+import { utilityProcess, type UtilityProcess } from 'electron'
+import { appWebContents } from '../app-web-contents'
 import workerPath from './scan-worker?modulePath'
 import { getRawSqlite } from '../db/index'
 import { harnessRegistry } from '../harness'
@@ -26,7 +27,7 @@ let rescanRequested = false
 let started = false
 
 function broadcast(): void {
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.usageScanProgress, { ...status })
   }
 }

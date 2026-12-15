@@ -84,6 +84,24 @@
       "message": "Los archivos de plugin desempacados son entradas de desarrollo mutables y sin firmar.",
       "detail": "Los archivos pueden cambiar después de la revisión. Cada cambio inicial de carga y autoridad todavía requiere revisión de permisos y confirmación nativa.",
       "confirm": "Activar modo desarrollador"
+    },
+    "openLink": {
+      "title": "Abrir enlace",
+      "message": "¿Dónde quieres abrir {host}?",
+      "inApp": "Abrir en AgentKeeper"
+    },
+    "browserPermission": {
+      "title": "Permiso de la página",
+      "microphone": "{origin} quiere usar el micrófono.",
+      "clipboardRead": "{origin} quiere leer el portapapeles.",
+      "clipboardWrite": "{origin} quiere copiar al portapapeles.",
+      "notifications": "{origin} quiere mostrar notificaciones.",
+      "detail": "Tu respuesta se aplica a este sitio hasta que cierres la pestaña.",
+      "allow": "Permitir",
+      "deny": "No permitir"
+    },
+    "browserDownload": {
+      "title": "Guardar descarga"
     }
   },
   "notification": {

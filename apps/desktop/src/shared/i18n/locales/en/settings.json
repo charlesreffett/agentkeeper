@@ -393,7 +393,8 @@
     "data": "Data & Reset",
     "policy": "Command policy",
     "projectActions": "Project actions",
-    "worktrees": "Worktrees"
+    "worktrees": "Worktrees",
+    "links": "Links & browser"
   },
   "groups": {
     "Settings": "Settings",
@@ -559,5 +560,31 @@
       "role": "role"
     },
     "parsed": "Commands it runs:"
+  },
+  "links": {
+    "description": "Choose where links open, and whether agents can use the in-app browser.",
+    "heading": "Open links in",
+    "modifierHint": "Hold {key} while clicking to use the other destination.",
+    "category": {
+      "local": "Local addresses",
+      "devAction": "Project servers",
+      "docs": "Documentation and code hosts",
+      "other": "Everything else"
+    },
+    "hint": {
+      "local": "localhost and other devices on your network",
+      "devAction": "Servers started from a project’s actions",
+      "docs": "GitHub, GitLab, npm, MDN, and documentation sites",
+      "other": "Any other website"
+    },
+    "target": {
+      "in-app": "AgentKeeper browser",
+      "external": "System browser",
+      "ask": "Ask every time"
+    },
+    "agentHeading": "Agents",
+    "agentTools": "Let agents use the browser",
+    "agentToolsHint": "Agents get their own signed-out tabs and can’t see yours. Running a script in a page asks for your approval. Applies when a session’s agent next starts.",
+    "saved": "Link settings saved"
   }
 }

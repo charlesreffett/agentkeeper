@@ -160,7 +160,8 @@
   "rightPanel": {
     "files": "Archivos",
     "gitChanges": "Cambios Git",
-    "noFiles": "Sin archivos"
+    "noFiles": "Sin archivos",
+    "browser": "Navegador"
   },
   "terminal": {
     "title": "Terminal"
@@ -202,5 +203,61 @@
     "revertPreview": "¿Revertir los cambios de este turno en estos archivos? Una instantánea permitirá deshacerlo.",
     "confirmRevert": "Confirmar reversión",
     "undoRevert": "Deshacer última reversión"
+  },
+  "browser": {
+    "tabs": "Pestañas del navegador",
+    "newTab": "Nueva pestaña",
+    "closeTab": "Cerrar {title}",
+    "address": "Dirección",
+    "addressPlaceholder": "Escribe una dirección web",
+    "back": "Atrás",
+    "forward": "Adelante",
+    "reload": "Recargar",
+    "stop": "Detener la carga",
+    "more": "Más acciones del navegador",
+    "openExternal": "Abrir en el navegador del sistema",
+    "devTools": "Herramientas para desarrolladores",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "zoomReset": "Restablecer zoom ({percent})",
+    "find": "Buscar en la página",
+    "findMatches": "{active} de {matches}",
+    "findPrevious": "Coincidencia anterior",
+    "findNext": "Coincidencia siguiente",
+    "findClose": "Cerrar la barra de búsqueda",
+    "secure": "Conexión cifrada",
+    "insecure": "Sin cifrar",
+    "local": "Dirección local",
+    "userProfile": "Perfil del proyecto",
+    "userProfileHint": "Las cookies y los inicios de sesión se guardan en este equipo y los comparten las sesiones de este proyecto. Los agentes no pueden usar esta pestaña.",
+    "agentProfile": "Pestaña del agente",
+    "agentProfileHint": "Un agente controla esta pestaña. Sus cookies son temporales e independientes de las tuyas.",
+    "lastAction": {
+      "open": "El agente abrió {detail}",
+      "read": "El agente leyó la página",
+      "click": "El agente hizo clic en {detail}",
+      "type": "El agente escribió en {detail}",
+      "press": "El agente pulsó {detail}",
+      "screenshot": "El agente hizo una captura de pantalla",
+      "eval": "El agente pidió ejecutar un script"
+    },
+    "empty": "Abre una página para verla junto a la conversación.",
+    "openServer": "Abrir {url}",
+    "noSession": "Abre una sesión para usar el navegador.",
+    "loadFailed": "No se pudo cargar la página",
+    "retry": "Reintentar",
+    "covered": "La página se oculta mientras hay un menú o diálogo abierto.",
+    "failed": "Error en la acción del navegador",
+    "pick": "Seleccionar un elemento",
+    "picking": "Haz clic en un elemento de la página. Pulsa Esc para cancelar.",
+    "picked": "Elemento adjuntado a tu mensaje",
+    "annotate": "Anotar una captura",
+    "annotation": {
+      "hint": "Arrastra para dibujar un recuadro alrededor de la parte que te interesa.",
+      "note": "Nota",
+      "placeholder": "¿Qué debe cambiar aquí?",
+      "attach": "Adjuntar al mensaje",
+      "cancel": "Cancelar"
+    }
   }
 }

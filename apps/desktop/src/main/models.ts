@@ -1,4 +1,4 @@
-import { webContents } from 'electron'
+import { appWebContents } from './app-web-contents'
 import { getHarness } from './harness'
 import type { AvailableModel, HarnessModelSnapshot } from '../shared/ipc-contract'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
@@ -13,7 +13,7 @@ function harnessIdFor(harnessId?: string): string {
 }
 
 function broadcast(snapshot: HarnessModelSnapshot): void {
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.modelsChanged, snapshot)
   }
 }

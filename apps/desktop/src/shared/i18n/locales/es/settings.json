@@ -393,7 +393,8 @@
     "data": "Datos y restablecimiento",
     "policy": "Política de comandos",
     "projectActions": "Acciones del proyecto",
-    "worktrees": "Árboles de trabajo"
+    "worktrees": "Árboles de trabajo",
+    "links": "Enlaces y navegador"
   },
   "groups": {
     "Settings": "Configuración",
@@ -559,5 +560,31 @@
       "role": "rol"
     },
     "parsed": "Comandos que ejecuta:"
+  },
+  "links": {
+    "description": "Elige dónde se abren los enlaces y si los agentes pueden usar el navegador integrado.",
+    "heading": "Abrir enlaces en",
+    "modifierHint": "Mantén pulsada {key} al hacer clic para usar el otro destino.",
+    "category": {
+      "local": "Direcciones locales",
+      "devAction": "Servidores del proyecto",
+      "docs": "Documentación y alojamiento de código",
+      "other": "Todo lo demás"
+    },
+    "hint": {
+      "local": "localhost y otros dispositivos de tu red",
+      "devAction": "Servidores iniciados desde las acciones de un proyecto",
+      "docs": "GitHub, GitLab, npm, MDN y sitios de documentación",
+      "other": "Cualquier otro sitio web"
+    },
+    "target": {
+      "in-app": "Navegador de AgentKeeper",
+      "external": "Navegador del sistema",
+      "ask": "Preguntar siempre"
+    },
+    "agentHeading": "Agentes",
+    "agentTools": "Permitir que los agentes usen el navegador",
+    "agentToolsHint": "Los agentes tienen sus propias pestañas sin sesión iniciada y no ven las tuyas. Ejecutar un script en una página requiere tu aprobación. Se aplica la próxima vez que se inicie el agente de una sesión.",
+    "saved": "Configuración de enlaces guardada"
   }
 }

@@ -393,7 +393,8 @@
     "data": "Données et réinitialisation",
     "policy": "Politique de commandes",
     "projectActions": "Actions du projet",
-    "worktrees": "Arbres de travail"
+    "worktrees": "Arbres de travail",
+    "links": "Liens et navigateur"
   },
   "groups": {
     "Settings": "Réglages",
@@ -559,5 +560,31 @@
       "role": "rôle"
     },
     "parsed": "Commandes exécutées :"
+  },
+  "links": {
+    "description": "Choisissez où s’ouvrent les liens et si les agents peuvent utiliser le navigateur intégré.",
+    "heading": "Ouvrir les liens dans",
+    "modifierHint": "Maintenez {key} en cliquant pour utiliser l’autre destination.",
+    "category": {
+      "local": "Adresses locales",
+      "devAction": "Serveurs du projet",
+      "docs": "Documentation et hébergeurs de code",
+      "other": "Tout le reste"
+    },
+    "hint": {
+      "local": "localhost et les autres appareils de votre réseau",
+      "devAction": "Serveurs lancés par les actions d’un projet",
+      "docs": "GitHub, GitLab, npm, MDN et les sites de documentation",
+      "other": "Tout autre site web"
+    },
+    "target": {
+      "in-app": "Navigateur d’AgentKeeper",
+      "external": "Navigateur du système",
+      "ask": "Toujours demander"
+    },
+    "agentHeading": "Accès des agents",
+    "agentTools": "Autoriser les agents à utiliser le navigateur",
+    "agentToolsHint": "Les agents ont leurs propres onglets, sans vos connexions, et ne voient pas les vôtres. L’exécution d’un script dans une page demande votre accord. S’applique au prochain démarrage de l’agent d’une session.",
+    "saved": "Réglages des liens enregistrés"
   }
 }

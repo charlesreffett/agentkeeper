@@ -1,4 +1,5 @@
 import net from 'node:net'
+import type { LinkCategory, LinkRules, LinkTarget } from '../shared/browser'
 
 const MAX_EXTERNAL_URL_LENGTH = 2_048
 
@@ -18,7 +19,7 @@ function isPrivateIpv4(hostname: string): boolean {
     || a >= 224
 }
 
-function isPrivateHostname(hostname: string): boolean {
+export function isPrivateHostname(hostname: string): boolean {
   const normalized = hostname.toLowerCase().replace(/\.$/, '')
   if (!normalized.includes('.') || normalized === 'localhost' || normalized.endsWith('.localhost')
     || normalized.endsWith('.local') || normalized.endsWith('.lan')
@@ -39,14 +40,16 @@ function isPrivateHostname(hostname: string): boolean {
  * turn a seemingly harmless link into a state-changing request to a local
  * service.
  */
-export function normalizeExternalUrl(value: string): string | null {
+export function normalizeExternalUrl(value: string, options: { allowLocal?: boolean } = {}): string | null {
   if (value.length === 0 || value.length > MAX_EXTERNAL_URL_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) {
     return null
   }
   try {
     const target = new URL(value)
     if (target.protocol !== 'https:' && target.protocol !== 'http:') return null
-    if (target.username || target.password || !target.hostname || isPrivateHostname(target.hostname)) return null
+    if (target.username || target.password || !target.hostname) return null
+    // Set only for a URL the user chose to open; the confirmation still shows it.
+    if (!options.allowLocal && isPrivateHostname(target.hostname)) return null
     return target.href
   } catch {
     return null
@@ -65,4 +68,104 @@ export function isTrustedRendererNavigation(candidateValue: string, rendererEntr
   } catch {
     return false
   }
+}
+
+const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)$/
+
+/** Compares loopback names as equal: `localhost:5173` and `127.0.0.1:5173` reach the same server. */
+function hostKey(url: URL): string {
+  const host = url.hostname.toLowerCase().replace(/\.$/, '')
+  const port = url.port || (url.protocol === 'https:' || url.protocol === 'wss:' ? '443' : '80')
+  return `${LOOPBACK.test(host) ? 'loopback' : host}:${port}`
+}
+
+const blockedHosts = new Set<string>()
+
+/** Hosts no browser tab may reach: the dev renderer and the dev debugging port. */
+export function blockBrowserHost(url: string): void {
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname) blockedHosts.add(hostKey(parsed))
+  } catch { /* a packaged renderer has no host to block */ }
+}
+
+function isBlockedHost(url: URL): boolean {
+  return blockedHosts.has(hostKey(url))
+}
+
+/** Documents a browser tab or one of its frames may show. */
+export function isAllowedBrowserNavigation(value: string, options: { frame?: boolean } = {}): boolean {
+  if (value === 'about:blank') return true
+  if (options.frame && (value === 'about:srcdoc' || /^(data|blob):/i.test(value))) return true
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+    return !url.username && !url.password && !!url.hostname && !isBlockedHost(url)
+  } catch {
+    return false
+  }
+}
+
+/** Every network request in a browser partition, as a second line behind the navigation events. */
+export function isAllowedBrowserRequest(value: string): boolean {
+  try {
+    const url = new URL(value)
+    if (['data:', 'blob:', 'about:'].includes(url.protocol)) return true
+    if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return false
+    return !isBlockedHost(url)
+  } catch {
+    return false
+  }
+}
+
+/** Turns address-bar text into a URL the policy allows, or null. */
+export function resolveAddress(input: string): string | null {
+  const text = input.trim()
+  if (!text || text.length > MAX_EXTERNAL_URL_LENGTH || /[\s\u0000-\u001f\u007f]/.test(text)) return null
+  if (text === 'about:blank') return text
+  // `localhost:3000` parses as a URL with the scheme `localhost:`.
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
+  if (!hasScheme && /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(text)) return null
+  try {
+    const guess = hasScheme ? text : `https://${text}`
+    const parsed = new URL(guess)
+    const url = !hasScheme && isPrivateHostname(parsed.hostname) ? new URL(`http://${text}`) : parsed
+    return isAllowedBrowserNavigation(url.href) ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+// ─── Link routing ───────────────────────────────────────────────────────────
+
+const DOCS_HOST = /^(docs?|developers?|devdocs|api|learn|wiki)\.|\.readthedocs\.io$|(^|\.)(github\.com|gitlab\.com|github\.io|developer\.mozilla\.org|npmjs\.com|stackoverflow\.com)$/
+
+export function classifyLink(value: string, devServerUrls: readonly string[] = []): LinkCategory {
+  const url = new URL(value)
+  const key = hostKey(url)
+  if (devServerUrls.some((dev) => { try { return hostKey(new URL(dev)) === key } catch { return false } })) return 'devAction'
+  const host = url.hostname.toLowerCase().replace(/\.$/, '')
+  if (isPrivateHostname(host)) return 'local'
+  return DOCS_HOST.test(host) || /^\/docs?(\/|$)/.test(url.pathname) ? 'docs' : 'other'
+}
+
+export interface RouteLinkOptions {
+  rules: LinkRules
+  devServerUrls?: readonly string[]
+  invert?: boolean
+  inAppAvailable?: boolean
+  /** False when no user click is known to be behind the request. */
+  trusted?: boolean
+}
+
+export function routeLink(value: string, options: RouteLinkOptions): LinkTarget {
+  const category = classifyLink(value, options.devServerUrls)
+  let target = options.rules[category]
+  // The modifier picks the other destination; for `ask` it skips the question.
+  if (options.invert) target = target === 'in-app' ? 'external' : 'in-app'
+  const local = category === 'local' || category === 'devAction'
+  // A plugin could otherwise send requests to local services unseen.
+  if (options.trusted === false && local && target === 'in-app') target = 'ask'
+  if (options.inAppAvailable === false || !isAllowedBrowserNavigation(value)) return 'external'
+  return target
 }
