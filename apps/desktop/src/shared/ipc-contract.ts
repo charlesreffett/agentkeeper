@@ -519,6 +519,8 @@ export interface CleanupWorktreeReport {
   archiveTag: string | null
   tagPushed: boolean
   forced: boolean
+  prunedTurnRefs?: number
+  archivedReviewNotes?: number
   reasons: WorktreeSafetyReason[]
   cleanup?: LifecycleReport
   error?: string

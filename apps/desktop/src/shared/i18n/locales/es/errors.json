@@ -327,6 +327,7 @@
     "agencyStopped": "La limpieza detuvo la agencia.",
     "noFreeArchiveTag": "No hay ninguna etiqueta de archivo disponible para {tag}.",
     "alreadyCleaning": "Este árbol de trabajo ya se está limpiando.",
-    "cleanupActionFailed": "Falló una acción de limpieza del árbol de trabajo."
+    "cleanupActionFailed": "Falló una acción de limpieza del árbol de trabajo.",
+    "pathReused": "La ruta del árbol de trabajo se reutilizó después de la limpieza; se conservó la nueva carpeta."
   }
 }

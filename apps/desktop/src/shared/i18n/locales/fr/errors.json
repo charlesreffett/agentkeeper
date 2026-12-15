@@ -327,6 +327,7 @@
     "agencyStopped": "Le nettoyage a arrêté l’agence.",
     "noFreeArchiveTag": "Aucune étiquette d’archive disponible pour {tag}.",
     "alreadyCleaning": "Cet arbre de travail est déjà en cours de nettoyage.",
-    "cleanupActionFailed": "Une action de nettoyage de l’arbre de travail a échoué."
+    "cleanupActionFailed": "Une action de nettoyage de l’arbre de travail a échoué.",
+    "pathReused": "Le chemin de l’arbre de travail a été réutilisé après le nettoyage ; le nouveau dossier a été conservé."
   }
 }
