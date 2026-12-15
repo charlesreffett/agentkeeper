@@ -327,6 +327,7 @@
     "agencyStopped": "Task cleanup stopped the agency.",
     "noFreeArchiveTag": "No archive tag is available for {tag}.",
     "alreadyCleaning": "This worktree is already being cleaned.",
-    "cleanupActionFailed": "A worktree cleanup action failed."
+    "cleanupActionFailed": "A worktree cleanup action failed.",
+    "pathReused": "The worktree path was reused after cleanup; the new folder was kept."
   }
 }

@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { BrowserWindow, Notification, webContents } from 'electron'
-import { desc, eq } from 'drizzle-orm'
+import { desc, eq, inArray } from 'drizzle-orm'
 import {
   IPC_CHANNELS,
   isGeneralProject,
@@ -20,7 +21,8 @@ import {
   type WorktreeEvaluation,
   type WorktreeSafetyReasonCode,
 } from '../shared/ipc-contract'
-import { getDb } from './db/index'
+import { getDb, getRawSqlite } from './db/index'
+import { archiveReviewNotes, pruneTurnRefs } from './cleanup-artifacts'
 import { cleanupRuns } from './db/schema'
 import * as registry from './session-registry'
 import {
@@ -330,6 +332,11 @@ function journalled(state: RunState, key: string): boolean {
   return state.journal.includes(key)
 }
 
+function journalCount(state: RunState, key: string): number | null {
+  const entry = state.journal.find((value) => value.startsWith(`${key}=`))
+  return entry === undefined ? null : Number(entry.slice(key.length + 1))
+}
+
 function journal(state: RunState, key: string): void {
   if (!state.journal.includes(key)) state.journal.push(key)
   persist(state, 'running')
@@ -366,6 +373,25 @@ async function createArchiveTag(projectPath: string, tag: string, head: string):
   throw new Error(t('errors.taskCleanup.noFreeArchiveTag', { tag }))
 }
 
+async function finishRemovedWorktree(state: RunState, projectPath: string, worktreePath: string): Promise<Pick<CleanupWorktreeReport, 'prunedTurnRefs' | 'archivedReviewNotes'>> {
+  const sessions = registry.listSessions(projectPath)
+    .filter((session) => samePath(session.worktreePath, worktreePath))
+  const agentIds = sessions.flatMap((session) => registry.listAgentsBySession(session.localId).map((agent) => agent.localId))
+  const refKey = `prune-refs:${worktreePath}`
+  let prunedTurnRefs = journalCount(state, refKey)
+  if (prunedTurnRefs === null) {
+    prunedTurnRefs = await pruneTurnRefs(projectPath, agentIds)
+    journal(state, `${refKey}=${prunedTurnRefs}`)
+  }
+  const noteKey = `archive-notes:${worktreePath}`
+  let archivedReviewNotes = journalCount(state, noteKey)
+  if (archivedReviewNotes === null) {
+    archivedReviewNotes = archiveReviewNotes(getRawSqlite(), worktreePath)
+    journal(state, `${noteKey}=${archivedReviewNotes}`)
+  }
+  return { prunedTurnRefs, archivedReviewNotes }
+}
+
 async function cleanWorktree(
   state: RunState,
   projectPath: string,
@@ -377,7 +403,15 @@ async function cleanWorktree(
     path: key, branch: null, outcome: 'kept', archiveTag: null, tagPushed: false, forced: false, reasons: [],
   }
   if (state.options.skipPaths?.some((p) => samePath(p, key))) return { ...base, outcome: 'skipped' }
-  if (journalled(state, `remove:${key}`)) return { ...base, outcome: 'removed', branch: getWorktreeRecord(key)?.branch ?? null }
+  if (journalled(state, `remove:${key}`)) {
+    if (await fs.access(key).then(() => true, () => false)) {
+      return { ...base, outcome: 'kept', error: t('errors.taskCleanup.pathReused') }
+    }
+    return {
+      ...base, outcome: 'removed', branch: getWorktreeRecord(key)?.branch ?? null,
+      ...await finishRemovedWorktree(state, projectPath, key),
+    }
+  }
   if (inFlight.has(key)) return { ...base, outcome: 'skipped', error: t('errors.taskCleanup.alreadyCleaning') }
   inFlight.add(key)
   try {
@@ -389,10 +423,10 @@ async function cleanWorktree(
       await git(projectPath, ['worktree', 'prune']).catch(() => '')
       markWorktreeRemoved(key)
       journal(state, `remove:${key}`)
-      return { ...report, outcome: 'removed', reasons: [] }
+      return { ...report, outcome: 'removed', reasons: [], ...await finishRemovedWorktree(state, projectPath, key) }
     }
     if (evaluation.reasons.some((r) => r.code === 'already-removed')) {
-      return { ...report, outcome: 'removed', reasons: [] }
+      return { ...report, outcome: 'removed', reasons: [], ...await finishRemovedWorktree(state, projectPath, key) }
     }
 
     const forceRequested = state.options.forcePaths?.some((p) => samePath(p, key)) ?? false
@@ -430,25 +464,28 @@ async function cleanWorktree(
     }
 
     progress({ runId: state.id, step: 'remove', path: key, state: 'started' })
+    let cleanup: CleanupWorktreeReport['cleanup']
     try {
       const result = await removeWorktree(projectPath, key, { force: forced })
       if (!result.removed) {
         progress({ runId: state.id, step: 'remove', path: key, state: 'failed' })
         return { ...report, outcome: 'kept', cleanup: result.cleanup, error: t('errors.taskCleanup.cleanupActionFailed') }
       }
-      journal(state, `remove:${key}`)
-      progress({ runId: state.id, step: 'remove', path: key, state: 'finished' })
-      return {
-        ...report,
-        outcome: 'removed',
-        forced,
-        reasons: forced ? blockers : [],
-        ...(result.cleanup ? { cleanup: result.cleanup } : {}),
-      }
+      cleanup = result.cleanup
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       progress({ runId: state.id, step: 'remove', path: key, state: 'failed', message })
       return { ...report, outcome: 'failed', error: message }
+    }
+    journal(state, `remove:${key}`)
+    progress({ runId: state.id, step: 'remove', path: key, state: 'finished' })
+    return {
+      ...report,
+      outcome: 'removed',
+      forced,
+      reasons: forced ? blockers : [],
+      ...await finishRemovedWorktree(state, projectPath, key),
+      ...(cleanup ? { cleanup } : {}),
     }
   } finally {
     inFlight.delete(key)
@@ -456,6 +493,9 @@ async function cleanWorktree(
 }
 
 async function runCleanup(state: RunState): Promise<CleanupReport> {
+  state.report.error = undefined
+  state.report.endedAt = null
+  persist(state, 'running')
   try {
     const resolved = await resolveScope(state.scope)
     const projectPath = resolved.projectPath
@@ -495,7 +535,7 @@ async function runCleanup(state: RunState): Promise<CleanupReport> {
   } catch (err) {
     state.report.error = err instanceof Error ? err.message : String(err)
     state.report.endedAt = Date.now()
-    persist(state, 'failed')
+    persist(state, 'interrupted')
     progress({ runId: state.id, step: 'done', state: 'failed', message: state.report.error })
   }
   return state.report
@@ -555,7 +595,8 @@ function rowToState(row: typeof cleanupRuns.$inferSelect): RunState {
  *  finished at the next launch. Every step re-checks safety first, so
  *  nothing that became unsafe in between is removed. */
 export async function resumeInterruptedCleanups(): Promise<CleanupReport[]> {
-  const rows = getDb().select().from(cleanupRuns).where(eq(cleanupRuns.status, 'running')).all()
+  const rows = getDb().select().from(cleanupRuns)
+    .where(inArray(cleanupRuns.status, ['running', 'interrupted'])).all()
   const reports: CleanupReport[] = []
   for (const row of rows) {
     const state = rowToState(row)

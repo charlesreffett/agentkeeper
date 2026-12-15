@@ -10,10 +10,14 @@ For an unmerged branch, cleanup creates a local `archive/<branch>` tag at its cu
 
 The worktree's `worktree.removing` actions run before removal. A failed action keeps the worktree. Running servers are stopped only after the safety preflight; running tasks block cleanup. A plan is marked complete after processing its worktrees, including any kept ones. Cleanup runs and their journals are stored in SQLite. An interrupted run resumes at the next startup and reevaluates safety before touching each worktree. Completed removals and archive tags are recognized when retried.
 
+After a worktree is removed, cleanup deletes turn snapshot refs for agents whose sessions used that worktree. It only deletes refs below `refs/agentkeeper/turns/<agentLocalId>/`, using each ref's observed value so a concurrently changed ref is preserved. Cleanup also changes review notes for that worktree to `archived`. ADE #1 owns the `review_notes` table and turn snapshot creation; until that table exists, note archiving does nothing. Both operations are journaled with counts in the cleanup report. If the app stops or either operation fails after removal, startup recovery finishes the remaining work.
+
+If a different worktree has reused the removed path before recovery, cleanup keeps that folder and leaves the old refs untouched for manual review.
+
 ## Provider triggers
 
 The GitHub plugin checks merged pull requests during its existing refresh and emits an event after its merge command. The Jira plugin emits a status change after its work item transitions. The host matches the pull request head branch to a session worktree, or the Jira item ID to a linked session or plan. The default setting is **Ask me**. Offers appear in the app and can open the same preview dialog.
 
 ## Verification
 
-Run `pnpm typecheck`, `pnpm build`, `pnpm --filter desktop exec vitest run src/main/worktree-safety.test.ts src/main/plugin-event-policy.test.ts`, and `pnpm db:check`. The safety tests use temporary Git repositories to cover merged, archived, squash merged, dirty, foreign, main, and shared worktrees. Full desktop interaction and provider trigger checks require Electron and connected GitHub/Jira accounts.
+Run `pnpm typecheck`, `pnpm build`, `pnpm --filter desktop test`, and `pnpm db:check`. The safety and cleanup tests use temporary Git repositories to cover merged and archived branches, dirty and shared worktrees, PR merge evidence, artifact cleanup, and recovery after a failure. Provider trigger tests use a synthetic merge event; checks against connected GitHub and Jira accounts remain a separate manual verification step.
