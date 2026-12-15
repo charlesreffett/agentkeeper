@@ -70,8 +70,11 @@ Agents can't see or use your tabs, even in the same session. Their tabs start si
 out, and their cookies are erased when the session's last agent tab closes.
 
 `browser_eval` asks for approval in every permission mode, including full access. To
-allow it for one origin, add a [command policy](approvals.md) rule for
-`browser_eval http://localhost:3000 *`.
+allow it for one origin, add a [command policy](approvals.md) rule:
+
+```json
+{ "pattern": ["browser_eval", "http://localhost:3000"], "decision": "allow" }
+```
 
 ## Testing
 
