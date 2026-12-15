@@ -45,7 +45,8 @@ const matches = computed(() => preview.value?.sources.filter(line =>
   line.toLowerCase().includes(query.value.trim().toLowerCase())).slice(-25).reverse() ?? [])
 const payload = computed(() => {
   const p = preview.value
-  return p ? composeHistory(p.objective, p.recent, contextText(p.notes)) : ''
+  return p ? composeHistory(p.objective, p.recent,
+    { notes: contextText(p.notes), activity: p.activity, omitted: p.omitted, search: !p.agencyMode && p.notes.search }) : ''
 })
 
 async function submit() {

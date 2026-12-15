@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('./harness/index', () => ({ getHarness: () => h.harness }))
 vi.mock('./capabilities', () => ({ getCapabilities: async (id: string) => ({ agencies: id !== 'codex' }) }))
-vi.mock('./models', () => ({ getAvailableModels: async () => ({ models: [] }), validateCustomModel: async (_h: string, m: string) => m, effortForModel: async (_h: string, _m: string, e?: string) => e }))
+vi.mock('./models', () => ({ getAvailableModels: async () => ({ models: [] }), historyBudget: async () => 40_000, validateCustomModel: async (_h: string, m: string) => m, effortForModel: async (_h: string, _m: string, e?: string) => e }))
 vi.mock('./usage/scanner', () => ({ scheduleUsageScan: () => {} }))
 vi.mock('./usage/limits', () => ({ getStoredLimitSnapshot: () => null, recordClaudeRateLimitEvent: () => {} }))
 vi.mock('./cost-ledger', () => ({ hasEntry: () => true, recordEntry: () => {}, getAgentTurnCount: () => 0 }))

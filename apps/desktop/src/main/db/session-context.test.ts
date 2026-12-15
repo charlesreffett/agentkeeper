@@ -10,7 +10,7 @@ import { withHistory } from '../session-transfer'
 import { readSession } from '../sessions'
 
 vi.mock('../settings', () => ({ settingsStore: {} }))
-vi.mock('../models', () => ({ getAvailableModels: async () => ({ models: [] }) }))
+vi.mock('../models', () => ({ historyBudget: async () => 40_000 }))
 vi.mock('../permission-modes', () => ({ permissionModeFor: async () => 'read-only' }))
 vi.mock('../capabilities', () => ({ getCapabilities: async (id: string) => ({ agencies: ['claude-code', 'opencode'].includes(id) }) }))
 vi.mock('../sessions', () => ({ readSession: vi.fn(async () => ({ events: [

@@ -98,12 +98,14 @@ function partsToBlocks(
         input: state?.['input'] ?? {},
       })
       const status = state?.['status']
+      const exit = (state?.['metadata'] as Record<string, unknown> | undefined)?.['exit']
       if (status === 'completed' || status === 'error') {
         blocks.push({
           type: 'tool_result',
           tool_use_id: callID,
           content: state?.['output'] ?? '',
           is_error: status === 'error',
+          ...(typeof exit === 'number' ? { exit_code: exit } : {}),
         })
       }
     } else if (!KNOWN_SILENT_PART_TYPES.has(type)) {

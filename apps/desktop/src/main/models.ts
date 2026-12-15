@@ -95,6 +95,28 @@ export async function getDefaultModel(harnessId?: string): Promise<string> {
   return value !== undefined && sanitizeCustomModel(value) !== null ? value : 'default'
 }
 
+const HISTORY_FLOOR = 16_000
+const HISTORY_CEILING = 80_000
+const HISTORY_FALLBACK = 40_000
+
+/** Characters of prior conversation to hand `model` after a switch. Catalogs
+ *  expose no tokenizer, so assume 2 characters per token (English runs near 4)
+ *  and spend at most 15% of the window. Harnesses that don't report a window
+ *  get the fallback. Codex takes its prompt as a command-line argument, so check
+ *  the platform's byte limit before letting it exceed the fallback. */
+export async function historyBudget(harnessId: string | undefined, model: string | null | undefined): Promise<number> {
+  let models: AvailableModel[]
+  try { models = (await getAvailableModels(harnessId)).models } catch { return HISTORY_FALLBACK }
+  const entry = !model || model === 'default'
+    ? models.find((m) => m.isDefault)
+    : models.find((m) => m.value === model) ?? models.find((m) => m.resolvedModel === model)
+  const window = entry?.contextWindow
+  if (!window) return HISTORY_FALLBACK
+  const scaled = Math.min(HISTORY_CEILING, Math.max(HISTORY_FLOOR, Math.floor(window * 0.15 * 2)))
+  // The floor must not overfill a very small window.
+  return Math.min(scaled, Math.floor(window * 1.5))
+}
+
 /** The effort to hand the harness for `model`. A level the model doesn't
  *  report (a stale global default, a role written for another harness) is
  *  swapped for the model's own default, or dropped when it takes no effort.
