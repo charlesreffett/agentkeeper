@@ -83,9 +83,9 @@ bounds pop-up floods. The new tab gets no `opener`.
 
 ### Permissions, downloads, dialogs
 
-- Permissions are denied by default. For **user** tabs, microphone, location,
+- Permissions are denied by default. For **user** tabs, microphone,
   clipboard access, and notifications ask through a native dialog that names the
-  origin. The answer holds for that origin until the tab closes. Camera, screen
+  origin. The answer holds for that origin until the tab closes. Camera, location, screen
   capture, USB, HID, serial, Bluetooth, full screen, and everything else are
   denied without asking.
 - **Agent** tabs get no permissions and are never asked about.

@@ -1,4 +1,7 @@
 {
   "apps/desktop/electron-builder.production.yml": 2,
-  "apps/desktop/native/speech-helper/Info.plist": 1
+  "apps/desktop/native/speech-helper/Info.plist": 1,
+  "apps/desktop/src/main/browser-cdp.ts": 31,
+  "apps/desktop/src/main/browser-tools.ts": 3,
+  "apps/desktop/src/renderer/src/lib/browserAttachment.ts": 13
 }

@@ -41,6 +41,7 @@ const router = createRouter({
         { path: 'voice', component: () => import('../views/settings/VoiceSettingsView.vue') },
         { path: 'remote', component: () => import('../views/settings/RemoteSettingsView.vue') },
         { path: 'mcp', component: () => import('../views/settings/McpSettingsView.vue') },
+        { path: 'links', component: () => import('../views/settings/LinksSettingsView.vue') },
         { path: 'policy', component: () => import('../views/settings/PolicySettingsView.vue') },
         { path: 'actions', component: () => import('../views/settings/ProjectActionsSettingsView.vue') },
         { path: 'worktrees', component: () => import('../views/settings/WorktreesSettingsView.vue') },

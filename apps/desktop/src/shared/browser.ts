@@ -98,3 +98,16 @@ export interface OpenLinkInput {
   /** False when no session is open to hold an in-app tab. */
   inAppAvailable: boolean
 }
+
+export type ConnectionKind = 'secure' | 'local' | 'insecure'
+
+/** For the address bar's indicator; navigation-policy.ts makes the security decisions. */
+export function connectionKind(value: string): ConnectionKind | null {
+  let url: URL
+  try { url = new URL(value) } catch { return null }
+  if (url.protocol === 'https:') return 'secure'
+  if (url.protocol !== 'http:') return null
+  const host = url.hostname
+  if (host.startsWith('[')) return /^\[(::1\]|f[cd]|fe[89ab])/.test(host) ? 'local' : 'insecure'
+  return !host.includes('.') || /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)(\.\d{1,3}){2,3}$|\.(local|localhost|lan|internal)$/.test(host) ? 'local' : 'insecure'
+}

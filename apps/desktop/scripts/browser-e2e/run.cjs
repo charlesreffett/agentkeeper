@@ -1,10 +1,11 @@
 // Exercises the in-app browser in real Electron. Run from apps/desktop:
-//   node scripts/browser-e2e/run.cjs [--shots=<dir>] [--verbose]
-// The app part needs `pnpm build` first.
+//   node scripts/browser-e2e/run.cjs [--only=tools|app] [--live] [--shots=<dir>] [--verbose]
+// The app part needs `pnpm build` first. --live starts a real Claude session.
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { runApp } = require('./app.cjs')
 const { startFixture } = require('./fixture.cjs')
 
 const desktop = path.resolve(__dirname, '../..')
@@ -44,7 +45,8 @@ async function runTools(site) {
   const site = await startFixture()
   try {
     if (shots) fs.mkdirSync(shots, { recursive: true })
-    await runTools(site)
+    if (option('only') !== 'app') await runTools(site)
+    if (option('only') !== 'tools') await runApp(site, { shots, live: process.argv.includes('--live') })
   } finally {
     site.close()
   }

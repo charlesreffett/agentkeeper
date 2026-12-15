@@ -82,7 +82,7 @@ const ACTIONABLE = new Set([
 const NOISE = new Set(['InlineTextBox', 'LineBreak', 'RootWebArea', 'none', 'ListMarker', 'LabelText', 'MenuListPopup'])
 const STRUCTURAL = new Set(['generic', 'StaticText', 'paragraph', 'LayoutTableRow', 'Section'])
 
-export function formatSnapshot(nodes: AxNode[], refFor: (backendNodeId: number) => string): string {
+export function formatSnapshot(nodes: AxNode[], refFor: (backendNodeId: number, label: string) => string): string {
   const byId = new Map(nodes.map((node) => [node.nodeId, node]))
   const lines: string[] = []
 
@@ -104,7 +104,7 @@ export function formatSnapshot(nodes: AxNode[], refFor: (backendNodeId: number) 
         const value = node.value?.value
         const focusable = node.properties?.some((p) => p.name === 'focusable' && p.value.value === true)
         const ref = node.backendDOMNodeId !== undefined && (ACTIONABLE.has(role) || focusable || role === 'image' || role === 'heading' || role === 'dialog' || role === 'form')
-          ? ` [ref=${refFor(node.backendDOMNodeId)}]`
+          ? ` [ref=${refFor(node.backendDOMNodeId, `${role}${name ? ` ${JSON.stringify(clip(name, 60))}` : ''}`)}]`
           : ''
         lines.push(`${indent}- ${role}${name ? ` ${JSON.stringify(name)}` : ''}${ref}${states.map((s) => ` [${s}]`).join('')}${value !== undefined && value !== '' ? `: ${oneLine(value)}` : ''}`)
       }
@@ -276,6 +276,7 @@ export class CdpPage {
   private readonly requests = new Map<string, { method: string; url: string }>()
   private refs = new Map<string, number>()
   private refByNode = new Map<number, string>()
+  private labels = new Map<string, string>()
   private refCount = 0
   private mainFrameId = ''
   private mainContext: { id: number; uniqueId: string; origin: string } | null = null
@@ -346,6 +347,7 @@ export class CdpPage {
         // old ref fails instead of naming a different element.
         this.refs.clear()
         this.refByNode.clear()
+        this.labels.clear()
         this.isolatedContext = null
         return
       case 'Runtime.executionContextsCleared':
@@ -426,7 +428,7 @@ export class CdpPage {
     const visit = async (tree: any, main: boolean): Promise<void> => {
       // Frames from another site run in another process and are not readable here.
       const result = await this.send('Accessibility.getFullAXTree', { frameId: tree.frame.id }).catch(() => null)
-      const body = result ? formatSnapshot(result.nodes, (id) => this.refFor(id)) : ''
+      const body = result ? formatSnapshot(result.nodes, (id, label) => this.refFor(id, label)) : ''
       if (main) sections.push(body)
       else sections.push(`\n[frame ${clip(tree.frame.url, 200)}]\n${body || '(content not available)'}`)
       for (const child of tree.childFrames ?? []) await visit(child, false)
@@ -436,13 +438,22 @@ export class CdpPage {
     return text.length > MAX_SNAPSHOT_CHARS ? `${text.slice(0, MAX_SNAPSHOT_CHARS)}\n[snapshot truncated]` : text || '(empty page)'
   }
 
-  private refFor(backendNodeId: number): string {
+  private refFor(backendNodeId: number, label: string): string {
     const existing = this.refByNode.get(backendNodeId)
-    if (existing) return existing
+    if (existing) {
+      this.labels.set(existing, label)
+      return existing
+    }
     const ref = `e${++this.refCount}`
     this.refByNode.set(backendNodeId, ref)
     this.refs.set(ref, backendNodeId)
+    this.labels.set(ref, label)
     return ref
+  }
+
+  /** What a ref pointed at in the last snapshot, for showing the user. */
+  describeRef(ref: string): string {
+    return this.labels.get(ref) ?? ref
   }
 
   private node(ref: string): number {

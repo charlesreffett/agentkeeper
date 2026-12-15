@@ -841,8 +841,8 @@ function writePanelCollapsed(name: string, value: boolean) {
   }
 }
 
-// The diff pane needs the width; the composer must stay usable beside it.
-const diffOpen = computed(() => layoutStore.rightPanelOpen && rightPanelStore.activeTab === 'diff')
+// These panes need the width; the composer must stay usable beside them.
+const widePaneOpen = computed(() => layoutStore.rightPanelOpen && ['diff', 'browser'].includes(rightPanelStore.activeTab))
 const rightCollapsed = ref(readPanelCollapsed('right', false))
 
 function setRightCollapsed(v: boolean) {
@@ -1213,7 +1213,7 @@ const streamingEventUuid = computed((): string | undefined => {
 
     <!-- ── Right column: Context ───────────────────────────────────────────── -->
     <ContextPanel
-      v-if="!diffOpen"
+      v-if="!widePaneOpen"
       :collapsed="rightCollapsed"
       :root-session-id="props.liveId"
       :selected-id="selectedAgentLocalId"
