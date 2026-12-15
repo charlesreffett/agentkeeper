@@ -88,5 +88,8 @@
   },
   "notification": {
     "sessionComplete": "Session complete"
+  },
+  "remote": {
+    "migratedToken": "Phone paired before tokens"
   }
 }

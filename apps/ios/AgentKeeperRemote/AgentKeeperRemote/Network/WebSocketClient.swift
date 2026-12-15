@@ -21,7 +21,7 @@ actor WebSocketClient {
         print("[Companion] ws: connecting signals \(url.absoluteString) topic=\(topic)")
         var req = URLRequest(url: url)
         req.setValue("Bearer \(secretKey)", forHTTPHeaderField: "Authorization")
-        let t = URLSession.shared.webSocketTask(with: req)
+        let t = RemoteSession.shared.webSocketTask(with: req)
         self.task = t
 
         let (stream, cont) = AsyncStream<Void>.makeStream()
@@ -59,7 +59,7 @@ actor WebSocketClient {
         guard let url = URL(string: wsURL + "/ws") else { return AsyncStream { $0.finish() } }
         var req = URLRequest(url: url)
         req.setValue("Bearer \(secretKey)", forHTTPHeaderField: "Authorization")
-        let t = URLSession.shared.webSocketTask(with: req)
+        let t = RemoteSession.shared.webSocketTask(with: req)
         self.task = t
         let (stream, cont) = AsyncStream<Data>.makeStream()
         t.resume()
@@ -105,7 +105,7 @@ actor WebSocketClient {
         print("[Companion] ws: connecting \(url.absoluteString) session=\(sessionId)")
         var req = URLRequest(url: url)
         req.setValue("Bearer \(secretKey)", forHTTPHeaderField: "Authorization")
-        let t = URLSession.shared.webSocketTask(with: req)
+        let t = RemoteSession.shared.webSocketTask(with: req)
         self.task = t
 
         // makeStream() returns (stream, continuation) in actor-isolated scope —

@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 15
+export const CURRENT_SCHEMA_REVISION = 16
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -436,6 +436,30 @@ CREATE TABLE cleanup_runs (
 );
 
 CREATE INDEX cleanup_runs_status_idx ON cleanup_runs(status, started_at);
+
+CREATE TABLE remote_tokens (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  client TEXT NOT NULL,
+  scopes TEXT NOT NULL,
+  secret_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  expires_at INTEGER,
+  revoked_at INTEGER
+);
+
+CREATE TABLE remote_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_id TEXT,
+  client TEXT NOT NULL,
+  action TEXT NOT NULL,
+  result TEXT NOT NULL,
+  address TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX remote_audit_created_idx ON remote_audit(created_at);
 `
 
 export function createCurrentSchema(

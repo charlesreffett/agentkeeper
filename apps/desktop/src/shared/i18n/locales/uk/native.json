@@ -88,5 +88,8 @@
   },
   "notification": {
     "sessionComplete": "Сеанс завершено"
+  },
+  "remote": {
+    "migratedToken": "Телефон, під’єднаний до появи токенів"
   }
 }

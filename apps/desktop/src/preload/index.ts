@@ -93,6 +93,13 @@ import {
   type PolicyRule,
   type PolicyTestResult,
   type ApprovalsChangedEvent,
+  type IssuedRemoteToken,
+  type IssueRemoteTokenInput,
+  type RemoteAccessState,
+  type RemoteAuditEntry,
+  type RemoteClient,
+  type RemoteEndpointSettings,
+  type RemoteToken,
 } from '../shared/ipc-contract'
 
 /**
@@ -714,9 +721,16 @@ const api: AgentKeeperApi = {
     authenticate: (id: string) =>
       invoke(IPC_CHANNELS.harnessAuthAction, id) as Promise<string>,
   },
-  mobile: {
-    generateKey: () => invoke(IPC_CHANNELS.mobileGenerateKey) as Promise<string>,
-    getLocalIp: () => invoke(IPC_CHANNELS.mobileGetLocalIp) as Promise<string>,
+  remote: {
+    getState: () => invoke(IPC_CHANNELS.remoteGetState) as Promise<RemoteAccessState>,
+    configure: (client: RemoteClient, settings: RemoteEndpointSettings) =>
+      invoke(IPC_CHANNELS.remoteConfigure, client, settings) as Promise<RemoteAccessState>,
+    regenerateCertificate: () => invoke(IPC_CHANNELS.remoteRegenerateCertificate) as Promise<RemoteAccessState>,
+    listTokens: () => invoke(IPC_CHANNELS.remoteListTokens) as Promise<RemoteToken[]>,
+    issueToken: (input: IssueRemoteTokenInput) => invoke(IPC_CHANNELS.remoteIssueToken, input) as Promise<IssuedRemoteToken>,
+    revokeToken: (id: string) => invoke(IPC_CHANNELS.remoteRevokeToken, id) as Promise<void>,
+    listAudit: (limit?: number) => invoke(IPC_CHANNELS.remoteListAudit, limit) as Promise<RemoteAuditEntry[]>,
+    choosePemFile: () => invoke(IPC_CHANNELS.remoteChoosePemFile) as Promise<string | null>,
   },
   ...(process.env.NODE_ENV === 'development' ? {
     dev: {

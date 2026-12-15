@@ -377,7 +377,7 @@
   },
   "pages": {
     "mcpDescription": "Gérez les outils externes disponibles pour les sessions.",
-    "remoteDescription": "Connectez des appareils compagnons à cet hôte AgentKeeper.",
+    "remoteDescription": "Connectez des agents et des appareils à cet ordinateur et contrôlez ce qu’ils peuvent faire.",
     "policyDescription": "Règles qui autorisent, demandent ou bloquent les commandes shell lancées par les agents.",
     "projectActionsDescription": "Commandes que chaque projet déclare pour l'installation, les serveurs de développement, les vérifications et le nettoyage."
   },
@@ -387,7 +387,7 @@
     "appearance": "Apparence",
     "plugins": "Plugins",
     "voice": "Voix",
-    "remote": "Accès distant",
+    "remote": "Partage et accès",
     "mcp": "Serveurs MCP",
     "updates": "Mises à jour",
     "data": "Données et réinitialisation",
@@ -407,15 +407,107 @@
     "backFromSettings": "Quitter les réglages"
   },
   "remote": {
-    "enable": "Activer l’accès distant",
+    "enableMcp": "Activer le point d’accès MCP",
+    "enableMobile": "Activer l’accès depuis le téléphone",
+    "mcpTitle": "Point d’accès MCP",
+    "mcpDescription": "Permettez à Claude Code, à Codex et à d’autres clients MCP de consulter et de piloter AgentKeeper.",
+    "mobileTitle": "Application pour téléphone",
+    "mobileDescription": "Suivez et dirigez vos sessions depuis l’application AgentKeeper pour iOS.",
+    "connectAgent": "Connecter un agent",
+    "pairPhone": "Associer un téléphone",
+    "createToken": "Créer un jeton",
+    "showPairingCode": "Afficher le code d’association",
+    "defaultAgentName": "Agent du terminal",
+    "defaultPhoneName": "Mon téléphone",
     "port": "Port",
-    "secretKey": "Clé secrète",
-    "notSet": "(non définie)",
-    "regenerate": "Régénérer",
     "copied": "Copié !",
     "copy": "Copier",
-    "pairTitle": "Associer l’application compagnon AgentKeeper",
-    "pairHint": "Saisissez cette URL et votre clé secrète dans l’application compagnon iOS."
+    "browse": "Parcourir…",
+    "state": {
+      "off": "Désactivé",
+      "needs-token": "Jeton requis",
+      "starting": "Démarrage…",
+      "running": "En service",
+      "error": "Échec du démarrage"
+    },
+    "mode": "Accessible depuis",
+    "modes": {
+      "loopback": "Cet ordinateur uniquement",
+      "lan": "Réseau local",
+      "proxy": "Proxy inverse sur cet ordinateur"
+    },
+    "interface": "Interface réseau",
+    "allInterfaces": "Toutes les interfaces",
+    "encryption": "Chiffrement",
+    "tls": {
+      "none": "Aucun (HTTP simple)",
+      "selfSigned": "Certificat autosigné",
+      "user": "Mon propre certificat"
+    },
+    "certPath": "Fichier du certificat",
+    "keyPath": "Fichier de la clé privée",
+    "allowedHosts": "Noms d’hôte autorisés",
+    "allowedHostsHint": "Noms utilisés par les clients pour joindre cet ordinateur, séparés par des virgules.",
+    "trustedProxies": "Proxys de confiance",
+    "trustedProxiesHint": "Les en-têtes de transfert ne sont acceptés que depuis ces adresses.",
+    "insecureWarning": "Le trafic n’est pas chiffré. Toute personne sur ce réseau peut lire le jeton et vos sessions. Choisissez un certificat autosigné dès que votre téléphone dispose d’une version de l’application capable de lire les codes d’association.",
+    "address": "Adresse",
+    "fingerprint": "Empreinte du certificat (SHA-256)",
+    "replaceCertificate": "Remplacer le certificat",
+    "replaceCertificateConfirm": "Les téléphones et les clients MCP qui font confiance à ce certificat devront se reconnecter.",
+    "certificateReplaced": "Certificat remplacé",
+    "secretOnce": "Copiez ce jeton maintenant. Il ne sera plus affiché.",
+    "enableFirst": "Activez le point d’accès ci-dessus pour voir son adresse.",
+    "qrLabel": "Code d’association",
+    "qrHint": "Dans l’application iOS, ouvrez la configuration et scannez ce code. Il contient l’adresse, l’empreinte du certificat et le jeton, ne le partagez donc pas.",
+    "token": "Jeton",
+    "certificateEnvHint": "Définissez la variable du certificat là où vous lancez le client, par exemple dans le profil de votre shell, pour qu’il fasse confiance au certificat autosigné.",
+    "tokenName": "Nom",
+    "expires": "Expiration",
+    "expiresInDays": "Dans {count} jour | Dans {count} jours",
+    "never": "Jamais",
+    "permissions": "Autorisations",
+    "scopes": {
+      "read": "Lecture",
+      "control": "Contrôle",
+      "debug": "Débogage"
+    },
+    "scopeHints": {
+      "read": "Projets, sessions, transcriptions, plans et utilisation.",
+      "control": "Démarrer et arrêter des sessions, leur envoyer des messages et répondre aux approbations. Les agents peuvent exécuter des commandes sur cet ordinateur.",
+      "debug": "Journaux, diagnostics, requêtes en lecture seule sur la base de données et captures de la fenêtre. Fonctionne uniquement depuis cet ordinateur."
+    },
+    "tokensTitle": "Jetons d’accès",
+    "noTokens": "Aucun jeton pour l’instant.",
+    "clients": {
+      "mobile": "Téléphone",
+      "mcp": "Client MCP"
+    },
+    "lastUsed": "Dernière utilisation : {time}",
+    "neverUsed": "Jamais utilisé",
+    "noExpiry": "Sans expiration",
+    "expired": "Expiré",
+    "expiresOn": "Expire le {date}",
+    "revoke": "Révoquer",
+    "revokeNamed": "Révoquer {name}",
+    "revoked": "{name} révoqué",
+    "activityTitle": "Activité récente",
+    "activityDescription": "Toutes les requêtes faites avec un jeton, conservées jusqu’à 30 jours.",
+    "noActivity": "Aucune requête pour l’instant.",
+    "unknownToken": "Inconnu",
+    "columns": {
+      "time": "Heure",
+      "token": "Jeton",
+      "action": "Requête",
+      "result": "Résultat",
+      "from": "Origine"
+    },
+    "results": {
+      "ok": "Réussite",
+      "denied": "Refusée",
+      "unauthorized": "Rejetée",
+      "error": "Erreur"
+    }
   },
   "leavePrompt": "Enregistrer vos modifications avant de quitter ?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner.",
   "policy": {

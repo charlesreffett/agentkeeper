@@ -152,8 +152,15 @@ and distribution workflow. Key rules:
 
 ## iOS Companion
 
-Enable remote access via **Settings → Remote** in the desktop app. Generate a
-secret key and note the URL shown. Open `apps/ios/AgentKeeperRemote/AgentKeeperRemote.xcodeproj` in
-Xcode, set your development team, then build and run on a device or simulator. Enter
-the desktop URL + secret key on the iOS Setup screen to pair. Bundle ID:
-`com.agentkeeper.remote`.
+Turn on phone access in **Settings → Sharing & access** in the desktop app, then
+create a pairing code. Open `apps/ios/AgentKeeperRemote/AgentKeeperRemote.xcodeproj` in
+Xcode, set your development team, then build and run on a device or simulator. Scan
+the code on the iOS Setup screen, or enter the address, token, and certificate
+fingerprint by hand. Bundle ID: `com.agentkeeper.remote`.
+
+## Connecting other agents
+
+AgentKeeper can serve its sessions, plans, and usage to Claude Code, Codex, and
+other MCP clients. Turn on the MCP endpoint in **Settings → Sharing & access** and
+create a token; the page shows the setup command for each client. See
+[Remote access](docs/remote-access.md) for scopes, encryption, and limits.

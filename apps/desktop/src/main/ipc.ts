@@ -10,7 +10,7 @@ import os from 'node:os'
 import fs from 'node:fs/promises'
 import { watch as fsWatch } from 'node:fs'
 import { existsSync } from 'node:fs'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   IPC_CHANNELS,
   isGeneralProject,
@@ -92,13 +92,17 @@ import { listInvocables } from './invocables'
 import { listPlans, getPlan, createPlan, updatePlan, deletePlan, removeSessionFromPlans, removeAllSessionsFromPlans, linkSessionToPlan, broadcastPlanUpdated } from './plans'
 import { listPlanJobs, sessionActivity } from './plan-orchestration'
 import { harnessRegistry, getHarness } from './harness/index'
-import { syncMobileServer } from './mobile-server'
+import { configureEndpoint, getRemoteAccessState, issueRemoteToken, regenerateCertificate, resetRemoteAccess, revokeRemoteToken } from './remote'
+import { listAudit, listTokens } from './remote/tokens'
 import { startWatching, stopWatching } from './watcher.js'
 import { registerTerminalHandlers } from './terminal'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
 import { checkHarnessUpdates, getHarnessUpdatesState, onHarnessUpdateSettingsChanged, updateHarness } from './harness-updates'
 import { cancelComposerPrediction, generateComposerPrediction } from './composer-predictions'
 import type {
+  IssueRemoteTokenInput,
+  RemoteClient,
+  RemoteEndpointSettings,
   AgencyDraft,
   ApprovalDecisionInput,
   PolicyRule,
@@ -515,12 +519,11 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     IPC_CHANNELS.settingsSet,
     (event, partial: Partial<AppSettings>) => {
       assertTrustedMainRenderer(event)
-      // Developer mode and language each have their own authority path.
-      const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, ...safePartial } = partial
+      // Developer mode, language, and remote access each have their own authority path.
+      const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, mobileServer: _mobile, mcpEndpoint: _mcp, ...safePartial } = partial
       const updated = settingsStore.set(safePartial)
       if (safePartial.uiFontSize !== undefined) event.sender.setZoomFactor(uiZoomFactor(updated.uiFontSize))
       if (safePartial.theme !== undefined || safePartial.themes !== undefined || safePartial.translucentSidebar !== undefined) applyWindowAppearance(updated)
-      syncMobileServer(updated)
       if (safePartial.harnessBins || safePartial.customModels) {
         for (const id of new Set([
           ...Object.keys(safePartial.harnessBins ?? {}),
@@ -869,7 +872,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     IPC_CHANNELS.resetExecute,
     async (_event, request: ResetRequest) => {
       try {
-        return await executeReset(request)
+        const result = await executeReset(request)
+        if (result.appSettingsCleared) await resetRemoteAccess()
+        return result
       } catch (err) {
         console.error('[ipc] reset:execute failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
@@ -1849,15 +1854,24 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
 
   startHarnessPluginWatcher()
 
-  ipcMain.handle('mobile:generateKey', () => randomBytes(32).toString('hex'))
-  ipcMain.handle('mobile:getLocalIp', () => {
-    const ifaces = os.networkInterfaces()
-    for (const iface of Object.values(ifaces)) {
-      for (const addr of iface ?? []) {
-        if (addr.family === 'IPv4' && !addr.internal) return addr.address
-      }
-    }
-    return '127.0.0.1'
+  // Remote access. Tokens grant control of this computer, so every channel is
+  // limited to the app's own renderer.
+  ipcMain.handle(IPC_CHANNELS.remoteGetState, (event) => { assertTrustedMainRenderer(event); return getRemoteAccessState() })
+  ipcMain.handle(IPC_CHANNELS.remoteConfigure, (event, client: RemoteClient, settings: RemoteEndpointSettings) => {
+    assertTrustedMainRenderer(event)
+    return configureEndpoint(client, settings)
+  })
+  ipcMain.handle(IPC_CHANNELS.remoteRegenerateCertificate, (event) => { assertTrustedMainRenderer(event); return regenerateCertificate() })
+  ipcMain.handle(IPC_CHANNELS.remoteListTokens, (event) => { assertTrustedMainRenderer(event); return listTokens() })
+  ipcMain.handle(IPC_CHANNELS.remoteIssueToken, (event, input: IssueRemoteTokenInput) => { assertTrustedMainRenderer(event); return issueRemoteToken(input) })
+  ipcMain.handle(IPC_CHANNELS.remoteRevokeToken, (event, id: string) => { assertTrustedMainRenderer(event); return revokeRemoteToken(String(id)) })
+  ipcMain.handle(IPC_CHANNELS.remoteListAudit, (event, limit?: number) => { assertTrustedMainRenderer(event); return listAudit(limit) })
+  ipcMain.handle(IPC_CHANNELS.remoteChoosePemFile, async (event) => {
+    assertTrustedMainRenderer(event)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = { properties: ['openFile'] }
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    return result.canceled ? null : result.filePaths[0] ?? null
   })
 
   // macOS can recreate the main window without restarting the process.

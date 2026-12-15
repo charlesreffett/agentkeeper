@@ -346,5 +346,16 @@
     "noteWrongAgent": "L’agent n’appartient pas à cette session.",
     "noNotesSelected": "Aucune note de revue n’est sélectionnée.",
     "notesChanged": "Les notes de revue ont changé. Actualisez avant l’envoi."
+  },
+  "remote": {
+    "tokenNameRequired": "Donnez un nom au jeton.",
+    "invalidToken": "Choisissez un client et au moins une autorisation valide.",
+    "expiryInPast": "Choisissez une date d’expiration future.",
+    "lanNeedsTls": "L’accès par le réseau local nécessite TLS. Choisissez un certificat autosigné ou fournissez le vôtre.",
+    "certificateUnreadable": "Impossible de lire le certificat ou la clé privée.",
+    "certificateMismatch": "La clé privée ne correspond pas au certificat.",
+    "portInUse": "Le port {port} est déjà utilisé. Choisissez-en un autre.",
+    "addressUnavailable": "L’adresse {address} n’est pas disponible sur cet ordinateur.",
+    "invalidSettings": "Ces réglages d’accès distant ne sont pas valides."
   }
 }

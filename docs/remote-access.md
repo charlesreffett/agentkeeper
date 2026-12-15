@@ -1,0 +1,180 @@
+# Remote access
+
+AgentKeeper can accept connections from two kinds of client:
+
+- **MCP endpoint**: Claude Code, Codex, and other MCP clients inspect and drive
+  AgentKeeper. Default port 57373, reachable from this computer only.
+- **Phone companion**: the iOS app follows and steers sessions. Default port
+  57372, reachable from the local network.
+
+Both are off by default and are configured in **Settings → Sharing & access**.
+An endpoint opens its port only while it has at least one valid token.
+
+## Connect an agent
+
+1. Turn on the MCP endpoint.
+2. Create a token, choosing its permissions and expiry. The token is shown once;
+   AgentKeeper stores only its hash.
+3. Run the setup command the page shows for your client. For example:
+
+```sh
+claude mcp add --transport http agentkeeper http://127.0.0.1:57373/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+```sh
+export AGENTKEEPER_TOKEN=<token>
+codex mcp add agentkeeper --url http://127.0.0.1:57373/mcp \
+  --bearer-token-env-var AGENTKEEPER_TOKEN
+```
+
+Codex reads the variable each time it starts, so set it in your shell profile.
+
+With the self-signed certificate, the client must also trust it. AgentKeeper
+writes the public certificate to `remote-certificate.pem` in its data folder.
+Point `NODE_EXTRA_CA_CERTS` (Claude Code) or `CODEX_CA_CERTIFICATE` (Codex) at it
+wherever you run the client. On another computer, copy the file there first.
+
+## Pair a phone
+
+Turn on phone access, create a pairing code, and scan it on the iOS app's Setup
+screen. The code holds the address, the token, and, with a self-signed
+certificate, its fingerprint. Treat it like a password.
+
+The phone endpoint still defaults to plain HTTP, because iOS builds from before
+certificate pinning cannot connect any other way. **On plain HTTP, anyone on the
+network can read the token and your sessions.** Once the phone runs a build that
+can scan pairing codes, switch encryption to the self-signed certificate and pair
+again. A phone paired with the old shared secret keeps working: the secret
+becomes a token the first time this version starts, and can be revoked like any
+other.
+
+## Permissions
+
+| Scope | Allows |
+|---|---|
+| `read` | Projects, sessions, transcripts, plans, usage |
+| `control` | Start, message, and stop sessions; answer approvals |
+| `debug` | Logs, diagnostics, database queries, screenshots (MCP only) |
+
+**`control` is equivalent to a shell on this computer.** Agents run commands, full
+access is the default permission mode, and a token with `control` can also answer
+the approvals that would stop them. Give it only to clients you trust that far.
+
+Scopes do not imply each other, so a client that starts sessions and reads their
+output needs both `read` and `control`. The phone API requires `read` for `GET`
+requests and the WebSocket, and `control` for everything else.
+
+### MCP tools
+
+| Scope | Tools |
+|---|---|
+| `read` | `list_projects`, `list_sessions`, `read_session`, `get_session_status`, `get_usage`, `list_plans`, `get_plan` |
+| `control` | `start_session`, `send_to_session`, `stop_session`, `decide_approval` |
+| `debug` | `get_logs`, `get_harness_diagnostics`, `db_query`, `get_app_state`, `screenshot_window` |
+
+A client sees only the tools its token allows. Over MCP, sessions can start only
+in projects already registered in AgentKeeper.
+
+Transcripts and logs are text written by other agents. A client that reads them
+can be exposed to prompt injection, which is a reason not to combine `read` and
+`control` without need.
+
+### Debug tools
+
+Debug tools answer only direct connections from this computer, in "This computer
+only" mode. They refuse every request in the other modes, and any request that
+carries forwarding headers.
+
+- `get_logs` reads the last 5,000 main-process log entries, held in memory.
+- `db_query` runs one `SELECT` on a read-only connection, in a separate process
+  that is killed after five seconds. The `remote_tokens` and `plugin_storage`
+  tables are blocked.
+- `screenshot_window` returns the window as it looks. Nothing in it is redacted.
+
+## Redaction
+
+Text returned by MCP tools, and every captured log entry, has likely secrets
+masked: fields with names like `token` or `apiKey`, environment and header maps,
+known key formats, and keychain values the app has used since it started. This is a safety net, not a boundary. A secret in an
+unfamiliar format, or one a query renames or splits, passes through. The phone
+API masks settings but returns transcripts as they are.
+
+## Tokens and activity
+
+Revoking a token takes effect at once: the next request fails, and its open MCP
+sessions and WebSockets are closed. Work it already started keeps running; stop
+that from the app. Resetting app settings revokes every token and discards the
+self-signed certificate.
+
+**Recent activity** lists requests with their token, result, and source address.
+Entries are kept for 30 days, up to 10,000. Rejected requests without a valid
+token are limited to 30 entries per minute, so a flood cannot push out real
+activity. Requests refused by the Host or Origin check appear only in the log.
+
+## Connection layer
+
+`main/remote/listener.ts` decides what may reach an endpoint before any token is
+checked.
+
+| Mode | Binds | Accepted `Host` | Encryption |
+|---|---|---|---|
+| This computer only | `127.0.0.1`, `::1` | loopback names | optional |
+| Local network | one interface, or all | IP addresses, this computer's names, allowed names | required for MCP |
+| Reverse proxy | `127.0.0.1`, `::1` | loopback names, allowed names | at the proxy |
+
+- **Host check.** A web page can point its own domain at your computer (DNS
+  rebinding), but the browser still sends that domain as `Host`, so the request is
+  refused with 421. The phone endpoint skips this check on the local network so it
+  can be reached through VPN and router names; every route there needs a token,
+  which such a page does not have.
+- **Origin check.** Browser requests from another origin are refused with 403.
+- **Forwarding headers** are believed only in proxy mode, and only from the
+  trusted proxy addresses.
+- **Certificates.** The self-signed key is kept in the OS keychain and reused, so
+  pinned clients keep working. Replacing it means pairing again. You can supply
+  your own certificate and key files instead.
+
+Do not put a reverse proxy in front of "This computer only" mode. A proxy that
+adds no forwarding headers looks like a local client, which would open the debug
+tools to whoever can reach it. Use proxy mode, where debug tools are always
+refused.
+
+### Connection layer — revisit for domain routing
+
+Reaching AgentKeeper from outside the local network currently takes your own
+reverse proxy or VPN. Built-in domain routing (a tunnel or relay) is not designed
+yet. What exists to build on:
+
+- Endpoints depend only on the `Listener` interface (`port`, `urls`,
+  `fingerprint`, `close`) and the `RequestContext` passed with each request. A
+  tunnel needs to produce those two, and can leave the service, tokens, and tools
+  alone.
+- A tunnel must always report `local: false`, even if its agent connects from
+  loopback. Debug access depends on it.
+
+Questions to settle first:
+
+- **Who ends TLS.** If a relay does, it can read tokens and transcripts. Passing
+  TLS through keeps the traffic private but needs a certificate on this computer.
+- **Certificates for a domain.** Pinning suits addresses on the local network. A
+  domain should use a publicly trusted certificate, with renewal; a fixed pin
+  would break at each renewal. iOS pinning has been verified against an IP address
+  only, and App Transport Security may reject self-signed certificates for domain
+  names.
+- **Host and Origin rules.** The public name has to join the allowed hosts, and
+  the phone endpoint's exemption should not carry over to a public address.
+- **Abuse limits.** There is no rate limit on failed tokens. Tokens have 256
+  random bits, so guessing is not the concern; load is.
+- **Token strength.** Bearer tokens that never expire are reasonable on a local
+  network. Public access may call for mandatory expiry, OAuth, or tokens bound to
+  a device.
+
+## Verify
+
+After `pnpm build`, from `apps/desktop`:
+
+```sh
+node scripts/remote-e2e.cjs          # real app, temporary profile
+node scripts/remote-e2e.cjs --live   # also starts a real Claude session
+```

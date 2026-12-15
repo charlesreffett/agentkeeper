@@ -31,6 +31,7 @@ import {
   PluginMessageRateLimiter,
 } from './plugin-protocol-policy.js'
 import { PluginWorkItemOwnership } from './plugin-work-item-policy.js'
+import { registerSecret } from './remote/redact'
 
 type PluginMessageType = PluginToHostMessage['type']
 type HostRequestMessage = Extract<HostToPluginMessage, { id: string }>
@@ -389,10 +390,14 @@ export class PluginHost {
       case 'secrets.get':
         if (!this.hasPermission('secrets')) { this.deny(message.id, 'Missing secrets permission'); break }
         void keytar.getPassword(`agentkeeper:${pluginId}`, message.key)
-          .then((value) => this.respond(message.id, value ?? undefined), (error: unknown) => this.deny(message.id, errorMessage(error)))
+          .then((value) => {
+            registerSecret(value)
+            this.respond(message.id, value ?? undefined)
+          }, (error: unknown) => this.deny(message.id, errorMessage(error)))
         break
       case 'secrets.set':
         if (!this.hasPermission('secrets')) { this.deny(message.id, 'Missing secrets permission'); break }
+        registerSecret(message.value)
         void keytar.setPassword(`agentkeeper:${pluginId}`, message.key, message.value)
           .then(() => this.respond(message.id), (error: unknown) => this.deny(message.id, errorMessage(error)))
         break

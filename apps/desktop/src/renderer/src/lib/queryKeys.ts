@@ -82,6 +82,12 @@ export const queryKeys = {
     state: (projectPath: string | null) => ['projectActions', 'state', projectPath] as const,
     runs: (worktreePath: string | null) => ['projectActions', 'runs', worktreePath] as const,
   },
+  remote: {
+    all: () => ['remote'] as const,
+    state: () => ['remote', 'state'] as const,
+    tokens: () => ['remote', 'tokens'] as const,
+    audit: () => ['remote', 'audit'] as const,
+  },
   approvals: {
     all: () => ['approvals'] as const,
     pending: () => ['approvals', 'pending'] as const,

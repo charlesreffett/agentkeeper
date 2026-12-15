@@ -12,11 +12,12 @@ enum APIError: LocalizedError {
     case conflict(String)
     // The desktop refused the request as invalid and said why.
     case rejected(String)
+    case certificateMismatch, untrustedCertificate
 
     var errorDescription: String? {
         switch self {
         case .unauthorized:
-            return "The secret key was rejected. Check it in Settings."
+            return "The access token was rejected. Pair this phone again in Settings."
         case .notFound:
             return "The server didn't recognize that request. The desktop app may need an update."
         case .serverError(let code):
@@ -25,6 +26,10 @@ enum APIError: LocalizedError {
             return "Received an unexpected response from the desktop app."
         case .conflict(let reason), .rejected(let reason):
             return reason
+        case .certificateMismatch:
+            return "The desktop's certificate doesn't match the one this phone was paired with. If you replaced it, scan a new pairing code. Otherwise, someone may be intercepting the connection."
+        case .untrustedCertificate:
+            return "This phone doesn't trust the desktop's certificate. Scan the pairing code to pair with a self-signed certificate."
         case .networkError:
             return "Can't reach the AgentKeeper server. Check the server address and your network connection."
         }
@@ -50,9 +55,37 @@ func queryString(_ params: [(String, String?)]) -> String {
 
 actor APIClient {
     private let config: AppConfig
-    private let session = URLSession.shared
 
     init(config: AppConfig) { self.config = config }
+
+    /// Tries a pairing without touching the saved one.
+    static func check(baseURL: String, token: String, fingerprint: String?) async throws {
+        guard let url = URL(string: baseURL + "/api/health") else { throw APIError.rejected("The address is not valid.") }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let code: Int
+        do {
+            code = try await RemoteSession.withTemporarySession(fingerprint: fingerprint) { session in
+                (try await session.data(for: req).1 as? HTTPURLResponse)?.statusCode ?? 0
+            }
+        } catch {
+            throw connectionError(error, pinned: fingerprint != nil)
+        }
+        if code == 401 { throw APIError.unauthorized }
+        if code != 200 { throw APIError.serverError(code) }
+    }
+
+    private static func connectionError(_ error: Error, pinned: Bool) -> APIError {
+        switch (error as? URLError)?.code {
+        // Refusing the challenge surfaces as a cancellation.
+        case .cancelled where pinned && !Task.isCancelled:
+            return .certificateMismatch
+        case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+            return .untrustedCertificate
+        default:
+            return .networkError(error)
+        }
+    }
 
     func synthesize(_ text:String) async throws -> Data {
         try await request("/api/voice/synthesize",method:"POST",body:JSONEncoder().encode(["text":text]),timeout:100)
@@ -75,13 +108,13 @@ actor APIClient {
         if let body { req.httpBody = body; req.setValue(path.hasSuffix("/transcribe") ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type") }
         print("[Companion] -> \(method) \(fullURL)")
         do {
-            let (data, resp) = try await session.data(for: req)
+            let (data, resp) = try await RemoteSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let preview = path.hasPrefix("/api/voice/") ? "[voice]" : String(data: data.prefix(200), encoding: .utf8) ?? "<\(data.count) bytes>"
             print("[Companion] <- \(code) \(method) \(path) bytes=\(data.count) body=\(preview)")
             if code == 401 { throw APIError.unauthorized }
             if code == 404 { throw APIError.notFound }
-            if code == 400, let reason = (try? JSONDecoder().decode(ServerError.self, from: data))?.error {
+            if code == 400 || code == 403, let reason = (try? JSONDecoder().decode(ServerError.self, from: data))?.error {
                 throw APIError.rejected(reason)
             }
             if code == 409 {
@@ -93,7 +126,7 @@ actor APIClient {
         } catch let e as APIError { throw e }
         catch {
             print("[Companion] xx \(method) \(path) network error: \(error.localizedDescription)")
-            throw APIError.networkError(error)
+            throw APIClient.connectionError(error, pinned: await config.fingerprint != nil)
         }
     }
 

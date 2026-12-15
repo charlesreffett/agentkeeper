@@ -88,5 +88,8 @@
   },
   "notification": {
     "sessionComplete": "Session terminée"
+  },
+  "remote": {
+    "migratedToken": "Téléphone associé avant les jetons"
   }
 }

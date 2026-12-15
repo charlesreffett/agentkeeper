@@ -1072,7 +1072,11 @@ export interface AppSettings {
   harnessConfig?: Record<string, Record<string, string | boolean>>
   /** Sanitized off-catalog model ids merged into catalogs for capable harnesses. */
   customModels?: Record<string, string[]>
-  mobileServer?: { enabled: boolean; port: number; secretKey: string }
+  /** Companion-app server. `secretKey` exists only in settings written before
+   *  scoped tokens; startup moves it into the token store. */
+  mobileServer?: RemoteEndpointSettings & { secretKey?: string }
+  /** MCP server that external agents connect to. */
+  mcpEndpoint?: RemoteEndpointSettings
   /** Skip the dirty-tree warning when switching branches (changes are carried over, never lost). Default false. */
   gitSwitchWithoutSoftReject?: boolean
   /** Look up newer harness CLI releases in the background. Default true. */
@@ -1081,6 +1085,90 @@ export interface AppSettings {
    *  start from this when present, before falling back to `defaultModel` — a
    *  pick made while browsing another harness must not leak into it. */
   lastUsedModels?: Record<string, string>
+}
+
+// ─── Remote access ──────────────────────────────────────────────────────────
+
+export type RemoteClient = 'mobile' | 'mcp'
+export const REMOTE_SCOPES = ['read', 'control', 'debug'] as const
+export type RemoteScope = (typeof REMOTE_SCOPES)[number]
+export type RemoteListenerMode = 'loopback' | 'lan' | 'proxy'
+export type RemoteTls =
+  | { kind: 'none' }
+  | { kind: 'self-signed' }
+  | { kind: 'user'; certPath: string; keyPath: string }
+
+export interface RemoteEndpointSettings {
+  enabled: boolean
+  port: number
+  mode: RemoteListenerMode
+  /** LAN mode: address of the interface to bind. Empty binds all of them. */
+  lanAddress: string
+  tls: RemoteTls
+  /** Proxy mode: peers whose X-Forwarded-* headers are believed. */
+  trustedProxies: string[]
+  /** Extra host names clients may use to reach this endpoint. */
+  allowedHosts: string[]
+}
+
+export type RemoteEndpointState = 'off' | 'needs-token' | 'starting' | 'running' | 'error'
+
+export interface RemoteEndpointStatus {
+  state: RemoteEndpointState
+  error: string | null
+  /** Addresses clients can use, most useful first. */
+  urls: string[]
+  /** SHA-256 of the served certificate as lowercase hex; null without TLS. */
+  fingerprint: string | null
+  /** True when clients must pin or trust the certificate themselves. */
+  selfSigned: boolean
+  /** True when traffic leaves this computer without encryption. */
+  insecure: boolean
+}
+
+export interface RemoteAccessState {
+  mobile: RemoteEndpointStatus
+  mcp: RemoteEndpointStatus
+  interfaces: Array<{ name: string; address: string }>
+  /** PEM copy of the self-signed certificate for clients that need a CA file. */
+  certificatePath: string | null
+}
+
+export interface RemoteToken {
+  id: string
+  name: string
+  client: RemoteClient
+  scopes: RemoteScope[]
+  createdAt: number
+  lastUsedAt: number | null
+  expiresAt: number | null
+}
+
+export interface IssueRemoteTokenInput {
+  name: string
+  client: RemoteClient
+  scopes: RemoteScope[]
+  expiresAt?: number | null
+}
+
+/** The only time the secret is available. */
+export interface IssuedRemoteToken {
+  token: RemoteToken
+  secret: string
+}
+
+export type RemoteAuditResult = 'ok' | 'denied' | 'unauthorized' | 'error'
+
+export interface RemoteAuditEntry {
+  id: number
+  tokenId: string | null
+  tokenName: string | null
+  client: RemoteClient
+  /** HTTP route or MCP tool name. */
+  action: string
+  result: RemoteAuditResult
+  address: string | null
+  createdAt: number
 }
 
 export interface I18nLanguageOption {
@@ -1966,9 +2054,18 @@ export interface AgentKeeperApi {
     deleteSecret: (id: string, fieldId: string) => Promise<void>
     authenticate: (id: string) => Promise<string>
   }
-  mobile: {
-    generateKey: () => Promise<string>
-    getLocalIp: () => Promise<string>
+  remote: {
+    getState: () => Promise<RemoteAccessState>
+    /** Saves one endpoint's settings and restarts it when they changed. */
+    configure: (client: RemoteClient, settings: RemoteEndpointSettings) => Promise<RemoteAccessState>
+    /** Invalidates every pinned device; they must pair again. */
+    regenerateCertificate: () => Promise<RemoteAccessState>
+    listTokens: () => Promise<RemoteToken[]>
+    issueToken: (input: IssueRemoteTokenInput) => Promise<IssuedRemoteToken>
+    revokeToken: (id: string) => Promise<void>
+    listAudit: (limit?: number) => Promise<RemoteAuditEntry[]>
+    /** Native picker for a PEM file; null when cancelled. */
+    choosePemFile: () => Promise<string | null>
   }
   /** Only present in development builds (`!app.isPackaged`). */
   dev?: {
@@ -2216,6 +2313,12 @@ export const IPC_CHANNELS = {
   harnessConfigSecretSet: 'harness:config:secret:set',
   harnessConfigSecretDelete: 'harness:config:secret:delete',
   harnessAuthAction: 'harness:auth:action',
-  mobileGenerateKey: 'mobile:generateKey',
-  mobileGetLocalIp: 'mobile:getLocalIp',
+  remoteGetState: 'remote:getState',
+  remoteConfigure: 'remote:configure',
+  remoteRegenerateCertificate: 'remote:regenerateCertificate',
+  remoteListTokens: 'remote:listTokens',
+  remoteIssueToken: 'remote:issueToken',
+  remoteRevokeToken: 'remote:revokeToken',
+  remoteListAudit: 'remote:listAudit',
+  remoteChoosePemFile: 'remote:choosePemFile',
 } as const

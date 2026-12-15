@@ -346,5 +346,16 @@
     "noteWrongAgent": "The agent does not belong to this session.",
     "noNotesSelected": "No review notes are selected.",
     "notesChanged": "The review notes changed. Refresh before sending."
+  },
+  "remote": {
+    "tokenNameRequired": "Give the token a name.",
+    "invalidToken": "Choose a client and at least one valid permission.",
+    "expiryInPast": "Choose an expiry date in the future.",
+    "lanNeedsTls": "Local network access needs TLS. Choose a self-signed certificate or provide your own.",
+    "certificateUnreadable": "The certificate or private key could not be read.",
+    "certificateMismatch": "The private key does not match the certificate.",
+    "portInUse": "Port {port} is already in use. Choose another port.",
+    "addressUnavailable": "The address {address} is not available on this computer.",
+    "invalidSettings": "These remote access settings are not valid."
   }
 }
