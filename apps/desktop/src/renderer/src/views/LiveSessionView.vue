@@ -18,6 +18,8 @@ import { useSessionLanguage } from '@/composables/useSessionLanguage'
 import { SPEECH_LOCALE_KEY } from '@/voice/player'
 import type { ResponseLanguage } from '@shared/session-language'
 import EffortPicker from '@/components/EffortPicker.vue'
+import { useRightPanelStore } from '@/stores/rightPanel'
+import { useLayoutStore } from '@/stores/layout'
 import ContextPanel from '@/components/session/ContextPanel.vue'
 import SessionContextDialog from '@/components/session/SessionContextDialog.vue'
 import UsageLimitBanner from '@/components/session/UsageLimitBanner.vue'
@@ -58,6 +60,8 @@ const props = defineProps<{
 const router = useRouter()
 const taskCleanup = useTaskCleanup()
 const store = useSessionStore()
+const layoutStore = useLayoutStore()
+const rightPanelStore = useRightPanelStore()
 const { projects, pickAndAdd } = useProjectsQuery()
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
 
@@ -837,6 +841,8 @@ function writePanelCollapsed(name: string, value: boolean) {
   }
 }
 
+// The diff pane needs the width; the composer must stay usable beside it.
+const diffOpen = computed(() => layoutStore.rightPanelOpen && rightPanelStore.activeTab === 'diff')
 const rightCollapsed = ref(readPanelCollapsed('right', false))
 
 function setRightCollapsed(v: boolean) {
@@ -1041,6 +1047,8 @@ const streamingEventUuid = computed((): string | undefined => {
             v-else
             ref="transcriptRef"
             :events="agentEvents"
+            :agent-local-id="selectedAgentLocalId"
+            :worktree-path="rootSession?.worktreePath ?? rootSession?.projectPath ?? undefined"
             :role-name="rootSession?.agents.find(a => a.localId === selectedAgentLocalId)?.roleName ?? null"
             :harness-id="sessionHarnessId"
             :assistant-name="assistantName"
@@ -1100,6 +1108,7 @@ const streamingEventUuid = computed((): string | undefined => {
       <!-- Message input -->
       <MessageInput
         ref="messageInputRef"
+        :session-local-id="props.liveId"
         :voice-target="selectedAgentLocalId"
         :conversation="conversation.active.value"
         :disabled="switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
@@ -1204,6 +1213,7 @@ const streamingEventUuid = computed((): string | undefined => {
 
     <!-- ── Right column: Context ───────────────────────────────────────────── -->
     <ContextPanel
+      v-if="!diffOpen"
       :collapsed="rightCollapsed"
       :root-session-id="props.liveId"
       :selected-id="selectedAgentLocalId"

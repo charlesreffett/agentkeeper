@@ -1,3 +1,7 @@
+import { pruneTurnRefs } from './turn-snapshots'
+import { getDb } from './db'
+import { agents } from './db/schema'
+import { eq } from 'drizzle-orm'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -276,6 +280,7 @@ export async function deleteHistoricalSession(
   projectPath: string | null,
   sessionId: string,
 ): Promise<void> {
+  for (const agent of getDb().select().from(agents).where(eq(agents.sdkSessionId, sessionId)).all()) await pruneTurnRefs({ agentLocalId: agent.localId }).catch(error => console.warn('[sessions] snapshot prune failed', error))
   const filePath = path.join(projectDir(projectPath), `${sessionId}.jsonl`)
   try {
     await fs.promises.unlink(filePath)

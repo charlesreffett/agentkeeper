@@ -1,3 +1,4 @@
+import { pruneSessionTurnRefs } from './turn-snapshots'
 import { writeContext } from './context-store'
 import { desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { getDb } from './db/index'
@@ -199,12 +200,14 @@ export function listAllSessions(): Session[] {
     .map(rowToSession)
 }
 
-export function deleteSession(localId: string): void {
+export async function deleteSession(localId: string): Promise<void> {
+  await pruneSessionTurnRefs(localId)
   getDb().delete(sessions).where(eq(sessions.localId, localId)).run()
   sessionDeletedNotifier?.(localId)
 }
 
-export function deleteAgency(instanceId: string): void {
+export async function deleteAgency(instanceId: string): Promise<void> {
+  await pruneSessionTurnRefs(instanceId)
   const db = getDb()
   db.delete(agencyHandoffs).where(eq(agencyHandoffs.agencyInstanceId, instanceId)).run()
   // ON DELETE CASCADE on agents → sessions handles agents rows.
@@ -212,7 +215,7 @@ export function deleteAgency(instanceId: string): void {
   sessionDeletedNotifier?.(instanceId)
 }
 
-export function deleteAllForProject(projectPath: string | null): void {
+export async function deleteAllForProject(projectPath: string | null): Promise<void> {
   const db = getDb()
   // Collect session ids that are also agency instance ids before deleting so we can clean up handoffs.
   const sessionIds = db.select({ localId: sessions.localId })
@@ -221,6 +224,7 @@ export function deleteAllForProject(projectPath: string | null): void {
     .all()
     .map((s) => s.localId)
   for (const id of sessionIds) {
+    await pruneSessionTurnRefs(id)
     db.delete(agencyHandoffs).where(eq(agencyHandoffs.agencyInstanceId, id)).run()
   }
   db.delete(sessions).where(projectPathCondition(projectPath)).run()

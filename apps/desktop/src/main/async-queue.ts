@@ -3,15 +3,22 @@
  *
  * Used to feed user messages into the Agent SDK's `query({ prompt })`. The SDK
  * accepts `AsyncIterable<SDKUserMessage>` for streaming input mode; push()
- * delivers messages synchronously when a consumer is waiting, otherwise
- * buffers them. close() ends the iteration.
+ * hands the message to a waiting consumer once onDequeue settles, otherwise
+ * buffers it. close() ends the iteration.
  */
 export class AsyncQueue<T> implements AsyncIterable<T> {
   private values: T[] = []
   private waiters: Array<(v: IteratorResult<T, undefined>) => void> = []
   private closed = false
 
-  constructor(private readonly onDequeue?: (value: T) => void) {}
+  constructor(private readonly onDequeue?: (value: T) => unknown) {}
+
+  /** Delivery waits for the hook, but a failing hook never loses the message. */
+  private async dequeued(value: T): Promise<IteratorResult<T, undefined>> {
+    try { await this.onDequeue?.(value) }
+    catch (error) { console.warn('[async-queue] dequeue hook failed', error) }
+    return { value, done: false }
+  }
 
   get isClosed(): boolean {
     return this.closed
@@ -25,8 +32,7 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
     if (this.closed) return
     const waiter = this.waiters.shift()
     if (waiter) {
-      this.onDequeue?.(value)
-      waiter({ value, done: false })
+      void this.dequeued(value).then(waiter)
     } else {
       this.values.push(value)
     }
@@ -67,8 +73,7 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
       next(): Promise<IteratorResult<T, undefined>> {
         const v = self.values.shift()
         if (v !== undefined) {
-          self.onDequeue?.(v)
-          return Promise.resolve({ value: v, done: false })
+          return self.dequeued(v)
         }
         if (self.closed) {
           return Promise.resolve({ value: undefined, done: true })

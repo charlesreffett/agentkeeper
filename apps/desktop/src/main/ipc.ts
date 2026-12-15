@@ -1,3 +1,8 @@
+import { revertTurn } from './turn-snapshots'
+import * as reviewNotesService from './review-notes'
+import type { ReviewNote, NewReviewNote } from '../shared/diffs'
+import * as diffService from './diff-service'
+import type { DiffSource } from '../shared/diffs'
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
 import type { EventMap, PluginManifest } from '@agentkeeper/sdk'
 import path from 'node:path'
@@ -1155,7 +1160,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         await removeSessionFromPlans(session.projectPath, localId).catch(() => {})
       }
       forgetSessionApprovals(localId)
-      sessionRegistry.deleteSession(localId)
+      await sessionRegistry.deleteSession(localId)
     },
   )
   ipcMain.handle(
@@ -1261,7 +1266,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     IPC_CHANNELS.sessionsDeleteAllPersisted,
     async (_event, projectPath: string | null) => {
       await removeAllSessionsFromPlans(projectPath).catch(() => {})
-      sessionRegistry.deleteAllForProject(projectPath)
+      await sessionRegistry.deleteAllForProject(projectPath)
     },
   )
   ipcMain.handle(
@@ -1391,6 +1396,14 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     },
   )
   // Git utilities
+  ipcMain.handle(IPC_CHANNELS.reviewNotesList, (_event, session: string) => reviewNotesService.listReviewNotes(session))
+  ipcMain.handle(IPC_CHANNELS.reviewNotesAdd, (_event, note: NewReviewNote) => reviewNotesService.addReviewNote(note))
+  ipcMain.handle(IPC_CHANNELS.reviewNotesStatus, (_event, session: string, id: string, status: ReviewNote['status']) => reviewNotesService.setReviewNoteStatus(session, id, status))
+  ipcMain.handle(IPC_CHANNELS.reviewNotesCompose, (_event, session: string, ids: string[]) => reviewNotesService.composeReviewNotes(session, ids))
+  ipcMain.handle(IPC_CHANNELS.diffsRevert, (_event, worktree: string, agent: string, turn: number) => revertTurn(worktree, agent, turn))
+  ipcMain.handle(IPC_CHANNELS.diffsGet, (_event, worktree: string, source: DiffSource) => diffService.getDiff(worktree, source))
+  ipcMain.handle(IPC_CHANNELS.diffsTurns, (_event, worktree: string) => diffService.listTurns(worktree))
+  ipcMain.handle(IPC_CHANNELS.diffsCommits, (_event, worktree: string, limit?: number) => diffService.listCommits(worktree, limit))
   ipcMain.handle(IPC_CHANNELS.gitGetBranch, (_event, projectPath: string) => {
     return getBranch(projectPath)
   })

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRightPanelStore } from '@/stores/rightPanel'
+import { useReviewNotes } from '@/composables/useReviewNotes'
 import { ref, nextTick, watch, computed, toRaw } from 'vue'
 import { OctagonX, Plus, SquareSlash, SendHorizontal } from '@/components/icons/app-icons'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
@@ -12,6 +14,7 @@ import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
 const props = defineProps<{
+  sessionLocalId?: string
   voiceTarget?: string
   conversation?: boolean
   disabled?: boolean
@@ -39,6 +42,14 @@ const emit = defineEmits<{
 }>()
 
 const text = ref('')
+const reviewPanel = useRightPanelStore()
+const reviewNotes = useReviewNotes(() => props.sessionLocalId ?? '')
+watch(() => [reviewPanel.pendingReview, props.sessionLocalId] as const, async ([pending, session]) => {
+  if (!pending || pending.session !== session) return
+  text.value = [text.value, pending.text].filter(Boolean).join('\n\n')
+  reviewPanel.pendingReview = null
+  for (const id of pending.ids) await reviewNotes.setStatus.mutateAsync({ id, status: 'sent' })
+}, { immediate: true })
 const textarea = ref<HTMLTextAreaElement | null>(null)
 import { Mic } from 'lucide-vue-next'
 import { onUnmounted } from 'vue'

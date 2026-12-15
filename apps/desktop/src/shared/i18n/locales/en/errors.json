@@ -329,5 +329,22 @@
     "alreadyCleaning": "This worktree is already being cleaned.",
     "cleanupActionFailed": "A worktree cleanup action failed.",
     "pathReused": "The worktree path was reused after cleanup; the new folder was kept."
+  },
+  "diffs": {
+    "notGitProject": "Not a Git project.",
+    "untrackedTooLarge": "Untracked files exceed the {mb} MB snapshot limit.",
+    "agentWorking": "An agent is working in this worktree. Wait until its turn ends.",
+    "snapshotsUnavailable": "Snapshots for this turn are unavailable.",
+    "snapshotFailed": "The worktree could not be captured.",
+    "nothingToRevert": "This turn has no changes to revert.",
+    "revertConflict": "The reverse patch conflicts with current changes. No worktree files were changed.",
+    "alreadyReverted": "These changes have already been reverted.",
+    "wrongWorktree": "This turn does not belong to this worktree.",
+    "turnNotFinished": "This turn has not finished.",
+    "invalidNote": "The review note is invalid.",
+    "noteWrongWorktree": "The review note does not belong to this session’s worktree.",
+    "noteWrongAgent": "The agent does not belong to this session.",
+    "noNotesSelected": "No review notes are selected.",
+    "notesChanged": "The review notes changed. Refresh before sending."
   }
 }

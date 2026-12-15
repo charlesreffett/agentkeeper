@@ -1,3 +1,5 @@
+import type { ReviewNote, NewReviewNote } from '../shared/diffs'
+import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared/diffs'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
@@ -512,6 +514,18 @@ const api: AgentKeeperApi = {
   },
   dialog: {
     openFiles: () => invoke(IPC_CHANNELS.dialogOpenFiles) as Promise<Attachment[]>,
+  },
+  reviewNotes: {
+    list: (session: string) => invoke(IPC_CHANNELS.reviewNotesList, session) as Promise<ReviewNote[]>,
+    add: (note: NewReviewNote) => invoke(IPC_CHANNELS.reviewNotesAdd, note) as Promise<ReviewNote>,
+    status: (session: string, id: string, status: ReviewNote['status']) => invoke(IPC_CHANNELS.reviewNotesStatus, session, id, status) as Promise<void>,
+    compose: (session: string, ids: string[]) => invoke(IPC_CHANNELS.reviewNotesCompose, session, ids) as Promise<string>,
+  },
+  diffs: {
+    revert: (worktree: string, agent: string, turn: number) => invoke(IPC_CHANNELS.diffsRevert, worktree, agent, turn) as Promise<{ undoTurn: number }>,
+    get: (worktree: string, source: DiffSource) => invoke(IPC_CHANNELS.diffsGet, worktree, source) as Promise<DiffResult>,
+    turns: (worktree: string) => invoke(IPC_CHANNELS.diffsTurns, worktree) as Promise<TurnSnapshot[]>,
+    commits: (worktree: string, limit?: number) => invoke(IPC_CHANNELS.diffsCommits, worktree, limit) as Promise<DiffCommit[]>,
   },
   git: {
     getBranch: (projectPath: string) =>

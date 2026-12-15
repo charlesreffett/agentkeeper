@@ -329,5 +329,22 @@
     "alreadyCleaning": "Cet arbre de travail est déjà en cours de nettoyage.",
     "cleanupActionFailed": "Une action de nettoyage de l’arbre de travail a échoué.",
     "pathReused": "Le chemin de l’arbre de travail a été réutilisé après le nettoyage ; le nouveau dossier a été conservé."
+  },
+  "diffs": {
+    "notGitProject": "Ce n’est pas un projet Git.",
+    "untrackedTooLarge": "Les fichiers non suivis dépassent la limite de {mb} Mo pour les instantanés.",
+    "agentWorking": "Un agent travaille dans ce worktree. Attendez la fin de son tour.",
+    "snapshotsUnavailable": "Les instantanés de ce tour ne sont pas disponibles.",
+    "snapshotFailed": "Impossible de capturer le worktree.",
+    "nothingToRevert": "Ce tour ne contient aucune modification à annuler.",
+    "revertConflict": "Le patch inverse est en conflit avec les modifications actuelles. Aucun fichier du worktree n’a été modifié.",
+    "alreadyReverted": "Ces modifications ont déjà été annulées.",
+    "wrongWorktree": "Ce tour n’appartient pas à ce worktree.",
+    "turnNotFinished": "Ce tour n’est pas terminé.",
+    "invalidNote": "La note de revue n’est pas valide.",
+    "noteWrongWorktree": "La note de revue n’appartient pas au worktree de cette session.",
+    "noteWrongAgent": "L’agent n’appartient pas à cette session.",
+    "noNotesSelected": "Aucune note de revue n’est sélectionnée.",
+    "notesChanged": "Les notes de revue ont changé. Actualisez avant l’envoi."
   }
 }

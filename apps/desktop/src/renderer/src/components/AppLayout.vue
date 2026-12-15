@@ -26,7 +26,7 @@ const isSettings = computed(() => isSettingsRoute(route.path))
 // The right panel + terminal follow the active session's context, not an
 // app-wide focus. General (no-project) sessions have no repository to inspect.
 const activeProjectPath = computed(() => {
-  const p = sessionStore.currentSession?.projectPath
+  const p = sessionStore.currentSession?.worktreePath ?? sessionStore.currentSession?.projectPath
   return p && !isGeneralProject(p) ? p : ''
 })
 const activeProjectName = computed(() => activeProjectPath.value.split('/').pop() || t('shell.terminal.title'))
