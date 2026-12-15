@@ -53,6 +53,8 @@ export function parseHunks(patch: string): DiffHunk[] {
   let hunk: DiffHunk | undefined
   let oldLine = 0; let newLine = 0
   for (const line of patch.split('\n')) {
+    // A type change (file to symlink) is two patches for one path.
+    if (line.startsWith('diff --git ')) { hunk = undefined; continue }
     const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
     if (match) {
       oldLine = Number(match[1]); newLine = Number(match[2])

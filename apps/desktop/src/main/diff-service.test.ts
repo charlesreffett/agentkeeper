@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getDiff, listCommits } from './diff-service'
+import { getDiff, listCommits, parseHunks } from './diff-service'
 const dirs: string[] = []
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
 function repo() {
@@ -38,4 +38,9 @@ it('flags oversized files instead of returning unbounded content', async () => {
   const diff = await getDiff(cwd, { kind: 'uncommitted' })
   expect(diff.truncated).toBe(true)
   expect(diff.files[0]).toMatchObject({ truncated: true, additions: 10001, hunks: [] })
+})
+
+it('does not read the second patch header of a type change as content', () => {
+  const patch = 'diff --git a/x b/x\ndeleted file mode 100644\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-text\ndiff --git a/x b/x\nnew file mode 120000\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+target\n'
+  expect(parseHunks(patch).map(hunk => hunk.lines.map(line => line.text))).toEqual([['text'], ['target']])
 })
