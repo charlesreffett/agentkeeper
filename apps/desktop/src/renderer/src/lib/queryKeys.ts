@@ -1,4 +1,11 @@
 export const queryKeys = {
+  reviewNotes: { list: (session: string) => ['reviewNotes', session] as const },
+  diffs: {
+    all: () => ['diffs'] as const,
+    source: (worktree: string, source: import('@shared/diffs').DiffSource) => ['diffs', worktree, 'source', source] as const,
+    turns: (worktree: string) => ['diffs', worktree, 'turns'] as const,
+    commits: (worktree: string) => ['diffs', worktree, 'commits'] as const,
+  },
  voice:(...parts:string[])=>['voice',...parts] as const,
   pricing: {
     table: () => ['pricing', 'table'] as const,

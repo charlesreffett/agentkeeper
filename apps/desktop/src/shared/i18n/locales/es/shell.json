@@ -174,5 +174,33 @@
     "space": "Espacio",
     "tab": "Tabulador",
     "escape": "Esc"
+  },
+  "diff": {
+    "title": "Diferencias",
+    "source": "Origen de diferencias",
+    "uncommitted": "Sin confirmar",
+    "branch": "Rama frente a base",
+    "turn": "Turno {n}",
+    "otherWriters": "Otros autores",
+    "refresh": "Actualizar",
+    "find": "Buscar en diferencias (⌘/Ctrl+F)",
+    "split": "Vista dividida",
+    "files": "archivos",
+    "truncated": "Se omitió contenido por los límites de tamaño.",
+    "loading": "Cargando diferencias…",
+    "empty": "Sin cambios.",
+    "binary": "Archivo binario",
+    "open": "Abrir diferencias",
+    "selectLines": "Haz clic en un número de línea; Mayús-clic para seleccionar un rango.",
+    "contiguous": "Selecciona líneas visibles consecutivas de un bloque.",
+    "note": "Nota de revisión",
+    "addNote": "Añadir nota",
+    "outdated": "Desactualizada: fragmento no encontrado o ambiguo.",
+    "resolve": "Resolver",
+    "sendNotes": "Enviar {n} notas al editor",
+    "revert": "Revertir turno",
+    "revertPreview": "¿Revertir los cambios de este turno en estos archivos? Una instantánea permitirá deshacerlo.",
+    "confirmRevert": "Confirmar reversión",
+    "undoRevert": "Deshacer última reversión"
   }
 }

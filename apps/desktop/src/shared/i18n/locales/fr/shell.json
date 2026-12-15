@@ -174,5 +174,33 @@
     "space": "Espace",
     "tab": "Tab",
     "escape": "Échap"
+  },
+  "diff": {
+    "title": "Différences",
+    "source": "Source des différences",
+    "uncommitted": "Non validées",
+    "branch": "Branche et base",
+    "turn": "Tour {n}",
+    "otherWriters": "Autres auteurs",
+    "refresh": "Actualiser",
+    "find": "Rechercher dans les différences (⌘/Ctrl+F)",
+    "split": "Vue divisée",
+    "files": "fichiers",
+    "truncated": "Du contenu a été omis en raison des limites de taille.",
+    "loading": "Chargement des différences…",
+    "empty": "Aucune modification.",
+    "binary": "Fichier binaire",
+    "open": "Ouvrir les différences",
+    "selectLines": "Cliquez sur un numéro de ligne ; Maj-clic pour sélectionner une plage.",
+    "contiguous": "Sélectionnez des lignes visibles consécutives dans un bloc.",
+    "note": "Note de révision",
+    "addNote": "Ajouter une note",
+    "outdated": "Obsolète : extrait introuvable ou ambigu.",
+    "resolve": "Résoudre",
+    "sendNotes": "Envoyer {n} notes au rédacteur",
+    "revert": "Annuler le tour",
+    "revertPreview": "Annuler les modifications de ce tour dans ces fichiers ? Un instantané permettra de rétablir les changements.",
+    "confirmRevert": "Confirmer l’annulation",
+    "undoRevert": "Rétablir la dernière annulation"
   }
 }

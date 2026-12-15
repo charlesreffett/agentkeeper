@@ -1,3 +1,5 @@
+import type { ReviewNote, NewReviewNote } from './diffs'
+import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 // Shared between main, preload, and renderer. Pure types/constants only — no
 // runtime imports from Electron or Node.
 
@@ -1834,6 +1836,18 @@ export interface AgentKeeperApi {
   dialog: {
     openFiles: () => Promise<Attachment[]>
   }
+  reviewNotes: {
+    list: (session: string) => Promise<ReviewNote[]>
+    add: (note: NewReviewNote) => Promise<ReviewNote>
+    status: (session: string, id: string, status: ReviewNote['status']) => Promise<void>
+    compose: (session: string, ids: string[]) => Promise<string>
+  }
+  diffs: {
+    revert: (worktree: string, agent: string, turn: number) => Promise<{ undoTurn: number }>
+    get: (worktree: string, source: DiffSource) => Promise<DiffResult>
+    turns: (worktree: string) => Promise<TurnSnapshot[]>
+    commits: (worktree: string, limit?: number) => Promise<DiffCommit[]>
+  }
   git: {
     getBranch: (projectPath: string) => Promise<string | null>
     getStatus: (projectPath: string) => Promise<GitStatus>
@@ -2111,6 +2125,14 @@ export const IPC_CHANNELS = {
   agenciesSetFallbackModel: 'agencies:setFallbackModel',
   agencyScaling: 'agencies:scaling',
   dialogOpenFiles: 'dialog:openFiles',
+  reviewNotesList: 'reviewNotes:list',
+  reviewNotesAdd: 'reviewNotes:add',
+  reviewNotesStatus: 'reviewNotes:status',
+  reviewNotesCompose: 'reviewNotes:compose',
+  diffsRevert: 'diffs:revert',
+  diffsGet: 'diffs:get',
+  diffsTurns: 'diffs:turns',
+  diffsCommits: 'diffs:commits',
   gitGetBranch: 'git:getBranch',
   gitGetStatus: 'git:getStatus',
   gitStageFiles: 'git:stageFiles',

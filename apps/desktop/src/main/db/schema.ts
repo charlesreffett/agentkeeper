@@ -305,3 +305,32 @@ export const planSteps = sqliteTable('plan_steps', {
   completedAt: integer('completed_at'),
   failedAt: integer('failed_at'),
 })
+
+export const turnSnapshots = sqliteTable('turn_snapshots', {
+  agentLocalId: text('agent_local_id').notNull().references(() => agents.localId, { onDelete: 'cascade' }),
+  turn: integer('turn').notNull(),
+  worktreePath: text('worktree_path').notNull(),
+  startRef: text('start_ref'),
+  endRef: text('end_ref'),
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+  otherWritersDetected: integer('other_writers_detected', { mode: 'boolean' }).notNull().default(false),
+  skipReason: text('skip_reason'),
+}, t => [primaryKey({ columns: [t.agentLocalId, t.turn] })])
+
+export const reviewNotes = sqliteTable('review_notes', {
+  id: text('id').primaryKey(),
+  sessionLocalId: text('session_local_id').notNull().references(() => sessions.localId, { onDelete: 'cascade' }),
+  agentLocalId: text('agent_local_id'),
+  worktreePath: text('worktree_path').notNull(),
+  source: text('source', { mode: 'json' }).$type<import('../../shared/diffs').DiffSource>().notNull(),
+  file: text('file').notNull(),
+  startLine: integer('start_line').notNull(),
+  endLine: integer('end_line').notNull(),
+  side: text('side').$type<'old' | 'new'>().notNull(),
+  snippet: text('snippet').notNull(),
+  body: text('body').notNull(),
+  status: text('status').$type<'draft' | 'sent' | 'resolved' | 'archived'>().notNull().default('draft'),
+  createdAt: integer('created_at').notNull(),
+  sentAt: integer('sent_at'),
+})

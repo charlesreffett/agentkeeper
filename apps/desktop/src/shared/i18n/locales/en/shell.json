@@ -174,5 +174,33 @@
     "space": "Space",
     "tab": "Tab",
     "escape": "Esc"
+  },
+  "diff": {
+    "title": "Diff",
+    "source": "Diff source",
+    "uncommitted": "Uncommitted",
+    "branch": "Branch vs. base",
+    "turn": "Turn {n}",
+    "otherWriters": "Other writers",
+    "refresh": "Refresh",
+    "find": "Find in diff (⌘/Ctrl+F)",
+    "split": "Split view",
+    "files": "files",
+    "truncated": "Some content was omitted because of size limits.",
+    "loading": "Loading diff…",
+    "empty": "No changes.",
+    "binary": "Binary file",
+    "open": "Open diff",
+    "selectLines": "Click a line number; Shift-click to select a range.",
+    "contiguous": "Select consecutive visible lines within one hunk.",
+    "note": "Review note",
+    "addNote": "Add note",
+    "outdated": "Outdated: snippet not found or ambiguous.",
+    "resolve": "Resolve",
+    "sendNotes": "Send {n} notes to composer",
+    "revert": "Revert turn",
+    "revertPreview": "Reverse this turn’s changes in these files? A snapshot will allow undo.",
+    "confirmRevert": "Confirm revert",
+    "undoRevert": "Undo last revert"
   }
 }

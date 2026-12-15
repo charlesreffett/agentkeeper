@@ -1,3 +1,4 @@
+import { beginTurn, endTurn, takeRevertNotice } from './turn-snapshots'
 import { webContents } from 'electron'
 import { notifyMobileSessionsChanged, pushToMobile } from './mobile-push'
 import { scheduleUsageScan } from './usage/scanner'
@@ -476,6 +477,14 @@ function isOrphanNotificationResult(msg: { type: string }, session: ActiveSessio
   )
 }
 
+async function beginRecording(session: ActiveSession): Promise<void> {
+  const worktree = session.worktreePath ?? (isGeneralProject(session.projectPath) ? null : session.projectPath)
+  if (!worktree) return
+  await beginTurn(session.agentLocalId, worktree)
+  // Stopped while the snapshot ran: the stream's own cleanup may be done already.
+  if (session.abortController.signal.aborted && !session.superseded) await endTurn(session.agentLocalId)
+}
+
 async function consumeStream(session: ActiveSession): Promise<void> {
   let restartScheduled = false
   try {
@@ -564,6 +573,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
             if (session.turnMessage === null && entry.message) {
               session.turnMessage = entry.message
               session.turnProgressed = false
+              await beginRecording(session)
             }
             markDelivered(session, entry)
           }
@@ -573,6 +583,8 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       // Persist latest TodoWrite state so plan progress survives restarts.
       const rawMsg = msg as unknown as Record<string, unknown>
       if (rawMsg['type'] === 'assistant') {
+        // A finished background task resumes Claude without any input.
+        if (session.harnessId === 'claude-code' && session.turnMessage === null && !rawMsg['parent_tool_use_id']) await beginRecording(session)
         const content = (rawMsg['message'] as Record<string, unknown> | undefined)?.['content'] as unknown[] | undefined
         if (Array.isArray(content)) {
           if (!rawMsg['parent_tool_use_id'] && !rawMsg['isMeta'] && !rawMsg['isSidechain']) {
@@ -615,6 +627,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
       }
 
       if (msg.type === 'result') {
+        await endTurn(session.agentLocalId)
         const resultFailure = harnessResultFailure(msg)
         if (resultFailure) throw new Error(resultFailure)
         session.turnMessage = null
@@ -799,6 +812,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
   } finally {
     clearBackgroundPark(session)
     if (session.superseded) return
+    await endTurn(session.agentLocalId)
     const now = Date.now()
     // Guard against clobbering a replacement session started by editAndRerun.
     // active.delete + sendInput in editAndRerun can race with this finally block:
@@ -995,7 +1009,7 @@ export async function startSession(
   let session: ActiveSession | undefined
   const inputDelivery = getHarness(harnessId).capabilities.inputDelivery ?? 'next-turn'
   const inputControl: HarnessInputControl = {}
-  const input = new AsyncQueue<UserInput>((message) => {
+  const input = new AsyncQueue<UserInput>(async (message) => {
     if (!session) return
     noteDelivered(session, message)
     const queued = message.uuid ? inputQueue.findByDelivery(session.agentLocalId, message.uuid) : undefined
@@ -1012,6 +1026,12 @@ export async function startSession(
     session.turnMessage = message
     session.turnProgressed = false
     if (queued) markDelivered(session, queued)
+    await beginRecording(session)
+    const revertNotice = takeRevertNotice(session.agentLocalId)
+    if (revertNotice) {
+      const content = message.message.content
+      message.message.content = typeof content === 'string' ? `${content}\n\n${revertNotice}` : [...(content as unknown[]), { type: 'text', text: revertNotice }]
+    }
   })
   if (extras.recovering && !usageLimitHolds.isRetrying(agentLocalId)) throw new Error(t('errors.agent.recoveryWasCancelled'))
   const existingAgent = registry.getAgent(agentLocalId)
@@ -1808,6 +1828,8 @@ async function restartIdle(
 
 function supersede(live: ActiveSession) {
   live.superseded = true
+  // Queued ahead of the replacement's first snapshot by the worktree lock.
+  void endTurn(live.agentLocalId)
   live.interrupted = true
   active.delete(live.agentLocalId)
   live.input.close()

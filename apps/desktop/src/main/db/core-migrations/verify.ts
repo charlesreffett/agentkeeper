@@ -1,6 +1,8 @@
 import type { Schema } from './Schema'
 
 const requiredSchema: Readonly<Record<string, readonly string[]>> = {
+  review_notes: ['id', 'session_local_id', 'worktree_path', 'source', 'file', 'start_line', 'end_line', 'side', 'snippet', 'body', 'status', 'created_at', 'sent_at'],
+  turn_snapshots: ['agent_local_id', 'turn', 'worktree_path', 'start_ref', 'end_ref', 'started_at', 'ended_at', 'other_writers_detected', 'skip_reason'],
   projects: ['path', 'name', 'remotes', 'last_opened_at', 'sort_order'],
   sessions: ['local_id', 'project_path', 'harness_id', 'initial_prompt', 'status', 'last_activity_at', 'last_user_message_at'],
   agents: ['local_id', 'session_local_id', 'sdk_session_id', 'transcript_history', 'handoff', 'harness_id', 'model', 'is_entry_point', 'status'],

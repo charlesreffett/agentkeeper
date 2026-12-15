@@ -11,6 +11,8 @@ const h = vi.hoisted(() => {
   return { sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string }
 })
 
+vi.mock('./turn-snapshots', () => ({ beginTurn: vi.fn(async () => {}), endTurn: vi.fn(async () => {}), takeRevertNotice: () => null }))
+
 vi.mock('./context-store', () => ({
   storedImages: () => [], digest: (s: string) => s, readContext: () => null, writeContext: vi.fn(), rememberLine: vi.fn(), captureImages: vi.fn(), imageIds: () => [],
 }))

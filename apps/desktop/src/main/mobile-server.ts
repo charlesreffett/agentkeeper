@@ -440,7 +440,7 @@ export function startMobileServer(port: number, secretKey: string): http.Server 
         return
       }
       await removeSessionFromPlans(session.projectPath, session.localId).catch(() => {})
-      sessionRegistry.deleteSession(session.localId)
+      await sessionRegistry.deleteSession(session.localId)
       send(res, 200, { ok: true })
       return
     }

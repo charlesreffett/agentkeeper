@@ -102,6 +102,14 @@
       "checksum": "879f40c00aab20bdf34fa5d4a87648f33e9166ac2e976cebb05f96a47c388689",
       "file": "core-migrations/014_task_cleanup.ts",
       "sha256": "63a6d2a4e4821f9a74f8c81fabd0a5f8db29bea6bc876829bccd82a224ab02fd"
+    },
+    {
+      "id": 15,
+      "name": "turn-snapshots",
+      "epoch": 1,
+      "checksum": "9920e8c5c80d76826647fb301f6da02b811695b3d524494b06e95b813e5fb75f",
+      "file": "core-migrations/015_turn_snapshots.ts",
+      "sha256": "ba21c831659e813bbe6b2933cc1b75664b496986e5fa1b866d04eb9480afb8dd"
     }
   ],
   "bridges": [

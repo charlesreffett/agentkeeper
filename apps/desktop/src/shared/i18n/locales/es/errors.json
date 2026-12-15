@@ -329,5 +329,22 @@
     "alreadyCleaning": "Este árbol de trabajo ya se está limpiando.",
     "cleanupActionFailed": "Falló una acción de limpieza del árbol de trabajo.",
     "pathReused": "La ruta del árbol de trabajo se reutilizó después de la limpieza; se conservó la nueva carpeta."
+  },
+  "diffs": {
+    "notGitProject": "No es un proyecto de Git.",
+    "untrackedTooLarge": "Los archivos sin seguimiento superan el límite de {mb} MB para instantáneas.",
+    "agentWorking": "Un agente está trabajando en este worktree. Espera a que termine su turno.",
+    "snapshotsUnavailable": "Las instantáneas de este turno no están disponibles.",
+    "snapshotFailed": "No se pudo capturar el worktree.",
+    "nothingToRevert": "Este turno no tiene cambios que revertir.",
+    "revertConflict": "El parche inverso entra en conflicto con los cambios actuales. No se modificó ningún archivo del worktree.",
+    "alreadyReverted": "Estos cambios ya se han revertido.",
+    "wrongWorktree": "Este turno no pertenece a este worktree.",
+    "turnNotFinished": "Este turno no ha terminado.",
+    "invalidNote": "La nota de revisión no es válida.",
+    "noteWrongWorktree": "La nota de revisión no pertenece al worktree de esta sesión.",
+    "noteWrongAgent": "El agente no pertenece a esta sesión.",
+    "noNotesSelected": "No hay notas de revisión seleccionadas.",
+    "notesChanged": "Las notas de revisión han cambiado. Actualiza antes de enviar."
   }
 }
