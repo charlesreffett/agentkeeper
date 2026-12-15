@@ -127,6 +127,7 @@ export interface CodexTurnInput {
 
 export interface CodexAppServerRun {
   bin: string
+  configArgs?: string[]
   env: Record<string, string>
   options: HarnessSessionOptions
   /** First turn, then each later one; undefined ends the session. */
@@ -199,7 +200,7 @@ export async function* runCodexAppServerSession(run: CodexAppServerRun): AsyncIt
   const { options } = run
   const signal = options.abortController?.signal
   const approvals: HarnessApprovalChannel | undefined = options.approvals
-  const child = spawnHarnessProcess(run.bin, ['app-server'], { cwd: options.cwd, env: run.env, signal })
+  const child = spawnHarnessProcess(run.bin, [...(run.configArgs ?? []), 'app-server'], { cwd: options.cwd, env: run.env, signal })
   let stderr = ''
   child.stderr.setEncoding('utf8')
   child.stderr.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-4_000) })
