@@ -58,8 +58,8 @@ it('checkpoints sequential outputs and retries from the failed step', async () =
 
 it('blocks an interrupted non-idempotent attempt on recovery', async () => {
   const raw = getRawSqlite()
-  raw.prepare(`INSERT INTO workflow_runs (id, project_path, workflow_id, definition_hash, definition, trigger, inputs, status)
-    VALUES ('interrupted', '/project', 'test', ?, ?, '{}', '{}', 'running')`)
+  raw.prepare(`INSERT INTO workflow_runs (id, project_path, project_identity, workflow_id, definition_hash, definition, trigger, inputs, status)
+    VALUES ('interrupted', '/project', '/project', 'test', ?, ?, '{}', '{}', 'running')`)
     .run(definition.hash, JSON.stringify(definition.definition))
   raw.exec(`INSERT INTO workflow_steps (run_id, step_id, attempt, status, started_at)
     VALUES ('interrupted', 'first', 1, 'running', 1)`)
@@ -74,8 +74,8 @@ it('blocks an interrupted non-idempotent attempt on recovery', async () => {
 
 it('checkpoints a waiting attempt as running before reentering its executor', async () => {
   const raw = getRawSqlite()
-  raw.prepare(`INSERT INTO workflow_runs (id, project_path, workflow_id, definition_hash, definition, trigger, inputs, status)
-    VALUES ('waiting-test', '/project', 'test', ?, ?, '{}', '{}', 'waiting')`)
+  raw.prepare(`INSERT INTO workflow_runs (id, project_path, project_identity, workflow_id, definition_hash, definition, trigger, inputs, status)
+    VALUES ('waiting-test', '/project', '/project', 'test', ?, ?, '{}', '{}', 'waiting')`)
     .run(definition.hash, JSON.stringify(definition.definition))
   raw.exec(`INSERT INTO workflow_steps (run_id, step_id, attempt, status, output, started_at)
     VALUES ('waiting-test', 'first', 1, 'waiting', '"checkpoint"', 1)`)
@@ -154,5 +154,20 @@ it('keeps another engine from resuming a live waiting run', async () => {
   } finally {
     release(42)
     await vi.waitFor(() => expect(primary.get(id)?.status).toBe('succeeded'))
+  }
+})
+
+it('uses one workflow identity for a project and its symlink', async () => {
+  const alias = path.join(directory, 'alias')
+  await fs.symlink(directory, alias, 'junction')
+  getRawSqlite().prepare('INSERT INTO projects (path, name, last_opened_at) VALUES (?, ?, 1)').run(directory, 'Project')
+  const file = { ...definition, id: 'alias-test' }
+  const engine = new WorkflowEngine(({ signal }) => new Promise((_, reject) =>
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })))
+  const id = engine.start(directory, file, { manual: true }, {})
+  try {
+    expect(() => engine.start(alias, file, { manual: true }, {})).toThrow('active run')
+  } finally {
+    engine.cancel(id)
   }
 })

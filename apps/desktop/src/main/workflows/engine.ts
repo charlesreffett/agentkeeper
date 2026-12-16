@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { workflowDefinitionSchema, type WorkflowStep } from '../../shared/workflow'
+import { canonicalPath } from '../canonical-path'
 import { getDb } from '../db'
 import { workflowRuns, workflowSteps } from '../db/schema'
 import { createPlan, getPlan, updatePlan } from '../plans'
@@ -85,19 +86,20 @@ export class WorkflowEngine {
     }
 
     const serializedInputs = JSON.stringify(z.record(z.string(), z.json()).parse(inputs))
-    if (!definition.allowOverlap) this.requireSettled(projectPath, file.id)
+    const projectIdentity = canonicalPath(projectPath)
+    if (!definition.allowOverlap) this.requireSettled(projectIdentity, file.id)
 
     const id = randomUUID()
     const db = getDb()
     db.transaction((tx) => {
       if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid, ownerStartedAt: workflowRuns.ownerStartedAt }).from(workflowRuns).where(and(
-        eq(workflowRuns.projectPath, projectPath), eq(workflowRuns.workflowId, file.id),
+        eq(workflowRuns.projectIdentity, projectIdentity), eq(workflowRuns.workflowId, file.id),
         or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
       )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run))) {
         throw new Error('Workflow already has an active run')
       }
       tx.insert(workflowRuns).values({
-        id, projectPath, workflowId: file.id, definitionHash: file.hash,
+        id, projectPath, projectIdentity, workflowId: file.id, definitionHash: file.hash,
         definition: JSON.stringify(definition), trigger: JSON.stringify(trigger),
         inputs: serializedInputs, status: 'queued',
       }).run()
@@ -132,7 +134,7 @@ export class WorkflowEngine {
     const run = this.get(id)
     if (!run || run.status !== 'failed' || this.active.has(id) || unsettled.has(id)) throw new Error('Run is unavailable for retry')
     const definition = workflowDefinitionSchema.parse(JSON.parse(run.definition))
-    if (!definition.allowOverlap) this.requireSettled(run.projectPath, run.workflowId)
+    if (!definition.allowOverlap) this.requireSettled(run.projectIdentity, run.workflowId)
     const steps = definition.steps.map((step) => step.id)
     const index = steps.indexOf(stepId)
     if (index < 0 || !this.attempts(id).some((attempt) => attempt.stepId === stepId)) {
@@ -144,7 +146,7 @@ export class WorkflowEngine {
         throw new Error('Run is unavailable for retry')
       }
       if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid, ownerStartedAt: workflowRuns.ownerStartedAt }).from(workflowRuns).where(and(
-        eq(workflowRuns.projectPath, run.projectPath), eq(workflowRuns.workflowId, run.workflowId),
+        eq(workflowRuns.projectIdentity, run.projectIdentity), eq(workflowRuns.workflowId, run.workflowId),
         or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
       )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run))) {
         throw new Error('Workflow already has an active run')
@@ -191,10 +193,10 @@ export class WorkflowEngine {
     }
   }
 
-  private requireSettled(projectPath: string, workflowId: string): void {
+  private requireSettled(projectIdentity: string, workflowId: string): void {
     for (const id of unsettled.keys()) {
       const run = this.get(id)
-      if (run?.projectPath === projectPath && run.workflowId === workflowId && !activeStatuses.some((status) => status === run.status)) {
+      if (run?.projectIdentity === projectIdentity && run.workflowId === workflowId && !activeStatuses.some((status) => status === run.status)) {
         throw new Error('Previous workflow executor is still stopping')
       }
     }

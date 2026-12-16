@@ -361,6 +361,7 @@ export const remoteAudit = sqliteTable('remote_audit', {
 export const workflowRuns = sqliteTable('workflow_runs', {
   id: text('id').primaryKey().notNull(),
   projectPath: text('project_path').notNull(),
+  projectIdentity: text('project_identity').notNull(),
   workflowId: text('workflow_id').notNull(),
   definitionHash: text('definition_hash').notNull(),
   definition: text('definition').notNull(),

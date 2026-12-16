@@ -464,6 +464,7 @@ CREATE INDEX remote_audit_created_idx ON remote_audit(created_at);
 CREATE TABLE workflow_runs (
   id TEXT PRIMARY KEY NOT NULL,
   project_path TEXT NOT NULL,
+  project_identity TEXT NOT NULL,
   workflow_id TEXT NOT NULL,
   definition_hash TEXT NOT NULL,
   definition TEXT NOT NULL,
