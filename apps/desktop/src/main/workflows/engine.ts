@@ -17,7 +17,7 @@ const activeStatuses = ['queued', 'running', 'waiting'] as const
 const unsettled = new Map<string, Promise<unknown>>()
 
 function processStart(pid: number): string {
-  const options = { encoding: 'utf8' as const, timeout: 3000, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } }
+  const options = { encoding: 'utf8' as const, timeout: 3000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }
   return (process.platform === 'win32'
     ? execFileSync('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-Command',
