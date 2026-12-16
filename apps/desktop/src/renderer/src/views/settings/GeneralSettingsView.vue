@@ -14,7 +14,7 @@ import { t } from '@/i18n'
 type GeneralDraft = Pick<AppSettings,
   'defaultUseWorktree' | 'gitSwitchWithoutSoftReject' | 'sessionExpiryEnabled' |
   'sessionExpiryDays' | 'notifications' | 'notificationSound' |
-  'composerPredictionsEnabled' | 'midTurnDelivery'>
+  'autoOpenDiff' | 'composerPredictionsEnabled' | 'midTurnDelivery'>
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<GeneralDraft | null>(null)
@@ -34,6 +34,7 @@ function selectGeneral(settings: AppSettings): GeneralDraft {
     sessionExpiryDays: settings.sessionExpiryDays,
     notifications: settings.notifications,
     notificationSound: settings.notificationSound,
+    autoOpenDiff: settings.autoOpenDiff,
     composerPredictionsEnabled: settings.composerPredictionsEnabled,
     midTurnDelivery: settings.midTurnDelivery,
   }
@@ -91,6 +92,7 @@ useSettingsLeavePrompt(isDirty, save)
               <option v-for="days in [1, 3, 7, 14, 21, 30]" :key="days" :value="days">{{ t('settings.general.days', {}, days) }}</option><option :value="null">{{ t('settings.general.never') }}</option>
             </select>
           </label>
+          <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.autoOpenDiff') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.autoOpenDiffHint') }}</span></span><Switch v-model="draft.autoOpenDiff" :aria-label="t('settings.general.autoOpenDiff')" /></label>
         </div>
       </section>
 

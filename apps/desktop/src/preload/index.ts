@@ -468,6 +468,7 @@ const api: AgentKeeperApi = {
     },
     onOpenFile: (handler: (filePath: string) => void): () => void =>
       onChannel<string>('plugin:open-file', handler),
+    replayUiContributions: () => invoke(IPC_CHANNELS.pluginsReplayUi) as Promise<void>,
     onUiContribution: (
       handler: (data: { pluginId: string; slot: string; contribution: unknown }) => void
     ): (() => void) =>

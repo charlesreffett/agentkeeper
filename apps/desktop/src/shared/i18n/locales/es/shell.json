@@ -158,6 +158,7 @@
     "toggleRightPanel": "Mostrar u ocultar el panel derecho"
   },
   "rightPanel": {
+    "reopenPluginTabs": "Volver a abrir pestañas de complementos",
     "label": "Panel derecho",
     "resize": "Cambiar el tamaño del panel derecho",
     "files": "Archivos",

@@ -16,6 +16,7 @@ import {
   type WorkItemProvider,
 } from '@agentkeeper/sdk'
 import type { WorkItemRegistryFull } from './plugins.js'
+import { appWebContents } from './app-web-contents.js'
 import { getRawSqlite } from './db/index.js'
 import { recentProjectsStore } from './store.js'
 import { detectRemoteSources } from './git.js'
@@ -507,6 +508,11 @@ export class PluginHost {
 
       case 'ui.contribute':
         if (!this.hasPermission('ui')) { this.deny(message.id, 'Missing ui permission'); break }
+        if (message.slot === 'session.detail.tabs' &&
+          !this.manifest.renderer?.views.some(view => view === message.contribution.view)) {
+          this.deny(message.id, 'Session tab must name a declared renderer view')
+          break
+        }
         if (!this.uiContributions.has(message.registrationId)) {
           assertResourceCapacity('UI contribution', this.uiContributions.size, PLUGIN_HOST_LIMITS.uiContributions)
         }
@@ -659,9 +665,8 @@ export class PluginHost {
   }
 
   private sendUiContribution(payload: Record<string, unknown>): void {
-    if (this.webContents && !this.webContents.isDestroyed()) {
-      this.webContents.send('plugin:ui-contribution', payload)
-    }
+    const targets = this.webContents && !this.webContents.isDestroyed() ? [this.webContents] : appWebContents()
+    for (const contents of targets) contents.send('plugin:ui-contribution', payload)
   }
 
   private rememberExpiredResponse(id: string): void {
@@ -728,6 +733,9 @@ export class PluginHost {
     }
     this.eventListeners.clear()
     this.registeredCommands.clear()
+    for (const registrationId of this.uiContributions.keys()) {
+      this.sendUiContribution({ action: 'remove', pluginId: this.manifest.id, registrationId })
+    }
     this.uiContributions.clear()
     this.workItemOwnership.dispose()
 

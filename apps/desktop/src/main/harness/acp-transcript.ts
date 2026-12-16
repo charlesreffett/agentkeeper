@@ -88,7 +88,8 @@ export function acpUpdatesToTranscriptEvents(sessionId: string, updates: unknown
         if (!id) break
         const call = { name: String(update['title'] ?? update['kind'] ?? 'tool'), input: update['rawInput'] ?? {} }
         toolCalls.set(id, call)
-        open('assistant').push({ type: 'tool_use', id, ...call })
+        const toolKind = typeof update['kind'] === 'string' ? update['kind'] : undefined
+        open('assistant').push({ type: 'tool_use', id, ...call, ...(toolKind ? { toolKind } : {}) })
         const status = update['status']
         if (status === 'completed' || status === 'failed') {
           finishedTools.add(id)

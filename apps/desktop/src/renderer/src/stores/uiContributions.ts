@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
-import type { UIContribution, UISlot } from '@agentkeeper/sdk'
+import { computed, reactive } from 'vue'
+import { pluginTabId } from '@/lib/sessionRail'
+import type { SessionDetailTabContribution, UIContribution, UISlot } from '@agentkeeper/sdk'
 
 const UI_SLOTS = new Set<UISlot>([
   'sidebar.primary',
@@ -11,14 +12,15 @@ const UI_SLOTS = new Set<UISlot>([
   'roleTemplates',
 ])
 
-type OwnedContribution = UIContribution & { pluginId: string; registrationId: string }
+type OwnedContribution = UIContribution & { view?: string; pluginId: string; registrationId: string }
 
-function isContribution(value: unknown): value is UIContribution {
+function isContribution(value: unknown): value is UIContribution & { view?: string } {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const contribution = value as Record<string, unknown>
   return typeof contribution.id === 'string' && contribution.id.length > 0 && contribution.id.length <= 256
     && (contribution.label === undefined || (typeof contribution.label === 'string' && contribution.label.length <= 512))
     && (contribution.icon === undefined || (typeof contribution.icon === 'string' && contribution.icon.length <= 256))
+    && (contribution.view === undefined || (typeof contribution.view === 'string' && contribution.view.length > 0 && contribution.view.length <= 256))
     && (contribution.order === undefined || (typeof contribution.order === 'number' && Number.isFinite(contribution.order)))
 }
 
@@ -27,7 +29,8 @@ export const useUIContributionsStore = defineStore('uiContributions', () => {
 
   function contribute(pluginId: string, registrationId: string, slot: string, value: unknown): () => void {
     if (!pluginId || pluginId.length > 256 || !registrationId || registrationId.length > 256
-      || !UI_SLOTS.has(slot as UISlot) || !isContribution(value)) {
+      || !UI_SLOTS.has(slot as UISlot) || !isContribution(value)
+      || (slot === 'session.detail.tabs' && !value.view)) {
       return () => {}
     }
     const typedSlot = slot as UISlot
@@ -62,11 +65,17 @@ export const useUIContributionsStore = defineStore('uiContributions', () => {
     }
   }
 
-  function getSlot(slot: UISlot): UIContribution[] {
-    return [...(slots.get(slot) ?? [])]
-      .sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
-      .map(({ pluginId: _, registrationId: __, ...contribution }) => contribution)
+  function ordered(slot: UISlot) {
+    return [...(slots.get(slot) ?? [])].sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
   }
 
-  return { contribute, remove, revokePlugin, getSlot }
+  function getSlot(slot: UISlot): UIContribution[] {
+    return ordered(slot).map(({ pluginId: _, registrationId: __, ...contribution }) => contribution)
+  }
+
+  const sessionTabs = computed(() => ordered('session.detail.tabs')
+    .filter((tab): tab is OwnedContribution & SessionDetailTabContribution => !!tab.view)
+    .map(tab => ({ ...tab, tabId: pluginTabId(tab.pluginId, tab.id) })))
+
+  return { contribute, remove, revokePlugin, getSlot, sessionTabs }
 })

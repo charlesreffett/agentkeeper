@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import {normalizeVoice} from "@shared/voice-settings"
-import { DEFAULT_BROWSER_SETTINGS } from '@shared/browser'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import LiveSessionView from '@/views/LiveSessionView.vue'
@@ -14,8 +13,9 @@ import { useRailShortcuts } from '@/composables/useRailShortcuts'
 import { useSessionStore } from '@/stores/sessions'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { defaultModelFor } from '@/composables/useModelMemory'
-import { isGeneralProject, type AppSettings } from '@shared/ipc-contract'
-import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE } from '@shared/theme'
+import { isGeneralProject } from '@shared/ipc-contract'
+import { useSettingsQuery } from '@/composables/useSettingsQuery'
+import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
 
 const route = useRoute()
@@ -32,7 +32,7 @@ useRailShortcuts((action) => {
   if (action === 'toggle') rightPanel.open = !rightPanel.open
   else if (action === 'focus') rightPanel.toggleFocus()
   else if (action !== 'close') rightPanel.reveal(action)
-  else if (rightPanel.open && rightPanel.opened.some((tab) => tab.id === rightPanel.activeTab)) rightPanel.closeTab(rightPanel.activeTab)
+  else if (rightPanel.open && rightPanel.canCloseActiveTab) rightPanel.closeTab(rightPanel.activeTab)
   else return false
   return true
 })
@@ -70,35 +70,37 @@ function setLeftCollapsed(v: boolean) {
 
 // ── Session loading ──────────────────────────────────────────────────────────
 
-const settings = ref<AppSettings>({
- voice:normalizeVoice(),
-  browser: DEFAULT_BROWSER_SETTINGS,
-  locale: 'en',
-  localeChosen: false,
-  regionalFormat: 'match',
-  defaultSessionLanguage: 'app',
-  pluginDeveloperMode: false,
-  defaultModel: 'default',
-  defaultEffort: 'medium',
-  defaultUseWorktree: false,
-  composerPredictionsEnabled: false,
-  midTurnDelivery: 'queue',
-  taskCleanupTrigger: 'ask',
-  sessionExpiryEnabled: false,
-  sessionExpiryDays: 14,
-  usageRetentionDays: 90,
-  usagePendingPruneAfter: null,
-  theme: 'dark',
-  themes: DEFAULT_THEMES,
-  uiFontSize: UI_FONT_SIZE.default,
-  codeFontSize: CODE_FONT_SIZE.default,
-  translucentSidebar: false,
-  pointerCursors: true,
-  notifications: 'all',
-  notificationSound: 'chime',
-  mcpServers: [],
-  harnessUpdateChecks: true,
-})
+const { settings } = useSettingsQuery()
+const queryClient = useQueryClient()
+const railSpace = ref<HTMLElement | null>(null)
+
+function roomForSplit() {
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  return !!railSpace.value && railSpace.value.getBoundingClientRect().width >= 40 * rem
+}
+
+watch([() => rightPanel.autoDiffCandidate, id, repositoryPath], async ([candidate, routeId, path], [previous], onCleanup) => {
+  if (!candidate || candidate === previous || candidate.id !== routeId || !path || !roomForSplit()) return
+  let stale = false
+  onCleanup(() => { stale = true })
+  const source = { kind: 'uncommitted' } as const
+  try {
+    const options = settings.value ?? await queryClient.fetchQuery({
+      queryKey: queryKeys.settings.app(),
+      queryFn: () => window.agentkeeper.settings.get(),
+    })
+    if (stale || options?.autoOpenDiff !== true) return
+    const diff = await queryClient.fetchQuery({
+      queryKey: queryKeys.diffs.source(path, source),
+      queryFn: () => window.agentkeeper.diffs.get(path, source),
+    })
+    if (!stale && settings.value?.autoOpenDiff !== false && diff.files.length && roomForSplit()) {
+      rightPanel.showAutomaticDiff(candidate.id)
+    }
+  } catch {
+    // A failed diff should not interrupt the session.
+  }
+}, { flush: 'sync' })
 
 const loading = ref(false)
 
@@ -185,14 +187,14 @@ onUnmounted(() => {
     />
 
     <!-- ── Center column ─────────────────────────────────────────────────── -->
-    <div data-rail-space class="rail-space relative flex min-w-0 flex-1 overflow-hidden">
+    <div ref="railSpace" data-rail-space class="rail-space relative flex min-w-0 flex-1 overflow-hidden">
       <FloatingChat :floating="floating" :session-id="id">
         <LiveSessionView
           v-if="sessionExists"
           :live-id="id"
           :floating="floating"
-          :composer-predictions-enabled="settings.composerPredictionsEnabled"
-          :mid-turn-delivery="settings.midTurnDelivery"
+          :composer-predictions-enabled="settings?.composerPredictionsEnabled"
+          :mid-turn-delivery="settings?.midTurnDelivery"
         />
         <div
           v-else-if="loading"

@@ -24,7 +24,7 @@ async function until(check, what, ms = 10_000) {
 async function launch(profile) {
   delete process.env.ELECTRON_RENDERER_URL
   const app = await _electron.launch({ executablePath: require('electron'), args: ['.'], env: { ...process.env, AGENTKEEPER_USER_DATA_DIR: profile, AGENTKEEPER_DEBUG_PORT: '0' } })
-  const window = await app.firstWindow()
+  const window = await app.firstWindow({ timeout: 20_000 })
   window.setDefaultTimeout(10_000)
   const errors = []
   window.on('pageerror', (error) => errors.push(error.message))
@@ -42,7 +42,9 @@ async function launch(profile) {
 ;(async () => {
   const site = await startFixture()
   const profile = temp('profile')
-  const repos = ['one', 'two'].map((name) => {
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ harnessUpdateChecks: false }))
+  const plugin = temp('plugin')
+  const repos = ['one', 'two', 'auto'].map((name) => {
     const repo = temp(name)
     const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=Rail test', '-c', 'user.email=rail@example.com', ...args])
     git('init', '-q', '-b', 'main')
@@ -70,6 +72,68 @@ async function launch(profile) {
     if (shots) fs.mkdirSync(shots, { recursive: true })
     await resize(1500)
     const [one, two] = [await draft(repos[0]), await draft(repos[1])]
+
+    await check('the first main-agent edit opens Diff and plugin tabs follow their lifecycle', async () => {
+      const id = await draft(repos[2])
+      await go(`#/sessions/${id}`)
+      await window.waitForFunction((id) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel')?.sessionId === id, id)
+      const finishTool = async (tool, failed = false, parent) => {
+        const uuid = `${tool}-${failed}-${parent ?? 'main'}`
+        await app.evaluate(({ BrowserWindow }, { id, tool, uuid, failed, parent }) => {
+          const send = (type, uuid, content) => BrowserWindow.getAllWindows()[0].webContents.send('session:event', {
+            sessionId: id, message: { type, uuid, parent_tool_use_id: parent, message: { content } },
+          })
+          send('assistant', `${uuid}-call`, [{ type: 'tool_use', id: uuid, name: tool, input: { file_path: 'auto.txt' } }])
+          send('user', uuid, [{ type: 'tool_result', tool_use_id: uuid, is_error: failed, content: 'finished' }])
+        }, { id, tool, uuid, failed, parent })
+        await window.waitForFunction(({ id, uuid }) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
+          .get('sessions').getSession(id).events.some(event => event.uuid === uuid), { id, uuid })
+      }
+
+      await finishTool('Bash')
+      await finishTool('Edit', true)
+      await finishTool('Edit', false, 'subagent')
+      assert.equal(await rail().count(), 0)
+      await finishTool('Edit')
+      await rail().getByText('after auto').waitFor()
+      assert.equal(await tab('Diff').getAttribute('aria-selected'), 'true')
+      await toggle().click()
+      await finishTool('Write')
+      assert.equal(await rail().count(), 0)
+
+      await toggle().click()
+      fs.writeFileSync(path.join(plugin, 'manifest.json'), JSON.stringify({
+        schema_version: 1, id: 'rail-fixture', name: 'Rail fixture', version: '1.0.0',
+        entry: 'plugin.js', permissions: ['ui'], renderer: { entry: 'renderer.js', views: ['checks'] },
+      }))
+      fs.writeFileSync(path.join(plugin, 'plugin.js'), `globalThis.AgentKeeperPluginModule = { default: {
+        activate(ctx) {
+          ctx.ui.contribute('session.detail.tabs', { id: 'invalid', label: 'Invalid view', view: 'undeclared' })
+          ctx.ui.contribute('session.detail.tabs', { id: 'checks', label: 'Session checks', view: 'checks' })
+        }
+      } }`)
+      fs.writeFileSync(path.join(plugin, 'renderer.js'), `document.getElementById('app').textContent =
+        window.agentkeeperPlugin.viewId + ' for ' + window.agentkeeperPlugin.sessionId`)
+      await window.evaluate(async (dir) => {
+        await window.agentkeeper.plugins.setDeveloperMode(true)
+        const pending = await window.agentkeeper.plugins.loadDev(dir)
+        await window.agentkeeper.plugins.confirmAkpInstall(pending.token)
+      }, plugin)
+      await tab('Session checks').click()
+      const iframe = rail().locator('iframe')
+      assert.equal(await iframe.getAttribute('sandbox'), 'allow-scripts')
+      await iframe.contentFrame().getByText(`checks for ${id}`, { exact: true }).waitFor()
+      assert.equal(await tab('Invalid view').count(), 0)
+      await rail().getByRole('button', { name: 'Close Session checks' }).click()
+      await iframe.waitFor({ state: 'detached' })
+      await rail().getByRole('button', { name: 'Reopen plugin tabs' }).click()
+      await window.getByRole('menuitem', { name: 'Session checks' }).click()
+      await iframe.contentFrame().getByText(`checks for ${id}`, { exact: true }).waitFor()
+      await window.evaluate(() => window.agentkeeper.plugins.unloadDev('rail-fixture'))
+      await tab('Session checks').waitFor({ state: 'detached' })
+      await iframe.waitFor({ state: 'detached' })
+      assert.equal(await tab('Files').getAttribute('aria-selected'), 'true')
+    })
 
     await check('each session has its own panel', async () => {
       await go(`#/sessions/${one}`)
@@ -650,6 +714,6 @@ async function launch(profile) {
   } finally {
     await app.close().catch(() => {})
     site.close()
-    for (const dir of [profile, ...repos]) fs.rmSync(dir, { recursive: true, force: true })
+    for (const dir of [profile, plugin, ...repos]) fs.rmSync(dir, { recursive: true, force: true })
   }
 })().catch((error) => { console.error(error); process.exitCode = 1 })

@@ -317,8 +317,8 @@ app.whenReady().then(async () => {
   const win = createWindow()
   const replaceMainRenderer = registerIpcHandlers(registry, win.webContents)
   restoreUsageHolds()
-  wirePluginEventRelay(win)
   await activatePlugins(registry, win.webContents)
+  wirePluginEventRelay(win)
   initializeAppUpdater()
   initializeHarnessUpdates()
   setWebContentsOnActiveHosts(win.webContents)
@@ -345,6 +345,7 @@ app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       const reopened = createWindow()
       replaceMainRenderer(reopened.webContents)
+      wirePluginEventRelay(reopened)
     }
   })
 }).catch((error: unknown) => {

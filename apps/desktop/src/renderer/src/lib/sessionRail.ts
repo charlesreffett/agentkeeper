@@ -4,7 +4,11 @@ export const RAIL_TABS = ['files', 'git', 'diff', 'browser'] as const
 export type RailTab = (typeof RAIL_TABS)[number]
 
 export type OpenTabId = `file:${string}` | `agent:${string}`
-export type RailTabId = RailTab | OpenTabId
+export type PluginTabId = `plugin:${string}:${string}`
+export type RailTabId = RailTab | OpenTabId | PluginTabId
+
+export const pluginTabId = (pluginId: string, contributionId: string): PluginTabId =>
+  `plugin:${encodeURIComponent(pluginId)}:${encodeURIComponent(contributionId)}`
 
 /** What the rail showed when a tab was opened, and shows again once it is closed. */
 export interface RailOrigin {
@@ -39,6 +43,8 @@ export type OpenTab = FileTab | AgentTab
 /** What one session's right panel remembers. */
 export interface SessionRail {
   open: boolean
+  autoDiff?: 'used' | 'manual'
+  closedPluginTabs?: PluginTabId[]
   tab: RailTabId
   opened: OpenTab[]
   diffSource: DiffSource
@@ -130,7 +136,12 @@ function parseOpenTabs(value: unknown): OpenTab[] {
   })
 }
 
+export function isPluginTabId(value: unknown): value is PluginTabId {
+  return typeof value === 'string' && /^plugin:[^:]+:[^:]+$/.test(value)
+}
+
 function parseTab(value: unknown, opened: OpenTab[]): RailTabId {
+  if (isPluginTabId(value)) return value
   return opened.find((tab) => tab.id === value)?.id ?? RAIL_TABS.find((tab) => tab === value) ?? 'files'
 }
 
@@ -144,8 +155,11 @@ export function parseRails(json: string | null): Map<string, SessionRail> {
     const raw = (entry[1] ?? {}) as Record<string, unknown>
     const fallback = defaultRail()
     const opened = parseOpenTabs(raw['opened'])
+    const closedPluginTabs = Array.isArray(raw['closedPluginTabs']) ? raw['closedPluginTabs'].filter(isPluginTabId) : []
     rails.set(entry[0], {
       open: raw['open'] === true,
+      ...(raw['autoDiff'] === 'used' || raw['autoDiff'] === 'manual' ? { autoDiff: raw['autoDiff'] } : {}),
+      ...(closedPluginTabs.length ? { closedPluginTabs } : {}),
       tab: parseTab(raw['tab'], opened),
       opened,
       diffSource: parseDiffSource(raw['diffSource']) ?? fallback.diffSource,

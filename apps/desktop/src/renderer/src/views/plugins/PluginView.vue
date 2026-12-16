@@ -14,6 +14,7 @@ import {
   resolveDeclaredPluginRoute,
 } from './plugin-view-policy'
 
+const props = defineProps<{ rail?: { pluginId: string; view: string; sessionId: string } }>()
 const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
@@ -38,8 +39,9 @@ let readyToken = ''
 let readyTimer: ReturnType<typeof setTimeout> | null = null
 let cleanupPluginEvents: (() => void) | null = null
 
-const pluginId = computed(() => String(route.params.pluginId ?? ''))
+const pluginId = computed(() => props.rail?.pluginId ?? String(route.params.pluginId ?? ''))
 const pluginPath = computed(() => {
+  if (props.rail) return ''
   const value = route.params.pathMatch
   return Array.isArray(value) ? value.join('/') : String(value ?? '')
 })
@@ -58,6 +60,7 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
   const initial = JSON.stringify({
     pluginId: providerId,
     viewId,
+    sessionId: props.rail?.sessionId,
     path,
     token,
     // data:/file: documents have opaque origins and require a wildcard. In
@@ -91,6 +94,7 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
       window.agentkeeperPlugin = Object.freeze({
         pluginId: initial.pluginId,
         viewId: initial.viewId,
+        sessionId: initial.sessionId,
         getRoute: () => initial.path,
         invoke(command, args) {
           const id = crypto.randomUUID();
@@ -211,10 +215,9 @@ async function load(attempt = 0): Promise<void> {
     if (!found) throw new Error(t('plugins.view.notAvailable'))
     if (!found.manifest.permissions.includes('ui')) throw new Error(t('plugins.view.noUiPermission'))
     plugin.value = found
-    const routeContribution = resolveDeclaredPluginRoute(
-      pluginPath.value,
-      found.manifest.contributes?.routes ?? [],
-    )
+    const routeContribution = props.rail
+      ? { view: props.rail.view, path: '' }
+      : resolveDeclaredPluginRoute(pluginPath.value, found.manifest.contributes?.routes ?? [])
     if (!routeContribution) throw new Error(t('plugins.view.viewNotAvailable'))
     const bundle = await window.agentkeeper.plugins.getRendererBundle(found.id, routeContribution.view)
     if (generation !== loadGeneration || token !== bridgeToken) return
@@ -236,6 +239,7 @@ async function load(attempt = 0): Promise<void> {
     if (generation !== loadGeneration || token !== bridgeToken) return
     loadedViewId = ''
     plugin.value = null
+    loading.value = false
     unavailable.value = true
     detail.value = error instanceof Error ? error.message : String(error)
   }
@@ -249,6 +253,7 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
   const requestToken = bridgeToken
   const message = parsePluginBridgeRequest(event.data, requestToken)
   if (!message) return
+  if (!loadedViewId) return
   if (message.type === 'ready') {
     readyToken = requestToken
     if (readyTimer) clearTimeout(readyTimer)

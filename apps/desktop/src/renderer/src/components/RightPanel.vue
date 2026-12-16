@@ -9,7 +9,9 @@ import BrowserPane from '@/components/browser/BrowserPane.vue'
 import RailResizer from '@/components/RailResizer.vue'
 import FilePane from '@/components/FilePane.vue'
 import AgentPane from '@/components/session/AgentPane.vue'
-import { Bot, Maximize2, Minimize2, X } from '@/components/icons/app-icons'
+import PluginView from '@/views/plugins/PluginView.vue'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Bot, Maximize2, Minimize2, Plus, X } from '@/components/icons/app-icons'
 import { RAIL_SHORTCUTS } from '@shared/rail-shortcuts'
 import { HintTooltip } from '@/components/ui/tooltip'
 import { pathWithin } from '@/lib/filePath'
@@ -22,6 +24,7 @@ import { useSessionStore } from '@/stores/sessions'
 const props = defineProps<{ projectPath: string }>()
 const store = useRightPanelStore()
 const sessions = useSessionStore()
+const activePlugin = computed(() => store.pluginTabs.find(tab => tab.tabId === store.activeTab))
 
 // Switching tabs must not lose an expanded folder or a scroll position, but a tab
 // nobody has looked at should not load anything either.
@@ -50,7 +53,10 @@ async function closeTab(id: RailTabId) {
   if (document.activeElement === document.body) activeTrigger()?.focus()
 }
 const tabName = (tab: OpenTab) => (tab.kind === 'file' ? tab.path.slice(tab.path.lastIndexOf('/') + 1) : agentTabName(tab, sessions.currentSession?.agents ?? []))
-const tabTitle = (tab: OpenTab) => (tab.kind === 'file' ? tab.path : tabName(tab))
+const closableTabs = computed(() => [
+  ...store.opened.map(tab => ({ id: tab.id, name: tabName(tab), title: tab.kind === 'file' ? tab.path : tabName(tab), agent: tab.kind === 'agent' })),
+  ...store.pluginTabs.map(tab => ({ id: tab.tabId, name: tab.label || tab.id, title: tab.label || tab.id, agent: false })),
+])
 const hint = (label: string, shortcut: string) => `${label} (${shortcutKeys(shortcut, isMacPlatform).join(isMacPlatform ? '' : '+')})`
 
 const scrim = ref<HTMLElement | null>(null)
@@ -83,13 +89,13 @@ function onEscape(event: KeyboardEvent) {
             <TabsTrigger value="git">{{ t('shell.rightPanel.gitChanges') }}</TabsTrigger>
             <TabsTrigger value="diff" :title="hint(t('shell.diff.title'), RAIL_SHORTCUTS.diff)">{{ t('shell.diff.title') }}</TabsTrigger>
             <TabsTrigger value="browser">{{ t('shell.rightPanel.browser') }}</TabsTrigger>
-            <div v-for="tab in store.opened" :key="tab.id" role="presentation" class="relative flex" @auxclick.middle.prevent="closeTab(tab.id)">
-              <TabsTrigger :value="tab.id" :title="tabTitle(tab)" class="pr-7" @keydown.delete.prevent="closeTab(tab.id)"><Bot v-if="tab.kind === 'agent'" class="mr-1 size-3.5 shrink-0" /><span class="max-w-40 truncate">{{ tabName(tab) }}</span></TabsTrigger>
+            <div v-for="tab in closableTabs" :key="tab.id" role="presentation" class="relative flex" @auxclick.middle.prevent="closeTab(tab.id)">
+              <TabsTrigger :value="tab.id" :title="tab.title" class="pr-7" @keydown.delete.prevent="closeTab(tab.id)"><Bot v-if="tab.agent" class="mr-1 size-3.5 shrink-0" /><span class="max-w-40 truncate">{{ tab.name }}</span></TabsTrigger>
               <button
                 type="button"
                 class="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                :title="hint(t('shell.file.closeTab', { name: tabName(tab) }), RAIL_SHORTCUTS.close)"
-                :aria-label="t('shell.file.closeTab', { name: tabTitle(tab) })"
+                :title="hint(t('shell.file.closeTab', { name: tab.name }), RAIL_SHORTCUTS.close)"
+                :aria-label="t('shell.file.closeTab', { name: tab.title })"
                 @click="closeTab(tab.id)"
               >
                 <X class="size-3" />
@@ -97,6 +103,23 @@ function onEscape(event: KeyboardEvent) {
             </div>
           </TabsList>
         </div>
+        <DropdownMenu v-if="store.closedPluginTabs.length">
+          <DropdownMenuTrigger as-child>
+            <button
+              type="button"
+              class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              :aria-label="t('shell.rightPanel.reopenPluginTabs')"
+              :title="t('shell.rightPanel.reopenPluginTabs')"
+            >
+              <Plus class="size-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="bottom" align="end">
+            <DropdownMenuItem v-for="tab in store.closedPluginTabs" :key="tab.tabId" @select="store.reopenPluginTab(tab.tabId)">
+              {{ tab.label || tab.id }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <HintTooltip :label="t('shell.rightPanel.focus')" :shortcut="RAIL_SHORTCUTS.focus" side="bottom" align="end">
           <button
             type="button"
@@ -121,6 +144,12 @@ function onEscape(event: KeyboardEvent) {
       <TabsContent v-for="tab in visitedTabs" :key="`${store.sessionId} ${tab.id}`" :value="tab.id" force-mount class="flex-1 min-h-0 overflow-hidden">
         <FilePane v-if="tab.kind === 'file'" :root="props.projectPath" :file="tab" />
         <AgentPane v-else :tab="tab" />
+      </TabsContent>
+      <TabsContent v-if="activePlugin && store.sessionId" :value="activePlugin.tabId" class="flex-1 min-h-0 overflow-hidden">
+        <PluginView
+          :key="JSON.stringify([store.sessionId, activePlugin.tabId, activePlugin.view])"
+          :rail="{ pluginId: activePlugin.pluginId, view: activePlugin.view, sessionId: store.sessionId }"
+        />
       </TabsContent>
     </Tabs>
   </aside>

@@ -208,7 +208,7 @@ export type EventKind =
 export type ContentBlock =
   | { type: 'text'; text: string }
   | { type: 'thinking'; thinking: string; signature?: string }
-  | { type: 'tool_use'; id: string; name: string; input: unknown }
+  | { type: 'tool_use'; id: string; name: string; input: unknown; toolKind?: string }
   | {
       type: 'tool_result'
       tool_use_id: string
@@ -1042,6 +1042,7 @@ export interface AppSettings {
   /** When true, new sessions default to creating an isolated git worktree. Default false. */
   defaultUseWorktree: boolean
   /** Generate an optional next-message draft through the selected harness. */
+  autoOpenDiff: boolean
   composerPredictionsEnabled: boolean
   /** Delivery used by the primary send action while an agent is running. */
   midTurnDelivery: 'queue' | 'steer'
@@ -1901,6 +1902,7 @@ export interface AgentKeeperApi {
     /** Fires when the OS asks the app to open a .akp file (macOS open-file / Win second-instance). */
     onOpenFile: (handler: (filePath: string) => void) => () => void
     /** Fires when a plugin host contributes a UI element to a named slot. */
+    replayUiContributions: () => Promise<void>
     onUiContribution: (handler: (data: { pluginId: string; slot: string; contribution: unknown }) => void) => () => void
     list: () => Promise<PluginRecord[]>
     pickAkpFile: () => Promise<string | null>
@@ -2215,6 +2217,7 @@ export const IPC_CHANNELS = {
   pluginsConfigSet: 'plugins:config:set',
   pluginEvent: 'plugin:event',
   pluginsList: 'plugins:list',
+  pluginsReplayUi: 'plugins:replay-ui',
   pluginsPickAkpFile: 'plugins:pickAkpFile',
   pluginsPrepareAkpInstall: 'plugins:prepareAkpInstall',
   pluginsConfirmAkpInstall: 'plugins:confirmAkpInstall',

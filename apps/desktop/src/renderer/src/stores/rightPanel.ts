@@ -2,9 +2,10 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
-import { clampRailWidth, closeOpenTab, defaultRail, openAgentTab, openFileTab, parseRails, serializeRails, type AgentTarget, type RailTabId, type SessionRail } from '@/lib/sessionRail'
+import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, parseRails, serializeRails, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
 import { parsePlacement, type ChatPlacement } from '@/lib/floatingChat'
 import { useSessionStore } from './sessions'
+import { useUIContributionsStore } from './uiContributions'
 
 const RAILS_KEY = 'agentkeeper.ui.rails'
 const WIDTH_KEY = 'agentkeeper.ui.railWidth'
@@ -22,9 +23,13 @@ type FileDiffSource = 'branch' | 'uncommitted'
 /** The right panel. Each session has its own; the unqualified state below is the current session's. */
 export const useRightPanelStore = defineStore('rightPanel', () => {
   const sessions = useSessionStore()
+  const contributions = useUIContributionsStore()
   const sessionId = computed(() => sessions.currentSession?.localId ?? null)
 
-  const rails = ref(parseRails(read(RAILS_KEY)))
+  const savedRails = parseRails(read(RAILS_KEY))
+  // A saved rail from before auto-open came from a manual interaction.
+  for (const saved of savedRails.values()) saved.autoDiff ??= 'manual'
+  const rails = ref(savedRails)
   const rail = computed<SessionRail>(() => (sessionId.value ? rails.value.get(sessionId.value) : undefined) ?? defaultRail())
 
   function update(id: string | null, change: Partial<SessionRail>) {
@@ -40,10 +45,42 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     if (rails.value.delete(id)) write(RAILS_KEY, serializeRails(rails.value))
   }))
 
-  const open = computed({ get: () => rail.value.open, set: (value) => update(sessionId.value, { open: value }) })
-  const activeTab = computed({ get: () => rail.value.tab, set: (value) => update(sessionId.value, { tab: value }) })
+  function manual(change: Partial<SessionRail>, id = sessionId.value) {
+    update(id, { ...change, autoDiff: 'manual' })
+  }
+
+  function canAutoOpen(state: SessionRail) {
+    return state.layout === 'split' && !state.open
+  }
+
+  const autoDiffCandidate = ref<{ id: string }>()
+  watch(() => sessions.latestSuccessfulEdit, (edit) => {
+    if (!edit) return
+    const { id, live } = edit
+    const state = rails.value.get(id) ?? defaultRail()
+    if (state.autoDiff) return
+    update(id, { autoDiff: 'used' })
+    if (live && id === sessionId.value && canAutoOpen(state)) autoDiffCandidate.value = { id }
+  }, { flush: 'sync' })
+
+  function showAutomaticDiff(id: string) {
+    if (id !== sessionId.value || rail.value.autoDiff !== 'used' || !canAutoOpen(rail.value)) return
+    update(id, { open: true, tab: 'diff', diffSource: { kind: 'uncommitted' } })
+  }
+
+  const open = computed({ get: () => rail.value.open, set: (value) => manual({ open: value }) })
+  const closedPluginTabs = computed(() => contributions.sessionTabs.filter(entry => rail.value.closedPluginTabs?.includes(entry.tabId)))
+  const pluginTabs = computed(() => contributions.sessionTabs.filter(entry => !rail.value.closedPluginTabs?.includes(entry.tabId)))
+
+  const activeTab = computed({
+    get: () => {
+      const tab = rail.value.tab
+      return isPluginTabId(tab) && !pluginTabs.value.some(entry => entry.tabId === tab) ? 'files' : tab
+    },
+    set: (value: RailTabId) => manual({ tab: value }),
+  })
   const opened = computed(() => rail.value.opened)
-  const diffSource = computed({ get: () => rail.value.diffSource, set: (value) => update(sessionId.value, { diffSource: value }) })
+  const diffSource = computed({ get: () => rail.value.diffSource, set: (value) => manual({ diffSource: value }) })
 
   /** Share of the space beside the sessions list. One preference for every session. */
   const width = ref(clampRailWidth(Number(read(WIDTH_KEY) ?? NaN)))
@@ -55,7 +92,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   /** The panel is the main view and the chat floats over it. */
   const focused = computed(() => rail.value.open && rail.value.layout === 'focus')
   function toggleFocus() {
-    update(sessionId.value, { open: true, layout: focused.value ? 'split' : 'focus' })
+    manual({ open: true, layout: focused.value ? 'split' : 'focus' })
   }
   const chatCollapsed = computed({ get: () => rail.value.chatCollapsed, set: (value) => update(sessionId.value, { chatCollapsed: value }) })
   /** Where the floating chat sits. One preference for every session. */
@@ -74,7 +111,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   const shownBrowserTab = ref<string | null>(null)
 
   function reveal(tab: RailTabId, id = sessionId.value) {
-    update(id, { open: true, tab })
+    manual({ open: true, tab }, id)
   }
   /** Set until the diff pane has scrolled to it. */
   const revealFile = ref<{ file: string; sources: FileDiffSource[] } | null>(null)
@@ -82,7 +119,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   watch(sessionId, () => { revealFile.value = null }, { flush: 'sync' })
   function openDiff(source: DiffSource) {
     revealFile.value = null
-    update(sessionId.value, { open: true, tab: 'diff', diffSource: source })
+    manual({ open: true, tab: 'diff', diffSource: source })
   }
   /** Shows the file in the first of `sources` that has it. */
   function openFileDiff(file: string, sources: FileDiffSource[] = ['branch', 'uncommitted']) {
@@ -90,14 +127,25 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     revealFile.value = { file, sources }
   }
   function openFile(path: string, line?: number) {
-    update(sessionId.value, openFileTab(rail.value, path, line))
+    manual(openFileTab({ ...rail.value, tab: activeTab.value }, path, line))
   }
   function openAgent(target: AgentTarget) {
-    update(sessionId.value, openAgentTab(rail.value, target))
+    manual(openAgentTab({ ...rail.value, tab: activeTab.value }, target))
+  }
+  function reopenPluginTab(id: PluginTabId) {
+    manual({ tab: id, closedPluginTabs: rail.value.closedPluginTabs?.filter(tab => tab !== id) })
   }
   function closeTab(id: RailTabId) {
-    update(sessionId.value, closeOpenTab(rail.value, id))
+    if (isPluginTabId(id)) {
+      manual({
+        tab: activeTab.value === id ? 'files' : rail.value.tab,
+        closedPluginTabs: [...(rail.value.closedPluginTabs ?? []), id],
+      })
+    } else {
+      manual(closeOpenTab(rail.value, id))
+    }
   }
+  const canCloseActiveTab = computed(() => isPluginTabId(activeTab.value) || opened.value.some(tab => tab.id === activeTab.value))
   const triggerGitAnalyze = ref(0)
 
   function openGitChanges() {
@@ -105,5 +153,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { sessionId, open, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, closeTab, triggerGitAnalyze, openGitChanges }
+  return { sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, closeTab, triggerGitAnalyze, openGitChanges }
 })

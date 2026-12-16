@@ -163,6 +163,8 @@
       "pulse": "Pulso"
     },
     "messageSending": "Envío de mensajes",
+    "autoOpenDiff": "Abrir Cambios después de la primera edición",
+    "autoOpenDiffHint": "Muestra los cambios sin confirmar tras la primera edición de archivo realizada correctamente por el agente principal, si hay espacio junto al chat.",
     "suggestedReplies": "Respuestas sugeridas",
     "suggestedRepliesHint": "Utiliza una petición adicional a través del entorno de ejecución configurado de la sesión después de cada respuesta. Nunca llama a los puntos finales de predicción privada del proveedor.",
     "deliveryLegend": "Entrega predeterminada mientras un agente está trabajando",

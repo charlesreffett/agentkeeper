@@ -9,6 +9,7 @@ import type { PluginRendererApi } from '@agentkeeper/sdk'
 const MEMBERS: Record<keyof PluginRendererApi, true> = {
   pluginId: true,
   viewId: true,
+  sessionId: true,
   getRoute: true,
   onRouteChanged: true,
   navigate: true,

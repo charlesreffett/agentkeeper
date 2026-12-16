@@ -192,14 +192,14 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
           const name = toolNameForChange(kind)
           blocks.push(
             { type: 'tool_use', id: changeId, name, input: { file_path: change['path'] ?? change['file_path'] ?? '', change } },
-            { type: 'tool_result', tool_use_id: changeId, content: item['status'] ?? 'completed' },
+            { type: 'tool_result', tool_use_id: changeId, content: item['status'] ?? 'completed', is_error: item['status'] !== undefined && item['status'] !== 'completed' },
           )
         })
         return eventFromBlocks(blocks, { uuid: id })
       }
       return eventFromBlocks([
         { type: 'tool_use', id, name: 'Edit', input: item },
-        { type: 'tool_result', tool_use_id: id, content: item['status'] ?? 'completed' },
+        { type: 'tool_result', tool_use_id: id, content: item['status'] ?? 'completed', is_error: item['status'] !== undefined && item['status'] !== 'completed' },
       ], { uuid: id })
     }
     if (itemType === 'mcp_tool_call' || itemType === 'tool_call') {
@@ -227,11 +227,15 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
     if (updateType === 'tool_call' || updateType === 'tool_call_update') {
       const id = String(update['toolCallId'] ?? update['id'] ?? cryptoRandomId())
       const name = String(update['title'] ?? update['name'] ?? 'Tool') // i18n-ignore: tool name
-      const blocks: ContentBlock[] = [{ type: 'tool_use', id, name, input: update['rawInput'] ?? update['input'] ?? {} }]
-      if (updateType === 'tool_call_update' && ('rawOutput' in update || 'output' in update)) {
+      const toolKind = typeof update['kind'] === 'string' ? update['kind'] : undefined
+      const blocks: ContentBlock[] = []
+      if (updateType === 'tool_call' || toolKind || update['title'] || update['name']) {
+        blocks.push({ type: 'tool_use', id, name, input: update['rawInput'] ?? update['input'] ?? {}, toolKind })
+      }
+      if (update['status'] === 'completed' || update['status'] === 'failed') {
         blocks.push({ type: 'tool_result', tool_use_id: id, content: update['rawOutput'] ?? update['output'], is_error: update['status'] === 'failed' })
       }
-      return eventFromBlocks(blocks, { uuid: id })
+      return blocks.length ? eventFromBlocks(blocks, { uuid: id }) : null
     }
   }
   return null

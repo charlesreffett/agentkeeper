@@ -158,6 +158,7 @@
     "toggleRightPanel": "Toggle right panel"
   },
   "rightPanel": {
+    "reopenPluginTabs": "Reopen plugin tabs",
     "label": "Right panel",
     "resize": "Resize right panel",
     "files": "Files",

@@ -50,7 +50,7 @@ describe('acpUpdatesToTranscriptEvents', () => {
       { sessionUpdate: 'available_commands_update', availableCommands: [] },
     ])
     expect(events.map((e) => e.content)).toEqual([
-      [{ type: 'tool_use', id: 't1', name: 'execute', input: {} }],
+      [{ type: 'tool_use', id: 't1', name: 'execute', input: {}, toolKind: 'execute' }],
       [{ type: 'tool_result', tool_use_id: 't1', content: 'boom', is_error: true }],
     ])
   })

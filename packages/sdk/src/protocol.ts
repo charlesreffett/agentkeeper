@@ -201,6 +201,7 @@ const PluginToHostMessageSchema = z.discriminatedUnion('type', [
     id: identifier,
     label: boundedString(2_048).optional(),
     icon: boundedString(2_048).optional(),
+    view: identifier.optional(),
     order: z.number().finite().optional(),
   }).strict() }).strict(),
   z.object({ id: requestId, type: z.literal('ui.remove'), registrationId: requestId }).strict(),

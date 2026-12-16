@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { parseHostToPluginMessage, parsePluginToHostMessage } from './protocol'
 
 describe('plugin protocol record fields', () => {
+  it('accepts a renderer view on a session tab registration', () => {
+    const request = { id: 'add', type: 'ui.contribute', registrationId: 'tab', slot: 'session.detail.tabs' }
+    expect(parsePluginToHostMessage({ ...request, contribution: { id: 'checks', view: 'summary' } })).toMatchObject({
+      contribution: { id: 'checks', view: 'summary' },
+    })
+    expect(() => parsePluginToHostMessage({ ...request, contribution: { id: 'checks', view: 42 } })).toThrow()
+  })
+
   it('parses activation config records', () => {
     expect(parseHostToPluginMessage({
       id: 'activate-1',
