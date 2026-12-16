@@ -145,7 +145,10 @@ it('keeps another engine from resuming a live waiting run', async () => {
   const execute = vi.fn()
   try {
     await vi.waitFor(() => expect(primary.get(id)?.status).toBe('waiting'))
-    await new WorkflowEngine(execute).resume(id)
+    const other = new WorkflowEngine(execute)
+    await other.resume(id)
+    expect(other.cancel(id)).toBe(false)
+    expect(primary.get(id)?.status).toBe('waiting')
     expect(execute).not.toHaveBeenCalled()
   } finally {
     release(42)

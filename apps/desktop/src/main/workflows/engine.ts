@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { workflowDefinitionSchema, type WorkflowStep } from '../../shared/workflow'
 import { getDb } from '../db'
@@ -12,7 +12,17 @@ type Run = typeof workflowRuns.$inferSelect
 type Attempt = typeof workflowSteps.$inferSelect
 type Values = Record<string, unknown>
 const activeStatuses = ['queued', 'running', 'waiting'] as const
-const unsettled = new Set<string>()
+const unsettled = new Map<string, Promise<unknown>>()
+
+function ownerIsAlive(pid: number | null): boolean {
+  if (pid === null) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+}
 
 export interface WorkflowStepContext {
   run: Run
@@ -66,10 +76,12 @@ export class WorkflowEngine {
     const id = randomUUID()
     const db = getDb()
     db.transaction((tx) => {
-      if (!definition.allowOverlap && tx.select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+      if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid }).from(workflowRuns).where(and(
         eq(workflowRuns.projectPath, projectPath), eq(workflowRuns.workflowId, file.id),
-        inArray(workflowRuns.status, activeStatuses),
-      )).get()) throw new Error('Workflow already has an active run')
+        or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
+      )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run.ownerPid))) {
+        throw new Error('Workflow already has an active run')
+      }
       tx.insert(workflowRuns).values({
         id, projectPath, workflowId: file.id, definitionHash: file.hash,
         definition: JSON.stringify(definition), trigger: JSON.stringify(trigger),
@@ -89,13 +101,15 @@ export class WorkflowEngine {
   cancel(id: string): boolean {
     const db = getDb()
     const changed = db.transaction((tx) => {
+      const run = tx.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
+      if (!run || (ownerIsAlive(run.ownerPid) && !this.active.has(id))) return false
       const endedAt = Date.now()
       const result = tx.update(workflowRuns).set({ status: 'cancelled', endedAt })
         .where(and(eq(workflowRuns.id, id), inArray(workflowRuns.status, activeStatuses))).run()
       if (result.changes) tx.update(workflowSteps).set({ status: 'cancelled', endedAt })
         .where(and(eq(workflowSteps.runId, id), inArray(workflowSteps.status, ['running', 'waiting']))).run()
       return result.changes > 0
-    })
+    }, { behavior: 'immediate' })
     if (changed) this.active.get(id)?.abort()
     return changed
   }
@@ -111,10 +125,16 @@ export class WorkflowEngine {
       throw new Error('Step has not run')
     }
     getDb().transaction((tx) => {
-      if (!definition.allowOverlap && tx.select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+      const current = tx.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
+      if (current?.status !== 'failed' || ownerIsAlive(current.ownerPid)) {
+        throw new Error('Run is unavailable for retry')
+      }
+      if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid }).from(workflowRuns).where(and(
         eq(workflowRuns.projectPath, run.projectPath), eq(workflowRuns.workflowId, run.workflowId),
-        inArray(workflowRuns.status, activeStatuses),
-      )).get()) throw new Error('Workflow already has an active run')
+        or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
+      )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run.ownerPid))) {
+        throw new Error('Workflow already has an active run')
+      }
       tx.update(workflowSteps).set({ superseded: true }).where(and(
         eq(workflowSteps.runId, id), inArray(workflowSteps.stepId, steps.slice(index)),
       )).run()
@@ -132,14 +152,7 @@ export class WorkflowEngine {
         eq(workflowRuns.id, id), inArray(workflowRuns.status, activeStatuses),
       )).get()
       if (!candidate) return
-      if (candidate.ownerPid !== null) {
-        try {
-          process.kill(candidate.ownerPid, 0)
-          return
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return
-        }
-      }
+      if (ownerIsAlive(candidate.ownerPid)) return
       tx.update(workflowRuns).set({ ownerPid: process.pid, ownerToken: token }).where(eq(workflowRuns.id, id)).run()
       return candidate
     }, { behavior: 'immediate' })
@@ -155,14 +168,17 @@ export class WorkflowEngine {
       }
     } finally {
       this.active.delete(id)
-      db.update(workflowRuns).set({ ownerPid: null, ownerToken: null }).where(and(
+      const release = () => db.update(workflowRuns).set({ ownerPid: null, ownerToken: null }).where(and(
         eq(workflowRuns.id, id), eq(workflowRuns.ownerToken, token),
       )).run()
+      const pending = unsettled.get(id)
+      if (pending) void pending.then(release, release).catch(console.error)
+      else release()
     }
   }
 
   private requireSettled(projectPath: string, workflowId: string): void {
-    for (const id of unsettled) {
+    for (const id of unsettled.keys()) {
       const run = this.get(id)
       if (run?.projectPath === projectPath && run.workflowId === workflowId && !activeStatuses.some((status) => status === run.status)) {
         throw new Error('Previous workflow executor is still stopping')
@@ -266,7 +282,7 @@ export class WorkflowEngine {
                 })
               },
             })
-            unsettled.add(run.id)
+            unsettled.set(run.id, executing)
             const release = () => unsettled.delete(run.id)
             void executing.then(release, release)
             let abort: (() => void) | undefined
