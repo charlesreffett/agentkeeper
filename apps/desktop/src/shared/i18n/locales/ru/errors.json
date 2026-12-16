@@ -108,6 +108,7 @@
     "openTheExistingTrackedSessionInstead": "Вместо этого откройте существующий отслеживаемый сеанс.",
     "onlyCompletedSoloConversationsCanBe": "Только завершенные одиночные разговоры могут быть открыты повторно.",
     "fileSearchIsLimitedToRegistered": "Поиск файлов ограничен зарегистрированными проектами и их рабочими деревьями.",
+    "fileOutsideProject": "Можно открывать только файлы зарегистрированного проекта или его рабочих деревьев.",
     "planNotFound": "План «{planId}» не найден.",
     "retentionMustBeAPositiveWhole": "Срок хранения должен быть положительным целым числом дней или нулевым.",
     "doesNotProvideAnAuthenticationAction": "{name} не обеспечивает действие аутентификации."

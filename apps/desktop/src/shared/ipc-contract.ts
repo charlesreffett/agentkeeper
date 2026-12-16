@@ -91,6 +91,11 @@ export interface GitChange {
   status: string
 }
 
+export type FileContent =
+  | { kind: 'text'; text: string; truncated: boolean }
+  | { kind: 'binary' }
+  | { kind: 'missing' }
+
 export interface GitStatus {
   staged: GitChange[]
   unstaged: GitChange[]
@@ -1958,6 +1963,8 @@ export interface AgentKeeperApi {
   }
   fs: {
     listDirectory: (dirPath: string) => Promise<FsEntry[]>
+    /** Reads a file for display. `filePath` is absolute or relative to `rootPath`, a registered project or worktree. */
+    readFile: (rootPath: string, filePath: string) => Promise<FileContent>
     /** Fuzzy file search under a registered project or worktree; respects .gitignore. */
     searchFiles: (rootPath: string, query: string, limit?: number) => Promise<FileSearchResult[]>
     watchStart: (projectPath: string) => Promise<void>
@@ -2278,6 +2285,7 @@ export const IPC_CHANNELS = {
   gitSwitchBranchCreate: 'git:switchBranchCreate',
   gitSuggestCommits: 'git:suggestCommits',
   fsListDirectory: 'fs:listDirectory',
+  fsReadFile: 'fs:readFile',
   fsSearchFiles: 'fs:searchFiles',
   fsWatchStart: 'fs:watchStart',
   fsWatchStop: 'fs:watchStop',

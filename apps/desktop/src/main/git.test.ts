@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { switchBranch } from './git'
+import { getStatus, switchBranch } from './git'
 
 const execFileAsync = promisify(execFile)
 let repo = ''
@@ -43,5 +43,17 @@ describe('switchBranch', () => {
 
     await expect(switchBranch(repo, 'other')).resolves.toEqual({ ok: true })
     await expect(readFile(path.join(repo, 'untracked.txt'), 'utf8')).resolves.toBe('keep me\n')
+  })
+})
+
+describe('getStatus', () => {
+  it('reports plain paths for renamed, spaced, and non-ASCII files', async () => {
+    await execFileAsync('git', ['mv', 'tracked.txt', 'new name.txt'], { cwd: repo })
+    await mkdir(path.join(repo, 'sub'))
+    await writeFile(path.join(repo, 'sub', 'файл.txt'), 'x\n')
+    const expected = { staged: [{ path: 'new name.txt', status: 'R' }], unstaged: [], untracked: ['sub/файл.txt'] }
+    await expect(getStatus(repo)).resolves.toEqual(expected)
+    // From the repository root, wherever it is asked from.
+    await expect(getStatus(path.join(repo, 'sub'))).resolves.toEqual(expected)
   })
 })

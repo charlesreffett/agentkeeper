@@ -33,6 +33,7 @@ import {
   type SwitchBranchOptions,
   type SwitchResult,
   type CommitSuggestion,
+  type FileContent,
   type GitStatus,
   type IssueTransition,
   type LiveSessionEvent,
@@ -570,6 +571,8 @@ const api: AgentKeeperApi = {
   fs: {
     listDirectory: (dirPath: string) =>
       invoke(IPC_CHANNELS.fsListDirectory, dirPath) as Promise<FsEntry[]>,
+    readFile: (rootPath: string, filePath: string) =>
+      invoke(IPC_CHANNELS.fsReadFile, rootPath, filePath) as Promise<FileContent>,
     searchFiles: (rootPath: string, query: string, limit?: number) =>
       invoke(IPC_CHANNELS.fsSearchFiles, rootPath, query, limit) as Promise<FileSearchResult[]>,
     watchStart: (projectPath: string) =>

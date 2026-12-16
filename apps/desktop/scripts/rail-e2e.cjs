@@ -199,6 +199,135 @@ async function launch(profile) {
       fs.rmSync(worktree, { recursive: true, force: true })
     })
 
+    await check('files open from the tree, the transcript, and diffs, and closing goes back', async () => {
+      const repo = repos[0]
+      const body = (edit) => Array.from({ length: 400 }, (_, i) => `export const value${i + 1} = ${i === 199 ? edit : i}`).join('\n') + '\n'
+      fs.mkdirSync(path.join(repo, 'src'))
+      fs.writeFileSync(path.join(repo, 'src', 'long file.ts'), body('"first"'))
+      fs.writeFileSync(path.join(repo, 'src', 'long.ts'), body('"first"'))
+      fs.writeFileSync(path.join(repo, 'src', 'image.bin'), Buffer.from([1, 0, 2]))
+      fs.symlinkSync(path.join(repos[1], 'two.txt'), path.join(repo, 'src', 'outside.txt'))
+      await window.evaluate((repo) => window.agentkeeper.projects.add(repo), repo)
+      const text = [
+        'See `src/long.ts:200`, [the bundle](src/image.bin), `event.key`, `/etc/hosts.txt`, `src/gone.ts`, `src/outside.txt`,',
+        'and [`src/long.ts`](https://example.com/x).',
+      ].join(' ')
+      await window.evaluate(({ id, text, repo }) => {
+        const session = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions').getSession(id)
+        const event = (uuid, role, content) => ({ uuid, parentUuid: null, timestamp: new Date().toISOString(), kind: role, role, isMeta: false, isSidechain: false, model: null, content, parentToolUseId: null, systemSubtype: null })
+        const events = [
+          event('u', 'user', [{ type: 'text', text: 'hi' }]),
+          event('t', 'assistant', [{ type: 'tool_use', id: 'read', name: 'Read', input: { file_path: `${repo}/src/long file.ts`, offset: 300 } }]),
+          event('r', 'user', [{ type: 'tool_result', tool_use_id: 'read', content: 'ok' }]),
+          event('a', 'assistant', [{ type: 'text', text }]),
+        ]
+        session.worktreePath = null
+        session.isDraft = false
+        session.events = events
+        session.agentEvents = { [id]: events }
+      }, { id: one, text, repo })
+      await window.getByRole('button', { name: 'Toggle terminal' }).click()
+      await resize(1500)
+      await go(`#/sessions/${one}`)
+      const line = (n) => rail().locator(`[data-line="${n}"]`)
+      // By text: the prose styles put backticks around code, which join its accessible name.
+      const link = (name) => window.getByRole('link').filter({ has: window.getByText(name, { exact: true }) }).or(window.getByRole('link').and(window.getByText(name, { exact: true })))
+      const close = (name) => rail().getByRole('button', { name: `Close ${name}`, exact: true }).click()
+      const selected = (name) => until(async () => (await tab(name).getAttribute('data-state')) === 'active', `${name} selected`)
+
+      await rail().waitFor()
+      await tab('Files').click()
+      await rail().getByRole('button', { name: 'src', exact: true }).click()
+      await rail().getByRole('button', { name: 'long.ts', exact: true }).click()
+      await line(1).locator('span[style*="--shiki-token"]').first().waitFor()
+      await shoot('file')
+      await close('src/long.ts')
+      await selected('Files')
+      await rail().getByRole('button', { name: 'long.ts', exact: true }).waitFor() // src is still expanded
+
+      await toggle().click()
+      await rail().waitFor({ state: 'detached' })
+      for (const name of ['event.key', '/etc/hosts.txt']) assert.equal(await link(name).count(), 0, name)
+      assert.equal(await link('src/long.ts').getAttribute('href'), 'https://example.com/x')
+      await link('src/long.ts:200').click()
+      await until(() => line(200).isVisible(), 'line 200 shown')
+      assert.equal(await line(200).getAttribute('aria-current'), 'true')
+      const [row, pane] = [await box(line(200)), await box(rail())]
+      assert.ok(row.y > pane.y + 100 && row.y < pane.y + pane.height - 100, `line 200 at ${row.y}`)
+      await shoot('line')
+      fs.writeFileSync(path.join(repo, 'src', 'long.ts'), body('"second"'))
+      await line(200).getByText('second').waitFor()
+      assert.ok(Math.abs((await box(line(200))).y - row.y) < 2, 'an edit does not move the view')
+
+      await link('the bundle').click()
+      await rail().getByText('Binary file').waitFor()
+      await link('src/gone.ts').click()
+      await rail().getByText('File not found: src/gone.ts').waitFor()
+      await link('src/outside.txt').click()
+      await rail().getByText('Only files in a registered project').waitFor()
+      assert.equal(await rail().getByText('after two').count(), 0)
+      for (const name of ['src/outside.txt', 'src/gone.ts', 'src/image.bin']) await close(name)
+      await selected('long.ts')
+      await window.keyboard.press('ControlOrMeta+w')
+      await rail().waitFor({ state: 'detached' })
+
+      await window.getByRole('button', { name: /^Worked/ }).click()
+      await link(`${repo}/src/long file.ts`).click()
+      await until(() => line(300).isVisible(), 'line 300 shown')
+      await shoot('tool-row')
+      await close('src/long file.ts')
+
+      await toggle().click()
+      await tab('Git Changes').click()
+      await rail().getByRole('button', { name: 'long.ts' }).click()
+      await selected('Diff')
+      const header = rail().getByRole('button', { name: 'Open file: src/long.ts', exact: true })
+      await header.waitFor()
+      assert.equal(await rail().getByLabel('Diff source').inputValue(), JSON.stringify({ kind: 'uncommitted' }))
+      await shoot('diff-header')
+      const before = await box(header)
+      await header.click()
+      await line(1).waitFor()
+      await close('src/long.ts')
+      await selected('Diff')
+      assert.ok(Math.abs((await box(header)).y - before.y) < 2, 'the diff keeps its place')
+    })
+
+    await check('shortcuts work in the app and in a page', async () => {
+      const selected = (name) => until(async () => (await tab(name).getAttribute('data-state')) === 'active', `${name} selected`)
+      const sidebar = () => window.locator('[data-slot="sidebar"], [data-sidebar="sidebar"]').first().boundingBox()
+      await chat().focus()
+      const width = (await sidebar())?.width
+      await window.keyboard.press('ControlOrMeta+Shift+B')
+      await rail().waitFor({ state: 'detached' })
+      await window.keyboard.press('ControlOrMeta+Shift+E')
+      await selected('Files')
+      await window.keyboard.press('ControlOrMeta+Shift+D')
+      await selected('Diff')
+      assert.equal((await sidebar())?.width, width, 'the left sidebar is left alone')
+      await window.evaluate(({ id, url }) => window.agentkeeper.browser.open({ sessionLocalId: id, projectPath: null, url }), { id: one, url: `${site.url}/` })
+      const press = async (key, modifiers) => {
+        await tab('Browser').click()
+        await until(async () => (await window.locator('webview.shown').count()) === 1, 'page shown')
+        await app.evaluate(({ webContents }, { key, modifiers, url }) => {
+          const page = webContents.getAllWebContents().find((contents) => contents.getType() === 'webview' && contents.getURL() === url && !contents.isDestroyed())
+          page.focus()
+          page.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
+          page.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
+        }, { key, modifiers: [process.platform === 'darwin' ? 'meta' : 'control', ...modifiers], url: `${site.url}/` })
+      }
+      const pages = () => window.evaluate((id) => window.agentkeeper.browser.list(id).then((tabs) => tabs.length), one)
+      await until(async () => (await pages()) === 1, 'page opened')
+      // The other session has the same address open; its page must not be the one that gets the keys.
+      await window.evaluate((id) => window.agentkeeper.browser.list(id).then((tabs) => Promise.all(tabs.map((tab) => window.agentkeeper.browser.close(tab.id)))), two)
+      await press('D', ['shift'])
+      await selected('Diff')
+      await press('W', [])
+      await until(async () => (await pages()) === 0, 'page closed')
+      assert.equal(await rail().count(), 1)
+      await window.evaluate(() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel').openFile('src/long.ts', 5))
+    })
+
     await check('a restart keeps the width and what each session had open', async () => {
       await window.evaluate(() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel').setWidth(0.5))
       const saved = await window.evaluate(() => localStorage.getItem('agentkeeper.ui.rails'))

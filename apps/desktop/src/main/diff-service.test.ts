@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync, renameSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getDiff, listCommits, parseHunks } from './diff-service'
@@ -43,4 +43,11 @@ it('flags oversized files instead of returning unbounded content', async () => {
 it('does not read the second patch header of a type change as content', () => {
   const patch = 'diff --git a/x b/x\ndeleted file mode 100644\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-text\ndiff --git a/x b/x\nnew file mode 120000\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+target\n'
   expect(parseHunks(patch).map(hunk => hunk.lines.map(line => line.text))).toEqual([['text'], ['target']])
+})
+
+it('reports where the worktree sits in its repository', async () => {
+  const cwd = repo(); mkdirSync(join(cwd, 'apps', 'web'), { recursive: true })
+  writeFileSync(join(cwd, 'apps', 'web', 'a.ts'), 'a\n')
+  expect(await getDiff(cwd, { kind: 'uncommitted' })).toMatchObject({ prefix: '' })
+  expect(await getDiff(join(cwd, 'apps', 'web'), { kind: 'uncommitted' })).toMatchObject({ prefix: 'apps/web/', files: [{ file: 'apps/web/a.ts' }] })
 })

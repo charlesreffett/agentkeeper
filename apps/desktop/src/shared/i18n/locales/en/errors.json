@@ -108,6 +108,7 @@
     "openTheExistingTrackedSessionInstead": "Open the existing tracked session instead.",
     "onlyCompletedSoloConversationsCanBe": "Only completed solo conversations can be reopened.",
     "fileSearchIsLimitedToRegistered": "File search is limited to registered projects and their worktrees.",
+    "fileOutsideProject": "Only files in a registered project or one of its worktrees can be opened.",
     "planNotFound": "Plan \"{planId}\" not found.",
     "retentionMustBeAPositiveWhole": "Retention must be a positive whole number of days or null",
     "doesNotProvideAnAuthenticationAction": "{name} does not provide an authentication action."

@@ -108,6 +108,7 @@
     "openTheExistingTrackedSessionInstead": "Натомість відкрийте наявний відстежуваний сеанс.",
     "onlyCompletedSoloConversationsCanBe": "Лише завершені сольні розмови можна відкрити повторно.",
     "fileSearchIsLimitedToRegistered": "Пошук файлів обмежено зареєстрованими проектами та їхніми робочими деревами.",
+    "fileOutsideProject": "Можна відкривати лише файли зареєстрованого проєкту або його робочих дерев.",
     "planNotFound": "План \"{planId}\" не знайдено.",
     "retentionMustBeAPositiveWhole": "Зберігання має бути позитивним цілим числом днів або нульовим",
     "doesNotProvideAnAuthenticationAction": "{name} не забезпечує дію автентифікації."

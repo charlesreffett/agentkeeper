@@ -1,9 +1,13 @@
 import highlight from '@comark/vue/plugins/highlight'
 import { createCssVariablesTheme } from 'shiki/core'
+import FileAwareCode from '@/components/transcript/FileAwareCode.vue'
+import FileAwareLink from '@/components/transcript/FileAwareLink.vue'
 import CodeBlock from '@/components/transcript/CodeBlock.vue'
 
 export const transcriptComponents = {
   pre: CodeBlock,
+  code: FileAwareCode,
+  a: FileAwareLink,
 }
 
 const VALID_TAG = /^[a-zA-Z_][a-zA-Z0-9_\-.:]*/

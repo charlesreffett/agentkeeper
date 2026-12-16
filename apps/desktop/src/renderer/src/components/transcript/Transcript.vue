@@ -7,6 +7,7 @@ import OpenDiffChip from '@/components/diff/OpenDiffChip.vue'
 import TurnActivityGroup from './TurnActivityGroup.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { groupTranscript } from '@shared/transcript-grouping'
+import { provideFileLinks } from '@/composables/useFileLinks'
 import { t } from '@/i18n'
 
 defineOptions({ inheritAttrs: false })
@@ -25,6 +26,8 @@ const props = defineProps<{
   turnStartedAt?: number | null
   turnEndedAt?: number | null
 }>()
+
+provideFileLinks(() => props.worktreePath)
 
 const emit = defineEmits<{
   'edit-submit': [uuid: string, newText: string, attachments: Attachment[]]

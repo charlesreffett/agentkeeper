@@ -2,7 +2,8 @@ export type DiffSource = { kind: 'turn'; agent: string; turn: number } | { kind:
 export interface DiffLine { kind: 'context' | 'add' | 'delete'; text: string; oldLine: number | null; newLine: number | null }
 export interface DiffHunk { header: string; lines: DiffLine[] }
 export interface DiffFile { file: string; oldFile: string | null; status: string; renamed: boolean; binary: boolean; additions: number; deletions: number; truncated: boolean; hunks: DiffHunk[] }
-export interface DiffResult { files: DiffFile[]; additions: number; deletions: number; truncated: boolean }
+/** File paths start at the repository root; `prefix` is the worktree's folder in it, such as `apps/web/`. */
+export interface DiffResult { prefix: string; files: DiffFile[]; additions: number; deletions: number; truncated: boolean }
 export interface DiffCommit { sha: string; subject: string; timestamp: number }
 export interface TurnSnapshot { agentLocalId: string; turn: number; worktreePath: string; startRef: string | null; endRef: string | null; startedAt: number; endedAt: number | null; otherWritersDetected: boolean; skipReason: string | null }
 export interface ReviewNote {
