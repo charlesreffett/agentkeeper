@@ -58,8 +58,16 @@ it('redacts sensitive fields and opaque maps in structures', () => {
   })
 })
 
-it('redacts long unbroken text in linear time', () => {
-  const started = Date.now()
-  for (const unit of ['a', 'a.', 'token', ' ', 'http', '"x":']) redactText(unit.repeat(500_000))
-  expect(Date.now() - started).toBeLessThan(3_000)
+it('redacts long unbroken text in linear time', { timeout: 30_000 }, () => {
+  const fastest = (text: string) => Math.min(...[1, 2, 3].map(() => {
+    const started = performance.now()
+    redactText(text)
+    return performance.now() - started
+  }))
+  // Growth rather than a time limit, so a slow machine can't fail it: 8 times
+  // the text takes about 8 times as long, or 64 times if a pattern is quadratic.
+  for (const unit of ['a', 'a.', 'token', ' ', 'http', '"x":']) {
+    const small = Math.max(fastest(unit.repeat(20_000)), 2)
+    expect(fastest(unit.repeat(160_000)) / small, JSON.stringify(unit)).toBeLessThan(24)
+  }
 })
