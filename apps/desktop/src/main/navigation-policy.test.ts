@@ -75,12 +75,18 @@ describe('browser tab navigation policy', () => {
 
   it('blocks the app renderer under every loopback name', () => {
     blockBrowserHost('http://localhost:5199/index.html')
-    for (const host of ['localhost', '127.0.0.1', '[::1]', 'app.localhost']) {
+    for (const host of ['localhost', '127.0.0.1', '[::1]', 'app.localhost', '0.0.0.0', '[::]', '[::ffff:127.0.0.1]', '[::ffff:7f00:1]']) {
       expect(isAllowedBrowserNavigation(`http://${host}:5199/`), host).toBe(false)
       expect(isAllowedBrowserRequest(`ws://${host}:5199/`), host).toBe(false)
     }
     expect(isAllowedBrowserNavigation('http://localhost:5198/')).toBe(true)
     expect(isAllowedBrowserNavigation('http://example.com:5199/')).toBe(true)
+  })
+
+  it('sees the IPv4 address inside a mapped IPv6 one', () => {
+    expect(normalizeExternalUrl('http://[::ffff:192.168.1.1]/')).toBeNull()
+    expect(normalizeExternalUrl('http://[::ffff:8.8.8.8]/')).not.toBeNull()
+    expect(classifyLink('http://[::ffff:127.0.0.1]:3000/')).toBe('local')
   })
 
   it('resolves address bar input', () => {
@@ -117,9 +123,10 @@ describe('link routing', () => {
     expect(routeLink('https://example.com/', { rules: { ...rules, other: 'ask' } })).toBe('ask')
   })
 
-  it('asks before an unattended request opens a local address', () => {
+  it('asks before an unattended request opens anything, whatever the rules', () => {
     expect(routeLink('http://localhost:3000/', { rules, trusted: false })).toBe('ask')
-    expect(routeLink('https://example.com/', { rules: { ...rules, other: 'in-app' }, trusted: false })).toBe('in-app')
+    expect(routeLink('https://example.com/', { rules: { ...rules, other: 'in-app' }, trusted: false })).toBe('ask')
+    expect(routeLink('https://example.com/', { rules, trusted: false })).toBe('external')
   })
 
   it('falls back to the system browser when there is no session to hold a tab', () => {

@@ -19,8 +19,17 @@ function isPrivateIpv4(hostname: string): boolean {
     || a >= 224
 }
 
+/** Lowercases, and unwraps `[::ffff:7f00:1]`, which connects to the IPv4 address inside it. */
+function normalizeHost(hostname: string): string {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  const mapped = /^\[?::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]?$/.exec(host)
+  if (!mapped) return host
+  const [high, low] = [parseInt(mapped[1]!, 16), parseInt(mapped[2]!, 16)]
+  return [high >> 8, high & 255, low >> 8, low & 255].join('.')
+}
+
 export function isPrivateHostname(hostname: string): boolean {
-  const normalized = hostname.toLowerCase().replace(/\.$/, '')
+  const normalized = normalizeHost(hostname)
   if (!normalized.includes('.') || normalized === 'localhost' || normalized.endsWith('.localhost')
     || normalized.endsWith('.local') || normalized.endsWith('.lan')
     || normalized.endsWith('.internal') || normalized.endsWith('.home.arpa')) return true
@@ -70,11 +79,11 @@ export function isTrustedRendererNavigation(candidateValue: string, rendererEntr
   }
 }
 
-const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)$/
+const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1?\]|0\.0\.0\.0)$/
 
 /** Compares loopback names as equal: `localhost:5173` and `127.0.0.1:5173` reach the same server. */
 function hostKey(url: URL): string {
-  const host = url.hostname.toLowerCase().replace(/\.$/, '')
+  const host = normalizeHost(url.hostname)
   const port = url.port || (url.protocol === 'https:' || url.protocol === 'wss:' ? '443' : '80')
   return `${LOOPBACK.test(host) ? 'loopback' : host}:${port}`
 }
@@ -163,9 +172,9 @@ export function routeLink(value: string, options: RouteLinkOptions): LinkTarget 
   let target = options.rules[category]
   // The modifier picks the other destination; for `ask` it skips the question.
   if (options.invert) target = target === 'in-app' ? 'external' : 'in-app'
-  const local = category === 'local' || category === 'devAction'
-  // A plugin could otherwise send requests to local services unseen.
-  if (options.trusted === false && local && target === 'in-app') target = 'ask'
+  // Plugins have no network access. Opening a URL unasked would let one send
+  // data out in the address, or reach local services.
+  if (options.trusted === false && target === 'in-app') target = 'ask'
   if (options.inAppAvailable === false || !isAllowedBrowserNavigation(value)) return 'external'
   return target
 }

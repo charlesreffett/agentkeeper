@@ -119,10 +119,11 @@ and no port is opened for it. Agents get a fixed set of tools, not raw protocol 
 
 ### Links
 
-Links in the app are routed by the user's rules in Settings → Links. A link that
-main receives without a trusted click (a plugin view calling `window.open`) never
-opens a local address silently. It asks first. Opening the system browser always
-shows the existing confirmation.
+Links in the app are routed by the user's rules in Settings → Links & browser. A link
+that main receives without a trusted click (a plugin view calling `openExternal`) never
+opens silently, whatever the rules say. Plugins have no network access, and a URL could
+carry data out or reach a local service. Opening the system browser always shows the
+existing confirmation.
 
 ## Review against existing boundaries
 

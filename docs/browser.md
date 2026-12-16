@@ -48,7 +48,8 @@ browser, the system browser, or ask every time.
 | Everything else | System browser |
 
 Hold Command (Ctrl on Windows and Linux) while clicking to use the other destination.
-Opening the system browser always asks for confirmation. Without an open session, links
+Opening the system browser always asks for confirmation, and so does any link a plugin
+opens. Without an open session, links
 go to the system browser.
 
 ## Agent tools

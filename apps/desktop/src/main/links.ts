@@ -7,7 +7,6 @@ import { t } from './translate'
 const prompting = new Set<number>()
 const cooldowns = new Map<number, number>()
 const PROMPT_COOLDOWN_MS = 10_000
-const IN_APP_COOLDOWN_MS = 1_000
 
 export function forgetLinkWindow(windowId: number): void {
   prompting.delete(windowId)
@@ -66,13 +65,7 @@ export async function openLink(win: BrowserWindow, requestedUrl: string, options
     await openExternalConfirmed(win, url, options)
     return 'handled'
   }
-  if (target === 'in-app') {
-    if (!options.trusted) {
-      if (Date.now() < (cooldowns.get(win.id) ?? 0)) return 'handled'
-      cooldowns.set(win.id, Date.now() + IN_APP_COOLDOWN_MS)
-    }
-    return 'in-app'
-  }
+  if (target === 'in-app') return 'in-app'
   const choice = await prompt(win, options.trusted, () => dialog.showMessageBox(win, {
     type: 'question',
     buttons: [t('common.action.cancel'), t('native.dialog.openExternal.open'), t('native.dialog.openLink.inApp')],
