@@ -613,6 +613,10 @@ const api: AgentKeeperApi = {
     test: (command: string, projectPath?: string | null, roleId?: string | null) =>
       invoke(IPC_CHANNELS.policyTest, command, projectPath ?? null, roleId ?? null) as Promise<PolicyTestResult>,
   },
+  workflows: {
+    start: (projectPath: string, id: string, inputs: Record<string, unknown>) =>
+      invoke(IPC_CHANNELS.workflowsStart, projectPath, id, inputs) as Promise<string>,
+  },
   projectActions: {
     get: (projectPath: string) =>
       invoke(IPC_CHANNELS.projectActionsGet, projectPath) as Promise<ProjectActionsState>,

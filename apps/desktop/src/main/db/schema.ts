@@ -357,3 +357,33 @@ export const remoteAudit = sqliteTable('remote_audit', {
   address: text('address'),
   createdAt: integer('created_at').notNull(),
 })
+
+export const workflowRuns = sqliteTable('workflow_runs', {
+  id: text('id').primaryKey().notNull(),
+  projectPath: text('project_path').notNull(),
+  projectIdentity: text('project_identity').notNull(),
+  workflowId: text('workflow_id').notNull(),
+  definitionHash: text('definition_hash').notNull(),
+  definition: text('definition').notNull(),
+  trigger: text('trigger').notNull(),
+  inputs: text('inputs').notNull(),
+  status: text('status', { enum: ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled'] }).notNull(),
+  planId: text('plan_id').references(() => plans.id, { onDelete: 'set null' }),
+  startedAt: integer('started_at'),
+  endedAt: integer('ended_at'),
+  ownerPid: integer('owner_pid'),
+  ownerStartedAt: text('owner_started_at'),
+  ownerToken: text('owner_token'),
+})
+
+export const workflowSteps = sqliteTable('workflow_steps', {
+  runId: text('run_id').notNull().references(() => workflowRuns.id, { onDelete: 'cascade' }),
+  stepId: text('step_id').notNull(),
+  attempt: integer('attempt').notNull(),
+  superseded: integer('superseded', { mode: 'boolean' }).notNull().default(false),
+  status: text('status', { enum: ['running', 'waiting', 'succeeded', 'skipped', 'failed', 'cancelled'] }).notNull(),
+  output: text('output'),
+  error: text('error'),
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+}, (table) => [primaryKey({ columns: [table.runId, table.stepId, table.attempt] })])

@@ -367,5 +367,28 @@
     "agentDevTools": "Інструменти розробника недоступні у вкладці агента.",
     "tabNotFound": "Цю вкладку браузера закрито.",
     "crashed": "Сторінка перестала працювати."
+  },
+  "workflows": {
+    "runUnavailable": "Запуск робочого процесу недоступний",
+    "expectedFrontmatter": "На початку файлу очікувався заголовок YAML",
+    "unknownExpression": "Невідомий вираз робочого процесу «{expression}»",
+    "processIdentityUnavailable": "Не вдалося визначити ідентифікатор процесу",
+    "invalidDefinition": "Неприпустиме визначення робочого процесу",
+    "missingInput": "Відсутній вхідний параметр «{key}»",
+    "invalidInput": "Неприпустимий вхідний параметр «{key}»",
+    "activeRun": "Робочий процес уже виконується",
+    "retryUnavailable": "Не вдалося повторити запуск",
+    "stepNotRun": "Крок ще не виконувався",
+    "executorStopping": "Попередній виконавець робочого процесу ще завершує роботу",
+    "invalidWait": "Неприпустимий час очікування робочого процесу",
+    "executorUnavailable": "Виконавець для кроку «{step}» недоступний",
+    "projectUnavailable": "Проєкт робочого процесу недоступний",
+    "manualTriggerUnavailable": "Ручний запуск робочого процесу недоступний",
+    "unsupportedSteps": "Робочий процес містить непідтримувані типи кроків",
+    "actionFailed": "Дія «{actionId}» завершилася зі станом «{status}» і кодом виходу {exitCode}\n{tail}",
+    "exitCodeUnavailable": "недоступний",
+    "invalidTimeZone": "Неприпустимий часовий пояс",
+    "duplicateStepId": "Повторюваний ідентифікатор кроку",
+    "unknownInput": "Невідомий вхідний параметр «{key}»"
   }
 }

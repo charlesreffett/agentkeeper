@@ -367,5 +367,28 @@
     "agentDevTools": "Developer tools are not available in an agent’s tab.",
     "tabNotFound": "This browser tab is closed.",
     "crashed": "The page stopped working."
+  },
+  "workflows": {
+    "runUnavailable": "Workflow run is unavailable",
+    "expectedFrontmatter": "Expected YAML frontmatter at the start of the file",
+    "unknownExpression": "Unknown workflow expression \"{expression}\"",
+    "processIdentityUnavailable": "Workflow process identity is unavailable",
+    "invalidDefinition": "Invalid workflow definition",
+    "missingInput": "Missing workflow input \"{key}\"",
+    "invalidInput": "Invalid workflow input \"{key}\"",
+    "activeRun": "Workflow already has an active run",
+    "retryUnavailable": "Run is unavailable for retry",
+    "stepNotRun": "Step has not run",
+    "executorStopping": "Previous workflow executor is still stopping",
+    "invalidWait": "Invalid workflow wait time",
+    "executorUnavailable": "Workflow executor unavailable for \"{step}\"",
+    "projectUnavailable": "Workflow project is unavailable",
+    "manualTriggerUnavailable": "Manual workflow trigger is unavailable",
+    "unsupportedSteps": "Workflow contains unsupported step types",
+    "actionFailed": "Action \"{actionId}\" ended with status \"{status}\" and exit code {exitCode}\n{tail}",
+    "exitCodeUnavailable": "unavailable",
+    "invalidTimeZone": "Invalid time zone",
+    "duplicateStepId": "Duplicate step ID",
+    "unknownInput": "Unknown input \"{key}\""
   }
 }

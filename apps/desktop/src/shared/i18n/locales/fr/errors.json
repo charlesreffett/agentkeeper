@@ -367,5 +367,28 @@
     "agentDevTools": "Les outils de développement ne sont pas disponibles dans l’onglet d’un agent.",
     "tabNotFound": "Cet onglet du navigateur est fermé.",
     "crashed": "La page a cessé de fonctionner."
+  },
+  "workflows": {
+    "runUnavailable": "L’exécution du flux de travail est indisponible",
+    "expectedFrontmatter": "Un en-tête YAML est attendu au début du fichier",
+    "unknownExpression": "Expression de flux de travail inconnue « {expression} »",
+    "processIdentityUnavailable": "L’identité du processus du flux de travail est indisponible",
+    "invalidDefinition": "Définition du flux de travail non valide",
+    "missingInput": "L’entrée « {key} » du flux de travail est manquante",
+    "invalidInput": "Entrée « {key} » du flux de travail non valide",
+    "activeRun": "Le flux de travail est déjà en cours d’exécution",
+    "retryUnavailable": "Cette exécution ne peut pas être relancée",
+    "stepNotRun": "L’étape n’a pas encore été exécutée",
+    "executorStopping": "L’exécuteur précédent du flux de travail est encore en cours d’arrêt",
+    "invalidWait": "Temps d’attente du flux de travail non valide",
+    "executorUnavailable": "L’exécuteur du flux de travail est indisponible pour « {step} »",
+    "projectUnavailable": "Le projet du flux de travail est indisponible",
+    "manualTriggerUnavailable": "Le déclencheur manuel du flux de travail est indisponible",
+    "unsupportedSteps": "Le flux de travail contient des types d’étapes non pris en charge",
+    "actionFailed": "L’action « {actionId} » s’est terminée avec l’état « {status} » et le code de sortie {exitCode}\n{tail}",
+    "exitCodeUnavailable": "indisponible",
+    "invalidTimeZone": "Fuseau horaire non valide",
+    "duplicateStepId": "Identifiant d’étape en double",
+    "unknownInput": "Entrée inconnue « {key} »"
   }
 }

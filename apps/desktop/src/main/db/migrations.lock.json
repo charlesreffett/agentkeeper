@@ -118,6 +118,14 @@
       "checksum": "1c3560ea84ab9d42801e048235ac17638633371144d7cf1ae98f8115e363fd4f",
       "file": "core-migrations/016_remote_access.ts",
       "sha256": "c6b047e2eda78dd6ca4b973806d1f5e59b7783093336a951ecbf4b613c30837b"
+    },
+    {
+      "id": 17,
+      "name": "workflows",
+      "epoch": 1,
+      "checksum": "652c8b8f32609d014c7b460d7bac49a13bd0e22c185f2e608d28714371b79cc6",
+      "file": "core-migrations/017_workflows.ts",
+      "sha256": "0a676392a6f14c6af3d8f170c064dddcda5d90da39e72c671109ebf4967293f8"
     }
   ],
   "bridges": [

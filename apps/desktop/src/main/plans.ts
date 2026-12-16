@@ -1,8 +1,9 @@
+import { t } from './translate'
 import { randomUUID } from 'node:crypto'
 import { eq, and, asc, inArray } from 'drizzle-orm'
 import { BrowserWindow } from 'electron'
 import { getDb } from './db/index'
-import { plans as plansTable, planSteps as planStepsTable, planSessions as planSessionsTable, sessions as sessionsTable } from './db/schema'
+import { plans as plansTable, planSteps as planStepsTable, planSessions as planSessionsTable, sessions as sessionsTable, workflowRuns } from './db/schema'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
 import type { Plan, PlanStep, PlansCreateInput, PlansStepPatch, PlansUpdateInput } from '../shared/ipc-contract'
 
@@ -99,33 +100,11 @@ function syncLinkedSessions(planId: string, sessionIds: string[]): void {
 export async function createPlan(
   projectPath: string,
   data: PlansCreateInput,
+  workflowRunId?: string,
 ): Promise<Plan> {
   const db = getDb()
   const id = randomUUID()
   const now = Date.now()
-  await db.insert(plansTable).values({
-    id,
-    projectId: projectPath,
-    sessionId: null,
-    brief: data.brief ?? null,
-    workItemSourceId: data.workItem?.sourceId ?? null,
-    workItemId: data.workItem?.itemId ?? null,
-    workItemExternalRef: data.workItem?.externalRef ?? null,
-    workItemTitle: data.workItem?.title ?? null,
-    planRef: data.planRef ?? null,
-    title: data.title,
-    prompt: data.prompt ?? null,
-    status: data.status ?? 'planned',
-    planningModel: null,
-    estimatedMinutes: data.estimatedMinutes ?? 0,
-    agencyId: data.agencyId ?? null,
-    agencyScope: data.agencyScope ?? null,
-    createdAt: now,
-    startedAt: null,
-    updatedAt: now,
-    completedAt: null,
-  })
-
   const stepRows = (data.steps ?? []).map((s, i) => ({
     id: randomUUID(),
     planId: id,
@@ -147,9 +126,38 @@ export async function createPlan(
     failedAt: null,
   }))
 
-  if (stepRows.length > 0) {
-    await db.insert(planStepsTable).values(stepRows)
-  }
+  db.transaction((tx) => {
+    tx.insert(plansTable).values({
+      id,
+      projectId: projectPath,
+      sessionId: null,
+      brief: data.brief ?? null,
+      workItemSourceId: data.workItem?.sourceId ?? null,
+      workItemId: data.workItem?.itemId ?? null,
+      workItemExternalRef: data.workItem?.externalRef ?? null,
+      workItemTitle: data.workItem?.title ?? null,
+      planRef: data.planRef ?? null,
+      title: data.title,
+      prompt: data.prompt ?? null,
+      status: data.status ?? 'planned',
+      planningModel: null,
+      estimatedMinutes: data.estimatedMinutes ?? 0,
+      agencyId: data.agencyId ?? null,
+      agencyScope: data.agencyScope ?? null,
+      createdAt: now,
+      startedAt: null,
+      updatedAt: now,
+      completedAt: null,
+    }).run()
+    if (stepRows.length > 0) tx.insert(planStepsTable).values(stepRows).run()
+    if (workflowRunId) {
+      const linked = tx.update(workflowRuns).set({ planId: id }).where(and(
+        eq(workflowRuns.id, workflowRunId), eq(workflowRuns.projectPath, projectPath),
+        inArray(workflowRuns.status, ['queued', 'running', 'waiting']),
+      )).run()
+      if (!linked.changes) throw new Error(t('errors.workflows.runUnavailable'))
+    }
+  })
 
   syncLinkedSessions(id, data.sessionIds ?? [])
 
