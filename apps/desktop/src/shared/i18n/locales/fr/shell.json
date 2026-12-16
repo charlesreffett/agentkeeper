@@ -160,7 +160,8 @@
   "rightPanel": {
     "files": "Fichiers",
     "gitChanges": "Modifications Git",
-    "noFiles": "Aucun fichier"
+    "noFiles": "Aucun fichier",
+    "browser": "Navigateur"
   },
   "terminal": {
     "title": "Terminal"
@@ -202,5 +203,61 @@
     "revertPreview": "Annuler les modifications de ce tour dans ces fichiers ? Un instantané permettra de rétablir les changements.",
     "confirmRevert": "Confirmer l’annulation",
     "undoRevert": "Rétablir la dernière annulation"
+  },
+  "browser": {
+    "tabs": "Onglets du navigateur",
+    "newTab": "Nouvel onglet",
+    "closeTab": "Fermer {title}",
+    "address": "Adresse",
+    "addressPlaceholder": "Saisissez une adresse web",
+    "back": "Précédent",
+    "forward": "Suivant",
+    "reload": "Actualiser",
+    "stop": "Arrêter le chargement",
+    "more": "Autres actions du navigateur",
+    "openExternal": "Ouvrir dans le navigateur du système",
+    "devTools": "Outils de développement",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "zoomReset": "Réinitialiser le zoom ({percent})",
+    "find": "Rechercher dans la page",
+    "findMatches": "{active} sur {matches}",
+    "findPrevious": "Résultat précédent",
+    "findNext": "Résultat suivant",
+    "findClose": "Fermer la barre de recherche",
+    "secure": "Connexion chiffrée",
+    "insecure": "Non chiffrée",
+    "local": "Adresse locale",
+    "userProfile": "Profil du projet",
+    "userProfileHint": "Les cookies et connexions sont conservés sur cet ordinateur et partagés par les sessions de ce projet. Les agents ne peuvent pas utiliser cet onglet.",
+    "agentProfile": "Onglet de l’agent",
+    "agentProfileHint": "Un agent contrôle cet onglet. Ses cookies sont temporaires et distincts des vôtres.",
+    "lastAction": {
+      "open": "L’agent a ouvert {detail}",
+      "read": "L’agent a lu la page",
+      "click": "L’agent a cliqué sur {detail}",
+      "type": "L’agent a saisi du texte dans {detail}",
+      "press": "L’agent a appuyé sur {detail}",
+      "screenshot": "L’agent a pris une capture d’écran",
+      "eval": "L’agent a demandé d’exécuter un script"
+    },
+    "empty": "Ouvrez une page pour l’afficher à côté de la conversation.",
+    "openServer": "Ouvrir {url}",
+    "noSession": "Ouvrez une session pour utiliser le navigateur.",
+    "loadFailed": "Impossible de charger cette page",
+    "retry": "Réessayer",
+    "covered": "La page est masquée tant qu’un menu ou une boîte de dialogue est ouvert.",
+    "failed": "Échec de l’action du navigateur",
+    "pick": "Sélectionner un élément",
+    "picking": "Cliquez sur un élément de la page. Appuyez sur Échap pour annuler.",
+    "picked": "Élément joint à votre message",
+    "annotate": "Annoter une capture",
+    "annotation": {
+      "hint": "Faites glisser pour encadrer la partie concernée.",
+      "note": "Remarque",
+      "placeholder": "Décrivez ce qui doit changer ici",
+      "attach": "Joindre au message",
+      "cancel": "Annuler"
+    }
   }
 }

@@ -1,3 +1,4 @@
+import type { BrowserBounds, BrowserCommand, BrowserFindResult, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from './browser'
 import type { ReviewNote, NewReviewNote } from './diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 // Shared between main, preload, and renderer. Pure types/constants only — no
@@ -1018,6 +1019,8 @@ export interface McpServerEntry {
 // ─── Settings & secrets ─────────────────────────────────────────────────────
 
 export interface AppSettings {
+  /** In-app browser: where links open, and whether agents get browser tools. */
+  browser: import('./browser').BrowserSettings
   voice: import('./voice').VoiceSettings
   /** UI catalog. Seeded from the system language until `localeChosen`. */
   locale: import('./i18n/locales').UiLocale
@@ -1990,6 +1993,31 @@ export interface AgentKeeperApi {
     onOutput: (cb: (event: ActionRunOutputEvent) => void) => () => void
     onNotice: (cb: (notice: ProjectActionNotice) => void) => () => void
   }
+  browser: {
+    list: (sessionLocalId: string) => Promise<BrowserTab[]>
+    /** `url` is address-bar text; main applies the navigation policy. */
+    open: (input: { sessionLocalId: string; projectPath: string | null; url: string }) => Promise<BrowserTab>
+    navigate: (tabId: string, url: string) => Promise<void>
+    close: (tabId: string) => Promise<void>
+    command: (tabId: string, command: BrowserCommand) => Promise<void>
+    find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) => Promise<void>
+    /** Places the tab's native view over the panel, or hides every tab with null. */
+    show: (target: { tabId: string; bounds: BrowserBounds } | null) => Promise<void>
+    screenshot: (tabId: string) => Promise<string>
+    /** Resolves with null when the user cancels. */
+    pickElement: (tabId: string) => Promise<PickedElement | null>
+    cancelPick: (tabId: string) => Promise<void>
+    onChanged: (cb: (event: BrowserTabsChanged) => void) => () => void
+    onFound: (cb: (event: BrowserFindResult) => void) => () => void
+    onShortcut: (cb: (event: BrowserShortcut) => void) => () => void
+  }
+  links: {
+    /** Applies the user's link rules. Main opens external targets itself. */
+    open: (input: OpenLinkInput) => Promise<'in-app' | 'handled'>
+    openExternal: (url: string) => Promise<void>
+    /** Main routed a link in-app; the renderer knows which session to use. */
+    onOpenInApp: (cb: (url: string) => void) => () => void
+  }
   approvals: {
     list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
     decide: (input: ApprovalDecisionInput) => Promise<Approval | null>
@@ -2273,6 +2301,22 @@ export const IPC_CHANNELS = {
   projectActionsRunChanged: 'project-actions:run-changed',
   projectActionsOutput: 'project-actions:output',
   projectActionsNotice: 'project-actions:notice',
+  browserList: 'browser:list',
+  browserOpen: 'browser:open',
+  browserNavigate: 'browser:navigate',
+  browserClose: 'browser:close',
+  browserCommand: 'browser:command',
+  browserFind: 'browser:find',
+  browserShow: 'browser:show',
+  browserScreenshot: 'browser:screenshot',
+  browserPickElement: 'browser:pick-element',
+  browserCancelPick: 'browser:cancel-pick',
+  browserChanged: 'browser:changed',
+  browserFound: 'browser:found',
+  browserShortcut: 'browser:shortcut',
+  linksOpen: 'links:open',
+  linksOpenExternal: 'links:open-external',
+  linksOpenInApp: 'links:open-in-app',
   approvalsList: 'approvals:list',
   approvalsDecide: 'approvals:decide',
   approvalsChanged: 'approvals:changed',

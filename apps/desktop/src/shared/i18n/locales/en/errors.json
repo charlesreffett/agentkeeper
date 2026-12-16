@@ -357,5 +357,14 @@
     "portInUse": "Port {port} is already in use. Choose another port.",
     "addressUnavailable": "The address {address} is not available on this computer.",
     "invalidSettings": "These remote access settings are not valid."
+  },
+  "browser": {
+    "noWindow": "The browser needs an open AgentKeeper window.",
+    "blocked": "This address can’t be opened in the in-app browser: {url}",
+    "badAddress": "Enter a web address that starts with http:// or https://.",
+    "tooManyTabs": "This session already has {count} browser tabs. Close one first.",
+    "agentDevTools": "Developer tools are not available in an agent’s tab.",
+    "tabNotFound": "This browser tab is closed.",
+    "crashed": "The page stopped working."
   }
 }

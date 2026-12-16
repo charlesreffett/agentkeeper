@@ -1,4 +1,4 @@
-import { webContents } from 'electron'
+import { appWebContents } from '../app-web-contents'
 import type { SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import type { HarnessLimitSnapshot } from '@agentkeeper/core'
 import { getRawSqlite } from '../db/index'
@@ -42,7 +42,7 @@ function entries(): UsageLimitsEntry[] {
 
 function broadcast(): void {
   const payload = entries()
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.usageLimitsChanged, payload)
   }
 }

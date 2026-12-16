@@ -18,7 +18,7 @@ export function textToPattern(text: string): PolicyRule['pattern'] {
  *  this exact invocation. Compound or substituted commands get none. */
 const SHELL_WRAPPER = /^(?:\S*\/)?(?:ba|z|da|k)?sh\s+-[a-z]*c[a-z]*\s+(['"])([\s\S]*)\1\s*$/
 
-const UNSUGGESTED = new Set(['sudo', 'doas', 'env', 'eval', 'exec', 'xargs', 'command', 'nohup', 'time', 'timeout', 'nice', 'builtin', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'])
+const UNSUGGESTED = new Set(['browser_eval', 'sudo', 'doas', 'env', 'eval', 'exec', 'xargs', 'command', 'nohup', 'time', 'timeout', 'nice', 'builtin', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'])
 
 export function suggestPrefix(command: string, maxWords = 2): string[] {
   // Codex runs everything as `bash -lc '<command>'`; suggest for the inner command.

@@ -357,5 +357,14 @@
     "portInUse": "Le port {port} est déjà utilisé. Choisissez-en un autre.",
     "addressUnavailable": "L’adresse {address} n’est pas disponible sur cet ordinateur.",
     "invalidSettings": "Ces réglages d’accès distant ne sont pas valides."
+  },
+  "browser": {
+    "noWindow": "Le navigateur nécessite une fenêtre AgentKeeper ouverte.",
+    "blocked": "Cette adresse ne peut pas être ouverte dans le navigateur intégré : {url}",
+    "badAddress": "Saisissez une adresse web commençant par http:// ou https://.",
+    "tooManyTabs": "Cette session a déjà {count} onglets de navigateur. Fermez-en un d’abord.",
+    "agentDevTools": "Les outils de développement ne sont pas disponibles dans l’onglet d’un agent.",
+    "tabNotFound": "Cet onglet du navigateur est fermé.",
+    "crashed": "La page a cessé de fonctionner."
   }
 }

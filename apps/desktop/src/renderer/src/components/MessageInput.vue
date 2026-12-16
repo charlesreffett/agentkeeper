@@ -94,6 +94,12 @@ onUnmounted(() => {
   window.removeEventListener('blur', blur)
 })
 const attachments = ref<Attachment[]>([])
+watch(() => [reviewPanel.pendingAttachments, props.sessionLocalId] as const, ([pending, session]) => {
+  if (!pending || pending.session !== session) return
+  attachments.value.push(...pending.attachments.map(toRaw))
+  reviewPanel.pendingAttachments = null
+  textarea.value?.focus()
+}, { immediate: true })
 const sending = ref(false)
 const lightboxOpen = ref(false)
 const lightboxIndex = ref(0)

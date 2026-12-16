@@ -88,6 +88,9 @@ export const queryKeys = {
     tokens: () => ['remote', 'tokens'] as const,
     audit: () => ['remote', 'audit'] as const,
   },
+  browser: {
+    tabs: (sessionLocalId: string) => ['browser', 'tabs', sessionLocalId] as const,
+  },
   approvals: {
     all: () => ['approvals'] as const,
     pending: () => ['approvals', 'pending'] as const,

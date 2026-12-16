@@ -14,6 +14,7 @@ import { useSessionStore } from '@/stores/sessions'
 import { useTerminalStore } from '@/stores/terminalStore'
 import { isGeneralProject } from '@shared/ipc-contract'
 import { isSettingsRoute } from '@/lib/settingsShell'
+import { useLinkRouting } from '@/composables/useLinkRouting'
 import { useUpdateAnnouncements } from '@/composables/useUpdates'
 
 const layoutStore = useLayoutStore()
@@ -22,6 +23,8 @@ const terminalStore = useTerminalStore()
 const route = useRoute()
 useUpdateAnnouncements()
 const isSettings = computed(() => isSettingsRoute(route.path))
+
+useLinkRouting(() => !isSettings.value)
 
 // The right panel + terminal follow the active session's context, not an
 // app-wide focus. General (no-project) sessions have no repository to inspect.

@@ -1,4 +1,5 @@
-import { ipcMain, webContents } from 'electron'
+import { ipcMain } from 'electron'
+import { appWebContents } from './app-web-contents'
 import * as pty from 'node-pty'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -19,7 +20,7 @@ function appendBuffer(id: string, data: string): void {
 
 function broadcastData(id: string, data: string): void {
   appendBuffer(id, data)
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.terminalData, id, data)
   }
 }

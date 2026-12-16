@@ -1,0 +1,90 @@
+# In-app browser
+
+The **Browser** tab in the right panel shows web pages beside a session. You can
+browse in it yourself, and agents can use their own tabs to check their work.
+[security/browser.md](security/browser.md) covers the threat model.
+
+## Using the panel
+
+Click a link to a local address, or a running server in the project actions bar.
+You can also open the tab and type an address. Bare host names work. `localhost`
+and private addresses default to `http`.
+
+- **Tabs belong to a session.** Each session has its own list. Deleting the session
+  closes its tabs. Tabs don't reopen after the app restarts.
+- **Your tabs** use the project's profile. Cookies and sign-ins are kept on this
+  computer and shared by the project's sessions. They are separate from your system
+  browser and from other projects.
+- **Agent tabs** have a robot icon and show the agent's last action. You can watch and
+  click in them, but you can't type an address.
+- The **More** menu has find, zoom, developer tools, and opening the page in the
+  system browser. `Cmd/Ctrl+F` and `Cmd/Ctrl+L` also work while the page has focus.
+- The page disappears while a menu or dialog covers it. It is a native view that would
+  otherwise paint over them.
+
+Pages can ask for the microphone, the clipboard, and notifications. Everything else,
+including the camera and location, is denied. Downloads ask where to save.
+
+### Showing an agent part of a page
+
+- **Pick an element**, then click something on the page. The element's selector, role,
+  name, HTML, main computed styles, and a cropped image are added to your message.
+  Press Esc to cancel.
+- **Annotate a screenshot** to draw a box on the visible page and add a note.
+
+Nothing is sent until you send the message. Check what a picked element contains if
+the page shows private data.
+
+## Link rules
+
+**Settings → Links & browser** sets where each kind of link opens: the AgentKeeper
+browser, the system browser, or ask every time.
+
+| Kind | Default |
+| --- | --- |
+| Local addresses (`localhost`, private networks) | AgentKeeper |
+| Project servers (URLs of running project actions) | AgentKeeper |
+| Documentation and code hosts | System browser |
+| Everything else | System browser |
+
+Hold Command (Ctrl on Windows and Linux) while clicking to use the other destination.
+Opening the system browser always asks for confirmation, and so does any link a plugin
+opens. Without an open session, links
+go to the system browser.
+
+## Agent tools
+
+Project agents get these tools unless you turn off **Let agents use the browser**.
+The setting is read when a session's agent starts.
+
+| Tool | Purpose |
+| --- | --- |
+| `browser_open`, `browser_navigate`, `browser_close` | Manage tabs |
+| `browser_snapshot` | Read the page as an accessibility tree with element refs |
+| `browser_click`, `browser_type`, `browser_press` | Act on the page, by ref |
+| `browser_wait_for` | Wait for text or a selector |
+| `browser_screenshot` | Capture the visible page or one element |
+| `browser_console`, `browser_network_errors` | Read errors, with a cursor for new entries only |
+| `browser_eval` | Run a script, after approval |
+
+Agents can't see or use your tabs, even in the same session. Their tabs start signed
+out, and their cookies are erased when the session's last agent tab closes.
+
+`browser_eval` asks for approval in every permission mode, including full access. To
+allow it for one origin, add a [command policy](approvals.md) rule:
+
+```json
+{ "pattern": ["browser_eval", "http://localhost:3000"], "decision": "allow" }
+```
+
+## Testing
+
+From `apps/desktop`:
+
+```
+node scripts/browser-e2e/run.cjs --only=tools   # agent tools in real Electron
+pnpm build && node scripts/browser-e2e/run.cjs  # also the panel in the built app
+```
+
+`--live` adds a real Claude session, which uses your account. `--shots=<dir>` saves
+screenshots. macOS needs screen recording permission to include the page itself.

@@ -84,6 +84,24 @@
       "message": "Unpacked plugin files are mutable, unsigned development inputs.",
       "detail": "Files may change after review. Each initial load and authority change still requires permission review and native confirmation.",
       "confirm": "Enable developer mode"
+    },
+    "openLink": {
+      "title": "Open link",
+      "message": "Where should {host} open?",
+      "inApp": "Open in AgentKeeper"
+    },
+    "browserPermission": {
+      "title": "Page permission",
+      "microphone": "{origin} wants to use your microphone.",
+      "clipboardRead": "{origin} wants to read your clipboard.",
+      "clipboardWrite": "{origin} wants to copy to your clipboard.",
+      "notifications": "{origin} wants to show notifications.",
+      "detail": "Your answer applies to this site until you close the tab.",
+      "allow": "Allow",
+      "deny": "Don’t allow"
+    },
+    "browserDownload": {
+      "title": "Save download"
     }
   },
   "notification": {

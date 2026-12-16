@@ -15,6 +15,7 @@ export const settingsSections: readonly SettingsSection[] = [
   { path: '/settings/appearance', labelKey: 'settings.sections.appearance', icon: 'Palette', group: 'Settings' },
   { path: '/settings/plugins', labelKey: 'settings.sections.plugins', icon: 'Puzzle', group: 'Settings' },
   { path: '/settings/voice', labelKey: 'settings.sections.voice', icon: 'Radio', group: 'Settings' },
+  { path: '/settings/links', labelKey: 'settings.sections.links', icon: 'Globe', group: 'Settings' },
   { path: '/settings/policy', labelKey: 'settings.sections.policy', icon: 'ShieldCheck', group: 'Settings' },
   { path: '/settings/actions', labelKey: 'settings.sections.projectActions', icon: 'Wrench', group: 'Settings' },
   { path: '/settings/worktrees', labelKey: 'settings.sections.worktrees', icon: 'GitBranch', group: 'Settings' },

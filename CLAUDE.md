@@ -103,6 +103,11 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   behavior to the service, not to an adapter. See `docs/remote-access.md`. After
   building, run `node scripts/remote-e2e.cjs` from `apps/desktop` to exercise it
   against the real app.
+- In-app browser — right-panel tabs (`main/browser-host.ts`), agent `browser_*` tools
+  (`main/browser-tools.ts` over CDP), and link rules (`main/links.ts`). Pages are
+  hostile: send broadcasts through `appWebContents()`, never `getAllWebContents()`.
+  See `docs/browser.md` and `docs/security/browser.md`. After building, run
+  `node scripts/browser-e2e/run.cjs` from `apps/desktop`.
 
 ## Commands
 

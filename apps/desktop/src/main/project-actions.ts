@@ -6,7 +6,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { canonicalPath } from './canonical-path'
 import { promisify } from 'node:util'
-import { webContents } from 'electron'
+import { appWebContents } from './app-web-contents'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { actionRuns as runsTable, worktreePorts as portsTable } from './db/schema'
@@ -57,7 +57,7 @@ const live = new Map<string, LiveRun>()
 // ─── Broadcasting ────────────────────────────────────────────────────────────
 
 function send(channel: string, payload: unknown): void {
-  for (const wc of webContents.getAllWebContents()) {
+  for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(channel, payload)
   }
 }
@@ -250,6 +250,11 @@ export async function requireTrustedAction(projectPath: string, actionId: string
     throw new TrustRequiredError(projectPath, config.hash!, t('errors.projectActions.untrusted'))
   }
   return { config, action }
+}
+
+/** Addresses of project servers that are accepting connections right now. */
+export function liveServerUrls(): string[] {
+  return [...live.values()].flatMap((entry) => (entry.run.url ? [entry.run.url] : []))
 }
 
 function findLiveServer(worktreePath: string, actionId: string): LiveRun | null {

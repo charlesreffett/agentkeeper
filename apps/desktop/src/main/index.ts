@@ -1,6 +1,6 @@
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
-import { systemPreferences, app, BrowserWindow, shell, dialog } from 'electron'
+import { systemPreferences, app, BrowserWindow, dialog } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
 // The port remains overridable so concurrent development instances can run.
@@ -41,7 +41,10 @@ import { pruneOrphanedDrafts } from './drafts'
 import { stopAllWatchers, removeSubscriber } from './watcher.js'
 import { initializeAppUpdater } from './app-updater'
 import { initializeHarnessUpdates } from './harness-updates'
-import { isTrustedRendererNavigation, normalizeExternalUrl } from './navigation-policy'
+import { blockBrowserHost, isTrustedRendererNavigation } from './navigation-policy'
+import { browserHost } from './browser'
+import { forgetLinkWindow, openLink } from './links'
+import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
 import { uiZoomFactor } from '../shared/theme'
 import { stepUiFontSize } from './ui-scale'
@@ -89,36 +92,12 @@ process.on('unhandledRejection', (reason) => {
 })
 
 let cliServer: net.Server | null = null
-const externalPromptWindows = new Set<number>()
-const externalPromptCooldowns = new Map<number, number>()
-const EXTERNAL_PROMPT_COOLDOWN_MS = 10_000
 
-async function confirmOpenExternal(win: BrowserWindow, requestedUrl: string): Promise<void> {
-  const target = normalizeExternalUrl(requestedUrl)
-  const now = Date.now()
-  if (!target || win.isDestroyed() || externalPromptWindows.has(win.id)
-    || now < (externalPromptCooldowns.get(win.id) ?? 0)) return
-
-  externalPromptWindows.add(win.id)
-  externalPromptCooldowns.set(win.id, now + EXTERNAL_PROMPT_COOLDOWN_MS)
-  try {
-    const parsed = new URL(target)
-    const result = await dialog.showMessageBox(win, {
-      type: 'question',
-      buttons: [t('common.action.cancel'), t('native.dialog.openExternal.open')],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-      title: t('native.dialog.openExternal.title'),
-      message: t('native.dialog.openExternal.message', { host: parsed.hostname }),
-      detail: target,
-    })
-    if (result.response === 1) await shell.openExternal(target)
-  } catch (error) {
-    console.warn('[navigation] failed to open external URL:', error)
-  } finally {
-    externalPromptWindows.delete(win.id)
-  }
+// The renderer sends its own link clicks through `links.open`. What arrives
+// here has no click we can vouch for, such as a plugin calling window.open.
+async function routeUnattendedLink(win: BrowserWindow, url: string): Promise<void> {
+  const result = await openLink(win, url, { invert: false, inAppAvailable: true, trusted: false })
+  if (result === 'in-app' && !win.isDestroyed()) win.webContents.send(IPC_CHANNELS.linksOpenInApp, url)
 }
 
 async function startCliSocket(): Promise<void> {
@@ -181,6 +160,11 @@ function createWindow(): BrowserWindow {
     },
   })
 
+  browserHost.attachWindow(win)
+  blockBrowserHost(rendererEntryUrl)
+  const debugPort = app.commandLine.getSwitchValue('remote-debugging-port')
+  if (debugPort) blockBrowserHost(`http://127.0.0.1:${debugPort}/`)
+
   const wc = win.webContents
   wc.session.setPermissionCheckHandler(
     (sender, permission, origin, details) =>
@@ -221,20 +205,20 @@ function createWindow(): BrowserWindow {
   })
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    void confirmOpenExternal(win, url)
+    void routeUnattendedLink(win, url)
     return { action: 'deny' }
   })
 
   win.webContents.on('will-navigate', (event, url) => {
     if (isTrustedRendererNavigation(url, rendererEntryUrl)) return
     event.preventDefault()
-    void confirmOpenExternal(win, url)
+    void routeUnattendedLink(win, url)
   })
 
   win.webContents.on('will-redirect', (event, url) => {
     if (isTrustedRendererNavigation(url, rendererEntryUrl)) return
     event.preventDefault()
-    void confirmOpenExternal(win, url)
+    void routeUnattendedLink(win, url)
   })
 
   // Plugin views live in sandboxed srcdoc frames. A frame can normally
@@ -343,8 +327,7 @@ app.whenReady().then(async () => {
   const winId = win.id
   const webContentsId = win.webContents.id
   win.webContents.on('destroyed', () => {
-    externalPromptWindows.delete(winId)
-    externalPromptCooldowns.delete(winId)
+    forgetLinkWindow(winId)
     removeSubscriber(webContentsId)
   })
   await startCliSocket()

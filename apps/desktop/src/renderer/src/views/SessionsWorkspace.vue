@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {normalizeVoice} from "@shared/voice-settings"
+import { DEFAULT_BROWSER_SETTINGS } from '@shared/browser'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
@@ -52,6 +53,7 @@ function setLeftCollapsed(v: boolean) {
 
 const settings = ref<AppSettings>({
  voice:normalizeVoice(),
+  browser: DEFAULT_BROWSER_SETTINGS,
   locale: 'en',
   localeChosen: false,
   regionalFormat: 'match',

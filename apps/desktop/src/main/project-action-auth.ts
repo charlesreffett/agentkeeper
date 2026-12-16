@@ -10,7 +10,7 @@ import type { McpCaller } from './plan-orchestration'
 import * as registry from './session-registry'
 import { t } from './translate'
 
-const approvalOptions = (): HarnessApprovalOption[] => [
+export const approvalOptions = (): HarnessApprovalOption[] => [
   { id: 'allow', label: t('harness.approval.allowOnce'), decision: 'allow', scope: 'once' },
   { id: 'allow-session', label: t('harness.approval.allowSession'), decision: 'allow', scope: 'session' },
   { id: 'deny', label: t('harness.approval.deny'), decision: 'deny', scope: 'once' },
