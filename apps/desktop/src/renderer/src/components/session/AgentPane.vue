@@ -31,7 +31,9 @@ async function follow() {
   await nextTick()
   requestAnimationFrame(() => transcript.value?.scrollToEnd())
 }
-watch(() => events.value.length, follow, { immediate: true })
+// A message being written grows in place.
+const written = () => events.value.at(-1)?.content.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0)
+watch([() => events.value.length, written], follow, { immediate: true })
 useResizeObserver(area, follow)
 </script>
 

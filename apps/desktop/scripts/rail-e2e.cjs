@@ -407,6 +407,8 @@ async function launch(profile) {
         return line && line.y > panel.y && line.y + line.height <= panel.y + panel.height
       }, what)
       await inView('it follows new work')
+      await pinia('sessions', (store, id) => { store.getSession(id).agentEvents.dev2.at(-1).content[0].text = `${'growing '.repeat(400)}\n\nstep 39` }, one)
+      await inView('it follows a message being written')
       await tab('Files').click()
       await tab('Developer 2').click()
       await inView('it keeps its place')
