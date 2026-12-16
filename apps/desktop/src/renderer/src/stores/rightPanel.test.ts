@@ -61,14 +61,27 @@ describe('right panel', () => {
   it('does not carry a file to reveal into the next session', () => {
     const panel = launch()
     panel.openFileDiff('src/a.ts')
-    expect(panel.revealFile).toBe('src/a.ts')
+    expect(panel.revealFile).toEqual({ file: 'src/a.ts', sources: ['branch', 'uncommitted'] })
     visit('b')
     expect(panel.revealFile).toBeNull()
+  })
+
+  it('keeps file tabs per session and across restarts', () => {
+    const panel = launch()
+    panel.openFile('src/a.ts', 7)
+    visit('b')
+    expect(panel.files).toEqual([])
+    visit('a')
+    const restarted = launch()
+    expect([restarted.activeTab, restarted.files[0]?.line]).toEqual(['file:src/a.ts', 7])
+    restarted.closeTab('file:src/a.ts')
+    expect([restarted.open, restarted.activeTab, restarted.files]).toEqual([false, 'files', []])
   })
 
   it('does nothing without a session', () => {
     visit(null)
     const panel = launch()
+    panel.openFile('src/a.ts')
     panel.reveal('git')
     panel.open = true
     expect(panel.open).toBe(false)

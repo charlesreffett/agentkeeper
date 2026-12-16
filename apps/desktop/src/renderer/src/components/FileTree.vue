@@ -4,6 +4,7 @@ import { t } from '@/i18n'
 import FileTreeNode from '@/components/FileTreeNode.vue'
 
 const props = defineProps<{ rootPath: string }>()
+const emit = defineEmits<{ open: [path: string] }>()
 
 interface Entry {
   name: string
@@ -142,6 +143,7 @@ onUnmounted(async () => {
       :entry="entry"
       :refresh-key="refreshKey"
       :status-map="statusMap"
+      @open="emit('open', $event)"
     />
   </div>
 </template>

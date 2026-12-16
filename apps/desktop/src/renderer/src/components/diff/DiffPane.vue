@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { VList, type VListHandle } from 'virtua/vue'
-import { createHighlighter, bundledLanguages } from 'shiki'
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
-import { createCssVariablesTheme } from 'shiki/core'
 import type { DiffLine, DiffFile, DiffSource } from '@shared/diffs'
 import { useDiff, useDiffTurns, useDiffCommits, useRevertTurn } from '@/composables/useDiff'
 import { useRightPanelStore } from '@/stores/rightPanel'
+import { highlightLines, type Token } from '@/lib/highlighter'
+import { pathWithin } from '@/lib/filePath'
+import { FileText } from '@/components/icons/app-icons'
 import { t } from '@/i18n'
 import { useSessionStore } from '@/stores/sessions'
 import { useReviewNotes } from '@/composables/useReviewNotes'
@@ -24,7 +24,8 @@ async function applyRevert(agent: string, turn: number) {
 }
 const source = computed(() => store.diffSource)
 const diff = useDiff(() => props.worktree, source)
-const turns = useDiffTurns(() => props.worktree)
+const visible = computed(() => store.activeTab === 'diff')
+const turns = useDiffTurns(() => props.worktree, () => visible.value)
 const commits = useDiffCommits(() => props.worktree)
 const sessions = useSessionStore()
 const sessionId = computed(() => sessions.currentSession?.localId ?? '')
@@ -100,25 +101,19 @@ function toggle(file: string) {
   if (next.has(file)) next.delete(file); else next.add(file)
   collapsed.value = next
 }
-const theme = createCssVariablesTheme({ name: 'agentkeeper-diff', variablePrefix: '--shiki-', fontStyle: true })
-// The renderer's CSP blocks the default WASM engine.
-const highlighter = createHighlighter({ themes: [theme], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) })
 let unmounted = false
-const tokens = ref<Record<string, Array<{ content: string; color?: string }>>>({})
+const tokens = ref<Record<string, Token[]>>({})
 const MAX_HIGHLIGHTED_LINES = 3000
 watch(() => diff.data.value, async value => {
   const output: typeof tokens.value = {}
   for (const file of value?.files ?? []) {
     const relevant = file.hunks.flatMap((hunk, h) => hunk.lines.map((line, l) => ({ id: `${file.file}:${h}:${l}`, text: line.text })))
     if (!relevant.length || relevant.length > MAX_HIGHLIGHTED_LINES) continue
-    const extension = file.file.split('.').pop() ?? ''
-    const lang = extension in bundledLanguages ? extension as keyof typeof bundledLanguages : 'text'
-    const shiki = await highlighter
-    if (lang !== 'text') await shiki.loadLanguage(lang)
-    const highlighted = shiki.codeToTokens(relevant.map(line => line.text).join('\n'), { lang, theme: theme.name! })
-    relevant.forEach((line, index) => { output[line.id] = highlighted.tokens[index] ?? [] })
-    // Tokenizing is synchronous; let the pane paint between files.
-    await new Promise(resolve => setTimeout(resolve))
+    let index = 0
+    for await (const lines of highlightLines(relevant.map(line => line.text), file.file)) {
+      if (diff.data.value !== value || unmounted) return
+      for (const line of lines) output[relevant[index++]!.id] = line
+    }
     if (diff.data.value !== value || unmounted) return
   }
   if (diff.data.value === value) tokens.value = output
@@ -135,7 +130,7 @@ function findNext() {
   if (index !== undefined) { lastMatch.value = index; list.value?.scrollToIndex(index, { align: 'center' }) }
 }
 function keydown(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && store.activeTab === 'diff') {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && visible.value) {
     event.preventDefault(); searchInput.value?.focus()
   }
 }
@@ -143,7 +138,6 @@ onMounted(() => window.addEventListener('keydown', keydown))
 onBeforeUnmount(() => {
   unmounted = true
   window.removeEventListener('keydown', keydown)
-  void highlighter.then(shiki => shiki.dispose())
 })
 watch(source, () => { previewRevert.value = false; selection.value = null; collapsed.value = new Set() })
 watch(() => props.worktree, () => { store.diffSource = { kind: 'uncommitted' }; undo.value = null; revert.reset() })
@@ -153,12 +147,13 @@ watch(() => [source.value, turns.data.value, turns.isFetching.value] as const, (
   if (!known.some(turn => turn.agentLocalId === current.agent && turn.turn === current.turn)) store.diffSource = { kind: 'uncommitted' }
 }, { immediate: true })
 /** A committed change is only in the branch diff; an uncommitted one is only in the other. */
-async function reveal(file: string) {
-  for (const kind of ['branch', 'uncommitted'] as const) {
+async function reveal(request: NonNullable<typeof store.revealFile>) {
+  const { file, sources } = request
+  for (const kind of sources) {
     store.diffSource = { kind }
     await nextTick()
     await diff.refetch()
-    if (unmounted || store.revealFile !== file || source.value.kind !== kind) return
+    if (unmounted || store.revealFile !== request || source.value.kind !== kind) return
     const index = rows.value.findIndex(row => row.fileHeader && row.file.file === file)
     if (index === -1) continue
     await nextTick()
@@ -167,7 +162,19 @@ async function reveal(file: string) {
   }
   store.revealFile = null
 }
-watch(() => store.revealFile, file => { if (file) void reveal(file) }, { immediate: true })
+watch(() => store.revealFile, request => { if (request) void reveal(request) }, { immediate: true })
+// The pane stays mounted behind other tabs to keep its place, but stops polling there.
+watch(visible, shown => {
+  if (!shown) return
+  void turns.refetch()
+  if (diff.isStale.value && !store.revealFile) void diff.refetch()
+})
+/** The file's path in the worktree, or null when there is nothing there to open. */
+function openablePath(file: DiffFile): string | null {
+  const prefix = diff.data.value?.prefix ?? ''
+  if (file.status === 'D' || !file.file.startsWith(prefix)) return null
+  return pathWithin(props.worktree, file.file.slice(prefix.length))
+}
 // A finished turn changes the worktree and completes its own diff.
 watch(() => Math.max(0, ...(turns.data.value ?? []).map(turn => turn.endedAt ?? 0)), (now, before) => {
   if (before && now > before && (source.value.kind === 'uncommitted' || source.value.kind === 'turn')) void diff.refetch()
@@ -213,10 +220,13 @@ watch(() => Math.max(0, ...(turns.data.value ?? []).map(turn => turn.endedAt ?? 
     <p v-else-if="!rows.length" class="p-3 text-muted-foreground">{{ t('shell.diff.empty') }}</p>
     <VList v-else ref="list" :data="rows" class="flex-1 min-h-0">
       <template #default="{ item }">
-        <button v-if="item.fileHeader" class="w-full text-left bg-muted p-2 border-y font-medium" @click="toggle(item.file.file)">
-          {{ collapsed.has(item.file.file) ? '▸' : '▾' }} {{ item.file.oldFile ? item.file.oldFile + ' → ' : '' }}{{ item.file.file }}
-          <span v-if="item.file.binary"> · {{ t('shell.diff.binary') }}</span><span v-if="item.file.truncated"> · {{ t('shell.diff.truncated') }}</span>
-        </button>
+        <div v-if="item.fileHeader" class="flex items-center bg-muted border-y">
+          <button class="min-w-0 flex-1 break-words text-left p-2 font-medium" @click="toggle(item.file.file)">
+            {{ collapsed.has(item.file.file) ? '▸' : '▾' }} {{ item.file.oldFile ? item.file.oldFile + ' → ' : '' }}{{ item.file.file }}
+            <span v-if="item.file.binary"> · {{ t('shell.diff.binary') }}</span><span v-if="item.file.truncated"> · {{ t('shell.diff.truncated') }}</span>
+          </button>
+          <button v-if="openablePath(item.file)" class="mr-4 grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" :title="t('shell.file.open')" :aria-label="`${t('shell.file.open')}: ${item.file.file}`" @click="store.openFile(openablePath(item.file)!)"><FileText class="size-3.5" /></button>
+        </div>
         <div v-else-if="item.header" class="px-2 py-1 text-muted-foreground bg-muted/30 font-mono">{{ item.header }}</div>
         <div v-else-if="item.cells" class="font-mono min-h-5 whitespace-pre" :class="split ? 'grid grid-cols-2' : 'flex'">
           <div v-for="(cell, column) in item.cells" :key="column" class="flex min-w-0 overflow-x-auto" :class="[split ? 'border-r border-border/30' : 'w-full', cell?.line.kind === 'add' ? 'bg-green-500/10' : cell?.line.kind === 'delete' ? 'bg-red-500/10' : '', matches(cell) ? 'outline outline-1 outline-yellow-500 -outline-offset-1' : '']">

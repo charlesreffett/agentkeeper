@@ -108,6 +108,7 @@
     "openTheExistingTrackedSessionInstead": "Ouvrez plutôt la session suivie existante.",
     "onlyCompletedSoloConversationsCanBe": "Seules les conversations solo terminées peuvent être rouvertes.",
     "fileSearchIsLimitedToRegistered": "La recherche de fichiers est limitée aux projets enregistrés et à leurs arbres de travail.",
+    "fileOutsideProject": "Seuls les fichiers d’un projet enregistré ou de l’un de ses arbres de travail peuvent être ouverts.",
     "planNotFound": "Plan « {planId} » introuvable.",
     "retentionMustBeAPositiveWhole": "La durée de conservation doit être un nombre entier positif de jours ou null",
     "doesNotProvideAnAuthenticationAction": "{name} ne propose pas d’action d’authentification."

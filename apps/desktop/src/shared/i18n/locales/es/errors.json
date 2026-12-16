@@ -108,6 +108,7 @@
     "openTheExistingTrackedSessionInstead": "Abrir la sesión de seguimiento existente en su lugar.",
     "onlyCompletedSoloConversationsCanBe": "Sólo se pueden reabrir conversaciones en solitario.",
     "fileSearchIsLimitedToRegistered": "La búsqueda de archivos se limita a los proyectos registrados y sus árboles de trabajo.",
+    "fileOutsideProject": "Solo se pueden abrir archivos de un proyecto registrado o de uno de sus árboles de trabajo.",
     "planNotFound": "Plan \"{planId}\" no encontrado.",
     "retentionMustBeAPositiveWhole": "La retención debe ser un número entero positivo de días o nulo",
     "doesNotProvideAnAuthenticationAction": "{name} no proporciona una acción de autenticación."

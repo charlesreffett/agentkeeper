@@ -30,6 +30,7 @@ export const queryKeys = {
     pinnedBranches: (projectPath: string) => ['projects', 'pinnedBranches', projectPath] as const,
   },
   files: {
+    content: (rootPath: string, path: string) => ['files', 'content', rootPath, path] as const,
     search: (rootPath: string, query: string) => ['files', 'search', rootPath, query] as const,
   },
   git: {

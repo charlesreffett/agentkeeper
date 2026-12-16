@@ -165,6 +165,14 @@
     "noFiles": "Sin archivos",
     "browser": "Navegador"
   },
+  "file": {
+    "loading": "Cargando archivo…",
+    "missing": "No se encontró el archivo: {path}",
+    "empty": "Este archivo está vacío.",
+    "truncated": "Este archivo es demasiado grande para mostrarlo completo.",
+    "open": "Abrir archivo",
+    "closeTab": "Cerrar {name}"
+  },
   "terminal": {
     "title": "Terminal"
   },

@@ -6,6 +6,8 @@ import {
   SquareTerminal,
 } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
+import { HintTooltip } from '@/components/ui/tooltip'
+import { RAIL_SHORTCUTS } from '@shared/rail-shortcuts'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { useRightPanelStore } from '@/stores/rightPanel'
 import { useTerminalStore } from '@/stores/terminalStore'
@@ -41,19 +43,19 @@ const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.
         <SquareTerminal class="h-4 w-4" />
       </Button>
       <!-- Right panel toggle -->
-      <Button
-        v-if="hasRightPanel"
-        variant="ghost"
-        size="icon"
-        :aria-label="t('shell.header.toggleRightPanel')"
-        :title="t('shell.header.toggleRightPanel')"
-        :aria-pressed="rightPanel.open"
-        :class="cn('h-7 w-7', rightPanel.open && 'bg-accent text-accent-foreground')"
-        style="-webkit-app-region: no-drag"
-        @click="rightPanel.open = !rightPanel.open"
-      >
-        <PanelRight class="h-4 w-4" />
-      </Button>
+      <HintTooltip v-if="hasRightPanel" :label="t('shell.header.toggleRightPanel')" :shortcut="RAIL_SHORTCUTS.toggle" side="bottom" align="end">
+        <Button
+          variant="ghost"
+          size="icon"
+          :aria-label="t('shell.header.toggleRightPanel')"
+          :aria-pressed="rightPanel.open"
+          :class="cn('h-7 w-7', rightPanel.open && 'bg-accent text-accent-foreground')"
+          style="-webkit-app-region: no-drag"
+          @click="rightPanel.open = !rightPanel.open"
+        >
+          <PanelRight class="h-4 w-4" />
+        </Button>
+      </HintTooltip>
     </div>
   </header>
 </template>

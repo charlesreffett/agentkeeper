@@ -165,6 +165,14 @@
     "noFiles": "No files",
     "browser": "Browser"
   },
+  "file": {
+    "loading": "Loading file…",
+    "missing": "File not found: {path}",
+    "empty": "This file is empty.",
+    "truncated": "This file is too large to show in full.",
+    "open": "Open file",
+    "closeTab": "Close {name}"
+  },
   "terminal": {
     "title": "Terminal"
   },

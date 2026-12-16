@@ -4,6 +4,7 @@ import GitCommitPanel from '@/components/GitCommitPanel.vue'
 import { t } from '@/i18n'
 
 const props = defineProps<{ projectPath: string; autoAnalyze?: number }>()
+const emit = defineEmits<{ open: [file: string] }>()
 
 interface Change {
   path: string
@@ -35,6 +36,8 @@ interface FlatNode {
   name: string
   depth: number
   status: string
+  /** Set for files: the path in the repository. */
+  path?: string
 }
 
 const gitStatus = ref<GitStatus>({ staged: [], unstaged: [], untracked: [] })
@@ -86,7 +89,7 @@ function flatten(nodes: (DirNode | FileNode)[], depth = 0): FlatNode[] {
       out.push({ key: `d:${depth}:${n.name}`, type: 'dir', name: n.name, depth, status: '' })
       out.push(...flatten(n.children, depth + 1))
     } else {
-      out.push({ key: `f:${n.fullPath}`, type: 'file', name: n.name, depth, status: n.status })
+      out.push({ key: `f:${n.fullPath}`, type: 'file', name: n.name, depth, status: n.status, path: n.fullPath })
     }
   }
   return out
@@ -172,11 +175,15 @@ function onCommitted() {
             <span class="size-1.5 rounded-full bg-success shrink-0" />
             {{ t('sessions.gitChanges.staged', { count: gitStatus.staged.length }) }}
           </div>
-          <div
+          <component
+            :is="node.path ? 'button' : 'div'"
             v-for="node in staged"
             :key="node.key"
-            class="flex items-center gap-1.5 py-[3px] rounded-sm"
-            :class="node.type === 'file' && 'hover:bg-muted/50 cursor-default'"
+            :type="node.path ? 'button' : undefined"
+            :title="node.path"
+            class="flex w-full items-center gap-1.5 py-[3px] rounded-sm text-left"
+            :class="node.path && 'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'"
+            @click="node.path && emit('open', node.path)"
             :style="{ paddingLeft: `${node.depth * 10 + 4}px` }"
           >
             <span v-if="node.type === 'dir'" class="text-muted-foreground/50 font-medium">
@@ -189,7 +196,7 @@ function onCommitted() {
               >{{ node.status }}</span>
               <span class="truncate text-foreground/75">{{ node.name }}</span>
             </template>
-          </div>
+          </component>
         </template>
 
         <!-- Unstaged -->
@@ -200,11 +207,15 @@ function onCommitted() {
             <span class="size-1.5 rounded-full bg-warning shrink-0" />
             {{ t('sessions.gitChanges.unstaged', { count: gitStatus.unstaged.length }) }}
           </div>
-          <div
+          <component
+            :is="node.path ? 'button' : 'div'"
             v-for="node in unstaged"
             :key="node.key"
-            class="flex items-center gap-1.5 py-[3px] rounded-sm"
-            :class="node.type === 'file' && 'hover:bg-muted/50 cursor-default'"
+            :type="node.path ? 'button' : undefined"
+            :title="node.path"
+            class="flex w-full items-center gap-1.5 py-[3px] rounded-sm text-left"
+            :class="node.path && 'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'"
+            @click="node.path && emit('open', node.path)"
             :style="{ paddingLeft: `${node.depth * 10 + 4}px` }"
           >
             <span v-if="node.type === 'dir'" class="text-muted-foreground/50 font-medium">
@@ -217,7 +228,7 @@ function onCommitted() {
               >{{ node.status }}</span>
               <span class="truncate text-foreground/75">{{ node.name }}</span>
             </template>
-          </div>
+          </component>
         </template>
 
         <!-- Untracked -->
@@ -228,11 +239,15 @@ function onCommitted() {
             <span class="size-1.5 rounded-full bg-muted-foreground/40 shrink-0" />
             {{ t('sessions.gitChanges.untracked', { count: gitStatus.untracked.length }) }}
           </div>
-          <div
+          <component
+            :is="node.path ? 'button' : 'div'"
             v-for="node in untracked"
             :key="node.key"
-            class="flex items-center gap-1.5 py-[3px] rounded-sm"
-            :class="node.type === 'file' && 'hover:bg-muted/50 cursor-default'"
+            :type="node.path ? 'button' : undefined"
+            :title="node.path"
+            class="flex w-full items-center gap-1.5 py-[3px] rounded-sm text-left"
+            :class="node.path && 'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'"
+            @click="node.path && emit('open', node.path)"
             :style="{ paddingLeft: `${node.depth * 10 + 4}px` }"
           >
             <span v-if="node.type === 'dir'" class="text-muted-foreground/50 font-medium">
@@ -243,7 +258,7 @@ function onCommitted() {
                 >?</span>
               <span class="truncate text-foreground/60">{{ node.name }}</span>
             </template>
-          </div>
+          </component>
         </template>
       </template>
     </template>

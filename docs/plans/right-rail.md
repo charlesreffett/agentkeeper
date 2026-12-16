@@ -1,6 +1,6 @@
 # Right rail
 
-Status: phase 1 built, 2026-12-16. Product ideas beyond the baseline are still to be
+Status: phases 1 and 2 built, 2026-12-16. Product ideas beyond the baseline are still to be
 added (see "Open").
 
 Turn the app panel (`RightPanel`: Files, Git, Diff, Browser) into a session-scoped rail
@@ -152,7 +152,6 @@ Each phase is one PR and works without the next.
 
 - `lib/sessionRail.ts` and `stores/rightPanel.ts` hold each session's open state, tab,
   and diff source, saved in `localStorage` for the 200 most recently changed sessions.
-  Closable tabs (the `surfaces` list above) come with phase 2, which adds the first.
 - The rail is mounted by `SessionsWorkspace`, so only session routes have one.
 - One width for all sessions and tabs. The chat keeps 22rem and the rail 18rem. Where both
   don't fit, the rail lies over the chat, and Escape or a click outside closes it.
@@ -160,16 +159,28 @@ Each phase is one PR and works without the next.
   drags can cross a page. The floating chat can rely on this.
 - `node scripts/rail-e2e.cjs` from `apps/desktop` checks it in the built app.
 
-### 2. Everything links
+### 2. Everything links (built)
 
-- Add `fs.readFile` through the four-file IPC path. Limit it to registered
-  projects and worktrees after resolving symlinks, cap the size, and detect
-  binary files.
-- Add a read-only file tab with Shiki highlighting and reveal-line.
-- Link tree entries, paths in the transcript, and diff headers to file tabs, and
-  Git rows to the diff at that file.
-- Closing a tab opened from a link returns to where it was opened.
-- Add shortcuts for toggle rail, diff, files, and close tab.
+- `fs.readFile` (`main/file-reader.ts`) reads only inside the given registered project or
+  worktree after resolving symlinks. It shows the first 2 MB and detects binary files.
+- `FilePane` is the read-only file tab: highlighted, reveals a line, and reloads when the
+  file changes. File tabs are the `files` list in `lib/sessionRail.ts`; the fixed tabs
+  need no entry, so there is no general `surfaces` list yet.
+- These open a file tab: tree entries, diff headers, file paths in tool rows, and
+  Markdown links and inline code in the transcript. Inline code needs a folder or a line
+  number to count as a path, because `event.key` looks like a file too. Paths outside the
+  session's worktree are not links.
+- Git rows open the uncommitted diff at that file.
+- Closing a file tab returns to the tab it was opened from, or closes the rail if it was
+  closed. Files, Diff, and file tabs stay mounted once visited, so they keep their place.
+- Shortcuts are in `shared/rail-shortcuts.ts` and also work while a browser page has focus:
+
+| Keys | Action |
+| --- | --- |
+| `Cmd/Ctrl+Shift+B` | Show or hide the rail |
+| `Cmd/Ctrl+Shift+E` | Files |
+| `Cmd/Ctrl+Shift+D` | Diff |
+| `Cmd/Ctrl+W` | Close the file tab or browser page |
 
 ### 3. Focus layout
 

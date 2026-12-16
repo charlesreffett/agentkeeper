@@ -80,6 +80,7 @@ import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from './worktrees'
 import { dismissCleanupOffer, executeCleanup, listCleanupOffers, listCleanupRuns, listManagedWorktrees, previewCleanup } from './task-cleanup'
 import type { CleanupOptions, CleanupScope } from '../shared/ipc-contract'
+import { readFileWithin } from './file-reader'
 import { isKnownSearchRoot, searchFiles } from './fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
 import { addPolicyRule, evaluateCommand, loadCommandPolicy, readPolicyFile, toTestResult, writePolicyFile, type EditableScope } from './command-policy'
@@ -1512,6 +1513,13 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     } catch {
       return []
     }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.fsReadFile, async (_event, rootPath: unknown, filePath: unknown) => {
+    if (typeof rootPath !== 'string' || typeof filePath !== 'string' || !path.isAbsolute(rootPath) || !(await isSearchableRoot(path.resolve(rootPath)))) {
+      throw new Error(t('errors.ipc.fileOutsideProject'))
+    }
+    return readFileWithin(path.resolve(rootPath), filePath)
   })
 
   ipcMain.handle(IPC_CHANNELS.fsSearchFiles, async (_event, rootPath: unknown, query: unknown, limit: unknown) => {

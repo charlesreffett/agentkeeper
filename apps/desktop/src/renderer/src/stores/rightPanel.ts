@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
-import { clampRailWidth, defaultRail, parseRails, serializeRails, type RailTab, type SessionRail } from '@/lib/sessionRail'
+import { clampRailWidth, closeFileTab, defaultRail, openFileTab, parseRails, serializeRails, type RailTabId, type SessionRail } from '@/lib/sessionRail'
 import { useSessionStore } from './sessions'
 
 const RAILS_KEY = 'agentkeeper.ui.rails'
@@ -14,6 +14,8 @@ function read(key: string): string | null {
 function write(key: string, value: string): void {
   try { localStorage.setItem(key, value) } catch { /* The panel still works, it just won't be remembered. */ }
 }
+
+type FileDiffSource = 'branch' | 'uncommitted'
 
 /** The right panel. Each session has its own; the unqualified state below is the current session's. */
 export const useRightPanelStore = defineStore('rightPanel', () => {
@@ -38,6 +40,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
 
   const open = computed({ get: () => rail.value.open, set: (value) => update(sessionId.value, { open: value }) })
   const activeTab = computed({ get: () => rail.value.tab, set: (value) => update(sessionId.value, { tab: value }) })
+  const files = computed(() => rail.value.files)
   const diffSource = computed({ get: () => rail.value.diffSource, set: (value) => update(sessionId.value, { diffSource: value }) })
 
   /** Share of the space beside the sessions list. One preference for every session. */
@@ -55,20 +58,27 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   /** The page shown in the panel, or null when none is on screen. */
   const shownBrowserTab = ref<string | null>(null)
 
-  function reveal(tab: RailTab, id = sessionId.value) {
+  function reveal(tab: RailTabId, id = sessionId.value) {
     update(id, { open: true, tab })
   }
   /** Set until the diff pane has scrolled to it. */
-  const revealFile = ref<string | null>(null)
+  const revealFile = ref<{ file: string; sources: FileDiffSource[] } | null>(null)
   // The file belongs to the session it was clicked in.
   watch(sessionId, () => { revealFile.value = null }, { flush: 'sync' })
   function openDiff(source: DiffSource) {
     revealFile.value = null
     update(sessionId.value, { open: true, tab: 'diff', diffSource: source })
   }
-  function openFileDiff(file: string) {
-    openDiff({ kind: 'branch' })
-    revealFile.value = file
+  /** Shows the file in the first of `sources` that has it. */
+  function openFileDiff(file: string, sources: FileDiffSource[] = ['branch', 'uncommitted']) {
+    openDiff({ kind: sources[0]! })
+    revealFile.value = { file, sources }
+  }
+  function openFile(path: string, line?: number) {
+    update(sessionId.value, openFileTab(rail.value, path, line))
+  }
+  function closeTab(id: RailTabId) {
+    update(sessionId.value, closeFileTab(rail.value, id))
   }
   const triggerGitAnalyze = ref(0)
 
@@ -77,5 +87,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { sessionId, open, activeTab, diffSource, width, setWidth, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, triggerGitAnalyze, openGitChanges }
+  return { sessionId, open, activeTab, files, diffSource, width, setWidth, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, closeTab, triggerGitAnalyze, openGitChanges }
 })

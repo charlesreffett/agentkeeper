@@ -14,6 +14,8 @@ const props = defineProps<{
   statusMap?: Record<string, string>
 }>()
 
+const emit = defineEmits<{ open: [path: string] }>()
+
 const expanded = ref(false)
 const children = ref<Entry[]>([])
 
@@ -25,7 +27,7 @@ async function loadChildren() {
 }
 
 async function toggle() {
-  if (!props.entry.isDirectory) return
+  if (!props.entry.isDirectory) return emit('open', props.entry.path)
   expanded.value = !expanded.value
   if (expanded.value && children.value.length === 0) {
     await loadChildren()
@@ -43,6 +45,7 @@ watch(() => props.refreshKey, () => {
   <div>
     <button
       class="flex items-center gap-1 hover:bg-muted/50 w-full px-1 py-0.5 rounded text-left"
+      :aria-expanded="entry.isDirectory ? expanded : undefined"
       @click="toggle"
     >
       <ChevronRight
@@ -62,6 +65,7 @@ watch(() => props.refreshKey, () => {
         :entry="child"
         :refresh-key="refreshKey"
         :status-map="statusMap"
+        @open="emit('open', $event)"
       />
     </div>
   </div>

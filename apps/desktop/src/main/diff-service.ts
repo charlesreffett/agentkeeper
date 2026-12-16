@@ -68,6 +68,7 @@ export function parseHunks(patch: string): DiffHunk[] {
 }
 export async function getDiff(worktree: string, source: DiffSource): Promise<DiffResult> {
   const range = await diffRange(worktree, source)
+  const prefix = (await diffGit(worktree, ['rev-parse', '--show-prefix'])).replace(/\r?\n$/, '')
   // Diff paths are relative to the root even when the project is a subfolder.
   worktree = await worktreeRoot(worktree)
   const common = [...DIFF_ARGS, '--find-renames', ...range]
@@ -100,7 +101,7 @@ export async function getDiff(worktree: string, source: DiffSource): Promise<Dif
       file.truncated = true
     }
   }))
-  return { files, additions: files.reduce((sum, f) => sum + f.additions, 0), deletions: files.reduce((sum, f) => sum + f.deletions, 0), truncated: totalFiles > files.length || files.some(f => f.truncated) }
+  return { prefix, files, additions: files.reduce((sum, f) => sum + f.additions, 0), deletions: files.reduce((sum, f) => sum + f.deletions, 0), truncated: totalFiles > files.length || files.some(f => f.truncated) }
 }
 export async function listCommits(worktree: string, limit = 100): Promise<DiffCommit[]> {
   const count = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.floor(limit))) : 100

@@ -5,6 +5,7 @@ import type { BrowserAgentAction, BrowserAgentClick, BrowserFindResult, BrowserP
 import { excludeFromBroadcasts } from './app-web-contents'
 import { isAllowedBrowserNavigation, isAllowedBrowserRequest } from './navigation-policy'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
+import { matchRailShortcut } from '../shared/rail-shortcuts'
 import { t } from './translate'
 
 const MAX_TABS = { user: 20, agent: 8 } as const
@@ -509,6 +510,12 @@ export class BrowserHost {
     contents.on('zoom-changed', (_event, direction) => this.setZoom(tab.id, direction === 'in' ? 1 : -1))
     contents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.alt || !(process.platform === 'darwin' ? input.meta : input.control)) return
+      const rail = matchRailShortcut(input, process.platform === 'darwin')
+      if (rail) {
+        event.preventDefault()
+        if (!input.isAutoRepeat) this.events.shortcut({ tabId: tab.id, action: rail })
+        return
+      }
       // Unhandled, these reach the app menu and reload or zoom AgentKeeper itself.
       const actions: Record<string, () => void> = {
         r: () => this.reload(tab.id),

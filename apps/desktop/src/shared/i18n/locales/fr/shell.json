@@ -165,6 +165,14 @@
     "noFiles": "Aucun fichier",
     "browser": "Navigateur"
   },
+  "file": {
+    "loading": "Chargement du fichier…",
+    "missing": "Fichier introuvable : {path}",
+    "empty": "Ce fichier est vide.",
+    "truncated": "Ce fichier est trop volumineux pour être affiché en entier.",
+    "open": "Ouvrir le fichier",
+    "closeTab": "Fermer {name}"
+  },
   "terminal": {
     "title": "Terminal"
   },

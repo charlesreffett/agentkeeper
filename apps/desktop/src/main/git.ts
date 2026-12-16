@@ -20,17 +20,21 @@ export async function getBranch(projectPath: string): Promise<string | null> {
 
 export async function getStatus(projectPath: string): Promise<GitStatus> {
   try {
-    const { stdout } = await execFileAsync('git', ['-C', projectPath, 'status', '--porcelain', '-uall'])
+    const { stdout } = await execFileAsync('git', ['-C', projectPath, 'status', '--porcelain', '-z', '-uall'])
     const staged: GitStatus['staged'] = []
     const unstaged: GitStatus['unstaged'] = []
     const untracked: string[] = []
 
-    for (const line of stdout.split('\n')) {
-      if (!line.trim()) continue
-      const xy = line.slice(0, 2)
-      const filePath = line.slice(3)
+    const records = stdout.split('\0')
+    for (let i = 0; i < records.length; i++) {
+      const record = records[i]!
+      if (!record) continue
+      const xy = record.slice(0, 2)
+      const filePath = record.slice(3)
       const x = xy[0]!
       const y = xy[1]!
+      // A rename or copy is followed by the path it came from.
+      if (/[RC]/.test(xy)) i++
 
       if (xy === '??') {
         untracked.push(filePath)

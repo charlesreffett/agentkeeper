@@ -2,7 +2,8 @@
 
 The **Diff** tab in the right panel shows what an agent changed in a turn, lets
 you leave notes on lines, and can revert a turn. **Open diff** under an
-assistant turn opens the tab on that turn.
+assistant turn opens the tab on that turn. A file in **Git Changes** opens the uncommitted
+diff at that file, and the button on a file's header opens the file itself.
 
 ## Sources
 

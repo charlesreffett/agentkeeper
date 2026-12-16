@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, Plus, RefreshCw, Search, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
 import AnnotationDialog from '@/components/browser/AnnotationDialog.vue'
+import { useRailShortcuts } from '@/composables/useRailShortcuts'
 import { useBrowserTabs } from '@/composables/useBrowserTabs'
 import { isLiveRun, useActionRuns } from '@/composables/useProjectActions'
 import { elementAttachments } from '@/lib/browserAttachment'
@@ -155,8 +156,14 @@ const stopFound = window.agentkeeper.browser.onFound((result) => {
 const stopShortcut = window.agentkeeper.browser.onShortcut((event) => {
   if (event.tabId !== active.value?.id) return
   if (event.action === 'find') return openFind()
+  if (event.action !== 'address') return
   addressInput.value?.focus()
   addressInput.value?.select()
+})
+useRailShortcuts((action) => {
+  if (action !== 'close' || !active.value) return false
+  run(close(active.value))
+  return true
 })
 onBeforeUnmount(() => {
   stopFound()

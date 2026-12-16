@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Check, ChevronRight, Copy, Loader2 } from '@/components/icons/app-icons'
-import { type ActivityItem, describeActivity, displayCommand } from '@shared/transcript-grouping'
+import { type ActivityItem, activityLabel, describeActivity, displayCommand } from '@shared/transcript-grouping'
 import { formatElapsed, toolResultText } from '@/lib/toolResultText'
+import FileLink from './FileLink.vue'
+import { useFileLinks } from '@/composables/useFileLinks'
 import { formatters, t } from '@/i18n'
 
 const props = defineProps<{ item: ActivityItem; running?: boolean }>()
@@ -23,6 +25,13 @@ const input = computed(() => {
   return block.type === 'tool_use' && block.input && typeof block.input === 'object' && !Array.isArray(block.input)
     ? block.input as Record<string, unknown>
     : {}
+})
+
+const links = useFileLinks()
+const file = computed(() => {
+  if (description.value.kind !== 'file' || !description.value.detail) return null
+  const offset = input.value['offset']
+  return links.locate({ path: description.value.detail, ...(typeof offset === 'number' && offset > 0 ? { line: offset } : {}) })
 })
 
 const output = computed(() => props.item.result ? toolResultText(props.item.result) : '')
@@ -81,19 +90,23 @@ async function copyOutput() {
 
 <template>
   <div class="min-w-0">
-    <button
-      type="button"
-      class="group/row flex w-full min-w-0 items-center gap-1.5 py-0.5 text-left text-sm text-muted-foreground hover:text-foreground cursor-pointer select-none"
-      :aria-expanded="open"
-      @click="open = !open"
-    >
+    <div class="group/row relative flex w-full min-w-0 items-center gap-1.5 py-0.5 text-left text-sm text-muted-foreground hover:text-foreground select-none">
+      <!-- Covers the row, so the file link can sit in it without nesting controls. -->
+      <button
+        type="button"
+        class="absolute inset-0 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        :aria-expanded="open"
+        :aria-label="activityLabel(t, verb, description.detail)"
+        :title="file ? undefined : description.detail ?? undefined"
+        @click="open = !open"
+      />
       <Loader2 v-if="running" class="size-3 shrink-0 animate-spin" />
       <span class="shrink-0 text-foreground/80">{{ verb }}</span>
+      <FileLink v-if="file" :target="file" class="relative truncate min-w-0 font-mono text-xs hover:underline" :title="description.detail ?? undefined">{{ description.detail }}</FileLink>
       <span
-        v-if="description.detail"
+        v-else-if="description.detail"
         class="truncate min-w-0"
         :class="monospace ? 'font-mono text-xs' : ''"
-        :title="description.detail"
       >{{ description.detail }}</span>
       <span v-if="failed" class="shrink-0 text-xs text-destructive">
         {{ exitCode !== null ? t('sessions.tool.exitShort', { code: exitCode }) : t('sessions.tool.failedShort') }}
@@ -103,7 +116,7 @@ async function copyOutput() {
         class="size-3 shrink-0 transition-[transform,opacity] duration-150"
         :class="open ? 'rotate-90 opacity-100' : 'opacity-0 group-hover/row:opacity-100'"
       />
-    </button>
+    </div>
 
     <div v-if="open" class="mt-1 mb-2 overflow-hidden rounded-md border border-border/50 bg-muted/20 text-xs">
       <div class="max-h-80 overflow-auto overscroll-contain">

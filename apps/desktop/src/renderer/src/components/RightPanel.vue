@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import FileTree from '@/components/FileTree.vue'
@@ -7,11 +7,43 @@ import DiffPane from '@/components/diff/DiffPane.vue'
 import GitChanges from '@/components/GitChanges.vue'
 import BrowserPane from '@/components/browser/BrowserPane.vue'
 import RailResizer from '@/components/RailResizer.vue'
-import type { RailTab } from '@/lib/sessionRail'
+import FilePane from '@/components/FilePane.vue'
+import { X } from '@/components/icons/app-icons'
+import { RAIL_SHORTCUTS } from '@shared/rail-shortcuts'
+import { pathWithin } from '@/lib/filePath'
+import { isMacPlatform, shortcutKeys } from '@/lib/shortcutKeys'
+import type { RailTabId } from '@/lib/sessionRail'
 import { useRightPanelStore } from '@/stores/rightPanel'
 
 const props = defineProps<{ projectPath: string }>()
 const store = useRightPanelStore()
+
+// Switching tabs must not lose an expanded folder or a scroll position, but a tab
+// nobody has looked at should not load anything either.
+const visited = ref(new Set<RailTabId>())
+watch(() => [store.sessionId, store.activeTab] as const, ([session, tab], previous) => {
+  if (session !== previous?.[0]) visited.value = new Set()
+  visited.value.add(tab)
+}, { immediate: true, flush: 'sync' })
+const visitedFiles = computed(() => store.files.filter((file) => visited.value.has(file.id)))
+
+function openTreeFile(path: string) {
+  const relative = pathWithin(props.projectPath, path)
+  if (relative) store.openFile(relative)
+}
+
+const strip = ref<HTMLElement | null>(null)
+const activeTrigger = () => strip.value?.querySelector<HTMLElement>('[role=tab][data-state=active]')
+watch(() => store.activeTab, () => activeTrigger()?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), { flush: 'post' })
+async function closeFile(id: RailTabId) {
+  store.closeTab(id)
+  visited.value.delete(id)
+  await nextTick()
+  // The button that had focus is gone.
+  if (document.activeElement === document.body) activeTrigger()?.focus()
+}
+const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const hint = (label: string, shortcut: string) => `${label} (${shortcutKeys(shortcut, isMacPlatform).join(isMacPlatform ? '' : '+')})`
 
 const scrim = ref<HTMLElement | null>(null)
 function onEscape(event: KeyboardEvent) {
@@ -33,22 +65,39 @@ function onEscape(event: KeyboardEvent) {
     <Tabs
       :model-value="store.activeTab"
       class="flex flex-col flex-1 min-h-0"
-      @update:model-value="v => store.activeTab = v as RailTab"
+      @update:model-value="v => store.activeTab = v as RailTabId"
     >
-      <TabsList class="mx-2 mt-2 w-auto">
-        <TabsTrigger value="files">{{ t('shell.rightPanel.files') }}</TabsTrigger>
-        <TabsTrigger value="git">{{ t('shell.rightPanel.gitChanges') }}</TabsTrigger>
-        <TabsTrigger value="diff">{{ t('shell.diff.title') }}</TabsTrigger>
-        <TabsTrigger value="browser">{{ t('shell.rightPanel.browser') }}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="files" class="flex-1 overflow-auto p-2">
-        <FileTree :root-path="props.projectPath" />
+      <div ref="strip" class="mx-2 mt-2 shrink-0 overflow-x-auto rounded-lg bg-muted">
+        <TabsList class="min-w-full w-max">
+          <TabsTrigger value="files" :title="hint(t('shell.rightPanel.files'), RAIL_SHORTCUTS.files)">{{ t('shell.rightPanel.files') }}</TabsTrigger>
+          <TabsTrigger value="git">{{ t('shell.rightPanel.gitChanges') }}</TabsTrigger>
+          <TabsTrigger value="diff" :title="hint(t('shell.diff.title'), RAIL_SHORTCUTS.diff)">{{ t('shell.diff.title') }}</TabsTrigger>
+          <TabsTrigger value="browser">{{ t('shell.rightPanel.browser') }}</TabsTrigger>
+          <div v-for="file in store.files" :key="file.id" role="presentation" class="relative flex" @auxclick.middle.prevent="closeFile(file.id)">
+            <TabsTrigger :value="file.id" :title="file.path" class="pr-7" @keydown.delete.prevent="closeFile(file.id)"><span class="max-w-40 truncate">{{ fileName(file.path) }}</span></TabsTrigger>
+            <button
+              type="button"
+              class="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              :title="hint(t('shell.file.closeTab', { name: fileName(file.path) }), RAIL_SHORTCUTS.close)"
+              :aria-label="t('shell.file.closeTab', { name: file.path })"
+              @click="closeFile(file.id)"
+            >
+              <X class="size-3" />
+            </button>
+          </div>
+        </TabsList>
+      </div>
+      <TabsContent value="files" :force-mount="visited.has('files')" class="flex-1 overflow-auto p-2">
+        <FileTree :key="store.sessionId ?? ''" :root-path="props.projectPath" @open="openTreeFile" />
       </TabsContent>
       <TabsContent value="git" class="flex-1 overflow-auto p-2">
-        <GitChanges :project-path="props.projectPath" :auto-analyze="store.triggerGitAnalyze" />
+        <GitChanges :project-path="props.projectPath" :auto-analyze="store.triggerGitAnalyze" @open="store.openFileDiff($event, ['uncommitted'])" />
       </TabsContent>
-      <TabsContent value="diff" class="flex-1 min-h-0 overflow-hidden"><DiffPane :key="store.sessionId ?? ''" :worktree="props.projectPath" /></TabsContent>
+      <TabsContent value="diff" :force-mount="visited.has('diff')" class="flex-1 min-h-0 overflow-hidden"><DiffPane :key="store.sessionId ?? ''" :worktree="props.projectPath" /></TabsContent>
       <TabsContent value="browser" class="flex-1 min-h-0 overflow-hidden"><BrowserPane /></TabsContent>
+      <TabsContent v-for="file in visitedFiles" :key="`${store.sessionId} ${file.id}`" :value="file.id" force-mount class="flex-1 min-h-0 overflow-hidden">
+        <FilePane :root="props.projectPath" :file="file" />
+      </TabsContent>
     </Tabs>
   </aside>
 </template>
