@@ -1,0 +1,248 @@
+import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { and, desc, eq, inArray } from 'drizzle-orm'
+import { workflowDefinitionSchema, type WorkflowStep } from '../../shared/workflow'
+import { getDb } from '../db'
+import { workflowRuns, workflowSteps } from '../db/schema'
+import { createPlan, getPlan, updatePlan } from '../plans'
+import { renderWorkflowValue, type WorkflowFile } from './definitions'
+
+type Run = typeof workflowRuns.$inferSelect
+type Attempt = typeof workflowSteps.$inferSelect
+type Values = Record<string, unknown>
+const activeStatuses = ['queued', 'running', 'waiting'] as const
+
+export interface WorkflowStepContext {
+  run: Run
+  step: WorkflowStep
+  parameters: Values
+  outputs: Values
+  signal: AbortSignal
+  checkpoint: unknown
+  wait: (checkpoint: unknown) => void
+}
+
+type Executor = (context: WorkflowStepContext) => Promise<unknown>
+
+export class WorkflowEngine {
+  private active = new Map<string, AbortController>()
+
+  constructor(private readonly execute: Executor) {}
+
+  get(id: string): Run | undefined {
+    return getDb().select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
+  }
+
+  attempts(id: string): Attempt[] {
+    return getDb().select().from(workflowSteps).where(eq(workflowSteps.runId, id))
+      .orderBy(desc(workflowSteps.attempt)).all()
+  }
+
+  start(projectPath: string, file: WorkflowFile, trigger: Values, supplied: Values): string {
+    if (!file.definition) throw new Error('Invalid workflow definition')
+    const definition = file.definition
+    const inputs = Object.fromEntries(Object.entries(definition.inputs?.properties ?? {})
+      .filter(([, field]) => field.default !== undefined).map(([key, field]) => [key, field.default]))
+    for (const [key, value] of Object.entries(supplied)) {
+      Object.defineProperty(inputs, key, { value, enumerable: true, configurable: true })
+    }
+    for (const key of definition.inputs?.required ?? []) {
+      if (!Object.hasOwn(inputs, key)) throw new Error(`Missing workflow input "${key}"`)
+    }
+    for (const [key, value] of Object.entries(inputs)) {
+      const field = definition.inputs?.properties[key]
+      const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
+      if (!field || !Object.hasOwn(definition.inputs!.properties, key) ||
+          (field.type === 'integer' ? !Number.isInteger(value) : field.type !== type)) {
+        throw new Error(`Invalid workflow input "${key}"`)
+      }
+    }
+
+    const id = randomUUID()
+    const db = getDb()
+    db.transaction((tx) => {
+      if (!definition.allowOverlap && tx.select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+        eq(workflowRuns.projectPath, projectPath), eq(workflowRuns.workflowId, file.id),
+        inArray(workflowRuns.status, activeStatuses),
+      )).get()) throw new Error('Workflow already has an active run')
+      tx.insert(workflowRuns).values({
+        id, projectPath, workflowId: file.id, definitionHash: file.hash,
+        definition: JSON.stringify(definition), trigger: JSON.stringify(trigger),
+        inputs: JSON.stringify(inputs), status: 'queued',
+      }).run()
+    }, { behavior: 'immediate' })
+    void this.resume(id)
+    return id
+  }
+
+  async recover(): Promise<void> {
+    const runs = getDb().select({ id: workflowRuns.id }).from(workflowRuns)
+      .where(inArray(workflowRuns.status, activeStatuses)).all()
+    await Promise.all(runs.map(({ id }) => this.resume(id)))
+  }
+
+  cancel(id: string): boolean {
+    const db = getDb()
+    const changed = db.transaction((tx) => {
+      const endedAt = Date.now()
+      const result = tx.update(workflowRuns).set({ status: 'cancelled', endedAt })
+        .where(and(eq(workflowRuns.id, id), inArray(workflowRuns.status, activeStatuses))).run()
+      if (result.changes) tx.update(workflowSteps).set({ status: 'cancelled', endedAt })
+        .where(and(eq(workflowSteps.runId, id), inArray(workflowSteps.status, ['running', 'waiting']))).run()
+      return result.changes > 0
+    })
+    if (changed) this.active.get(id)?.abort()
+    return changed
+  }
+
+  async retryFromStep(id: string, stepId: string): Promise<void> {
+    const run = this.get(id)
+    if (!run || run.status !== 'failed' || this.active.has(id)) throw new Error('Run is unavailable for retry')
+    const definition = workflowDefinitionSchema.parse(JSON.parse(run.definition))
+    const steps = definition.steps.map((step) => step.id)
+    const index = steps.indexOf(stepId)
+    if (index < 0 || !this.attempts(id).some((attempt) => attempt.stepId === stepId)) {
+      throw new Error('Step has not run')
+    }
+    getDb().transaction((tx) => {
+      tx.delete(workflowSteps).where(and(eq(workflowSteps.runId, id), inArray(workflowSteps.stepId, steps.slice(index)))).run()
+      tx.update(workflowRuns).set({ status: 'queued', endedAt: null }).where(eq(workflowRuns.id, id)).run()
+    })
+    await this.resume(id)
+  }
+
+  async resume(id: string): Promise<void> {
+    const run = this.get(id)
+    if (!run || !activeStatuses.some((status) => status === run.status) || this.active.has(id)) return
+    const controller = new AbortController()
+    this.active.set(id, controller)
+    try {
+      await this.run(run, controller.signal)
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        this.updateRun(id, { status: 'failed', endedAt: Date.now() })
+        console.error('[workflows] Run failed:', error)
+      }
+    } finally {
+      this.active.delete(id)
+    }
+  }
+
+  private updateRun(id: string, patch: Partial<Run>): void {
+    getDb().update(workflowRuns).set(patch).where(eq(workflowRuns.id, id)).run()
+  }
+
+  private async run(run: Run, signal: AbortSignal): Promise<void> {
+    const db = getDb()
+    const definition = workflowDefinitionSchema.parse(JSON.parse(run.definition))
+    const plan = (run.planId && await getPlan(run.projectPath, run.planId)) || await createPlan(run.projectPath, {
+      title: definition.name, status: 'running', estimatedMinutes: 0,
+      steps: definition.steps.map((step) => ({
+        id: step.id, status: 'pending', title: step.id, agent: step.type, model: '', estimatedMinutes: 0, parallel: false,
+      })),
+    }, run.id)
+    signal.throwIfAborted()
+    this.updateRun(run.id, { planId: plan.id, status: 'running', startedAt: run.startedAt ?? Date.now() })
+    const inputs = JSON.parse(run.inputs) as Values
+    const outputs: Values = Object.create(null)
+    const attempts = this.attempts(run.id)
+    for (const [index, step] of definition.steps.entries()) {
+      signal.throwIfAborted()
+      const previous = attempts.find((attempt) => attempt.stepId === step.id)
+      const planStep = plan.steps[index]
+      const checkpoint = async (status: Attempt['status'], time?: number) => {
+        if (!planStep) return
+        await updatePlan(run.projectPath, plan.id, {
+          stepId: planStep.id,
+          stepPatch: {
+            status: status === 'succeeded' ? 'complete' : status === 'cancelled' ? 'skipped' : status === 'waiting' ? 'running' : status,
+            ...(status === 'running' ? { startedAt: time } : status === 'failed' ? { failedAt: time } : { completedAt: time }),
+          },
+        })
+      }
+      if (previous?.status === 'succeeded' || previous?.status === 'skipped') {
+        if (previous.output !== null) outputs[step.id] = JSON.parse(previous.output)
+        await checkpoint(previous.status, previous.endedAt ?? undefined)
+        continue
+      }
+
+      const condition = step.if
+      let attempt = previous?.attempt ?? 0
+      let waiting = previous?.status === 'waiting'
+      if (previous?.status === 'running') {
+        db.update(workflowSteps).set({ status: 'failed', error: 'interrupted', endedAt: Date.now() })
+          .where(and(eq(workflowSteps.runId, run.id), eq(workflowSteps.stepId, step.id),
+            eq(workflowSteps.attempt, attempt))).run()
+        if (!step.idempotent) {
+          this.updateRun(run.id, { status: 'failed', endedAt: Date.now() })
+          await checkpoint('failed', Date.now())
+          return
+        }
+      }
+      if (previous?.status === 'failed' &&
+          (previous.error === 'interrupted' ? !step.idempotent : attempt > (step.retry?.max ?? 0))) {
+        this.updateRun(run.id, { status: 'failed', endedAt: Date.now() })
+        await checkpoint('failed', previous.endedAt ?? undefined)
+        return
+      }
+      for (;;) {
+        signal.throwIfAborted()
+        const startedAt = Date.now()
+        if (!waiting) {
+          db.insert(workflowSteps).values({ runId: run.id, stepId: step.id, attempt: ++attempt, status: 'running', startedAt }).run()
+        }
+        const key = and(eq(workflowSteps.runId, run.id), eq(workflowSteps.stepId, step.id), eq(workflowSteps.attempt, attempt))
+        const finish = (status: Attempt['status'], output: string | null, error: string | null) => {
+          db.transaction((tx) => {
+            tx.update(workflowSteps).set({ status, output, error, endedAt: Date.now() }).where(key).run()
+            tx.update(workflowRuns).set({ status: 'running' }).where(eq(workflowRuns.id, run.id)).run()
+          })
+        }
+        await checkpoint('running', startedAt)
+        let status: Attempt['status']
+        try {
+          signal.throwIfAborted()
+          if (condition !== undefined && !renderWorkflowValue(condition, inputs, outputs)) {
+            status = 'skipped'
+            finish(status, null, null)
+          } else {
+            const stepSignal = step.timeoutSec
+              ? AbortSignal.any([signal, AbortSignal.timeout(Math.min(2_147_483_647, Math.ceil(step.timeoutSec * 1000)))])
+              : signal
+            const output = await this.execute({
+              run: { ...run, planId: plan.id }, step, outputs, signal: stepSignal,
+              parameters: renderWorkflowValue(step.with, inputs, outputs) as Values,
+              checkpoint: waiting && previous?.output != null ? JSON.parse(previous.output) : undefined,
+              wait: (value) => {
+                stepSignal.throwIfAborted()
+                db.transaction((tx) => {
+                  tx.update(workflowSteps).set({ status: 'waiting', output: JSON.stringify(value) ?? null }).where(key).run()
+                  tx.update(workflowRuns).set({ status: 'waiting' }).where(eq(workflowRuns.id, run.id)).run()
+                })
+              },
+            })
+            stepSignal.throwIfAborted()
+            status = 'succeeded'
+            finish(status, JSON.stringify(output) ?? null, null)
+            outputs[step.id] = output
+          }
+        } catch (error) {
+          if (signal.aborted) return
+          status = 'failed'
+          finish(status, null, error instanceof Error ? error.message : String(error))
+        }
+        if (signal.aborted) return
+        const exhausted = status === 'failed' && attempt > (step.retry?.max ?? 0)
+        if (exhausted) this.updateRun(run.id, { status: 'failed', endedAt: Date.now() })
+        await checkpoint(status, Date.now())
+        if (status !== 'failed') break
+        if (exhausted) return
+        waiting = false
+        await delay(Math.min(2_147_483_647, (step.retry?.backoff ?? 0) * 1000), undefined, { signal })
+      }
+    }
+    signal.throwIfAborted()
+    this.updateRun(run.id, { status: 'succeeded', endedAt: Date.now() })
+    await updatePlan(run.projectPath, plan.id, { status: 'complete' })
+  }
+}
