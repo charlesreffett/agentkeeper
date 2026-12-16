@@ -65,5 +65,7 @@ describe('readFileWithin', () => {
     expect(await readFileWithin(root, 'empty')).toEqual({ kind: 'text', text: '', truncated: false })
     expect(await readFileWithin(root, 'src/a.ts', 6)).toEqual({ kind: 'text', text: 'one', truncated: true })
     expect(await readFileWithin(root, 'src/a.ts', 8)).toMatchObject({ truncated: false })
+    await fs.writeFile(path.join(root, 'wide'), 'aя')
+    expect(await readFileWithin(root, 'wide', 2)).toEqual({ kind: 'text', text: 'a', truncated: true })
   })
 })

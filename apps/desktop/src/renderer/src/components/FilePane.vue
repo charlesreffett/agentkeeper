@@ -24,15 +24,18 @@ const lines = computed(() => {
   return all.map((line) => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line))
 })
 
-const tokens = shallowRef<Token[][]>([])
+const tokens = shallowRef<Array<Token[] | undefined>>([])
 let unmounted = false
 onBeforeUnmount(() => { unmounted = true })
-watch(lines, async (value) => {
-  tokens.value = []
+watch(lines, async (value, previous) => {
+  // Lines an edit left alone keep their colors until the new ones are ready.
+  const known = new Map(previous?.map((line, index) => [line, tokens.value[index]]))
+  tokens.value = value.map((line) => known.get(line))
   if (value.length > MAX_HIGHLIGHTED_LINES) return
+  let index = 0
   for await (const chunk of highlightLines(value, props.file.path)) {
     if (unmounted || lines.value !== value) return
-    tokens.value.push(...chunk)
+    for (const line of chunk) tokens.value[index++] = line
     triggerRef(tokens)
   }
 }, { immediate: true })
