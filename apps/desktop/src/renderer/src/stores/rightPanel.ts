@@ -23,9 +23,16 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     const layout = useLayoutStore()
     if (!layout.rightPanelOpen) layout.toggleRightPanel()
   }
+  /** Set until the diff pane has scrolled to it. */
+  const revealFile = ref<string | null>(null)
   function openDiff(source: DiffSource) {
+    revealFile.value = null
     diffSource.value = source
     reveal('diff')
+  }
+  function openFileDiff(file: string) {
+    openDiff({ kind: 'branch' })
+    revealFile.value = file
   }
   const triggerGitAnalyze = ref(0)
 
@@ -34,5 +41,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { pendingAttachments, browserTabs, browserPageOpen, reveal, pendingReview, diffSource, openDiff, activeTab, triggerGitAnalyze, openGitChanges }
+  return { pendingAttachments, browserTabs, browserPageOpen, reveal, pendingReview, diffSource, revealFile, openDiff, openFileDiff, activeTab, triggerGitAnalyze, openGitChanges }
 })

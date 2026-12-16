@@ -134,7 +134,6 @@
     "sessions.context.plan",
     "sessions.context.points",
     "sessions.context.session",
-    "sessions.context.sprint",
     "sessions.git.push",
     "sessions.picker.source.global",
     "sessions.picker.source.plugin",

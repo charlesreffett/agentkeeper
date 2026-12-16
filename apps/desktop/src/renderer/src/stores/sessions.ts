@@ -47,7 +47,7 @@ export interface DraftSessionConfig {
 export interface LiveSession extends Session {
   historical?: boolean
   // Runtime-only — not persisted, not IPC-transferable
-  /** All events in chronological order — used by ContextPanel. */
+  /** All events in chronological order. */
   events: TranscriptEvent[]
   /** Per-agent event streams. Key = agentLocalId. */
   agentEvents: Record<string, TranscriptEvent[]>

@@ -49,16 +49,11 @@
     "undo": "Annuler"
   },
   "context": {
-    "main": "Principal",
-    "mainWithTitle": "Principal · {title}",
     "agent": "Agent",
     "mainAgent": "Agent principal",
-    "expand": "Déplier le panneau de contexte",
-    "collapse": "Replier le panneau de contexte",
-    "title": "Contexte",
+    "title": "Détails",
     "session": "Session",
     "role": "Rôle",
-    "status": "Statut",
     "reconnecting": "Reconnexion…",
     "reconnectMcp": "Reconnecter MCP",
     "model": "Modèle",
@@ -70,7 +65,6 @@
     "providerUnavailable": "Fournisseur indisponible",
     "priorityUnknown": "Priorité inconnue",
     "epic": "Epic",
-    "sprint": "Sprint",
     "points": "Points",
     "plan": "Plan",
     "resuming": "Reprise…",
@@ -89,7 +83,13 @@
     "filesChanged": "Fichiers modifiés",
     "loading": "Chargement…",
     "noChanges": "Aucune modification détectée",
-    "replyLanguage": "Langue des réponses"
+    "attention": "Détails, attention requise",
+    "selectAgent": "Choisir un agent",
+    "currentAgent": "Agent : {name}",
+    "needsAttention": "Attention requise",
+    "planStopped": "Le plan s’est arrêté avant la fin.",
+    "agentFailed": "{name} s’est arrêté à cause d’une erreur.",
+    "openFileDiff": "Ouvrir le diff de {file}"
   },
   "contextDialog": {
     "imageDamaged": "Image manquante ou endommagée. Désélectionnez-la avant de continuer.",

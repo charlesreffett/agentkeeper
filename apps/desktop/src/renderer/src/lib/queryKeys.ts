@@ -72,6 +72,13 @@ export const queryKeys = {
   },
   plans: {
     jobs: (projectPath: string, planId: string) => ['plans', 'jobs', projectPath, planId] as const,
+    linked: (projectPath: string, sessionLocalId: string) => ['plans', 'linked', projectPath, sessionLocalId] as const,
+  },
+  worktrees: {
+    diffStat: (worktreePath: string) => ['worktrees', 'diffStat', worktreePath] as const,
+  },
+  workItems: {
+    detail: (sourceId: string, itemId: string) => ['workItems', 'detail', sourceId, itemId] as const,
   },
   policy: {
     all: () => ['policy'] as const,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { computed, nextTick, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { VList, type VListHandle } from 'virtua/vue'
 import { createHighlighter, bundledLanguages } from 'shiki'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
@@ -147,6 +147,22 @@ onBeforeUnmount(() => {
 })
 watch(source, () => { previewRevert.value = false; selection.value = null; collapsed.value = new Set() })
 watch(() => props.worktree, () => { store.diffSource = { kind: 'uncommitted' }; undo.value = null; revert.reset() })
+/** A committed change is only in the branch diff; an uncommitted one is only in the other. */
+async function reveal(file: string) {
+  for (const kind of ['branch', 'uncommitted'] as const) {
+    store.diffSource = { kind }
+    await nextTick()
+    await diff.refetch()
+    if (unmounted || store.revealFile !== file || source.value.kind !== kind) return
+    const index = rows.value.findIndex(row => row.fileHeader && row.file.file === file)
+    if (index === -1) continue
+    await nextTick()
+    list.value?.scrollToIndex(index)
+    break
+  }
+  store.revealFile = null
+}
+watch(() => store.revealFile, file => { if (file) void reveal(file) }, { immediate: true })
 // A finished turn changes the worktree and completes its own diff.
 watch(() => Math.max(0, ...(turns.data.value ?? []).map(turn => turn.endedAt ?? 0)), (now, before) => {
   if (before && now > before && (source.value.kind === 'uncommitted' || source.value.kind === 'turn')) void diff.refetch()

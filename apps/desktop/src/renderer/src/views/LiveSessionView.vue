@@ -18,9 +18,9 @@ import { useSessionLanguage } from '@/composables/useSessionLanguage'
 import { SPEECH_LOCALE_KEY } from '@/voice/player'
 import type { ResponseLanguage } from '@shared/session-language'
 import EffortPicker from '@/components/EffortPicker.vue'
-import { useRightPanelStore } from '@/stores/rightPanel'
-import { useLayoutStore } from '@/stores/layout'
-import ContextPanel from '@/components/session/ContextPanel.vue'
+import AgentSwitcher from '@/components/session/AgentSwitcher.vue'
+import SessionDetailsPopover from '@/components/session/SessionDetailsPopover.vue'
+import { useLinkedPlan } from '@/composables/useSessionDetails'
 import SessionContextDialog from '@/components/session/SessionContextDialog.vue'
 import UsageLimitBanner from '@/components/session/UsageLimitBanner.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
@@ -60,8 +60,6 @@ const props = defineProps<{
 const router = useRouter()
 const taskCleanup = useTaskCleanup()
 const store = useSessionStore()
-const layoutStore = useLayoutStore()
-const rightPanelStore = useRightPanelStore()
 const { projects, pickAndAdd } = useProjectsQuery()
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
 
@@ -820,35 +818,7 @@ async function changeInteractionMode(value: string) {
   if (target) await changePermissionMode(target)
 }
 
-// ─── Side panel collapse (persisted via localStorage) ────────────────────────
-
-const PANEL_KEY = 'agentkeeper.ui.panels'
-
-function readPanelCollapsed(name: string, defaultValue: boolean): boolean {
-  try {
-    const v = localStorage.getItem(`${PANEL_KEY}.${name}`)
-    return v === null ? defaultValue : v === 'true'
-  } catch {
-    return defaultValue
-  }
-}
-
-function writePanelCollapsed(name: string, value: boolean) {
-  try {
-    localStorage.setItem(`${PANEL_KEY}.${name}`, String(value))
-  } catch {
-    // non-fatal
-  }
-}
-
-// These panes need the width; the composer must stay usable beside them.
-const widePaneOpen = computed(() => layoutStore.rightPanelOpen && ['diff', 'browser'].includes(rightPanelStore.activeTab))
-const rightCollapsed = ref(readPanelCollapsed('right', false))
-
-function setRightCollapsed(v: boolean) {
-  rightCollapsed.value = v
-  writePanelCollapsed('right', v)
-}
+const linkedPlan = useLinkedPlan(rootSession)
 
 const streamingEventUuid = computed((): string | undefined => {
   const s = session.value
@@ -873,7 +843,7 @@ const streamingEventUuid = computed((): string | undefined => {
       <header class="border-b border-border px-3 h-10 shrink-0 flex items-center gap-2">
 
         <!-- Pills + actions -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
           <!-- Context control — colored badge, click to change the session's
                project context (draft re-targets, live starts a new session) -->
           <ScopeBar
@@ -891,7 +861,7 @@ const streamingEventUuid = computed((): string | undefined => {
           <!-- Ticket pill — always from root session -->
           <span
             v-if="rootSession?.workItem"
-            class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-muted text-muted-foreground"
+            class="inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-muted text-muted-foreground"
           >
             {{ rootSession.workItem.externalRef }}
           </span>
@@ -899,21 +869,36 @@ const streamingEventUuid = computed((): string | undefined => {
           <!-- Status badge — always from root session -->
           <span
             v-if="statusBadgeLabel"
-            class="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px]"
+            class="inline-flex shrink-0 items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px]"
           >
             <span class="size-1.5 rounded-full shrink-0" :class="statusDotClass" />
             {{ statusBadgeLabel }}
           </span>
 
-          <button v-if="canReopen" class="rounded border px-2 py-1 text-xs" :disabled="switchingTarget" @click="reopen">
+          <AgentSwitcher
+            v-if="rootSession && rootSession.agents.length > 1"
+            v-model="selectedAgentLocalId"
+            :agents="rootSession.agents"
+          />
+
+          <button v-if="canReopen" class="shrink-0 rounded border px-2 py-1 text-xs" :disabled="switchingTarget" @click="reopen">
             {{ t('sessions.live.continueConversation') }}
           </button>
           <template v-else-if="!isDraft">
-            <button class="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            <button class="min-w-0 truncate rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
               @click="contextDialog?.show()">{{ t('sessions.live.sessionContext') }}</button>
             <SessionContextDialog ref="contextDialog" :key="selectedAgentLocalId" :id="selectedRole?.localId ?? session.localId"
               @busy="switchingTarget = $event" @switched="(model, harness) => !isAgencySession && rememberModel(model, harness)" />
           </template>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-1.5">
+          <SessionDetailsPopover
+            v-if="rootSession && !isDraft"
+            :session="rootSession"
+            :agent-id="selectedAgentLocalId"
+            :plan="linkedPlan"
+          />
 
           <!-- Three-dot action menu -->
           <Popover v-model:open="actionsMenuOpen">
@@ -1210,17 +1195,6 @@ const streamingEventUuid = computed((): string | undefined => {
         </template>
       </MessageInput>
     </div>
-
-    <!-- ── Right column: Context ───────────────────────────────────────────── -->
-    <ContextPanel
-      v-if="!widePaneOpen"
-      :collapsed="rightCollapsed"
-      :root-session-id="props.liveId"
-      :selected-id="selectedAgentLocalId"
-      @collapse="setRightCollapsed(true)"
-      @expand="setRightCollapsed(false)"
-      @update:selected-id="selectedAgentLocalId = $event"
-    />
 
   </div>
 

@@ -49,16 +49,11 @@
     "undo": "Undo"
   },
   "context": {
-    "main": "Main",
-    "mainWithTitle": "Main · {title}",
     "agent": "Agent",
     "mainAgent": "Main agent",
-    "expand": "Expand context panel",
-    "collapse": "Collapse context panel",
-    "title": "Context",
+    "title": "Details",
     "session": "Session",
     "role": "Role",
-    "status": "Status",
     "reconnecting": "Reconnecting…",
     "reconnectMcp": "Reconnect MCP",
     "model": "Model",
@@ -70,7 +65,6 @@
     "providerUnavailable": "Provider not available",
     "priorityUnknown": "Priority unknown",
     "epic": "Epic",
-    "sprint": "Sprint",
     "points": "Points",
     "plan": "Plan",
     "resuming": "Resuming…",
@@ -89,7 +83,13 @@
     "filesChanged": "Files Changed",
     "loading": "Loading…",
     "noChanges": "No changes detected",
-    "replyLanguage": "Reply language"
+    "attention": "Details, needs attention",
+    "selectAgent": "Choose agent",
+    "currentAgent": "Agent: {name}",
+    "needsAttention": "Needs attention",
+    "planStopped": "The plan stopped before it finished.",
+    "agentFailed": "{name} stopped with an error.",
+    "openFileDiff": "Open diff for {file}"
   },
   "contextDialog": {
     "imageDamaged": "Image missing or damaged. Deselect it before continuing.",
