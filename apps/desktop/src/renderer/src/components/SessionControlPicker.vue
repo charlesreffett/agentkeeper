@@ -31,15 +31,15 @@ function select(value: string) {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <HintTooltip :label="label" :disabled="open">
-        <button type="button" :disabled="disabled" class="flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50">
+      <HintTooltip :label="current ? `${label}: ${current.label}` : label" :disabled="open">
+        <button type="button" :disabled="disabled" :aria-label="current ? `${label}: ${current.label}` : label" class="flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50">
           <slot name="icon" />
-          <span class="truncate">{{ current?.label }}</span>
-          <ChevronDown class="size-3 shrink-0" />
+          <span class="truncate composer-narrow:hidden">{{ current?.label }}</span>
+          <ChevronDown class="size-3 shrink-0 composer-narrow:hidden" />
         </button>
       </HintTooltip>
     </PopoverTrigger>
-    <PopoverContent align="start" class="w-[340px] border-muted-foreground/40 p-1.5">
+    <PopoverContent align="start" :collision-padding="8" class="max-h-[var(--reka-popover-content-available-height)] w-[340px] overflow-y-auto border-muted-foreground/40 p-1.5">
       <div class="px-2 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{{ label }}</div>
       <button v-for="option in options" :key="option.value" type="button" class="flex w-full items-start gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-muted" @click="select(option.value)">
         <span class="min-w-0 flex-1">

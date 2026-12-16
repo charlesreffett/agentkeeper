@@ -26,6 +26,10 @@ export interface SessionRail {
   tab: RailTabId
   files: FileTab[]
   diffSource: DiffSource
+  /** In `focus` the panel takes the whole space and the chat floats over it. */
+  layout: 'split' | 'focus'
+  /** Whether the floating chat is shrunk to its bar. */
+  chatCollapsed: boolean
 }
 
 /** Sessions deleted while the app was closed leave entries behind; the oldest go first. */
@@ -34,7 +38,7 @@ export const MAX_RAILS = 200
 export const RAIL_WIDTH = { default: 0.42, min: 0.2, max: 0.8, step: 0.02 } as const
 
 export function defaultRail(): SessionRail {
-  return { open: false, tab: 'files', files: [], diffSource: { kind: 'uncommitted' } }
+  return { open: false, tab: 'files', files: [], diffSource: { kind: 'uncommitted' }, layout: 'split', chatCollapsed: false }
 }
 
 export function openFileTab(rail: SessionRail, path: string, line?: number): SessionRail {
@@ -106,6 +110,8 @@ export function parseRails(json: string | null): Map<string, SessionRail> {
       tab: parseTab(raw['tab'], files.map((file) => file.path)),
       files,
       diffSource: parseDiffSource(raw['diffSource']) ?? fallback.diffSource,
+      layout: raw['layout'] === 'focus' ? 'focus' : 'split',
+      chatCollapsed: raw['chatCollapsed'] === true,
     })
   }
   return rails

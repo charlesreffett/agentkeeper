@@ -44,7 +44,7 @@ watch(
   <div
     class="absolute bottom-full left-0 right-0 mb-1 z-50 rounded-lg border border-popover-border bg-popover shadow-overlay overflow-hidden"
   >
-    <ul v-if="results.length > 0" ref="listRef" class="max-h-60 overflow-y-auto" role="listbox">
+    <ul v-if="results.length > 0" ref="listRef" class="max-h-[min(15rem,var(--chat-list-room,15rem))] overflow-y-auto" role="listbox">
       <li
         v-for="(item, i) in results"
         :key="item.path"

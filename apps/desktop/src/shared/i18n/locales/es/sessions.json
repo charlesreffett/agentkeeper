@@ -512,5 +512,21 @@
     "region": "Aprobaciones pendientes",
     "alwaysAllow": "Permitir siempre «{prefix}» aquí",
     "alwaysAllowConfirm": "¿Añadir una regla de proyecto que permita los comandos «{prefix}» sin preguntar? Puedes cambiarla en Ajustes → Política de comandos."
+  },
+  "floating": {
+    "chat": "Chat de la sesión",
+    "expand": "Expandir chat",
+    "collapse": "Contraer chat",
+    "resize": "Cambiar el tamaño del chat",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha",
+    "moveTop": "Mover arriba",
+    "moveBottom": "Mover abajo",
+    "at": {
+      "top-left": "Chat arriba a la izquierda",
+      "top-right": "Chat arriba a la derecha",
+      "bottom-left": "Chat abajo a la izquierda",
+      "bottom-right": "Chat abajo a la derecha"
+    }
   }
 }

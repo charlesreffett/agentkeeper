@@ -3,10 +3,12 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
 import { clampRailWidth, closeFileTab, defaultRail, openFileTab, parseRails, serializeRails, type RailTabId, type SessionRail } from '@/lib/sessionRail'
+import { parsePlacement, type ChatPlacement } from '@/lib/floatingChat'
 import { useSessionStore } from './sessions'
 
 const RAILS_KEY = 'agentkeeper.ui.rails'
 const WIDTH_KEY = 'agentkeeper.ui.railWidth'
+const CHAT_KEY = 'agentkeeper.ui.floatingChat'
 
 function read(key: string): string | null {
   try { return localStorage.getItem(key) } catch { return null }
@@ -50,6 +52,19 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     write(WIDTH_KEY, String(width.value))
   }
 
+  /** The panel is the main view and the chat floats over it. */
+  const focused = computed(() => rail.value.open && rail.value.layout === 'focus')
+  function toggleFocus() {
+    update(sessionId.value, { open: true, layout: focused.value ? 'split' : 'focus' })
+  }
+  const chatCollapsed = computed({ get: () => rail.value.chatCollapsed, set: (value) => update(sessionId.value, { chatCollapsed: value }) })
+  /** Where the floating chat sits. One preference for every session. */
+  const chatPlacement = ref(parsePlacement(read(CHAT_KEY)))
+  function placeChat(change: Partial<ChatPlacement>) {
+    chatPlacement.value = { ...chatPlacement.value, ...change }
+    write(CHAT_KEY, JSON.stringify(chatPlacement.value))
+  }
+
   const pendingReview = ref<{ session: string; text: string; ids: string[] } | null>(null)
   /** Files another panel wants in a session's composer. */
   const pendingAttachments = ref<{ session: string; attachments: Attachment[] } | null>(null)
@@ -87,5 +102,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { sessionId, open, activeTab, files, diffSource, width, setWidth, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, closeTab, triggerGitAnalyze, openGitChanges }
+  return { sessionId, open, activeTab, files, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, closeTab, triggerGitAnalyze, openGitChanges }
 })

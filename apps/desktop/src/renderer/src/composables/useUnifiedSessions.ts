@@ -6,6 +6,7 @@ import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionsListQuery } from '@/composables/useSessionsListQuery'
 import { projectColor } from '@/lib/projectColor'
 import { defaultModelFor } from '@/composables/useModelMemory'
+import { liveSessionTitle } from '@/lib/sessionTitle'
 import type { LiveSessionStatus } from '@shared/ipc-contract'
 
 export type UnifiedSessionSource = 'live' | 'persisted' | 'historical'
@@ -76,10 +77,7 @@ export function useUnifiedSessions() {
       return {
         localId: s.localId,
         title:
-          s.workItem?.title ??
-          s.title ??
-          s.agencyPrompt ??
-          (s.initialPrompt.trim() || '(no messages)'),
+          liveSessionTitle(s) ?? '(no messages)',
         status: s.status,
         source: 'live' as const,
         projectPath: s.projectPath,

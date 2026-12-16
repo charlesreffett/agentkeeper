@@ -512,5 +512,21 @@
     "region": "Approbations en attente",
     "alwaysAllow": "Toujours autoriser « {prefix} » ici",
     "alwaysAllowConfirm": "Ajouter une règle de projet qui autorise les commandes « {prefix} » sans demander ? Vous pourrez la modifier dans Réglages → Politique de commandes."
+  },
+  "floating": {
+    "chat": "Chat de la session",
+    "expand": "Développer le chat",
+    "collapse": "Réduire le chat",
+    "resize": "Redimensionner le chat",
+    "moveLeft": "Déplacer à gauche",
+    "moveRight": "Déplacer à droite",
+    "moveTop": "Déplacer en haut",
+    "moveBottom": "Déplacer en bas",
+    "at": {
+      "top-left": "Chat en haut à gauche",
+      "top-right": "Chat en haut à droite",
+      "bottom-left": "Chat en bas à gauche",
+      "bottom-right": "Chat en bas à droite"
+    }
   }
 }
