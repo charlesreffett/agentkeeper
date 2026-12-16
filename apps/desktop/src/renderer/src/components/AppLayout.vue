@@ -52,7 +52,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     :style="{ '--sidebar-width': '14rem', '--sidebar-width-icon': '4rem' }"
   >
     <AppHeader />
-    <div class="flex flex-1 min-h-0 overflow-hidden [transform:translateZ(0)]">
+    <div class="flex flex-1 min-h-0 overflow-clip [transform:translateZ(0)]">
       <SettingsSidebar v-if="isSettings" />
       <Sidebar v-else />
       <SidebarInset class="flex flex-col overflow-hidden min-h-0">

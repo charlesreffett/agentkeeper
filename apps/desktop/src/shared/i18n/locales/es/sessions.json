@@ -49,16 +49,11 @@
     "undo": "Deshacer"
   },
   "context": {
-    "main": "Principal",
-    "mainWithTitle": "Principal · {title}",
     "agent": "Agente",
     "mainAgent": "Agente principal",
-    "expand": "Expandir panel de contexto",
-    "collapse": "Panel de contexto de colapso",
-    "title": "Contexto",
+    "title": "Detalles",
     "session": "Sesión",
     "role": "Rol",
-    "status": "Situación",
     "reconnecting": "Reconectando…",
     "reconnectMcp": "Reconectar MCP",
     "model": "Modelo",
@@ -70,7 +65,6 @@
     "providerUnavailable": "El proveedor no está disponible",
     "priorityUnknown": "Prioridad desconocida",
     "epic": "Épico",
-    "sprint": "Ciclo",
     "points": "Puntos",
     "plan": "Plan",
     "resuming": "Reanudando…",
@@ -89,7 +83,13 @@
     "filesChanged": "Archivos cambiados",
     "loading": "Cargando…",
     "noChanges": "No se detectaron cambios",
-    "replyLanguage": "Idioma de respuesta"
+    "attention": "Detalles, requiere atención",
+    "selectAgent": "Elegir agente",
+    "currentAgent": "Agente: {name}",
+    "needsAttention": "Requiere atención",
+    "planStopped": "El plan se detuvo antes de terminar.",
+    "agentFailed": "{name} se detuvo por un error.",
+    "openFileDiff": "Abrir las diferencias de {file}"
   },
   "contextDialog": {
     "imageDamaged": "Imagen perdida o dañada. Deseleccione antes de continuar.",

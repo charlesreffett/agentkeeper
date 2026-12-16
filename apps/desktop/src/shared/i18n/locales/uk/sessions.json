@@ -49,16 +49,11 @@
     "undo": "Скасувати"
   },
   "context": {
-    "main": "Головна",
-    "mainWithTitle": "Головна · {title}",
     "agent": "Про компанію",
     "mainAgent": "Головний агент",
-    "expand": "Розширення контекстної панелі",
-    "collapse": "Згорнути панель контексту",
-    "title": "Контекст",
+    "title": "Подробиці",
     "session": "Сеанс",
     "role": "роль",
-    "status": "Статус",
     "reconnecting": "Відключення",
     "reconnectMcp": "Відключення MCP",
     "model": "Модель",
@@ -70,7 +65,6 @@
     "providerUnavailable": "Постачальник недоступний",
     "priorityUnknown": "Пріоритет невідомий",
     "epic": "Епікі",
-    "sprint": "Спринт",
     "points": "Твитнуть",
     "plan": "План",
     "resuming": "Відновлення...",
@@ -89,7 +83,13 @@
     "filesChanged": "Файли Змінені",
     "loading": "Завантаження…",
     "noChanges": "Немає змін",
-    "replyLanguage": "Мова відповідей"
+    "attention": "Подробиці, потрібна увага",
+    "selectAgent": "Вибрати агента",
+    "currentAgent": "Агент: {name}",
+    "needsAttention": "Потрібна увага",
+    "planStopped": "План зупинився до завершення.",
+    "agentFailed": "{name}: роботу зупинено через помилку.",
+    "openFileDiff": "Відкрити зміни у {file}"
   },
   "contextDialog": {
     "imageDamaged": "Зображення відсутній або пошкоджений. Зніміть його до продовження.",
