@@ -71,6 +71,31 @@ Plugin-local navigation uses `window.agentkeeperPlugin.navigate(path)`. The host
 resolves the requested path against the validated manifest before changing the URL.
 External URLs use `openExternal` and are never treated as internal routes.
 
+## Session detail tabs
+
+During activation, a plugin with the `ui` permission can register a tab in the
+session right panel. Its `view` must match an entry in the same plugin’s
+`renderer.views`.
+
+```ts
+const removeTab = ctx.ui.contribute('session.detail.tabs', {
+  id: 'checks',
+  label: 'Checks',
+  order: 20,
+  view: 'session-checks',
+})
+```
+
+The host orders tabs by `order` and loads the view in a sandboxed iframe when
+selected. In that iframe, `window.agentkeeperPlugin.sessionId` contains the active
+session’s local ID. The view starts with an empty route and can navigate to any
+route already declared by its plugin. Calling `removeTab()` or unloading the
+plugin removes the tab. Users can close and reopen a tab for each session. The
+bridge’s existing permissions still apply.
+
+Older registrations for this slot need a `view` field to appear in the right
+panel. Other slots keep their existing payloads.
+
 ## Accessibility and theming
 
 The host owns accessible names, selection state, focus text, ordering, and keyboard

@@ -24,6 +24,7 @@ const DEFAULTS: AppSettings = {
   defaultModel: 'default',
   defaultEffort: 'medium',
   defaultUseWorktree: false,
+  autoOpenDiff: true,
   composerPredictionsEnabled: false,
   midTurnDelivery: 'queue' as const,
   taskCleanupTrigger: 'ask' as const,
@@ -103,6 +104,7 @@ function read(): AppSettings {
     merged.codeFontSize = clampFontSize(merged.codeFontSize, CODE_FONT_SIZE)
     merged.translucentSidebar = merged.translucentSidebar === true
     merged.pointerCursors = merged.pointerCursors !== false
+    merged.autoOpenDiff = parsed.autoOpenDiff !== false
     merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
     merged.harnessUpdateChecks = parsed.harnessUpdateChecks !== false
     if (!NOTIFICATIONS_VALUES.includes(merged.notifications)) {

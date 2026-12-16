@@ -1,3 +1,4 @@
+import { hasSuccessfulFileEdit } from './successfulFileEdit'
 import { describe, expect, it } from 'vitest'
 import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from './sdk-normalize'
 
@@ -65,6 +66,35 @@ describe('harness activity normalization', () => {
       expect(tool?.content.map((block) => block.type)).toEqual(['tool_use', 'tool_result'])
     })
   }
+
+  it('recognizes completed native edit tools and ignores failed, shell, and subagent activity', () => {
+    const call = (name: string) => sdkMessageToTranscriptEvent({
+      type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tool', name }] },
+    })!
+    const result = (failed: boolean, subagent = false) => sdkMessageToTranscriptEvent({
+      type: 'user', ...(subagent ? { parent_tool_use_id: 'agent' } : {}),
+      message: { content: [{ type: 'tool_result', tool_use_id: 'tool', is_error: failed }] },
+    })!
+    expect(hasSuccessfulFileEdit(result(false), [call('Write')])).toBe(true)
+    expect(hasSuccessfulFileEdit(result(true), [call('Edit')])).toBe(false)
+    expect(hasSuccessfulFileEdit(result(false), [call('Bash')])).toBe(false)
+    expect(hasSuccessfulFileEdit(result(false, true), [call('Edit')])).toBe(false)
+    expect(hasSuccessfulFileEdit(result(false), [{ ...call('Edit'), isSidechain: true }])).toBe(false)
+
+    const codex = (status: string) => harnessStreamToTranscriptEvent({
+      provider: 'codex',
+      event: { type: 'item.completed', item: { id: 'change', type: 'file_change', status, changes: [{ path: 'file.txt' }] } },
+    })!
+    expect(hasSuccessfulFileEdit(codex('completed'), [])).toBe(true)
+    expect(hasSuccessfulFileEdit(codex('failed'), [])).toBe(false)
+
+    const acp = (update: object) => harnessStreamToTranscriptEvent({
+      provider: 'cursor', event: { params: { update: { toolCallId: 'tool', ...update } } },
+    })!
+    const finish = acp({ sessionUpdate: 'tool_call_update', status: 'completed' })
+    expect(hasSuccessfulFileEdit(finish, [acp({ sessionUpdate: 'tool_call', title: 'Update settings', kind: 'edit' })])).toBe(true)
+    expect(hasSuccessfulFileEdit(finish, [acp({ sessionUpdate: 'tool_call', title: 'Edit', kind: 'execute' })])).toBe(false)
+  })
 
   it('folds consecutive ACP thought chunks into one thinking block', () => {
     const chunk = (text: string) => harnessStreamToTranscriptEvent({ provider: 'cursor', event: { params: { update: {

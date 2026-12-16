@@ -59,27 +59,6 @@ watch(() => i18nState.value?.locale, (locale, previous) => {
 })
 
 onMounted(async () => {
-  cleanupOfferListener = window.agentkeeper.taskCleanup.onOffer((offer) => {
-    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
-  })
-  for (const offer of await window.agentkeeper.taskCleanup.offers()) {
-    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
-  }
-  const settings = await window.agentkeeper.settings.get()
-  layoutStore.initTheme(settings)
-
-  // Global handler: install .akp files opened via Finder or second-instance argv
-  cleanupOpenFile = window.agentkeeper.plugins.onOpenFile(async (filePath) => {
-    try {
-      closeOpenFileReview()
-      const pending = await window.agentkeeper.plugins.prepareAkpInstall({ filePath })
-      openFileToken.value = pending.token
-      openFileManifest.value = pending.manifest
-    } catch (e) {
-      toast.error(t('shell.plugins.reviewFailed'), { description: e instanceof Error ? e.message : String(e) })
-    }
-  })
-
   cleanupUiContribution = window.agentkeeper.plugins.onUiContribution((data) => {
     const message = data as unknown as {
       action?: 'add' | 'remove'
@@ -107,6 +86,29 @@ onMounted(async () => {
     if (event !== 'plugin.deactivated' && event !== 'plugin.uninstalled') return
     const pluginId = (payload as { pluginId?: unknown })?.pluginId
     if (typeof pluginId === 'string') uiStore.revokePlugin(pluginId)
+  })
+
+  void window.agentkeeper.plugins.replayUiContributions().catch(console.error)
+
+  cleanupOfferListener = window.agentkeeper.taskCleanup.onOffer((offer) => {
+    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
+  })
+  for (const offer of await window.agentkeeper.taskCleanup.offers()) {
+    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
+  }
+  const settings = await window.agentkeeper.settings.get()
+  layoutStore.initTheme(settings)
+
+  // Global handler: install .akp files opened via Finder or second-instance argv
+  cleanupOpenFile = window.agentkeeper.plugins.onOpenFile(async (filePath) => {
+    try {
+      closeOpenFileReview()
+      const pending = await window.agentkeeper.plugins.prepareAkpInstall({ filePath })
+      openFileToken.value = pending.token
+      openFileManifest.value = pending.manifest
+    } catch (e) {
+      toast.error(t('shell.plugins.reviewFailed'), { description: e instanceof Error ? e.message : String(e) })
+    }
   })
 })
 

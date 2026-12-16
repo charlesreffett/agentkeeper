@@ -572,12 +572,15 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
                 uuid: callID,
                 message: {
                   role: 'assistant',
-                  content: [{
-                    type: 'tool_result',
-                    tool_use_id: callID,
-                    content: toolState?.['output'] ?? '',
-                    is_error: toolState?.['status'] === 'error',
-                  }],
+                  content: [
+                    { type: 'tool_use', id: callID, name: toolName, input: toolState?.['input'] ?? {} },
+                    {
+                      type: 'tool_result',
+                      tool_use_id: callID,
+                      content: toolState?.['output'] ?? '',
+                      is_error: toolState?.['status'] === 'error',
+                    },
+                  ],
                 },
               }
             }

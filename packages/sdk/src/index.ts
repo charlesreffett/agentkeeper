@@ -267,6 +267,8 @@ export interface PluginRendererApi {
   readonly pluginId: string
   /** The `renderer.views` entry this document was opened for. */
   readonly viewId: string
+  /** The active session's local ID when opened in its right panel. */
+  readonly sessionId?: string
   getRoute(): string
   /** Returns an unsubscribe function. */
   onRouteChanged(listener: (path: string) => void): () => void
@@ -303,8 +305,14 @@ export interface UIContribution {
   order?: number
 }
 
+export interface SessionDetailTabContribution extends UIContribution {
+  /** A view ID declared in the contributing plugin's `renderer.views`. */
+  view: string
+}
+
 export interface UIContributions {
-  contribute(slot: UISlot, contribution: UIContribution): () => void
+  contribute(slot: 'session.detail.tabs', contribution: SessionDetailTabContribution): () => void
+  contribute(slot: Exclude<UISlot, 'session.detail.tabs'>, contribution: UIContribution): () => void
 }
 
 export interface CommandDefinition {

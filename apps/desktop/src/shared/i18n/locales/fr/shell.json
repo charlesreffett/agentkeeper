@@ -158,6 +158,7 @@
     "toggleRightPanel": "Afficher/masquer le panneau droit"
   },
   "rightPanel": {
+    "reopenPluginTabs": "Rouvrir les onglets d’extension",
     "label": "Panneau droit",
     "resize": "Redimensionner le panneau droit",
     "files": "Fichiers",

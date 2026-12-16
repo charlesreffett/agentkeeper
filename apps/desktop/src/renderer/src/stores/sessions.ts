@@ -22,6 +22,7 @@ import type {
   UsageLimitHold,
 } from '@shared/ipc-contract'
 import { isGeneralProject } from '@shared/ipc-contract'
+import { hasSuccessfulFileEdit } from '@/lib/successfulFileEdit'
 import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from '@/lib/sdk-normalize'
 import { playNotificationSound } from '@/lib/notificationSound'
 import { queryClient } from '@/lib/queryClient'
@@ -663,6 +664,10 @@ export const useSessionStore = defineStore('sessions', () => {
         sdkSessionId, harnessId: agent?.harnessId ?? s.harnessId, transcriptHistory: agent?.transcriptHistory,
       }, s.worktreePath ?? projectPath, window.agentkeeper.sessions.read)
       if (!events.length) return
+      if ((agent?.isEntryPoint ?? agentLocalId === sessionLocalId) &&
+        events.some((event, index) => hasSuccessfulFileEdit(event, events, index))) {
+        latestSuccessfulEdit.value = { id: sessionLocalId, live: false }
+      }
       // Re-check after async gap — live streaming may have populated by now.
       const s2 = sessions[sessionLocalId]
       if (!s2 || (s2.agentEvents[agentLocalId]?.length ?? 0) > 0) return
@@ -1228,12 +1233,19 @@ export const useSessionStore = defineStore('sessions', () => {
 
   // Tracks the index of the current partial assistant event per agentLocalId.
   const streamingPartials: Record<string, number> = {}
+  const latestSuccessfulEdit = ref<{ id: string; live: boolean }>()
+
+  function reportFileEdit(id: string, event: TranscriptEvent, earlier: readonly TranscriptEvent[]) {
+    if (hasSuccessfulFileEdit(event, earlier)) latestSuccessfulEdit.value = { id, live: true }
+  }
 
   window.agentkeeper.sessions.onEvent((payload) => {
     const raw = payload.message as Record<string, unknown>
     // agentLocalId in event; fall back to sessionId for solo sessions
     const agentKey = payload.agentLocalId ?? payload.sessionId
     const sessionId = payload.sessionId
+    const entry = sessions[sessionId]?.agents.find(agent => agent.isEntryPoint)
+    const mainAgent = entry ? entry.localId === agentKey : (payload.isEntryPoint ?? agentKey === sessionId)
 
     // ── Streaming partial path ──────────────────────────────────────────────
     if (raw['type'] === 'stream_event') {
@@ -1255,6 +1267,14 @@ export const useSessionStore = defineStore('sessions', () => {
         const existing = agentEvts.findIndex((entry) => entry.uuid === providerEvent.uuid)
         if (existing >= 0) {
           const previous = agentEvts[existing]!
+          const previousUses = previous.content.filter(block => block.type === 'tool_use')
+          if (providerEvent.content.every(block => block.type === 'tool_result')) {
+            providerEvent.content = [...previousUses, ...providerEvent.content]
+          } else {
+            for (const use of providerEvent.content) {
+              if (use.type === 'tool_use') use.toolKind ??= previousUses.find(block => block.id === use.id)?.toolKind
+            }
+          }
           stampCompletion(previous, providerEvent)
           agentEvts.splice(existing, 1, providerEvent)
           const globalIndex = s.events.indexOf(previous)
@@ -1263,6 +1283,7 @@ export const useSessionStore = defineStore('sessions', () => {
           agentEvts.push(providerEvent)
           s.events.push(providerEvent)
         }
+        if (mainAgent && typeof raw['parent_tool_use_id'] !== 'string') reportFileEdit(sessionId, providerEvent, agentEvts)
         s.lastActivityAt = Date.now()
         return
       }
@@ -1420,12 +1441,12 @@ export const useSessionStore = defineStore('sessions', () => {
         }
       }
 
-      const entry = s.agents.find((a) => a.isEntryPoint)
+      if (mainAgent) reportFileEdit(sessionId, evt, agentEvts)
       if (
         currentLiveId.value === sessionId &&
         evt.kind === 'assistant' &&
         !evt.isSidechain &&
-        (entry ? entry.localId === agentKey : (payload.isEntryPoint ?? agentKey === sessionId))
+        mainAgent
       ) {
         window.dispatchEvent(
           new CustomEvent('voice-reply', { detail: { session: sessionId, chunks: speakable(evt) } }),
@@ -1467,7 +1488,11 @@ export const useSessionStore = defineStore('sessions', () => {
         if (hasAskUser) s.status = 'blocked'
       }
     } else {
-      ensureBuffer(sessionId).events.push({ agentLocalId: payload.agentLocalId ?? null, event: evt })
+      const events = ensureBuffer(sessionId).events
+      if (mainAgent && evt.content.some(block => block.type === 'tool_result')) {
+        reportFileEdit(sessionId, evt, events.filter(item => (item.agentLocalId ?? sessionId) === agentKey).map(item => item.event))
+      }
+      events.push({ agentLocalId: payload.agentLocalId ?? null, event: evt })
     }
   })
 
@@ -1834,6 +1859,7 @@ export const useSessionStore = defineStore('sessions', () => {
     sessionRunTokens,
     sessionOutputEstimates,
     streamingPartials,
+    latestSuccessfulEdit,
     liveList,
     currentLiveId,
     currentSession,

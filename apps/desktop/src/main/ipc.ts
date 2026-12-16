@@ -62,7 +62,7 @@ import {
   updatePlugin,
   getPluginRendererBundle,
 } from './plugin-manager.js'
-import { getActiveHost } from './plugin-loader.js'
+import { getActiveHost, setWebContentsOnActiveHosts } from './plugin-loader.js'
 import { installedPluginRoot, localizeManifestFromDirectory } from './plugin-l10n.js'
 import { imageBlocks } from './context-store'
 import { getRawSqlite } from './db/index'
@@ -909,6 +909,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
 
   // Plugin management
+  ipcMain.handle(IPC_CHANNELS.pluginsReplayUi, (event) => {
+    assertTrustedMainRenderer(event)
+    setWebContentsOnActiveHosts(event.sender)
+  })
   ipcMain.handle(IPC_CHANNELS.pluginsList, (event) => {
     assertTrustedMainRenderer(event)
     const rows = listPlugins()
@@ -1958,9 +1962,8 @@ export function wirePluginEventRelay(win: BrowserWindow): void {
     'session.completed',
     'settings.changed',
   ]
-  for (const event of events) {
-    bus.on(event, (payload) => {
-      if (!win.isDestroyed()) win.webContents.send(IPC_CHANNELS.pluginEvent, event, payload)
-    })
-  }
+  const dispose = events.map(event => bus.on(event, (payload) => {
+    if (!win.isDestroyed()) win.webContents.send(IPC_CHANNELS.pluginEvent, event, payload)
+  }))
+  win.once('closed', () => dispose.forEach(unsubscribe => unsubscribe()))
 }

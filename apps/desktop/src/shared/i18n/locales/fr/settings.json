@@ -163,6 +163,8 @@
       "pulse": "Pulsation"
     },
     "messageSending": "Envoi des messages",
+    "autoOpenDiff": "Ouvrir le diff après la première modification",
+    "autoOpenDiffHint": "Affiche les changements non validés après la première modification de fichier réussie par l’agent principal, si l’espace à côté du chat le permet.",
     "suggestedReplies": "Réponses suggérées",
     "suggestedRepliesHint": "Utilise une requête supplémentaire via l’environnement d’exécution configuré pour la session après chaque réponse. N’appelle jamais de points de terminaison de prédiction privés des fournisseurs.",
     "deliveryLegend": "Envoi par défaut pendant qu’un agent travaille",

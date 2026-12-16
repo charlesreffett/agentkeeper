@@ -37,6 +37,19 @@ describe('plugin UI contributions', () => {
     expect(store.getSlot('sidebar.primary')).toEqual([])
   })
 
+  it('exposes only named session views and preserves their owners when IDs repeat', () => {
+    const store = useUIContributionsStore()
+    store.contribute('one', 'a', 'session.detail.tabs', { id: 'checks', view: 'overview', order: 30 })
+    store.contribute('two', 'b', 'session.detail.tabs', { id: 'checks', view: 'checks', order: 10 })
+    store.contribute('two', 'c', 'session.detail.tabs', { id: 'legacy' })
+    expect(store.sessionTabs.map(tab => [tab.tabId, tab.view])).toEqual([
+      ['plugin:two:checks', 'checks'],
+      ['plugin:one:checks', 'overview'],
+    ])
+    store.remove('two', 'b')
+    expect(store.sessionTabs.map(tab => tab.pluginId)).toEqual(['one'])
+  })
+
   it('honors a plugin disposer without affecting another registration', () => {
     const store = useUIContributionsStore()
     store.contribute('one', 'registration-one', 'sidebar.primary', { id: 'one' })

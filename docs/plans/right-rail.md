@@ -222,16 +222,16 @@ Browser pages are `<webview>` elements, so app HTML can be drawn over them
   is all there is after a restart.
 - Only Claude Code reports what its subagents do; other harnesses' subagents are not links.
 
-### 6. Auto-open and plugins
+### 6. Auto-open and plugins (built)
 
 - Open Diff in the split layout after the main agent's first successful file edit
   in a session. Subagent edits and shell commands do not trigger it.
 - Skip it when the window is too narrow or the diff is empty, and while the user
   is in another rail tab. Any manual open or close in that session turns it off.
-  Include a setting.
-- Render `session.detail.tabs` as plugin tabs in the existing sandboxed iframe.
-  This needs an SDK contract change, because a contribution does not name a view
-  today.
+  Turn it off globally in Settings → General.
+- The right panel renders `session.detail.tabs` in the existing sandboxed iframe.
+  Each registration names a view from its plugin’s `renderer.views`. See the
+  [plugin UI contract](../plugins/ui-contributions.md#session-detail-tabs).
 
 ## Later
 

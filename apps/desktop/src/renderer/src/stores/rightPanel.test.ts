@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const sessions = reactive<{ currentSession: { localId: string } | null }>({ currentSession: null })
+const sessions = reactive<{ currentSession: { localId: string } | null; latestSuccessfulEdit?: { id: string; live: boolean } }>({ currentSession: null })
 vi.mock('./sessions', () => ({ useSessionStore: () => sessions }))
 const { useRightPanelStore } = await import('./rightPanel')
 
@@ -19,6 +19,7 @@ beforeEach(() => {
   saved = new Map()
   vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) })
   vi.stubGlobal('window', { agentkeeper: { sessions: { onDeleted: (cb: typeof deleted) => { deleted = cb; return () => {} } } } })
+  sessions.latestSuccessfulEdit = undefined
   visit('a')
 })
 
@@ -95,6 +96,42 @@ describe('right panel', () => {
     expect([restarted.focused, restarted.chatCollapsed, restarted.chatPlacement]).toEqual([true, true, { side: 'left', edge: 'bottom', height: 0.4 }])
     restarted.toggleFocus()
     expect([restarted.open, restarted.focused]).toEqual([true, false])
+  })
+
+  it('consumes the first edit and lets manual choices win while the diff is loading', () => {
+    const panel = launch()
+    sessions.latestSuccessfulEdit = { id: 'a', live: true }
+    expect(panel.autoDiffCandidate).toEqual({ id: 'a' })
+    panel.reveal('browser')
+    panel.showAutomaticDiff('a')
+    expect(panel.activeTab).toBe('browser')
+
+    visit('b')
+    sessions.latestSuccessfulEdit = { id: 'b', live: true }
+    panel.showAutomaticDiff('b')
+    expect([panel.open, panel.activeTab]).toEqual([true, 'diff'])
+    panel.open = false
+    const restarted = launch()
+    sessions.latestSuccessfulEdit = { id: 'b', live: true }
+    expect(restarted.autoDiffCandidate).toBeUndefined()
+    expect(restarted.open).toBe(false)
+  })
+
+  it('does not retry an edit observed in the background or read from history', () => {
+    const panel = launch()
+    sessions.latestSuccessfulEdit = { id: 'a', live: false }
+    sessions.latestSuccessfulEdit = { id: 'b', live: true }
+    sessions.latestSuccessfulEdit = { id: 'a', live: true }
+    visit('b')
+    sessions.latestSuccessfulEdit = { id: 'b', live: true }
+    expect(panel.autoDiffCandidate).toBeUndefined()
+  })
+
+  it('respects manual setup saved before auto-open was introduced', () => {
+    saved.set('agentkeeper.ui.rails', JSON.stringify([['a', { open: false, tab: 'files' }]]))
+    const panel = launch()
+    sessions.latestSuccessfulEdit = { id: 'a', live: true }
+    expect(panel.autoDiffCandidate).toBeUndefined()
   })
 
   it('does nothing without a session', () => {
