@@ -5,7 +5,8 @@ import type { HarnessEvent } from '@agentkeeper/core'
  * session's configured model is authoritative for the run that produced the
  * event, so stamp it onto both complete and streaming assistant messages. */
 export function withSessionModel(event: HarnessEvent, model?: string): HarnessEvent {
-  if (!model) return event
+  // A subagent can run on a model of its own.
+  if (!model || ('parent_tool_use_id' in event && event.parent_tool_use_id)) return event
 
   if (event.type === 'assistant') {
     return { ...event, message: { ...event.message, model } }

@@ -32,7 +32,7 @@ useRailShortcuts((action) => {
   if (action === 'toggle') rightPanel.open = !rightPanel.open
   else if (action === 'focus') rightPanel.toggleFocus()
   else if (action !== 'close') rightPanel.reveal(action)
-  else if (rightPanel.open && rightPanel.files.some((file) => file.id === rightPanel.activeTab)) rightPanel.closeTab(rightPanel.activeTab)
+  else if (rightPanel.open && rightPanel.opened.some((tab) => tab.id === rightPanel.activeTab)) rightPanel.closeTab(rightPanel.activeTab)
   else return false
   return true
 })

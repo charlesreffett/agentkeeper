@@ -1,5 +1,6 @@
 import {speakable} from '@shared/speakable'
 import { readAgentEvents } from '@shared/transcript-history'
+import { asSubagentEvent, isSubagentEvent } from '@shared/subagents'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref, toRaw, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -1362,13 +1363,10 @@ export const useSessionStore = defineStore('sessions', () => {
     // ── Complete message path ───────────────────────────────────────────────
     const normalizedEvent = sdkMessageToTranscriptEvent(payload.message)
     if (!normalizedEvent) return
-    let evt: TranscriptEvent = normalizedEvent
+    let evt: TranscriptEvent = isSubagentEvent(normalizedEvent) ? asSubagentEvent(normalizedEvent) : normalizedEvent
 
     // Reclassify non-human user messages so they don't render as "you" bubbles.
-    // Two cases:
-    //   1. Sidechain messages (parent_tool_use_id set) are sub-agent prompts spawned
-    //      by the Agent tool — always reclassify, regardless of entry-point status.
-    //   2. First user message of a non-entry-point agent.
+    // A subagent's prompt already was; this is the first message of a non-entry-point agent.
     if (
       evt.kind === 'user' &&
       evt.role === 'user' &&
@@ -1379,9 +1377,8 @@ export const useSessionStore = defineStore('sessions', () => {
       const agent = s?.agents.find((a) => a.localId === agentKey)
 
       let shouldReclassify = false
-      if (evt.isSidechain) {
-        shouldReclassify = true
-      } else if (
+      if (
+        !evt.isSidechain &&
         s &&
         (agent
           ? !agent.isEntryPoint
@@ -1435,7 +1432,8 @@ export const useSessionStore = defineStore('sessions', () => {
         )
       }
       const partialIdx = streamingPartials[agentKey]
-      if (partialIdx !== undefined && evt.role === 'assistant') {
+      // A subagent can finish a message while the agent that started it is still writing one.
+      if (partialIdx !== undefined && evt.role === 'assistant' && !evt.isSidechain) {
         agentEvts.splice(partialIdx, 1, evt)
         // Sync with s.events (find the partial by reference or index)
         const globalIdx = s.events.lastIndexOf(agentEvts[partialIdx] ?? evt)

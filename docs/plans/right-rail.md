@@ -1,6 +1,6 @@
 # Right rail
 
-Status: phases 1 to 4 built, 2026-12-16. Product ideas beyond the baseline are still to be
+Status: phases 1 to 5 built, 2026-12-16. Product ideas beyond the baseline are still to be
 added (see "Open").
 
 Turn the app panel (`RightPanel`: Files, Git, Diff, Browser) into a session-scoped rail
@@ -164,8 +164,8 @@ Each phase is one PR and works without the next.
 - `fs.readFile` (`main/file-reader.ts`) reads only inside the given registered project or
   worktree after resolving symlinks. It shows the first 2 MB and detects binary files.
 - `FilePane` is the read-only file tab: highlighted, reveals a line, and reloads when the
-  file changes. File tabs are the `files` list in `lib/sessionRail.ts`; the fixed tabs
-  need no entry, so there is no general `surfaces` list yet.
+  file changes. File and agent tabs are the `opened` list in
+  `lib/sessionRail.ts`; the fixed tabs need no entry.
 - These open a file tab: tree entries, diff headers, file paths in tool rows, and
   Markdown links and inline code in the transcript. Inline code needs a folder or a line
   number to count as a path, because `event.key` looks like a file too. Paths outside the
@@ -209,10 +209,18 @@ Browser pages are `<webview>` elements, so app HTML can be drawn over them
   `anchor-name: --browser-page`.
 - The chat needs a `z-index` above that layer.
 
-### 5. Agents
+### 5. Agents (built)
 
-- Add an agent tab that shows a teammate's transcript beside the main chat.
-- Open it from the subagent's entry in the transcript.
+- `AgentPane.vue` is the read-only agent tab. It follows new work unless you scroll up.
+- It opens from the agent's name in a "Delegated" row: `send_message` and `send_messages`
+  for teammates, `Agent` for Claude's subagents. A subagent's tab links to its own subagents.
+- A message to a role goes to any free instance, so it links once one of them has it in its
+  transcript.
+- A subagent's work arrives in the stream of the agent that started it
+  (`forwardSubagentText`). `shared/subagents.ts` separates the two, so the main chat no
+  longer shows it inline. The tab joins the stream with the transcript Claude saves, which
+  is all there is after a restart.
+- Only Claude Code reports what its subagents do; other harnesses' subagents are not links.
 
 ### 6. Auto-open and plugins
 

@@ -6,7 +6,7 @@ import type { PermissionMode, RemoteAuditResult, RemoteScope, RemoteToken, RoleE
 import { speakable } from '../shared/speakable'
 import { getActiveSessionsBySessionLocalId, setMobileEventNotifier, setMobileSessionsNotifier } from './agent'
 import { subscribeHarnessUpdates } from './harness-updates'
-import { liveActivityLabel } from './mobile-timeline'
+import { isSubagentProse, liveActivityLabel } from './mobile-timeline'
 import { RemoteEndpoint } from './remote/endpoint'
 import type { ListenerHandlers, RequestContext } from './remote/listener'
 import * as service from './remote/service'
@@ -314,6 +314,7 @@ function subscribe(ws: WebSocket, topic: string): void {
   for (const session of getActiveSessionsBySessionLocalId(topic)) {
     for (const message of session.events) {
       if (ws.readyState !== ws.OPEN) return
+      if (isSubagentProse(message)) continue
       ws.send(JSON.stringify({ sessionId: session.sessionLocalId, agentLocalId: session.agentLocalId, message }))
     }
   }
@@ -386,7 +387,7 @@ function scheduleSessionsChanged(): void {
 }
 
 export function notifyMobileSubscribers(sessionId: string, event: unknown): void {
-  if (!subscribers.has(sessionId)) return
+  if (!subscribers.has(sessionId) || isSubagentProse((event as { message?: unknown } | null)?.message)) return
   const message = (
     event as { message?: { type?: string; parent_tool_use_id?: string; message?: { content?: unknown } } }
   )?.message

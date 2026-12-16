@@ -352,6 +352,73 @@ async function launch(profile) {
       if (release) await window.mouse.up()
     }
 
+    await check('agents open beside the chat, live, and from each other', async () => {
+      await pinia('sessions', (store, id) => {
+        const session = store.getSession(id)
+        const event = (uuid, role, content, extra) => ({ uuid, parentUuid: null, timestamp: new Date().toISOString(), kind: role, role, isMeta: false, isSidechain: false, model: null, content, parentToolUseId: null, systemSubtype: null, ...extra })
+        const text = (text) => [{ type: 'text', text }]
+        const inside = (parentToolUseId) => ({ isSidechain: true, parentToolUseId })
+        const brief = { kind: 'system', role: 'system', systemSubtype: 'delegated-task' }
+        const main = [
+          event('m1', 'user', text('hand it out')),
+          event('m2', 'assistant', [{ type: 'tool_use', id: 'explore', name: 'Agent', input: { description: 'Explore the repo', prompt: 'look' } }]),
+          event('s1', 'user', text('Look around the repo'), { ...inside('explore'), ...brief }),
+          event('s2', 'assistant', text('Subagent words'), inside('explore')),
+          event('s3', 'assistant', [{ type: 'tool_use', id: 'nested', name: 'Agent', input: { description: 'Count the files' } }], inside('explore')),
+          event('s4', 'assistant', text('Nested words'), inside('nested')),
+          event('m3', 'assistant', text('Now the team')),
+          event('m4', 'assistant', [{ type: 'tool_use', id: 'send', name: 'mcp__agentkeeper__send_messages', input: { messages: [{ to: 'developer', content: 'Build the thing' }, { to: 'reviewer', content: 'Review it' }] } }]),
+        ]
+        const agent = (localId, roleId, roleName, roleInstanceIndex) => ({ localId, sessionLocalId: id, sdkSessionId: null, harnessId: 'claude-code', roleId, roleName, roleInstanceIndex, initialPrompt: '', isEntryPoint: localId === id, status: 'running', startedAt: 0, lastActivityAt: 0 })
+        session.status = 'running'
+        session.agents = [agent(id, 'planner', 'Planner', 1), agent('dev1', 'developer', 'Developer', 1), agent('dev2', 'developer', 'Developer', 2), agent('rev', 'reviewer', 'Reviewer', 1)]
+        session.events = main
+        session.agentEvents = { [id]: main, dev1: [], dev2: [event('d1', 'system', text('[message from peer] Build the thing'), brief), event('d2', 'assistant', text('Building it'))], rev: [] }
+      }, one)
+      const pane = (name) => rail().getByRole('region', { name, exact: true })
+      const main = window.locator('.pane')
+      const agentLink = (scope, name) => scope.getByRole('button', { name, exact: true })
+      await agentLink(main, 'Explore the repo').waitFor()
+      assert.equal(await main.getByText('Subagent words').count(), 0, 'its work is not in the chat')
+      await toggle().click()
+      await rail().waitFor({ state: 'detached' })
+      await agentLink(main, 'Explore the repo').click()
+      await pane('Explore the repo').getByText('Subagent words', { exact: true }).waitFor()
+      await pane('Explore the repo').getByText('Look around the repo').waitFor()
+      const [opened, panel] = [await box(tab('Explore the repo')), await box(rail())]
+      assert.ok(opened.x + opened.width <= panel.x + panel.width, 'its tab is in view')
+      assert.equal(await rail().getByText('Nested words').count(), 0)
+      await shoot('subagent')
+      await agentLink(pane('Explore the repo'), 'Count the files').click()
+      await pane('Count the files').getByText('Nested words', { exact: true }).waitFor()
+      await window.keyboard.press('ControlOrMeta+w')
+      await pane('Explore the repo').waitFor()
+
+      assert.equal(await agentLink(main, 'Reviewer 1').count(), 1)
+      assert.equal(await agentLink(main, 'Developer 1').count(), 0, 'only the developer that got the message')
+      await agentLink(main, 'Developer 2').click()
+      await pane('Developer 2').getByText('Building it', { exact: true }).waitFor()
+      await pinia('sessions', (store, id) => {
+        const { agentEvents } = store.getSession(id)
+        for (let i = 0; i < 40; i++) agentEvents.dev2.push({ ...agentEvents.dev2[1], uuid: `more${i}`, content: [{ type: 'text', text: `step ${i}` }] })
+      }, one)
+      const inView = (what) => until(async () => {
+        const [line, panel] = [await pane('Developer 2').getByText('step 39', { exact: true }).last().boundingBox(), await box(rail())]
+        return line && line.y > panel.y && line.y + line.height <= panel.y + panel.height
+      }, what)
+      await inView('it follows new work')
+      await pinia('sessions', (store, id) => { store.getSession(id).agentEvents.dev2.at(-1).content[0].text = `${'growing '.repeat(400)}\n\nstep 39` }, one)
+      await inView('it follows a message being written')
+      await tab('Files').click()
+      await tab('Developer 2').click()
+      await inView('it keeps its place')
+      await shoot('teammate')
+      await rail().getByRole('button', { name: 'Close Developer 2' }).click()
+      await rail().getByRole('button', { name: 'Close Explore the repo' }).click()
+      await toggle().click()
+      await pinia('sessions', (store, id) => { store.getSession(id).agents.splice(1) }, one)
+    })
+
     await check('the focus layout keeps the draft, the scroll position, and a streaming turn', async () => {
       await pinia('sessions', (store, id) => {
         const session = store.getSession(id)

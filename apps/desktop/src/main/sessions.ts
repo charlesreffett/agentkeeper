@@ -12,6 +12,7 @@ import { readCodexTranscript } from './harness/codex-transcript'
 import { AcpHarnessAdapter } from './harness/acp'
 import { acpTranscript } from './harness/acp-transcript'
 import { isGeneralProject } from '../shared/ipc-contract'
+import { asSubagentEvent } from '../shared/subagents'
 import type {
   ContentBlock,
   EventKind,
@@ -378,6 +379,30 @@ export async function restoreSessionJsonl(
   const tmpPath = `${filePath}.tmp`
   await fs.promises.writeFile(tmpPath, restored.join('\n') + '\n', 'utf8')
   await fs.promises.rename(tmpPath, filePath)
+}
+
+/** What a Claude subagent did, oldest first, or null when nothing was saved for it. */
+export async function readSubagent(
+  projectPath: string | null,
+  sessionId: string,
+  toolUseId: string,
+  harnessId: string,
+): Promise<TranscriptEvent[] | null> {
+  // The id becomes a folder name.
+  if (harnessId !== 'claude-code' || !/^[\w-]+$/.test(sessionId)) return null
+  const dir = path.join(projectDir(projectPath, harnessId), sessionId, 'subagents')
+  const entries = await fs.promises.readdir(dir).catch(() => [])
+  for (const entry of entries) {
+    if (!entry.endsWith('.meta.json')) continue
+    const meta = await fs.promises.readFile(path.join(dir, entry), 'utf8').then(JSON.parse).catch(() => null)
+    if (meta?.toolUseId !== toolUseId) continue
+    const text = await fs.promises.readFile(path.join(dir, entry.replace(/\.meta\.json$/, '.jsonl')), 'utf8').catch(() => '')
+    const events = text.split('\n').flatMap((line) => {
+      try { return normalizeEvent(JSON.parse(line)) ?? [] } catch { return [] }
+    })
+    return events.length ? events.map((event) => asSubagentEvent({ ...event, parentToolUseId: toolUseId })) : null
+  }
+  return null
 }
 
 export async function readSession(

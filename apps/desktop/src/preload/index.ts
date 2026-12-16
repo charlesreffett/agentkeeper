@@ -236,6 +236,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsList, projectPath) as Promise<never>,
     read: (projectPath: string | null, sessionId: string, harnessId?: string) =>
       invoke(IPC_CHANNELS.sessionsRead, projectPath, sessionId, harnessId) as Promise<never>,
+    readSubagent: (projectPath: string | null, sessionId: string, toolUseId: string, harnessId: string) =>
+      invoke(IPC_CHANNELS.sessionsReadSubagent, projectPath, sessionId, toolUseId, harnessId) as Promise<never>,
     start: (params: StartSessionParams) =>
       invoke(IPC_CHANNELS.sessionStart, params) as Promise<string>,
     sendInput: (sessionId: string, text: string, attachments?: Attachment[]) =>

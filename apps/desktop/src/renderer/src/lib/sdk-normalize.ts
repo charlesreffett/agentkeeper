@@ -67,6 +67,8 @@ export function sdkMessageToTranscriptEvent(raw: unknown): TranscriptEvent | nul
     const value = m['content'] ?? m['message'] ?? m['status'] ?? subtype.replaceAll('_', ' ')
     return eventFromBlocks([{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }], {
       kind: 'system', role: 'system', systemSubtype: subtype,
+      // Says which call a task message is about.
+      parentToolUseId: typeof m['tool_use_id'] === 'string' ? m['tool_use_id'] : null,
     })
   }
   // partial_assistant, status, tool_progress, etc. — skip for V2

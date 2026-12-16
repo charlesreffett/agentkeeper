@@ -43,6 +43,7 @@ export const queryKeys = {
     trackedSdkIds: (projectPath: string | null) => ['sessions', 'trackedSdkIds', projectPath] as const,
     transcript: (projectPath: string | null, sdkSessionId: string) =>
       ['sessions', 'transcript', projectPath, sdkSessionId] as const,
+    subagent: (agentLocalId: string, toolUseId: string) => ['sessions', 'subagent', agentLocalId, toolUseId] as const,
   },
   stats: {
     all: () => ['stats', 'all'] as const,

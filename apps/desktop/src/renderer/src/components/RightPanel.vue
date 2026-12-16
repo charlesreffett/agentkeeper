@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import FileTree from '@/components/FileTree.vue'
@@ -8,16 +8,20 @@ import GitChanges from '@/components/GitChanges.vue'
 import BrowserPane from '@/components/browser/BrowserPane.vue'
 import RailResizer from '@/components/RailResizer.vue'
 import FilePane from '@/components/FilePane.vue'
-import { Maximize2, Minimize2, X } from '@/components/icons/app-icons'
+import AgentPane from '@/components/session/AgentPane.vue'
+import { Bot, Maximize2, Minimize2, X } from '@/components/icons/app-icons'
 import { RAIL_SHORTCUTS } from '@shared/rail-shortcuts'
 import { HintTooltip } from '@/components/ui/tooltip'
 import { pathWithin } from '@/lib/filePath'
 import { isMacPlatform, shortcutKeys } from '@/lib/shortcutKeys'
-import type { RailTabId } from '@/lib/sessionRail'
+import { agentTabName } from '@/lib/agentName'
+import type { OpenTab, RailTabId } from '@/lib/sessionRail'
 import { useRightPanelStore } from '@/stores/rightPanel'
+import { useSessionStore } from '@/stores/sessions'
 
 const props = defineProps<{ projectPath: string }>()
 const store = useRightPanelStore()
+const sessions = useSessionStore()
 
 // Switching tabs must not lose an expanded folder or a scroll position, but a tab
 // nobody has looked at should not load anything either.
@@ -26,7 +30,7 @@ watch(() => [store.sessionId, store.activeTab] as const, ([session, tab], previo
   if (session !== previous?.[0]) visited.value = new Set()
   visited.value.add(tab)
 }, { immediate: true, flush: 'sync' })
-const visitedFiles = computed(() => store.files.filter((file) => visited.value.has(file.id)))
+const visitedTabs = computed(() => store.opened.filter((tab) => visited.value.has(tab.id)))
 
 function openTreeFile(path: string) {
   const relative = pathWithin(props.projectPath, path)
@@ -35,15 +39,18 @@ function openTreeFile(path: string) {
 
 const strip = ref<HTMLElement | null>(null)
 const activeTrigger = () => strip.value?.querySelector<HTMLElement>('[role=tab][data-state=active]')
-watch(() => store.activeTab, () => activeTrigger()?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), { flush: 'post' })
-async function closeFile(id: RailTabId) {
+const showActiveTab = () => activeTrigger()?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+watch(() => store.activeTab, showActiveTab, { flush: 'post' })
+onMounted(showActiveTab)
+async function closeTab(id: RailTabId) {
   store.closeTab(id)
   visited.value.delete(id)
   await nextTick()
   // The button that had focus is gone.
   if (document.activeElement === document.body) activeTrigger()?.focus()
 }
-const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const tabName = (tab: OpenTab) => (tab.kind === 'file' ? tab.path.slice(tab.path.lastIndexOf('/') + 1) : agentTabName(tab, sessions.currentSession?.agents ?? []))
+const tabTitle = (tab: OpenTab) => (tab.kind === 'file' ? tab.path : tabName(tab))
 const hint = (label: string, shortcut: string) => `${label} (${shortcutKeys(shortcut, isMacPlatform).join(isMacPlatform ? '' : '+')})`
 
 const scrim = ref<HTMLElement | null>(null)
@@ -76,14 +83,14 @@ function onEscape(event: KeyboardEvent) {
             <TabsTrigger value="git">{{ t('shell.rightPanel.gitChanges') }}</TabsTrigger>
             <TabsTrigger value="diff" :title="hint(t('shell.diff.title'), RAIL_SHORTCUTS.diff)">{{ t('shell.diff.title') }}</TabsTrigger>
             <TabsTrigger value="browser">{{ t('shell.rightPanel.browser') }}</TabsTrigger>
-            <div v-for="file in store.files" :key="file.id" role="presentation" class="relative flex" @auxclick.middle.prevent="closeFile(file.id)">
-              <TabsTrigger :value="file.id" :title="file.path" class="pr-7" @keydown.delete.prevent="closeFile(file.id)"><span class="max-w-40 truncate">{{ fileName(file.path) }}</span></TabsTrigger>
+            <div v-for="tab in store.opened" :key="tab.id" role="presentation" class="relative flex" @auxclick.middle.prevent="closeTab(tab.id)">
+              <TabsTrigger :value="tab.id" :title="tabTitle(tab)" class="pr-7" @keydown.delete.prevent="closeTab(tab.id)"><Bot v-if="tab.kind === 'agent'" class="mr-1 size-3.5 shrink-0" /><span class="max-w-40 truncate">{{ tabName(tab) }}</span></TabsTrigger>
               <button
                 type="button"
                 class="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                :title="hint(t('shell.file.closeTab', { name: fileName(file.path) }), RAIL_SHORTCUTS.close)"
-                :aria-label="t('shell.file.closeTab', { name: file.path })"
-                @click="closeFile(file.id)"
+                :title="hint(t('shell.file.closeTab', { name: tabName(tab) }), RAIL_SHORTCUTS.close)"
+                :aria-label="t('shell.file.closeTab', { name: tabTitle(tab) })"
+                @click="closeTab(tab.id)"
               >
                 <X class="size-3" />
               </button>
@@ -111,8 +118,9 @@ function onEscape(event: KeyboardEvent) {
       </TabsContent>
       <TabsContent value="diff" :force-mount="visited.has('diff')" class="flex-1 min-h-0 overflow-hidden"><DiffPane :key="store.sessionId ?? ''" :worktree="props.projectPath" /></TabsContent>
       <TabsContent value="browser" class="flex-1 min-h-0 overflow-hidden"><BrowserPane /></TabsContent>
-      <TabsContent v-for="file in visitedFiles" :key="`${store.sessionId} ${file.id}`" :value="file.id" force-mount class="flex-1 min-h-0 overflow-hidden">
-        <FilePane :root="props.projectPath" :file="file" />
+      <TabsContent v-for="tab in visitedTabs" :key="`${store.sessionId} ${tab.id}`" :value="tab.id" force-mount class="flex-1 min-h-0 overflow-hidden">
+        <FilePane v-if="tab.kind === 'file'" :root="props.projectPath" :file="tab" />
+        <AgentPane v-else :tab="tab" />
       </TabsContent>
     </Tabs>
   </aside>

@@ -3,28 +3,44 @@ import type { DiffSource } from '@shared/diffs'
 export const RAIL_TABS = ['files', 'git', 'diff', 'browser'] as const
 export type RailTab = (typeof RAIL_TABS)[number]
 
-export type FileTabId = `file:${string}`
-export type RailTabId = RailTab | FileTabId
+export type OpenTabId = `file:${string}` | `agent:${string}`
+export type RailTabId = RailTab | OpenTabId
 
-/** What the rail showed when a file was opened, and shows again once it is closed. */
+/** What the rail showed when a tab was opened, and shows again once it is closed. */
 export interface RailOrigin {
   open: boolean
   tab: RailTabId
 }
 
 export interface FileTab {
-  id: FileTabId
+  kind: 'file'
+  id: OpenTabId
   /** Relative to the session's worktree. */
   path: string
   line?: number
   from: RailOrigin
 }
 
+export interface AgentTarget {
+  agentLocalId: string
+  /** Set for a subagent, which `agentLocalId` started with this tool call. */
+  subagent?: { toolUseId: string; name: string }
+}
+
+export interface AgentTab extends AgentTarget {
+  kind: 'agent'
+  id: OpenTabId
+  from: RailOrigin
+}
+
+/** A tab that can be closed. */
+export type OpenTab = FileTab | AgentTab
+
 /** What one session's right panel remembers. */
 export interface SessionRail {
   open: boolean
   tab: RailTabId
-  files: FileTab[]
+  opened: OpenTab[]
   diffSource: DiffSource
   /** In `focus` the panel takes the whole space and the chat floats over it. */
   layout: 'split' | 'focus'
@@ -38,28 +54,38 @@ export const MAX_RAILS = 200
 export const RAIL_WIDTH = { default: 0.42, min: 0.2, max: 0.8, step: 0.02 } as const
 
 export function defaultRail(): SessionRail {
-  return { open: false, tab: 'files', files: [], diffSource: { kind: 'uncommitted' }, layout: 'split', chatCollapsed: false }
+  return { open: false, tab: 'files', opened: [], diffSource: { kind: 'uncommitted' }, layout: 'split', chatCollapsed: false }
+}
+
+function openTab(rail: SessionRail, tab: Omit<FileTab, 'from'> | Omit<AgentTab, 'from'>): SessionRail {
+  const { id } = tab
+  const existing = rail.opened.find((other) => other.id === id)
+  // Following a link to the tab already on screen must not make it its own origin.
+  const origin = rail.tab === id ? existing?.from.tab ?? 'files' : rail.tab
+  const from = rail.open && rail.tab === id && existing ? existing.from : { open: rail.open, tab: origin }
+  const opened: OpenTab = { ...tab, from }
+  return { ...rail, open: true, tab: id, opened: existing ? rail.opened.map((other) => (other === existing ? opened : other)) : [...rail.opened, opened] }
 }
 
 export function openFileTab(rail: SessionRail, path: string, line?: number): SessionRail {
-  const id: FileTabId = `file:${path}`
-  const existing = rail.files.find((file) => file.id === id)
-  // Following a link to the file already on screen must not make it its own origin.
-  const tab = rail.tab === id ? existing?.from.tab ?? 'files' : rail.tab
-  const from = rail.open && rail.tab === id && existing ? existing.from : { open: rail.open, tab }
-  const file: FileTab = { id, path, from, ...(line ? { line } : {}) }
-  return { ...rail, open: true, tab: id, files: existing ? rail.files.map((other) => (other === existing ? file : other)) : [...rail.files, file] }
+  return openTab(rail, { kind: 'file', id: `file:${path}`, path, ...(line ? { line } : {}) })
 }
 
-export function closeFileTab(rail: SessionRail, id: RailTabId): SessionRail {
-  const closed = rail.files.find((file) => file.id === id)
+const agentTabId = ({ agentLocalId, subagent }: AgentTarget): OpenTabId => `agent:${subagent?.toolUseId ?? agentLocalId}`
+
+export function openAgentTab(rail: SessionRail, { agentLocalId, subagent }: AgentTarget): SessionRail {
+  return openTab(rail, { kind: 'agent', id: agentTabId({ agentLocalId, subagent }), agentLocalId, ...(subagent ? { subagent } : {}) })
+}
+
+export function closeOpenTab(rail: SessionRail, id: RailTabId): SessionRail {
+  const closed = rail.opened.find((tab) => tab.id === id)
   if (!closed) return rail
   // Tabs opened from the closed one go back to where it would have.
-  const files = rail.files.filter((file) => file !== closed).map((file) => {
-    if (file.from.tab !== id) return file
-    return { ...file, from: { open: file.from.open, tab: closed.from.tab === file.id ? 'files' as const : closed.from.tab } }
+  const opened = rail.opened.filter((tab) => tab !== closed).map((tab) => {
+    if (tab.from.tab !== id) return tab
+    return { ...tab, from: { open: tab.from.open, tab: closed.from.tab === tab.id ? 'files' as const : closed.from.tab } }
   })
-  return rail.tab === id ? { ...rail, ...closed.from, files } : { ...rail, files }
+  return rail.tab === id ? { ...rail, ...closed.from, opened } : { ...rail, opened }
 }
 
 function parseDiffSource(value: unknown): DiffSource | null {
@@ -73,26 +99,39 @@ function parseDiffSource(value: unknown): DiffSource | null {
   }
 }
 
-function parseFiles(value: unknown): FileTab[] {
-  if (!Array.isArray(value)) return []
-  const entries = value.filter((file) => typeof file?.path === 'string' && file.path)
-  const paths = [...new Set(entries.map((file) => file.path as string))]
-  return paths.map((path) => {
-    const raw = entries.find((file) => file.path === path)
-    const id: FileTabId = `file:${path}`
-    const tab = parseTab(raw.from?.tab, paths)
-    return {
-      id,
-      path,
-      ...(Number.isInteger(raw.line) && raw.line > 0 ? { line: raw.line as number } : {}),
-      from: { open: raw.from?.open !== false, tab: tab === id ? 'files' : tab },
+function parseOpenTab(raw: Record<string, any> | null): OpenTab | null {
+  const from = { open: raw?.['from']?.open !== false, tab: raw?.['from']?.tab }
+  if (raw?.['kind'] === 'file' && typeof raw['path'] === 'string' && raw['path']) {
+    const { path, line } = raw
+    return { kind: 'file', id: `file:${path}`, path, ...(Number.isInteger(line) && line > 0 ? { line } : {}), from }
+  }
+  if (raw?.['kind'] === 'agent' && typeof raw['agentLocalId'] === 'string') {
+    const { agentLocalId, subagent } = raw
+    const target: AgentTarget = {
+      agentLocalId,
+      ...(typeof subagent?.toolUseId === 'string' && typeof subagent.name === 'string' ? { subagent: { toolUseId: subagent.toolUseId, name: subagent.name } } : {}),
     }
+    return { kind: 'agent', id: agentTabId(target), ...target, from }
+  }
+  return null
+}
+
+function parseOpenTabs(value: unknown): OpenTab[] {
+  if (!Array.isArray(value)) return []
+  const tabs = new Map<string, OpenTab>()
+  for (const raw of value) {
+    const tab = parseOpenTab(raw)
+    if (tab && !tabs.has(tab.id)) tabs.set(tab.id, tab)
+  }
+  const all = [...tabs.values()]
+  return all.map((tab) => {
+    const origin = parseTab(tab.from.tab, all)
+    return { ...tab, from: { open: tab.from.open, tab: origin === tab.id ? 'files' : origin } }
   })
 }
 
-function parseTab(value: unknown, paths: string[]): RailTabId {
-  const path = paths.find((path) => value === `file:${path}`)
-  return path ? `file:${path}` : RAIL_TABS.find((tab) => tab === value) ?? 'files'
+function parseTab(value: unknown, opened: OpenTab[]): RailTabId {
+  return opened.find((tab) => tab.id === value)?.id ?? RAIL_TABS.find((tab) => tab === value) ?? 'files'
 }
 
 export function parseRails(json: string | null): Map<string, SessionRail> {
@@ -104,11 +143,11 @@ export function parseRails(json: string | null): Map<string, SessionRail> {
     if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue
     const raw = (entry[1] ?? {}) as Record<string, unknown>
     const fallback = defaultRail()
-    const files = parseFiles(raw['files'])
+    const opened = parseOpenTabs(raw['opened'])
     rails.set(entry[0], {
       open: raw['open'] === true,
-      tab: parseTab(raw['tab'], files.map((file) => file.path)),
-      files,
+      tab: parseTab(raw['tab'], opened),
+      opened,
       diffSource: parseDiffSource(raw['diffSource']) ?? fallback.diffSource,
       layout: raw['layout'] === 'focus' ? 'focus' : 'split',
       chatCollapsed: raw['chatCollapsed'] === true,

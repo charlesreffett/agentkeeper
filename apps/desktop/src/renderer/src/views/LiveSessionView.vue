@@ -34,6 +34,8 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 import { useSessionStore } from '@/stores/sessions'
 import { liveSessionTitle } from '@/lib/sessionTitle'
 import { useResizeObserver } from '@vueuse/core'
+import { isSubagentEvent } from '@shared/subagents'
+import { provideAgentLinks } from '@/composables/useAgentLinks'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionApprovals } from '@/composables/useApprovals'
 import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
@@ -147,8 +149,10 @@ function heldAgentLabel(agentLocalId: string): string | null {
 const agentEvents = computed(() => {
   const root = rootSession.value
   if (!root) return session.value?.events ?? []
-  return root.agentEvents[selectedAgentLocalId.value] ?? root.events
+  // What a subagent did has its own tab in the right panel.
+  return (root.agentEvents[selectedAgentLocalId.value] ?? root.events).filter((event) => !isSubagentEvent(event))
 })
+provideAgentLinks(() => selectedAgentLocalId.value)
 
 const composerSuggestion = ref<string | null>(null)
 const predictionSequence = ref(0)
