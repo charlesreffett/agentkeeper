@@ -237,6 +237,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       permissionMode: (options.permissionMode ?? 'bypassPermissions') as 'bypassPermissions',
       settingSources: (options.settingSources ?? ['user', 'project']) as ['user', 'project'],
       includePartialMessages: options.includePartialMessages ?? true,
+      forwardSubagentText: true,
       ...externalClaudeOptions(),
     }
 

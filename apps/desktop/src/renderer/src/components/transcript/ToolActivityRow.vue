@@ -4,7 +4,9 @@ import { Check, ChevronRight, Copy, Loader2 } from '@/components/icons/app-icons
 import { type ActivityItem, activityLabel, describeActivity, displayCommand } from '@shared/transcript-grouping'
 import { formatElapsed, toolResultText } from '@/lib/toolResultText'
 import FileLink from './FileLink.vue'
+import { useAgentLinks } from '@/composables/useAgentLinks'
 import { useFileLinks } from '@/composables/useFileLinks'
+import { useRightPanelStore } from '@/stores/rightPanel'
 import { formatters, t } from '@/i18n'
 
 const props = defineProps<{ item: ActivityItem; running?: boolean }>()
@@ -33,6 +35,10 @@ const file = computed(() => {
   const offset = input.value['offset']
   return links.locate({ path: description.value.detail, ...(typeof offset === 'number' && offset > 0 ? { line: offset } : {}) })
 })
+
+const rightPanel = useRightPanelStore()
+const agentLinks = useAgentLinks()
+const agents = computed(() => agentLinks.find(props.item))
 
 const output = computed(() => props.item.result ? toolResultText(props.item.result) : '')
 const exitCode = computed(() => props.item.result?.exit_code ?? null)
@@ -103,6 +109,16 @@ async function copyOutput() {
       <Loader2 v-if="running" class="size-3 shrink-0 animate-spin" />
       <span class="shrink-0 text-foreground/80">{{ verb }}</span>
       <FileLink v-if="file" :target="file" class="relative truncate min-w-0 font-mono text-xs hover:underline" :title="description.detail ?? undefined">{{ description.detail }}</FileLink>
+      <span v-else-if="agents.length" class="relative flex min-w-0 gap-2">
+        <button
+          v-for="agent in agents"
+          :key="agent.target.subagent?.toolUseId ?? agent.target.agentLocalId"
+          type="button"
+          class="min-w-0 cursor-pointer truncate rounded text-foreground/80 underline decoration-border underline-offset-2 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          :title="t('shell.agent.open', { name: agent.name })"
+          @click="rightPanel.openAgent(agent.target)"
+        >{{ agent.name }}</button>
+      </span>
       <span
         v-else-if="description.detail"
         class="truncate min-w-0"

@@ -70,12 +70,12 @@ describe('right panel', () => {
     const panel = launch()
     panel.openFile('src/a.ts', 7)
     visit('b')
-    expect(panel.files).toEqual([])
+    expect(panel.opened).toEqual([])
     visit('a')
     const restarted = launch()
-    expect([restarted.activeTab, restarted.files[0]?.line]).toEqual(['file:src/a.ts', 7])
+    expect([restarted.activeTab, restarted.opened[0]]).toEqual(['file:src/a.ts', { kind: 'file', id: 'file:src/a.ts', path: 'src/a.ts', line: 7, from: { open: false, tab: 'files' } }])
     restarted.closeTab('file:src/a.ts')
-    expect([restarted.open, restarted.activeTab, restarted.files]).toEqual([false, 'files', []])
+    expect([restarted.open, restarted.activeTab, restarted.opened]).toEqual([false, 'files', []])
   })
 
   it('keeps the layout per session, and the chat placement for all of them', () => {

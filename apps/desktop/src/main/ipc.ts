@@ -70,7 +70,7 @@ import { detectProjectRemotes, recentProjectsStore } from './store'
 import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitRepo, listBranches, pull, push, stageFiles, switchBranch, switchBranchCreate, unstageFiles } from './git'
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
-import { listSessions, readSession, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
+import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from './agent'
 import { harnessSecrets } from './secrets'
 import { registerVoice } from './voice'
@@ -353,6 +353,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(
     IPC_CHANNELS.sessionsRead,
     (_event, projectPath: string | null, sessionId: string, harnessId?: string) => readSession(projectPath, sessionId, harnessId),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.sessionsReadSubagent,
+    (_event, projectPath: string | null, sessionId: string, toolUseId: string, harnessId: string) => readSubagent(projectPath, sessionId, toolUseId, harnessId),
   )
 
   ipcMain.handle(

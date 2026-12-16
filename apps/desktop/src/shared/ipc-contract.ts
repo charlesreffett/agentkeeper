@@ -1739,6 +1739,8 @@ export interface AgentKeeperApi {
       sessionId: string,
       harnessId?: string,
     ) => Promise<SessionTranscript | null>
+    /** The saved work of the subagent started by one `Agent` call, or null when there is none. */
+    readSubagent: (projectPath: string | null, sessionId: string, toolUseId: string, harnessId: string) => Promise<TranscriptEvent[] | null>
     start: (params: StartSessionParams) => Promise<string>
     sendInput: (sessionId: string, text: string, attachments?: Attachment[]) => Promise<void>
     steerInput: (sessionId: string, text: string, attachments?: Attachment[]) => Promise<void>
@@ -2142,6 +2144,7 @@ export const IPC_CHANNELS = {
   projectRecentRemove: 'project:recent:remove',
   sessionsList: 'sessions:list',
   sessionsRead: 'sessions:read',
+  sessionsReadSubagent: 'sessions:readSubagent',
   sessionStart: 'session:start',
   sessionInput: 'session:input',
   sessionSteerInput: 'session:steer-input',

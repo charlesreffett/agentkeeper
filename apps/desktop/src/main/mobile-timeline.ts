@@ -83,6 +83,15 @@ export function buildMobileTimeline(t: Translate, events: TranscriptEvent[], ses
   return out
 }
 
+/** A subagent's own words. The phone has no separate place for them, so they would
+ *  read as the main agent's. */
+export function isSubagentProse(message: unknown): boolean {
+  const m = message as { parent_tool_use_id?: unknown; message?: { content?: unknown } } | null
+  if (!m?.parent_tool_use_id) return false
+  const content = m.message?.content
+  return !Array.isArray(content) || !content.some((block) => block?.type === 'tool_use' || block?.type === 'tool_result')
+}
+
 /** Present-tense label for the newest tool call in a live SDK message, or null
  *  when the message carries none. */
 export function liveActivityLabel(t: Translate, message: unknown): string | null {

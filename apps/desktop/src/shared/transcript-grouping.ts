@@ -57,6 +57,11 @@ function isHumanUser(event: TranscriptEvent): boolean {
   return event.role === 'user' && event.kind === 'user' && event.content.some((b) => b.type !== 'tool_result')
 }
 
+/** Work handed over by another agent starts a turn just as a message from the user does. */
+function startsTurn(event: TranscriptEvent): boolean {
+  return isHumanUser(event) || event.systemSubtype === 'delegated-task'
+}
+
 function categoryFor(name: string): ActivityCategory {
   const normalized = name.toLowerCase()
   if (/^(read|write|create|delete|edit|multiedit|notebookedit|apply_patch)$/.test(normalized)) return 'files'
@@ -198,7 +203,7 @@ export function groupTranscript(events: TranscriptEvent[], active = false): Tran
   }
 
   for (const event of visible) {
-    if (isHumanUser(event)) {
+    if (startsTurn(event)) {
       if (userEvent || pending.length) flush()
       userEvent = event
     } else {

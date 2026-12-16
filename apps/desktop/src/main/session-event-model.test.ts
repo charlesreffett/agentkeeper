@@ -28,6 +28,11 @@ describe('session event model labels', () => {
     })
   })
 
+  it('keeps the model a subagent really ran on', () => {
+    const event = { type: 'assistant', parent_tool_use_id: 'call', message: { model: 'claude-haiku-4-5' } } as unknown as HarnessEvent
+    expect(withSessionModel(event, 'claude-sonnet-5')).toBe(event)
+  })
+
   it('leaves unrelated events and unspecified models alone', () => {
     const event: HarnessEvent = { type: 'result', subtype: 'success' }
     expect(withSessionModel(event, 'claude-haiku-4-5-20251001')).toBe(event)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock, TranscriptEvent } from '../shared/ipc-contract'
-import { buildMobileTimeline, liveActivityLabel } from './mobile-timeline'
+import { buildMobileTimeline, isSubagentProse, liveActivityLabel } from './mobile-timeline'
 import { englishT } from '../shared/i18n/test-translate'
 
 let sequence = 0
@@ -86,4 +86,13 @@ describe('liveActivityLabel', () => {
     expect(liveActivityLabel(englishT, { type: 'user', message: { content: 'hi' } })).toBeNull()
     expect(liveActivityLabel(englishT, null)).toBeNull()
   })
+})
+
+it('tells a subagent\'s words from its work and from the main agent', () => {
+  const message = (parent: string | null, content: unknown) => ({ type: 'assistant', parent_tool_use_id: parent, message: { content } })
+  expect(isSubagentProse(message('call', [{ type: 'text', text: 'hi' }]))).toBe(true)
+  expect(isSubagentProse(message('call', 'look around'))).toBe(true)
+  expect(isSubagentProse(message('call', [{ type: 'tool_use', id: '1', name: 'Read', input: {} }]))).toBe(false)
+  expect(isSubagentProse(message(null, [{ type: 'text', text: 'hi' }]))).toBe(false)
+  expect(isSubagentProse(undefined)).toBe(false)
 })
