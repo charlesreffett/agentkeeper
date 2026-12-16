@@ -5,6 +5,7 @@ import { RouterView, useRoute } from 'vue-router'
 import Sidebar from '@/components/Sidebar.vue'
 import SettingsSidebar from '@/components/SettingsSidebar.vue'
 import AppHeader from '@/components/AppHeader.vue'
+import BrowserPages from '@/components/browser/BrowserPages.vue'
 import RightPanel from '@/components/RightPanel.vue'
 import TerminalPanel from '@/components/TerminalPanel.vue'
 import { computed } from 'vue'
@@ -52,7 +53,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     :style="{ '--sidebar-width': '14rem', '--sidebar-width-icon': '4rem' }"
   >
     <AppHeader />
-    <div class="flex flex-1 min-h-0 overflow-clip [transform:translateZ(0)]">
+    <div class="relative flex flex-1 min-h-0 overflow-clip [transform:translateZ(0)]">
       <SettingsSidebar v-if="isSettings" />
       <Sidebar v-else />
       <SidebarInset class="flex flex-col overflow-hidden min-h-0">
@@ -69,6 +70,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <TerminalPanel v-if="terminalStore.isOpen && !isSettings" />
         </div>
       </SidebarInset>
+      <BrowserPages />
     </div>
   </SidebarProvider>
 </template>

@@ -184,22 +184,15 @@ collapsing.
 
 ### 4. Focus layout over the browser
 
-The in-app browser shipped separately, using a `WebContentsView` for isolation
-([security/browser.md](../security/browser.md)). A native view paints above all of
-the app's HTML, and the Browser tab hides the page whenever app UI overlaps it. A
-floating chat would therefore blank the page for as long as it is open.
+Browser pages are `<webview>` elements, so app HTML can be drawn over them
+([security/browser.md](../security/browser.md)). Two rules for the floating chat:
 
-Spike these before building:
+- Pages live in `BrowserPages.vue` and never move in the DOM, because moving a
+  `<webview>` reloads it. The page follows whichever element has
+  `anchor-name: --browser-page`.
+- The chat needs a `z-index` above that layer.
 
-1. Shrink the page so the chat sits beside it instead of over it. Simple and keeps
-   the security model, but the chat no longer floats.
-2. Render the chat in its own view stacked above the page. It floats, but it is a
-   second renderer, so the draft, scroll position, and streaming must be synced.
-3. Move pages to `<webview>`, which layers with HTML. It reopens a security
-   decision: `webviewTag` is off on purpose.
-
-Until one is chosen, the focus layout covers Files, Git, and Diff, and the collapsed
-chat bar needs a place outside the page area in the Browser tab.
+Done when the chat floats over a live page, and dragging it across the page works.
 
 ### 5. Agents
 

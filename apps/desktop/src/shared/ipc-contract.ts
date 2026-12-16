@@ -1,4 +1,4 @@
-import type { BrowserBounds, BrowserCommand, BrowserFindResult, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from './browser'
+import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from './browser'
 import type { ReviewNote, NewReviewNote } from './diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 // Shared between main, preload, and renderer. Pure types/constants only — no
@@ -2001,8 +2001,14 @@ export interface AgentKeeperApi {
     close: (tabId: string) => Promise<void>
     command: (tabId: string, command: BrowserCommand) => Promise<void>
     find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) => Promise<void>
-    /** Places the tab's native view over the panel, or hides every tab with null. */
-    show: (target: { tabId: string; bounds: BrowserBounds } | null) => Promise<void>
+    /** Tells main which page is on screen; only that one may ask for permissions. */
+    show: (tabId: string | null) => Promise<void>
+    /** Pages of every session, for the layer that mounts them. */
+    pages: () => Promise<BrowserPage[]>
+    /** Main waits for `agentClickNoted` before the click goes ahead. */
+    onAgentClick: (cb: (event: BrowserAgentClick) => void) => () => void
+    agentClickNoted: (tabId: string) => Promise<void>
+    onPages: (cb: (pages: BrowserPage[]) => void) => () => void
     screenshot: (tabId: string) => Promise<string>
     /** Resolves with null when the user cancels. */
     pickElement: (tabId: string) => Promise<PickedElement | null>
@@ -2308,6 +2314,10 @@ export const IPC_CHANNELS = {
   browserCommand: 'browser:command',
   browserFind: 'browser:find',
   browserShow: 'browser:show',
+  browserAgentClick: 'browser:agent-click',
+  browserAgentClickNoted: 'browser:agent-click-noted',
+  browserPages: 'browser:pages',
+  browserPagesChanged: 'browser:pages-changed',
   browserScreenshot: 'browser:screenshot',
   browserPickElement: 'browser:pick-element',
   browserCancelPick: 'browser:cancel-pick',

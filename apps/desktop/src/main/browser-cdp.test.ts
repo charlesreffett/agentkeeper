@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CdpPage, evalCommand, formatSnapshot, parseKey, type DebuggerLike } from './browser-cdp'
 import { buildLayer, evaluateCommand } from './command-policy'
 
@@ -27,9 +27,10 @@ const context = (id: number, origin = 'http://a.test') => ({ context: { id, uniq
 
 async function attached(handlers: Record<string, Handler> = {}) {
   const debug = new FakeDebugger(handlers)
-  const page = new CdpPage(debug as unknown as DebuggerLike)
+  const input = { insertText: vi.fn(async () => {}), sendInputEvent: vi.fn(), click: vi.fn((run: () => Promise<void>) => run()) }
+  const page = new CdpPage(debug as unknown as DebuggerLike, input)
   await page.attach({ agent: true })
-  return { debug, page }
+  return { debug, page, input }
 }
 
 describe('parseKey', () => {
@@ -39,7 +40,7 @@ describe('parseKey', () => {
     expect(parseKey('Shift+a')).toMatchObject({ key: 'A', modifiers: 8, text: 'A' })
     expect(parseKey('Control+Shift+K')).toMatchObject({ modifiers: 10 })
     expect(parseKey('Control+k').text).toBeUndefined()
-    expect(parseKey('Meta+A').commands).toEqual(['selectAll'])
+    expect(parseKey('Meta+A').selectAll).toBe(true)
     expect(parseKey('+').key).toBe('+')
   })
 
@@ -135,9 +136,28 @@ describe('CdpPage', () => {
     const { debug } = await attached()
     expect(debug.sent('Page.setInterceptFileChooserDialog')).toHaveLength(1)
     const user = new FakeDebugger()
-    await new CdpPage(user as unknown as DebuggerLike).attach({ agent: false })
+    await new CdpPage(user as unknown as DebuggerLike, { insertText: async () => {}, sendInputEvent: () => {}, click: (run) => run() }).attach({ agent: false })
     expect(user.sent('Page.setInterceptFileChooserDialog')).toHaveLength(0)
     expect(user.sent('Network.enable')).toHaveLength(0)
+  })
+
+  it('never types through DevTools, which would reach the focused app UI', async () => {
+    const { debug, page, input } = await attached({
+      'Accessibility.getFullAXTree': () => ({ nodes: [{ nodeId: '1', ignored: false, role: { value: 'textbox' }, name: { value: 'Name' }, backendDOMNodeId: 42 }] }),
+      'DOM.getContentQuads': () => ({ quads: [[0, 0, 10, 0, 10, 10, 0, 10]] }),
+      'DOM.resolveNode': () => ({ object: { objectId: 'o' } }),
+      'Runtime.callFunctionOn': () => ({ result: { value: {} } }),
+      'Page.createIsolatedWorld': () => ({ executionContextId: 5 }),
+    })
+    await page.snapshot()
+    await page.type('e1', 'Ada')
+    for (const key of ['Enter', 'Shift+a', 'ArrowLeft', 'Meta+A', 'é']) await page.press(key)
+    await page.click('e1')
+    expect(debug.calls.map((call) => call.method).filter((method) => method.startsWith('Input.') && method !== 'Input.dispatchMouseEvent')).toEqual([])
+    expect(input.insertText.mock.calls).toEqual([['Ada'], ['é']])
+    expect(input.sendInputEvent).toHaveBeenCalledWith({ type: 'char', keyCode: 'A', modifiers: ['shift'] })
+    expect(input.sendInputEvent).toHaveBeenCalledWith({ type: 'keyDown', keyCode: 'Left', modifiers: [] })
+    expect(input.click).toHaveBeenCalledOnce()
   })
 
   it('cancels picking on Escape, on request, and when the page goes away', async () => {

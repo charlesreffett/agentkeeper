@@ -34,7 +34,7 @@ import { getAllStats, upsertStats, markStatsImported, isStatsImported, flushInPr
 import { getDb, runMigrations } from './db/index'
 import { sql } from 'drizzle-orm'
 import type { SessionStatRow, UsageModelDetail, UsageModelDetailRequest, UsageLimitsEntry, UsageLimitsRefresh, UsageRetentionInfo, UsageScanStatus, UsageSummary, UsageSummaryRequest } from '../shared/ipc-contract'
-import { uiZoomFactor } from '../shared/theme'
+import { setAppZoom } from './ui-scale'
 import { applyWindowAppearance } from './window-appearance'
 import { getAllPricing, refreshFromLiteLLM } from './pricing'
 import { getUsageRetention, getUsageScanStatus, scanUsage, setUsageRetention } from './usage/scanner'
@@ -524,7 +524,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       // Developer mode, language, and remote access each have their own authority path.
       const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, mobileServer: _mobile, mcpEndpoint: _mcp, ...safePartial } = partial
       const updated = settingsStore.set(safePartial)
-      if (safePartial.uiFontSize !== undefined) event.sender.setZoomFactor(uiZoomFactor(updated.uiFontSize))
+      if (safePartial.uiFontSize !== undefined) setAppZoom(event.sender, updated.uiFontSize)
       if (safePartial.theme !== undefined || safePartial.themes !== undefined || safePartial.translucentSidebar !== undefined) applyWindowAppearance(updated)
       if (safePartial.harnessBins || safePartial.customModels) {
         for (const id of new Set([

@@ -1,16 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { app, dialog, session, systemPreferences, WebContentsView, type BrowserWindow, type WebContents } from 'electron'
-import type { BrowserAgentAction, BrowserBounds, BrowserFindResult, BrowserShortcut, BrowserTab, BrowserTabOwner, BrowserTabsChanged } from '../shared/browser'
+import { app, dialog, session, systemPreferences, type BrowserWindow, type WebContents, type WebPreferences } from 'electron'
+import type { BrowserAgentAction, BrowserAgentClick, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabOwner, BrowserTabsChanged } from '../shared/browser'
 import { excludeFromBroadcasts } from './app-web-contents'
 import { isAllowedBrowserNavigation, isAllowedBrowserRequest } from './navigation-policy'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
 import { t } from './translate'
 
 const MAX_TABS = { user: 20, agent: 8 } as const
-const AGENT_VIEWPORT = { width: 1280, height: 800 }
 const ZOOM = { min: 0.25, max: 4, step: 1.1 }
 const CHANGE_DELAY_MS = 40
+const FOCUS_RETURN_MS = 100
+const ATTACH_TIMEOUT_MS = 10_000
+export const PAGE_SRC_PREFIX = 'about:blank#'
 
 // Camera is left out: the app ships no camera usage string, and macOS kills a
 // process that asks without one.
@@ -27,8 +29,15 @@ interface Tab {
   owner: BrowserTabOwner
   partition: string
   projectPath: string | null
-  view: WebContentsView
-  contents: WebContents
+  /** Null until the renderer mounts the page, and again after it reloads. */
+  contents: WebContents | null
+  /** Lets exactly one <webview> attach; replaced when that guest goes away. */
+  token: string
+  /** Loaded once the page attaches. */
+  pending: string | null
+  /** The guest's first real page must not be able to go back to the blank one. */
+  fresh: boolean
+  clicking: boolean
   url: string
   error: string | null
   lastAction: BrowserAgentAction | null
@@ -38,8 +47,11 @@ interface Tab {
 
 export interface BrowserHostEvents {
   changed(event: BrowserTabsChanged): void
+  pages(pages: BrowserPage[]): void
   found(event: BrowserFindResult): void
   shortcut(event: BrowserShortcut): void
+  /** Resolves once the renderer has noted where the user's focus is. */
+  agentClick(event: BrowserAgentClick): Promise<void>
 }
 
 export interface CreateTabOptions {
@@ -71,7 +83,10 @@ export class BrowserHost {
   private readonly agentPartitions = new Map<string, string>()
   private readonly configured = new Set<string>()
   private readonly changeTimers = new Map<string, NodeJS.Timeout>()
-  private shown: { tabId: string; bounds: BrowserBounds } | null = null
+  /** Zoom per profile and site, as in a browser. */
+  private readonly zooms = new Map<string, number>()
+  private readonly waiting = new Set<() => void>()
+  private shown: string | null = null
 
   constructor(private readonly events: BrowserHostEvents) {}
 
@@ -83,18 +98,26 @@ export class BrowserHost {
       this.window = null
       for (const tab of [...this.tabs.values()]) this.destroy(tab)
     })
-    win.on('resize', () => {
-      for (const tab of this.tabs.values()) if (tab.owner === 'agent' && tab.id !== this.shown?.tabId) this.park(tab)
+    // Electron creates the guest between these two events, synchronously.
+    let approved: Tab | null = null
+    win.webContents.on('will-attach-webview', (event, preferences, params) => {
+      approved = this.approve(preferences, params)
+      if (!approved) event.preventDefault()
     })
-    // A reloaded renderer has no panel on screen until it reports bounds again.
+    win.webContents.on('did-attach-webview', (_event, contents) => {
+      const tab = approved
+      approved = null
+      if (tab) this.attach(tab, contents)
+      else contents.close()
+    })
+    // A reloaded renderer has no panel on screen until it says so again.
     win.webContents.on('did-start-navigation', (details) => {
       if (details.isMainFrame && !details.isSameDocument) this.show(null)
     })
   }
 
   create(options: CreateTabOptions): BrowserTab {
-    const win = this.window
-    if (!win) throw new Error(t('errors.browser.noWindow'))
+    if (!this.window) throw new Error(t('errors.browser.noWindow'))
     if (options.url !== undefined && !isAllowedBrowserNavigation(options.url)) throw new Error(t('errors.browser.blocked', { url: options.url }))
     const siblings = this.tabsOf(options.sessionLocalId).filter((tab) => tab.owner === options.owner)
     if (siblings.length >= MAX_TABS[options.owner]) throw new Error(t('errors.browser.tooManyTabs', { count: MAX_TABS[options.owner] }))
@@ -102,42 +125,49 @@ export class BrowserHost {
     const agent = options.owner === 'agent'
     const partition = agent ? this.agentPartition(options.sessionLocalId) : userPartition(options.projectPath)
     this.configure(partition)
-    const view = new WebContentsView({
-      webPreferences: {
-        ...RENDERER_SECURITY_WEB_PREFERENCES,
-        partition,
-        navigateOnDragDrop: false,
-        spellcheck: false,
-        safeDialogs: true,
-        disableDialogs: agent,
-        // Agents work in tabs nobody is looking at.
-        backgroundThrottling: !agent,
-      },
-    })
     const tab: Tab = {
       id: randomUUID(),
       sessionLocalId: options.sessionLocalId,
       owner: options.owner,
       partition,
       projectPath: options.projectPath,
-      view,
-      contents: view.webContents,
+      contents: null,
+      token: randomUUID(),
+      pending: null,
+      fresh: true,
+      clicking: false,
       url: '',
       error: null,
       lastAction: null,
       grants: new Map(),
       prompting: false,
     }
-    excludeFromBroadcasts(tab.contents)
     this.tabs.set(tab.id, tab)
-    this.byContents.set(tab.contents.id, tab)
-    this.wire(tab)
-    win.contentView.addChildView(view)
-    view.setBackgroundColor('#ffffff')
-    this.park(tab)
+    this.events.pages(this.pages())
     if (options.url !== undefined) this.load(tab, options.url)
     this.changed(tab.sessionLocalId, options.activate === false ? undefined : tab.id)
     return this.describe(tab)
+  }
+
+  /** Every page the renderer must keep mounted, across all sessions. */
+  pages(): BrowserPage[] {
+    return [...this.tabs.values()].map((tab) => ({ tabId: tab.id, owner: tab.owner, src: PAGE_SRC_PREFIX + tab.token }))
+  }
+
+  /** The tab's page, once the renderer has mounted it. */
+  async ready(tabId: string): Promise<WebContents> {
+    const deadline = Date.now() + ATTACH_TIMEOUT_MS
+    for (;;) {
+      const { contents } = this.require(tabId)
+      if (contents) return contents
+      const left = deadline - Date.now()
+      if (left <= 0) throw new Error(t('errors.browser.noWindow'))
+      await new Promise<void>((resolve) => {
+        const done = () => { clearTimeout(timer); this.waiting.delete(done); resolve() }
+        const timer = setTimeout(done, left)
+        this.waiting.add(done)
+      })
+    }
   }
 
   list(sessionLocalId: string): BrowserTab[] {
@@ -160,7 +190,9 @@ export class BrowserHost {
   }
 
   contents(tabId: string): WebContents {
-    return this.require(tabId).contents
+    const { contents } = this.require(tabId)
+    if (!contents) throw new Error(t('errors.browser.noWindow'))
+    return contents
   }
 
   close(tabId: string): void {
@@ -179,12 +211,12 @@ export class BrowserHost {
   }
 
   back(tabId: string): void {
-    const { contents } = this.require(tabId)
+    const contents = this.contents(tabId)
     if (contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack()
   }
 
   forward(tabId: string): void {
-    const { contents } = this.require(tabId)
+    const contents = this.contents(tabId)
     if (contents.navigationHistory.canGoForward()) contents.navigationHistory.goForward()
   }
 
@@ -192,23 +224,39 @@ export class BrowserHost {
     const tab = this.require(tabId)
     // After a failed load there is no committed page to reload.
     if (tab.error && isAllowedBrowserNavigation(tab.url)) this.load(tab, tab.url)
-    else tab.contents.reload()
+    else tab.contents?.reload()
   }
 
   stop(tabId: string): void {
-    this.require(tabId).contents.stop()
+    this.contents(tabId).stop()
   }
 
   setZoom(tabId: string, step: 1 | -1 | 0): void {
     const tab = this.require(tabId)
-    const current = tab.contents.getZoomFactor()
+    const current = this.zoomOf(tab)
     const next = step === 0 ? 1 : step > 0 ? current * ZOOM.step : current / ZOOM.step
-    tab.contents.setZoomFactor(Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(next * 100) / 100)))
+    this.zooms.set(this.zoomKey(tab), Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(next * 100) / 100)))
+    this.applyZoom()
     this.changed(tab.sessionLocalId)
   }
 
+  /** A guest takes on AgentKeeper's own zoom when that changes or the guest navigates. */
+  applyZoom(): void {
+    for (const tab of this.tabs.values()) {
+      if (tab.contents && !tab.contents.isDestroyed() && tab.contents.getZoomFactor() !== this.zoomOf(tab)) tab.contents.setZoomFactor(this.zoomOf(tab))
+    }
+  }
+
+  private zoomKey(tab: Tab): string {
+    return `${tab.partition} ${originOf(tab.url)}`
+  }
+
+  private zoomOf(tab: Tab): number {
+    return this.zooms.get(this.zoomKey(tab)) ?? 1
+  }
+
   find(tabId: string, text: string, options: { forward?: boolean; next?: boolean } = {}): void {
-    const { contents } = this.require(tabId)
+    const contents = this.contents(tabId)
     if (!text) contents.stopFindInPage('clearSelection')
     else contents.findInPage(text.slice(0, 500), { forward: options.forward !== false, findNext: options.next !== true })
   }
@@ -216,31 +264,32 @@ export class BrowserHost {
   toggleDevTools(tabId: string): void {
     const tab = this.require(tabId)
     if (tab.owner !== 'user') throw new Error(t('errors.browser.agentDevTools'))
-    if (tab.contents.isDevToolsOpened()) tab.contents.closeDevTools()
-    else tab.contents.openDevTools({ mode: 'detach' })
+    const contents = this.contents(tabId)
+    if (contents.isDevToolsOpened()) contents.closeDevTools()
+    else contents.openDevTools({ mode: 'detach' })
   }
 
-  /** Shows one tab at the rectangle the renderer reserved for it, or none. */
-  show(next: { tabId: string; bounds: BrowserBounds } | null): void {
-    const previous = this.shown && this.tabs.get(this.shown.tabId)
-    this.shown = next && this.tabs.has(next.tabId) ? next : null
-    if (previous && previous.id !== this.shown?.tabId) this.park(previous)
-    if (!this.shown || !this.window) return
-    const tab = this.tabs.get(this.shown.tabId)!
-    const bounds = this.toWindow(this.shown.bounds)
-    if (!bounds) {
-      this.shown = null
-      this.park(tab)
-      return
-    }
-    tab.view.setBounds(bounds)
-    tab.view.setVisible(true)
-    // Parked agent tabs sit in the same stack; keep the visible one on top.
-    this.window.contentView.addChildView(tab.view)
+  /** Records which page the panel is showing. Layout itself is the renderer's. */
+  show(tabId: string | null): void {
+    this.shown = tabId !== null && this.tabs.has(tabId) ? tabId : null
   }
 
   focus(tabId: string): void {
-    this.require(tabId).contents.focus()
+    this.contents(tabId).focus()
+  }
+
+  /** The renderer returns focus after the click. What the user types in between is dropped, not sent to the page. */
+  async agentClick(tabId: string, run: () => Promise<void>): Promise<void> {
+    const tab = this.require(tabId)
+    tab.clicking = true
+    try {
+      await this.events.agentClick({ tabId, clicking: true })
+      await run()
+    } finally {
+      await this.events.agentClick({ tabId, clicking: false })
+      await new Promise((resolve) => setTimeout(resolve, FOCUS_RETURN_MS))
+      tab.clicking = false
+    }
   }
 
   recordAction(tabId: string, tool: string, detail: string): void {
@@ -261,19 +310,18 @@ export class BrowserHost {
   }
 
   private describe(tab: Tab): BrowserTab {
-    const { contents } = tab
-    const alive = !contents.isDestroyed()
+    const contents = tab.contents?.isDestroyed() ? null : tab.contents
     return {
       id: tab.id,
       sessionLocalId: tab.sessionLocalId,
       owner: tab.owner,
       partition: tab.partition,
       url: tab.url,
-      title: alive ? contents.getTitle().slice(0, 200) : '',
-      loading: alive && contents.isLoadingMainFrame(),
-      canGoBack: alive && contents.navigationHistory.canGoBack(),
-      canGoForward: alive && contents.navigationHistory.canGoForward(),
-      zoom: alive ? contents.getZoomFactor() : 1,
+      title: contents?.getTitle().slice(0, 200) ?? '',
+      loading: contents ? contents.isLoadingMainFrame() : tab.pending !== null,
+      canGoBack: !!contents?.navigationHistory.canGoBack(),
+      canGoForward: !!contents?.navigationHistory.canGoForward(),
+      zoom: this.zoomOf(tab),
       error: tab.error,
       lastAction: tab.lastAction,
     }
@@ -294,53 +342,84 @@ export class BrowserHost {
     }, CHANGE_DELAY_MS))
   }
 
-  private toWindow(bounds: BrowserBounds): BrowserBounds | null {
-    const win = this.window!
-    // The renderer measures in CSS pixels; the window's zoom scales them.
-    const zoom = win.webContents.getZoomFactor()
-    const [width, height] = win.getContentSize() as [number, number]
-    const left = Math.max(0, Math.round(bounds.x * zoom))
-    const top = Math.max(0, Math.round(bounds.y * zoom))
-    const right = Math.min(width, Math.round((bounds.x + bounds.width) * zoom))
-    const bottom = Math.min(height, Math.round((bounds.y + bounds.height) * zoom))
-    if (![left, top, right, bottom].every(Number.isFinite) || right - left < 1 || bottom - top < 1) return null
-    return { x: left, y: top, width: right - left, height: bottom - top }
-  }
-
-  // A view Chromium considers hidden has no size, takes no clicks, and paints no
-  // frames. Agents need all three, so one pixel of a parked tab stays inside the
-  // window's corner. That also holds while the window is minimized or covered.
-  private park(tab: Tab): void {
-    if (tab.owner === 'user' || !this.window || this.window.isDestroyed()) {
-      tab.view.setVisible(false)
-      return
-    }
-    const [width, height] = this.window.getContentSize() as [number, number]
-    tab.view.setBounds({ x: width - 1, y: height - 1, ...AGENT_VIEWPORT })
-    tab.view.setVisible(true)
-  }
-
   private load(tab: Tab, url: string): void {
     tab.error = null
     // Until a page commits, the bar shows what was asked for; afterwards a
     // pending load must not relabel the page still on screen.
-    if (!tab.contents.getURL()) tab.url = url
-    // Failures surface through did-fail-load.
-    void tab.contents.loadURL(url).catch(() => {})
+    if (!tab.contents || tab.fresh) tab.url = url
+    if (tab.contents) {
+      // Failures surface through did-fail-load.
+      void tab.contents.loadURL(url).catch(() => {})
+    } else {
+      tab.pending = url
+    }
     this.changed(tab.sessionLocalId)
   }
 
   private destroy(tab: Tab): void {
     this.tabs.delete(tab.id)
-    this.byContents.delete(tab.contents.id)
-    if (this.shown?.tabId === tab.id) this.shown = null
-    if (this.window && !this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view)
-    if (!tab.contents.isDestroyed()) tab.contents.close()
+    if (this.shown === tab.id) this.shown = null
+    if (tab.contents && !tab.contents.isDestroyed()) tab.contents.close()
+    this.events.pages(this.pages())
+    this.release()
     if (tab.owner === 'agent' && !this.tabsOf(tab.sessionLocalId).some((other) => other.owner === 'agent')) {
       this.agentPartitions.delete(tab.sessionLocalId)
       this.configured.delete(tab.partition)
       void session.fromPartition(tab.partition).clearStorageData().catch(() => {})
     }
+    this.changed(tab.sessionLocalId)
+  }
+
+  private release(): void {
+    for (const done of [...this.waiting]) done()
+  }
+
+  /** Nothing the renderer put on the element counts; main sets every preference. */
+  private approve(preferences: WebPreferences, params: Record<string, string>): Tab | null {
+    const src = params['src'] ?? ''
+    const tab = [...this.tabs.values()].find((candidate) => !candidate.contents && src === PAGE_SRC_PREFIX + candidate.token)
+    if (!tab) return null
+    const agent = tab.owner === 'agent'
+    for (const key of Object.keys(preferences)) delete preferences[key as keyof WebPreferences]
+    Object.assign(preferences, {
+      ...RENDERER_SECURITY_WEB_PREFERENCES,
+      partition: tab.partition,
+      navigateOnDragDrop: false,
+      spellcheck: false,
+      safeDialogs: true,
+      disableDialogs: agent,
+      // Agents work in tabs nobody is looking at.
+      backgroundThrottling: !agent,
+    } satisfies WebPreferences)
+    params['partition'] = tab.partition
+    params['src'] = ''
+    delete params['preload']
+    return tab
+  }
+
+  private attach(tab: Tab, contents: WebContents): void {
+    excludeFromBroadcasts(contents)
+    tab.contents = contents
+    tab.fresh = true
+    this.byContents.set(contents.id, tab)
+    this.wire(tab, contents)
+    const url = tab.pending
+    tab.pending = null
+    if (url !== null) this.load(tab, url)
+    this.release()
+  }
+
+  // The guest dies with the renderer that embeds it. The tab stays, and loads
+  // its address again when the next renderer mounts it.
+  private detach(tab: Tab, contents: WebContents, contentsId: number): void {
+    this.byContents.delete(contentsId)
+    if (tab.contents !== contents) return
+    tab.contents = null
+    if (!this.tabs.has(tab.id)) return
+    tab.token = randomUUID()
+    tab.pending = isAllowedBrowserNavigation(tab.url) ? tab.url : null
+    tab.grants.clear()
+    this.events.pages(this.pages())
     this.changed(tab.sessionLocalId)
   }
 
@@ -353,8 +432,8 @@ export class BrowserHost {
     return partition
   }
 
-  private wire(tab: Tab): void {
-    const { contents } = tab
+  private wire(tab: Tab, contents: WebContents): void {
+    const contentsId = contents.id
     const refresh = () => this.changed(tab.sessionLocalId)
     const block = (event: { preventDefault(): void }, url: string, mainFrame: boolean) => {
       if (isAllowedBrowserNavigation(url, { frame: !mainFrame })) return
@@ -392,8 +471,15 @@ export class BrowserHost {
     contents.on('did-navigate', (_event, url) => {
       tab.url = url
       tab.error = null
+      if (tab.fresh && url !== 'about:blank') {
+        tab.fresh = false
+        contents.navigationHistory.clear()
+      }
+      // Electron passes the app's zoom on after this event.
+      setImmediate(() => this.applyZoom())
       refresh()
     })
+    contents.on('dom-ready', () => this.applyZoom())
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (isMainFrame) tab.url = url
       refresh()
@@ -409,7 +495,7 @@ export class BrowserHost {
       tab.error = t('errors.browser.crashed')
       refresh()
     })
-    contents.on('destroyed', () => { if (this.tabs.has(tab.id)) this.destroy(tab) })
+    contents.once('destroyed', () => this.detach(tab, contents, contentsId))
     contents.on('found-in-page', (_event, result) => {
       this.events.found({ tabId: tab.id, active: result.activeMatchOrdinal, matches: result.matches })
     })
@@ -417,6 +503,7 @@ export class BrowserHost {
     if (tab.owner === 'agent') {
       // Keys the agent sends must never trigger Quit or Close Window.
       contents.setIgnoreMenuShortcuts(true)
+      contents.on('before-input-event', (event) => { if (tab.clicking) event.preventDefault() })
       return
     }
     contents.on('zoom-changed', (_event, direction) => this.setZoom(tab.id, direction === 'in' ? 1 : -1))
@@ -467,15 +554,19 @@ export class BrowserHost {
     })
   }
 
+  private urlOf(tab: Tab): string {
+    return tab.contents && !tab.contents.isDestroyed() ? tab.contents.getURL() : ''
+  }
+
   private async askPermission(tab: Tab, permission: string, requestingUrl: string): Promise<boolean> {
     const origin = originOf(requestingUrl)
     const kind = PROMPTABLE[permission as keyof typeof PROMPTABLE]
-    if (tab.owner !== 'user' || !kind || !origin || !this.window || origin !== originOf(tab.contents.getURL())) return false
+    if (tab.owner !== 'user' || !kind || !origin || !this.window || origin !== originOf(this.urlOf(tab))) return false
     const key = `${origin} ${permission}`
     const known = tab.grants.get(key)
     if (known !== undefined) return known
     // One question at a time, and only about the page the user is looking at.
-    if (tab.prompting || this.shown?.tabId !== tab.id) return false
+    if (tab.prompting || this.shown !== tab.id) return false
     tab.prompting = true
     try {
       const { response } = await dialog.showMessageBox(this.window, {
@@ -492,7 +583,7 @@ export class BrowserHost {
         && (permission !== 'media' || process.platform !== 'darwin' || await systemPreferences.askForMediaAccess('microphone'))
       tab.grants.set(key, granted)
       // The page may have navigated while the dialog was open.
-      return granted && !tab.contents.isDestroyed() && originOf(tab.contents.getURL()) === origin
+      return granted && originOf(this.urlOf(tab)) === origin
     } finally {
       tab.prompting = false
     }

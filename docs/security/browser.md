@@ -35,13 +35,18 @@ the agent itself.
 
 ### Page isolation
 
-Every tab is a `WebContentsView` owned by `main/browser-host.ts`, with:
+Every tab is a `<webview>` guest: its own `webContents` in its own process. The app
+renderer places the element, and `main/browser-host.ts` decides what it may be:
 
-- `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false` (also in
-  frames and workers), `webSecurity: true`, `webviewTag: false`,
-  `allowRunningInsecureContent: false`. These are the same values as
-  `RENDERER_SECURITY_WEB_PREFERENCES`, and the host spreads that constant so the
-  two can't drift apart.
+- **One-time tokens.** Main lists the pages to mount, each with a random token in its
+  `src`. `will-attach-webview` refuses any element without a live token, so no other
+  code in the app window can attach a guest.
+- **Main sets every preference.** It discards what the element asked for (`preload`,
+  `partition`, `webpreferences`) and applies `sandbox: true`, `contextIsolation: true`,
+  `nodeIntegration: false` (also in frames and workers), `webSecurity: true`,
+  `webviewTag: false`, and `allowRunningInsecureContent: false`. The host spreads
+  `RENDERER_SECURITY_WEB_PREFERENCES`, so the two can't drift apart. Only the app's
+  main window turns `webviewTag` on.
 - **No preload.** There is no bridge object to attack. `window.agentkeeper` is
   undefined in every page.
 - Dropping a file on a page doesn't navigate to it.
@@ -110,6 +115,11 @@ and no port is opened for it. Agents get a fixed set of tools, not raw protocol 
   evaluated as the command `browser_eval <origin> '<expression>'`. Approval is
   bound to the document it was asked for. If the page navigates meanwhile, the
   script doesn't run.
+- **Keyboard.** Agent typing is addressed to the page's own `webContents`. DevTools
+  `Input` key commands must not be used: for a `<webview>` they go to whatever has focus
+  in the window, so an agent could type into the composer or press an approval button.
+- **Focus.** An agent's click would move the user's keyboard focus into the page. The
+  app gives it back at once, and drops keys pressed in that moment.
 - **Clipboard.** Copy, cut, and paste shortcuts are refused, so an agent can't paste
   the user's clipboard into a page. Agent key presses never reach app menus.
 - **Files.** There is no upload tool.
@@ -137,9 +147,10 @@ existing confirmation.
 
 - Pages can send requests to local services, as in any browser. Chromium's CORS and
   local-network rules apply.
-- A native view paints above the app's HTML. The panel hides it while a dialog or
-  menu overlaps it. Its bounds are clamped to the window, and the address bar sits
-  outside it, so a page can't draw over the URL shown there.
+- A page is drawn inside its element, with app menus, dialogs, and messages above it. The
+  address bar sits outside it, so a page can't draw over the URL shown there.
+- A compromised app renderer can control the pages it embeds. It could already reach
+  everything in the app, so this adds no new access in practice.
 - Approving `browser_eval` hands the result to the model. The approval shows the
   full script and origin.
 - User tabs keep cookies on disk unencrypted by AgentKeeper, as Chromium does for the

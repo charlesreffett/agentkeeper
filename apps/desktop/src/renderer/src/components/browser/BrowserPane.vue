@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, Plus, RefreshCw, Search, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
 import AnnotationDialog from '@/components/browser/AnnotationDialog.vue'
-import { useBrowserTabs, useBrowserViewport } from '@/composables/useBrowserTabs'
+import { useBrowserTabs } from '@/composables/useBrowserTabs'
 import { isLiveRun, useActionRuns } from '@/composables/useProjectActions'
 import { elementAttachments } from '@/lib/browserAttachment'
 import { useRightPanelStore } from '@/stores/rightPanel'
@@ -18,8 +18,9 @@ const store = useRightPanelStore()
 const session = computed(() => sessions.currentSession ?? null)
 const { sessionId, tabs, active, select, go, close, command } = useBrowserTabs(() => session.value)
 
-const page = ref<HTMLElement | null>(null)
-const { covered } = useBrowserViewport(page, () => (active.value && !active.value.error ? active.value.id : null))
+// BrowserPages.vue draws the page over this pane's placeholder.
+watch(() => (active.value && !active.value.error ? active.value.id : null), (id) => { store.shownBrowserTab = id }, { immediate: true })
+onBeforeUnmount(() => { store.shownBrowserTab = null })
 
 const { runs } = useActionRuns(() => session.value?.worktreePath ?? session.value?.projectPath)
 const servers = computed(() => [...new Set(runs.value.filter((run) => run.url && isLiveRun(run)).map((run) => run.url!))])
@@ -271,7 +272,7 @@ onBeforeUnmount(() => {
     <p v-if="picking" class="border-b bg-accent px-3 py-1.5 text-xs text-accent-foreground" role="status">{{ t('shell.browser.picking') }}</p>
     <p v-else-if="lastAction" class="flex items-center gap-1.5 truncate border-b px-3 py-1.5 text-xs text-muted-foreground" :title="lastAction"><Bot class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ lastAction }}</span></p>
 
-    <div ref="page" data-browser-page class="relative min-h-0 flex-1">
+    <div data-browser-page class="min-h-0 flex-1 [anchor-name:--browser-page]">
       <div v-if="!active" class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <p class="text-sm text-muted-foreground">{{ t('shell.browser.empty') }}</p>
         <Button v-for="url in servers" :key="url" variant="outline" size="sm" @click="open(url)">{{ t('shell.browser.openServer', { url }) }}</Button>
@@ -281,7 +282,6 @@ onBeforeUnmount(() => {
         <p class="max-w-full break-words font-mono text-xs text-muted-foreground">{{ active.error }}</p>
         <Button variant="outline" size="sm" class="mt-2" @click="act('reload')">{{ t('shell.browser.retry') }}</Button>
       </div>
-      <p v-else-if="covered" class="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">{{ t('shell.browser.covered') }}</p>
     </div>
 
     <AnnotationDialog v-if="annotation" :session="annotation.session" :url="annotation.url" :image="annotation.image" @close="annotation = null" />

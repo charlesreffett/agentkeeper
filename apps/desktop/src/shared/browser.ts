@@ -30,12 +30,18 @@ export interface BrowserTabsChanged {
   activate?: string
 }
 
-/** CSS pixels in the app renderer's viewport. */
-export interface BrowserBounds {
-  x: number
-  y: number
-  width: number
-  height: number
+/** A page the renderer mounts as a <webview>, and keeps mounted while listed. */
+export interface BrowserPage {
+  tabId: string
+  owner: BrowserTabOwner
+  /** Carries the one-time token main checks before letting the page attach. */
+  src: string
+}
+
+/** Sent before and after an agent clicks in a page. */
+export interface BrowserAgentClick {
+  tabId: string
+  clicking: boolean
 }
 
 export interface BrowserFindResult {
