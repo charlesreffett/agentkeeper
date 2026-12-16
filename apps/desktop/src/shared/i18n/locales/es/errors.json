@@ -367,5 +367,28 @@
     "agentDevTools": "Las herramientas para desarrolladores no están disponibles en la pestaña de un agente.",
     "tabNotFound": "Esta pestaña del navegador está cerrada.",
     "crashed": "La página dejó de funcionar."
+  },
+  "workflows": {
+    "runUnavailable": "La ejecución del flujo de trabajo no está disponible",
+    "expectedFrontmatter": "Se esperaba un encabezado YAML al inicio del archivo",
+    "unknownExpression": "Expresión de flujo de trabajo desconocida «{expression}»",
+    "processIdentityUnavailable": "La identidad del proceso del flujo de trabajo no está disponible",
+    "invalidDefinition": "Definición de flujo de trabajo no válida",
+    "missingInput": "Falta la entrada «{key}» del flujo de trabajo",
+    "invalidInput": "Entrada «{key}» del flujo de trabajo no válida",
+    "activeRun": "El flujo de trabajo ya tiene una ejecución activa",
+    "retryUnavailable": "No se puede reintentar la ejecución",
+    "stepNotRun": "El paso aún no se ha ejecutado",
+    "executorStopping": "El ejecutor anterior del flujo de trabajo sigue deteniéndose",
+    "invalidWait": "Tiempo de espera del flujo de trabajo no válido",
+    "executorUnavailable": "El ejecutor del flujo de trabajo no está disponible para «{step}»",
+    "projectUnavailable": "El proyecto del flujo de trabajo no está disponible",
+    "manualTriggerUnavailable": "El desencadenador manual del flujo de trabajo no está disponible",
+    "unsupportedSteps": "El flujo de trabajo contiene tipos de pasos no compatibles",
+    "actionFailed": "La acción «{actionId}» terminó con el estado «{status}» y el código de salida {exitCode}\n{tail}",
+    "exitCodeUnavailable": "no disponible",
+    "invalidTimeZone": "Zona horaria no válida",
+    "duplicateStepId": "ID de paso duplicado",
+    "unknownInput": "Entrada desconocida «{key}»"
   }
 }
