@@ -376,6 +376,7 @@ export const workflowSteps = sqliteTable('workflow_steps', {
   runId: text('run_id').notNull().references(() => workflowRuns.id, { onDelete: 'cascade' }),
   stepId: text('step_id').notNull(),
   attempt: integer('attempt').notNull(),
+  superseded: integer('superseded', { mode: 'boolean' }).notNull().default(false),
   status: text('status', { enum: ['running', 'waiting', 'succeeded', 'skipped', 'failed', 'cancelled'] }).notNull(),
   output: text('output'),
   error: text('error'),

@@ -479,6 +479,7 @@ CREATE TABLE workflow_steps (
   run_id TEXT NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
   step_id TEXT NOT NULL,
   attempt INTEGER NOT NULL,
+  superseded INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL,
   output TEXT,
   error TEXT,

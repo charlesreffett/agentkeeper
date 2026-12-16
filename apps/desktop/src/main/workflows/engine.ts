@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { and, desc, eq, inArray } from 'drizzle-orm'
+import { z } from 'zod'
 import { workflowDefinitionSchema, type WorkflowStep } from '../../shared/workflow'
 import { getDb } from '../db'
 import { workflowRuns, workflowSteps } from '../db/schema'
@@ -59,6 +60,7 @@ export class WorkflowEngine {
       }
     }
 
+    const serializedInputs = JSON.stringify(z.record(z.string(), z.json()).parse(inputs))
     if (!definition.allowOverlap) this.requireSettled(projectPath, file.id)
 
     const id = randomUUID()
@@ -71,7 +73,7 @@ export class WorkflowEngine {
       tx.insert(workflowRuns).values({
         id, projectPath, workflowId: file.id, definitionHash: file.hash,
         definition: JSON.stringify(definition), trigger: JSON.stringify(trigger),
-        inputs: JSON.stringify(inputs), status: 'queued',
+        inputs: serializedInputs, status: 'queued',
       }).run()
     }, { behavior: 'immediate' })
     void this.resume(id)
@@ -113,7 +115,9 @@ export class WorkflowEngine {
         eq(workflowRuns.projectPath, run.projectPath), eq(workflowRuns.workflowId, run.workflowId),
         inArray(workflowRuns.status, activeStatuses),
       )).get()) throw new Error('Workflow already has an active run')
-      tx.delete(workflowSteps).where(and(eq(workflowSteps.runId, id), inArray(workflowSteps.stepId, steps.slice(index)))).run()
+      tx.update(workflowSteps).set({ superseded: true }).where(and(
+        eq(workflowSteps.runId, id), inArray(workflowSteps.stepId, steps.slice(index)),
+      )).run()
       tx.update(workflowRuns).set({ status: 'queued', endedAt: null }).where(eq(workflowRuns.id, id)).run()
     }, { behavior: 'immediate' })
     await this.resume(id)
@@ -165,7 +169,9 @@ export class WorkflowEngine {
     const attempts = this.attempts(run.id)
     for (const [index, step] of definition.steps.entries()) {
       signal.throwIfAborted()
-      const previous = attempts.find((attempt) => attempt.stepId === step.id)
+      const history = attempts.filter((attempt) => attempt.stepId === step.id)
+      const previous = history.find((attempt) => !attempt.superseded)
+      const retryBoundary = history.find((attempt) => attempt.superseded)?.attempt ?? 0
       const planStep = plan.steps[index]
       const checkpoint = async (status: Attempt['status'], time?: number) => {
         if (!planStep) return
@@ -184,7 +190,7 @@ export class WorkflowEngine {
       }
 
       const condition = step.if
-      let attempt = previous?.attempt ?? 0
+      let attempt = previous?.attempt ?? retryBoundary
       let waiting = previous?.status === 'waiting'
       if (previous?.status === 'running') {
         db.update(workflowSteps).set({ status: 'failed', error: 'interrupted', endedAt: Date.now() })
@@ -197,7 +203,7 @@ export class WorkflowEngine {
         }
       }
       if (previous?.status === 'failed' &&
-          (previous.error === 'interrupted' ? !step.idempotent : attempt > (step.retry?.max ?? 0))) {
+          (previous.error === 'interrupted' ? !step.idempotent : attempt - retryBoundary > (step.retry?.max ?? 0))) {
         this.updateRun(run.id, { status: 'failed', endedAt: Date.now() })
         await checkpoint('failed', previous.endedAt ?? undefined)
         return
@@ -262,7 +268,7 @@ export class WorkflowEngine {
           finish(status, null, error instanceof Error ? error.message : String(error))
         }
         if (signal.aborted) return
-        const exhausted = status === 'failed' && (unsettled.has(run.id) || attempt > (step.retry?.max ?? 0))
+        const exhausted = status === 'failed' && (unsettled.has(run.id) || attempt - retryBoundary > (step.retry?.max ?? 0))
         if (exhausted) this.updateRun(run.id, { status: 'failed', endedAt: Date.now() })
         await checkpoint(status, Date.now())
         if (status !== 'failed') break

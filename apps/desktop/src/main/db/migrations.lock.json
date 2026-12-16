@@ -123,9 +123,9 @@
       "id": 17,
       "name": "workflows",
       "epoch": 1,
-      "checksum": "8c30d44e9df261075378f32204df4aad7a334f31e01a48e2bf2d66508980a8fd",
+      "checksum": "0c2598f03474e95972ae467c1616f26363ce3bad6b77ba89bb587f801e62af42",
       "file": "core-migrations/017_workflows.ts",
-      "sha256": "8c5fd041c86723c802271c2d44f0bca3f4bf76f3b1a8149b4e257303269411af"
+      "sha256": "aa8de073e49b66a60451e0eba367a22f79eeca51f3febce1c204bdaa020c4f6b"
     }
   ],
   "bridges": [

@@ -50,6 +50,10 @@ it('checkpoints sequential outputs and retries from the failed step', async () =
   await engine.retryFromStep(id, 'second')
   expect(engine.get(id)).toMatchObject({ status: 'succeeded', planId: expect.any(String) })
   expect(calls).toEqual(['first', 'second', 'second'])
+  expect(engine.attempts(id).filter((attempt) => attempt.stepId === 'second')).toMatchObject([
+    { attempt: 2, status: 'succeeded', superseded: false },
+    { attempt: 1, status: 'failed', error: 'test error', superseded: true },
+  ])
 })
 
 it('blocks an interrupted non-idempotent attempt on recovery', async () => {
@@ -114,4 +118,17 @@ it('fails on timeout and blocks replacement execution until the executor settles
   } finally {
     settle(null)
   }
+})
+
+it('rejects inputs that cannot be persisted as JSON', () => {
+  const file = parseWorkflow(definition.source.replace('steps:', `inputs:
+  type: object
+  properties:
+    count: { type: number }
+    options: { type: object }
+steps:`), { ...definition, id: 'input-test' })
+  const engine = new WorkflowEngine(vi.fn())
+  expect(() => engine.start('/project', file, { manual: true }, { count: Infinity })).toThrow()
+  expect(() => engine.start('/project', file, { manual: true }, { options: { counts: [NaN] } })).toThrow()
+  expect(() => engine.start('/project', file, { manual: true }, { options: { counts: [undefined] } })).toThrow()
 })
