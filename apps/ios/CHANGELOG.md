@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.5.0...ios-v0.6.0) (2026-12-16)
+
+
+### Features
+
+* add MCP endpoint and scoped, encrypted remote access ([#191](https://github.com/charlesreffett/agentkeeper/issues/191)) ([3775ccf](https://github.com/charlesreffett/agentkeeper/commit/3775ccf421d3a977c6b89836a4ea46b467f53746))
+* approvals broker and command policy ([#184](https://github.com/charlesreffett/agentkeeper/issues/184)) ([0a06d69](https://github.com/charlesreffett/agentkeeper/commit/0a06d69ec1d6497e31db0bd084f24cf9f6f9ecb7))
+
 ## [0.5.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.4.0...ios-v0.5.0) (2026-12-12)
 
 

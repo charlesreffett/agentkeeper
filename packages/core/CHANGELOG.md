@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/core-v0.3.0...core-v0.4.0) (2026-12-16)
+
+
+### Features
+
+* approvals broker and command policy ([#184](https://github.com/charlesreffett/agentkeeper/issues/184)) ([0a06d69](https://github.com/charlesreffett/agentkeeper/commit/0a06d69ec1d6497e31db0bd084f24cf9f6f9ecb7))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.3.0
+
 ## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/core-v0.2.0...core-v0.3.0) (2026-12-12)
 
 
