@@ -23,11 +23,6 @@ const OS_HIGH_CONTRAST_FLOOR = 85
 const isMacOS = navigator.userAgent.includes('Macintosh')
 
 export const useLayoutStore = defineStore('layout', () => {
-  const rightPanelOpen = ref(false)
-  function toggleRightPanel() {
-    rightPanelOpen.value = !rightPanelOpen.value
-  }
-
   // Id of the agency-canvas edge currently hovered, so a connected node can
   // sync its bridge stub (color + width) with the edge's hover styling. The
   // bridge lives on the node (above the standoff ring) and can't otherwise
@@ -121,5 +116,5 @@ export const useLayoutStore = defineStore('layout', () => {
     await window.agentkeeper.settings.set(options)
   }
 
-  return { rightPanelOpen, toggleRightPanel, hoveredEdgeId, setHoveredEdge, theme, themes, uiFontSize, codeFontSize, resolvedTheme, colors, cssVars, translucentSidebar, pointerCursors, osHighContrast, isMacOS, initTheme, setTheme, setThemeConfig, setFontSizes, setWindowOptions }
+  return { hoveredEdgeId, setHoveredEdge, theme, themes, uiFontSize, codeFontSize, resolvedTheme, colors, cssVars, translucentSidebar, pointerCursors, osHighContrast, isMacOS, initTheme, setTheme, setThemeConfig, setFontSizes, setWindowOptions }
 })

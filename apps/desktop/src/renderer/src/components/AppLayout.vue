@@ -6,29 +6,25 @@ import Sidebar from '@/components/Sidebar.vue'
 import SettingsSidebar from '@/components/SettingsSidebar.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import BrowserPages from '@/components/browser/BrowserPages.vue'
-import RightPanel from '@/components/RightPanel.vue'
 import TerminalPanel from '@/components/TerminalPanel.vue'
 import { computed } from 'vue'
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar'
-import { useLayoutStore } from '@/stores/layout'
 import { useSessionStore } from '@/stores/sessions'
 import { useTerminalStore } from '@/stores/terminalStore'
 import { isGeneralProject } from '@shared/ipc-contract'
-import { isSettingsRoute } from '@/lib/settingsShell'
+import { isSessionRoute, isSettingsRoute } from '@/lib/settingsShell'
 import { useLinkRouting } from '@/composables/useLinkRouting'
 import { useUpdateAnnouncements } from '@/composables/useUpdates'
 
-const layoutStore = useLayoutStore()
 const sessionStore = useSessionStore()
 const terminalStore = useTerminalStore()
 const route = useRoute()
 useUpdateAnnouncements()
 const isSettings = computed(() => isSettingsRoute(route.path))
 
-useLinkRouting(() => !isSettings.value)
+useLinkRouting(() => isSessionRoute(route.path))
 
-// The right panel + terminal follow the active session's context, not an
-// app-wide focus. General (no-project) sessions have no repository to inspect.
+// The terminal follows the active session's context, not an app-wide focus.
 const activeProjectPath = computed(() => {
   const p = sessionStore.currentSession?.worktreePath ?? sessionStore.currentSession?.projectPath
   return p && !isGeneralProject(p) ? p : ''
@@ -58,14 +54,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <Sidebar v-else />
       <SidebarInset class="flex flex-col overflow-hidden min-h-0">
         <div class="flex flex-col flex-1 min-h-0">
-          <div class="flex flex-1 min-h-0 overflow-hidden">
-            <div class="flex-1 min-w-0 overflow-hidden">
-              <RouterView />
-            </div>
-            <RightPanel
-              v-if="layoutStore.rightPanelOpen && !isSettings"
-              :project-path="activeProjectPath"
-            />
+          <div class="flex-1 min-h-0 overflow-hidden">
+            <RouterView />
           </div>
           <TerminalPanel v-if="terminalStore.isOpen && !isSettings" />
         </div>

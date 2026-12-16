@@ -155,9 +155,11 @@
   },
   "header": {
     "toggleTerminal": "Afficher/masquer le terminal",
-    "toggleContextPanel": "Afficher/masquer le panneau de contexte"
+    "toggleRightPanel": "Afficher/masquer le panneau droit"
   },
   "rightPanel": {
+    "label": "Panneau droit",
+    "resize": "Redimensionner le panneau droit",
     "files": "Fichiers",
     "gitChanges": "Modifications Git",
     "noFiles": "Aucun fichier",

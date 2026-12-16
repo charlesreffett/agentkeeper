@@ -155,9 +155,11 @@
   },
   "header": {
     "toggleTerminal": "Термінали",
-    "toggleContextPanel": "Контекстна панель Toggle"
+    "toggleRightPanel": "Показати або сховати праву панель"
   },
   "rightPanel": {
+    "label": "Права панель",
+    "resize": "Змінити ширину правої панелі",
     "files": "Файли",
     "gitChanges": "Git Зміни",
     "noFiles": "Немає файлів",

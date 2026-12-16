@@ -25,7 +25,7 @@ describe('Settings navigation structure', () => {
     const layout = source('components/AppLayout.vue')
     expect(layout).toContain('<SettingsSidebar v-if="isSettings"')
     expect(layout).toContain('<Sidebar v-else')
-    expect(layout).toContain('layoutStore.rightPanelOpen && !isSettings')
+    expect(layout).not.toContain('<RightPanel')
     expect(layout).toContain('terminalStore.isOpen && !isSettings')
   })
 

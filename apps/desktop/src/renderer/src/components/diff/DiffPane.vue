@@ -147,6 +147,11 @@ onBeforeUnmount(() => {
 })
 watch(source, () => { previewRevert.value = false; selection.value = null; collapsed.value = new Set() })
 watch(() => props.worktree, () => { store.diffSource = { kind: 'uncommitted' }; undo.value = null; revert.reset() })
+// The panel remembers its source for longer than turn snapshots are kept.
+watch(() => [source.value, turns.data.value, turns.isFetching.value] as const, ([current, known, fetching]) => {
+  if (current.kind !== 'turn' || !known || fetching) return
+  if (!known.some(turn => turn.agentLocalId === current.agent && turn.turn === current.turn)) store.diffSource = { kind: 'uncommitted' }
+}, { immediate: true })
 /** A committed change is only in the branch diff; an uncommitted one is only in the other. */
 async function reveal(file: string) {
   for (const kind of ['branch', 'uncommitted'] as const) {

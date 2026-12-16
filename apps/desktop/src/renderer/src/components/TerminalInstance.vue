@@ -71,7 +71,7 @@ onMounted(async () => {
     if (buffered) xterm.write(buffered)
     wireListeners(props.tab.ptyId)
   } else {
-    const active = sessionStore.currentSession?.projectPath
+    const active = sessionStore.currentSession?.worktreePath ?? sessionStore.currentSession?.projectPath
     const cwd = active && !isGeneralProject(active) ? active : '/'
     const id = await window.agentkeeper.terminal.create(cwd)
     terminalStore.setPtyId(props.tab.key, id)

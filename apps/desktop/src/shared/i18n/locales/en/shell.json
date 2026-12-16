@@ -155,9 +155,11 @@
   },
   "header": {
     "toggleTerminal": "Toggle terminal",
-    "toggleContextPanel": "Toggle context panel"
+    "toggleRightPanel": "Toggle right panel"
   },
   "rightPanel": {
+    "label": "Right panel",
+    "resize": "Resize right panel",
     "files": "Files",
     "gitChanges": "Git Changes",
     "noFiles": "No files",

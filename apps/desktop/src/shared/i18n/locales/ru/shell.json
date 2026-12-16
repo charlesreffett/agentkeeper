@@ -155,9 +155,11 @@
   },
   "header": {
     "toggleTerminal": "Переключить терминал",
-    "toggleContextPanel": "Переключить контекстную панель"
+    "toggleRightPanel": "Показать или скрыть правую панель"
   },
   "rightPanel": {
+    "label": "Правая панель",
+    "resize": "Изменить ширину правой панели",
     "files": "Файлы",
     "gitChanges": "Изменения Git",
     "noFiles": "Нет файлов",
