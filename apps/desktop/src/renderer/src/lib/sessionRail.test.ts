@@ -4,8 +4,8 @@ import { MAX_RAILS, RAIL_WIDTH, clampRailWidth, closeFileTab, defaultRail, openF
 describe('session rails', () => {
   it('survives a round trip', () => {
     const rails = new Map<string, SessionRail>([
-      ['a', { open: true, tab: 'diff', files: [], diffSource: { kind: 'turn', agent: 'x', turn: 3 } }],
-      ['b', { open: false, tab: 'browser', files: [], diffSource: { kind: 'commit', sha: 'abc' } }],
+      ['a', { ...defaultRail(), open: true, tab: 'diff', diffSource: { kind: 'turn', agent: 'x', turn: 3 } }],
+      ['b', { ...defaultRail(), tab: 'browser', diffSource: { kind: 'commit', sha: 'abc' }, layout: 'focus', chatCollapsed: true }],
       ['c', openFileTab(openFileTab(defaultRail(), 'src/a.ts', 4), 'b.ts')],
     ])
     expect(parseRails(serializeRails(rails))).toEqual(rails)
@@ -13,7 +13,7 @@ describe('session rails', () => {
 
   it('replaces what it cannot read with defaults', () => {
     for (const json of [null, '', '{', '{}', 'null', '[1, null, ["x"]]']) expect([...parseRails(json).values()].every((rail) => !rail.open), String(json)).toBe(true)
-    expect(parseRails('[["a", {"open": "yes", "tab": "gone", "diffSource": {"kind": "turn"}}]]').get('a')).toEqual(defaultRail())
+    expect(parseRails('[["a", {"open": "yes", "tab": "gone", "layout": "x", "chatCollapsed": 1, "diffSource": {"kind": "turn"}}]]').get('a')).toEqual(defaultRail())
     expect(parseRails('[["a", {"tab": "file:gone.ts", "files": [null, 3, {"path": 1}, {"path": "a.ts", "line": "x", "from": {"tab": "file:a.ts"}}, {"path": "a.ts"}]}]]').get('a')).toEqual({
       ...defaultRail(),
       files: [{ id: 'file:a.ts', path: 'a.ts', from: { open: true, tab: 'files' } }],

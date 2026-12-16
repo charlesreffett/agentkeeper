@@ -99,11 +99,11 @@ function chooseProject(value: string) {
       </PopoverContent>
     </Popover>
 
-    <div v-if="projectPath && isRepo" class="flex h-8 shrink-0 items-center overflow-hidden rounded-lg border border-border bg-muted/30">
+    <div v-if="projectPath && isRepo" class="flex h-8 shrink-0 items-center overflow-hidden rounded-lg border composer-narrow:min-w-0 composer-narrow:shrink border-border bg-muted/30">
       <Popover v-model:open="branchOpen">
         <PopoverTrigger as-child>
           <HintTooltip :label="t('sessions.launch.branch')" :disabled="branchOpen">
-            <button type="button" class="flex h-full max-w-44 items-center gap-1.5 px-2 text-xs hover:bg-muted">
+            <button type="button" class="flex h-full max-w-44 items-center composer-narrow:min-w-0 gap-1.5 px-2 text-xs hover:bg-muted">
               <GitBranch class="size-3.5 shrink-0 text-muted-foreground" />
               <span class="truncate font-mono">{{ branch || currentBranch?.name || t('sessions.launch.chooseBranch') }}</span>
               <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
@@ -128,7 +128,7 @@ function chooseProject(value: string) {
       </Popover>
       <span class="h-4 w-px bg-border" />
       <HintTooltip :label="t('sessions.launch.worktreeHint')">
-        <label class="flex h-full cursor-pointer items-center gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+        <label class="flex h-full shrink-0 cursor-pointer items-center gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
           <Checkbox :model-value="useWorktree" @update:model-value="emit('update:useWorktree', $event === true)" />
           <span>{{ t('sessions.launch.worktree') }}</span>
         </label>

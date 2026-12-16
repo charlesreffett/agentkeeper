@@ -309,6 +309,7 @@ async function launch(profile) {
       const press = async (key, modifiers) => {
         await tab('Browser').click()
         await until(async () => (await window.locator('webview.shown').count()) === 1, 'page shown')
+        await until(() => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().some((contents) => contents.getType() === 'webview' && contents.getURL() === url), `${site.url}/`), 'page loaded')
         await app.evaluate(({ webContents }, { key, modifiers, url }) => {
           const page = webContents.getAllWebContents().find((contents) => contents.getType() === 'webview' && contents.getURL() === url && !contents.isDestroyed())
           page.focus()
@@ -326,6 +327,246 @@ async function launch(profile) {
       await until(async () => (await pages()) === 0, 'page closed')
       assert.equal(await rail().count(), 1)
       await window.evaluate(() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel').openFile('src/long.ts', 5))
+    })
+
+    const pinia = (name, run, arg) => window.evaluate(([name, run, arg]) => new Function('store', 'arg', `return (${run})(store, arg)`)(document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get(name), arg), [name, run.toString(), arg])
+    const floating = () => window.getByRole('region', { name: 'Session chat' })
+    const focusButton = () => rail().getByRole('button', { name: 'Focus layout' })
+    const collapse = () => floating().getByRole('button', { name: 'Collapse chat' })
+    const bar = () => floating().locator('button[data-chat-handle]')
+    const settledBox = async () => {
+      await until(() => floating().evaluate((chat) => chat.getAnimations().length === 0 && !chat.style.transform), 'chat at rest')
+      return box(floating())
+    }
+    const space = () => box(window.locator('[data-rail-space]'))
+    const corner = async () => {
+      const [chat, around] = [await settledBox(), await space()]
+      return `${chat.y - around.y < around.y + around.height - chat.y - chat.height ? 'top' : 'bottom'} ${chat.x - around.x < around.x + around.width - chat.x - chat.width ? 'left' : 'right'}`
+    }
+    const dragChat = async (dx, dy, { release = true } = {}) => {
+      const from = await settledBox()
+      const [x, y] = [from.x + 60, from.y + 20]
+      await window.mouse.move(x, y)
+      await window.mouse.down()
+      await window.mouse.move(x + dx, y + dy, { steps: 10 })
+      if (release) await window.mouse.up()
+    }
+
+    await check('the focus layout keeps the draft, the scroll position, and a streaming turn', async () => {
+      await pinia('sessions', (store, id) => {
+        const session = store.getSession(id)
+        const event = (uuid, role, text) => ({ uuid, parentUuid: null, timestamp: new Date().toISOString(), kind: role, role, isMeta: false, isSidechain: false, model: null, content: [{ type: 'text', text }], parentToolUseId: null, systemSubtype: null })
+        const events = Array.from({ length: 40 }, (_, i) => [event(`q${i}`, 'user', `question ${i}`), event(`a${i}`, 'assistant', `answer ${i} ${'some words that wrap '.repeat(20)}`)]).flat()
+        events.push(event('last', 'user', 'go'), event('live', 'assistant', 'tick0'))
+        session.title = 'Fix the panel'
+        session.status = 'running'
+        session.events = events
+        session.agentEvents = { [id]: events }
+        let n = 0
+        window.streaming = setInterval(() => {
+          const block = session.agentEvents[id].at(-1).content[0]
+          block.text = `tick${++n}`
+          window.ticks = n
+        }, 30)
+      }, one)
+      await tab('Files').click()
+      await chat().fill('an unsent draft')
+      await window.evaluate(() => { document.querySelector('textarea').sameElement = true })
+      const intact = async (what) => {
+        assert.equal(await chat().inputValue(), 'an unsent draft', what)
+        assert.equal(await window.evaluate(() => document.querySelector('textarea').sameElement), true, `${what}: remounted`)
+        const tick = await window.evaluate(() => window.ticks)
+        await until(() => window.evaluate((tick) => Number(/tick(\d+)/.exec(document.querySelector('.pane').textContent)?.[1]) > tick + 3, tick), `${what}: still streaming`)
+      }
+      const transcript = await box(window.locator('.pane'))
+      const wheel = async (by) => {
+        await window.mouse.move(transcript.x + 200, transcript.y + 250)
+        await window.mouse.wheel(0, by)
+        await new Promise((resolve) => setTimeout(resolve, 400))
+      }
+      for (let i = 0; i < 3; i++) await wheel(20_000)
+      const before = await box(rail())
+      await intact('before')
+      await focusButton().click()
+      await intact('toggled')
+      const [chatBox, around] = [await settledBox(), await space()]
+      assert.equal(Math.round(chatBox.width), 384)
+      assert.equal(await corner(), 'bottom right')
+      assert.ok(Math.abs((await box(rail())).width - around.width) <= 1)
+      const atEnd = () => until(() => floating().getByText(/^tick\d+$/).last().evaluate((el, limit) => el.getBoundingClientRect().bottom <= limit + 2, around.y + around.height), 'the newest text is in view')
+      await atEnd()
+      await shoot('focus')
+      await dragChat(-300, 0)
+      assert.equal(await corner(), 'bottom left')
+      await intact('moved')
+      await collapse().click()
+      assert.equal(Math.round((await settledBox()).height), 40)
+      assert.equal(await bar().evaluate((el) => document.activeElement === el), true)
+      await intact('collapsed')
+      await shoot('collapsed')
+      await bar().click()
+      assert.ok((await settledBox()).height > 300)
+      assert.equal(await chat().evaluate((el) => document.activeElement === el), true)
+      await intact('expanded')
+      await atEnd()
+      await focusButton().click()
+      await floating().waitFor({ state: 'detached' })
+      await intact('split again')
+      assert.ok(Math.abs((await box(rail())).width - before.width) <= 1, 'the panel gets its width back')
+
+      await window.evaluate(() => clearInterval(window.streaming))
+      const topMessage = () => window.evaluate(() => {
+        const list = [...document.querySelectorAll('.pane *')].find((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > 3000)
+        const { left, top, width } = list.getBoundingClientRect()
+        return [...list.querySelectorAll('p')].filter((p) => p.getBoundingClientRect().bottom > top).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.textContent.trim().split(' ').slice(0, 2).join(' ')
+      })
+      await wheel(-4000)
+      const reading = await topMessage()
+      for (const layout of ['focus', 'split']) {
+        await focusButton().click()
+        await until(async () => (await topMessage()) === reading, `${layout}: still at "${reading}"`)
+      }
+    })
+
+    await check('the floating chat snaps, springs back, and resizes', async () => {
+      await pinia('rightPanel', (store) => store.placeChat({ side: 'right', edge: 'bottom', height: 0.65 }))
+      await window.keyboard.press('ControlOrMeta+Shift+F')
+      const rest = await settledBox()
+      await dragChat(-60, -30)
+      assert.deepEqual(await settledBox(), rest, 'springs back')
+      await dragChat(-120, -2000, { release: false })
+      const [held, around] = [await box(floating()), await space()]
+      assert.ok(Math.abs(held.y - around.y - 12) <= 1 && Math.abs(rest.x - held.x - 120) <= 1, 'stays inside while dragged')
+      await window.mouse.up()
+      assert.equal(await corner(), 'top left')
+      await dragChat(300, 150)
+      assert.equal(await corner(), 'bottom right')
+
+      const dragEdge = async (to) => {
+        const edge = await box(floating().getByRole('separator', { name: 'Resize chat' }))
+        await window.mouse.move(edge.x + 100, edge.y + 2)
+        await window.mouse.down()
+        await window.mouse.move(edge.x + 100, to + 2, { steps: 8 })
+        await window.mouse.up()
+        return settledBox()
+      }
+      const taller = await dragEdge(rest.y - 50)
+      assert.ok(Math.abs(taller.height - rest.height - 50) <= 2, `${rest.height} -> ${taller.height}`)
+      assert.ok(Math.abs((await dragEdge(around.y + around.height)).height - 320) <= 1, 'keeps a usable height')
+      await chat().fill('/')
+      await shoot('short')
+      const list = await box(floating().getByText('navigate').first())
+      assert.ok(list.y > around.y, 'the command list is inside the chat')
+      await chat().fill(Array.from({ length: 30 }, () => 'a long draft').join('\n'))
+      const [send, short] = [await box(floating().getByRole('button', { name: 'Browse commands' })), await box(floating())]
+      assert.ok(send.y + send.height <= short.y + short.height, 'a long draft leaves the buttons in view')
+      await chat().fill('an unsent draft')
+      assert.ok(Math.abs((await dragEdge(0)).height - around.height + 24) <= 1, 'fills the height')
+      await dragChat(-300, 400)
+      assert.equal((await settledBox()).x < around.x + 100, true)
+      await resize(1300)
+      assert.ok(Math.abs((await settledBox()).height - (await space()).height + 24) <= 1)
+      await resize(1500)
+      await floating().getByRole('separator', { name: 'Resize chat' }).focus()
+      for (let i = 0; i < 8; i++) await window.keyboard.press('ArrowDown')
+      assert.ok((await settledBox()).height < around.height - 150)
+    })
+
+    await check('its menu moves it, and pickers are reachable and not cut off', async () => {
+      const menu = async (item) => {
+        await floating().getByRole('button', { name: 'Session actions' }).click()
+        await floating().getByRole('button', { name: item, exact: true }).click()
+      }
+      await menu('Move to right')
+      assert.equal(await corner(), 'bottom right')
+      await menu('Move to top')
+      assert.equal(await corner(), 'top right')
+      await menu('Move to bottom')
+      const outer = await settledBox()
+      const pickers = floating().locator('button[aria-haspopup]')
+      const inView = async (button) => {
+        const found = await box(button)
+        assert.ok(found.x >= outer.x && found.x + found.width <= outer.x + outer.width && found.y + found.height <= outer.y + outer.height, await button.innerText())
+      }
+      for (const button of await pickers.all()) await inView(button)
+      await floating().getByRole('button', { name: /^Reply language/ }).click()
+      const popover = window.locator('[data-reka-popper-content-wrapper]').last()
+      const open = await box(popover)
+      assert.ok(open.width > 300)
+      // What is drawn at the popover's corners is the popover, so nothing clips or covers it.
+      for (const [x, y] of [[open.x + 8, open.y + 8], [open.x + open.width - 8, open.y + open.height - 8]]) {
+        assert.equal(await popover.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [x, y]), true, `${x},${y}`)
+      }
+      await shoot('picker')
+      await window.keyboard.press('Escape')
+      await floating().getByRole('button', { name: 'Details', exact: true }).click()
+      await window.keyboard.press('Escape')
+    })
+
+    await check('the bar tells a click from a drag and stands out for an approval', async () => {
+      await collapse().click()
+      await dragChat(-300, -300)
+      assert.equal(await corner(), 'top left')
+      assert.equal(await bar().count(), 1, 'a drag does not expand it')
+      const approvals = (pending) => window.evaluate(({ id, pending }) => {
+        const provides = document.querySelector('#app').__vue_app__._context.provides
+        provides.VUE_QUERY_CLIENT.setQueryData(['approvals', 'pending'], pending ? [{ id: 'x', sessionLocalId: id, agentLocalId: id, agentLabel: null, status: 'pending', request: { id: 'x', kind: 'command', title: 'Run a command', command: 'ls\n'.repeat(60), options: [{ id: 'ok', label: 'Allow it', decision: 'allow', scope: 'once' }] } }] : [])
+      }, { id: one, pending })
+      await approvals(true)
+      await bar().getByText('Awaiting approval').waitFor()
+      assert.equal(await bar().count(), 1, 'it does not expand by itself')
+      await shoot('approval-bar')
+      await pinia('rightPanel', (store) => store.placeChat({ height: 0.1 }))
+      await bar().click()
+      const allow = floating().getByRole('button', { name: 'Allow it' })
+      await allow.scrollIntoViewIfNeeded()
+      const [button, outer] = [await box(allow), await settledBox()]
+      assert.ok(button.y + button.height <= outer.y + outer.height, 'the answer can be reached in a short chat')
+      await shoot('approval')
+      await approvals(false)
+      await pinia('rightPanel', (store) => store.placeChat({ height: 0.65 }))
+    })
+
+    await check('it floats over a live page and drags across it', async () => {
+      await pinia('rightPanel', (store) => store.placeChat({ side: 'right', edge: 'bottom' }))
+      const opened = await window.evaluate(({ id, url }) => window.agentkeeper.browser.open({ sessionLocalId: id, projectPath: null, url }), { id: one, url: `${site.url}/` })
+      await pinia('rightPanel', (store, [id, tab]) => { store.browserTabs[id] = tab }, [one, opened.id])
+      await tab('Browser').click()
+      await until(async () => (await window.locator('webview.shown').count()) === 1, 'page shown')
+      const over = await settledBox()
+      assert.equal(await floating().evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [over.x + 190, over.y + 100]), true)
+      await shoot('page')
+      await dragChat(-500, 0)
+      assert.equal(await corner(), 'bottom left')
+    })
+
+    await check('reduced motion snaps at once, and a narrow window still fits the chat', async () => {
+      await window.emulateMedia({ reducedMotion: 'reduce' })
+      await dragChat(500, 0)
+      assert.equal(await floating().evaluate((el) => el.getAnimations().length), 0)
+      assert.equal(await corner(), 'bottom right')
+      await window.emulateMedia({ reducedMotion: null })
+      await resize(950)
+      const [chatBox, around, panel] = [await settledBox(), await space(), await box(rail())]
+      assert.ok(chatBox.x >= around.x && chatBox.x + chatBox.width <= around.x + around.width)
+      assert.ok(Math.abs(panel.width - around.width) <= 1)
+      await shoot('focus-narrow')
+      await resize(1500)
+      await toggle().click()
+      await floating().waitFor({ state: 'detached' })
+      assert.ok((await box(chat())).width > 600, 'closing the panel gives the chat everything')
+      await toggle().click()
+      await floating().waitFor()
+      await go(`#/sessions/${two}`)
+      await floating().waitFor({ state: 'detached' })
+      await focusButton().click()
+      const draft = await settledBox()
+      const worktree = await box(floating().getByText('Worktree', { exact: true }).last())
+      assert.ok(worktree.x + worktree.width <= draft.x + draft.width, 'a new session can be set up in the narrow column')
+      await shoot('draft')
+      await focusButton().click()
+      await go(`#/sessions/${one}`)
+      await floating().waitFor()
     })
 
     await check('a restart keeps the width and what each session had open', async () => {

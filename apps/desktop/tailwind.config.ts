@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss'
+import plugin from 'tailwindcss/plugin'
 import animate from 'tailwindcss-animate'
 import typography from '@tailwindcss/typography'
 
@@ -72,5 +73,10 @@ export default {
   		}
   	}
   },
-  plugins: [animate, typography],
+  plugins: [
+    animate,
+    typography,
+    // The floating chat, and the chat at its narrowest beside the right panel.
+    plugin(({ addVariant }) => addVariant('composer-narrow', '@container composer (width < 30rem)')),
+  ],
 } satisfies Config

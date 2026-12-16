@@ -51,7 +51,7 @@ watch(
   <div
     class="absolute bottom-full left-0 right-0 mb-1 z-50 rounded-lg border border-popover-border bg-popover shadow-overlay overflow-hidden"
   >
-    <ul ref="listRef" class="max-h-60 overflow-y-auto">
+    <ul ref="listRef" class="max-h-[min(15rem,var(--chat-list-room,15rem))] overflow-y-auto">
       <li
         v-for="(item, i) in suggestions"
         :key="`${item.source}:${item.name}`"

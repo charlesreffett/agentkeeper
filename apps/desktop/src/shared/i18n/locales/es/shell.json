@@ -163,7 +163,8 @@
     "files": "Archivos",
     "gitChanges": "Cambios Git",
     "noFiles": "Sin archivos",
-    "browser": "Navegador"
+    "browser": "Navegador",
+    "focus": "Vista centrada en el panel"
   },
   "file": {
     "loading": "Cargando archivo…",

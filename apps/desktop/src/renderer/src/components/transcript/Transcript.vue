@@ -98,6 +98,17 @@ defineExpose({
   scrollTo(offset: number) {
     listRef.value?.scrollTo(offset)
   },
+  /** The message at the top of the view, and how far through it the view starts. */
+  getAnchor(): { index: number; share: number } | null {
+    const h = listRef.value
+    if (!h || !renderItems.value.length) return null
+    const index = h.findItemIndex(h.scrollOffset)
+    return { index, share: (h.scrollOffset - h.getItemOffset(index)) / (h.getItemSize(index) || 1) }
+  },
+  scrollToAnchor({ index, share }: { index: number; share: number }) {
+    const h = listRef.value
+    h?.scrollToIndex(index, { align: 'start', offset: share * h.getItemSize(index) })
+  },
   getScrollMetrics(): { offset: number; scrollSize: number; viewportSize: number } | null {
     const h = listRef.value
     if (!h) return null

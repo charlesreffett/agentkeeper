@@ -1,6 +1,6 @@
 # Right rail
 
-Status: phases 1 and 2 built, 2026-12-16. Product ideas beyond the baseline are still to be
+Status: phases 1 to 4 built, 2026-12-16. Product ideas beyond the baseline are still to be
 added (see "Open").
 
 Turn the app panel (`RightPanel`: Files, Git, Diff, Browser) into a session-scoped rail
@@ -180,19 +180,26 @@ Each phase is one PR and works without the next.
 | `Cmd/Ctrl+Shift+B` | Show or hide the rail |
 | `Cmd/Ctrl+Shift+E` | Files |
 | `Cmd/Ctrl+Shift+D` | Diff |
+| `Cmd/Ctrl+Shift+F` | Focus layout (phase 3) |
 | `Cmd/Ctrl+W` | Close the file tab or browser page |
 
-### 3. Focus layout
+### 3. Focus layout (built)
 
-- Add the layout toggle, the floating chat, and a shortcut.
-- Make the composer and its pickers usable at the narrow width.
-- Unit test the snap decision (start, pointer position, height, result) as a
-  pure function.
+- `FloatingChat.vue` wraps the session view in both layouts and only changes its own
+  CSS, so the draft, scroll position, and streaming turn carry on. The toggle is at the end
+  of the rail's tab strip.
+- `lib/floatingChat.ts` has the snap decision and the height limits. Layout and collapsed
+  are per session in `lib/sessionRail.ts`; side, edge, and height are app-wide.
+- The chat is 24rem wide and at least 20rem high. It must have no `transform` at rest: one
+  would contain and clip the composer's popovers.
+- Collapsed, the chat is hidden with `visibility` and keeps its size, so the transcript
+  keeps its place.
+- The composer is a size container. Below 30rem, which includes the split layout at its
+  narrowest, the `composer-narrow` Tailwind variant gives it two rows and icon-only pickers.
+- The bar stands out for pending approvals. The app has no separate signal for a question,
+  so one asked in plain text looks like any finished turn.
 
-Done when a streaming turn and an unsent draft survive toggling, moving, and
-collapsing.
-
-### 4. Focus layout over the browser
+### 4. Focus layout over the browser (built with phase 3)
 
 Browser pages are `<webview>` elements, so app HTML can be drawn over them
 ([security/browser.md](../security/browser.md)). Two rules for the floating chat:
@@ -201,8 +208,6 @@ Browser pages are `<webview>` elements, so app HTML can be drawn over them
   `<webview>` reloads it. The page follows whichever element has
   `anchor-name: --browser-page`.
 - The chat needs a `z-index` above that layer.
-
-Done when the chat floats over a live page, and dragging it across the page works.
 
 ### 5. Agents
 

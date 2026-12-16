@@ -163,7 +163,8 @@
     "files": "Files",
     "gitChanges": "Git Changes",
     "noFiles": "No files",
-    "browser": "Browser"
+    "browser": "Browser",
+    "focus": "Focus layout"
   },
   "file": {
     "loading": "Loading file…",

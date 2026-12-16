@@ -78,11 +78,31 @@ describe('right panel', () => {
     expect([restarted.open, restarted.activeTab, restarted.files]).toEqual([false, 'files', []])
   })
 
+  it('keeps the layout per session, and the chat placement for all of them', () => {
+    const panel = launch()
+    panel.toggleFocus()
+    expect([panel.open, panel.focused]).toEqual([true, true])
+    panel.chatCollapsed = true
+    panel.placeChat({ side: 'left', height: 0.4 })
+    panel.open = false
+    expect(panel.focused).toBe(false)
+    visit('b')
+    panel.reveal('git')
+    expect([panel.focused, panel.chatCollapsed]).toEqual([false, false])
+    visit('a')
+    const restarted = launch()
+    restarted.reveal('diff')
+    expect([restarted.focused, restarted.chatCollapsed, restarted.chatPlacement]).toEqual([true, true, { side: 'left', edge: 'bottom', height: 0.4 }])
+    restarted.toggleFocus()
+    expect([restarted.open, restarted.focused]).toEqual([true, false])
+  })
+
   it('does nothing without a session', () => {
     visit(null)
     const panel = launch()
     panel.openFile('src/a.ts')
     panel.reveal('git')
+    panel.toggleFocus()
     panel.open = true
     expect(panel.open).toBe(false)
     expect(saved.size).toBe(0)

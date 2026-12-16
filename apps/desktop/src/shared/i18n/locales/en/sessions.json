@@ -512,5 +512,21 @@
     "region": "Pending approvals",
     "alwaysAllow": "Always allow “{prefix}” here",
     "alwaysAllowConfirm": "Add a project rule that allows “{prefix}” commands without asking? You can change it in Settings → Command policy."
+  },
+  "floating": {
+    "chat": "Session chat",
+    "expand": "Expand chat",
+    "collapse": "Collapse chat",
+    "resize": "Resize chat",
+    "moveLeft": "Move to left",
+    "moveRight": "Move to right",
+    "moveTop": "Move to top",
+    "moveBottom": "Move to bottom",
+    "at": {
+      "top-left": "Chat at the top left",
+      "top-right": "Chat at the top right",
+      "bottom-left": "Chat at the bottom left",
+      "bottom-right": "Chat at the bottom right"
+    }
   }
 }

@@ -2,7 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Hammer,
+  Minus,
   MoreHorizontal,
   ShieldCheck,
 } from '@/components/icons/app-icons'
@@ -25,7 +30,10 @@ import SessionContextDialog from '@/components/session/SessionContextDialog.vue'
 import UsageLimitBanner from '@/components/session/UsageLimitBanner.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
 import type { ScopeOption } from '@/composables/usePageScope'
+import { useRightPanelStore } from '@/stores/rightPanel'
 import { useSessionStore } from '@/stores/sessions'
+import { liveSessionTitle } from '@/lib/sessionTitle'
+import { useResizeObserver } from '@vueuse/core'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionApprovals } from '@/composables/useApprovals'
 import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
@@ -53,6 +61,8 @@ const rewriteError = ref<string | null>(null)
 
 const props = defineProps<{
   liveId: string
+  /** The chat floats over the right panel, in a narrow column. */
+  floating?: boolean
   midTurnDelivery?: 'queue' | 'steer'
   composerPredictionsEnabled?: boolean
 }>()
@@ -60,6 +70,7 @@ const props = defineProps<{
 const router = useRouter()
 const taskCleanup = useTaskCleanup()
 const store = useSessionStore()
+const rightPanel = useRightPanelStore()
 const { projects, pickAndAdd } = useProjectsQuery()
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
 
@@ -267,6 +278,8 @@ async function pickContextProject(): Promise<void> {
 interface TranscriptExpose {
   scrollToEnd: () => void
   scrollTo: (offset: number) => void
+  getAnchor: () => { index: number; share: number } | null
+  scrollToAnchor: (anchor: { index: number; share: number }) => void
   getScrollMetrics: () => { offset: number; scrollSize: number; viewportSize: number } | null
 }
 
@@ -300,6 +313,19 @@ async function scrollToBottom() {
     transcriptRef.value?.scrollToEnd()
   })
 }
+
+const transcriptArea = ref<HTMLElement | null>(null)
+useResizeObserver(transcriptArea, () => { if (isAtBottom.value) void scrollToBottom() })
+// Every message reflows to the other layout's width, so the same offset is a different place.
+watch(() => props.floating, () => {
+  const anchor = isAtBottom.value ? null : transcriptRef.value?.getAnchor()
+  if (!anchor) return
+  const id = selectedAgentLocalId.value
+  // The list measures the new heights in the first frame.
+  void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (id === selectedAgentLocalId.value) transcriptRef.value?.scrollToAnchor(anchor)
+  })))
+})
 
 function goToNewMessages() {
   transcriptRef.value?.scrollTo(Math.max(0, firstNewScrollHeight.value - 40))
@@ -619,6 +645,11 @@ async function endRoot() {
   await store.terminate(props.liveId)
 }
 
+function moveChat(change: Parameters<typeof rightPanel.placeChat>[0]) {
+  actionsMenuOpen.value = false
+  rightPanel.placeChat(change)
+}
+
 function removeFromList() {
   actionsMenuOpen.value = false
   store.dismiss(props.liveId)
@@ -840,14 +871,19 @@ const streamingEventUuid = computed((): string | undefined => {
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
 
       <!-- Header -->
-      <header class="border-b border-border px-3 h-10 shrink-0 flex items-center gap-2">
+      <header
+        class="border-b border-border px-3 h-10 shrink-0 flex items-center gap-2"
+        :class="floating && 'cursor-grab touch-none select-none'"
+        :data-chat-handle="floating ? '' : undefined"
+      >
 
         <!-- Pills + actions -->
-        <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
+        <div class="flex min-w-0 items-center gap-1.5 overflow-hidden" :class="floating && 'flex-1'">
+          <span v-if="floating" class="min-w-0 flex-1 truncate text-xs font-medium">{{ (rootSession && liveSessionTitle(rootSession)) ?? contextScopeLabel }}</span>
           <!-- Context control — colored badge, click to change the session's
                project context (draft re-targets, live starts a new session) -->
           <ScopeBar
-            v-if="!isDraft"
+            v-if="!isDraft && !floating"
             v-model:open="contextOpen"
             :scope="contextPath"
             :options="contextOptions"
@@ -860,7 +896,7 @@ const streamingEventUuid = computed((): string | undefined => {
 
           <!-- Ticket pill — always from root session -->
           <span
-            v-if="rootSession?.workItem"
+            v-if="rootSession?.workItem && !floating"
             class="inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-muted text-muted-foreground"
           >
             {{ rootSession.workItem.externalRef }}
@@ -885,7 +921,7 @@ const streamingEventUuid = computed((): string | undefined => {
             {{ t('sessions.live.continueConversation') }}
           </button>
           <template v-else-if="!isDraft">
-            <button class="min-w-0 truncate rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            <button v-if="!floating" class="min-w-0 truncate rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
               @click="contextDialog?.show()">{{ t('sessions.live.sessionContext') }}</button>
             <SessionContextDialog ref="contextDialog" :key="selectedAgentLocalId" :id="selectedRole?.localId ?? session.localId"
               @busy="switchingTarget = $event" @switched="(model, harness) => !isAgencySession && rememberModel(model, harness)" />
@@ -906,11 +942,37 @@ const streamingEventUuid = computed((): string | undefined => {
               <button
                 class="p-1 rounded text-muted-foreground hover:text-foreground transition-colors"
                 :title="t('sessions.live.sessionActions')"
+                :aria-label="t('sessions.live.sessionActions')"
               >
                 <MoreHorizontal class="size-3.5" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" class="w-44 p-1">
+            <PopoverContent align="end" :collision-padding="8" class="w-44 p-1">
+              <template v-if="floating">
+                <button
+                  class="flex w-full items-center gap-2 text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
+                  @click="moveChat({ side: rightPanel.chatPlacement.side === 'left' ? 'right' : 'left' })"
+                >
+                  <component :is="rightPanel.chatPlacement.side === 'left' ? ArrowRight : ArrowLeft" class="size-3.5" />
+                  {{ rightPanel.chatPlacement.side === 'left' ? t('sessions.floating.moveRight') : t('sessions.floating.moveLeft') }}
+                </button>
+                <button
+                  v-if="rightPanel.chatPlacement.height < 1"
+                  class="flex w-full items-center gap-2 text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
+                  @click="moveChat({ edge: rightPanel.chatPlacement.edge === 'top' ? 'bottom' : 'top' })"
+                >
+                  <component :is="rightPanel.chatPlacement.edge === 'top' ? ArrowDown : ArrowUp" class="size-3.5" />
+                  {{ rightPanel.chatPlacement.edge === 'top' ? t('sessions.floating.moveBottom') : t('sessions.floating.moveTop') }}
+                </button>
+                <div class="my-1 border-t border-border/50" />
+                <button
+                  v-if="!isDraft && !canReopen"
+                  class="w-full text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
+                  @click="actionsMenuOpen = false; contextDialog?.show()"
+                >
+                  {{ t('sessions.live.sessionContext') }}
+                </button>
+              </template>
               <!-- Interrupt — only when root session is actively running -->
               <button
                 v-if="rootIsRunning"
@@ -951,23 +1013,35 @@ const streamingEventUuid = computed((): string | undefined => {
               </button>
             </PopoverContent>
           </Popover>
+          <button
+            v-if="floating"
+            type="button"
+            class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            :title="t('sessions.floating.collapse')"
+            :aria-label="t('sessions.floating.collapse')"
+            @click="rightPanel.chatCollapsed = true"
+          >
+            <Minus class="size-3.5" />
+          </button>
         </div>
       </header>
 
       <!-- "Working in" strip — the session's context at a glance -->
-      <div v-if="!isDraft" class="border-b border-border/50 px-4 py-1 shrink-0 flex items-center gap-2 text-[11px] text-muted-foreground">
+      <div v-if="!isDraft" class="border-b border-border/50 px-4 py-1 shrink-0 flex items-center gap-2 text-[11px] text-muted-foreground" :class="floating && 'overflow-x-auto empty:hidden'">
         <span
-          v-if="contextScopeColor"
+          v-if="contextScopeColor && !floating"
           class="size-2 rounded-full shrink-0"
           :style="{ backgroundColor: contextScopeColor }"
         />
         <template v-if="isNoProject">
-          <span>{{ t('sessions.live.noRepositoryAttached') }}</span>
+          <span v-if="!floating">{{ t('sessions.live.noRepositoryAttached') }}</span>
         </template>
         <template v-else>
-          <span class="font-medium text-foreground">{{ contextScopeLabel }}</span>
-          <span v-if="rootSession?.branch" class="font-mono shrink-0 whitespace-nowrap">· {{ rootSession.branch }}</span>
-          <span class="font-mono truncate min-w-0">· {{ contextPath }}</span>
+          <template v-if="!floating">
+            <span class="font-medium text-foreground">{{ contextScopeLabel }}</span>
+            <span v-if="rootSession?.branch" class="font-mono shrink-0 whitespace-nowrap">· {{ rootSession.branch }}</span>
+            <span class="font-mono truncate min-w-0">· {{ contextPath }}</span>
+          </template>
           <ProjectActionsBar
             v-if="rootSession?.projectPath && !isGeneralProject(rootSession.projectPath)"
             class="ml-auto shrink-0"
@@ -978,7 +1052,7 @@ const streamingEventUuid = computed((): string | undefined => {
       </div>
 
       <!-- Transcript area -->
-      <div class="flex-1 relative min-h-0">
+      <div ref="transcriptArea" class="flex-1 relative min-h-0">
         <div class="h-full flex flex-col overflow-hidden">
           <div v-if="soloRole" class="mx-auto flex w-full max-w-4xl items-center gap-3 border-b p-3 text-xs">
             <span class="flex-1">{{ t('sessions.live.teamPaused', { role: soloRole.roleName, harness: soloRole.harnessId }) }}</span>
@@ -986,7 +1060,8 @@ const streamingEventUuid = computed((): string | undefined => {
           </div>
           <section
             v-if="pendingApprovals.length"
-            class="max-w-4xl mx-auto w-full shrink-0 space-y-3 px-6 pt-4"
+            class="max-w-4xl mx-auto w-full min-h-0 space-y-3 overflow-y-auto px-6 pt-4"
+            :class="floating && '!px-3'"
             :aria-label="t('sessions.approval.region')"
           >
             <ApprovalCard
@@ -1158,9 +1233,9 @@ const streamingEventUuid = computed((): string | undefined => {
           <span v-if="agenciesBlocked" class="text-[11px] text-destructive shrink-0">
             {{ t('sessions.live.agenciesUnsupported', { harness: session.harnessId }) }}
           </span>
-          <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <span class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
           <SessionLanguagePicker :model-value="sessionLanguage" @update:model-value="changeResponseLanguage" />
-          <span v-if="showEffort" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <span v-if="showEffort" class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
           <EffortPicker
             v-if="showEffort"
             :model-value="session.effort ?? ''"
@@ -1170,7 +1245,7 @@ const streamingEventUuid = computed((): string | undefined => {
             include-default
             @update:model-value="changeEffort"
           />
-          <span v-if="!isAgencySession && supportsSessionPolicies" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <span v-if="!isAgencySession && supportsSessionPolicies" class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
           <SessionControlPicker
             v-if="!isAgencySession && supportsSessionPolicies"
             :model-value="selectedPermissionPolicy"
@@ -1181,7 +1256,7 @@ const streamingEventUuid = computed((): string | undefined => {
           >
             <template #icon><ShieldCheck class="size-3.5 shrink-0" /></template>
           </SessionControlPicker>
-          <span v-if="!isAgencySession && planMode" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <span v-if="!isAgencySession && planMode" class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
           <SessionControlPicker
             v-if="!isAgencySession && planMode"
             :model-value="selectedInteractionMode"

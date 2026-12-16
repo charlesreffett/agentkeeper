@@ -437,8 +437,8 @@ defineExpose({
 </script>
 
 <template>
-  <div class="bg-card/50">
-    <div class="max-w-4xl mx-auto p-4">
+  <div class="bg-card/50 [container:composer/inline-size]">
+    <div class="max-w-4xl mx-auto p-4 composer-narrow:p-2">
       <slot name="queue" />
       <div class="relative">
         <FileMentionList
@@ -455,7 +455,7 @@ defineExpose({
           @select="applyInvocable"
           @close="ac.close()"
         />
-        <div v-if="$slots.context" class="relative z-10 ml-5 -mb-px flex w-fit max-w-[calc(100%-2.5rem)] items-center rounded-t-xl border border-border bg-card px-1.5 py-1 shadow-sm">
+        <div v-if="$slots.context" class="relative z-10 ml-5 -mb-px flex w-fit max-w-[calc(100%-2.5rem)] composer-narrow:ml-2 composer-narrow:max-w-[calc(100%-1rem)] items-center rounded-t-xl border border-border bg-card px-1.5 py-1 shadow-sm">
           <slot name="context" />
         </div>
         <div
@@ -518,7 +518,7 @@ defineExpose({
             v-model="text"
             :placeholder="placeholder ?? defaultPlaceholder"
             :disabled="disabled"
-            class="w-full [field-sizing:content] [min-block-size:calc(1lh+1.75rem)] [max-block-size:240px] resize-none overflow-y-auto bg-transparent px-4 py-3.5 text-[15px] leading-relaxed focus:outline-none disabled:opacity-60 font-sans"
+            class="w-full [field-sizing:content] [min-block-size:calc(1lh+1.75rem)] [max-block-size:min(240px,var(--chat-draft-room,240px))] resize-none overflow-y-auto bg-transparent px-4 py-3.5 text-[15px] leading-relaxed focus:outline-none disabled:opacity-60 font-sans"
             @keydown="onKeyDown"
             @input="syncCaret"
             @click="syncCaret"
@@ -528,8 +528,8 @@ defineExpose({
             @focus="onComposerFocus"
             @paste="handlePaste"
           />
-          <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5">
-            <div class="flex items-center gap-1.5 min-w-0 overflow-x-auto">
+          <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5 composer-narrow:flex-wrap composer-narrow:gap-y-1">
+            <div class="flex items-center gap-1.5 min-w-0 overflow-x-auto composer-narrow:basis-full composer-narrow:gap-0.5">
               <HintTooltip :label="t('sessions.composer.attachFiles')">
                 <button
                   type="button"
@@ -544,7 +544,7 @@ defineExpose({
               </HintTooltip>
               <slot name="toolbar-left" />
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="ml-auto flex items-center gap-2 shrink-0">
               <HintTooltip :label="t('sessions.composer.commandsAndSkills')" shortcut="/">
                 <button
                   type="button"

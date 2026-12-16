@@ -4,6 +4,7 @@ export const RAIL_SHORTCUTS = {
   toggle: 'Mod+Shift+B', // i18n-ignore: key names
   files: 'Mod+Shift+E', // i18n-ignore: key names
   diff: 'Mod+Shift+D', // i18n-ignore: key names
+  focus: 'Mod+Shift+F', // i18n-ignore: key names
   close: 'Mod+W', // i18n-ignore: key names
 } as const
 export type RailShortcut = keyof typeof RAIL_SHORTCUTS

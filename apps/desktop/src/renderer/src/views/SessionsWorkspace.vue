@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import LiveSessionView from '@/views/LiveSessionView.vue'
+import FloatingChat from '@/components/session/FloatingChat.vue'
 import RightPanel from '@/components/RightPanel.vue'
 import SessionsSidebar from '@/components/session/SessionsSidebar.vue'
 import SessionsWelcome from '@/views/SessionsWelcome.vue'
@@ -29,6 +30,7 @@ const repositoryPath = computed(() => {
 useRailShortcuts((action) => {
   if (!sessionExists.value) return false
   if (action === 'toggle') rightPanel.open = !rightPanel.open
+  else if (action === 'focus') rightPanel.toggleFocus()
   else if (action !== 'close') rightPanel.reveal(action)
   else if (rightPanel.open && rightPanel.files.some((file) => file.id === rightPanel.activeTab)) rightPanel.closeTab(rightPanel.activeTab)
   else return false
@@ -101,6 +103,8 @@ const settings = ref<AppSettings>({
 const loading = ref(false)
 
 const sessionExists = computed(() => !!id.value && !!sessionStore.getSession(id.value))
+
+const floating = computed(() => sessionExists.value && rightPanel.focused)
 
 async function ensureSession(localId: string) {
   if (!localId || sessionStore.getSession(localId)) return
@@ -182,10 +186,11 @@ onUnmounted(() => {
 
     <!-- ── Center column ─────────────────────────────────────────────────── -->
     <div data-rail-space class="rail-space relative flex min-w-0 flex-1 overflow-hidden">
-      <div class="isolate flex-1 min-w-0 overflow-hidden">
+      <FloatingChat :floating="floating" :session-id="id">
         <LiveSessionView
           v-if="sessionExists"
           :live-id="id"
+          :floating="floating"
           :composer-predictions-enabled="settings.composerPredictionsEnabled"
           :mid-turn-delivery="settings.midTurnDelivery"
         />
@@ -211,7 +216,7 @@ onUnmounted(() => {
             {{ t('sessions.workspace.back') }}
           </Button>
         </div>
-      </div>
+      </FloatingChat>
       <RightPanel v-if="sessionExists && rightPanel.open" :project-path="repositoryPath" />
     </div>
   </div>
@@ -219,6 +224,7 @@ onUnmounted(() => {
 
 <style scoped>
 .rail-space {
-  container: rail-space / inline-size;
+  /* Both axes: the floating chat's height is a share of this one's. */
+  container: rail-space / size;
 }
 </style>
