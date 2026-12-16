@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { useEventListener } from '@vueuse/core'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useBrowserPages } from '@/composables/useBrowserTabs'
 import { createFocusKeeper } from '@/lib/agentFocus'
 import { useRightPanelStore } from '@/stores/rightPanel'
@@ -16,6 +17,16 @@ onBeforeUnmount(window.agentkeeper.browser.onAgentClick(({ tabId, clicking }) =>
   void window.agentkeeper.browser.agentClickNoted(tabId)
 }))
 
+// A page takes every pointer event over it, even from an element that captured
+// the pointer. A drag that starts in the app has to be able to cross one.
+const pressed = ref(false)
+useEventListener(window, 'pointerdown', (event) => { pressed.value = event.button === 0 }, { capture: true })
+// The release can go missing, for example into a native menu.
+useEventListener(window, 'pointermove', (event) => { if (!event.buttons) pressed.value = false }, { capture: true, passive: true })
+useEventListener(window, ['pointerup', 'pointercancel'], () => { pressed.value = false }, { capture: true })
+// Not captured: that would also report every element in the app losing focus.
+useEventListener(window, 'blur', () => { pressed.value = false })
+
 function closed(tabId: string) {
   void window.agentkeeper.browser.close(tabId)
 }
@@ -31,7 +42,7 @@ function closed(tabId: string) {
     :aria-hidden="page.tabId !== store.shownBrowserTab"
     :data-browser-tab="page.tabId"
     class="page"
-    :class="page.tabId === store.shownBrowserTab ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page'"
+    :class="[page.tabId === store.shownBrowserTab ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page', pressed && 'pointer-events-none']"
     @close="closed(page.tabId)"
   />
 </template>

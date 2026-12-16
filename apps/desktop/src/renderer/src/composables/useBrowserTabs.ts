@@ -13,7 +13,7 @@ export async function openBrowserTab(session: BrowserSession, url: string): Prom
   const projectPath = session.projectPath && !isGeneralProject(session.projectPath) ? session.projectPath : null
   const tab = await window.agentkeeper.browser.open({ sessionLocalId: session.localId, projectPath, url })
   store.browserTabs[session.localId] = tab.id
-  store.reveal('browser')
+  store.reveal('browser', session.localId)
   return tab
 }
 

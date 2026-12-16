@@ -49,7 +49,7 @@ browser, the system browser, or ask every time.
 
 Hold Command (Ctrl on Windows and Linux) while clicking to use the other destination.
 Opening the system browser always asks for confirmation, and so does any link a plugin
-opens. Without an open session, links
+opens. Outside the sessions view, links
 go to the system browser.
 
 ## Agent tools

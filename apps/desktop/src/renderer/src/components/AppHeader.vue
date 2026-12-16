@@ -7,18 +7,19 @@ import {
 } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
 import { SidebarTrigger } from '@/components/ui/sidebar'
-import { useLayoutStore } from '@/stores/layout'
+import { useRightPanelStore } from '@/stores/rightPanel'
 import { useTerminalStore } from '@/stores/terminalStore'
 import { cn } from '@/lib/utils'
 import { useRoute } from 'vue-router'
-import { isSettingsRoute } from '@/lib/settingsShell'
+import { isSessionRoute, isSettingsRoute } from '@/lib/settingsShell'
 
-const layoutStore = useLayoutStore()
+const rightPanel = useRightPanelStore()
 const terminalStore = useTerminalStore()
 const route = useRoute()
 
 const isMacOS = computed(() => navigator.userAgent.includes('Macintosh'))
 const isSettings = computed(() => isSettingsRoute(route.path))
+const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.sessionId)
 </script>
 
 <template>
@@ -41,13 +42,15 @@ const isSettings = computed(() => isSettingsRoute(route.path))
       </Button>
       <!-- Right panel toggle -->
       <Button
-        v-if="!isSettings"
+        v-if="hasRightPanel"
         variant="ghost"
         size="icon"
-        :aria-label="t('shell.header.toggleContextPanel')"
-        :class="cn('h-7 w-7', layoutStore.rightPanelOpen && 'bg-accent text-accent-foreground')"
+        :aria-label="t('shell.header.toggleRightPanel')"
+        :title="t('shell.header.toggleRightPanel')"
+        :aria-pressed="rightPanel.open"
+        :class="cn('h-7 w-7', rightPanel.open && 'bg-accent text-accent-foreground')"
         style="-webkit-app-region: no-drag"
-        @click="layoutStore.toggleRightPanel()"
+        @click="rightPanel.open = !rightPanel.open"
       >
         <PanelRight class="h-4 w-4" />
       </Button>

@@ -7,13 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
 import { useGitBranches } from '@/composables/useGitBranches'
-import { useLayoutStore } from '@/stores/layout'
 import { useRightPanelStore } from '@/stores/rightPanel'
 import type { BranchInfo } from '@shared/ipc-contract'
 
 const props = defineProps<{ projectPath: string | null }>()
 
-const layoutStore = useLayoutStore()
 const rightPanelStore = useRightPanelStore()
 
 const {
@@ -128,7 +126,6 @@ async function gitPush(): Promise<void> {
 }
 
 function openCommit(): void {
-  if (!layoutStore.rightPanelOpen) layoutStore.toggleRightPanel()
   rightPanelStore.openGitChanges()
   open.value = false
 }

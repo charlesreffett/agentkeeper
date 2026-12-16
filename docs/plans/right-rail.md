@@ -1,7 +1,7 @@
 # Right rail
 
-Status: draft baseline, 2026-12-15. Product ideas beyond the baseline are still
-to be added (see "Open").
+Status: phase 1 built, 2026-12-16. Product ideas beyond the baseline are still to be
+added (see "Open").
 
 Turn the app panel (`RightPanel`: Files, Git, Diff, Browser) into a session-scoped rail
 of tabs.
@@ -148,18 +148,17 @@ diff. Toggling again restores the split and the previous rail width.
 
 Each phase is one PR and works without the next.
 
-### 1. Session-scoped, resizable rail
+### 1. Session-scoped, resizable rail (built)
 
-- Add the surface union and the per-session store, with unit tests for open,
-  focus, close, persistence, and session deletion.
-- Mount Files, Git, Diff, and Browser from the store, on session routes only.
-- Add drag and keyboard resizing, the minimum chat width, and the narrow sheet.
-- Fix the header label and the terminal's starting directory.
-- Update callers: `BranchSwitcher`, `OpenDiffChip`, `MessageInput`, `DiffPane`,
-  and `settingsStructure.test.ts`, which asserts on the old `v-if`.
-
-Done when switching between two worktree sessions restores each one's tabs and
-diff source.
+- `lib/sessionRail.ts` and `stores/rightPanel.ts` hold each session's open state, tab,
+  and diff source, saved in `localStorage` for the 200 most recently changed sessions.
+  Closable tabs (the `surfaces` list above) come with phase 2, which adds the first.
+- The rail is mounted by `SessionsWorkspace`, so only session routes have one.
+- One width for all sessions and tabs. The chat keeps 22rem and the rail 18rem. Where both
+  don't fit, the rail lies over the chat, and Escape or a click outside closes it.
+- `BrowserPages` ignores the pointer while a press that began in the app is held, so
+  drags can cross a page. The floating chat can rely on this.
+- `node scripts/rail-e2e.cjs` from `apps/desktop` checks it in the built app.
 
 ### 2. Everything links
 

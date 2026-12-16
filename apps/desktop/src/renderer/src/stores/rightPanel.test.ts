@@ -1,0 +1,77 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { reactive } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const sessions = reactive<{ currentSession: { localId: string } | null }>({ currentSession: null })
+vi.mock('./sessions', () => ({ useSessionStore: () => sessions }))
+const { useRightPanelStore } = await import('./rightPanel')
+
+let saved: Map<string, string>
+let deleted: (id: string) => void
+
+function launch() {
+  setActivePinia(createPinia())
+  return useRightPanelStore()
+}
+const visit = (localId: string | null) => { sessions.currentSession = localId ? { localId } : null }
+
+beforeEach(() => {
+  saved = new Map()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) })
+  vi.stubGlobal('window', { agentkeeper: { sessions: { onDeleted: (cb: typeof deleted) => { deleted = cb; return () => {} } } } })
+  visit('a')
+})
+
+describe('right panel', () => {
+  it('belongs to a session', () => {
+    const panel = launch()
+    panel.openDiff({ kind: 'turn', agent: 'x', turn: 2 })
+    visit('b')
+    expect([panel.open, panel.activeTab, panel.diffSource]).toEqual([false, 'files', { kind: 'uncommitted' }])
+    panel.reveal('git')
+    visit('a')
+    expect([panel.open, panel.activeTab, panel.diffSource]).toEqual([true, 'diff', { kind: 'turn', agent: 'x', turn: 2 }])
+  })
+
+  it('keeps its tab while closed, and comes back after a restart', () => {
+    const panel = launch()
+    panel.reveal('browser')
+    panel.open = false
+    panel.setWidth(0.6)
+    const restarted = launch()
+    expect([restarted.open, restarted.activeTab, restarted.width]).toEqual([false, 'browser', 0.6])
+  })
+
+  it('forgets a deleted session', () => {
+    const panel = launch()
+    panel.reveal('git')
+    deleted('a')
+    expect(panel.open).toBe(false)
+    expect(launch().open).toBe(false)
+  })
+
+  it('opens a panel for another session without touching this one', () => {
+    const panel = launch()
+    panel.reveal('browser', 'b')
+    expect(panel.open).toBe(false)
+    visit('b')
+    expect([panel.open, panel.activeTab]).toEqual([true, 'browser'])
+  })
+
+  it('does not carry a file to reveal into the next session', () => {
+    const panel = launch()
+    panel.openFileDiff('src/a.ts')
+    expect(panel.revealFile).toBe('src/a.ts')
+    visit('b')
+    expect(panel.revealFile).toBeNull()
+  })
+
+  it('does nothing without a session', () => {
+    visit(null)
+    const panel = launch()
+    panel.reveal('git')
+    panel.open = true
+    expect(panel.open).toBe(false)
+    expect(saved.size).toBe(0)
+  })
+})

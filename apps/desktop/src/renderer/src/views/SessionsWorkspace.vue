@@ -5,18 +5,26 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import LiveSessionView from '@/views/LiveSessionView.vue'
+import RightPanel from '@/components/RightPanel.vue'
 import SessionsSidebar from '@/components/session/SessionsSidebar.vue'
 import SessionsWelcome from '@/views/SessionsWelcome.vue'
+import { useRightPanelStore } from '@/stores/rightPanel'
 import { useSessionStore } from '@/stores/sessions'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { defaultModelFor } from '@/composables/useModelMemory'
-import { type AppSettings } from '@shared/ipc-contract'
+import { isGeneralProject, type AppSettings } from '@shared/ipc-contract'
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE } from '@shared/theme'
 import { t } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
+const rightPanel = useRightPanelStore()
+// General (no-project) sessions have no repository to inspect.
+const repositoryPath = computed(() => {
+  const path = sessionStore.currentSession?.worktreePath ?? sessionStore.currentSession?.projectPath
+  return path && !isGeneralProject(path) ? path : ''
+})
 const { invalidateAll } = useUnifiedSessions()
 
 const id = computed(() => (route.params.id as string) ?? '')
@@ -164,35 +172,44 @@ onUnmounted(() => {
     />
 
     <!-- ── Center column ─────────────────────────────────────────────────── -->
-    <div class="flex-1 min-w-0 overflow-hidden">
-      <LiveSessionView
-        v-if="sessionExists"
-        :live-id="id"
-        :composer-predictions-enabled="settings.composerPredictionsEnabled"
-        :mid-turn-delivery="settings.midTurnDelivery"
-      />
-      <div
-        v-else-if="loading"
-        class="h-full flex items-center justify-center text-muted-foreground text-sm"
-      >
-        {{ t('sessions.workspace.loading') }}
+    <div data-rail-space class="rail-space relative flex min-w-0 flex-1 overflow-hidden">
+      <div class="isolate flex-1 min-w-0 overflow-hidden">
+        <LiveSessionView
+          v-if="sessionExists"
+          :live-id="id"
+          :composer-predictions-enabled="settings.composerPredictionsEnabled"
+          :mid-turn-delivery="settings.midTurnDelivery"
+        />
+        <div
+          v-else-if="loading"
+          class="h-full flex items-center justify-center text-muted-foreground text-sm"
+        >
+          {{ t('sessions.workspace.loading') }}
+        </div>
+        <div
+          v-else-if="preparingDraft"
+          class="h-full flex items-center justify-center text-muted-foreground text-sm"
+        >
+          {{ t('sessions.workspace.preparingDraft') }}
+        </div>
+        <SessionsWelcome v-else-if="!id" />
+        <div
+          v-else
+          class="h-full flex flex-col items-center justify-center gap-4 text-muted-foreground text-sm"
+        >
+          <p>{{ t('sessions.workspace.notFound') }}</p>
+          <Button variant="ghost" size="sm" @click="router.push('/sessions')">
+            {{ t('sessions.workspace.back') }}
+          </Button>
+        </div>
       </div>
-      <div
-        v-else-if="preparingDraft"
-        class="h-full flex items-center justify-center text-muted-foreground text-sm"
-      >
-        {{ t('sessions.workspace.preparingDraft') }}
-      </div>
-      <SessionsWelcome v-else-if="!id" />
-      <div
-        v-else
-        class="h-full flex flex-col items-center justify-center gap-4 text-muted-foreground text-sm"
-      >
-        <p>{{ t('sessions.workspace.notFound') }}</p>
-        <Button variant="ghost" size="sm" @click="router.push('/sessions')">
-          {{ t('sessions.workspace.back') }}
-        </Button>
-      </div>
+      <RightPanel v-if="sessionExists && rightPanel.open" :project-path="repositoryPath" />
     </div>
   </div>
 </template>
+
+<style scoped>
+.rail-space {
+  container: rail-space / inline-size;
+}
+</style>
