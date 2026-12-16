@@ -132,3 +132,23 @@ steps:`), { ...definition, id: 'input-test' })
   expect(() => engine.start('/project', file, { manual: true }, { options: { counts: [NaN] } })).toThrow()
   expect(() => engine.start('/project', file, { manual: true }, { options: { counts: [undefined] } })).toThrow()
 })
+
+it('keeps another engine from resuming a live waiting run', async () => {
+  const file = { ...definition, id: 'ownership-test' }
+  let release: (value: unknown) => void = () => {}
+  const primary = new WorkflowEngine(async ({ step, wait }) => {
+    if (step.id !== 'first') return
+    wait({ pending: true })
+    return new Promise((resolve) => { release = resolve })
+  })
+  const id = primary.start('/project', file, { manual: true }, {})
+  const execute = vi.fn()
+  try {
+    await vi.waitFor(() => expect(primary.get(id)?.status).toBe('waiting'))
+    await new WorkflowEngine(execute).resume(id)
+    expect(execute).not.toHaveBeenCalled()
+  } finally {
+    release(42)
+    await vi.waitFor(() => expect(primary.get(id)?.status).toBe('succeeded'))
+  }
+})

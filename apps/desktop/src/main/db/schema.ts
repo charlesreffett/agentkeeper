@@ -370,6 +370,8 @@ export const workflowRuns = sqliteTable('workflow_runs', {
   planId: text('plan_id').references(() => plans.id, { onDelete: 'set null' }),
   startedAt: integer('started_at'),
   endedAt: integer('ended_at'),
+  ownerPid: integer('owner_pid'),
+  ownerToken: text('owner_token'),
 })
 
 export const workflowSteps = sqliteTable('workflow_steps', {

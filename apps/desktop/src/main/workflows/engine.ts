@@ -124,8 +124,26 @@ export class WorkflowEngine {
   }
 
   async resume(id: string): Promise<void> {
-    const run = this.get(id)
-    if (!run || !activeStatuses.some((status) => status === run.status) || this.active.has(id)) return
+    if (this.active.has(id)) return
+    const token = randomUUID()
+    const db = getDb()
+    const run = db.transaction((tx) => {
+      const candidate = tx.select().from(workflowRuns).where(and(
+        eq(workflowRuns.id, id), inArray(workflowRuns.status, activeStatuses),
+      )).get()
+      if (!candidate) return
+      if (candidate.ownerPid !== null) {
+        try {
+          process.kill(candidate.ownerPid, 0)
+          return
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return
+        }
+      }
+      tx.update(workflowRuns).set({ ownerPid: process.pid, ownerToken: token }).where(eq(workflowRuns.id, id)).run()
+      return candidate
+    }, { behavior: 'immediate' })
+    if (!run) return
     const controller = new AbortController()
     this.active.set(id, controller)
     try {
@@ -137,6 +155,9 @@ export class WorkflowEngine {
       }
     } finally {
       this.active.delete(id)
+      db.update(workflowRuns).set({ ownerPid: null, ownerToken: null }).where(and(
+        eq(workflowRuns.id, id), eq(workflowRuns.ownerToken, token),
+      )).run()
     }
   }
 

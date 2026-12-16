@@ -12,7 +12,9 @@ CREATE TABLE workflow_runs (
   status TEXT NOT NULL,
   plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
   started_at INTEGER,
-  ended_at INTEGER
+  ended_at INTEGER,
+  owner_pid INTEGER,
+  owner_token TEXT
 );
 
 CREATE TABLE workflow_steps (
