@@ -1,14 +1,17 @@
+import { t } from '../translate'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { workflowDefinitionSchema, type WorkflowStep } from '../../shared/workflow'
+import { createWorkflowDefinitionSchema, type WorkflowStep } from '../../shared/workflow'
 import { canonicalPath } from '../canonical-path'
 import { getDb } from '../db'
 import { workflowRuns, workflowSteps } from '../db/schema'
 import { createPlan, getPlan, updatePlan } from '../plans'
 import { renderWorkflowValue, type WorkflowFile } from './definitions'
+
+const workflowDefinitionSchema = createWorkflowDefinitionSchema(t)
 
 type Run = typeof workflowRuns.$inferSelect
 type Attempt = typeof workflowSteps.$inferSelect
@@ -17,7 +20,7 @@ const activeStatuses = ['queued', 'running', 'waiting'] as const
 const unsettled = new Map<string, Promise<unknown>>()
 
 function processStart(pid: number): string | null {
-  const options = { encoding: 'utf8' as const, timeout: 3000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }
+  const options = { encoding: 'utf8' as const, timeout: 3000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } } // i18n-ignore: process environment value
   if (process.platform === 'win32') {
     return execFileSync('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-Command',
@@ -32,7 +35,7 @@ function processStart(pid: number): string | null {
 let ownStart: string | undefined
 function localProcessStart(): string {
   const start = ownStart ??= processStart(process.pid) ?? undefined
-  if (!start) throw new Error('Workflow process identity is unavailable')
+  if (!start) throw new Error(t('errors.workflows.processIdentityUnavailable'))
   return start
 }
 
@@ -82,7 +85,7 @@ export class WorkflowEngine {
   }
 
   start(projectPath: string, file: WorkflowFile, trigger: Values, supplied: Values): string {
-    if (!file.definition) throw new Error('Invalid workflow definition')
+    if (!file.definition) throw new Error(t('errors.workflows.invalidDefinition'))
     const definition = file.definition
     const inputs = Object.fromEntries(Object.entries(definition.inputs?.properties ?? {})
       .filter(([, field]) => field.default !== undefined).map(([key, field]) => [key, field.default]))
@@ -90,14 +93,14 @@ export class WorkflowEngine {
       Object.defineProperty(inputs, key, { value, enumerable: true, configurable: true })
     }
     for (const key of definition.inputs?.required ?? []) {
-      if (!Object.hasOwn(inputs, key)) throw new Error(`Missing workflow input "${key}"`)
+      if (!Object.hasOwn(inputs, key)) throw new Error(t('errors.workflows.missingInput', { key }))
     }
     for (const [key, value] of Object.entries(inputs)) {
       const field = definition.inputs?.properties[key]
       const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
       if (!field || !Object.hasOwn(definition.inputs!.properties, key) ||
           (field.type === 'integer' ? !Number.isInteger(value) : field.type !== type)) {
-        throw new Error(`Invalid workflow input "${key}"`)
+        throw new Error(t('errors.workflows.invalidInput', { key }))
       }
     }
 
@@ -112,7 +115,7 @@ export class WorkflowEngine {
         eq(workflowRuns.projectIdentity, projectIdentity), eq(workflowRuns.workflowId, file.id),
         or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
       )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run))) {
-        throw new Error('Workflow already has an active run')
+        throw new Error(t('errors.workflows.activeRun'))
       }
       tx.insert(workflowRuns).values({
         id, projectPath, projectIdentity, workflowId: file.id, definitionHash: file.hash,
@@ -148,24 +151,24 @@ export class WorkflowEngine {
 
   async retryFromStep(id: string, stepId: string): Promise<void> {
     const run = this.get(id)
-    if (!run || run.status !== 'failed' || this.active.has(id) || unsettled.has(id)) throw new Error('Run is unavailable for retry')
+    if (!run || run.status !== 'failed' || this.active.has(id) || unsettled.has(id)) throw new Error(t('errors.workflows.retryUnavailable'))
     const definition = workflowDefinitionSchema.parse(JSON.parse(run.definition))
     if (!definition.allowOverlap) this.requireSettled(run.projectIdentity, run.workflowId)
     const steps = definition.steps.map((step) => step.id)
     const index = steps.indexOf(stepId)
     if (index < 0 || !this.attempts(id).some((attempt) => attempt.stepId === stepId)) {
-      throw new Error('Step has not run')
+      throw new Error(t('errors.workflows.stepNotRun'))
     }
     getDb().transaction((tx) => {
       const current = tx.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
       if (current?.status !== 'failed' || ownerIsAlive(current)) {
-        throw new Error('Run is unavailable for retry')
+        throw new Error(t('errors.workflows.retryUnavailable'))
       }
       if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid, ownerStartedAt: workflowRuns.ownerStartedAt }).from(workflowRuns).where(and(
         eq(workflowRuns.projectIdentity, run.projectIdentity), eq(workflowRuns.workflowId, run.workflowId),
         or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
       )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run))) {
-        throw new Error('Workflow already has an active run')
+        throw new Error(t('errors.workflows.activeRun'))
       }
       tx.update(workflowSteps).set({ superseded: true }).where(and(
         eq(workflowSteps.runId, id), inArray(workflowSteps.stepId, steps.slice(index)),
@@ -213,7 +216,7 @@ export class WorkflowEngine {
     for (const id of unsettled.keys()) {
       const run = this.get(id)
       if (run?.projectIdentity === projectIdentity && run.workflowId === workflowId && !activeStatuses.some((status) => status === run.status)) {
-        throw new Error('Previous workflow executor is still stopping')
+        throw new Error(t('errors.workflows.executorStopping'))
       }
     }
   }

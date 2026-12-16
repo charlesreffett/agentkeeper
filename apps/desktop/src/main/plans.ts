@@ -1,3 +1,4 @@
+import { t } from './translate'
 import { randomUUID } from 'node:crypto'
 import { eq, and, asc, inArray } from 'drizzle-orm'
 import { BrowserWindow } from 'electron'
@@ -154,7 +155,7 @@ export async function createPlan(
         eq(workflowRuns.id, workflowRunId), eq(workflowRuns.projectPath, projectPath),
         inArray(workflowRuns.status, ['queued', 'running', 'waiting']),
       )).run()
-      if (!linked.changes) throw new Error('Workflow run is unavailable')
+      if (!linked.changes) throw new Error(t('errors.workflows.runUnavailable'))
     }
   })
 

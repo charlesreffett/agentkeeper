@@ -1,9 +1,12 @@
+import { t } from '../translate'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { parse } from 'yaml'
-import { workflowDefinitionSchema, type WorkflowDefinition } from '../../shared/workflow'
+import { createWorkflowDefinitionSchema, type WorkflowDefinition } from '../../shared/workflow'
+
+const workflowDefinitionSchema = createWorkflowDefinitionSchema(t)
 
 const directory = '.agentkeeper/workflows'
 
@@ -29,7 +32,7 @@ export function parseWorkflow(source: string, meta: Pick<WorkflowFile, 'id' | 's
   }
   const frontmatter = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(source)
   if (!frontmatter || frontmatter.index !== 0) {
-    file.errors.push('Expected YAML frontmatter at the start of the file')
+    file.errors.push(t('errors.workflows.expectedFrontmatter'))
     return file
   }
   file.body = source.slice(frontmatter[0].length)
@@ -83,12 +86,12 @@ export function renderWorkflowValue(
     const [root, id, ...parts] = expression.trim().split('.')
     const values = root === 'inputs' ? inputs : outputs
     if (!id || !Object.hasOwn(values, id) || (root !== 'inputs' && (root !== 'steps' || parts.shift() !== 'output'))) {
-      throw new Error(`Unknown workflow expression "${expression}"`)
+      throw new Error(t('errors.workflows.unknownExpression', { expression }))
     }
     let result = values[id]
     for (const part of parts) {
       if (result === null || typeof result !== 'object' || !Object.hasOwn(result, part)) {
-        throw new Error(`Unknown workflow expression "${expression}"`)
+        throw new Error(t('errors.workflows.unknownExpression', { expression }))
       }
       result = (result as Record<string, unknown>)[part]
     }
