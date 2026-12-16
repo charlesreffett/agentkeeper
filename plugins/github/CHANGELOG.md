@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.3.0...plugin-github-v0.4.0) (2026-12-16)
+
+
+### Features
+
+* **i18n:** draft Russian and Ukrainian catalogs ([fbd79e3](https://github.com/charlesreffett/agentkeeper/commit/fbd79e3ee9d87f155e0cd4da8d3691d7ba974b04))
+* **i18n:** French catalogs (fr, fr-CA) ([#181](https://github.com/charlesreffett/agentkeeper/issues/181)) ([02cbcbe](https://github.com/charlesreffett/agentkeeper/commit/02cbcbe4dd7da9a3aab30256e15491608dd126b5))
+* **i18n:** Russian and Ukrainian catalogs ([#179](https://github.com/charlesreffett/agentkeeper/issues/179)) ([fbd79e3](https://github.com/charlesreffett/agentkeeper/commit/fbd79e3ee9d87f155e0cd4da8d3691d7ba974b04))
+* **i18n:** Spanish catalogs (es-ES, es-419) ([#180](https://github.com/charlesreffett/agentkeeper/issues/180)) ([c3bdb15](https://github.com/charlesreffett/agentkeeper/commit/c3bdb1500e1743ad31369ed3c8fbc6a9c05750ad))
+* **i18n:** Spanish catalogs with Spain and Latin America overlays ([c3bdb15](https://github.com/charlesreffett/agentkeeper/commit/c3bdb1500e1743ad31369ed3c8fbc6a9c05750ad))
+* task completion cleanup ([#188](https://github.com/charlesreffett/agentkeeper/issues/188)) ([c97cd79](https://github.com/charlesreffett/agentkeeper/commit/c97cd79ce285447d87dff47f73236597ca285212))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.3.0
+
 ## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.2.0...plugin-github-v0.3.0) (2026-12-10)
 
 

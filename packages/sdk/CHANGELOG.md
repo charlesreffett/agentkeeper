@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/sdk-v0.2.0...sdk-v0.3.0) (2026-12-16)
+
+
+### Features
+
+* add session rail auto-open and plugin tabs ([#201](https://github.com/charlesreffett/agentkeeper/issues/201)) ([cee5850](https://github.com/charlesreffett/agentkeeper/commit/cee585004664306070e84c8777e262a5f152e7b9))
+* task completion cleanup ([#188](https://github.com/charlesreffett/agentkeeper/issues/188)) ([c97cd79](https://github.com/charlesreffett/agentkeeper/commit/c97cd79ce285447d87dff47f73236597ca285212))
+
 ## [0.2.0](https://github.com/charlesreffett/agentkeeper/compare/sdk-v0.1.0...sdk-v0.2.0) (2026-12-10)
 
 

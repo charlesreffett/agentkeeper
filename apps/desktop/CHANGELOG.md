@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.7.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.6.0...desktop-v0.7.0) (2026-12-16)
+
+
+### Features
+
+* add a focus layout with the chat floating over the right panel ([#199](https://github.com/charlesreffett/agentkeeper/issues/199)) ([19a2e08](https://github.com/charlesreffett/agentkeeper/commit/19a2e084942b0d3446b40834c90acefb4318ea8d))
+* add in-app browser, agent browser tools, and link rules ([#193](https://github.com/charlesreffett/agentkeeper/issues/193)) ([4e4bfe1](https://github.com/charlesreffett/agentkeeper/commit/4e4bfe10d77e9df6085b559ad6d63e0ca374d82e))
+* add MCP endpoint and scoped, encrypted remote access ([#191](https://github.com/charlesreffett/agentkeeper/issues/191)) ([3775ccf](https://github.com/charlesreffett/agentkeeper/commit/3775ccf421d3a977c6b89836a4ea46b467f53746))
+* add per-turn diffs, review notes, and turn revert ([#190](https://github.com/charlesreffett/agentkeeper/issues/190)) ([564c23e](https://github.com/charlesreffett/agentkeeper/commit/564c23ec9abcb1183edf5d6e3397729168fab632))
+* add session rail auto-open and plugin tabs ([#201](https://github.com/charlesreffett/agentkeeper/issues/201)) ([cee5850](https://github.com/charlesreffett/agentkeeper/commit/cee585004664306070e84c8777e262a5f152e7b9))
+* approvals broker and command policy ([#184](https://github.com/charlesreffett/agentkeeper/issues/184)) ([0a06d69](https://github.com/charlesreffett/agentkeeper/commit/0a06d69ec1d6497e31db0bd084f24cf9f6f9ecb7))
+* finalize task cleanup artifacts and recovery ([#189](https://github.com/charlesreffett/agentkeeper/issues/189)) ([48925ec](https://github.com/charlesreffett/agentkeeper/commit/48925ec02adce8b169ae6c88949912807414ad27))
+* give each session its own resizable right panel ([#197](https://github.com/charlesreffett/agentkeeper/issues/197)) ([b02fc1d](https://github.com/charlesreffett/agentkeeper/commit/b02fc1d24e21d64613358841a444d0b7780c2af2))
+* hand over tool activity and scale history on harness switch ([#192](https://github.com/charlesreffett/agentkeeper/issues/192)) ([6673f77](https://github.com/charlesreffett/agentkeeper/commit/6673f776f858b07478f8bb17490eb86b5d8df90d))
+* **i18n:** add localization foundation ([#167](https://github.com/charlesreffett/agentkeeper/issues/167)) ([ed07a4a](https://github.com/charlesreffett/agentkeeper/commit/ed07a4a485b19716fc05b295c1f7b68ac60b449f))
+* **i18n:** draft Russian and Ukrainian catalogs ([fbd79e3](https://github.com/charlesreffett/agentkeeper/commit/fbd79e3ee9d87f155e0cd4da8d3691d7ba974b04))
+* **i18n:** French catalogs (fr, fr-CA) ([#181](https://github.com/charlesreffett/agentkeeper/issues/181)) ([02cbcbe](https://github.com/charlesreffett/agentkeeper/commit/02cbcbe4dd7da9a3aab30256e15491608dd126b5))
+* **i18n:** Russian and Ukrainian catalogs ([#179](https://github.com/charlesreffett/agentkeeper/issues/179)) ([fbd79e3](https://github.com/charlesreffett/agentkeeper/commit/fbd79e3ee9d87f155e0cd4da8d3691d7ba974b04))
+* **i18n:** session reply language (1b) ([#183](https://github.com/charlesreffett/agentkeeper/issues/183)) ([1852245](https://github.com/charlesreffett/agentkeeper/commit/18522454813ff3a5c5bca778305ae4c1f0ecf12c))
+* **i18n:** ship British English overlay (2j) ([#178](https://github.com/charlesreffett/agentkeeper/issues/178)) ([3cd91c1](https://github.com/charlesreffett/agentkeeper/commit/3cd91c11add2c974a6a772ceb0ef70d38c657876))
+* **i18n:** Spanish catalogs (es-ES, es-419) ([#180](https://github.com/charlesreffett/agentkeeper/issues/180)) ([c3bdb15](https://github.com/charlesreffett/agentkeeper/commit/c3bdb1500e1743ad31369ed3c8fbc6a9c05750ad))
+* **i18n:** Spanish catalogs with Spain and Latin America overlays ([c3bdb15](https://github.com/charlesreffett/agentkeeper/commit/c3bdb1500e1743ad31369ed3c8fbc6a9c05750ad))
+* open agents in the right panel beside the chat ([#200](https://github.com/charlesreffett/agentkeeper/issues/200)) ([e563c43](https://github.com/charlesreffett/agentkeeper/commit/e563c4345b71a8f3c5af75510b3873d36541c71c))
+* open files in the right panel and link to them ([#198](https://github.com/charlesreffett/agentkeeper/issues/198)) ([219fa7b](https://github.com/charlesreffett/agentkeeper/commit/219fa7be36976b30d8da5b1b2995573838cca913))
+* project actions (setup/dev/check/cleanup) with workspace trust ([#185](https://github.com/charlesreffett/agentkeeper/issues/185)) ([d58596b](https://github.com/charlesreffett/agentkeeper/commit/d58596b5bc56ce541eb454523e92e712ef36cc4d))
+* render browser pages as webviews so app UI can layer over them ([#196](https://github.com/charlesreffett/agentkeeper/issues/196)) ([98add62](https://github.com/charlesreffett/agentkeeper/commit/98add628f2459442d352b7befb8254b8c44088d6))
+* replace session context panel with a details popover ([#195](https://github.com/charlesreffett/agentkeeper/issues/195)) ([03d022d](https://github.com/charlesreffett/agentkeeper/commit/03d022ddb14df378304c82db678b03dd956c5a96))
+* task completion cleanup ([#188](https://github.com/charlesreffett/agentkeeper/issues/188)) ([c97cd79](https://github.com/charlesreffett/agentkeeper/commit/c97cd79ce285447d87dff47f73236597ca285212))
+
+
+### Bug Fixes
+
+* connect Codex to session MCP tools ([#187](https://github.com/charlesreffett/agentkeeper/issues/187)) ([98fd7c9](https://github.com/charlesreffett/agentkeeper/commit/98fd7c922ceae3f5e29a1a4430d0b68f859cb755))
+* **desktop:** rebuild SDK before dev and build ([#182](https://github.com/charlesreffett/agentkeeper/issues/182)) ([0f53749](https://github.com/charlesreffett/agentkeeper/commit/0f53749bce82d3e9b3d107dfd170917e8d0e36da))
+* let planner runs start in a worktree ([#186](https://github.com/charlesreffett/agentkeeper/issues/186)) ([be14ca5](https://github.com/charlesreffett/agentkeeper/commit/be14ca515bf94322a71c98a29de59d2b4fb2ac01))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/core bumped to 0.4.0
+    * @agentkeeper/sdk bumped to 0.3.0
+
 ## [0.6.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.5.1...desktop-v0.6.0) (2026-12-13)
 
 
