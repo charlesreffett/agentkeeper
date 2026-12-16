@@ -58,12 +58,12 @@ describe('readFileWithin', () => {
     expect(await readFileWithin(root, 'pipe')).toEqual({ kind: 'missing' })
   })
 
-  it('detects binary files and cuts long ones at a line', async () => {
+  it('detects binary files and cuts long ones at a whole character', async () => {
     await fs.writeFile(path.join(root, 'b'), Buffer.from([1, 0, 2]))
     expect(await readFileWithin(root, 'b')).toEqual({ kind: 'binary' })
     await fs.writeFile(path.join(root, 'empty'), '')
     expect(await readFileWithin(root, 'empty')).toEqual({ kind: 'text', text: '', truncated: false })
-    expect(await readFileWithin(root, 'src/a.ts', 6)).toEqual({ kind: 'text', text: 'one', truncated: true })
+    expect(await readFileWithin(root, 'src/a.ts', 6)).toEqual({ kind: 'text', text: 'one\ntw', truncated: true })
     expect(await readFileWithin(root, 'src/a.ts', 8)).toMatchObject({ truncated: false })
     await fs.writeFile(path.join(root, 'wide'), 'aя')
     expect(await readFileWithin(root, 'wide', 2)).toEqual({ kind: 'text', text: 'a', truncated: true })

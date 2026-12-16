@@ -45,10 +45,9 @@ export async function readFileWithin(root: string, file: string, maxBytes = MAX_
       if (!bytesRead) break
       length += bytesRead
     }
-    let bytes = buffer.subarray(0, length)
+    const bytes = buffer.subarray(0, length)
     if (bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) return { kind: 'binary' }
     const truncated = stat.size > maxBytes
-    if (truncated && bytes.includes(10)) bytes = bytes.subarray(0, bytes.lastIndexOf(10))
     // `stream` drops a character that the cut left incomplete.
     return { kind: 'text', text: new TextDecoder().decode(bytes, { stream: truncated }), truncated }
   } finally {
