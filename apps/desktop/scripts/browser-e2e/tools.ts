@@ -7,6 +7,7 @@ import { approvalBroker } from '../../src/main/approvals'
 import { browserHost, closeSessionTabs } from '../../src/main/browser'
 import { buildBrowserTools } from '../../src/main/browser-tools'
 import { initDb } from '../../src/main/db/index'
+import { createFocusKeeper } from '../../src/renderer/src/lib/agentFocus'
 import * as registry from '../../src/main/session-registry'
 
 const site = process.env.FIXTURE_URL!
@@ -38,12 +39,43 @@ const refOf = (snapshot: string, label: string) => {
   return ref
 }
 
+/** Stands in for BrowserPages.vue: mounts pages parked in the window's corner. */
+function mountPages(win: BrowserWindow): void {
+  let last = ''
+  void win.webContents.executeJavaScript(`window.keepFocus = (${createFocusKeeper.toString()})(); 0`)
+  const hostEvents = (browserHost as unknown as { events: { agentClick(event: { tabId: string; clicking: boolean }): Promise<void> } }).events
+  hostEvents.agentClick = async ({ tabId, clicking }) => {
+    const src = browserHost.pages().find((page) => page.tabId === tabId)?.src
+    await win.webContents.executeJavaScript(`keepFocus(document.querySelector('[data-src="${src}"]'), ${clicking})`)
+  }
+  setInterval(() => {
+    const pages = JSON.stringify(browserHost.pages())
+    if (pages === last || win.isDestroyed()) return
+    last = pages
+    void win.webContents.executeJavaScript(`(() => {
+      const pages = ${pages}
+      for (const view of document.querySelectorAll('webview')) if (!pages.some((page) => page.src === view.dataset.src)) view.remove()
+      for (const page of pages) {
+        if (document.querySelector('[data-src="' + page.src + '"]')) continue
+        const view = document.createElement('webview')
+        view.setAttribute('src', page.src)
+        view.setAttribute('allowpopups', '')
+        view.dataset.src = page.src
+        view.tabIndex = -1
+        view.style.cssText = 'position:fixed;left:calc(100vw - 1px);top:calc(100vh - 1px);width:1280px;height:800px;pointer-events:none'
+        document.body.append(view)
+      }
+    })()`)
+  }, 20)
+}
+
 async function main(): Promise<void> {
   await app.whenReady()
   await initDb(profile, '0.0.0')
-  const win = new BrowserWindow({ width: 1000, height: 700, show: process.env.FIXTURE_HIDDEN !== '1' })
-  await win.loadURL('data:text/html,host')
+  const win = new BrowserWindow({ width: 1000, height: 700, show: process.env.FIXTURE_HIDDEN !== '1', webPreferences: { webviewTag: true } })
   browserHost.attachWindow(win)
+  await win.loadURL('data:text/html,<input id="typing" autofocus><button id="approve" onclick="window.approved = true">Approve</button>')
+  mountPages(win)
   register('s1')
   register('s2')
   const one = toolsFor('s1')
@@ -71,6 +103,29 @@ async function main(): Promise<void> {
     const clicked = await one('browser_click', { ref: refOf(snapshot, '"Save"') })
     assert.equal(clicked.isError, false, clicked.text)
     assert.match((await one('browser_snapshot')).text, /Saved Ada g/)
+  })
+  await step('the agent does not take focus from the user', async () => {
+    const focused = () => win.webContents.executeJavaScript(`document.activeElement.id || document.activeElement.tagName`)
+    await win.webContents.executeJavaScript(`document.querySelector('#typing').focus()`)
+    await one('browser_click', { ref: refOf(snapshot, '"Name"') })
+    await one('browser_type', { ref: refOf(snapshot, '"Name"'), text: 'Ada' })
+    assert.equal(await focused(), 'typing')
+    for (const key of ['x', 'Enter', 'Meta+Q', 'Meta+W', 'Control+Q']) assert.equal((await one('browser_press', { key })).isError, false, key)
+    assert.equal(await win.webContents.executeJavaScript(`document.querySelector('#typing').value`), '')
+    assert.match((await one('browser_snapshot')).text, /"Name".*: Adax/)
+    // The worst case: an approval button has focus while the agent presses keys.
+    await win.webContents.executeJavaScript(`document.querySelector('#approve').focus()`)
+    for (const key of ['Enter', 'Space']) await one('browser_press', { key })
+    assert.equal(await win.webContents.executeJavaScript('window.approved === true'), false)
+    assert.equal(await focused(), 'approve')
+    await one('browser_type', { ref: refOf(snapshot, '"Name"'), text: 'Ada' })
+  })
+  await step('a key sent together with a click is not lost', async () => {
+    const name = { ref: refOf(snapshot, '"Name"') }
+    await one('browser_type', { ...name, text: 'Ada' })
+    await Promise.all([one('browser_click', name), one('browser_press', { key: 'End' }), one('browser_press', { key: 'z' })])
+    assert.match((await one('browser_snapshot')).text, /"Name".*: Adaz/)
+    await one('browser_type', { ...name, text: 'Ada' })
   })
   await step('console and network errors, with cursors', async () => {
     const log = (await one('browser_console')).text

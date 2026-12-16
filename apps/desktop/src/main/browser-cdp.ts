@@ -15,6 +15,15 @@ export interface DebuggerLike {
   off(event: 'detach', listener: (event: unknown, reason: string) => void): unknown
 }
 
+/** Keyboard input addressed to one page. The DevTools `Input` key commands are not:
+ *  for a <webview> they go to whatever has focus, which can be AgentKeeper's own UI. */
+export interface PageInput {
+  insertText(text: string): Promise<void>
+  sendInputEvent(event: { type: 'keyDown' | 'keyUp' | 'char'; keyCode: string; modifiers?: Array<'alt' | 'control' | 'meta' | 'shift'> }): void
+  /** Wraps a mouse click, which would otherwise take the user's keyboard focus. */
+  click(run: () => Promise<void>): Promise<void>
+}
+
 const COMMAND_TIMEOUT_MS = 30_000
 const MAX_LOG_ENTRIES = 500
 const MAX_ENTRY_CHARS = 2_000
@@ -148,8 +157,11 @@ export interface KeyPress {
   windowsVirtualKeyCode: number
   modifiers: number
   text?: string
-  commands?: string[]
+  selectAll?: boolean
 }
+
+/** Electron's names for keys, where they differ from the DOM's. */
+const INPUT_KEY_NAMES: Record<string, string> = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' } // i18n-ignore: key names
 
 export function parseKey(input: string): KeyPress {
   const parts = input === '+' ? ['+'] : input.split('+')
@@ -187,7 +199,7 @@ export function parseKey(input: string): KeyPress {
     ...(chord ? {} : { text: shifted }),
     // macOS maps shortcuts to editing commands outside the page, so a
     // synthesized key needs the command spelled out.
-    ...(chord && lower === 'a' ? { commands: ['selectAll'] } : {}),
+    ...(chord && lower === 'a' ? { selectAll: true } : {}),
   }
 }
 
@@ -284,7 +296,7 @@ export class CdpPage {
   private cancelPicking: (() => void) | null = null
   private ready: Promise<void> | null = null
 
-  constructor(private readonly debug: DebuggerLike) {}
+  constructor(private readonly debug: DebuggerLike, private readonly input: PageInput) {}
 
   /** Agent pages also log console output and block file choosers; the picker needs neither. */
   attach(options: { agent: boolean }): Promise<void> {
@@ -305,6 +317,8 @@ export class CdpPage {
     await this.send('Runtime.enable')
     await this.send('DOM.enable')
     if (!agent) return
+    // The page must behave as focused while the user's focus stays elsewhere.
+    await this.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await this.send('Log.enable')
     await this.send('Network.enable')
     // A click on a file input would otherwise open a native picker for the user.
@@ -476,29 +490,56 @@ export class CdpPage {
     return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
   }
 
-  async click(ref: string): Promise<void> {
+  // Keys pressed during a click are dropped, so an agent's own must wait for it.
+  private acting: Promise<unknown> = Promise.resolve()
+  private inTurn(run: () => Promise<void>): Promise<void> {
+    const turn = this.acting.then(run)
+    this.acting = turn.catch(() => {})
+    return turn
+  }
+
+  click(ref: string): Promise<void> {
+    return this.inTurn(() => this.clickNow(ref))
+  }
+
+  type(ref: string, text: string, options: { append?: boolean } = {}): Promise<void> {
+    return this.inTurn(() => this.typeNow(ref, text, options))
+  }
+
+  press(key: string): Promise<void> {
+    return this.inTurn(() => this.pressNow(key))
+  }
+
+  private async clickNow(ref: string): Promise<void> {
     const box = await this.box(this.node(ref))
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button: 'left', buttons: 1, clickCount: 1 })
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button: 'left', buttons: 0, clickCount: 1 })
+    await this.input.click(async () => {
+      await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button: 'left', buttons: 1, clickCount: 1 })
+      await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button: 'left', buttons: 0, clickCount: 1 })
+    })
   }
 
-  async type(ref: string, text: string, options: { append?: boolean } = {}): Promise<void> {
+  private async typeNow(ref: string, text: string, options: { append?: boolean }): Promise<void> {
     const backendNodeId = this.node(ref)
     await this.box(backendNodeId)
     const state = await this.callOn(backendNodeId, PREPARE_TYPING, [text, !options.append])
     if (state.error) throw new Error(state.error)
     if (state.done) return
-    if (state.replaceEmpty) await this.press('Backspace')
-    else await this.send('Input.insertText', { text })
+    if (state.replaceEmpty) await this.pressNow('Backspace')
+    else await this.input.insertText(text)
   }
 
-  async press(key: string): Promise<void> {
+  private async pressNow(key: string): Promise<void> {
     const press = parseKey(key)
-    const { text, commands, ...rest } = press
-    await this.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...rest, ...(text ? { text, unmodifiedText: text } : {}), ...(commands ? { commands } : {}) })
-    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...rest })
+    // Has no key code to press.
+    if (press.text && /[^\x20-\x7e\r]/.test(press.text)) return this.input.insertText(press.text)
+    const modifiers = (['alt', 'control', 'meta', 'shift'] as const).filter((_, bit) => press.modifiers & (1 << bit))
+    const keyCode = INPUT_KEY_NAMES[press.key] ?? press.key
+    this.input.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+    if (press.text) this.input.sendInputEvent({ type: 'char', keyCode: press.text, modifiers })
+    if (press.selectAll) await this.send('Runtime.evaluate', { expression: `document.execCommand('selectAll')`, contextId: await this.isolated() })
+    this.input.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
   }
 
   async screenshot(ref?: string): Promise<Screenshot> {

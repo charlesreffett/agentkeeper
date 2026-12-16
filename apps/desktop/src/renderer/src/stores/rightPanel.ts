@@ -15,8 +15,8 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   /** Chosen browser tab per session; null is the empty "new tab" page. */
   const browserTabs = ref<Record<string, string | null>>({})
 
-  /** A native page view occupies the panel; anything HTML draws there is unseen. */
-  const browserPageOpen = ref(false)
+  /** The page shown in the panel, or null when none is on screen. */
+  const shownBrowserTab = ref<string | null>(null)
 
   function reveal(tab: RightPanelTab) {
     activeTab.value = tab
@@ -41,5 +41,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { pendingAttachments, browserTabs, browserPageOpen, reveal, pendingReview, diffSource, revealFile, openDiff, openFileDiff, activeTab, triggerGitAnalyze, openGitChanges }
+  return { pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, diffSource, revealFile, openDiff, openFileDiff, activeTab, triggerGitAnalyze, openGitChanges }
 })

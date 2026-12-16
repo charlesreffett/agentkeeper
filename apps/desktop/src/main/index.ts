@@ -46,8 +46,7 @@ import { browserHost } from './browser'
 import { forgetLinkWindow, openLink } from './links'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
-import { uiZoomFactor } from '../shared/theme'
-import { stepUiFontSize } from './ui-scale'
+import { onAppZoom, setAppZoom, stepUiFontSize } from './ui-scale'
 import { initLocale, onLocaleChanged, t } from './i18n'
 import { buildAppMenu } from './app-menu'
 import { initialWindowAppearance } from './window-appearance'
@@ -157,10 +156,13 @@ function createWindow(): BrowserWindow {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),
       ...RENDERER_SECURITY_WEB_PREFERENCES,
+      // Browser tabs. BrowserHost refuses any <webview> it did not ask for.
+      webviewTag: true,
     },
   })
 
   browserHost.attachWindow(win)
+  onAppZoom(() => browserHost.applyZoom())
   blockBrowserHost(rendererEntryUrl)
   const debugPort = app.commandLine.getSwitchValue('remote-debugging-port')
   if (debugPort) blockBrowserHost(`http://127.0.0.1:${debugPort}/`)
@@ -194,7 +196,7 @@ function createWindow(): BrowserWindow {
   })
   win.on('ready-to-show', () => win.show())
   win.webContents.on('did-finish-load', () => {
-    win.webContents.setZoomFactor(uiZoomFactor(settingsStore.get().uiFontSize))
+    setAppZoom(win.webContents, settingsStore.get().uiFontSize)
     if (!win.isVisible()) win.show()
   })
   win.webContents.on('zoom-changed', (_event, direction) => {
@@ -229,8 +231,6 @@ function createWindow(): BrowserWindow {
     if (details.isMainFrame || details.url === 'about:srcdoc' || details.url === 'about:blank') return
     details.preventDefault()
   })
-
-  win.webContents.on('will-attach-webview', (event) => event.preventDefault())
 
   if (devUrl) {
     win.loadURL(devUrl)

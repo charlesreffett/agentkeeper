@@ -246,7 +246,6 @@
     "noSession": "Abre una sesión para usar el navegador.",
     "loadFailed": "No se pudo cargar la página",
     "retry": "Reintentar",
-    "covered": "La página se oculta mientras hay un menú o diálogo abierto.",
     "failed": "Error en la acción del navegador",
     "pick": "Seleccionar un elemento",
     "picking": "Haz clic en un elemento de la página. Pulsa Esc para cancelar.",

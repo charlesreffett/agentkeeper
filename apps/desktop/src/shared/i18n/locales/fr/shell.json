@@ -246,7 +246,6 @@
     "noSession": "Ouvrez une session pour utiliser le navigateur.",
     "loadFailed": "Impossible de charger cette page",
     "retry": "Réessayer",
-    "covered": "La page est masquée tant qu’un menu ou une boîte de dialogue est ouvert.",
     "failed": "Échec de l’action du navigateur",
     "pick": "Sélectionner un élément",
     "picking": "Cliquez sur un élément de la page. Appuyez sur Échap pour annuler.",

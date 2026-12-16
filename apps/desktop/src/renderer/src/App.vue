@@ -10,7 +10,6 @@ import AppLayout from '@/components/AppLayout.vue'
 import { Toaster } from '@/components/ui/sonner'
 import QueryDevtools from '@/components/QueryDevtools.vue'
 import { useLayoutStore } from '@/stores/layout'
-import { useRightPanelStore } from '@/stores/rightPanel'
 import { useUIContributionsStore } from '@/stores/uiContributions'
 import { queryKeys } from '@/lib/queryKeys'
 import PluginInstallModal from '@/views/plugins/PluginInstallModal.vue'
@@ -19,7 +18,6 @@ import type { PluginManifest } from '@agentkeeper/sdk'
 const isDev = import.meta.env.DEV
 
 const layoutStore = useLayoutStore()
-const rightPanelStore = useRightPanelStore()
 const uiStore = useUIContributionsStore()
 const queryClient = useQueryClient()
 const taskCleanup = useTaskCleanup()
@@ -123,7 +121,7 @@ onUnmounted(() => {
 
 <template>
   <AppLayout />
-  <Toaster :theme="layoutStore.resolvedTheme" :position="rightPanelStore.browserPageOpen ? 'bottom-left' : 'bottom-right'" />
+  <Toaster :theme="layoutStore.resolvedTheme" position="bottom-right" />
   <ProjectActionNotices />
   <TaskCleanupDialog />
   <PluginInstallModal

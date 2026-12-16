@@ -50,7 +50,7 @@ export default defineConfig({
         '@shared': resolve(__dirname, 'src/shared'),
       },
     },
-    plugins: [vue()],
+    plugins: [vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'webview' } } })],
     // vue-i18n's bundler build reads these; JIT compilation interprets
     // messages without eval, which the renderer CSP forbids.
     define: {

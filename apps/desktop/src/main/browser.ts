@@ -1,5 +1,5 @@
 import { BrowserWindow, nativeImage, type IpcMainInvokeEvent, ipcMain } from 'electron'
-import { BROWSER_COMMANDS, type BrowserBounds, type BrowserCommand, type BrowserTab, type OpenLinkInput, type PickedElement } from '../shared/browser'
+import { BROWSER_COMMANDS, type BrowserAgentClick, type BrowserCommand, type BrowserTab, type OpenLinkInput, type PickedElement } from '../shared/browser'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { appWebContents } from './app-web-contents'
 import { CdpPage, type Screenshot } from './browser-cdp'
@@ -12,9 +12,24 @@ function send(channel: string, payload: unknown): void {
   for (const contents of appWebContents()) contents.send(channel, payload)
 }
 
+const ACK_TIMEOUT_MS = 500
+const unacknowledged = new Map<string, () => void>()
+
+// The click must not overtake this: both reach the renderer by different routes.
+async function notifyAgentClick(event: BrowserAgentClick): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const done = () => { clearTimeout(timer); if (unacknowledged.get(event.tabId) === done) unacknowledged.delete(event.tabId); resolve() }
+    const timer = setTimeout(done, ACK_TIMEOUT_MS)
+    unacknowledged.set(event.tabId, done)
+    send(IPC_CHANNELS.browserAgentClick, event)
+  })
+}
+
 export const browserHost = new BrowserHost({
   changed: (event) => send(IPC_CHANNELS.browserChanged, event),
+  pages: (pages) => send(IPC_CHANNELS.browserPagesChanged, pages),
   found: (event) => send(IPC_CHANNELS.browserFound, event),
+  agentClick: notifyAgentClick,
   shortcut: (event) => send(IPC_CHANNELS.browserShortcut, event),
 })
 
@@ -24,10 +39,21 @@ const picking = new Set<string>()
 async function page(tabId: string, agent: boolean): Promise<CdpPage> {
   let entry = pages.get(tabId)
   if (!entry) {
-    const contents = browserHost.contents(tabId)
-    entry = new CdpPage(contents.debugger)
-    pages.set(tabId, entry)
-    contents.once('destroyed', () => pages.delete(tabId))
+    const contents = await browserHost.ready(tabId)
+    // Another call may have connected while this one waited.
+    entry = pages.get(tabId)
+    if (entry) {
+      await entry.attach({ agent })
+      return entry
+    }
+    const created = new CdpPage(contents.debugger, {
+      insertText: (text) => contents.insertText(text),
+      sendInputEvent: (event) => contents.sendInputEvent(event),
+      click: (run) => browserHost.agentClick(tabId, run),
+    })
+    entry = created
+    pages.set(tabId, created)
+    contents.once('destroyed', () => { if (pages.get(tabId) === created) pages.delete(tabId) })
   }
   await entry.attach({ agent })
   return entry
@@ -50,7 +76,7 @@ export async function settle(tabId: string, timeoutMs = 15_000): Promise<Browser
 export async function openAgentTab(sessionLocalId: string, projectPath: string | null, url: string): Promise<BrowserTab> {
   const created = browserHost.create({ sessionLocalId, owner: 'agent', projectPath })
   try {
-    const contents = browserHost.contents(created.id)
+    const contents = await browserHost.ready(created.id)
     // Attached before the real page loads, so its first errors are captured.
     await contents.loadURL('about:blank')
     await page(created.id, true)
@@ -130,7 +156,9 @@ export function registerBrowserIpc(assertTrusted: (event: IpcMainInvokeEvent) =>
   })
   handle(IPC_CHANNELS.browserFind, (_e, tabId: string, text: string, options: { forward?: boolean; next?: boolean }) =>
     browserHost.find(tabId, String(text), options))
-  handle(IPC_CHANNELS.browserShow, (_e, target: { tabId: string; bounds: BrowserBounds } | null) => browserHost.show(target))
+  handle(IPC_CHANNELS.browserShow, (_e, tabId: string | null) => browserHost.show(tabId))
+  handle(IPC_CHANNELS.browserAgentClickNoted, (_e, tabId: string) => unacknowledged.get(tabId)?.())
+  handle(IPC_CHANNELS.browserPages, () => browserHost.pages())
   handle(IPC_CHANNELS.browserScreenshot, async (_e, tabId: string) => (await browserHost.contents(tabId).capturePage()).toPNG().toString('base64'))
   handle(IPC_CHANNELS.browserPickElement, (_e, tabId: string) => pickElement(tabId))
   handle(IPC_CHANNELS.browserCancelPick, (_e, tabId: string) => pages.get(tabId)?.cancelPick())

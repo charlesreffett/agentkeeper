@@ -1,6 +1,6 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { BrowserCommand, BrowserTab } from '@shared/browser'
+import type { BrowserCommand, BrowserPage, BrowserTab } from '@shared/browser'
 import { isGeneralProject } from '@shared/ipc-contract'
 import { queryKeys } from '@/lib/queryKeys'
 import { useRightPanelStore } from '@/stores/rightPanel'
@@ -73,81 +73,15 @@ export function useBrowserTabs(session: () => BrowserSession | null) {
   return { sessionId, tabs, active, select, go, close, command }
 }
 
-/** True when app UI is drawn over the element. The native page view paints
- *  above all HTML, so it has to make way for menus and dialogs. */
-function isCovered(element: HTMLElement, rect: DOMRect): boolean {
-  for (const popper of document.querySelectorAll('[data-reka-popper-content-wrapper]')) {
-    const other = popper.getBoundingClientRect()
-    if (other.left < rect.right && other.right > rect.left && other.top < rect.bottom && other.bottom > rect.top) return true
-  }
-  const inset = 6
-  const points: Array<[number, number]> = [
-    [rect.left + rect.width / 2, rect.top + rect.height / 2],
-    [rect.left + inset, rect.top + inset],
-    [rect.right - inset, rect.top + inset],
-    [rect.left + inset, rect.bottom - inset],
-    [rect.right - inset, rect.bottom - inset],
-  ]
-  return points.some(([x, y]) => {
-    const top = document.elementFromPoint(x, y)
-    return !!top && !element.contains(top) && !top.closest('[data-sonner-toaster]')
+/** Every session's pages. Stays current for as long as the app runs. */
+export function useBrowserPages() {
+  const pages = ref<BrowserPage[]>([])
+  let pushed = false
+  const off = window.agentkeeper.browser.onPages((next) => {
+    pushed = true
+    pages.value = next
   })
-}
-
-/** Keeps a tab's native view aligned with `element`, and hidden when `tabId` is null. */
-export function useBrowserViewport(element: Ref<HTMLElement | null>, tabId: () => string | null) {
-  const store = useRightPanelStore()
-  const covered = ref(false)
-  let frame = 0
-  let last = ''
-  let timers: number[] = []
-
-  function sync() {
-    frame = 0
-    const el = element.value
-    const id = tabId()
-    const rect = el?.getBoundingClientRect()
-    covered.value = !!id && !!el && !!rect && isCovered(el, rect)
-    const target = id && rect && rect.width > 0 && rect.height > 0 && !covered.value
-      ? { tabId: id, bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }
-      : null
-    // Includes the pixel ratio: after a zoom the same CSS box is a different size.
-    const key = JSON.stringify([target, window.devicePixelRatio])
-    if (key === last) return
-    last = key
-    void window.agentkeeper.browser.show(target)
-  }
-  function schedule() {
-    if (!frame) frame = requestAnimationFrame(sync)
-  }
-  // Menus are inserted first and positioned or animated over the next frames.
-  function scheduleOverlays() {
-    schedule()
-    timers.forEach(clearTimeout)
-    timers = [80, 300].map((delay) => window.setTimeout(schedule, delay))
-  }
-
-  const resize = new ResizeObserver(schedule)
-  const overlays = new MutationObserver(scheduleOverlays)
-  watch(element, (el, previous) => {
-    if (previous) resize.unobserve(previous)
-    if (el) resize.observe(el)
-    schedule()
-  }, { immediate: true, flush: 'post' })
-  watch(tabId, schedule, { flush: 'post' })
-  watch(() => !!tabId(), (open) => { store.browserPageOpen = open }, { immediate: true })
-  onMounted(() => {
-    overlays.observe(document.body, { childList: true })
-    window.addEventListener('resize', schedule)
-  })
-  onBeforeUnmount(() => {
-    cancelAnimationFrame(frame)
-    timers.forEach(clearTimeout)
-    resize.disconnect()
-    overlays.disconnect()
-    window.removeEventListener('resize', schedule)
-    store.browserPageOpen = false
-    void window.agentkeeper.browser.show(null)
-  })
-  return { covered }
+  void window.agentkeeper.browser.pages().then((initial) => { if (!pushed) pages.value = initial })
+  onBeforeUnmount(off)
+  return pages
 }

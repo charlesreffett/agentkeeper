@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, type WebContents } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { UI_FONT_SIZE, clampFontSize, uiZoomFactor } from '../shared/theme'
 import { settingsStore } from './settings'
@@ -8,6 +8,18 @@ export type UiFontSizeStep = 1 | -1 | 'reset'
 export function nextUiFontSize(current: number, step: UiFontSizeStep): number {
   if (step === 'reset') return UI_FONT_SIZE.default
   return clampFontSize(current + step, UI_FONT_SIZE)
+}
+
+let zoomed: (() => void) | null = null
+
+/** Browser pages inherit the app's zoom, so their host has to put theirs back. */
+export function onAppZoom(listener: () => void): void {
+  zoomed = listener
+}
+
+export function setAppZoom(contents: WebContents, uiFontSize: number): void {
+  contents.setZoomFactor(uiZoomFactor(uiFontSize))
+  zoomed?.()
 }
 
 /**
@@ -21,7 +33,7 @@ export function stepUiFontSize(step: UiFontSizeStep): void {
   if (next === current) return
   settingsStore.set({ uiFontSize: next })
   for (const win of BrowserWindow.getAllWindows()) {
-    win.webContents.setZoomFactor(uiZoomFactor(next))
+    setAppZoom(win.webContents, next)
     win.webContents.send(IPC_CHANNELS.settingsUiFontSizeChanged, next)
   }
 }

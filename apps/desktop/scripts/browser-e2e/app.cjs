@@ -65,13 +65,19 @@ async function runApp(site, { shots, live }) {
       if (!contents) throw new Error(`no page for ${part}`)
       return contents.executeJavaScript(expression, true)
     }, { part, expression })
-    /** The native view over the panel, or null while it is hidden. */
-    const shownView = () => app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      const { width, height } = win.getContentBounds()
-      const view = win.contentView.children.filter((child) => child.webContents && child.webContents !== win.webContents)
-        .find((child) => child.getVisible() && child.getBounds().x < width - 1 && child.getBounds().y < height - 1)
-      return view ? { bounds: view.getBounds(), url: view.webContents.getURL() } : null
+    /** The page on screen in the panel, or null. */
+    const shownView = () => app.evaluate(async ({ BrowserWindow, webContents }) => {
+      const found = await BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(`(() => {
+        const view = [...document.querySelectorAll('webview')].find((item) => {
+          const box = item.getBoundingClientRect()
+          return getComputedStyle(item).visibility === 'visible' && box.left < innerWidth - 1 && box.top < innerHeight - 1
+        })
+        if (!view) return null
+        const { x, y, width, height } = view.getBoundingClientRect()
+        // Throws until the page is ready.
+        try { return { id: view.getWebContentsId(), bounds: { x, y, width, height } } } catch { return null }
+      })()`)
+      return found && { bounds: found.bounds, url: webContents.fromId(found.id).getURL() }
     })
     const shoot = async (name) => {
       if (!shots) return
@@ -118,8 +124,9 @@ async function runApp(site, { shots, live }) {
       await address.fill('file:///etc/hosts')
       await address.press('Enter')
       await window.getByText('Browser action failed').first().waitFor()
+      await new Promise((resolve) => setTimeout(resolve, 600))
       const toast = await window.locator('[data-sonner-toast]').first().boundingBox()
-      assert.ok(toast.x + toast.width <= (await shownView()).bounds.x, 'the page covers the error message')
+      assert.ok(await window.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-sonner-toaster]'), { x: toast.x + toast.width / 2, y: toast.y + toast.height / 2 }), 'the page covers the error message')
       assert.equal(await address.inputValue(), `${site.url}/`, 'the bar names the page on screen')
       assert.equal((await tabs())[0].url, `${site.url}/`)
     })
@@ -148,13 +155,51 @@ async function runApp(site, { shots, live }) {
       assert.equal(path.dirname(download.options.defaultPath), await app.evaluate(({ app }) => app.getPath('downloads')))
     })
 
-    await check('the page steps aside for menus and dialogs', async () => {
+    await check('menus draw over the page and take clicks', async () => {
       await button('More browser actions').click()
-      await until(async () => !(await shownView()), 'hidden under the menu')
-      await window.getByText('The page is hidden while').waitFor()
+      const item = window.getByRole('menuitem', { name: 'Zoom in' })
+      await item.waitFor()
+      const menu = await item.boundingBox()
+      const { bounds } = await shownView()
+      assert.ok(menu.y > bounds.y && menu.x > bounds.x, 'the menu overlaps the page')
       await shoot('menu')
-      await window.keyboard.press('Escape')
-      await until(shownView, 'shown again')
+      await item.click()
+      await until(async () => (await tabs())[0].zoom === 1.1, 'zoomed')
+      await window.evaluate((id) => window.agentkeeper.browser.command(id, 'zoomReset'), (await tabs())[0].id)
+    })
+
+    await check('a page cannot be attached without being asked for', async () => {
+      const before = await app.evaluate(({ webContents }) => webContents.getAllWebContents().length)
+      await window.evaluate((url) => {
+        for (const src of [url, 'about:blank', 'about:blank#guess', document.querySelector('webview[data-browser-tab]').getAttribute('src')]) {
+          const view = document.createElement('webview')
+          view.className = 'rogue'
+          view.setAttribute('src', src)
+          view.setAttribute('preload', 'file:///etc/hosts')
+          view.setAttribute('webpreferences', 'nodeIntegration=yes,sandbox=no')
+          document.body.append(view)
+        }
+      }, `${site.url}/second`)
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      assert.equal(await app.evaluate(({ webContents }) => webContents.getAllWebContents().length), before)
+      await window.evaluate(() => document.querySelectorAll('.rogue').forEach((view) => view.remove()))
+    })
+
+    await check('zooming the app leaves the page zoom alone', async () => {
+      const size = await window.evaluate(() => window.agentkeeper.settings.get().then((s) => s.uiFontSize))
+      const setSize = (uiFontSize) => window.evaluate((uiFontSize) => window.agentkeeper.settings.set({ uiFontSize }), uiFontSize).then(() => new Promise((resolve) => setTimeout(resolve, 400)))
+      const before = await inPage(site.url, 'devicePixelRatio')
+      const appBefore = await window.evaluate(() => devicePixelRatio)
+      await setSize(size + 3)
+      try {
+        assert.notEqual(await window.evaluate(() => devicePixelRatio), appBefore)
+        assert.equal(await inPage(site.url, 'devicePixelRatio'), before)
+        await window.evaluate((id) => window.agentkeeper.browser.command(id, 'reload'), (await tabs())[0].id)
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        assert.equal(await inPage(site.url, 'devicePixelRatio'), before, 'after a navigation')
+      } finally {
+        await setSize(size)
+      }
     })
 
     await check('find in page', async () => {
@@ -204,7 +249,6 @@ async function runApp(site, { shots, live }) {
       const dialog = window.getByRole('dialog')
       const image = dialog.locator('img')
       await image.waitFor()
-      await until(async () => !(await shownView()), 'hidden under the dialog')
       const box = await image.boundingBox()
       assert.ok(box.width > 100 && box.height > 100, JSON.stringify(box))
       await window.mouse.move(box.x + 20, box.y + 20)
@@ -277,6 +321,20 @@ async function runApp(site, { shots, live }) {
       await until(() => window.evaluate(() => window.agentkeeper.settings.get().then((s) => s.browser.links.other === 'ask')), 'saved')
       await window.evaluate((id) => { location.hash = `#/sessions/${id}` }, sessionId)
       await until(shownView, 'shown')
+    })
+
+    await check('reloading the app brings its tabs back', async () => {
+      const before = await tabs()
+      await window.reload()
+      await window.waitForFunction(() => document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia)
+      await until(async () => (await tabs())[0].title === before[0].title && !(await tabs())[0].loading, 'page loaded again')
+      assert.deepEqual((await tabs()).map(({ id, url, canGoBack }) => ({ id, url, canGoBack })), before.map(({ id, url }) => ({ id, url, canGoBack: false })))
+      assert.equal(await inPage(site.url, 'document.title'), before[0].title)
+    })
+
+    await check('a page that closes itself closes its tab', async () => {
+      await inPage(site.url, 'window.close(); 0')
+      await until(async () => !(await tabs()).length, 'tab closed')
     })
 
     if (live) await check('a live agent checks a page end to end', async () => {

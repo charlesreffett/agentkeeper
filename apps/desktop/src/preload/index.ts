@@ -1,4 +1,4 @@
-import type { BrowserBounds, BrowserCommand, BrowserFindResult, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from '../shared/browser'
+import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from '../shared/browser'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared/diffs'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
@@ -638,7 +638,11 @@ const api: AgentKeeperApi = {
     command: (tabId: string, command: BrowserCommand) => invoke(IPC_CHANNELS.browserCommand, tabId, command) as Promise<void>,
     find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) =>
       invoke(IPC_CHANNELS.browserFind, tabId, text, options ?? {}) as Promise<void>,
-    show: (target: { tabId: string; bounds: BrowserBounds } | null) => invoke(IPC_CHANNELS.browserShow, target) as Promise<void>,
+    show: (tabId: string | null) => invoke(IPC_CHANNELS.browserShow, tabId) as Promise<void>,
+    pages: () => invoke(IPC_CHANNELS.browserPages) as Promise<BrowserPage[]>,
+    onAgentClick: (cb: (event: BrowserAgentClick) => void) => onChannel<BrowserAgentClick>(IPC_CHANNELS.browserAgentClick, cb),
+    agentClickNoted: (tabId: string) => invoke(IPC_CHANNELS.browserAgentClickNoted, tabId) as Promise<void>,
+    onPages: (cb: (pages: BrowserPage[]) => void) => onChannel<BrowserPage[]>(IPC_CHANNELS.browserPagesChanged, cb),
     screenshot: (tabId: string) => invoke(IPC_CHANNELS.browserScreenshot, tabId) as Promise<string>,
     pickElement: (tabId: string) => invoke(IPC_CHANNELS.browserPickElement, tabId) as Promise<PickedElement | null>,
     cancelPick: (tabId: string) => invoke(IPC_CHANNELS.browserCancelPick, tabId) as Promise<void>,
