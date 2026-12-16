@@ -16,17 +16,25 @@ type Values = Record<string, unknown>
 const activeStatuses = ['queued', 'running', 'waiting'] as const
 const unsettled = new Map<string, Promise<unknown>>()
 
-function processStart(pid: number): string {
+function processStart(pid: number): string | null {
   const options = { encoding: 'utf8' as const, timeout: 3000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }
-  return (process.platform === 'win32'
-    ? execFileSync('powershell.exe', [
+  if (process.platform === 'win32') {
+    return execFileSync('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-Command',
         `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().Ticks`,
-      ], options)
-    : execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], options)).trim()
+      ], options).trim()
+  }
+  const row = execFileSync('ps', ['-p', String(pid), '-o', 'state=', '-o', 'lstart='], options).trim()
+  if (/^Z/.test(row)) return null
+  return row.replace(/^\S+\s+/, '')
 }
 
 let ownStart: string | undefined
+function localProcessStart(): string {
+  const start = ownStart ??= processStart(process.pid) ?? undefined
+  if (!start) throw new Error('Workflow process identity is unavailable')
+  return start
+}
 
 function pidExists(pid: number): boolean {
   try {
@@ -40,8 +48,8 @@ function pidExists(pid: number): boolean {
 function ownerIsAlive({ ownerPid, ownerStartedAt }: Pick<Run, 'ownerPid' | 'ownerStartedAt'>): boolean {
   if (ownerPid === null || !pidExists(ownerPid)) return false
   try {
-    const startedAt = ownerPid === process.pid ? ownStart ??= processStart(process.pid) : processStart(ownerPid)
-    return startedAt ? startedAt === ownerStartedAt : pidExists(ownerPid)
+    const startedAt = ownerPid === process.pid ? localProcessStart() : processStart(ownerPid)
+    return startedAt !== null && (startedAt ? startedAt === ownerStartedAt : pidExists(ownerPid))
   } catch {
     return pidExists(ownerPid)
   }
@@ -177,7 +185,7 @@ export class WorkflowEngine {
       )).get()
       if (!candidate) return
       if (ownerIsAlive(candidate)) return
-      tx.update(workflowRuns).set({ ownerPid: process.pid, ownerStartedAt: ownStart ??= processStart(process.pid), ownerToken: token }).where(eq(workflowRuns.id, id)).run()
+      tx.update(workflowRuns).set({ ownerPid: process.pid, ownerStartedAt: localProcessStart(), ownerToken: token }).where(eq(workflowRuns.id, id)).run()
       return candidate
     }, { behavior: 'immediate' })
     if (!run) return
