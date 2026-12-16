@@ -28,14 +28,22 @@ function processStart(pid: number): string {
 
 let ownStart: string | undefined
 
-function ownerIsAlive({ ownerPid, ownerStartedAt }: Pick<Run, 'ownerPid' | 'ownerStartedAt'>): boolean {
-  if (ownerPid === null) return false
+function pidExists(pid: number): boolean {
   try {
-    process.kill(ownerPid, 0)
-    const startedAt = ownerPid === process.pid ? ownStart ??= processStart(process.pid) : processStart(ownerPid)
-    return startedAt === ownerStartedAt
+    process.kill(pid, 0)
+    return true
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+}
+
+function ownerIsAlive({ ownerPid, ownerStartedAt }: Pick<Run, 'ownerPid' | 'ownerStartedAt'>): boolean {
+  if (ownerPid === null || !pidExists(ownerPid)) return false
+  try {
+    const startedAt = ownerPid === process.pid ? ownStart ??= processStart(process.pid) : processStart(ownerPid)
+    return startedAt ? startedAt === ownerStartedAt : pidExists(ownerPid)
+  } catch {
+    return pidExists(ownerPid)
   }
 }
 
