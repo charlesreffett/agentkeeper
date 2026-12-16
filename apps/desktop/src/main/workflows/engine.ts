@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
@@ -14,11 +15,24 @@ type Values = Record<string, unknown>
 const activeStatuses = ['queued', 'running', 'waiting'] as const
 const unsettled = new Map<string, Promise<unknown>>()
 
-function ownerIsAlive(pid: number | null): boolean {
-  if (pid === null) return false
+function processStart(pid: number): string {
+  const options = { encoding: 'utf8' as const, timeout: 3000, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } }
+  return (process.platform === 'win32'
+    ? execFileSync('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-Command',
+        `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().Ticks`,
+      ], options)
+    : execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], options)).trim()
+}
+
+let ownStart: string | undefined
+
+function ownerIsAlive({ ownerPid, ownerStartedAt }: Pick<Run, 'ownerPid' | 'ownerStartedAt'>): boolean {
+  if (ownerPid === null) return false
   try {
-    process.kill(pid, 0)
-    return true
+    process.kill(ownerPid, 0)
+    const startedAt = ownerPid === process.pid ? ownStart ??= processStart(process.pid) : processStart(ownerPid)
+    return startedAt === ownerStartedAt
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH'
   }
@@ -76,10 +90,10 @@ export class WorkflowEngine {
     const id = randomUUID()
     const db = getDb()
     db.transaction((tx) => {
-      if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid }).from(workflowRuns).where(and(
+      if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid, ownerStartedAt: workflowRuns.ownerStartedAt }).from(workflowRuns).where(and(
         eq(workflowRuns.projectPath, projectPath), eq(workflowRuns.workflowId, file.id),
         or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
-      )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run.ownerPid))) {
+      )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run))) {
         throw new Error('Workflow already has an active run')
       }
       tx.insert(workflowRuns).values({
@@ -102,7 +116,7 @@ export class WorkflowEngine {
     const db = getDb()
     const changed = db.transaction((tx) => {
       const run = tx.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
-      if (!run || (ownerIsAlive(run.ownerPid) && !this.active.has(id))) return false
+      if (!run || (ownerIsAlive(run) && !this.active.has(id))) return false
       const endedAt = Date.now()
       const result = tx.update(workflowRuns).set({ status: 'cancelled', endedAt })
         .where(and(eq(workflowRuns.id, id), inArray(workflowRuns.status, activeStatuses))).run()
@@ -126,13 +140,13 @@ export class WorkflowEngine {
     }
     getDb().transaction((tx) => {
       const current = tx.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
-      if (current?.status !== 'failed' || ownerIsAlive(current.ownerPid)) {
+      if (current?.status !== 'failed' || ownerIsAlive(current)) {
         throw new Error('Run is unavailable for retry')
       }
-      if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid }).from(workflowRuns).where(and(
+      if (!definition.allowOverlap && tx.select({ status: workflowRuns.status, ownerPid: workflowRuns.ownerPid, ownerStartedAt: workflowRuns.ownerStartedAt }).from(workflowRuns).where(and(
         eq(workflowRuns.projectPath, run.projectPath), eq(workflowRuns.workflowId, run.workflowId),
         or(inArray(workflowRuns.status, activeStatuses), isNotNull(workflowRuns.ownerPid)),
-      )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run.ownerPid))) {
+      )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run))) {
         throw new Error('Workflow already has an active run')
       }
       tx.update(workflowSteps).set({ superseded: true }).where(and(
@@ -152,8 +166,8 @@ export class WorkflowEngine {
         eq(workflowRuns.id, id), inArray(workflowRuns.status, activeStatuses),
       )).get()
       if (!candidate) return
-      if (ownerIsAlive(candidate.ownerPid)) return
-      tx.update(workflowRuns).set({ ownerPid: process.pid, ownerToken: token }).where(eq(workflowRuns.id, id)).run()
+      if (ownerIsAlive(candidate)) return
+      tx.update(workflowRuns).set({ ownerPid: process.pid, ownerStartedAt: ownStart ??= processStart(process.pid), ownerToken: token }).where(eq(workflowRuns.id, id)).run()
       return candidate
     }, { behavior: 'immediate' })
     if (!run) return
@@ -168,7 +182,7 @@ export class WorkflowEngine {
       }
     } finally {
       this.active.delete(id)
-      const release = () => db.update(workflowRuns).set({ ownerPid: null, ownerToken: null }).where(and(
+      const release = () => db.update(workflowRuns).set({ ownerPid: null, ownerStartedAt: null, ownerToken: null }).where(and(
         eq(workflowRuns.id, id), eq(workflowRuns.ownerToken, token),
       )).run()
       const pending = unsettled.get(id)

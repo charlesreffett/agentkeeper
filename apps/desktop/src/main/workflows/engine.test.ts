@@ -63,6 +63,7 @@ it('blocks an interrupted non-idempotent attempt on recovery', async () => {
     .run(definition.hash, JSON.stringify(definition.definition))
   raw.exec(`INSERT INTO workflow_steps (run_id, step_id, attempt, status, started_at)
     VALUES ('interrupted', 'first', 1, 'running', 1)`)
+  raw.prepare("UPDATE workflow_runs SET owner_pid = ?, owner_started_at = 'previous process' WHERE id = 'interrupted'").run(process.pid)
   const executor = vi.fn()
   const engine = new WorkflowEngine(executor)
   await engine.recover()

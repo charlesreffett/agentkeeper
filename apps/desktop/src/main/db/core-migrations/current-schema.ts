@@ -474,6 +474,7 @@ CREATE TABLE workflow_runs (
   started_at INTEGER,
   ended_at INTEGER,
   owner_pid INTEGER,
+  owner_started_at TEXT,
   owner_token TEXT
 );
 

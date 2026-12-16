@@ -371,6 +371,7 @@ export const workflowRuns = sqliteTable('workflow_runs', {
   startedAt: integer('started_at'),
   endedAt: integer('ended_at'),
   ownerPid: integer('owner_pid'),
+  ownerStartedAt: text('owner_started_at'),
   ownerToken: text('owner_token'),
 })
 
