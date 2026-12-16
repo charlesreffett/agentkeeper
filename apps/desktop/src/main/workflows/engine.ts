@@ -11,6 +11,7 @@ type Run = typeof workflowRuns.$inferSelect
 type Attempt = typeof workflowSteps.$inferSelect
 type Values = Record<string, unknown>
 const activeStatuses = ['queued', 'running', 'waiting'] as const
+const unsettled = new Set<string>()
 
 export interface WorkflowStepContext {
   run: Run
@@ -58,6 +59,8 @@ export class WorkflowEngine {
       }
     }
 
+    if (!definition.allowOverlap) this.requireSettled(projectPath, file.id)
+
     const id = randomUUID()
     const db = getDb()
     db.transaction((tx) => {
@@ -97,17 +100,22 @@ export class WorkflowEngine {
 
   async retryFromStep(id: string, stepId: string): Promise<void> {
     const run = this.get(id)
-    if (!run || run.status !== 'failed' || this.active.has(id)) throw new Error('Run is unavailable for retry')
+    if (!run || run.status !== 'failed' || this.active.has(id) || unsettled.has(id)) throw new Error('Run is unavailable for retry')
     const definition = workflowDefinitionSchema.parse(JSON.parse(run.definition))
+    if (!definition.allowOverlap) this.requireSettled(run.projectPath, run.workflowId)
     const steps = definition.steps.map((step) => step.id)
     const index = steps.indexOf(stepId)
     if (index < 0 || !this.attempts(id).some((attempt) => attempt.stepId === stepId)) {
       throw new Error('Step has not run')
     }
     getDb().transaction((tx) => {
+      if (!definition.allowOverlap && tx.select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+        eq(workflowRuns.projectPath, run.projectPath), eq(workflowRuns.workflowId, run.workflowId),
+        inArray(workflowRuns.status, activeStatuses),
+      )).get()) throw new Error('Workflow already has an active run')
       tx.delete(workflowSteps).where(and(eq(workflowSteps.runId, id), inArray(workflowSteps.stepId, steps.slice(index)))).run()
       tx.update(workflowRuns).set({ status: 'queued', endedAt: null }).where(eq(workflowRuns.id, id)).run()
-    })
+    }, { behavior: 'immediate' })
     await this.resume(id)
   }
 
@@ -125,6 +133,15 @@ export class WorkflowEngine {
       }
     } finally {
       this.active.delete(id)
+    }
+  }
+
+  private requireSettled(projectPath: string, workflowId: string): void {
+    for (const id of unsettled) {
+      const run = this.get(id)
+      if (run?.projectPath === projectPath && run.workflowId === workflowId && !activeStatuses.some((status) => status === run.status)) {
+        throw new Error('Previous workflow executor is still stopping')
+      }
     }
   }
 
@@ -192,6 +209,7 @@ export class WorkflowEngine {
           db.insert(workflowSteps).values({ runId: run.id, stepId: step.id, attempt: ++attempt, status: 'running', startedAt }).run()
         }
         const key = and(eq(workflowSteps.runId, run.id), eq(workflowSteps.stepId, step.id), eq(workflowSteps.attempt, attempt))
+        if (waiting) db.update(workflowSteps).set({ status: 'running' }).where(key).run()
         const finish = (status: Attempt['status'], output: string | null, error: string | null) => {
           db.transaction((tx) => {
             tx.update(workflowSteps).set({ status, output, error, endedAt: Date.now() }).where(key).run()
@@ -209,7 +227,7 @@ export class WorkflowEngine {
             const stepSignal = step.timeoutSec
               ? AbortSignal.any([signal, AbortSignal.timeout(Math.min(2_147_483_647, Math.ceil(step.timeoutSec * 1000)))])
               : signal
-            const output = await this.execute({
+            const executing = this.execute({
               run: { ...run, planId: plan.id }, step, outputs, signal: stepSignal,
               parameters: renderWorkflowValue(step.with, inputs, outputs) as Values,
               checkpoint: waiting && previous?.output != null ? JSON.parse(previous.output) : undefined,
@@ -220,6 +238,18 @@ export class WorkflowEngine {
                   tx.update(workflowRuns).set({ status: 'waiting' }).where(eq(workflowRuns.id, run.id)).run()
                 })
               },
+            })
+            unsettled.add(run.id)
+            const release = () => unsettled.delete(run.id)
+            void executing.then(release, release)
+            let abort: (() => void) | undefined
+            const deadline = new Promise<never>((_, reject) => {
+              abort = () => reject(stepSignal.reason)
+              if (stepSignal.aborted) abort()
+              else stepSignal.addEventListener('abort', abort, { once: true })
+            })
+            const output = await Promise.race([executing, deadline]).finally(() => {
+              if (abort) stepSignal.removeEventListener('abort', abort)
             })
             stepSignal.throwIfAborted()
             status = 'succeeded'
@@ -232,7 +262,7 @@ export class WorkflowEngine {
           finish(status, null, error instanceof Error ? error.message : String(error))
         }
         if (signal.aborted) return
-        const exhausted = status === 'failed' && attempt > (step.retry?.max ?? 0)
+        const exhausted = status === 'failed' && (unsettled.has(run.id) || attempt > (step.retry?.max ?? 0))
         if (exhausted) this.updateRun(run.id, { status: 'failed', endedAt: Date.now() })
         await checkpoint(status, Date.now())
         if (status !== 'failed') break

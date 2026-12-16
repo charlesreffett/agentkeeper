@@ -66,3 +66,52 @@ it('blocks an interrupted non-idempotent attempt on recovery', async () => {
   expect(engine.get('interrupted')?.status).toBe('failed')
   expect(engine.attempts('interrupted')[0]).toMatchObject({ status: 'failed', error: 'interrupted' })
 })
+
+it('checkpoints a waiting attempt as running before reentering its executor', async () => {
+  const raw = getRawSqlite()
+  raw.prepare(`INSERT INTO workflow_runs (id, project_path, workflow_id, definition_hash, definition, trigger, inputs, status)
+    VALUES ('waiting-test', '/project', 'test', ?, ?, '{}', '{}', 'waiting')`)
+    .run(definition.hash, JSON.stringify(definition.definition))
+  raw.exec(`INSERT INTO workflow_steps (run_id, step_id, attempt, status, output, started_at)
+    VALUES ('waiting-test', 'first', 1, 'waiting', '"checkpoint"', 1)`)
+  const seen: unknown[] = []
+  const engine = new WorkflowEngine(async ({ run, step, checkpoint }) => {
+    if (step.id === 'first') seen.push(engine.attempts(run.id)[0]?.status, checkpoint)
+    return 42
+  })
+  await engine.resume('waiting-test')
+  expect(seen).toEqual(['running', 'checkpoint'])
+})
+
+it('rejects retry while a newer run is active and preserves failed checkpoints', async () => {
+  const file = { ...definition, id: 'overlap-test' }
+  const engine = new WorkflowEngine(async () => { throw new Error('Test failure') })
+  const id = engine.start('/project', file, { manual: true }, {})
+  await vi.waitFor(() => expect(engine.get(id)?.status).toBe('failed'))
+  const newer = new WorkflowEngine(({ signal }) => new Promise((_, reject) =>
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })))
+  const active = newer.start('/project', file, { manual: true }, {})
+  try {
+    await vi.waitFor(() => expect(newer.attempts(active)[0]?.status).toBe('running'))
+    await expect(engine.retryFromStep(id, 'first')).rejects.toThrow('active run')
+    expect(engine.attempts(id)[0]?.error).toBe('Test failure')
+  } finally {
+    newer.cancel(active)
+  }
+})
+
+it('fails on timeout and blocks replacement execution until the executor settles', async () => {
+  const file = parseWorkflow(definition.source.replace('type: action', 'type: action\n    timeoutSec: 0.05'),
+    { ...definition, id: 'timeout-test' })
+  let settle: (value: unknown) => void = () => {}
+  const engine = new WorkflowEngine(() => new Promise((resolve) => { settle = resolve }))
+  const id = engine.start('/project', file, { manual: true }, {})
+  try {
+    await vi.waitFor(() => expect(engine.get(id)?.status).toBe('failed'), { timeout: 500 })
+    expect(engine.attempts(id)[0]?.error).toMatch(/timeout/i)
+    expect(() => engine.start('/project', file, { manual: true }, {})).toThrow('still stopping')
+    await expect(engine.retryFromStep(id, 'first')).rejects.toThrow()
+  } finally {
+    settle(null)
+  }
+})

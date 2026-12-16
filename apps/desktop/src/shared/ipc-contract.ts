@@ -1991,6 +1991,9 @@ export interface AgentKeeperApi {
     addRule: (scope: 'global' | 'project', projectPath: string | null, rule: PolicyRule) => Promise<PolicyFileState>
     test: (command: string, projectPath?: string | null, roleId?: string | null) => Promise<PolicyTestResult>
   }
+  workflows: {
+    start: (projectPath: string, id: string, inputs: Record<string, unknown>) => Promise<string>
+  }
   projectActions: {
     get: (projectPath: string) => Promise<ProjectActionsState>
     saveFile: (projectPath: string, file: 'project' | 'local', text: string) => Promise<SaveProjectConfigResult>
@@ -2311,6 +2314,7 @@ export const IPC_CHANNELS = {
   policySave: 'policy:save',
   policyAddRule: 'policy:add-rule',
   policyTest: 'policy:test',
+  workflowsStart: 'workflows:start',
   projectActionsGet: 'project-actions:get',
   projectActionsSaveFile: 'project-actions:save-file',
   projectActionsTrust: 'project-actions:trust',

@@ -34,6 +34,7 @@ import { markInterruptedRuns, stopAllRuns } from './project-actions'
 import { reconcileAllWorktrees } from './worktrees'
 import { resumeInterruptedCleanups } from './task-cleanup'
 import { recentProjectsStore } from './store'
+import { workflowEngine } from './workflows/runtime'
 import { describeDatabaseStartupFailure } from './db/startup-errors'
 import { startUsageScanner, stopUsageScanner } from './usage/scanner'
 import { runLegacyImport } from './db/legacy-import'
@@ -319,6 +320,7 @@ app.whenReady().then(async () => {
   restoreUsageHolds()
   await activatePlugins(registry, win.webContents)
   wirePluginEventRelay(win)
+  void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeAppUpdater()
   initializeHarnessUpdates()
   setWebContentsOnActiveHosts(win.webContents)

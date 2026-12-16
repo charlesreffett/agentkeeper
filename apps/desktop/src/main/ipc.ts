@@ -1,3 +1,4 @@
+import { startManualWorkflow } from './workflows/runtime'
 import { revertTurn } from './turn-snapshots'
 import * as reviewNotesService from './review-notes'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
@@ -192,6 +193,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   }
   registerVoice(assertTrustedMainRenderer, mainWebContents)
   registerBrowserIpc(assertTrustedMainRenderer)
+  ipcMain.handle(IPC_CHANNELS.workflowsStart, (event, projectPath: string, id: string, inputs: Record<string, unknown>) => {
+    assertTrustedMainRenderer(event)
+    return startManualWorkflow(projectPath, id, inputs)
+  })
   ipcMain.handle(IPC_CHANNELS.appUpdatesGetState, () => getAppUpdateState())
   ipcMain.handle(IPC_CHANNELS.appUpdatesCheck, () => checkForAppUpdate())
   ipcMain.handle(IPC_CHANNELS.appUpdatesDownload, () => downloadAppUpdate())
