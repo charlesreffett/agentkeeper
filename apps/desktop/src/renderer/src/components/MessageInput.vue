@@ -528,8 +528,8 @@ defineExpose({
             @focus="onComposerFocus"
             @paste="handlePaste"
           />
-          <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5 composer-narrow:flex-wrap composer-narrow:gap-y-1">
-            <div class="flex items-center gap-1.5 min-w-0 overflow-x-auto composer-narrow:basis-full composer-narrow:gap-0.5">
+          <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1.5">
+            <div class="flex min-w-0 items-center gap-1">
               <HintTooltip :label="t('sessions.composer.attachFiles')">
                 <button
                   type="button"
@@ -542,21 +542,22 @@ defineExpose({
                   <Plus :size="16" />
                 </button>
               </HintTooltip>
-              <slot name="toolbar-left" />
-            </div>
-            <div class="ml-auto flex items-center gap-2 shrink-0">
               <HintTooltip :label="t('sessions.composer.commandsAndSkills')" shortcut="/">
                 <button
                   type="button"
-                  class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                  class="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
                   :aria-label="t('sessions.composer.browseCommands')"
                   tabindex="-1"
                   @mousedown.prevent
                   @click="ac.openAll()"
                 >
-                  <SquareSlash :size="20" />
+                  <SquareSlash :size="16" />
                 </button>
               </HintTooltip>
+              <slot name="notice" />
+            </div>
+            <div class="ml-auto flex min-w-0 items-center gap-2 composer-narrow:gap-1">
+              <slot name="controls" />
               <template v-if="voice && !conversation">
                 <span v-if="mic.state.value==='listening'" class="text-xs tabular-nums"
                   ><meter :value="mic.level.value" max="0.25" class="w-12" /> {{ t('sessions.composer.seconds', { count: mic.seconds.value }) }}</span

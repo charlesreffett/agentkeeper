@@ -473,7 +473,14 @@
   },
   "effort": {
     "notSupported": "Non pris en charge par ce modèle",
-    "tooltip": "Effort de raisonnement"
+    "tooltip": "Effort de raisonnement",
+    "levels": {
+      "low": "Faible",
+      "medium": "Moyen",
+      "high": "Élevé",
+      "xhigh": "Très élevé",
+      "max": "Maximal"
+    }
   },
   "voice": {
     "checkMicrophone": "Vérifiez votre microphone et vos réglages vocaux.",

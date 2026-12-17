@@ -195,7 +195,8 @@ Each phase is one PR and works without the next.
 - Collapsed, the chat is hidden with `visibility` and keeps its size, so the transcript
   keeps its place.
 - The composer is a size container. Below 30rem, which includes the split layout at its
-  narrowest, the `composer-narrow` Tailwind variant gives it two rows and icon-only pickers.
+  narrowest, the `composer-narrow` Tailwind variant tightens it. Model, effort, mode,
+  reply language, and permissions share one menu, so the toolbar stays on one row.
 - The bar stands out for pending approvals. The app has no separate signal for a question,
   so one asked in plain text looks like any finished turn.
 

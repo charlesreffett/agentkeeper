@@ -23,6 +23,7 @@ import { useSessionLanguage } from '@/composables/useSessionLanguage'
 import { SPEECH_LOCALE_KEY } from '@/voice/player'
 import type { ResponseLanguage } from '@shared/session-language'
 import EffortPicker from '@/components/EffortPicker.vue'
+import { effortLabel } from '@/lib/effortLabel'
 import AgentSwitcher from '@/components/session/AgentSwitcher.vue'
 import SessionDetailsPopover from '@/components/session/SessionDetailsPopover.vue'
 import { useLinkedPlan } from '@/composables/useSessionDetails'
@@ -665,7 +666,7 @@ function removeFromList() {
 // Scope to the session's own harness — a draft on opencode must validate its
 // model against opencode's catalog, not the active harness's, or the reset
 // watcher below would clobber a valid cross-harness pick.
-const { models: availableModels, defaultValue: defaultModel, effortLevelsFor } = useModelsQuery(
+const { models: availableModels, defaultValue: defaultModel, effortLevelsFor, defaultEffortFor } = useModelsQuery(
   () => session.value?.harnessId,
 )
 
@@ -713,7 +714,6 @@ const targetPickerCapabilities = computed(() => ({
   canSwitchModel: !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value,
   disabledReason: modelSelectionState.value.reason,
 }))
-const showEffort = computed(() => !isAgencySession.value && effortLevelsFor(session.value?.model).length > 0)
 const supportsSessionPolicies = computed(() => permissionOptions.value.length > 0)
 
 // A draft with an agency selected on a harness that can't run agencies (no MCP
@@ -837,6 +837,21 @@ const selectedPermissionPolicy = computed(() => {
 const selectedInteractionMode = computed<'build' | 'plan'>(() => {
   if (isDraft.value) return draftCfg.value?.interactionMode ?? 'build'
   return isPlanMode(session.value?.permissionMode) ? 'plan' : 'build'
+})
+
+// The controls live in a menu, so its button names the effort and anything that
+// departs from the harness's defaults.
+const effortStatus = computed(() => {
+  const model = session.value?.model
+  if (isAgencySession.value || !effortLevelsFor(model).length) return ''
+  const effort = session.value?.effort || defaultEffortFor(model)
+  return effort ? effortLabel(effort) : ''
+})
+const planStatus = computed(() =>
+  !isAgencySession.value && planMode.value && selectedInteractionMode.value === 'plan' ? planMode.value.label : '')
+const policyStatus = computed(() => {
+  if (isAgencySession.value || selectedPermissionPolicy.value === defaultPolicy.value) return ''
+  return permissionOptions.value.find((m) => m.value === selectedPermissionPolicy.value)?.label ?? ''
 })
 
 async function changePermissionPolicy(value: string) {
@@ -1220,7 +1235,12 @@ const streamingEventUuid = computed((): string | undefined => {
             @new-project="pickContextProject"
           />
         </template>
-        <template #toolbar-left>
+        <template v-if="agenciesBlocked" #notice>
+          <span class="min-w-0 text-[11px] text-destructive">
+            {{ t('sessions.live.agenciesUnsupported', { harness: session.harnessId }) }}
+          </span>
+        </template>
+        <template #controls>
           <ExecutionTargetPicker ref="picker"
             :model-value="selectedRole?.model ?? session.model ?? ''"
             :harness-id="sessionHarnessId ?? undefined"
@@ -1233,44 +1253,64 @@ const streamingEventUuid = computed((): string | undefined => {
             @update:model-value="changeModel"
             @update:harness-id="changeHarness"
             @update:agency-key="(value) => { if (draftCfg) draftCfg.agencyKey = value }"
-          />
-          <span v-if="agenciesBlocked" class="text-[11px] text-destructive shrink-0">
-            {{ t('sessions.live.agenciesUnsupported', { harness: session.harnessId }) }}
-          </span>
-          <span class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
-          <SessionLanguagePicker :model-value="sessionLanguage" @update:model-value="changeResponseLanguage" />
-          <span v-if="showEffort" class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
-          <EffortPicker
-            v-if="showEffort"
-            :model-value="session.effort ?? ''"
-            :model="session.model ?? ''"
-            :harness-id="session.harnessId"
-            :disabled="!canEditParams"
-            include-default
-            @update:model-value="changeEffort"
-          />
-          <span v-if="!isAgencySession && supportsSessionPolicies" class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
-          <SessionControlPicker
-            v-if="!isAgencySession && supportsSessionPolicies"
-            :model-value="selectedPermissionPolicy"
-            :label="t('sessions.live.permissionPolicy')"
-            :options="permissionOptions"
-            :disabled="!canEditParams"
-            @update:model-value="changePermissionPolicy"
           >
-            <template #icon><ShieldCheck class="size-3.5 shrink-0" /></template>
-          </SessionControlPicker>
-          <span v-if="!isAgencySession && planMode" class="mx-0.5 h-4 w-px shrink-0 bg-border composer-narrow:hidden" />
-          <SessionControlPicker
-            v-if="!isAgencySession && planMode"
-            :model-value="selectedInteractionMode"
-            :label="t('sessions.live.interactionMode')"
-            :options="interactionModeOptions"
-            :disabled="!canEditParams"
-            @update:model-value="changeInteractionMode"
-          >
-            <template #icon><Hammer class="size-3.5 shrink-0" /></template>
-          </SessionControlPicker>
+            <template #trigger-status>
+              <span v-if="effortStatus" class="shrink-0 opacity-70">{{ effortStatus }}</span>
+              <span v-if="policyStatus" class="flex min-w-0 items-center gap-1 text-foreground" :title="policyStatus">
+                <ShieldCheck class="size-3.5 shrink-0" />
+                <span class="truncate composer-narrow:sr-only">{{ policyStatus }}</span>
+              </span>
+              <span v-if="planStatus" class="flex shrink-0 items-center gap-1 text-foreground">
+                <Hammer class="size-3.5 shrink-0" />{{ planStatus }}
+              </span>
+            </template>
+            <template v-if="!isAgencySession" #aside="{ modelLabel }">
+              <div class="px-2 pb-1.5 pt-1 text-xs text-muted-foreground">
+                <span class="block">{{ t('sessions.effort.tooltip') }}</span>
+                <span class="block truncate font-medium text-foreground">{{ modelLabel }}</span>
+              </div>
+              <EffortPicker
+                display="list"
+                :model-value="session.effort ?? ''"
+                :model="session.model ?? ''"
+                :harness-id="session.harnessId"
+                :disabled="!canEditParams"
+                @update:model-value="changeEffort"
+              />
+            </template>
+            <template #footer>
+              <div
+                v-if="!isAgencySession && planMode"
+                role="group"
+                :aria-label="t('sessions.live.interactionMode')"
+                class="flex shrink-0 rounded-lg bg-muted p-0.5"
+              >
+                <button
+                  v-for="option in interactionModeOptions"
+                  :key="option.value"
+                  type="button"
+                  :disabled="!canEditParams"
+                  :aria-pressed="option.value === selectedInteractionMode"
+                  :title="option.description"
+                  class="h-6 rounded-md px-2.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  :class="option.value === selectedInteractionMode ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+                  @click="changeInteractionMode(option.value)"
+                >{{ option.label }}</button>
+              </div>
+              <SessionLanguagePicker :model-value="sessionLanguage" @update:model-value="changeResponseLanguage" />
+              <div v-if="!isAgencySession && supportsSessionPolicies" class="ml-auto">
+                <SessionControlPicker
+                  :model-value="selectedPermissionPolicy"
+                  :label="t('sessions.live.permissionPolicy')"
+                  :options="permissionOptions"
+                  :disabled="!canEditParams"
+                  @update:model-value="changePermissionPolicy"
+                >
+                  <template #icon><ShieldCheck class="size-3.5 shrink-0" /></template>
+                </SessionControlPicker>
+              </div>
+            </template>
+          </ExecutionTargetPicker>
         </template>
       </MessageInput>
     </div>
