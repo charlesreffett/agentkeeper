@@ -63,6 +63,7 @@
   "models": {
     "model": "Модель",
     "modelOrAgency": "Модель или агентство",
+    "sessionOptions": "Модель и параметры сеанса",
     "models": "Модели",
     "agencies": "Агентства",
     "otherProvider": "Другое",

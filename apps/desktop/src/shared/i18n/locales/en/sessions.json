@@ -473,7 +473,14 @@
   },
   "effort": {
     "notSupported": "Not supported by this model",
-    "tooltip": "Reasoning effort"
+    "tooltip": "Reasoning effort",
+    "levels": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "xhigh": "Extra high",
+      "max": "Max"
+    }
   },
   "voice": {
     "checkMicrophone": "Please check your microphone and voice settings.",

@@ -63,6 +63,7 @@
   "models": {
     "model": "Model",
     "modelOrAgency": "Model or agency",
+    "sessionOptions": "Model and session options",
     "models": "Models",
     "agencies": "Agencies",
     "otherProvider": "Other",

@@ -620,16 +620,28 @@ async function launch(profile) {
         assert.ok(found.x >= outer.x && found.x + found.width <= outer.x + outer.width && found.y + found.height <= outer.y + outer.height, await button.innerText())
       }
       for (const button of await pickers.all()) await inView(button)
-      await floating().getByRole('button', { name: /^Reply language/ }).click()
-      const popover = window.locator('[data-reka-popper-content-wrapper]').last()
-      const open = await box(popover)
-      assert.ok(open.width > 300)
-      // What is drawn at the popover's corners is the popover, so nothing clips or covers it.
-      for (const [x, y] of [[open.x + 8, open.y + 8], [open.x + open.width - 8, open.y + open.height - 8]]) {
-        assert.equal(await popover.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [x, y]), true, `${x},${y}`)
+      // What is drawn at a popover's corners is the popover, so nothing clips or covers it.
+      const uncovered = async (popover) => {
+        const open = await box(popover)
+        assert.ok(open.width > 300)
+        for (const [x, y] of [[open.x + 8, open.y + 8], [open.x + open.width - 8, open.y + open.height - 8]]) {
+          assert.equal(await popover.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [x, y]), true, `${x},${y}`)
+        }
       }
+      const popovers = window.locator('[data-reka-popper-content-wrapper]')
+      await floating().locator('textarea').locator('xpath=following-sibling::div[1]').locator('button[aria-haspopup="dialog"]').click()
+      const language = window.getByRole('button', { name: /^Reply language/ })
+      await language.waitFor()
+      await uncovered(popovers.last())
+      await shoot('model-menu')
+      await language.click()
+      await until(async () => await popovers.count() === 2, 'the language picker opens over the menu')
+      await uncovered(popovers.last())
       await shoot('picker')
       await window.keyboard.press('Escape')
+      await until(async () => await popovers.count() === 1, 'Escape closes only the language picker')
+      await window.keyboard.press('Escape')
+      await until(async () => await popovers.count() === 0, 'Escape closes the menu')
       await floating().getByRole('button', { name: 'Details', exact: true }).click()
       await window.keyboard.press('Escape')
     })
