@@ -14,7 +14,7 @@ import { t } from '@/i18n'
 type GeneralDraft = Pick<AppSettings,
   'defaultUseWorktree' | 'gitSwitchWithoutSoftReject' | 'sessionExpiryEnabled' |
   'sessionExpiryDays' | 'notifications' | 'notificationSound' |
-  'autoOpenDiff' | 'composerPredictionsEnabled' | 'midTurnDelivery'>
+  'autoOpenDiff' | 'composerPredictionsEnabled' | 'midTurnDelivery' | 'sessionOrchestrationEnabled'>
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<GeneralDraft | null>(null)
@@ -36,6 +36,7 @@ function selectGeneral(settings: AppSettings): GeneralDraft {
     notificationSound: settings.notificationSound,
     autoOpenDiff: settings.autoOpenDiff,
     composerPredictionsEnabled: settings.composerPredictionsEnabled,
+    sessionOrchestrationEnabled: settings.sessionOrchestrationEnabled,
     midTurnDelivery: settings.midTurnDelivery,
   }
 }
@@ -93,6 +94,19 @@ useSettingsLeavePrompt(isDirty, save)
             </select>
           </label>
           <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.autoOpenDiff') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.autoOpenDiffHint') }}</span></span><Switch v-model="draft.autoOpenDiff" :aria-label="t('settings.general.autoOpenDiff')" /></label>
+        </div>
+      </section>
+
+      <section class="space-y-3" aria-labelledby="experimental-heading">
+        <h2 id="experimental-heading" class="text-sm font-semibold">{{ t('settings.general.experimental') }}</h2>
+        <div class="rounded-lg border">
+          <label class="flex items-center gap-4 px-4 py-3">
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-medium">{{ t('settings.general.sessionOrchestration') }}</span>
+              <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.sessionOrchestrationHint') }}</span>
+            </span>
+            <Switch v-model="draft.sessionOrchestrationEnabled" :aria-label="t('settings.general.sessionOrchestration')" />
+          </label>
         </div>
       </section>
 

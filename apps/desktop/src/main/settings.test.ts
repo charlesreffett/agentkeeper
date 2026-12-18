@@ -56,6 +56,15 @@ describe('mid-turn delivery settings', () => {
     expect(settingsStore.get().midTurnDelivery).toBe('steer')
   })
 
+  it('keeps the session orchestration preview off until explicitly enabled', () => {
+    expect(settingsStore.get().sessionOrchestrationEnabled).toBe(false)
+    fs.writeFileSync(path.join(state.userDataPath, 'settings.json'), JSON.stringify({ sessionOrchestrationEnabled: 'true' }))
+    expect(settingsStore.get().sessionOrchestrationEnabled).toBe(false)
+    expect(settingsStore.set({ sessionOrchestrationEnabled: true }).sessionOrchestrationEnabled).toBe(true)
+    expect(settingsStore.get().sessionOrchestrationEnabled).toBe(true)
+    expect(settingsStore.set({ sessionOrchestrationEnabled: false }).sessionOrchestrationEnabled).toBe(false)
+  })
+
   it('falls back to queue for malformed persisted values', () => {
     const settingsPath = path.join(state.userDataPath, 'settings.json')
     fs.writeFileSync(settingsPath, JSON.stringify({ midTurnDelivery: 'later' }))

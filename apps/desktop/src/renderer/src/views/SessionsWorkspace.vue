@@ -79,6 +79,15 @@ function roomForSplit() {
   return !!railSpace.value && railSpace.value.getBoundingClientRect().width >= 40 * rem
 }
 
+watch(() => sessionStore.latestSubagentLaunch, (launch) => {
+  if (settings.value?.sessionOrchestrationEnabled !== true || launch?.sessionId !== id.value) return
+  rightPanel.showAutomaticSubagents(launch.sessionId, { canSplit: roomForSplit(), hasRepository: !!repositoryPath.value })
+}, { flush: 'sync' })
+
+watch([() => settings.value?.sessionOrchestrationEnabled, () => rightPanel.sessionId], ([enabled]) => {
+  if (enabled === false && rightPanel.opened.some((tab) => tab.kind === 'subagents')) rightPanel.closeTab('subagents')
+}, { immediate: true })
+
 watch([() => rightPanel.autoDiffCandidate, id, repositoryPath], async ([candidate, routeId, path], [previous], onCleanup) => {
   if (!candidate || candidate === previous || candidate.id !== routeId || !path || !roomForSplit()) return
   let stale = false
@@ -182,6 +191,7 @@ onUnmounted(() => {
     <SessionsSidebar
       :collapsed="leftCollapsed"
       :active-id="id"
+      :session-orchestration-enabled="settings?.sessionOrchestrationEnabled"
       @collapse="setLeftCollapsed(true)"
       @expand="setLeftCollapsed(false)"
     />
@@ -193,6 +203,7 @@ onUnmounted(() => {
           v-if="sessionExists"
           :live-id="id"
           :floating="floating"
+          :session-orchestration-enabled="settings?.sessionOrchestrationEnabled"
           :composer-predictions-enabled="settings?.composerPredictionsEnabled"
           :mid-turn-delivery="settings?.midTurnDelivery"
         />

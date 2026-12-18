@@ -43,6 +43,40 @@ describe('right panel', () => {
     expect([restarted.open, restarted.activeTab, restarted.width]).toEqual([false, 'browser', 0.6])
   })
 
+  it('opens and restores the Agents overview without replacing an open panel automatically', () => {
+    const panel = launch()
+    panel.showAutomaticSubagents('b', { canSplit: true, hasRepository: true })
+    expect(panel.open).toBe(false)
+    panel.reveal('browser')
+    panel.showAutomaticSubagents('a', { canSplit: true, hasRepository: true })
+    expect(panel.activeTab).toBe('browser')
+    expect(panel.opened.map((tab) => tab.id)).toEqual(['subagents'])
+    panel.openSubagents()
+    expect(launch().activeTab).toBe('subagents')
+    panel.closeTab('subagents')
+    expect([panel.open, panel.activeTab]).toEqual([true, 'browser'])
+    panel.open = false
+    panel.showAutomaticSubagents('a', { canSplit: true, hasRepository: true })
+    panel.closeTab('subagents')
+    expect([panel.open, panel.activeTab]).toEqual([false, 'browser'])
+  })
+
+  it('selects Agents when a projectless session shows the empty Files panel', () => {
+    const panel = launch()
+    panel.reveal('files')
+    panel.showAutomaticSubagents('a', { canSplit: true, hasRepository: false })
+    expect([panel.open, panel.activeTab]).toEqual([true, 'subagents'])
+    panel.closeTab('subagents')
+    expect([panel.open, panel.activeTab]).toEqual([true, 'files'])
+  })
+
+  it('adds Agents without opening an overlay in a narrow layout', () => {
+    const panel = launch()
+    panel.showAutomaticSubagents('a', { canSplit: false, hasRepository: false })
+    expect([panel.open, panel.activeTab]).toEqual([false, 'files'])
+    expect(panel.opened.map((tab) => tab.id)).toEqual(['subagents'])
+  })
+
   it('forgets a deleted session', () => {
     const panel = launch()
     panel.reveal('git')

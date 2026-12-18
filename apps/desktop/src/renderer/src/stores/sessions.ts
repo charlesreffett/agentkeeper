@@ -1,6 +1,6 @@
 import {speakable} from '@shared/speakable'
 import { readAgentEvents } from '@shared/transcript-history'
-import { asSubagentEvent, isSubagentEvent } from '@shared/subagents'
+import { asSubagentEvent, isClaudeSubagentCall, isSubagentEvent } from '@shared/subagents'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref, toRaw, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -28,7 +28,7 @@ import { playNotificationSound } from '@/lib/notificationSound'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
-import type { ResponseLanguage } from '@shared/session-language'
+import { stripSessionNote, type ResponseLanguage } from '@shared/session-language'
 
 /** Renderer-only configuration captured while a session is still a draft. */
 export interface DraftSessionConfig {
@@ -106,6 +106,7 @@ function ensureInitialUserEvent(
   prompt: string,
   attachments: Attachment[] = [],
 ): void {
+  prompt = stripSessionNote(prompt)
   const agentEvents = session.agentEvents[agentLocalId] ?? (session.agentEvents[agentLocalId] = [])
   if (agentEvents.some(event => event.role === 'user' && eventText(event) === prompt)) return
 
@@ -1139,7 +1140,7 @@ export const useSessionStore = defineStore('sessions', () => {
     draft.draftConfig = null
     draft.worktreePath = worktreePath ?? null
     draft.branch = branch ?? null
-    draft.initialPrompt = trimmedPrompt
+    draft.initialPrompt = stripSessionNote(trimmedPrompt)
     draft.status = 'starting'
     const now = Date.now()
     draft.lastActivityAt = now
@@ -1234,6 +1235,7 @@ export const useSessionStore = defineStore('sessions', () => {
   // Tracks the index of the current partial assistant event per agentLocalId.
   const streamingPartials: Record<string, number> = {}
   const latestSuccessfulEdit = ref<{ id: string; live: boolean }>()
+  const latestSubagentLaunch = ref<{ sessionId: string }>()
 
   function reportFileEdit(id: string, event: TranscriptEvent, earlier: readonly TranscriptEvent[]) {
     if (hasSuccessfulFileEdit(event, earlier)) latestSuccessfulEdit.value = { id, live: true }
@@ -1441,6 +1443,10 @@ export const useSessionStore = defineStore('sessions', () => {
         }
       }
 
+      const harness = evt.harnessId ?? s.agents.find((agent) => agent.localId === agentKey)?.harnessId ?? s.harnessId
+      const newSubagent = harness === 'claude-code' && evt.role === 'assistant' && !evt.isSidechain
+        && evt.content.some((block) => isClaudeSubagentCall(block) && !agentEvts.some((prior) =>
+          prior.content.some((previous) => previous.type === 'tool_use' && previous.id === block.id)))
       if (mainAgent) reportFileEdit(sessionId, evt, agentEvts)
       if (
         currentLiveId.value === sessionId &&
@@ -1481,6 +1487,7 @@ export const useSessionStore = defineStore('sessions', () => {
         }
       }
       s.lastActivityAt = Date.now()
+      if (newSubagent) latestSubagentLaunch.value = { sessionId }
       if (evt.role === 'assistant') {
         const hasAskUser = evt.content.some(
           (b) => b.type === 'tool_use' && b.name.toLowerCase().replace(/[_-]/g, '') === 'askuser',
@@ -1860,6 +1867,7 @@ export const useSessionStore = defineStore('sessions', () => {
     sessionOutputEstimates,
     streamingPartials,
     latestSuccessfulEdit,
+    latestSubagentLaunch,
     liveList,
     currentLiveId,
     currentSession,

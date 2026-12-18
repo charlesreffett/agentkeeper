@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 17
+export const CURRENT_SCHEMA_REVISION = 18
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -81,8 +81,19 @@ CREATE TABLE sessions (
   work_item_source_id TEXT,
   work_item_id TEXT,
   work_item_external_ref TEXT,
-  response_language TEXT
+  response_language TEXT,
+  parent_session_id TEXT
 );
+
+CREATE TABLE session_assignments (
+  id TEXT PRIMARY KEY NOT NULL,
+  parent_session_id TEXT NOT NULL REFERENCES sessions(local_id) ON DELETE CASCADE,
+  worker_session_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  result TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX session_assignments_parent_idx ON session_assignments(parent_session_id);
 
 CREATE TABLE agents (
   local_id TEXT PRIMARY KEY NOT NULL,

@@ -206,13 +206,13 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.harnessUpdatesRun, (event, harnessId: string) => { assertTrustedMainRenderer(event); return updateHarness(String(harnessId)) })
 
   // Every session — including ones revived via resume/auto-resume paths that
-  // don't pass an mcpFactory — gets the agentkeeper MCP server. General chats
-  // skip it entirely: no project means no plan store, so the agent stays a
-  // clean Claude Code.
+  // don't pass an mcpFactory — can get the agentkeeper MCP server. General
+  // chats use session tools only with the preview or an existing worker.
   setTeamResolver({ roleRuntime, ensureRoleRuntime })
   setDefaultMcpFactoryResolver(({ projectPath, agentLocalId, isAgency }) => {
-    if (isGeneralProject(projectPath)) return undefined
-    return isAgency
+    if (isGeneralProject(projectPath) && !settingsStore.get().sessionOrchestrationEnabled
+      && !sessionRegistry.getSession(agentLocalId)?.parentSessionId) return undefined
+    return isAgency && !isGeneralProject(projectPath)
       ? () => createOrchestratorMcp(projectPath, agentLocalId)
       : () => createProjectMcp(projectPath, agentLocalId)
   })

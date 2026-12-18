@@ -59,6 +59,7 @@ export class InputQueueStore {
   }
 
   add(input: {
+    id?: string
     agentLocalId: string
     sessionLocalId: string
     text: string
@@ -66,7 +67,7 @@ export class InputQueueStore {
     state: QueueEntry['state']
   }): QueueEntry {
     this.ensureLoaded()
-    const id = randomUUID()
+    const id = input.id ?? randomUUID()
     const entry: QueueEntry = {
       id,
       agentLocalId: input.agentLocalId,

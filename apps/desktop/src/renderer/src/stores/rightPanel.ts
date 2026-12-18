@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
-import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, parseRails, serializeRails, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
+import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, openSubagentsTab, parseRails, serializeRails, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
 import { parsePlacement, type ChatPlacement } from '@/lib/floatingChat'
 import { useSessionStore } from './sessions'
 import { useUIContributionsStore } from './uiContributions'
@@ -132,6 +132,22 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   function openAgent(target: AgentTarget) {
     manual(openAgentTab({ ...rail.value, tab: activeTab.value }, target))
   }
+  function openSubagents() {
+    manual(openSubagentsTab({ ...rail.value, tab: activeTab.value }))
+  }
+
+  function showAutomaticSubagents(id: string, { canSplit, hasRepository }: { canSplit: boolean; hasRepository: boolean }) {
+    if (id !== sessionId.value) return
+    const state = { ...rail.value, tab: activeTab.value }
+    const emptyFiles = state.open && state.tab === 'files' && !hasRepository
+    if ((canSplit && canAutoOpen(state)) || emptyFiles) {
+      update(id, openSubagentsTab(state))
+    } else if (!state.opened.some((tab) => tab.kind === 'subagents')) {
+      // Make the workers visible in the tab strip while preserving the current view.
+      update(id, { opened: openSubagentsTab(state).opened })
+    }
+  }
+
   function reopenPluginTab(id: PluginTabId) {
     manual({ tab: id, closedPluginTabs: rail.value.closedPluginTabs?.filter(tab => tab !== id) })
   }
@@ -153,5 +169,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, closeTab, triggerGitAnalyze, openGitChanges }
+  return { sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, openSubagents, showAutomaticSubagents, closeTab, triggerGitAnalyze, openGitChanges }
 })

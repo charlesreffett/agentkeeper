@@ -300,6 +300,8 @@ export interface Agent {
 
 export interface Session {
   localId: string
+  /** The standalone session that launched this one, if any. */
+  parentSessionId?: string | null
   /** The logical project the session belongs to. null = no-project (general) session. */
   projectPath: string | null
   worktreePath: string | null
@@ -1044,6 +1046,7 @@ export interface AppSettings {
   /** Generate an optional next-message draft through the selected harness. */
   autoOpenDiff: boolean
   composerPredictionsEnabled: boolean
+  sessionOrchestrationEnabled: boolean
   /** Delivery used by the primary send action while an agent is running. */
   midTurnDelivery: 'queue' | 'steer'
   /** What happens when a linked PR merges or work item is done: offer cleanup, run it, or nothing. */

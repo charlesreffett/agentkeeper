@@ -163,6 +163,9 @@
       "pulse": "Pulsation"
     },
     "messageSending": "Envoi des messages",
+    "experimental": "Fonctions expérimentales",
+    "sessionOrchestration": "Orchestration des sessions",
+    "sessionOrchestrationHint": "Permet aux conversations individuelles de déléguer des tâches à des sessions groupées et affiche l’activité des agents dans le panneau de droite. Après activation, démarrez une conversation ou reprenez-en une qui a été arrêtée.",
     "autoOpenDiff": "Ouvrir le diff après la première modification",
     "autoOpenDiffHint": "Affiche les changements non validés après la première modification de fichier réussie par l’agent principal, si l’espace à côté du chat le permet.",
     "suggestedReplies": "Réponses suggérées",

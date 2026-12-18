@@ -39,17 +39,24 @@ export function responseLanguageInstruction(language: ResponseLanguage | null | 
 export function responseLanguageNote(language: ResponseLanguage): string {
   const instruction = responseLanguageInstruction(language)
     ?? 'The session no longer has a reply-language preference. Reply in whatever language fits the conversation.'
-  return `${NOTE_START}\nThe user changed this session's reply language. ${instruction}\n${NOTE_END}\n\n`
+  return sessionNote(`The user changed this session's reply language. ${instruction}`)
 }
 
 const NOTE_START = '<agentkeeper-session-note>'
 const NOTE_END = '</agentkeeper-session-note>'
 
-/** Removes a note added by `responseLanguageNote` so the transcript shows only what the user typed. */
+export function sessionNote(instruction: string): string {
+  return `${NOTE_START}\n${instruction}\n${NOTE_END}\n\n`
+}
+
+/** Remove app guidance so the transcript shows what the user typed. */
 export function stripSessionNote(text: string): string {
-  if (!text.startsWith(NOTE_START)) return text
-  const end = text.indexOf(NOTE_END)
-  return end < 0 ? text : text.slice(end + NOTE_END.length).replace(/^\n{1,2}/, '')
+  while (text.startsWith(NOTE_START)) {
+    const end = text.indexOf(NOTE_END)
+    if (end < 0) break
+    text = text.slice(end + NOTE_END.length).replace(/^\n{1,2}/, '')
+  }
+  return text
 }
 
 /** Speech locale for read-aloud: the session's language when it names one, else the app's. */

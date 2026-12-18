@@ -1,4 +1,6 @@
 import { inject, provide, type InjectionKey } from 'vue'
+import type { ContentBlock } from '@shared/ipc-contract'
+import { isClaudeSubagentCall } from '@shared/subagents'
 import type { ActivityItem } from '@shared/transcript-grouping'
 import { findRecipient, sentMessages } from '@/lib/agentMessages'
 import { agentName, agentTabName } from '@/lib/agentName'
@@ -18,22 +20,25 @@ export function provideAgentLinks(owner: () => string): void {
   provide(OWNER, owner)
 }
 
+export function claudeSubagentLink(block: ContentBlock, harness: string | null | undefined, agentLocalId: string): AgentLink | null {
+  if (harness !== 'claude-code' || !isClaudeSubagentCall(block)) return null
+  const input = (block.input ?? {}) as Record<string, unknown>
+  const name = [input['description'], input['subagent_type']].find((value): value is string => typeof value === 'string' && !!value)
+    ?? t('sessions.context.agent')
+  return { name, target: { agentLocalId, subagent: { toolUseId: block.id, name } } }
+}
+
 export function useAgentLinks() {
   const owner = inject(OWNER, null)
   const store = useSessionStore()
 
-  function find({ block, event }: ActivityItem): AgentLink[] {
+  function find({ block, event }: Pick<ActivityItem, 'block' | 'event'>): AgentLink[] {
     const session = store.currentSession
     if (!owner || !session || block.type !== 'tool_use') return []
     const agentLocalId = owner()
     const harness = event.harnessId ?? session.agents.find((agent) => agent.localId === agentLocalId)?.harnessId ?? session.harnessId
-    // Claude called this tool Task before. Other harnesses don't report what their subagents do.
-    if (harness === 'claude-code' && (block.name === 'Agent' || block.name === 'Task')) {
-      const input = (block.input ?? {}) as Record<string, unknown>
-      const name = [input['description'], input['subagent_type']].find((value) => typeof value === 'string' && value) as string | undefined
-      const target = { agentLocalId, subagent: { toolUseId: block.id, name: name ?? t('sessions.context.agent') } }
-      return [{ name: agentTabName(target, session.agents), target }]
-    }
+    const subagent = claudeSubagentLink(block, harness, agentLocalId)
+    if (subagent) return [subagent]
     const recipients = sentMessages(block).flatMap((message) => findRecipient(message, session.agents, session.agentEvents) ?? [])
     return [...new Set(recipients)].map((agent) => ({ name: agentName(agent), target: { agentLocalId: agent.localId } }))
   }

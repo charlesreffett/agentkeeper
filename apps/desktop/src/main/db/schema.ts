@@ -1,7 +1,8 @@
-import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 export const sessions = sqliteTable('sessions', {
   localId: text('local_id').primaryKey(),
+  parentSessionId: text('parent_session_id'),
   /** null = no-project (general) session. */
   projectPath: text('project_path'),
   worktreePath: text('worktree_path'),
@@ -27,6 +28,15 @@ export const sessions = sqliteTable('sessions', {
   /** null = created before session languages existed; no instruction. */
   responseLanguage: text('response_language'),
 })
+
+export const sessionAssignments = sqliteTable('session_assignments', {
+  id: text('id').primaryKey(),
+  parentSessionId: text('parent_session_id').notNull().references(() => sessions.localId, { onDelete: 'cascade' }),
+  workerSessionId: text('worker_session_id').notNull(),
+  status: text('status').$type<'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted'>().notNull(),
+  result: text('result'),
+  createdAt: integer('created_at').notNull(),
+}, (table) => [index('session_assignments_parent_idx').on(table.parentSessionId)])
 
 export const agents = sqliteTable('agents', {
   localId: text('local_id').primaryKey(),

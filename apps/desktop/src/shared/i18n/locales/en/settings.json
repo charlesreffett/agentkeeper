@@ -163,6 +163,9 @@
       "pulse": "Pulse"
     },
     "messageSending": "Message sending",
+    "experimental": "Experimental",
+    "sessionOrchestration": "Session orchestration",
+    "sessionOrchestrationHint": "Let solo chats delegate work to grouped sessions and show agent activity in the right panel. Start a new chat or resume a stopped chat after enabling.",
     "autoOpenDiff": "Open Diff after the first edit",
     "autoOpenDiffHint": "Show uncommitted changes after the main agent’s first successful file edit when there’s room beside the chat.",
     "suggestedReplies": "Suggested replies",

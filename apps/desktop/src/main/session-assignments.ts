@@ -1,0 +1,44 @@
+import { and, eq, inArray, or, notExists } from 'drizzle-orm'
+import { getDb } from './db'
+import { queuedMessages, sessionAssignments } from './db/schema'
+
+export type SessionAssignment = typeof sessionAssignments.$inferSelect
+const pendingStatuses: SessionAssignment['status'][] = ['queued', 'running']
+
+export function listAssignments(parentId: string): SessionAssignment[] {
+  return getDb().select().from(sessionAssignments).where(eq(sessionAssignments.parentSessionId, parentId))
+    .orderBy(sessionAssignments.createdAt).all()
+}
+
+export function getAssignment(id: string): SessionAssignment | undefined {
+  return getDb().select().from(sessionAssignments).where(eq(sessionAssignments.id, id)).get()
+}
+
+export function queueAssignment(id: string, parentSessionId: string, workerSessionId: string): void {
+  getDb().insert(sessionAssignments).values({ id, parentSessionId, workerSessionId, createdAt: Date.now(), status: 'queued' }).run()
+}
+
+export function updateAssignment(
+  id: string | undefined,
+  workerSessionId: string,
+  status: SessionAssignment['status'],
+  result: string | null = null,
+): boolean {
+  if (!id) return false
+  return getDb().update(sessionAssignments).set({ status, result }).where(and(
+    eq(sessionAssignments.id, id),
+    eq(sessionAssignments.workerSessionId, workerSessionId),
+    inArray(sessionAssignments.status, pendingStatuses),
+  )).run().changes === 1
+}
+
+export function interruptRunningAssignments(): void {
+  getDb().update(sessionAssignments).set({
+    status: 'interrupted', result: 'AgentKeeper restarted while the assignment was running. Inspect the worker chat before retrying.',
+  }).where(or(
+    eq(sessionAssignments.status, 'running'),
+    and(eq(sessionAssignments.status, 'queued'), notExists(
+      getDb().select({ id: queuedMessages.id }).from(queuedMessages).where(eq(queuedMessages.id, sessionAssignments.id)),
+    )),
+  )).run()
+}

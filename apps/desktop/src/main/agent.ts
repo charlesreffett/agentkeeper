@@ -1,3 +1,4 @@
+import { updateAssignment } from './session-assignments'
 import { beginTurn, endTurn, takeRevertNotice } from './turn-snapshots'
 import { appWebContents } from './app-web-contents'
 import { closeSessionTabs } from './browser'
@@ -105,6 +106,8 @@ export interface ActiveSession {
    *  queue before running, so a crash mid-turn loses it unless we keep a copy
    *  to replay into the reconnected process. */
   turnMessage: UserInput | null
+  /** A standalone worker can report assignments from its parent chat. */
+  acceptsAssignments?: boolean
   /** Whether the current turn produced output before it ended. */
   turnProgressed: boolean
   /** Latest plan-limit rejection streamed by the harness. Its failure text
@@ -127,6 +130,9 @@ export type ExternalMcpConfig =
 /** Optional extras orchestrator passes to startSession that aren't in the
  *  IPC contract (mcpServers is an SDK object, not transportable). */
 export interface InternalStartExtras {
+  parentSessionId?: string
+  inputUuid?: string
+  title?: string
   mcpServer?: ReturnType<
     typeof import('@anthropic-ai/claude-agent-sdk').createSdkMcpServer
   >
@@ -332,7 +338,11 @@ function continuationTurn(failure: HarnessFailure): UserInput {
 function takeReplay(session: ActiveSession, failure: HarnessFailure, options: { includeQueued: boolean }): UserInput[] {
   const replay: UserInput[] = []
   if (session.turnMessage) {
-    replay.push(session.turnProgressed ? continuationTurn(failure) : session.turnMessage)
+    const turn = session.turnProgressed ? continuationTurn(failure) : session.turnMessage
+    if (session.acceptsAssignments && session.turnMessage.uuid && turn !== session.turnMessage) {
+      turn.uuid = session.turnMessage.uuid
+    }
+    replay.push(turn)
   }
   // Queued entries go back in their own order: next-turn harnesses still
   // had them buffered, Claude lost them with the process.
@@ -574,6 +584,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
             // so it is what a crash would need to replay.
             if (session.turnMessage === null && entry.message) {
               session.turnMessage = entry.message
+              if (session.acceptsAssignments) updateAssignment(entry.message.uuid, session.sessionLocalId, 'running')
               session.turnProgressed = false
               await beginRecording(session)
             }
@@ -632,6 +643,10 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         await endTurn(session.agentLocalId)
         const resultFailure = harnessResultFailure(msg)
         if (resultFailure) throw new Error(resultFailure)
+        if (session.acceptsAssignments && session.turnMessage?.uuid) {
+          updateAssignment(session.turnMessage.uuid, session.sessionLocalId, 'failed',
+            'The worker finished its turn without reporting an assignment result.')
+        }
         session.turnMessage = null
         session.turnProgressed = false
         session.limitRejection = null
@@ -823,6 +838,10 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     // Nothing will consume what was handed to this process. A scheduled
     // reconnect replays it instead.
     if (!restartScheduled && (isStillOwner || !active.has(session.agentLocalId))) {
+      if (session.acceptsAssignments && session.turnMessage?.uuid) {
+        updateAssignment(session.turnMessage.uuid, session.sessionLocalId, session.interrupted ? 'interrupted' : 'failed',
+          'The worker stopped before reporting an assignment result.')
+      }
       inputQueue.holdAll(session.agentLocalId)
     }
     if (isStillOwner || !active.has(session.agentLocalId)) {
@@ -1026,6 +1045,7 @@ export async function startSession(
       })
     }
     session.turnMessage = message
+    if (session.acceptsAssignments && message.uuid) updateAssignment(message.uuid, session.sessionLocalId, 'running')
     session.turnProgressed = false
     if (queued) markDelivered(session, queued)
     await beginRecording(session)
@@ -1046,10 +1066,11 @@ export async function startSession(
   // General chats have no project — run from home so the agent can reach the
   // whole user directory. Project sessions use the worktree (when present).
   const cwd = params.worktreePath ?? (isGeneralProject(params.projectPath) ? os.homedir() : params.projectPath)
-  const initialUserMsg = isResume
+  const initialUserMsg: UserInput | null = isResume
     ? null
     : await messageFromInput(params.initialPrompt, params.initialAttachments, cwd, { projectPath: params.worktreePath ?? params.projectPath ?? null, harnessId })
   if (initialUserMsg) {
+    if (extras.inputUuid) initialUserMsg.uuid = extras.inputUuid
     input.push(initialUserMsg)
   }
 
@@ -1057,6 +1078,7 @@ export async function startSession(
   if (isNewSession) {
     registry.registerSession({
       localId: sessionLocalId,
+      parentSessionId: extras.parentSessionId,
       projectPath: params.projectPath,
       worktreePath: params.worktreePath ?? null,
       branch: params.worktreePath ? path.basename(params.worktreePath) : null,
@@ -1064,11 +1086,11 @@ export async function startSession(
       effort: params.effort ?? null,
       permissionMode: permissionMode ?? null,
       harnessId,
-      initialPrompt: params.initialPrompt ?? '',
+      initialPrompt: stripSessionNote(params.initialPrompt ?? ''),
       agencyName: params.agencyName ?? null,
       agencyId: params.agencyId ?? null,
       agencyScope: params.agencyScope ?? null,
-      title: null,
+      title: extras.title ?? null,
       workItem: params.workItem ?? null,
       status: 'starting',
       startedAt: now,
@@ -1092,7 +1114,7 @@ export async function startSession(
       roleId: params.roleId ?? null,
       roleName: params.roleName ?? null,
       roleInstanceIndex: params.roleInstanceIndex ?? null,
-      initialPrompt: params.initialPrompt ?? '',
+      initialPrompt: stripSessionNote(params.initialPrompt ?? ''),
       isEntryPoint: params.isEntryPoint ?? isNewSession,
       status: 'starting',
       startedAt: now,
@@ -1104,7 +1126,7 @@ export async function startSession(
 
   if (initialUserMsg) {
     captureImages(agentLocalId, harnessId, params.initialAttachments)
-    rememberLine(agentLocalId, 'user', params.initialPrompt)
+    rememberLine(agentLocalId, 'user', stripSessionNote(params.initialPrompt))
   }
 
   // Resolve the agentkeeper MCP server for this session. Resume paths don't
@@ -1215,6 +1237,7 @@ export async function startSession(
     backgroundParkTimer: null,
     interrupted: false,
     turnCount: costLedger.getAgentTurnCount(agentLocalId),
+    acceptsAssignments: !!(extras.parentSessionId ?? storedSession?.parentSessionId),
     turnMessage: initialUserMsg,
     turnProgressed: false,
     limitRejection: null,
@@ -1238,7 +1261,7 @@ export async function startSession(
     broadcastEvent({
       sessionId: sessionLocalId,
       agentLocalId,
-      message: initialUserMsg!,
+      message: withoutSessionNote(initialUserMsg!),
       isEntryPoint: params.isEntryPoint ?? isNewSession,
     })
   }
@@ -1286,9 +1309,15 @@ function withoutSessionNote(message: UserInput): UserInput {
     return text === content ? message : { ...message, message: { ...message.message, content: text } }
   }
   if (!Array.isArray(content)) return message
-  const first = content[0] as { type?: string; text?: string } | undefined
-  if (first?.type !== 'text' || typeof first.text !== 'string' || stripSessionNote(first.text) === first.text) return message
-  return { ...message, message: { ...message.message, content: content.slice(1) } }
+  let changed = false
+  const blocks = content.flatMap((block: { type?: string; text?: string }) => {
+    if (block.type !== 'text' || typeof block.text !== 'string') return [block]
+    const text = stripSessionNote(block.text)
+    if (text === block.text) return [block]
+    changed = true
+    return text ? [{ ...block, text }] : []
+  })
+  return changed ? { ...message, message: { ...message.message, content: blocks.length ? blocks : '' } } : message
 }
 
 /** Record a session's new reply language and tell each of its agents on their next turn. */
@@ -1306,7 +1335,7 @@ function markDelivered(s: ActiveSession, entry: QueueEntry): void {
   const message = entry.message
   inputQueue.remove(entry.id)
   if (message) {
-    rememberLine(s.agentLocalId, 'user', entry.text)
+    rememberLine(s.agentLocalId, 'user', stripSessionNote(entry.text))
     broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: withoutSessionNote(message as UserInput) })
   }
 }
@@ -1411,13 +1440,14 @@ export async function sendInput(
   sessionId: string,
   text: string,
   attachments?: Attachment[],
-  options: { flushHeld?: boolean } = {},
+  options: { flushHeld?: boolean; inputUuid?: string } = {},
 ): Promise<void> {
   if (usageLimitHolds.isRetrying(sessionId) && !openSession(sessionId)) throw new Error(t('errors.agent.thePausedTurnIsResumingTry'))
   usageLimitHolds.release(sessionId)
   const busy = openSession(sessionId)
   if (busy && isBusy(busy)) {
     const entry = inputQueue.add({
+      id: options.inputUuid,
       agentLocalId: busy.agentLocalId,
       sessionLocalId: busy.sessionLocalId,
       text,
@@ -1436,14 +1466,15 @@ export async function sendInput(
   if (hasHeld) {
     // Held messages were written first; the new one joins the queue behind
     // them so the transcript shows all of them in the order they run.
-    inputQueue.add({ agentLocalId: s.agentLocalId, sessionLocalId: s.sessionLocalId, text, attachments, state: 'held' })
+    inputQueue.add({ id: options.inputUuid, agentLocalId: s.agentLocalId, sessionLocalId: s.sessionLocalId, text, attachments, state: 'held' })
     await pushHeld(s)
     markRunning(s)
     return
   }
   const userMsg = await prepareEntry(s, text, attachments)
   if (s.interrupted || openSession(sessionId) !== s) throw new Error(t('errors.agent.theSessionChangedSendYourMessage'))
-  rememberLine(s.agentLocalId, 'user', text)
+  if (options.inputUuid) userMsg.uuid = options.inputUuid
+  rememberLine(s.agentLocalId, 'user', stripSessionNote(text))
   broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: withoutSessionNote(userMsg) })
   s.input.push(userMsg)
   markRunning(s)
@@ -1606,6 +1637,7 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
   if (targets.length === 0) return false
   await Promise.all(targets.map(async s => {
     s.interrupted = true
+    if (s.acceptsAssignments && s.turnMessage?.uuid) updateAssignment(s.turnMessage.uuid, s.sessionLocalId, 'interrupted', 'The worker was stopped.')
     writeContext(s.agentLocalId, 'recovery', null)
     // Kept, not sent: the user stopped the run and decides what goes next.
     inputQueue.holdAll(s.agentLocalId)

@@ -23,6 +23,7 @@ export interface HandoffRecord {
 function rowToSession(row: typeof sessions.$inferSelect): Session {
   return {
     localId: row.localId,
+    parentSessionId: row.parentSessionId,
     projectPath: row.projectPath,
     worktreePath: row.worktreePath ?? null,
     branch: row.branch ?? null,
@@ -109,6 +110,7 @@ export function registerSession(session: Session): void {
     .get()
   db.insert(sessions).values({
     localId: session.localId,
+    parentSessionId: session.parentSessionId ?? null,
     projectPath: session.projectPath,
     worktreePath: session.worktreePath ?? null,
     branch: session.branch ?? null,

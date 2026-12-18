@@ -10,6 +10,11 @@
     "error": "Про нас",
     "blocked": "Офіціант"
   },
+  "delegation": {
+    "title": "Агенти",
+    "activeCount": "У роботі: {count}",
+    "waitingCount": "В очікуванні: {count}"
+  },
   "live": {
     "noRepository": "Немає репозиторій",
     "noRepositoryAttached": "немає репозиторійного кріплення",
