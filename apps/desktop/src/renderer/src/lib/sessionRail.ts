@@ -3,7 +3,7 @@ import type { DiffSource } from '@shared/diffs'
 export const RAIL_TABS = ['files', 'git', 'diff', 'browser'] as const
 export type RailTab = (typeof RAIL_TABS)[number]
 
-export type OpenTabId = `file:${string}` | `agent:${string}`
+export type OpenTabId = `file:${string}` | `agent:${string}` | 'subagents'
 export type PluginTabId = `plugin:${string}:${string}`
 export type RailTabId = RailTab | OpenTabId | PluginTabId
 
@@ -38,7 +38,7 @@ export interface AgentTab extends AgentTarget {
 }
 
 /** A tab that can be closed. */
-export type OpenTab = FileTab | AgentTab
+export type OpenTab = FileTab | AgentTab | { kind: 'subagents'; id: 'subagents'; from: RailOrigin }
 
 /** What one session's right panel remembers. */
 export interface SessionRail {
@@ -63,7 +63,7 @@ export function defaultRail(): SessionRail {
   return { open: false, tab: 'files', opened: [], diffSource: { kind: 'uncommitted' }, layout: 'split', chatCollapsed: false }
 }
 
-function openTab(rail: SessionRail, tab: Omit<FileTab, 'from'> | Omit<AgentTab, 'from'>): SessionRail {
+function openTab(rail: SessionRail, tab: Omit<FileTab, 'from'> | Omit<AgentTab, 'from'> | { kind: 'subagents'; id: 'subagents' }): SessionRail {
   const { id } = tab
   const existing = rail.opened.find((other) => other.id === id)
   // Following a link to the tab already on screen must not make it its own origin.
@@ -81,6 +81,10 @@ const agentTabId = ({ agentLocalId, subagent }: AgentTarget): OpenTabId => `agen
 
 export function openAgentTab(rail: SessionRail, { agentLocalId, subagent }: AgentTarget): SessionRail {
   return openTab(rail, { kind: 'agent', id: agentTabId({ agentLocalId, subagent }), agentLocalId, ...(subagent ? { subagent } : {}) })
+}
+
+export function openSubagentsTab(rail: SessionRail): SessionRail {
+  return openTab(rail, { kind: 'subagents', id: 'subagents' })
 }
 
 export function closeOpenTab(rail: SessionRail, id: RailTabId): SessionRail {
@@ -111,6 +115,7 @@ function parseOpenTab(raw: Record<string, any> | null): OpenTab | null {
     const { path, line } = raw
     return { kind: 'file', id: `file:${path}`, path, ...(Number.isInteger(line) && line > 0 ? { line } : {}), from }
   }
+  if (raw?.['kind'] === 'subagents') return { kind: 'subagents', id: 'subagents', from }
   if (raw?.['kind'] === 'agent' && typeof raw['agentLocalId'] === 'string') {
     const { agentLocalId, subagent } = raw
     const target: AgentTarget = {

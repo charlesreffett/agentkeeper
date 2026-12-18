@@ -17,6 +17,7 @@ export type UnifiedSessionSource = 'live' | 'persisted' | 'historical'
  */
 export interface UnifiedSession {
   localId: string
+  parentSessionId?: string | null
   title: string
   status: LiveSessionStatus | 'inactive'
   source: UnifiedSessionSource
@@ -76,6 +77,7 @@ export function useUnifiedSessions() {
       const projectName = pathToProjectName(s.projectPath)
       return {
         localId: s.localId,
+        parentSessionId: s.parentSessionId,
         title:
           liveSessionTitle(s) ?? '(no messages)',
         status: s.status,
@@ -101,6 +103,7 @@ export function useUnifiedSessions() {
         const projectName = pathToProjectName(s.projectPath)
         return {
           localId: s.localId,
+          parentSessionId: s.parentSessionId,
           title: s.workItem?.title ?? s.title ?? (s.initialPrompt.trim() || '(no messages)'),
           status: s.status,
           source: 'persisted' as const,

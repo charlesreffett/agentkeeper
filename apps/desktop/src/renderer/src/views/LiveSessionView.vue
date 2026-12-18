@@ -21,9 +21,10 @@ import SessionControlPicker from '@/components/SessionControlPicker.vue'
 import SessionLanguagePicker from '@/components/SessionLanguagePicker.vue'
 import { useSessionLanguage } from '@/composables/useSessionLanguage'
 import { SPEECH_LOCALE_KEY } from '@/voice/player'
-import type { ResponseLanguage } from '@shared/session-language'
+import { sessionNote, type ResponseLanguage } from '@shared/session-language'
 import EffortPicker from '@/components/EffortPicker.vue'
 import { effortLabel } from '@/lib/effortLabel'
+import SessionDelegation from '@/components/session/SessionDelegation.vue'
 import AgentSwitcher from '@/components/session/AgentSwitcher.vue'
 import SessionDetailsPopover from '@/components/session/SessionDetailsPopover.vue'
 import { useLinkedPlan } from '@/composables/useSessionDetails'
@@ -68,6 +69,7 @@ const props = defineProps<{
   floating?: boolean
   midTurnDelivery?: 'queue' | 'steer'
   composerPredictionsEnabled?: boolean
+  sessionOrchestrationEnabled?: boolean
 }>()
 
 const router = useRouter()
@@ -399,6 +401,7 @@ onBeforeUnmount(() => {
 // ─── Draft / send ───────────────────────────────────────────────────────────
 
 const isDraft = computed(() => !!session.value?.isDraft)
+const supportsDelegation = computed(() => props.sessionOrchestrationEnabled && sessionHarnessId.value === 'claude-code' && !isAgencySession.value && !rootSession.value?.agencyId)
 const promoting = ref(false)
 const promoteError = ref<string | null>(null)
 
@@ -416,6 +419,10 @@ async function onSend(
   settle: (successful: boolean) => void,
 ) {
   clearPrediction()
+  const prompt = supportsDelegation.value && !rootSession.value?.parentSessionId && text.trim() && !text.trimStart().startsWith('/')
+    // i18n-ignore: model-facing instruction
+    ? sessionNote('Keep small or tightly sequential work in this conversation. Delegate focused independent work when useful. Use a native subagent for a quick check. Use AgentKeeper assignments for standalone work or when you will need to follow up with the same worker. Collect assignment results here and use them before making dependent decisions. Follow any explicit user direction about delegation and avoid overlapping edits.') + text
+    : text
   if (isDraft.value) {
     if (promoting.value || (!text.trim() && attachments.length === 0)) {
       settle(false)
@@ -428,7 +435,7 @@ async function onSend(
         window.agentkeeper.roles.list(session.value!.projectPath),
         window.agentkeeper.agencies.list(session.value!.projectPath),
       ])
-      const focusedId = await store.promoteDraft(props.liveId, text, { roles, agencies }, attachments)
+      const focusedId = await store.promoteDraft(props.liveId, prompt, { roles, agencies }, attachments)
       store.setDraftMessage(props.liveId, '')
       settle(true)
       if (focusedId && focusedId !== props.liveId) {
@@ -444,7 +451,7 @@ async function onSend(
   }
   try {
     conversation.working()
-    await store.send(props.liveId, text, attachments)
+    await store.send(props.liveId, prompt, attachments)
     store.setDraftMessage(props.liveId, '')
     settle(true)
   } catch {
@@ -948,6 +955,12 @@ const streamingEventUuid = computed((): string | undefined => {
         </div>
 
         <div class="flex shrink-0 items-center gap-1.5">
+          <SessionDelegation
+            v-if="sessionOrchestrationEnabled && rootSession && !isDraft"
+            :key="props.liveId"
+            :session="rootSession"
+            :pending="pendingApprovals"
+          />
           <SessionDetailsPopover
             v-if="rootSession && !isDraft"
             :session="rootSession"

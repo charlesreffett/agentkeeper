@@ -26,6 +26,7 @@ const DEFAULTS: AppSettings = {
   defaultUseWorktree: false,
   autoOpenDiff: true,
   composerPredictionsEnabled: false,
+  sessionOrchestrationEnabled: false,
   midTurnDelivery: 'queue' as const,
   taskCleanupTrigger: 'ask' as const,
   sessionExpiryEnabled: false,
@@ -106,6 +107,7 @@ function read(): AppSettings {
     merged.pointerCursors = merged.pointerCursors !== false
     merged.autoOpenDiff = parsed.autoOpenDiff !== false
     merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
+    merged.sessionOrchestrationEnabled = parsed.sessionOrchestrationEnabled === true
     merged.harnessUpdateChecks = parsed.harnessUpdateChecks !== false
     if (!NOTIFICATIONS_VALUES.includes(merged.notifications)) {
       merged.notifications = DEFAULTS.notifications

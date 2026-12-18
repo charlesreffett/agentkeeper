@@ -67,7 +67,7 @@ function categoryFor(name: string): ActivityCategory {
   if (/^(read|write|create|delete|edit|multiedit|notebookedit|apply_patch)$/.test(normalized)) return 'files'
   if (/^(bash|shell|exec|exec_command|command|terminal)/.test(normalized)) return 'commands'
   if (/^(grep|glob|find|search|websearch|webfetch)/.test(normalized)) return 'searches'
-  if (/agent|subagent|send_message|sendmessage|delegate/.test(normalized)) return 'agents'
+  if (/agent|subagent|send_message|sendmessage|delegate|assign_sessions|assignment_results|report_assignment/.test(normalized)) return 'agents'
   return 'tools'
 }
 

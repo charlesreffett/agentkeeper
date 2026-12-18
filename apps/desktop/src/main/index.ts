@@ -1,3 +1,4 @@
+import { interruptRunningAssignments } from './session-assignments'
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
 import { systemPreferences, app, BrowserWindow, dialog } from 'electron'
@@ -296,6 +297,7 @@ app.whenReady().then(async () => {
   }
   const userData = app.getPath('userData')
   await initDb(userData, app.getVersion())
+  interruptRunningAssignments()
   // Legacy sessions are imported without their ambiguous provider references.
   runLegacyImport(userData)
   pruneOrphanedDrafts()

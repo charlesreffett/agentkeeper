@@ -10,6 +10,11 @@
     "error": "Erreur",
     "blocked": "En attente"
   },
+  "delegation": {
+    "title": "Agents délégués",
+    "activeCount": "{count} en cours",
+    "waitingCount": "{count} en attente"
+  },
   "live": {
     "noRepository": "Aucun dépôt",
     "noRepositoryAttached": "Aucun dépôt associé",

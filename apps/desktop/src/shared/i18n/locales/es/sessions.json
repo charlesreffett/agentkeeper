@@ -10,6 +10,11 @@
     "error": "Error",
     "blocked": "Esperando"
   },
+  "delegation": {
+    "title": "Agentes",
+    "activeCount": "{count} en curso",
+    "waitingCount": "{count} en espera"
+  },
   "live": {
     "noRepository": "Sin repositorio",
     "noRepositoryAttached": "Ningún repositorio adjunto",

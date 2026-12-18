@@ -9,6 +9,7 @@ import BrowserPane from '@/components/browser/BrowserPane.vue'
 import RailResizer from '@/components/RailResizer.vue'
 import FilePane from '@/components/FilePane.vue'
 import AgentPane from '@/components/session/AgentPane.vue'
+import SubagentsPane from '@/components/session/SubagentsPane.vue'
 import PluginView from '@/views/plugins/PluginView.vue'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Bot, Maximize2, Minimize2, Plus, X } from '@/components/icons/app-icons'
@@ -52,9 +53,9 @@ async function closeTab(id: RailTabId) {
   // The button that had focus is gone.
   if (document.activeElement === document.body) activeTrigger()?.focus()
 }
-const tabName = (tab: OpenTab) => (tab.kind === 'file' ? tab.path.slice(tab.path.lastIndexOf('/') + 1) : agentTabName(tab, sessions.currentSession?.agents ?? []))
+const tabName = (tab: OpenTab) => (tab.kind === 'file' ? tab.path.slice(tab.path.lastIndexOf('/') + 1) : tab.kind === 'agent' ? agentTabName(tab, sessions.currentSession?.agents ?? []) : t('sessions.delegation.title'))
 const closableTabs = computed(() => [
-  ...store.opened.map(tab => ({ id: tab.id, name: tabName(tab), title: tab.kind === 'file' ? tab.path : tabName(tab), agent: tab.kind === 'agent' })),
+  ...store.opened.map(tab => ({ id: tab.id, name: tabName(tab), title: tab.kind === 'file' ? tab.path : tabName(tab), agent: tab.kind !== 'file' })),
   ...store.pluginTabs.map(tab => ({ id: tab.tabId, name: tab.label || tab.id, title: tab.label || tab.id, agent: false })),
 ])
 const hint = (label: string, shortcut: string) => `${label} (${shortcutKeys(shortcut, isMacPlatform).join(isMacPlatform ? '' : '+')})`
@@ -143,7 +144,8 @@ function onEscape(event: KeyboardEvent) {
       <TabsContent value="browser" class="flex-1 min-h-0 overflow-hidden"><BrowserPane /></TabsContent>
       <TabsContent v-for="tab in visitedTabs" :key="`${store.sessionId} ${tab.id}`" :value="tab.id" force-mount class="flex-1 min-h-0 overflow-hidden">
         <FilePane v-if="tab.kind === 'file'" :root="props.projectPath" :file="tab" />
-        <AgentPane v-else :tab="tab" />
+        <AgentPane v-else-if="tab.kind === 'agent'" :tab="tab" />
+        <SubagentsPane v-else />
       </TabsContent>
       <TabsContent v-if="activePlugin && store.sessionId" :value="activePlugin.tabId" class="flex-1 min-h-0 overflow-hidden">
         <PluginView

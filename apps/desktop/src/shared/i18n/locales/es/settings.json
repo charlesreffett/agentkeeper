@@ -163,6 +163,9 @@
       "pulse": "Pulso"
     },
     "messageSending": "Envío de mensajes",
+    "experimental": "Funciones experimentales",
+    "sessionOrchestration": "Orquestación de sesiones",
+    "sessionOrchestrationHint": "Permite que los chats individuales deleguen trabajo en sesiones agrupadas y muestra la actividad de los agentes en el panel derecho. Después de activarla, inicia un chat o reanuda uno detenido.",
     "autoOpenDiff": "Abrir Cambios después de la primera edición",
     "autoOpenDiffHint": "Muestra los cambios sin confirmar tras la primera edición de archivo realizada correctamente por el agente principal, si hay espacio junto al chat.",
     "suggestedReplies": "Respuestas sugeridas",

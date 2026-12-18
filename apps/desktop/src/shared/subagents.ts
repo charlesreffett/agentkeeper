@@ -1,4 +1,8 @@
-import type { LiveSessionStatus, TranscriptEvent } from './ipc-contract'
+import type { ContentBlock, LiveSessionStatus, TranscriptEvent } from './ipc-contract'
+
+export function isClaudeSubagentCall(block: ContentBlock): block is Extract<ContentBlock, { type: 'tool_use' }> {
+  return block.type === 'tool_use' && (block.name === 'Agent' || block.name === 'Task')
+}
 
 /** Work a Claude subagent did. It arrives in the stream of the agent that started it. */
 export function isSubagentEvent(event: TranscriptEvent): boolean {

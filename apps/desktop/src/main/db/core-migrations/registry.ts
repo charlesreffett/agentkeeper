@@ -8,6 +8,7 @@ import taskCleanup from './014_task_cleanup'
 import turnSnapshots from './015_turn_snapshots'
 import remoteAccess from './016_remote_access'
 import workflows from './017_workflows'
+import sessionParent from './018_session_parent'
 
 // Only migrations newer than the current epoch checkpoint live here; fresh
 // databases use the snapshot instead. Add entries with
@@ -23,4 +24,5 @@ export const coreMigrations: readonly Migration[] = [
   turnSnapshots,
   remoteAccess,
   workflows,
+  sessionParent,
 ]

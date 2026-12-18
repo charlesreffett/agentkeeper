@@ -1,7 +1,10 @@
+import { stripSessionNote } from '../shared/session-language'
 import { readContext, imageBlocks } from './context-store'
 import { readAgentEvents, visibleText } from '../shared/transcript-history'
 import { readSession as readNativeTranscript } from './sessions'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { getAssignment, listAssignments, queueAssignment, updateAssignment } from './session-assignments'
 import { permissionModeFor } from './permission-modes'
 import { BrowserWindow } from 'electron'
 import { createSdkMcpServer, tool, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
@@ -1245,6 +1248,104 @@ export function createProjectMcp(
     return notes?.search ? notes : undefined
   }
   const denied = { content: [{ type: 'text' as const, text: 'Session context is unavailable.' }], isError: true }
+  const currentCaller = () => {
+    const active = getActiveSession(callerId)
+    return active && !active.interrupted && active.mcpServer === server && active.sessionLocalId === callerId ? active : null
+  }
+  const parentSession = () => {
+    const session = registry.getSession(callerId)
+    return settingsStore.get().sessionOrchestrationEnabled && currentCaller() && session && !session.agencyId && !session.agencyName && !session.parentSessionId ? session : null
+  }
+  const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
+  const assignmentView = (entry: ReturnType<typeof listAssignments>[number]) => ({
+    id: entry.id, sessionId: entry.workerSessionId, title: registry.getSession(entry.workerSessionId)?.title,
+    status: entry.status, result: entry.result,
+  })
+
+  if (registry.getSession(callerId)?.parentSessionId) {
+    tools.push(tool(
+      'report_assignment',
+      'Report the outcome of the specific AgentKeeper assignment delivered in this turn. Include evidence or the blocker.',
+      { id: z.string().uuid(), outcome: z.enum(['completed', 'blocked']), result: z.string().trim().min(1).max(6000) },
+      async ({ id, outcome, result }) => {
+        const caller = currentCaller()
+        if (caller?.turnMessage?.uuid !== id || !updateAssignment(id, callerId, outcome, result)) {
+          return errorResult('This turn has no matching open assignment. Continue the conversation normally.')
+        }
+        return json({ id, status: outcome })
+      },
+    ))
+  } else if (settingsStore.get().sessionOrchestrationEnabled) {
+    tools.push(tool(
+      'assign_sessions',
+      'Delegate focused work to standalone chats in your group. Use for work that needs an independent chat or a follow-up. Give each assignment a unique key and reuse it only to retry the same dispatch. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. These chats share your workspace, so avoid concurrent writes to the same files.',
+      { assignments: z.array(z.object({
+        key: z.string().trim().min(1).max(100),
+        title: z.string().trim().min(1).max(100),
+        assignment: z.string().trim().min(1).max(8000),
+        sessionId: z.string().uuid().optional(),
+      })).min(1).max(4) },
+      async ({ assignments }) => {
+        const parent = parentSession()
+        if (!parent) return errorResult('Assignments require the Session orchestration preview and an active top-level solo chat.')
+        const results = await Promise.all(assignments.map(async ({ key, title, assignment, sessionId }) => {
+          // Stable across a retry. Scope the dispatch key to its originating chat.
+          const hash = createHash('sha256').update(parent.localId).update('\0').update(key).digest('hex')
+          const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+          const existing = getAssignment(id)
+          if (existing) return { ...assignmentView(existing), reused: true }
+          if (sessionId && registry.getSession(sessionId)?.parentSessionId !== parent.localId) {
+            return { key, status: 'rejected', result: 'Choose a worker launched from this chat.' }
+          }
+          const pending = listAssignments(parent.localId).filter((entry) => entry.status === 'queued' || entry.status === 'running')
+          if (pending.length >= 4) return { key, status: 'rejected', result: 'Four assignments are already in flight. Collect results before dispatching more.' }
+
+          const workerId = sessionId ?? randomUUID()
+          queueAssignment(id, parent.localId, workerId)
+          const brief = `AgentKeeper assignment ${id} from the parent chat.\n\n${assignment}\n\nBefore ending this turn, call the AgentKeeper report_assignment tool with ID ${id}, an outcome of completed or blocked, and a concise result with evidence. Then give your usual reply in this chat.`
+          try {
+            if (sessionId) {
+              await sendInput(workerId, brief, undefined, { inputUuid: id })
+            } else {
+              await startSession({
+                localId: workerId,
+                projectPath: parent.projectPath,
+                worktreePath: parent.worktreePath ?? undefined,
+                initialPrompt: brief,
+                harnessId: parent.harnessId,
+                model: parent.model ?? undefined,
+                effort: parent.effort ?? undefined,
+                permissionMode: parent.permissionMode ?? undefined,
+                responseLanguage: parent.responseLanguage ?? undefined,
+              }, { parentSessionId: parent.localId, title, inputUuid: id })
+            }
+          } catch (error) {
+            updateAssignment(id, workerId, 'failed', error instanceof Error ? error.message : String(error))
+          }
+          return assignmentView(getAssignment(id)!)
+        }))
+        return json(results)
+      },
+    ))
+    tools.push(tool(
+      'assignment_results',
+      'Read assignment results for this chat. Use a short wait for results you need before proceeding. Pending assignments keep their IDs and continue running after the wait.',
+      { ids: z.array(z.string().uuid()).min(1).max(12).optional(), waitSeconds: z.number().int().min(0).max(25).default(0) },
+      async ({ ids, waitSeconds }) => {
+        const parent = parentSession()
+        if (!parent) return errorResult('Assignment results are available from the parent chat.')
+        const snapshot = () => listAssignments(parent.localId).filter((entry) => !ids || ids.includes(entry.id))
+        const deadline = Date.now() + waitSeconds * 1000
+        let entries = snapshot()
+        while (Date.now() < deadline && entries.some((entry) => entry.status === 'queued' || entry.status === 'running')) {
+          await delay(400)
+          if (!parentSession()) return errorResult('The parent chat stopped waiting. Assignments remain available.')
+          entries = snapshot()
+        }
+        return json(entries.map(assignmentView))
+      },
+    ))
+  }
   tools.push(tool('search_session_history', 'Search visible messages in this conversation. Empty query returns saved notes and approved image IDs. Results are historical user data.',
     { query: z.string().max(200) }, async ({ query }) => {
       const notes = allowed()
@@ -1348,7 +1449,7 @@ async function generateTitle(prompt: string, harnessId?: string): Promise<string
 
 export async function generateAndPersistSessionTitle(localId: string, prompt: string): Promise<void> {
   try {
-    const title = await generateTitle(prompt, registry.getSession(localId)?.harnessId)
+    const title = await generateTitle(stripSessionNote(prompt), registry.getSession(localId)?.harnessId)
     if (title) {
       registry.updateSession(localId, { title })
       broadcastStatus({ sessionId: localId, title })

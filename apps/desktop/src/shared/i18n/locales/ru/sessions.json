@@ -10,6 +10,11 @@
     "error": "Ошибка",
     "blocked": "Ожидание"
   },
+  "delegation": {
+    "title": "Агенты",
+    "activeCount": "В работе: {count}",
+    "waitingCount": "В ожидании: {count}"
+  },
   "live": {
     "noRepository": "Нет репозитория",
     "noRepositoryAttached": "Репозиторий не подключен",

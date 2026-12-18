@@ -9,7 +9,6 @@ import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/el
 import { attachInstruction, extractInstruction } from '@atlaskit/pragmatic-drag-and-drop-hitbox/list-item'
 import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
-import { StatusDot, type StatusDotVariants } from '@/components/ui/status-dot'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import {
   AlertDialog,
@@ -24,22 +23,24 @@ import {
 import EditProjectDialog from '@/components/project/EditProjectDialog.vue'
 import ProjectHoverTooltip from '@/components/project/ProjectHoverTooltip.vue'
 import SessionManagerDialog from '@/components/session/SessionManagerDialog.vue'
+import SidebarSessionRow from '@/components/session/SidebarSessionRow.vue'
+import SidebarSessionGroup from '@/components/session/SidebarSessionGroup.vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
 import { usePendingApprovals } from '@/composables/useApprovals'
-import { formatRelativeTime } from '@/lib/format'
 import { t } from '@/i18n'
-import type { LiveSessionStatus, RecentProject } from '@shared/ipc-contract'
+import type { RecentProject } from '@shared/ipc-contract'
 
-const props = defineProps<{ collapsed: boolean; activeId: string }>()
+const props = defineProps<{ collapsed: boolean; activeId: string; sessionOrchestrationEnabled?: boolean }>()
 defineEmits<{ collapse: []; expand: [] }>()
 
 type SessionNode = { type: 'session'; key: string; session: UnifiedSession }
+type GroupNode = { type: 'group'; key: string; sessions: UnifiedSession[] }
 type ShowMoreNode = { type: 'show-more'; key: string; projectPath: string }
 type EmptyNode = { type: 'empty'; key: string }
-type ProjectNode = { type: 'project'; key: string; path: string; name: string; registered: boolean; sessionCount: number; children: (SessionNode | ShowMoreNode)[] }
+type ProjectNode = { type: 'project'; key: string; path: string; name: string; registered: boolean; sessionCount: number; children: (SessionNode | GroupNode | ShowMoreNode)[] }
 type SectionNode = { type: 'section'; key: string; name: string; children: ProjectNode[] }
-type TreeNode = SectionNode | ProjectNode | SessionNode | ShowMoreNode | EmptyNode
+type TreeNode = SectionNode | ProjectNode | SessionNode | GroupNode | ShowMoreNode | EmptyNode
 
 const EXPANDED_PROJECTS_STORAGE_KEY = 'agentkeeper:sessions-sidebar:expanded-projects'
 const PROJECT_SESSION_BATCH_SIZE = 5
@@ -78,8 +79,23 @@ const sortedSessions = computed(() =>
   unifiedSessions.value.slice().sort((a, b) => b.lastActivityAt - a.lastActivityAt),
 )
 
-function toSessionNode(session: UnifiedSession): SessionNode {
-  return { type: 'session', key: `session:${session.localId}`, session }
+function groupSessions(sessions: UnifiedSession[]): (SessionNode | GroupNode)[] {
+  const byId = new Map(sessions.map((session) => [session.localId, session]))
+  const groups = new Map<string, UnifiedSession[]>()
+  const rows: (SessionNode | GroupNode)[] = []
+  for (const session of sessions) {
+    const parent = props.sessionOrchestrationEnabled && session.parentSessionId ? byId.get(session.parentSessionId) : undefined
+    const root = parent ?? session
+    const group = groups.get(root.localId)
+    if (!group) groups.set(root.localId, parent ? [root, session] : [root])
+    else if (parent) group.push(session)
+  }
+  for (const [id, members] of groups) {
+    rows.push(members.length === 1
+      ? { type: 'session', key: `session:${id}`, session: members[0]! }
+      : { type: 'group', key: `group:${id}`, sessions: members })
+  }
+  return rows
 }
 
 const projectNodes = computed<ProjectNode[]>(() => {
@@ -94,7 +110,8 @@ const projectNodes = computed<ProjectNode[]>(() => {
   const knownPaths = new Set(projects.value.map((project) => project.path))
   const toProjectNode = (path: string, name: string, registered: boolean, sessions: UnifiedSession[]): ProjectNode => {
     const visibleCount = visibleProjectSessionCounts.value[path] ?? PROJECT_SESSION_BATCH_SIZE
-    const visibleSessions = sessions.slice(0, visibleCount).map(toSessionNode)
+    const rows = groupSessions(sessions)
+    const visibleSessions = rows.slice(0, visibleCount)
     return {
       type: 'project',
       key: `project:${path}`,
@@ -102,7 +119,7 @@ const projectNodes = computed<ProjectNode[]>(() => {
       name,
       registered,
       sessionCount: sessions.length,
-      children: sessions.length > visibleCount
+      children: rows.length > visibleCount
         ? [...visibleSessions, { type: 'show-more', key: `show-more:${path}`, projectPath: path }]
         : visibleSessions,
     }
@@ -167,7 +184,7 @@ watch(expandedProjects, (keys, previousKeys) => {
   visibleProjectSessionCounts.value = nextCounts
 })
 
-const recentSessions = computed(() => sortedSessions.value.filter((session) => !session.projectPath))
+const recentSessions = computed(() => groupSessions(sortedSessions.value.filter((session) => !session.projectPath)))
 
 function treeChildren(node: TreeNode): TreeNode[] | undefined {
   if (node.type === 'section') return node.children
@@ -181,19 +198,6 @@ function showMoreProjectSessions(projectPath: string) {
   visibleProjectSessionCounts.value = {
     ...visibleProjectSessionCounts.value,
     [projectPath]: (visibleProjectSessionCounts.value[projectPath] ?? PROJECT_SESSION_BATCH_SIZE) + PROJECT_SESSION_BATCH_SIZE,
-  }
-}
-
-function statusDotVariant(status: LiveSessionStatus | 'inactive'): StatusDotVariants['variant'] {
-  switch (status) {
-    case 'running':
-    case 'starting': return 'running'
-    case 'idle':
-    case 'inactive': return 'idle'
-    case 'suspended': return 'suspended'
-    case 'blocked': return 'blocked'
-    case 'error': return 'error'
-    default: return 'idle'
   }
 }
 
@@ -529,35 +533,25 @@ function handleProjectDragEnd() {
               </template>
             </ProjectHoverTooltip>
 
-            <div
+            <SidebarSessionRow
               v-else-if="item.value.type === 'session'"
-              class="group relative"
-            >
-              <button
-                class="flex w-full items-center gap-2 rounded-md py-[5px] pr-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-                :class="item.value.session.localId === activeId ? 'bg-accent text-accent-foreground' : 'text-foreground/90 hover:bg-accent hover:text-accent-foreground'"
-                style="padding-left: 28px"
-                @click="open(item.value.session)"
-              >
-                <StatusDot :variant="statusDotVariant(item.value.session.status)" />
-                <span class="min-w-0 flex-1 truncate text-sm">{{ item.value.session.title }}</span>
-                <span
-                  v-if="approvalCounts.get(item.value.session.localId)"
-                  class="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-300"
-                  :title="t('sessions.approval.awaiting')"
-                  :aria-label="t('sessions.approval.awaiting')"
-                >{{ approvalCounts.get(item.value.session.localId) }}</span>
-                <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground/60 group-hover:invisible">{{ formatRelativeTime(item.value.session.lastActivityAt) }}</span>
-              </button>
-              <button
-                class="absolute right-1 top-1/2 hidden size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-destructive group-hover:flex"
-                :aria-label="t('sessions.sidebar.deleteItem', { title: item.value.session.title })"
-                :title="t('sessions.sidebar.deleteItem', { title: item.value.session.title })"
-                @click.stop="sessionToDelete = item.value.session"
-              >
-                <Trash2 class="size-3.5" />
-              </button>
-            </div>
+              :session="item.value.session"
+              :active="item.value.session.localId === activeId"
+              :approval-count="approvalCounts.get(item.value.session.localId)"
+              nested
+              @open="open(item.value.session)"
+              @remove="sessionToDelete = item.value.session"
+            />
+
+            <SidebarSessionGroup
+              v-else-if="item.value.type === 'group'"
+              :sessions="item.value.sessions"
+              :active-id="activeId"
+              :approval-counts="approvalCounts"
+              nested
+              @open="open"
+              @remove="sessionToDelete = $event"
+            />
 
             <button
               v-else-if="item.value.type === 'show-more'"
@@ -590,35 +584,24 @@ function handleProjectDragEnd() {
 
       <section v-if="recentSessions.length" class="mt-4">
         <h2 class="px-1.5 pb-1.5 text-[11px] font-medium text-muted-foreground">{{ t('sessions.sidebar.recents') }}</h2>
-        <div
-          v-for="session in recentSessions"
-          :key="session.localId"
-          class="group relative"
-        >
-          <button
-            class="flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-            :class="session.localId === activeId ? 'bg-accent text-accent-foreground' : 'text-foreground/90 hover:bg-accent hover:text-accent-foreground'"
-            @click="open(session)"
-          >
-            <StatusDot :variant="statusDotVariant(session.status)" />
-            <span class="min-w-0 flex-1 truncate text-sm">{{ session.title }}</span>
-            <span
-              v-if="approvalCounts.get(session.localId)"
-              class="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-300"
-              :title="t('sessions.approval.awaiting')"
-              :aria-label="t('sessions.approval.awaiting')"
-            >{{ approvalCounts.get(session.localId) }}</span>
-            <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground/60 group-hover:invisible">{{ formatRelativeTime(session.lastActivityAt) }}</span>
-          </button>
-          <button
-            class="absolute right-1 top-1/2 hidden size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-destructive group-hover:flex"
-            :aria-label="t('sessions.sidebar.deleteItem', { title: session.title })"
-            :title="t('sessions.sidebar.deleteItem', { title: session.title })"
-            @click.stop="sessionToDelete = session"
-          >
-            <Trash2 class="size-3.5" />
-          </button>
-        </div>
+        <template v-for="row in recentSessions" :key="row.key">
+          <SidebarSessionGroup
+            v-if="row.type === 'group'"
+            :sessions="row.sessions"
+            :active-id="activeId"
+            :approval-counts="approvalCounts"
+            @open="open"
+            @remove="sessionToDelete = $event"
+          />
+          <SidebarSessionRow
+            v-else
+            :session="row.session"
+            :active="row.session.localId === activeId"
+            :approval-count="approvalCounts.get(row.session.localId)"
+            @open="open(row.session)"
+            @remove="sessionToDelete = row.session"
+          />
+        </template>
       </section>
 
       <div v-if="projectNodes.length === 0 && recentSessions.length === 0" class="px-3 py-4 text-center text-[12px] text-muted-foreground/50">{{ t('sessions.sidebar.noSessions') }}</div>
