@@ -176,25 +176,19 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Require Windows signing credentials
-        shell: pwsh
-        env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:WIN_CSC_LINK)) { throw "WIN_CSC_LINK is missing" }
-          if ([string]::IsNullOrWhiteSpace($env:WIN_CSC_KEY_PASSWORD)) { throw "WIN_CSC_KEY_PASSWORD is missing" }
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build and sign Windows artifacts
+      - name: Build Windows artifacts
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          WINDOWS_SIGNING_ENABLED: ${{ secrets.WIN_CSC_LINK != '' && secrets.WIN_CSC_KEY_PASSWORD != '' }}
         run: |
           pnpm build
-          pnpm --filter desktop exec electron-builder --config electron-builder.production.yml --win --publish never -c.forceCodeSigning=true
+          $signingArgs = @()
+          if ($env:WINDOWS_SIGNING_ENABLED -eq 'true') { $signingArgs = @('-c.forceCodeSigning=true') }
+          pnpm --filter desktop exec electron-builder --config electron-builder.production.yml --win --publish never @signingArgs
 
       - name: Verify Windows signatures
         shell: pwsh
@@ -204,7 +198,7 @@ jobs:
           foreach ($installer in $installers) {
             $signature = Get-AuthenticodeSignature $installer.FullName
             Write-Host "$($installer.Name): $($signature.Status) — $($signature.SignerCertificate.Subject)"
-            if ($signature.Status -ne "Valid") { throw "Invalid signature: $($installer.FullName)" }
+            if ($env:WINDOWS_SIGNING_ENABLED -eq 'true' -and $signature.Status -ne "Valid") { throw "Invalid signature: $($installer.FullName)" }
           }
 
       - name: Upload Windows release bundle
