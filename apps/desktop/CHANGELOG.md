@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.7.0...desktop-v0.8.0) (2026-12-18)
+
+
+### Features
+
+* add session orchestration preview ([#205](https://github.com/charlesreffett/agentkeeper/issues/205)) ([dc56617](https://github.com/charlesreffett/agentkeeper/commit/dc56617d9645b242e27f370de3e205189eee1e3b))
+* add workflow definitions and durable checkpoints ([#202](https://github.com/charlesreffett/agentkeeper/issues/202)) ([bee5731](https://github.com/charlesreffett/agentkeeper/commit/bee5731ff06bba0440768ecd8618ef20fc021444))
+* merge composer session controls into one menu ([#204](https://github.com/charlesreffett/agentkeeper/issues/204)) ([be83093](https://github.com/charlesreffett/agentkeeper/commit/be83093162586f26c4bb131d312d25ee10102864))
+
 ## [0.7.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.6.0...desktop-v0.7.0) (2026-12-16)
 
 
