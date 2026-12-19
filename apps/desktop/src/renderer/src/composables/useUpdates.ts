@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
@@ -35,6 +35,10 @@ export function useAppUpdates() {
 export function useHarnessUpdates() {
   const queryClient = useQueryClient()
   const router = useRouter()
+  // Keep update activity visible for the lifetime of the renderer request. A
+  // background check or reconnect can replace the snapshot while the installer
+  // is still running, briefly clearing the server-reported activity.
+  const requestedUpdates = ref(new Set<string>())
   const query = useQuery({
     queryKey: queryKeys.updates.harnesses(),
     queryFn: () => window.agentkeeper.harnessUpdates.getState(),
@@ -48,7 +52,14 @@ export function useHarnessUpdates() {
   const harnesses = computed(() => query.data.value?.harnesses ?? [])
   const outdated = computed(() => harnesses.value.filter((h) => h.status === 'outdated'))
   const updatable = computed(() => outdated.value.filter((h) => h.canUpdate))
-  const busy = computed(() => harnesses.value.filter((h) => h.activity === 'updating'))
+  const busy = computed(() => {
+    const states = new Map(harnesses.value.map((h) => [h.harnessId, h]))
+    for (const id of requestedUpdates.value) {
+      const state = states.get(id)
+      if (state && state.activity !== 'updating') states.set(id, { ...state, activity: 'updating' })
+    }
+    return [...states.values()].filter((h) => h.activity === 'updating')
+  })
 
   const check = useMutation({
     mutationFn: () => window.agentkeeper.harnessUpdates.check(),
@@ -77,11 +88,16 @@ export function useHarnessUpdates() {
    *  and npm/brew don't tolerate concurrent global installs. */
   async function update(ids: string[]) {
     for (const id of ids) {
+      requestedUpdates.value = new Set(requestedUpdates.value).add(id)
       try {
         announceResult(await window.agentkeeper.harnessUpdates.update(id))
       } catch (error) {
         const name = harnesses.value.find((h) => h.harnessId === id)?.harnessName ?? id
         toast.error(t('shell.updates.failed', { harness: name }), { description: errorMessage(error) })
+      } finally {
+        const next = new Set(requestedUpdates.value)
+        next.delete(id)
+        requestedUpdates.value = next
       }
     }
     void queryClient.invalidateQueries({ queryKey: ['harness'] })
