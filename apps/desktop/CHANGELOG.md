@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.8.0...desktop-v0.8.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* keep harness update pill visible ([#207](https://github.com/charlesreffett/agentkeeper/issues/207)) ([23fd3a9](https://github.com/charlesreffett/agentkeeper/commit/23fd3a9aaf1e4b8c48f18dbe4d688e96fe011df6))
+
 ## [0.8.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.7.0...desktop-v0.8.0) (2026-12-18)
 
 
