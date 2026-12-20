@@ -58,6 +58,7 @@ import { queuePersistence } from './input-queue-db'
 import { prepareInput } from './invocables'
 import type { WorkItemRegistryFull } from './plugins'
 import * as registry from './session-registry'
+import { settingsStore } from './settings'
 import { appendQuotedFileReferenceContext } from '../shared/file-mentions'
 import { responseLanguageInstruction, responseLanguageNote, stripSessionNote, type ResponseLanguage } from '../shared/session-language'
 import { t, InternalError } from './translate'
@@ -1138,9 +1139,16 @@ export async function startSession(
     defaultMcpFactoryResolver?.({ projectPath: params.projectPath, agentLocalId, isAgency })
   const mcpServer = extras.mcpServer ?? mcpFactory?.()
   if (mcpServer) {
+    const canAssignSessions = settingsStore.get().sessionOrchestrationEnabled
+      && (harnessId === 'claude-code' || harnessId === 'codex' || harnessId === 'opencode')
+      && agentLocalId === sessionLocalId
+      && !params.agencyId && !params.agencyName && !storedSession?.agencyId && !storedSession?.agencyName
+      && !extras.parentSessionId && !storedSession?.parentSessionId
     systemPromptAppend = [systemPromptAppend,
       // i18n-ignore: model-facing session identity
       `You are running inside AgentKeeper. Your AgentKeeper session ID is ${sessionLocalId}; your agent ID is ${agentLocalId}; your harness is ${harnessId}. AgentKeeper supplies session tools through the agentkeeper MCP server.`,
+      // i18n-ignore: model-facing delegation instructions
+      canAssignSessions ? 'When asked to open or delegate work to standalone AgentKeeper chats, call the AgentKeeper MCP assign_sessions tool. It starts the chats in this workspace and groups them with this chat. Opening chats through the app UI or CLI creates unrelated chats, so do not use those as a fallback if the tool is unavailable. Report the blocker instead. Delegate independent work when useful, keep small or sequential work here, and use assignment_results for outcomes needed in this chat. Follow the user’s instructions about delegation and avoid overlapping edits.' : undefined,
     ].filter(Boolean).join('\n\n')
   }
   const hasBuiltin = !!mcpServer

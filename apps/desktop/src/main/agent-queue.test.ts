@@ -1,3 +1,4 @@
+import { createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Msg = { type: 'user'; message: { role: 'user'; content: unknown }; uuid?: string }
@@ -8,7 +9,7 @@ const h = vi.hoisted(() => {
   const agents = new Map<string, Record<string, unknown>>()
   const sessions = new Map<string, Record<string, unknown>>()
   const rows = new Map<string, unknown>()
-  return { sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string }
+  return { sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string, orchestrationEnabled: false }
 })
 
 vi.mock('./turn-snapshots', () => ({ beginTurn: vi.fn(async () => {}), endTurn: vi.fn(async () => {}), takeRevertNotice: () => null }))
@@ -22,6 +23,7 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('./harness/index', () => ({ getHarness: () => h.harness }))
+vi.mock('./settings', () => ({ settingsStore: { get: () => ({ sessionOrchestrationEnabled: h.orchestrationEnabled }) } }))
 vi.mock('./capabilities', () => ({ getCapabilities: async (id: string) => ({ agencies: id !== 'codex' }) }))
 vi.mock('./models', () => ({ getAvailableModels: async () => ({ models: [] }), historyBudget: async () => 40_000, validateCustomModel: async (_h: string, m: string) => m, effortForModel: async (_h: string, _m: string, e?: string) => e }))
 vi.mock('./usage/scanner', () => ({ scheduleUsageScan: () => {} }))
@@ -174,6 +176,29 @@ beforeEach(() => {
   h.sent.length = 0
   h.rows.clear()
   h.language = 'none'
+  h.orchestrationEnabled = false
+})
+
+describe('session orchestration routing', () => {
+  it.each([
+    { enabled: true, parentSessionId: undefined, expectsGuidance: true },
+    { enabled: false, parentSessionId: undefined, expectsGuidance: false },
+    { enabled: true, parentSessionId: 'parent-chat', expectsGuidance: false },
+  ])('guides Codex to grouped assignments only for eligible chats ($enabled, $parentSessionId)', async ({ enabled, parentSessionId, expectsGuidance }) => {
+    h.orchestrationEnabled = enabled
+    const harness = new FakeHarness('next-turn')
+    h.harness = harness
+    const prompt = 'Open two standalone AgentKeeper chats in this workspace.'
+    await startSession(
+      { projectPath: '/tmp/project', initialPrompt: prompt, harnessId: 'codex' },
+      { parentSessionId, mcpServer: createSdkMcpServer({ name: 'agentkeeper', tools: [] }) },
+    )
+    await flush()
+
+    expect(harness.systemPrompts[0]).toContain('AgentKeeper session ID')
+    expect(harness.systemPrompts[0]?.includes('assign_sessions')).toBe(expectsGuidance)
+    expect(harness.received).toEqual([prompt])
+  })
 })
 
 describe('queued input on a next-turn harness', () => {
