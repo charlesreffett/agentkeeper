@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.4.0...plugin-github-v0.5.0) (2026-12-20)
+
+
+### Features
+
+* **github:** route accounts by owner and repository ([#213](https://github.com/charlesreffett/agentkeeper/issues/213)) ([a6351c2](https://github.com/charlesreffett/agentkeeper/commit/a6351c209bf9812c378ff8be4a8dbb85b3f35f5b))
+
 ## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.3.0...plugin-github-v0.4.0) (2026-12-16)
 
 
