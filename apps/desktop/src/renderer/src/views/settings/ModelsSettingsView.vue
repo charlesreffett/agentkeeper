@@ -127,14 +127,14 @@ function save() {
   <SettingsPage @change="save" :title="t('settings.sections.models')" :description="t('settings.models.description')">
     <template v-if="draft">
       <section class="space-y-3" aria-labelledby="defaults-heading">
-        <h2 id="defaults-heading" class="text-sm font-semibold">{{ t('settings.models.defaults') }}</h2>
+        <h2 id="defaults-heading" class="text-sm font-semibold" :data-setting-key="'settings.models.defaults'">{{ t('settings.models.defaults') }}</h2>
         <div class="divide-y rounded-lg border">
           <div class="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(16rem,22rem)] sm:items-center">
-            <div><p class="text-sm font-medium">{{ t('settings.models.harnessAndModel') }}</p><p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.models.harnessAndModelHint') }}</p></div>
+            <div><p class="text-sm font-medium" :data-setting-key="'settings.models.harnessAndModel'">{{ t('settings.models.harnessAndModel') }}</p><p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.models.harnessAndModelHint') }}</p></div>
             <ExecutionTargetPicker :model-value="draft.defaultModel" :harness-id="draft.harnessId" :allow-agencies="false" :harness-switchable="true" display="field" @update:model-value="draft.defaultModel = $event; save()" @update:harness-id="draft.harnessId = $event" />
           </div>
           <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.models.defaultEffort') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.models.defaultEffortHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.models.defaultEffort'">{{ t('settings.models.defaultEffort') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.models.defaultEffortHint') }}</span></span>
             <div class="w-full sm:w-52">
               <EffortPicker
                 :model-value="draft.defaultEffort"
@@ -149,7 +149,7 @@ function save() {
       </section>
 
       <section v-if="harnesses?.length" class="space-y-3" aria-labelledby="harnesses-heading">
-        <h2 id="harnesses-heading" class="text-sm font-semibold">{{ t('settings.models.available') }}</h2>
+        <h2 id="harnesses-heading" class="text-sm font-semibold" :data-setting-key="'settings.models.available'">{{ t('settings.models.available') }}</h2>
         <div class="divide-y rounded-lg border">
           <div v-for="harness in harnesses" :key="harness.id" class="space-y-3 px-4 py-3">
             <div class="flex items-center gap-3">

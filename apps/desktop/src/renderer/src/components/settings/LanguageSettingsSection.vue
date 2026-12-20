@@ -69,11 +69,11 @@ async function onFormatChange(event: Event) {
 
 <template>
   <section v-if="state" class="space-y-3" aria-labelledby="language-heading">
-    <h2 id="language-heading" class="text-sm font-semibold">{{ t('settings.language.heading') }}</h2>
+    <h2 id="language-heading" class="text-sm font-semibold" :data-setting-key="'settings.language.heading'">{{ t('settings.language.heading') }}</h2>
     <div class="divide-y rounded-lg border">
       <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">{{ t('settings.language.language') }}</span>
+          <span class="block text-sm font-medium" :data-setting-key="'settings.language.language'">{{ t('settings.language.language') }}</span>
           <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.language.languageHint') }}</span>
         </span>
         <select
@@ -87,7 +87,7 @@ async function onFormatChange(event: Event) {
       </label>
       <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">{{ t('settings.language.regionalFormat') }}</span>
+          <span class="block text-sm font-medium" :data-setting-key="'settings.language.regionalFormat'">{{ t('settings.language.regionalFormat') }}</span>
           <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.language.regionalFormatHint') }}</span>
         </span>
         <select
@@ -102,7 +102,7 @@ async function onFormatChange(event: Event) {
       <p class="px-4 py-3 text-xs text-muted-foreground">{{ t('settings.language.preview', { sample: preview }) }}</p>
       <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">{{ t('settings.language.sessionLanguage') }}</span>
+          <span class="block text-sm font-medium" :data-setting-key="'settings.language.sessionLanguage'">{{ t('settings.language.sessionLanguage') }}</span>
           <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.language.sessionLanguageHint') }}</span>
         </span>
         <select

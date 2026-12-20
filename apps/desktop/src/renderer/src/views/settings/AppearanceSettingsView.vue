@@ -125,7 +125,7 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
 <template>
   <SettingsPage :title="t('settings.sections.appearance')" :description="t('settings.appearance.description')" content-class="mx-auto w-full max-w-4xl space-y-8 p-4 sm:p-6">
     <section aria-labelledby="color-scheme-heading" class="space-y-3">
-      <h2 id="color-scheme-heading" class="text-sm font-semibold">{{ t('settings.appearance.colorScheme') }}</h2>
+      <h2 id="color-scheme-heading" class="text-sm font-semibold" :data-setting-key="'settings.appearance.colorScheme'">{{ t('settings.appearance.colorScheme') }}</h2>
       <div class="inline-flex rounded-lg border bg-muted/50 p-1" role="radiogroup" :aria-label="t('settings.appearance.colorScheme')">
         <button
           v-for="option in schemes"
@@ -146,7 +146,7 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
     <section aria-labelledby="theme-heading" class="space-y-3">
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="theme-heading" class="text-sm font-semibold">{{ t('settings.appearance.theme') }}</h2>
+          <h2 id="theme-heading" class="text-sm font-semibold" :data-setting-key="'settings.appearance.theme'">{{ t('settings.appearance.theme') }}</h2>
           <p class="mt-1 text-xs text-muted-foreground">{{ t('settings.appearance.themeHint') }}</p>
         </div>
         <Tabs v-model="editing">
@@ -160,26 +160,26 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
       <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div class="divide-y rounded-lg border">
           <label class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1 text-sm font-medium">{{ t('settings.appearance.preset') }}</span>
+            <span class="min-w-0 flex-1 text-sm font-medium" :data-setting-key="'settings.appearance.preset'">{{ t('settings.appearance.preset') }}</span>
             <select :value="presetId" :class="selectClass" class="w-40" @change="selectPreset(($event.target as HTMLSelectElement).value)">
               <option v-for="preset in presets" :key="preset.id" :value="preset.id">{{ t(`settings.appearance.presetName.${preset.id}`) }}</option>
               <option value="custom" disabled>{{ t('settings.appearance.custom') }}</option>
             </select>
           </label>
           <div class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.appearance.accent') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.accentHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.appearance.accent'">{{ t('settings.appearance.accent') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.accentHint') }}</span></span>
             <ColorField :model-value="config.accent" :label="t('settings.appearance.accent')" @update:model-value="update({ accent: $event })" />
           </div>
           <div class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.appearance.background') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.backgroundHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.appearance.background'">{{ t('settings.appearance.background') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.backgroundHint') }}</span></span>
             <ColorField :model-value="config.background" :label="t('settings.appearance.background')" @update:model-value="update({ background: $event })" />
           </div>
           <div class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1 text-sm font-medium">{{ t('settings.appearance.foreground') }}</span>
+            <span class="min-w-0 flex-1 text-sm font-medium" :data-setting-key="'settings.appearance.foreground'">{{ t('settings.appearance.foreground') }}</span>
             <ColorField :model-value="config.foreground" :label="t('settings.appearance.foreground')" @update:model-value="update({ foreground: $event })" />
           </div>
           <label class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.appearance.contrast') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ layoutStore.osHighContrast && config.contrast < 85 ? t('settings.appearance.contrastRaised') : t('settings.appearance.contrastHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.appearance.contrast'">{{ t('settings.appearance.contrast') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ layoutStore.osHighContrast && config.contrast < 85 ? t('settings.appearance.contrastRaised') : t('settings.appearance.contrastHint') }}</span></span>
             <input
               type="range" min="0" max="100" step="1"
               class="w-36 accent-[var(--brand)]"
@@ -189,7 +189,7 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
             <span class="w-8 text-right text-xs tabular-nums text-muted-foreground">{{ config.contrast }}</span>
           </label>
           <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start">
-            <label for="ui-font-choice" class="min-w-0 flex-1 pt-1.5 text-sm font-medium">{{ t('settings.appearance.uiFont') }}</label>
+            <label for="ui-font-choice" class="min-w-0 flex-1 pt-1.5 text-sm font-medium" :data-setting-key="'settings.appearance.uiFont'">{{ t('settings.appearance.uiFont') }}</label>
             <div class="flex w-full flex-col gap-2 sm:w-64">
               <select id="ui-font-choice" :value="uiFontChoice" :class="selectClass" @change="selectUiFont(($event.target as HTMLSelectElement).value)">
                 <option v-for="choice in UI_FONT_CHOICES" :key="choice.id" :value="choice.id">{{ t(`settings.appearance.fontChoice.${choice.id}`) }}</option>
@@ -207,7 +207,7 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
             </div>
           </div>
           <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-            <span class="min-w-0 flex-1 text-sm font-medium">{{ t('settings.appearance.codeFont') }}</span>
+            <span class="min-w-0 flex-1 text-sm font-medium" :data-setting-key="'settings.appearance.codeFont'">{{ t('settings.appearance.codeFont') }}</span>
             <input :value="config.fonts.code ?? ''" :placeholder="t('settings.appearance.codeFontPlaceholder')" spellcheck="false" :class="textClass" class="font-mono" @change="updateFont('code', ($event.target as HTMLInputElement).value)" />
           </label>
         </div>
@@ -261,16 +261,16 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
     </section>
 
     <section aria-labelledby="text-size-heading" class="space-y-3">
-      <h2 id="text-size-heading" class="text-sm font-semibold">{{ t('settings.appearance.textSize') }}</h2>
+      <h2 id="text-size-heading" class="text-sm font-semibold" :data-setting-key="'settings.appearance.textSize'">{{ t('settings.appearance.textSize') }}</h2>
       <div class="divide-y rounded-lg border">
         <label class="flex items-center gap-4 px-4 py-3">
-          <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.appearance.uiFontSize') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.uiFontSizeHint', { size: UI_FONT_SIZE.default }) }}</span></span>
+          <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.appearance.uiFontSize'">{{ t('settings.appearance.uiFontSize') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.uiFontSizeHint', { size: UI_FONT_SIZE.default }) }}</span></span>
           <select :value="layoutStore.uiFontSize" :class="selectClass" class="w-24" @change="void layoutStore.setFontSizes({ uiFontSize: Number(($event.target as HTMLSelectElement).value) })">
             <option v-for="size in range(UI_FONT_SIZE)" :key="size" :value="size">{{ t('settings.appearance.px', { size }) }}</option>
           </select>
         </label>
         <label class="flex items-center gap-4 px-4 py-3">
-          <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.appearance.codeFontSize') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.codeFontSizeHint', { size: CODE_FONT_SIZE.default }) }}</span></span>
+          <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.appearance.codeFontSize'">{{ t('settings.appearance.codeFontSize') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.codeFontSizeHint', { size: CODE_FONT_SIZE.default }) }}</span></span>
           <select :value="layoutStore.codeFontSize" :class="selectClass" class="w-24" @change="void layoutStore.setFontSizes({ codeFontSize: Number(($event.target as HTMLSelectElement).value) })">
             <option v-for="size in range(CODE_FONT_SIZE)" :key="size" :value="size">{{ t('settings.appearance.px', { size }) }}</option>
           </select>
@@ -279,14 +279,14 @@ const textClass = 'h-8 w-full rounded-md border border-input bg-background px-2 
     </section>
 
     <section aria-labelledby="window-heading" class="space-y-3">
-      <h2 id="window-heading" class="text-sm font-semibold">{{ t('settings.appearance.window') }}</h2>
+      <h2 id="window-heading" class="text-sm font-semibold" :data-setting-key="'settings.appearance.window'">{{ t('settings.appearance.window') }}</h2>
       <div class="divide-y rounded-lg border">
         <div v-if="layoutStore.isMacOS" class="flex items-center gap-4 px-4 py-3">
-          <span class="min-w-0 flex-1"><span id="translucent-sidebar-label" class="block text-sm font-medium">{{ t('settings.appearance.translucentSidebar') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.translucentSidebarHint') }}</span></span>
+          <span class="min-w-0 flex-1"><span id="translucent-sidebar-label" class="block text-sm font-medium" :data-setting-key="'settings.appearance.translucentSidebar'">{{ t('settings.appearance.translucentSidebar') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.translucentSidebarHint') }}</span></span>
           <Switch :model-value="layoutStore.translucentSidebar" aria-labelledby="translucent-sidebar-label" @update:model-value="void layoutStore.setWindowOptions({ translucentSidebar: $event })" />
         </div>
         <div class="flex items-center gap-4 px-4 py-3">
-          <span class="min-w-0 flex-1"><span id="pointer-cursors-label" class="block text-sm font-medium">{{ t('settings.appearance.pointerCursors') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.pointerCursorsHint') }}</span></span>
+          <span class="min-w-0 flex-1"><span id="pointer-cursors-label" class="block text-sm font-medium" :data-setting-key="'settings.appearance.pointerCursors'">{{ t('settings.appearance.pointerCursors') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.appearance.pointerCursorsHint') }}</span></span>
           <Switch :model-value="layoutStore.pointerCursors" aria-labelledby="pointer-cursors-label" @update:model-value="void layoutStore.setWindowOptions({ pointerCursors: $event })" />
         </div>
       </div>

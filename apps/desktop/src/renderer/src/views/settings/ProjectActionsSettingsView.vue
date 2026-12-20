@@ -115,7 +115,7 @@ const trustClass = {
   <SettingsPage :title="t('settings.sections.projectActions')" :description="t('settings.pages.projectActionsDescription')">
     <section class="flex items-end gap-3">
       <div class="flex-1 min-w-0">
-        <h2 class="text-sm font-semibold">{{ t('projectActions.settings.project') }}</h2>
+        <h2 class="text-sm font-semibold" :data-setting-key="'projectActions.settings.project'">{{ t('projectActions.settings.project') }}</h2>
         <p class="text-xs text-muted-foreground">{{ t('projectActions.settings.intro') }}</p>
       </div>
       <label v-if="realProjects.length" class="text-xs">
@@ -130,7 +130,7 @@ const trustClass = {
     <template v-else-if="state">
       <section class="space-y-2">
         <div class="flex items-center gap-2">
-          <h2 class="text-sm font-semibold">{{ t('projectActions.settings.trustTitle') }}</h2>
+          <h2 class="text-sm font-semibold" :data-setting-key="'projectActions.settings.trustTitle'">{{ t('projectActions.settings.trustTitle') }}</h2>
           <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="trustClass[state.trust]">{{ t(`projectActions.trustState.${state.trust}`) }}</span>
           <div class="ml-auto flex gap-2">
             <button
@@ -151,7 +151,7 @@ const trustClass = {
       </section>
 
       <section class="space-y-2">
-        <h2 class="text-sm font-semibold">{{ t('projectActions.settings.resolvedTitle') }}</h2>
+        <h2 class="text-sm font-semibold" :data-setting-key="'projectActions.settings.resolvedTitle'">{{ t('projectActions.settings.resolvedTitle') }}</h2>
         <p v-if="!state.actions.length" class="text-xs text-muted-foreground">{{ t('projectActions.settings.noActions') }}</p>
         <table v-else class="w-full text-xs">
           <thead class="text-left text-muted-foreground">

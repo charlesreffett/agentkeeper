@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -11,6 +11,9 @@ import { leaveSettings, readSettingsOrigin, replaceSettingsRoute } from '@/lib/s
 import { settingsGroups, settingsSections } from '@/lib/settingsSections'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
+import { searchSettings } from '@/lib/settingsSearch'
+import { buildSettingsSearchCatalog } from '@/lib/settingsSearchCatalog'
+import { Input } from '@/components/ui/input'
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
@@ -58,6 +61,15 @@ const allSections = computed(() => [
 ])
 const visibleGroups = computed(() => settingsGroups.filter(group => allSections.value.some(section => section.group === group)))
 
+const search = ref('')
+const results = computed(() => searchSettings(search.value, buildSettingsSearchCatalog(allSections.value, t)))
+
+async function selectResult(item: { path: string; key?: string }) {
+  closeMobile()
+  const origin = readSettingsOrigin()
+  await router.replace({ path: item.path, hash: item.key ? `#${item.key}` : '', state: origin ? { settingsOrigin: origin.fullPath } : undefined })
+}
+
 function closeMobile() {
   if (isMobile.value) setOpenMobile(false)
 }
@@ -84,9 +96,25 @@ function selectSection(path: string) {
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
+      <div class="space-y-1 group-data-[collapsible=icon]:hidden">
+        <label for="settings-search" class="sr-only">{{ t('settings.search.label') }}</label>
+        <Input id="settings-search" v-model="search" type="search" :placeholder="t('settings.search.label')" @keydown.esc.stop="search = ''" />
+      </div>
     </SidebarHeader>
     <SidebarContent>
-      <SidebarGroup v-for="group in visibleGroups" :key="group">
+      <SidebarGroup v-if="search.trim()">
+        <p class="px-2 py-2 text-xs text-muted-foreground" role="status">{{ results.length ? t('settings.search.count', { count: results.length }) : t('settings.search.empty') }}</p>
+        <SidebarMenu>
+          <SidebarMenuItem v-for="(item, index) in results" :key="index">
+            <button type="button" class="w-full rounded-md px-2 py-2 text-left hover:bg-sidebar-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" @click="selectResult(item)">
+              <span class="block text-sm font-medium">{{ item.label }}</span>
+              <span class="block text-xs text-muted-foreground">{{ item.section }}</span>
+              <span v-if="item.description" class="mt-1 block text-xs text-muted-foreground">{{ item.description }}</span>
+            </button>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup v-for="group in (search.trim() ? [] : visibleGroups)" :key="group">
         <SidebarGroupLabel>{{ t(`settings.groups.${group}`) }}</SidebarGroupLabel>
         <SidebarMenu>
           <SidebarMenuItem

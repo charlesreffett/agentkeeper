@@ -72,7 +72,7 @@ function setAutoCheck(value: boolean) {
     <section v-if="snapshot" class="space-y-3" aria-labelledby="harness-updates-heading">
       <div class="flex items-end justify-between gap-4">
         <div>
-          <h2 id="harness-updates-heading" class="text-sm font-semibold">{{ t('settings.updates.harnesses') }}</h2>
+          <h2 id="harness-updates-heading" class="text-sm font-semibold" :data-setting-key="'settings.updates.harnesses'">{{ t('settings.updates.harnesses') }}</h2>
           <p class="mt-1 text-xs text-muted-foreground">
             {{ t('settings.updates.harnessesHint') }}
           </p>
@@ -86,7 +86,7 @@ function setAutoCheck(value: boolean) {
       <div class="divide-y rounded-lg border">
         <label class="flex items-center gap-4 px-4 py-3">
           <span class="min-w-0 flex-1">
-            <span class="block text-sm font-medium">{{ t('settings.updates.autoCheck') }}</span>
+            <span class="block text-sm font-medium" :data-setting-key="'settings.updates.autoCheck'">{{ t('settings.updates.autoCheck') }}</span>
             <span class="mt-0.5 block text-xs text-muted-foreground">
               {{ t('settings.updates.autoCheckHint') }}
               <template v-if="lastChecked"> {{ t('settings.updates.lastChecked', { time: lastChecked }) }}</template>

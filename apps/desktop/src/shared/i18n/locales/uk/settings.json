@@ -593,5 +593,27 @@
     "agentTools": "Дозволити агентам користуватися браузером",
     "agentToolsHint": "Агенти отримують власні вкладки без ваших входів і не бачать ваших. Запуск скрипту на сторінці потребує вашого схвалення. Набуде чинності під час наступного запуску агента сеансу.",
     "saved": "Налаштування посилань збережено"
+  },
+  "search": {
+    "label": "Пошук налаштувань…",
+    "empty": "Налаштування не знайдено. Спробуйте інший запит.",
+    "count": "Результатів: {count}"
+  },
+  "searchTerms": {
+    "fontSize": "zoom; scaling; larger; smaller; make text bigger; increase text size; text too small; enlarge text; bigger letters; масштаб; збільшити текст; дрібний текст; розмір літер",
+    "font": "typeface; typography; font family; change lettering; шрифт; гарнітура; типографіка",
+    "theme": "dark mode; light mode; night mode; colors; colour; change appearance; темна тема; світла тема; нічний режим; кольори",
+    "notifications": "alerts; banners; notify me when done; tell me when agents finish; stop notifications; сповіщення; повідомити про завершення",
+    "sound": "audio; volume; mute; silence; beep; stop making noise; turn off sounds; аудіо; гучність; без звуку; вимкнути звук",
+    "language": "translation; locale; change language; reply in another language; переклад; мова; змінити мову",
+    "region": "date format; time format; currency; regional settings; формат дати; формат часу; валюта",
+    "cleanup": "retention; expiry; expiration; cleanup; clean up old sessions; delete old chats; free up space; зберігання; очищення; видалити старі чати; звільнити місце",
+    "models": "provider; harness; ai model; switch ai; change model; authentication; login; провайдер; модель; змінити модель; вхід",
+    "reasoning": "thinking; effort; intelligence; think harder; reasoning depth; мислення; зусилля; думати глибше",
+    "worktree": "isolation; isolated branch; separate workspace; git worktree; ізоляція; окрема гілка; робоче дерево",
+    "permissions": "security; trust; approval; permissions; allow commands; restrict tools; безпека; довіра; підтвердження; дозволи",
+    "voice": "microphone; dictation; speech; talk to agents; speak instead of typing; мікрофон; диктування; мовлення; говорити замість друку",
+    "remote": "phone; tablet; mobile; connect another device; access remotely; телефон; планшет; підключити пристрій",
+    "updates": "upgrade; version; check for updates; automatic updates; оновлення; версія; автоматичні оновлення"
   }
 }

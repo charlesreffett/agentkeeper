@@ -593,5 +593,27 @@
     "agentTools": "Let agents use the browser",
     "agentToolsHint": "Agents get their own signed-out tabs and can’t see yours. Running a script in a page asks for your approval. Applies when a session’s agent next starts.",
     "saved": "Link settings saved"
+  },
+  "search": {
+    "label": "Search settings…",
+    "empty": "No settings found. Try another search.",
+    "count": "{count} results"
+  },
+  "searchTerms": {
+    "fontSize": "zoom; scaling; larger; smaller; make text bigger; increase text size; text too small; enlarge text; bigger letters",
+    "font": "typeface; typography; font family; change lettering",
+    "theme": "dark mode; light mode; night mode; colors; colour; change appearance",
+    "notifications": "alerts; banners; notify me when done; tell me when agents finish; stop notifications",
+    "sound": "audio; volume; mute; silence; beep; stop making noise; turn off sounds",
+    "language": "translation; locale; change language; reply in another language",
+    "region": "date format; time format; currency; regional settings",
+    "cleanup": "retention; expiry; expiration; cleanup; clean up old sessions; delete old chats; free up space",
+    "models": "provider; harness; ai model; switch ai; change model; authentication; login",
+    "reasoning": "thinking; effort; intelligence; think harder; reasoning depth",
+    "worktree": "isolation; isolated branch; separate workspace; git worktree",
+    "permissions": "security; trust; approval; permissions; allow commands; restrict tools",
+    "voice": "microphone; dictation; speech; talk to agents; speak instead of typing",
+    "remote": "phone; tablet; mobile; connect another device; access remotely",
+    "updates": "upgrade; version; check for updates; automatic updates"
   }
 }

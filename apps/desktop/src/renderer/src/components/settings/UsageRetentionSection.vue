@@ -47,14 +47,14 @@ function choose(value: string) {
 <template>
   <section class="space-y-3" aria-labelledby="usage-retention-heading">
     <div>
-      <h2 id="usage-retention-heading" class="text-sm font-semibold">{{ t('settings.retention.title') }}</h2>
+      <h2 id="usage-retention-heading" class="text-sm font-semibold" :data-setting-key="'settings.retention.title'">{{ t('settings.retention.title') }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">
         {{ t('settings.retention.description') }}
       </p>
     </div>
     <div class="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
       <div>
-        <span class="block text-sm font-medium">{{ t('settings.retention.keep') }}</span>
+        <span class="block text-sm font-medium" :data-setting-key="'settings.retention.keep'">{{ t('settings.retention.keep') }}</span>
         <span class="block text-xs text-muted-foreground">
           <template v-if="retention?.earliestHour">{{ t('settings.retention.oldest', { date: formatDate(retention.earliestHour) }) }}</template>
           <template v-else>{{ t('settings.retention.none') }}</template>
