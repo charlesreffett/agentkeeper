@@ -166,7 +166,14 @@
     "gitChanges": "Modifications Git",
     "noFiles": "Aucun fichier",
     "browser": "Navigateur",
-    "focus": "Vue centrée sur le panneau"
+    "focus": "Vue centrée sur le panneau",
+    "openPane": "Ouvrir un panneau",
+    "focusGroup": "Panneaux principaux",
+    "sideGroup": "Panneaux latéraux",
+    "moveSide": "Déplacer le panneau sur le côté",
+    "moveFocus": "Déplacer le panneau dans la zone principale",
+    "moveAllSide": "Déplacer tous les panneaux sur le côté",
+    "moveAllFocus": "Déplacer tous les panneaux dans la zone principale"
   },
   "file": {
     "loading": "Chargement du fichier…",

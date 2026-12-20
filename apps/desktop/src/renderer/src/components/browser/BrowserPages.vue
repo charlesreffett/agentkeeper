@@ -16,6 +16,7 @@ watch(() => store.sessionId, async (id) => {
 onBeforeUnmount(window.agentkeeper.browser.onChanged(event => store.syncBrowserPanes(event.sessionLocalId, event.tabs)))
 function position(id: string) {
   const anchor = `--browser-page-${id}`
+  // i18n-ignore: CSS anchor positioning expressions, not user-facing text.
   return { top: `anchor(${anchor} top, 0px)`, right: `anchor(${anchor} right, 0px)`, bottom: `anchor(${anchor} bottom, 0px)`, left: `anchor(${anchor} left, 0px)` }
 }
 
