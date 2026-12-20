@@ -20,7 +20,7 @@ const session = computed(() => sessions.currentSession ?? null)
 const { sessionId, tabs, active, select, go, close, command } = useBrowserTabs(() => session.value)
 
 // BrowserPages.vue draws the page over this pane's placeholder.
-watch(() => (active.value && !active.value.error ? active.value.id : null), (id) => { store.shownBrowserTab = id }, { immediate: true })
+watch(() => (store.paneVisible('browser') && active.value && !active.value.error ? active.value.id : null), (id) => { store.shownBrowserTab = id }, { immediate: true })
 onBeforeUnmount(() => { store.shownBrowserTab = null })
 
 const { runs } = useActionRuns(() => session.value?.worktreePath ?? session.value?.projectPath)

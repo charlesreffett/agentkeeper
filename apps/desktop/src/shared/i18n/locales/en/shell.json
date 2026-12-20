@@ -166,7 +166,14 @@
     "gitChanges": "Git Changes",
     "noFiles": "No files",
     "browser": "Browser",
-    "focus": "Focus layout"
+    "focus": "Focus layout",
+    "openPane": "Open pane",
+    "focusGroup": "Focus panes",
+    "sideGroup": "Side panes",
+    "moveSide": "Move pane to side",
+    "moveFocus": "Move pane to focus",
+    "moveAllSide": "Move all panes to side",
+    "moveAllFocus": "Move all panes to focus"
   },
   "file": {
     "loading": "Loading file…",

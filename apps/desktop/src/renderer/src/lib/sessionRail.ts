@@ -1,6 +1,6 @@
 import type { DiffSource } from '@shared/diffs'
 
-export const RAIL_TABS = ['files', 'git', 'diff', 'browser'] as const
+export const RAIL_TABS = ['files', 'git', 'diff', 'browser', 'terminal'] as const
 export type RailTab = (typeof RAIL_TABS)[number]
 
 export type OpenTabId = `file:${string}` | `agent:${string}` | 'subagents'
@@ -43,6 +43,10 @@ export type OpenTab = FileTab | AgentTab | { kind: 'subagents'; id: 'subagents';
 /** What one session's right panel remembers. */
 export interface SessionRail {
   open: boolean
+  panes?: RailTabId[]
+  focusPanes?: RailTabId[]
+  sideSelection?: RailTabId
+  focusSelection?: RailTabId
   autoDiff?: 'used' | 'manual'
   closedPluginTabs?: PluginTabId[]
   tab: RailTabId
@@ -60,7 +64,7 @@ export const MAX_RAILS = 200
 export const RAIL_WIDTH = { default: 0.42, min: 0.2, max: 0.8, step: 0.02 } as const
 
 export function defaultRail(): SessionRail {
-  return { open: false, tab: 'files', opened: [], diffSource: { kind: 'uncommitted' }, layout: 'split', chatCollapsed: false }
+  return { open: false, panes: [], focusPanes: [], tab: 'files', opened: [], diffSource: { kind: 'uncommitted' }, layout: 'split', chatCollapsed: false }
 }
 
 function openTab(rail: SessionRail, tab: Omit<FileTab, 'from'> | Omit<AgentTab, 'from'> | { kind: 'subagents'; id: 'subagents' }): SessionRail {
@@ -163,6 +167,10 @@ export function parseRails(json: string | null): Map<string, SessionRail> {
     const closedPluginTabs = Array.isArray(raw['closedPluginTabs']) ? raw['closedPluginTabs'].filter(isPluginTabId) : []
     rails.set(entry[0], {
       open: raw['open'] === true,
+      panes: Array.isArray(raw['panes']) ? [...new Set(raw['panes'].filter((id): id is RailTabId => typeof id === 'string' && (RAIL_TABS.includes(id as RailTab) || opened.some(tab => tab.id === id) || isPluginTabId(id))))] : !(RAIL_TABS.includes(raw['tab'] as RailTab) || opened.some(tab => tab.id === raw['tab']) || isPluginTabId(raw['tab'])) ? [] : [parseTab(raw['tab'], opened), ...opened.map(tab => tab.id)],
+      focusPanes: Array.isArray(raw['focusPanes']) ? raw['focusPanes'].filter((id): id is RailTabId => typeof id === 'string') : raw['layout'] === 'focus' ? [parseTab(raw['tab'], opened), ...opened.map(tab => tab.id)] : [],
+      ...(raw['sideSelection'] !== undefined ? { sideSelection: parseTab(raw['sideSelection'], opened) } : {}),
+      ...(raw['focusSelection'] !== undefined ? { focusSelection: parseTab(raw['focusSelection'], opened) } : {}),
       ...(raw['autoDiff'] === 'used' || raw['autoDiff'] === 'manual' ? { autoDiff: raw['autoDiff'] } : {}),
       ...(closedPluginTabs.length ? { closedPluginTabs } : {}),
       tab: parseTab(raw['tab'], opened),

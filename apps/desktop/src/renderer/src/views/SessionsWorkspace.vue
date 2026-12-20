@@ -230,7 +230,7 @@ onUnmounted(() => {
           </Button>
         </div>
       </FloatingChat>
-      <RightPanel v-if="sessionExists && rightPanel.open" :project-path="repositoryPath" />
+      <RightPanel v-if="sessionExists" v-show="rightPanel.open" :project-path="repositoryPath" />
     </div>
   </div>
 </template>

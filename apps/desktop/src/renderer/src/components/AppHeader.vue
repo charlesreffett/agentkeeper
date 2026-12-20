@@ -28,6 +28,7 @@ const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.
   <header class="h-11 border-b bg-background flex items-center pr-3 gap-2 shrink-0" :class="isMacOS ? 'pl-[76px]' : 'pl-2'" style="-webkit-app-region: drag">
     <SidebarTrigger style="-webkit-app-region: no-drag" />
 
+    <div id="pane-header" class="flex min-w-0 flex-1 items-center" />
     <!-- Right side -->
     <div class="ml-auto flex items-center gap-1">
       <!-- Terminal toggle -->
@@ -36,9 +37,9 @@ const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.
         variant="ghost"
         size="icon"
         :aria-label="t('shell.header.toggleTerminal')"
-        :class="cn('h-7 w-7', terminalStore.isOpen && 'bg-accent text-accent-foreground')"
+        :class="cn('h-7 w-7', (hasRightPanel ? rightPanel.paneVisible('terminal') : terminalStore.isOpen) && 'bg-accent text-accent-foreground')"
         style="-webkit-app-region: no-drag"
-        @click="terminalStore.toggle()"
+        @click="hasRightPanel ? (rightPanel.paneIds.includes('terminal') ? rightPanel.closeTab('terminal') : rightPanel.reveal('terminal')) : terminalStore.toggle()"
       >
         <SquareTerminal class="h-4 w-4" />
       </Button>
