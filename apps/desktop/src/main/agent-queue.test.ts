@@ -206,7 +206,7 @@ describe('session orchestration routing', () => {
     )
     await flush()
 
-    expect(harness.systemPrompts[0]).toContain('AgentKeeper session ID')
+    expect(harness.systemPrompts[0]).toContain('You are running inside AgentKeeper')
     expect(harness.systemPrompts[0]?.includes('assign_sessions')).toBe(expectsGuidance)
     expect(harness.received).toEqual([prompt])
   })
