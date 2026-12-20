@@ -1330,26 +1330,26 @@ export function createProjectMcp(
           try {
             const targetHarness = harnessId ?? (sessionId ? registry.getSession(sessionId)?.harnessId : parent.harnessId) ?? getHarness().id
             if (targetHarness !== parent.harnessId && !(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode))) {
-              throw new Error('A restricted parent cannot delegate across harnesses until equivalent permission enforcement is available.')
+              throw new Error(t('errors.orchestrator.restrictedDelegationTarget'))
             }
             if (model) {
               const available = await getAvailableModels(targetHarness)
-              if (available.status !== 'ready' || !available.models.some(entry => entry.value === model)) throw new Error('Requested model is unavailable. Choose a model from delegation_capabilities.')
+              if (available.status !== 'ready' || !available.models.some(entry => entry.value === model)) throw new Error(t('errors.orchestrator.delegationModelUnavailable'))
             }
-            if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error('Assignment canceled before dispatch.')
+            if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
             if (sessionId) {
               const worker = registry.getSession(sessionId)
-              if (!(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode)) && worker?.permissionMode !== parent.permissionMode) throw new Error('The worker permissions differ from the restricted parent.')
+              if (!(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode)) && worker?.permissionMode !== parent.permissionMode) throw new Error(t('errors.orchestrator.workerPermissionsDiffer'))
               await sendInput(workerId, brief, undefined, { inputUuid: id })
             } else {
               let worktreePath = parent.worktreePath ?? undefined
               if (isolation === 'worktree') {
-                if (isGeneralProject(parent.projectPath)) throw new Error('Worktree isolation requires a Git project.')
+                if (isGeneralProject(parent.projectPath)) throw new Error(t('errors.orchestrator.worktreeIsolationRequiresGit'))
                 const wt = await createWorktree(parent.projectPath, { baseRef: baseRef ?? await worktreeHead(parent.worktreePath ?? parent.projectPath), branchRequest: `agentkeeper/delegate-${workerId.slice(0, 8)}`, createdBySession: parent.localId })
                 worktreePath = wt.path
                 setWorktreeOwner(wt.path, workerId)
               }
-              if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error('Assignment canceled before dispatch.')
+              if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
               await startSession({
                 localId: workerId,
                 projectPath: parent.projectPath,

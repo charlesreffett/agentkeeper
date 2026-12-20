@@ -105,7 +105,7 @@ async function findFreeBranch(
 }
 
 export async function worktreeHead(cwd: string): Promise<string> {
-  return (await git(cwd, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim()
+  return (await git(cwd, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim() // i18n-ignore: git revspec
 }
 
 export async function createWorktree(

@@ -114,6 +114,11 @@
     "doesNotProvideAnAuthenticationAction": "{name} does not provide an authentication action."
   },
   "orchestrator": {
+    "restrictedDelegationTarget": "A restricted parent cannot delegate across harnesses until equivalent permission enforcement is available.",
+    "delegationModelUnavailable": "The requested model is unavailable. Choose a model from delegation_capabilities.",
+    "assignmentCanceledBeforeDispatch": "The assignment was canceled before dispatch.",
+    "workerPermissionsDiffer": "The worker permissions differ from the restricted parent.",
+    "worktreeIsolationRequiresGit": "Worktree isolation requires a Git project.",
     "agencyNotFound": "Agency \"{agencyId}\" ({agencyScope}) not found.",
     "agencyHasNoRoles": "Agency has no roles.",
     "agencyHasNoEntryPoints": "Agency has no entry points.",

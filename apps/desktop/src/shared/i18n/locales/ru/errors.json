@@ -114,6 +114,11 @@
     "doesNotProvideAnAuthenticationAction": "{name} не обеспечивает действие аутентификации."
   },
   "orchestrator": {
+    "restrictedDelegationTarget": "Родительский чат с ограничениями не может делегировать работу другой среде выполнения, пока не обеспечен эквивалентный контроль разрешений.",
+    "delegationModelUnavailable": "Запрошенная модель недоступна. Выберите модель из delegation_capabilities.",
+    "assignmentCanceledBeforeDispatch": "Задание отменено до отправки.",
+    "workerPermissionsDiffer": "Разрешения исполнителя отличаются от разрешений родительского чата с ограничениями.",
+    "worktreeIsolationRequiresGit": "Для изоляции в рабочем дереве необходим проект Git.",
     "agencyNotFound": "Агентство \"{agencyId}\" ({agencyScope}) не найдено.",
     "agencyHasNoRoles": "Агентство не имеет ролей.",
     "agencyHasNoEntryPoints": "Агентство не имеет точек входа.",
