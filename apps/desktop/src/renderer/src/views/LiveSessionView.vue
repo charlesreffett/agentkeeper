@@ -1287,17 +1287,17 @@ const streamingEventUuid = computed((): string | undefined => {
                 <Hammer class="size-3.5 shrink-0" />{{ planStatus }}
               </span>
             </template>
-            <template v-if="!isAgencySession" #aside="{ modelLabel }">
+            <template v-if="!isAgencySession" #aside="{ modelLabel, model, harnessId, viewingSessionHarness }">
               <div class="px-2 pb-1.5 pt-1 text-xs text-muted-foreground">
                 <span class="block">{{ t('sessions.effort.tooltip') }}</span>
                 <span class="block truncate font-medium text-foreground">{{ modelLabel }}</span>
               </div>
               <EffortPicker
                 display="list"
-                :model-value="session.effort ?? ''"
-                :model="session.model ?? ''"
-                :harness-id="session.harnessId"
-                :disabled="!canEditParams"
+                :model-value="viewingSessionHarness ? session.effort ?? '' : ''"
+                :model="model"
+                :harness-id="harnessId"
+                :disabled="!canEditParams || !viewingSessionHarness"
                 @update:model-value="changeEffort"
               />
             </template>
