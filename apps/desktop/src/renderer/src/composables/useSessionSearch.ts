@@ -18,7 +18,7 @@ export function useSessionSearch(query: Ref<string>, sessions: Ref<UnifiedSessio
       const matches: { session: UnifiedSession; snippet: string | null }[] = []
       const needle = term.value.toLowerCase()
       for (const session of sessions.value) {
-        if (signal.aborted) throw new Error('Search canceled')
+        signal.throwIfAborted()
         const metadata = [session.title, session.initialPrompt, session.projectName, session.branch, session.workItemKey]
           .some(text => text?.toLowerCase().includes(needle))
         const snippet = metadata ? null : await window.agentkeeper.sessions.searchMessages(session.projectPath, session.localId, needle, session.harnessId)
