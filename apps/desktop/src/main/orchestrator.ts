@@ -1278,7 +1278,7 @@ export function createProjectMcp(
   } else if (settingsStore.get().sessionOrchestrationEnabled) {
     tools.push(tool(
       'assign_sessions',
-      'Delegate focused work to standalone chats in your group. Use for work that needs an independent chat or a follow-up. Give each assignment a unique key and reuse it only to retry the same dispatch. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. These chats share your workspace, so avoid concurrent writes to the same files.',
+      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this when asked to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. These chats share your workspace, so avoid concurrent writes to the same files.',
       { assignments: z.array(z.object({
         key: z.string().trim().min(1).max(100),
         title: z.string().trim().min(1).max(100),
