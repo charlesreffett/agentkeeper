@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.9.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.8.1...desktop-v0.9.0) (2026-12-20)
+
+
+### Features
+
+* add global and in-session message search ([#215](https://github.com/charlesreffett/agentkeeper/issues/215)) ([93a7c8d](https://github.com/charlesreffett/agentkeeper/commit/93a7c8d94fe4984facfddeaa555b4c297ed96248))
+* add settings search with localized intent matching ([#214](https://github.com/charlesreffett/agentkeeper/issues/214)) ([576abaf](https://github.com/charlesreffett/agentkeeper/commit/576abaf830138501f48b9079a0a57196ce91239d))
+* integrate proactive delegation and reviewer defaults ([#217](https://github.com/charlesreffett/agentkeeper/issues/217)) ([0d48256](https://github.com/charlesreffett/agentkeeper/commit/0d482562e479eead8d5f5e9591f6d6268217f7db))
+* redesign the right panel around movable panes ([#216](https://github.com/charlesreffett/agentkeeper/issues/216)) ([4dde6fb](https://github.com/charlesreffett/agentkeeper/commit/4dde6fbdacaea25d222e2e158942afc62c4c64ca))
+* save settings automatically on change ([#209](https://github.com/charlesreffett/agentkeeper/issues/209)) ([8cacb0c](https://github.com/charlesreffett/agentkeeper/commit/8cacb0cb1a2ec7277f03eea454b4e71109aeaf12))
+* surface sessions that need attention ([#212](https://github.com/charlesreffett/agentkeeper/issues/212)) ([ab5a1b4](https://github.com/charlesreffett/agentkeeper/commit/ab5a1b426c69d102dba38b2e1da672e07c3a7e2b))
+
+
+### Bug Fixes
+
+* route standalone chats through session groups ([#210](https://github.com/charlesreffett/agentkeeper/issues/210)) ([912c393](https://github.com/charlesreffett/agentkeeper/commit/912c393e84ac4324b415ac75d32418082a3a6eb6))
+* separate runtime instructions from user messages ([#218](https://github.com/charlesreffett/agentkeeper/issues/218)) ([5a05ac6](https://github.com/charlesreffett/agentkeeper/commit/5a05ac6b8f34acf49f0a3f1fb098cb6821b70d07))
+
 ## [0.8.1](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.8.0...desktop-v0.8.1) (2026-12-19)
 
 
