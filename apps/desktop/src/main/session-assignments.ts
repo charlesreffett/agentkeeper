@@ -3,6 +3,10 @@ import { getDb } from './db'
 import { queuedMessages, sessionAssignments } from './db/schema'
 
 export type SessionAssignment = typeof sessionAssignments.$inferSelect
+let resultListener: (parentId: string) => void = () => {}
+
+export function onAssignmentResult(listener: (parentId: string) => void): void { resultListener = listener }
+
 const pendingStatuses: SessionAssignment['status'][] = ['queued', 'running']
 
 export function listAssignments(parentId: string): SessionAssignment[] {
@@ -25,11 +29,21 @@ export function updateAssignment(
   result: string | null = null,
 ): boolean {
   if (!id) return false
-  return getDb().update(sessionAssignments).set({ status, result }).where(and(
+  const changed = getDb().update(sessionAssignments).set({ status, result }).where(and(
     eq(sessionAssignments.id, id),
     eq(sessionAssignments.workerSessionId, workerSessionId),
     inArray(sessionAssignments.status, pendingStatuses),
   )).run().changes === 1
+  if (changed && !pendingStatuses.includes(status)) resultListener(getAssignment(id)!.parentSessionId)
+  return changed
+}
+
+export function markAssignmentDelivery(parentId: string, ids: string[], delivery: SessionAssignment['delivery']): void {
+  if (!ids.length) return
+  getDb().update(sessionAssignments).set({ delivery }).where(and(
+    eq(sessionAssignments.parentSessionId, parentId), inArray(sessionAssignments.id, ids),
+    eq(sessionAssignments.delivery, 'pending'),
+  )).run()
 }
 
 export function interruptRunningAssignments(): void {

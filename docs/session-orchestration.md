@@ -51,3 +51,28 @@ cancels unnecessary delegates when the user asks for fewer or none.
 
 This is a model-facing review policy, not a mandatory approval gate for commits,
 merges, or every task. Actual delegation remains the model's decision.
+
+## Lead continuation and user priority
+
+Managed assignment outcomes are saved independently of the lead's transcript.
+They do not interrupt an active lead turn. At the next idle boundary, AgentKeeper
+batches pending outcomes into one continuation of the authorized work. Running
+workers continue independently; the lead evaluates blockers and dependencies
+from the batch rather than the app ranking technical findings.
+
+User input takes priority over a background continuation, including input arriving
+while that continuation is being prepared. Existing harness steering and queued
+input behavior remains in effect. Routine progress does not wake the lead.
+Approvals retain their existing approval flow.
+
+Reading finished outcomes through `assignment_results` marks them collected and
+avoids an unnecessary continuation. Stop suppresses pending continuations as well
+as canceling pending assignments. Saved results remain readable. Delivery state
+is persisted: a continuation claimed before a crash is not automatically replayed,
+because it may already have performed side effects. Uncollected pending results
+remain available and can be dispatched after the next normal lead turn; startup
+does not automatically start a lead for historical results. Outcomes completed
+before this feature was installed are treated as already collected.
+
+This scheduling applies to app-managed assignments. Provider-native subagent
+notifications remain under the harness's delivery rules.

@@ -9,11 +9,15 @@ const h = vi.hoisted(() => {
   const agents = new Map<string, Record<string, unknown>>()
   const sessions = new Map<string, Record<string, unknown>>()
   const rows = new Map<string, unknown>()
-  const assignments: Array<{ id: string; parentSessionId: string; workerSessionId: string; status: string }> = []
-  return { assignments, sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string, orchestrationEnabled: false }
+  const assignments: Array<{ id: string; parentSessionId: string; workerSessionId: string; status: string; delivery?: string; result?: string | null }> = []
+  return { resultListener: (_id: string) => {}, assignments, sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string, orchestrationEnabled: false }
 })
 
 vi.mock('./session-assignments', () => ({
+  onAssignmentResult: (listener: (id: string) => void) => { h.resultListener = listener },
+  markAssignmentDelivery: (parent: string, ids: string[], delivery: string) => {
+    for (const entry of h.assignments) if (entry.parentSessionId === parent && ids.includes(entry.id) && entry.delivery === 'pending') entry.delivery = delivery
+  },
   listAssignments: (id: string) => h.assignments.filter(entry => entry.parentSessionId === id),
   updateAssignment: (id: string, worker: string, status: string) => {
     const entry = h.assignments.find(entry => entry.id === id && entry.workerSessionId === worker && ['queued', 'running'].includes(entry.status))
@@ -789,5 +793,40 @@ describe('session reply language', () => {
     harness.endTurn()
     await flush()
     expect(harness.received[2]).toContain('Reply to the user in Russian')
+  })
+})
+
+
+describe('lead result delivery', () => {
+  it('waits for the user turn and delivers four worker outcomes together', async () => {
+    h.orchestrationEnabled = true
+    const harness = await start('next-turn', 'lead-results')
+    for (let i = 0; i < 4; i++) {
+      h.assignments.push({ id: `result-${i}`, parentSessionId: 'lead-results', workerSessionId: `worker-${i}`, status: i === 1 ? 'blocked' : 'completed', delivery: 'pending', result: `evidence-${i}` })
+      h.resultListener('lead-results')
+    }
+    await new Promise(resolve => setTimeout(resolve, 80))
+    expect(harness.received).toEqual(['first'])
+    await sendInput('lead-results', 'answer my question first')
+    harness.push({ type: 'result', subtype: 'success' })
+    await flush()
+    expect(harness.received).toEqual(['first', 'answer my question first'])
+    harness.push({ type: 'result', subtype: 'success' })
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(harness.received).toHaveLength(3)
+    for (let i = 0; i < 4; i++) expect(harness.received[2]).toContain(`evidence-${i}`)
+    expect(h.assignments.every(entry => entry.delivery === 'dispatched')).toBe(true)
+    await interruptSession('lead-results')
+  })
+
+  it('does not wake a stopped parent when a worker result arrives', async () => {
+    h.orchestrationEnabled = true
+    const harness = await start('next-turn', 'lead-stopped')
+    h.assignments.push({ id: 'stopped-result', parentSessionId: 'lead-stopped', workerSessionId: 'worker-stopped', status: 'completed', delivery: 'pending', result: 'saved evidence' })
+    h.resultListener('lead-stopped')
+    await interruptSession('lead-stopped')
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(harness.received).toEqual(['first'])
+    expect(h.assignments[0]?.delivery).toBe('suppressed')
   })
 })

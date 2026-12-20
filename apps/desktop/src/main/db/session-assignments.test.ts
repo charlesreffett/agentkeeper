@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { getRawSqlite, initDb } from './index'
-import { getAssignment, interruptRunningAssignments, queueAssignment, updateAssignment } from '../session-assignments'
+import { getAssignment, interruptRunningAssignments, markAssignmentDelivery, queueAssignment, updateAssignment } from '../session-assignments'
 
 it('keeps results attached to the correct worker and preserves queued work across restart', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'agentkeeper-assignments-'))
@@ -20,11 +20,16 @@ it('keeps results attached to the correct worker and preserves queued work acros
     expect(updateAssignment('first', 'worker', 'running')).toBe(true)
     expect(updateAssignment('first', 'worker', 'completed', '42')).toBe(true)
     expect(updateAssignment('first', 'worker', 'completed', 'overwrite')).toBe(false)
+    markAssignmentDelivery('other-parent', ['first'], 'collected')
+    expect(getAssignment('first')?.delivery).toBe('pending')
+    markAssignmentDelivery('parent', ['first'], 'dispatched')
+    markAssignmentDelivery('parent', ['first'], 'collected')
+    expect(getAssignment('first')?.delivery).toBe('dispatched')
     getRawSqlite().close()
 
     await initDb(directory, 'test')
     interruptRunningAssignments()
-    expect(getAssignment('first')).toMatchObject({ status: 'completed', result: '42' })
+    expect(getAssignment('first')).toMatchObject({ status: 'completed', result: '42', delivery: 'dispatched' })
     expect(getAssignment('next')).toMatchObject({ status: 'queued' })
     expect(getAssignment('lost')).toMatchObject({ status: 'interrupted' })
   } finally {
