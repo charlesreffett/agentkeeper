@@ -18,7 +18,8 @@
     "ui",
     "background",
     "projects",
-    "network"
+    "network",
+    "nativeProcess"
   ],
   "network": {
     "hosts": [

@@ -1,7 +1,7 @@
+import { defaultSettings, resolveCredential, validateSettings, type AccountSettings } from './accounts.js'
 import type { Plugin, PluginContext } from '@agentkeeper/sdk'
 import {
   addComment,
-  checkConnection,
   configureGitHubApi,
   createPR,
   getPR,
@@ -85,7 +85,31 @@ const githubPlugin: Plugin = {
       setLocale(locale)
       void activeSource?.refresh()
     })
-    configureGitHubApi(ctx.fetch, await ctx.secrets.get('accessToken'))
+    const configure = () => configureGitHubApi(ctx.fetch, undefined, (repo) => resolveCredential(ctx, repo))
+    configure()
+    ctx.commands.register({ id: 'github.accounts.get', label: 'Get GitHub account routing', handler: async () => await ctx.storage.get<AccountSettings>('accounts') ?? defaultSettings })
+    ctx.commands.register({ id: 'github.accounts.save', label: 'Save GitHub account routing', handler: async (args) => {
+      await ctx.storage.set('accounts', validateSettings(args as AccountSettings))
+      configure()
+      await restartWorkItems(ctx)
+    } })
+    ctx.commands.register({ id: 'github.accounts.token', label: 'Save GitHub account token', handler: async (args) => {
+      const { account, token } = args as { account: string; token: string }
+      if (typeof account !== 'string' || !/^[A-Za-z0-9-]+$/.test(account) || typeof token !== 'string') throw new Error(t('accounts.invalidAccount'))
+      const user = await testConnectionWith(ctx.fetch, token)
+      if (user.login.toLowerCase() !== account.toLowerCase()) throw new Error(t('accounts.wrongAccount'))
+      await ctx.secrets.set(`account:${account.toLowerCase()}`, token.trim())
+      return { login: user.login }
+    } })
+    ctx.commands.register({ id: 'github.accounts.removeToken', label: 'Remove GitHub account token', handler: async (args) => {
+      const account = (args as { account: string }).account
+      if (typeof account !== 'string' || !/^[A-Za-z0-9-]+$/.test(account)) throw new Error(t('accounts.invalidAccount'))
+      await ctx.secrets.delete(`account:${account.toLowerCase()}`)
+    } })
+    ctx.commands.register({ id: 'github.accounts.resolve', label: 'Test repository account', handler: async (args) => {
+      const repo = requireRepo((args as { repo: string }).repo)
+      return testConnectionWith(ctx.fetch, await resolveCredential(ctx, repo))
+    } })
     ctx.commands.register({ id: 'github.settings.get', label: 'Get GitHub connection settings', handler: async () => ({ connected: Boolean(await ctx.secrets.get('accessToken')) }) })
     ctx.commands.register({ id: 'github.settings.test', label: 'Test GitHub access token', handler: async (args) => {
       const entered = String((args as { token?: unknown })?.token ?? '').trim()
@@ -96,14 +120,15 @@ const githubPlugin: Plugin = {
       const token = String((args as { token?: unknown })?.token ?? '').trim()
       if (!token) throw new Error(t('error.tokenRequired'))
       await ctx.secrets.set('accessToken', token)
-      configureGitHubApi(ctx.fetch, token)
+      configure()
       await restartWorkItems(ctx)
       ctx.events.emit('plugin.healthy', { pluginId: 'github' })
       return { connected: true }
     } })
     ctx.commands.register({ id: 'github.settings.removeToken', label: 'Remove saved GitHub token', handler: async () => {
-      await ctx.secrets.delete('accessToken'); configureGitHubApi(ctx.fetch); cancelPolling?.(); cancelPolling = null; ctx.workItems.unregister('github'); activeSource = null
-      ctx.events.emit('plugin.unhealthy', { pluginId: 'github', reason: 'auth' })
+      await ctx.secrets.delete('accessToken')
+      configure()
+      await restartWorkItems(ctx)
     } })
     ctx.commands.register({
       id: 'github.projects.list',
@@ -135,11 +160,6 @@ const githubPlugin: Plugin = {
     ctx.commands.register({ id: 'github.pulls.create', label: 'Create GitHub pull request', handler: (args) => { const input = args as Parameters<typeof createPR>[1] & { repo?: string }; return createPR(requireRepo(input.repo), input) } })
     ctx.commands.register({ id: 'github.workItems.get', label: 'Get GitHub issue', handler: (args) => activeSource?.get(String((args as { itemId?: unknown })?.itemId ?? '')) })
 
-    if (!await checkConnection()) {
-      ctx.logger.warn('GitHub access token is missing or invalid')
-      ctx.events.emit('plugin.unhealthy', { pluginId: 'github', reason: 'auth' })
-      return
-    }
     await restartWorkItems(ctx)
   },
 
