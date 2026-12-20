@@ -59,6 +59,17 @@ describe('Codex prediction isolation', () => {
     expect(args).not.toContain('--dangerously-bypass-approvals-and-sandbox')
   })
 
+  it.each([undefined, 'existing-thread'])('keeps developer instructions out of user input on resume=%s', (resume) => {
+    const adapter = new CodexHarnessAdapter() as unknown as {
+      args: (prompt: string, options: HarnessSessionOptions) => string[]
+    }
+    const instructions = 'Reply in English.\nKeep "quoted" identifiers and \\paths.'
+    const args = adapter.args('PR it', { cwd: '/tmp', resume, systemPrompt: instructions })
+    expect(args.slice(-2)).toEqual(['--', 'PR it'])
+    expect(args).toContain(`developer_instructions=${JSON.stringify(instructions)}`)
+    if (resume) expect(args.slice(0, 3)).toEqual(['exec', 'resume', resume])
+  })
+
   it('passes every staged image through the native Codex image flag', () => {
     const adapter = new CodexHarnessAdapter() as unknown as {
       args: (prompt: string, options: HarnessSessionOptions, imagePaths?: string[]) => string[]

@@ -76,6 +76,23 @@ describe('Codex queued turns', () => {
   })
 })
 
+describe.each(['0', '1'])('Codex instruction delivery with app-server=%s', appServer => {
+  it.each([undefined, 'thread-1'])('preserves clean user turns on resume=%s', async resume => {
+    vi.stubEnv('AGENTKEEPER_CODEX_APP_SERVER', appServer)
+    async function* messages() {
+      yield { type: 'user' as const, message: { role: 'user' as const, content: 'first' } }
+      yield { type: 'user' as const, message: { role: 'user' as const, content: 'PR it' } }
+    }
+    const results: unknown[] = []
+    for await (const event of new CodexHarnessAdapter().runSession('', {
+      cwd: fakeCodexDir, resume, messageQueue: messages(), systemPrompt: 'Use AgentKeeper tools. Reply in English.',
+    })) {
+      if (event.type === 'result') results.push(event.result)
+    }
+    expect(results).toEqual(['echo:first', 'echo:PR it'])
+  })
+})
+
 describe.each(['0', '1'])('Codex MCP with app-server=%s', appServer => {
   it('calls the caller-bound review tool on queued turns and resumed sessions', async () => {
     vi.stubEnv('AGENTKEEPER_CODEX_APP_SERVER', appServer)

@@ -1259,6 +1259,15 @@ export function createProjectMcp(
     return settingsStore.get().sessionOrchestrationEnabled && currentCaller() && session && !session.agencyId && !session.agencyName && !session.parentSessionId ? session : null
   }
   const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
+  tools.push(tool('session_context', 'Read current AgentKeeper session identity, workspace, reply language, and delegation availability. No session ID argument is needed: the caller is bound by the server.', {}, async () => {
+    if (!currentCaller()) return denied
+    const session = registry.getSession(callerId)
+    if (!session) return denied
+    return json({ sessionId: callerId, agentId: callerId, harness: session.harnessId,
+      projectPath: session.projectPath, worktreePath: session.worktreePath,
+      responseLanguage: session.responseLanguage, parentSessionId: session.parentSessionId,
+      canAssignSessions: !!parentSession() })
+  }))
   const assignmentView = (entry: ReturnType<typeof listAssignments>[number]) => ({
     id: entry.id, sessionId: entry.workerSessionId, title: registry.getSession(entry.workerSessionId)?.title,
     harnessId: registry.getSession(entry.workerSessionId)?.harnessId,
@@ -1297,7 +1306,7 @@ export function createProjectMcp(
     }))
     tools.push(tool(
       'assign_sessions',
-      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this proactively for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments.',
+      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this proactively for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. Child sessions must not delegate unless explicitly authorized by their assignment.',
       { assignments: z.array(z.object({
         key: z.string().trim().min(1).max(100),
         title: z.string().trim().min(1).max(100),

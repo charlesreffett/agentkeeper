@@ -103,10 +103,12 @@ export class CodexHarnessAdapter implements HarnessAdapter {
     if (model && model !== 'default') args.push('--model', model)
     if (options.effort) args.push('--config', `model_reasoning_effort=${JSON.stringify(options.effort)}`)
     for (const imagePath of imagePaths) args.push('--image', imagePath)
-    const composed = options.systemPrompt ? `${options.systemPrompt}\n\n${prompt}` : prompt
+    // Native developer instructions stay separate from user history, including
+    // exec resume. Reapply configuration when launching each CLI process.
+    if (options.systemPrompt) args.push('--config', `developer_instructions=${JSON.stringify(options.systemPrompt)}`)
     // `codex exec --image` accepts one or more paths, so without an option
     // terminator it consumes the positional prompt as another image path.
-    args.push('--', composed)
+    args.push('--', prompt)
     return args
   }
 
