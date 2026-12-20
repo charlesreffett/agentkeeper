@@ -104,6 +104,10 @@ async function findFreeBranch(
   throw new Error(t('errors.worktrees.exhaustedSearchForAFreeBranch', { base }))
 }
 
+export async function worktreeHead(cwd: string): Promise<string> {
+  return (await git(cwd, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim()
+}
+
 export async function createWorktree(
   projectPath: string,
   opts: CreateWorktreeOptions,

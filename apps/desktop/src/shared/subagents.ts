@@ -41,3 +41,39 @@ export function subagentStatus(stream: TranscriptEvent[], toolUseId: string, sta
   if (failed === false) return background && status !== 'completed' && status !== 'error' && status !== 'inactive' ? 'running' : 'completed'
   return status === 'running' || status === 'starting' || status === 'blocked' ? 'running' : 'inactive'
 }
+
+export function isNativeSubagentCall(block: ContentBlock): block is Extract<ContentBlock, { type: 'tool_use' }> {
+  return block.type === 'tool_use' && (block.name === 'Agent' || block.name === 'Task' || block.name === 'spawn_agent')
+}
+
+/** Codex exposes coordination snapshots rather than the child's full transcript. */
+export function codexSubagentEvents(stream: TranscriptEvent[], toolUseId: string): TranscriptEvent[] {
+  const spawn = stream.flatMap(event => event.content).find(block => block.type === 'tool_use' && block.id === toolUseId)
+  if (spawn?.type !== 'tool_use') return []
+  const input = spawn.input as { receiver_thread_ids?: string[] } | undefined
+  const ids = input?.receiver_thread_ids ?? []
+  return stream.filter(event => event.content.some(block => {
+    if (block.type === 'tool_use' && block.id === toolUseId) return true
+    const payload = block.type === 'tool_use' ? block.input : block.type === 'tool_result' ? block.content : null
+    if (!payload || typeof payload !== 'object') return false
+    const snapshot = payload as { receiver_thread_ids?: string[]; agents_states?: Record<string, unknown> }
+    return ids.some(id => snapshot.receiver_thread_ids?.includes(id) || snapshot.agents_states?.[id])
+  }))
+}
+
+export function codexSubagentStatus(stream: TranscriptEvent[], toolUseId: string, owner: LiveSessionStatus): LiveSessionStatus {
+  const snapshots = codexSubagentEvents(stream, toolUseId)
+  const spawn = snapshots.flatMap(event => event.content).find(block => block.type === 'tool_use' && block.id === toolUseId)
+  const ids = spawn?.type === 'tool_use' ? (spawn.input as { receiver_thread_ids?: string[] })?.receiver_thread_ids ?? [] : []
+  const states = new Map<string, string>()
+  for (const event of snapshots) for (const block of event.content) {
+    const payload = block.type === 'tool_use' ? block.input : block.type === 'tool_result' ? block.content : null
+    if (!payload || typeof payload !== 'object') continue
+    const snapshot = payload as { agents_states?: Record<string, { status: string }> }
+    for (const id of ids) if (snapshot.agents_states?.[id]) states.set(id, snapshot.agents_states[id]!.status)
+  }
+  if ([...states.values()].some(status => status === 'errored')) return 'error'
+  if (ids.length && ids.every(id => ['completed', 'shutdown'].includes(states.get(id) ?? ''))) return 'completed'
+  if ([...states.values()].some(status => status === 'interrupted' || status === 'not_found')) return 'inactive'
+  return owner === 'running' || owner === 'starting' || owner === 'blocked' ? 'running' : 'inactive'
+}

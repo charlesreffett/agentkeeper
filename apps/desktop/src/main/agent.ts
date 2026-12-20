@@ -1,4 +1,4 @@
-import { updateAssignment } from './session-assignments'
+import { listAssignments, updateAssignment } from './session-assignments'
 import { beginTurn, endTurn, takeRevertNotice } from './turn-snapshots'
 import { appWebContents } from './app-web-contents'
 import { closeSessionTabs } from './browser'
@@ -1148,7 +1148,8 @@ export async function startSession(
       // i18n-ignore: model-facing session identity
       `You are running inside AgentKeeper. Your AgentKeeper session ID is ${sessionLocalId}; your agent ID is ${agentLocalId}; your harness is ${harnessId}. AgentKeeper supplies session tools through the agentkeeper MCP server.`,
       // i18n-ignore: model-facing delegation instructions
-      canAssignSessions ? 'When asked to open or delegate work to standalone AgentKeeper chats, call the AgentKeeper MCP assign_sessions tool. It starts the chats in this workspace and groups them with this chat. Opening chats through the app UI or CLI creates unrelated chats, so do not use those as a fallback if the tool is unavailable. Report the blocker instead. Delegate independent work when useful, keep small or sequential work here, and use assignment_results for outcomes needed in this chat. Follow the user’s instructions about delegation and avoid overlapping edits.' : undefined,
+      canAssignSessions ? 'Session orchestration is enabled. Proactively assess each task for independent work and call the AgentKeeper MCP assign_sessions tool to delegate useful subtasks without waiting for the user to request separate chats. For tasks with independent research, implementation, or review work, launch focused assignments and coordinate their results here. It starts the chats in this workspace and groups them with this chat. Opening chats through the app UI or CLI creates unrelated chats, so do not use those as a fallback if the tool is unavailable. Report the blocker instead. Call delegation_capabilities before choosing another harness or model. If the requested target is unavailable, report the blocker instead of silently switching targets or falling back to native agents. Prefer native subagents for bounded work with the same harness and inherited settings; use assign_sessions for interactive child chats, another harness or model, background work, or isolated worktrees. For reviews and rechecks, start a fresh assign_sessions reviewer by default. Include the original brief, prior findings, objections, and acceptance criteria. Give an isolated reviewer an accessible commit or the complete patch including relevant untracked files. Fix small findings yourself; respect requests for fewer delegates or none, and cancel unnecessary assignments with cancel_assignments. Continue an existing reviewer with its sessionId when the user wants to keep working with it. Child sessions must not delegate further unless their assignment explicitly authorizes it. Keep truly indivisible or trivial tasks here; do not use task size alone to skip delegation when independent work would help. Use assignment_results to collect delegated outcomes before giving a final answer that depends on them. Follow the user’s instructions about delegation and avoid overlapping edits.' : undefined,
+      (extras.parentSessionId ?? storedSession?.parentSessionId) ? 'You are a delegated child session. Complete your assignment yourself and do not start subagents unless the assignment explicitly authorizes further delegation.' : undefined,
     ].filter(Boolean).join('\n\n')
   }
   const hasBuiltin = !!mcpServer
@@ -1642,7 +1643,13 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
   const targets = [...active.values()].filter(
     s => s.agentLocalId === sessionId || s.sessionLocalId === sessionId
   )
-  if (targets.length === 0) return false
+  const workers = [...new Set(listAssignments(sessionId).filter(entry => entry.status === 'queued' || entry.status === 'running').map(entry => entry.workerSessionId))]
+  await Promise.all(workers.map(worker => interruptSession(worker)))
+  for (const entry of listAssignments(sessionId)) {
+    if (entry.status === 'queued' && listQueued(entry.workerSessionId).some(message => message.id === entry.id)) await removeQueued(entry.id)
+    updateAssignment(entry.id, entry.workerSessionId, 'interrupted', 'The parent chat was stopped.')
+  }
+  if (targets.length === 0) return workers.length > 0
   await Promise.all(targets.map(async s => {
     s.interrupted = true
     if (s.acceptsAssignments && s.turnMessage?.uuid) updateAssignment(s.turnMessage.uuid, s.sessionLocalId, 'interrupted', 'The worker was stopped.')

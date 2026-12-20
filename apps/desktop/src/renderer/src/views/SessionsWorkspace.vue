@@ -36,7 +36,7 @@ useRailShortcuts((action) => {
   else return false
   return true
 })
-const { invalidateAll } = useUnifiedSessions()
+const { invalidateAll, unifiedSessions } = useUnifiedSessions()
 
 const id = computed(() => (route.params.id as string) ?? '')
 
@@ -83,6 +83,13 @@ watch(() => sessionStore.latestSubagentLaunch, (launch) => {
   if (settings.value?.sessionOrchestrationEnabled !== true || launch?.sessionId !== id.value) return
   rightPanel.showAutomaticSubagents(launch.sessionId, { canSplit: roomForSplit(), hasRepository: !!repositoryPath.value })
 }, { flush: 'sync' })
+
+watch(() => unifiedSessions.value.filter(child => child.parentSessionId === id.value).map(child => child.localId), (children, previous) => {
+  if (settings.value?.sessionOrchestrationEnabled !== true || !id.value || !previous?.length && !children.length) return
+  if (children.some(child => !previous?.includes(child))) {
+    rightPanel.showAutomaticSubagents(id.value, { canSplit: roomForSplit(), hasRepository: !!repositoryPath.value })
+  }
+})
 
 watch([() => settings.value?.sessionOrchestrationEnabled, () => rightPanel.sessionId], ([enabled]) => {
   if (enabled === false && rightPanel.opened.some((tab) => tab.kind === 'subagents')) rightPanel.closeTab('subagents')

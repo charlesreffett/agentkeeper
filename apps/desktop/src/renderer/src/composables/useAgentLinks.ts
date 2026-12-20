@@ -1,6 +1,6 @@
 import { inject, provide, type InjectionKey } from 'vue'
 import type { ContentBlock } from '@shared/ipc-contract'
-import { isClaudeSubagentCall } from '@shared/subagents'
+import { isNativeSubagentCall } from '@shared/subagents'
 import type { ActivityItem } from '@shared/transcript-grouping'
 import { findRecipient, sentMessages } from '@/lib/agentMessages'
 import { agentName, agentTabName } from '@/lib/agentName'
@@ -21,9 +21,9 @@ export function provideAgentLinks(owner: () => string): void {
 }
 
 export function claudeSubagentLink(block: ContentBlock, harness: string | null | undefined, agentLocalId: string): AgentLink | null {
-  if (harness !== 'claude-code' || !isClaudeSubagentCall(block)) return null
+  if (!isNativeSubagentCall(block) || (harness !== 'claude-code' && harness !== 'codex')) return null
   const input = (block.input ?? {}) as Record<string, unknown>
-  const name = [input['description'], input['subagent_type']].find((value): value is string => typeof value === 'string' && !!value)
+  const name = [input['description'], input['subagent_type'], input['prompt']].find((value): value is string => typeof value === 'string' && !!value)
     ?? t('sessions.context.agent')
   return { name, target: { agentLocalId, subagent: { toolUseId: block.id, name } } }
 }

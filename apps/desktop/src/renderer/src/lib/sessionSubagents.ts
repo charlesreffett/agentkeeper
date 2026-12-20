@@ -1,7 +1,7 @@
 import { claudeSubagentLink, type AgentLink } from '@/composables/useAgentLinks'
 import type { LiveSession } from '@/stores/sessions'
 import type { Approval, LiveSessionStatus } from '@shared/ipc-contract'
-import { isSubagentEvent, subagentStatus } from '@shared/subagents'
+import { codexSubagentStatus, isSubagentEvent, subagentStatus } from '@shared/subagents'
 
 export interface SessionSubagent extends AgentLink {
   id: string
@@ -23,7 +23,7 @@ export function sessionSubagents(session: LiveSession, pending: Approval[]): Ses
         workers.set(block.id, {
           id: block.id,
           ...link,
-          status: blocked ? 'blocked' : subagentStatus(stream, block.id, owner.status),
+          status: blocked ? 'blocked' : (event.harnessId ?? owner.harnessId ?? session.harnessId) === 'codex' ? codexSubagentStatus(stream, block.id, owner.status) : subagentStatus(stream, block.id, owner.status),
         })
       }
     }

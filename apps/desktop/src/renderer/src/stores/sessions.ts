@@ -1,6 +1,6 @@
 import {speakable} from '@shared/speakable'
 import { readAgentEvents } from '@shared/transcript-history'
-import { asSubagentEvent, isClaudeSubagentCall, isSubagentEvent } from '@shared/subagents'
+import { asSubagentEvent, isNativeSubagentCall, isSubagentEvent } from '@shared/subagents'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref, toRaw, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -1444,8 +1444,8 @@ export const useSessionStore = defineStore('sessions', () => {
       }
 
       const harness = evt.harnessId ?? s.agents.find((agent) => agent.localId === agentKey)?.harnessId ?? s.harnessId
-      const newSubagent = harness === 'claude-code' && evt.role === 'assistant' && !evt.isSidechain
-        && evt.content.some((block) => isClaudeSubagentCall(block) && !agentEvts.some((prior) =>
+      const newSubagent = (harness === 'claude-code' || harness === 'codex') && evt.role === 'assistant' && !evt.isSidechain
+        && evt.content.some((block) => isNativeSubagentCall(block) && !agentEvts.some((prior) =>
           prior.content.some((previous) => previous.type === 'tool_use' && previous.id === block.id)))
       if (mainAgent) reportFileEdit(sessionId, evt, agentEvts)
       if (

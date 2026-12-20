@@ -9,8 +9,18 @@ const h = vi.hoisted(() => {
   const agents = new Map<string, Record<string, unknown>>()
   const sessions = new Map<string, Record<string, unknown>>()
   const rows = new Map<string, unknown>()
-  return { sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string, orchestrationEnabled: false }
+  const assignments: Array<{ id: string; parentSessionId: string; workerSessionId: string; status: string }> = []
+  return { assignments, sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string, orchestrationEnabled: false }
 })
+
+vi.mock('./session-assignments', () => ({
+  listAssignments: (id: string) => h.assignments.filter(entry => entry.parentSessionId === id),
+  updateAssignment: (id: string, worker: string, status: string) => {
+    const entry = h.assignments.find(entry => entry.id === id && entry.workerSessionId === worker && ['queued', 'running'].includes(entry.status))
+    if (entry) entry.status = status
+    return !!entry
+  },
+}))
 
 vi.mock('./turn-snapshots', () => ({ beginTurn: vi.fn(async () => {}), endTurn: vi.fn(async () => {}), takeRevertNotice: () => null }))
 
@@ -173,6 +183,7 @@ async function start(delivery: 'next-step' | 'next-turn', id: string) {
 }
 
 beforeEach(() => {
+  h.assignments.length = 0
   h.sent.length = 0
   h.rows.clear()
   h.language = 'none'
@@ -188,7 +199,7 @@ describe('session orchestration routing', () => {
     h.orchestrationEnabled = enabled
     const harness = new FakeHarness('next-turn')
     h.harness = harness
-    const prompt = 'Open two standalone AgentKeeper chats in this workspace.'
+    const prompt = 'Review the architecture and setup documentation in this workspace.'
     await startSession(
       { projectPath: '/tmp/project', initialPrompt: prompt, harnessId: 'codex' },
       { parentSessionId, mcpServer: createSdkMcpServer({ name: 'agentkeeper', tools: [] }) },
@@ -474,6 +485,19 @@ describe('preparation failures', () => {
 })
 
 describe('interrupt and restart', () => {
+  it('stops delegated workers with their parent and preserves completed results', async () => {
+    await start('next-turn', 'parent-stop')
+    await start('next-turn', 'child-stop')
+    h.assignments.push(
+      { id: 'running-job', parentSessionId: 'parent-stop', workerSessionId: 'child-stop', status: 'running' },
+      { id: 'finished-job', parentSessionId: 'parent-stop', workerSessionId: 'finished-child', status: 'completed' },
+    )
+    await interruptSession('parent-stop')
+    expect(h.assignments.map(entry => entry.status)).toEqual(['interrupted', 'completed'])
+    expect(getActiveSession('child-stop')?.interrupted ?? true).toBe(true)
+    await flush()
+  })
+
   it('holds undelivered messages on interrupt and sends them ahead of the next message', async () => {
     await start('next-turn', 'int-1')
     await sendInput('int-1', 'queued')
