@@ -23,7 +23,6 @@ const project = usePolicyFile('project', projectPath)
 async function save(target: typeof global, rules: PolicyRule[]) {
   try {
     await target.save.mutateAsync(rules)
-    toast.success(t('settings.policy.saved'))
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error))
   }
@@ -77,7 +76,7 @@ const decisionClass: Record<string, string> = {
         <h2 class="text-sm font-semibold">{{ t('settings.policy.globalTitle') }}</h2>
         <p class="text-xs text-muted-foreground font-mono truncate">{{ global.file.value?.path }}</p>
       </div>
-      <PolicyRulesEditor
+      <PolicyRulesEditor autosave
         v-if="global.file.value"
         :rules="global.file.value.rules"
         :load-errors="global.file.value.errors"
@@ -103,7 +102,7 @@ const decisionClass: Record<string, string> = {
         </label>
       </div>
       <p v-if="!realProjects.length" class="text-xs text-muted-foreground">{{ t('settings.policy.noProjects') }}</p>
-      <PolicyRulesEditor
+      <PolicyRulesEditor autosave
         v-else-if="project.file.value"
         :key="projectPath ?? ''"
         :rules="project.file.value.rules"

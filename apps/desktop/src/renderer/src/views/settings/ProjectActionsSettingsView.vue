@@ -78,14 +78,14 @@ function issueText(issue: ProjectConfigIssue): string {
 }
 
 async function saveFile(file: FileId) {
-  if (!projectPath.value) return
+  if (!projectPath.value || !dirty(file) || liveIssues.value[file].length) return
+  const text = drafts.value[file]
   try {
-    const result = await save.mutateAsync({ projectPath: projectPath.value, file, text: drafts.value[file] })
+    const result = await save.mutateAsync({ projectPath: projectPath.value, file, text })
     if (result.ok) {
       saveIssues.value[file] = []
       loadedText.value[file] = result.state.files[file].text ?? ''
-      drafts.value[file] = loadedText.value[file] ?? ''
-      toast.success(t('projectActions.settings.saved'))
+      if (drafts.value[file] === text) drafts.value[file] = loadedText.value[file] ?? ''
       if (result.state.trust === 'untrusted') requestTrust(result.state)
     } else {
       saveIssues.value[file] = result.issues
@@ -97,6 +97,7 @@ async function saveFile(file: FileId) {
 
 function useTemplate(file: FileId) {
   drafts.value[file] = TEMPLATES[file]
+  void saveFile(file)
 }
 
 async function revokeTrust() {
@@ -189,11 +190,7 @@ const trustClass = {
             class="rounded-md border border-border px-3 py-1 text-xs hover:bg-muted"
             @click="useTemplate(file)"
           >{{ t('projectActions.settings.startFromTemplate') }}</button>
-          <button
-            class="rounded-md border border-border px-3 py-1 text-xs hover:bg-muted disabled:opacity-50"
-            :disabled="!dirty(file) || liveIssues[file].length > 0 || save.isPending.value"
-            @click="saveFile(file)"
-          >{{ t('projectActions.settings.save') }}</button>
+
         </div>
         <p v-if="file === 'local' && state.files.local.exists && !state.localIgnored" class="text-xs text-amber-700 dark:text-amber-300">
           {{ t('projectActions.settings.localNotIgnored') }}
@@ -201,6 +198,7 @@ const trustClass = {
         <p v-if="file === 'local'" class="text-xs text-muted-foreground">{{ t('projectActions.settings.localHint') }}</p>
         <textarea
           v-model="drafts[file]"
+          @change="saveFile(file)"
           spellcheck="false"
           rows="12"
           :aria-label="t(`projectActions.settings.${file}File`)"
