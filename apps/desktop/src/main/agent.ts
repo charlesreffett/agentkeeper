@@ -1,4 +1,5 @@
-import { listAssignments, updateAssignment } from './session-assignments'
+import { LeadResultScheduler, pendingLeadResults, leadResultMessage } from './lead-result-scheduler'
+import { onAssignmentResult, markAssignmentDelivery, listAssignments, updateAssignment } from './session-assignments'
 import { beginTurn, endTurn, takeRevertNotice } from './turn-snapshots'
 import { appWebContents } from './app-web-contents'
 import { closeSessionTabs } from './browser'
@@ -245,6 +246,35 @@ type UserInput = { type: 'user'; message: { role: 'user'; content: unknown }; uu
 
 const inputQueue = new InputQueueStore(queuePersistence, broadcastQueue)
 
+const leadResults = new LeadResultScheduler(async (id, current) => {
+  const eligible = () => {
+    const parent = registry.getSession(id)
+    const live = active.get(id)
+    return current() && settingsStore.get().sessionOrchestrationEnabled && parent &&
+      !parent.parentSessionId && !parent.agencyId && !parent.agencyName &&
+      parent.status !== 'error' && parent.status !== 'inactive' &&
+      !restartingIds.has(id) && !usageLimitHolds.get(id) &&
+      (!live || (['idle', 'suspended', 'completed'].includes(live.status) && !live.interrupted && !live.turnMessage)) &&
+      !inputQueue.listForAgent(id).length
+  }
+  if (!eligible() || !pendingLeadResults(listAssignments(id)).length) return
+  const session = await ensureSession(id, true)
+  if (!eligible()) return
+  const entries = pendingLeadResults(listAssignments(id))
+  if (!entries.length) return
+  const text = leadResultMessage(entries)
+  const message = await prepareEntry(session, text, undefined)
+  if (!eligible() || openSession(id) !== session) return
+  // Claim before dispatch. A crash after this point leaves readable outcomes,
+  // but never automatically repeats a possibly executed continuation.
+  markAssignmentDelivery(id, entries.map(entry => entry.id), 'dispatched')
+  rememberLine(id, 'user', text)
+  broadcastEvent({ sessionId: id, agentLocalId: id, message: withoutSessionNote(message) })
+  session.input.push(message)
+  markRunning(session)
+})
+onAssignmentResult(id => leadResults.schedule(id))
+
 function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
   const payload: QueuedMessagesUpdate = {
     agentLocalId,
@@ -455,6 +485,7 @@ function setStatus(s: ActiveSession, status: LiveSessionStatus, error?: string) 
     status,
     ...(error ? { error } : {}),
   })
+  if ((status === 'suspended' || status === 'idle') && !s.interrupted) leadResults.schedule(s.sessionLocalId)
   if (TERMINAL_STATUSES.includes(status)) {
     const waiters = s.idleWaiters.splice(0, s.idleWaiters.length)
     for (const w of waiters) w(status)
@@ -881,6 +912,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     // Fire AFTER active.delete so the orchestrator's retry path can reinstate
     // a clean session without racing the old entry. Skipped when a reconnect
     // is scheduled — firing both would double-restart the agent.
+    if (!session.interrupted && !restartScheduled && ['suspended', 'idle', 'completed'].includes(session.status)) leadResults.schedule(session.sessionLocalId)
     if (session.status === 'error' && !session.interrupted && !restartScheduled) {
       session.onTerminalError?.()
     }
@@ -1365,7 +1397,17 @@ function agentRunConfig(agent: Agent | null | undefined, session: Session): { ha
   return resolveAgentRun(agent, session, getHarness().id)
 }
 
-async function ensureSession(sessionId: string): Promise<ActiveSession> {
+const sessionStarts = new Map<string, Promise<ActiveSession>>()
+
+async function ensureSession(sessionId: string, waiting = false): Promise<ActiveSession> {
+  const pending = sessionStarts.get(sessionId)
+  if (pending) return pending
+  const start = ensureSessionStarted(sessionId, waiting)
+  sessionStarts.set(sessionId, start)
+  try { return await start } finally { if (sessionStarts.get(sessionId) === start) sessionStarts.delete(sessionId) }
+}
+
+async function ensureSessionStarted(sessionId: string, waiting: boolean): Promise<ActiveSession> {
   const existing = openSession(sessionId)
   if (existing) return existing
   if (restartingIds.has(sessionId)) throw new Error(t('errors.agent.sessionIsRestartingTryAgainIn'))
@@ -1392,7 +1434,7 @@ async function ensureSession(sessionId: string): Promise<ActiveSession> {
       agencyId: persistedSession.agencyId ?? undefined,
       agencyScope: persistedSession.agencyScope ?? undefined,
       isEntryPoint: agent.isEntryPoint,
-    }, { inputPending: true })
+    }, { inputPending: !waiting })
     return active.get(sessionId)!
   } finally {
     restartingIds.delete(sessionId)
@@ -1452,6 +1494,7 @@ export async function sendInput(
   options: { flushHeld?: boolean; inputUuid?: string } = {},
 ): Promise<void> {
   if (usageLimitHolds.isRetrying(sessionId) && !openSession(sessionId)) throw new Error(t('errors.agent.thePausedTurnIsResumingTry'))
+  leadResults.userActivity(sessionId)
   usageLimitHolds.release(sessionId)
   const busy = openSession(sessionId)
   if (busy && isBusy(busy)) {
@@ -1517,6 +1560,7 @@ export function listQueued(sessionId: string): QueuedMessage[] {
 }
 
 export async function sendQueuedNow(sessionId: string): Promise<void> {
+  leadResults.userActivity(sessionId)
   usageLimitHolds.release(sessionId)
   const agentIds = [...new Set(
     inputQueue.listForSession(sessionId).filter((entry) => entry.state === 'held').map((entry) => entry.agentLocalId),
@@ -1638,6 +1682,8 @@ export async function updateQueued(id: string, text: string): Promise<void> {
 }
 
 export async function interruptSession(sessionId: string): Promise<boolean> {
+  leadResults.userActivity(sessionId)
+  markAssignmentDelivery(sessionId, listAssignments(sessionId).map(entry => entry.id), 'suppressed')
   usageLimitHolds.release(sessionId)
   writeContext(sessionId, 'recovery', null)
   const targets = [...active.values()].filter(
@@ -1664,6 +1710,8 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
 }
 
 export async function terminateSession(sessionId: string): Promise<void> {
+  leadResults.userActivity(sessionId)
+  markAssignmentDelivery(sessionId, listAssignments(sessionId).map(entry => entry.id), 'suppressed')
   closeSessionTabs(sessionId, 'agent')
   usageLimitHolds.release(sessionId)
   const targets = [...active.values()].filter(

@@ -134,6 +134,14 @@
       "checksum": "954984bc76feefee3ea38540f1835c0fb455b61c45f2557566630f2579e3b0ad",
       "file": "core-migrations/018_session_parent.ts",
       "sha256": "7924af87620bad42b24aa613d80b1101ea52bc7a43c3745e9a4cdd63aec89e46"
+    },
+    {
+      "id": 19,
+      "name": "assignment-delivery",
+      "epoch": 1,
+      "checksum": "4624e7fcea77238ae3db7bad03119e7eeedaab93eaad8357afb099c8ae425845",
+      "file": "core-migrations/019_assignment_delivery.ts",
+      "sha256": "6a2a0dd185d7a6cda0ee65aabbc02f3ac47a36ad19c88062ca18375be80a2d63"
     }
   ],
   "bridges": [

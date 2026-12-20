@@ -4,7 +4,7 @@ import { readAgentEvents, visibleText } from '../shared/transcript-history'
 import { readSession as readNativeTranscript } from './sessions'
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { getAssignment, listAssignments, queueAssignment, updateAssignment } from './session-assignments'
+import { markAssignmentDelivery, getAssignment, listAssignments, queueAssignment, updateAssignment } from './session-assignments'
 import { unrestrictedDelegation, permissionModeFor } from './permission-modes'
 import { BrowserWindow } from 'electron'
 import { createSdkMcpServer, tool, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
@@ -1407,6 +1407,7 @@ export function createProjectMcp(
           if (!parentSession()) return errorResult('The parent chat stopped waiting. Assignments remain available.')
           entries = snapshot()
         }
+        markAssignmentDelivery(parent.localId, entries.filter(entry => entry.status !== 'queued' && entry.status !== 'running').map(entry => entry.id), 'collected')
         return json(entries.map(assignmentView))
       },
     ))

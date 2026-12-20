@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 18
+export const CURRENT_SCHEMA_REVISION = 19
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -91,7 +91,8 @@ CREATE TABLE session_assignments (
   worker_session_id TEXT NOT NULL,
   status TEXT NOT NULL,
   result TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  delivery TEXT NOT NULL DEFAULT 'pending'
 );
 CREATE INDEX session_assignments_parent_idx ON session_assignments(parent_session_id);
 
