@@ -13,11 +13,12 @@ export async function openBrowserTab(session: BrowserSession, url: string): Prom
   const projectPath = session.projectPath && !isGeneralProject(session.projectPath) ? session.projectPath : null
   const tab = await window.agentkeeper.browser.open({ sessionLocalId: session.localId, projectPath, url })
   store.browserTabs[session.localId] = tab.id
-  store.reveal('browser', session.localId)
+  store.syncBrowserPanes(session.localId, [...Object.values(store.browserPages).filter(page => page.sessionLocalId === session.localId && page.id !== tab.id), tab])
+  store.reveal(`browser:${tab.id}`, session.localId)
   return tab
 }
 
-export function useBrowserTabs(session: () => BrowserSession | null) {
+export function useBrowserTabs(session: () => BrowserSession | null, pageId?: () => string | undefined) {
   const store = useRightPanelStore()
   const queryClient = useQueryClient()
   const sessionId = computed(() => session()?.localId ?? '')
@@ -41,6 +42,7 @@ export function useBrowserTabs(session: () => BrowserSession | null) {
   onBeforeUnmount(off)
 
   const active = computed<BrowserTab | null>(() => {
+    if (pageId?.()) return tabs.value.find(tab => tab.id === pageId()) ?? null
     const chosen = store.browserTabs[sessionId.value]
     if (chosen === null) return null
     return tabs.value.find((tab) => tab.id === chosen) ?? tabs.value.at(-1) ?? null

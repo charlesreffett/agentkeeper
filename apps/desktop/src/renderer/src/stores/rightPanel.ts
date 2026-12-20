@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
+import type { BrowserTab } from '@shared/browser'
 import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
 import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, openSubagentsTab, parseRails, serializeRails, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
@@ -129,6 +130,18 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   const browserTabs = ref<Record<string, string | null>>({})
   /** The page shown in the panel, or null when none is on screen. */
   const shownBrowserTab = ref<string | null>(null)
+  const browserPages = ref<Record<string, BrowserTab>>({})
+  function syncBrowserPanes(id: string, tabs: BrowserTab[]) {
+    for (const [key, tab] of Object.entries(browserPages.value)) if (tab.sessionLocalId === id) delete browserPages.value[key]
+    for (const tab of tabs) browserPages.value[tab.id] = tab
+    const state = rails.value.get(id) ?? defaultRail()
+    const current = new Set(tabs.map(tab => `browser:${tab.id}` as RailTabId))
+    const panes = [...(state.panes ?? []).filter(pane => (pane !== 'browser' || !tabs.length) && (!pane.startsWith('browser:') || current.has(pane))), ...current]
+    const focusPanes = (state.focusPanes ?? []).filter(pane => panes.includes(pane))
+    update(id, { panes: [...new Set(panes)], focusPanes, ...((state.focusPanes?.length && !focusPanes.length) ? { layout: 'split' } : {}) })
+  }
+  const visibleBrowserIds = computed(() => paneIds.value.filter(id => id.startsWith('browser:') && paneVisible(id)).map(id => id.slice(8)))
+
 
   function reveal(tab: RailTabId, id = sessionId.value) {
     manual({ open: true, tab }, id)
@@ -172,6 +185,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     manual({ open: true, tab: id, closedPluginTabs: rail.value.closedPluginTabs?.filter(tab => tab !== id) })
   }
   function closeTab(id: RailTabId) {
+    if (id.startsWith('browser:')) void window.agentkeeper.browser.close(id.slice(8)).catch(() => {})
     const state = isPluginTabId(id) ? rail.value : closeOpenTab(rail.value, id)
     const panes = paneIds.value.filter(tab => tab !== id)
     const focusPanes = (rail.value.focusPanes ?? []).filter(tab => tab !== id)
@@ -185,5 +199,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { paneIds, sidePanes, focusPanes, sideSelection, focusSelection, movePane, moveAll, paneVisible, sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, openSubagents, showAutomaticSubagents, closeTab, triggerGitAnalyze, openGitChanges }
+  return { browserPages, syncBrowserPanes, visibleBrowserIds, paneIds, sidePanes, focusPanes, sideSelection, focusSelection, movePane, moveAll, paneVisible, sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, openSubagents, showAutomaticSubagents, closeTab, triggerGitAnalyze, openGitChanges }
 })

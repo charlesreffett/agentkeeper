@@ -13,7 +13,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
-const props = defineProps<{ embedded?: boolean }>()
+const props = withDefaults(defineProps<{ embedded?: boolean; visible?: boolean }>(), { visible: true })
 const terminalStore = useTerminalStore()
 const sessionStore = useSessionStore()
 
@@ -194,7 +194,7 @@ function stopResize() {
         :key="`${tab.key}-${tab.epoch}`"
         class="absolute inset-0"
         :tab="tab"
-        :active="tab.key === activeKey"
+        :active="tab.key === activeKey && props.visible"
       />
     </div>
   </div>

@@ -5,7 +5,7 @@ export type RailTab = (typeof RAIL_TABS)[number]
 
 export type OpenTabId = `file:${string}` | `agent:${string}` | 'subagents'
 export type PluginTabId = `plugin:${string}:${string}`
-export type RailTabId = RailTab | OpenTabId | PluginTabId
+export type RailTabId = RailTab | `browser:${string}` | OpenTabId | PluginTabId
 
 export const pluginTabId = (pluginId: string, contributionId: string): PluginTabId =>
   `plugin:${encodeURIComponent(pluginId)}:${encodeURIComponent(contributionId)}`
@@ -150,7 +150,7 @@ export function isPluginTabId(value: unknown): value is PluginTabId {
 }
 
 function parseTab(value: unknown, opened: OpenTab[]): RailTabId {
-  if (isPluginTabId(value)) return value
+  if (isPluginTabId(value) || (typeof value === 'string' && value.startsWith('browser:'))) return value as RailTabId
   return opened.find((tab) => tab.id === value)?.id ?? RAIL_TABS.find((tab) => tab === value) ?? 'files'
 }
 
@@ -167,7 +167,7 @@ export function parseRails(json: string | null): Map<string, SessionRail> {
     const closedPluginTabs = Array.isArray(raw['closedPluginTabs']) ? raw['closedPluginTabs'].filter(isPluginTabId) : []
     rails.set(entry[0], {
       open: raw['open'] === true,
-      panes: Array.isArray(raw['panes']) ? [...new Set(raw['panes'].filter((id): id is RailTabId => typeof id === 'string' && (RAIL_TABS.includes(id as RailTab) || opened.some(tab => tab.id === id) || isPluginTabId(id))))] : !(RAIL_TABS.includes(raw['tab'] as RailTab) || opened.some(tab => tab.id === raw['tab']) || isPluginTabId(raw['tab'])) ? [] : [parseTab(raw['tab'], opened), ...opened.map(tab => tab.id)],
+      panes: Array.isArray(raw['panes']) ? [...new Set(raw['panes'].filter((id): id is RailTabId => typeof id === 'string' && (id.startsWith('browser:') || RAIL_TABS.includes(id as RailTab) || opened.some(tab => tab.id === id) || isPluginTabId(id))))] : !((typeof raw['tab'] === 'string' && raw['tab'].startsWith('browser:')) || RAIL_TABS.includes(raw['tab'] as RailTab) || opened.some(tab => tab.id === raw['tab']) || isPluginTabId(raw['tab'])) ? [] : [parseTab(raw['tab'], opened), ...opened.map(tab => tab.id)],
       focusPanes: Array.isArray(raw['focusPanes']) ? raw['focusPanes'].filter((id): id is RailTabId => typeof id === 'string') : raw['layout'] === 'focus' ? [parseTab(raw['tab'], opened), ...opened.map(tab => tab.id)] : [],
       ...(raw['sideSelection'] !== undefined ? { sideSelection: parseTab(raw['sideSelection'], opened) } : {}),
       ...(raw['focusSelection'] !== undefined ? { focusSelection: parseTab(raw['focusSelection'], opened) } : {}),

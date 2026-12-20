@@ -87,7 +87,7 @@ export class BrowserHost {
   /** Zoom per profile and site, as in a browser. */
   private readonly zooms = new Map<string, number>()
   private readonly waiting = new Set<() => void>()
-  private shown: string | null = null
+  private shown = new Set<string>()
 
   constructor(private readonly events: BrowserHostEvents) {}
 
@@ -271,8 +271,8 @@ export class BrowserHost {
   }
 
   /** Records which page the panel is showing. Layout itself is the renderer's. */
-  show(tabId: string | null): void {
-    this.shown = tabId !== null && this.tabs.has(tabId) ? tabId : null
+  show(tabId: string | string[] | null): void {
+    this.shown = new Set((Array.isArray(tabId) ? tabId : tabId ? [tabId] : []).filter(id => this.tabs.has(id)))
   }
 
   focus(tabId: string): void {
@@ -359,7 +359,7 @@ export class BrowserHost {
 
   private destroy(tab: Tab): void {
     this.tabs.delete(tab.id)
-    if (this.shown === tab.id) this.shown = null
+    this.shown.delete(tab.id)
     if (tab.contents && !tab.contents.isDestroyed()) tab.contents.close()
     this.events.pages(this.pages())
     this.release()
@@ -573,7 +573,7 @@ export class BrowserHost {
     const known = tab.grants.get(key)
     if (known !== undefined) return known
     // One question at a time, and only about the page the user is looking at.
-    if (tab.prompting || this.shown !== tab.id) return false
+    if (tab.prompting || !this.shown.has(tab.id)) return false
     tab.prompting = true
     try {
       const { response } = await dialog.showMessageBox(this.window, {

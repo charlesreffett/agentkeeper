@@ -1,3 +1,4 @@
+import type { BrowserTab } from '@shared/browser'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -217,5 +218,53 @@ describe('right panel', () => {
     panel.closeTab('browser')
     expect(panel.focused).toBe(false)
     expect(panel.sidePanes).toEqual(['files'])
+  })
+})
+
+ describe('pane groups across sessions', () => {
+  it('keeps focus placement separate for each session', () => {
+    const panel = launch()
+    panel.reveal('files')
+    panel.reveal('browser')
+    panel.movePane('browser', true)
+    visit('b')
+    panel.reveal('terminal')
+    expect(panel.focused).toBe(false)
+    expect(panel.paneIds).toEqual(['terminal'])
+    visit('a')
+    expect(panel.focusPanes).toEqual(['browser'])
+    expect(panel.sidePanes).toEqual(['files'])
+    expect(panel.paneVisible('browser')).toBe(true)
+  })
+  it('keeps both group selections when an inactive pane is closed', () => {
+    const panel = launch()
+    panel.reveal('files')
+    panel.reveal('terminal')
+    panel.reveal('browser')
+    panel.movePane('browser', true)
+    panel.activeTab = 'terminal'
+    panel.closeTab('files')
+    expect(panel.sideSelection).toBe('terminal')
+    expect(panel.focusSelection).toBe('browser')
+    expect(panel.paneVisible('terminal')).toBe(true)
+    expect(panel.paneVisible('browser')).toBe(true)
+  })
+})
+
+ describe('browser pane tabs', () => {
+  it('tracks page titles and supports one browser page in each group', () => {
+    const panel = launch()
+    const pages = ['first', 'second'].map(id => ({ id, sessionLocalId: 'a', title: id, url: 'about:blank', owner: 'user' } as BrowserTab))
+    panel.syncBrowserPanes('a', pages)
+    panel.reveal('browser:first')
+    panel.movePane('browser:first', true)
+    panel.reveal('browser:second')
+    expect(panel.paneVisible('browser:first')).toBe(true)
+    expect(panel.paneVisible('browser:second')).toBe(true)
+    expect(panel.visibleBrowserIds).toEqual(['first', 'second'])
+    expect(launch().focusPanes).toEqual(['browser:first'])
+    panel.syncBrowserPanes('a', [pages[1]!])
+    expect(panel.paneIds).toEqual(['browser:second'])
+    expect(panel.browserPages.first).toBeUndefined()
   })
 })

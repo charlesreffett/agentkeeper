@@ -9,7 +9,15 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 // page lives here for as long as its tab does. Only its CSS position changes.
 const store = useRightPanelStore()
 const pages = useBrowserPages()
-watch(() => store.shownBrowserTab, (id) => void window.agentkeeper.browser.show(id), { immediate: true })
+watch(() => store.visibleBrowserIds, (ids) => void window.agentkeeper.browser.show(ids), { immediate: true })
+watch(() => store.sessionId, async (id) => {
+  if (id) store.syncBrowserPanes(id, await window.agentkeeper.browser.list(id))
+}, { immediate: true })
+onBeforeUnmount(window.agentkeeper.browser.onChanged(event => store.syncBrowserPanes(event.sessionLocalId, event.tabs)))
+function position(id: string) {
+  const anchor = `--browser-page-${id}`
+  return { top: `anchor(${anchor} top, 0px)`, right: `anchor(${anchor} right, 0px)`, bottom: `anchor(${anchor} bottom, 0px)`, left: `anchor(${anchor} left, 0px)` }
+}
 
 const keepFocus = createFocusKeeper()
 onBeforeUnmount(window.agentkeeper.browser.onAgentClick(({ tabId, clicking }) => {
@@ -38,11 +46,13 @@ function closed(tabId: string) {
     :key="page.src"
     :src="page.src"
     allowpopups
-    :tabindex="page.tabId === store.shownBrowserTab ? 0 : -1"
-    :aria-hidden="page.tabId !== store.shownBrowserTab"
+    :tabindex="store.visibleBrowserIds.includes(page.tabId) ? 0 : -1"
+    :aria-hidden="!store.visibleBrowserIds.includes(page.tabId)"
     :data-browser-tab="page.tabId"
     class="page"
-    :class="[page.tabId === store.shownBrowserTab ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page', pressed && 'pointer-events-none']"
+    :style="store.visibleBrowserIds.includes(page.tabId) ? position(page.tabId) : undefined"
+    :class="[store.visibleBrowserIds.includes(page.tabId) ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page', pressed && 'pointer-events-none']"
+    @focus="store.activeTab = `browser:${page.tabId}`"
     @close="closed(page.tabId)"
   />
 </template>

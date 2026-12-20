@@ -650,7 +650,7 @@ const api: AgentKeeperApi = {
     command: (tabId: string, command: BrowserCommand) => invoke(IPC_CHANNELS.browserCommand, tabId, command) as Promise<void>,
     find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) =>
       invoke(IPC_CHANNELS.browserFind, tabId, text, options ?? {}) as Promise<void>,
-    show: (tabId: string | null) => invoke(IPC_CHANNELS.browserShow, tabId) as Promise<void>,
+    show: (tabId: string | string[] | null) => invoke(IPC_CHANNELS.browserShow, tabId) as Promise<void>,
     pages: () => invoke(IPC_CHANNELS.browserPages) as Promise<BrowserPage[]>,
     onAgentClick: (cb: (event: BrowserAgentClick) => void) => onChannel<BrowserAgentClick>(IPC_CHANNELS.browserAgentClick, cb),
     agentClickNoted: (tabId: string) => invoke(IPC_CHANNELS.browserAgentClickNoted, tabId) as Promise<void>,
