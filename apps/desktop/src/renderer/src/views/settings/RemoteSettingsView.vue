@@ -12,7 +12,7 @@ import { t } from '@/i18n'
   <SettingsPage :title="t('settings.sections.remote')" :description="t('settings.pages.remoteDescription')">
     <section class="space-y-4">
       <div>
-        <h2 class="text-sm font-semibold">{{ t('settings.remote.mcpTitle') }}</h2>
+        <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.mcpTitle'">{{ t('settings.remote.mcpTitle') }}</h2>
         <p class="text-xs text-muted-foreground">{{ t('settings.remote.mcpDescription') }}</p>
       </div>
       <EndpointSettings client="mcp" :enable-label="t('settings.remote.enableMcp')" />
@@ -24,20 +24,20 @@ import { t } from '@/i18n'
 
     <section class="space-y-4 border-t border-border pt-6">
       <div>
-        <h2 class="text-sm font-semibold">{{ t('settings.remote.mobileTitle') }}</h2>
+        <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.mobileTitle'">{{ t('settings.remote.mobileTitle') }}</h2>
         <p class="text-xs text-muted-foreground">{{ t('settings.remote.mobileDescription') }}</p>
       </div>
       <MobileSettingsPanel />
     </section>
 
     <section class="space-y-3 border-t border-border pt-6">
-      <h2 class="text-sm font-semibold">{{ t('settings.remote.tokensTitle') }}</h2>
+      <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.tokensTitle'">{{ t('settings.remote.tokensTitle') }}</h2>
       <TokenList />
     </section>
 
     <section class="space-y-3 border-t border-border pt-6">
       <div>
-        <h2 class="text-sm font-semibold">{{ t('settings.remote.activityTitle') }}</h2>
+        <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.activityTitle'">{{ t('settings.remote.activityTitle') }}</h2>
         <p class="text-xs text-muted-foreground">{{ t('settings.remote.activityDescription') }}</p>
       </div>
       <AuditLog />

@@ -593,5 +593,27 @@
     "agentTools": "Разрешить агентам использовать браузер",
     "agentToolsHint": "Агенты получают собственные вкладки без ваших входов и не видят ваши. Запуск скрипта на странице требует вашего одобрения. Вступает в силу при следующем запуске агента сеанса.",
     "saved": "Настройки ссылок сохранены"
+  },
+  "search": {
+    "label": "Поиск настроек…",
+    "empty": "Настройки не найдены. Попробуйте другой запрос.",
+    "count": "Результатов: {count}"
+  },
+  "searchTerms": {
+    "fontSize": "zoom; scaling; larger; smaller; make text bigger; increase text size; text too small; enlarge text; bigger letters; масштаб; увеличить текст; мелкий текст; размер букв",
+    "font": "typeface; typography; font family; change lettering; шрифт; гарнитура; типографика",
+    "theme": "dark mode; light mode; night mode; colors; colour; change appearance; темная тема; светлая тема; ночной режим; цвета",
+    "notifications": "alerts; banners; notify me when done; tell me when agents finish; stop notifications; оповещения; уведомить о завершении",
+    "sound": "audio; volume; mute; silence; beep; stop making noise; turn off sounds; аудио; громкость; без звука; отключить звук",
+    "language": "translation; locale; change language; reply in another language; перевод; язык; сменить язык",
+    "region": "date format; time format; currency; regional settings; формат даты; формат времени; валюта",
+    "cleanup": "retention; expiry; expiration; cleanup; clean up old sessions; delete old chats; free up space; хранение; очистка; удалить старые чаты; освободить место",
+    "models": "provider; harness; ai model; switch ai; change model; authentication; login; провайдер; модель; сменить модель; вход",
+    "reasoning": "thinking; effort; intelligence; think harder; reasoning depth; мышление; усилие; думать глубже",
+    "worktree": "isolation; isolated branch; separate workspace; git worktree; изоляция; отдельная ветка; рабочее дерево",
+    "permissions": "security; trust; approval; permissions; allow commands; restrict tools; безопасность; доверие; подтверждение; разрешения",
+    "voice": "microphone; dictation; speech; talk to agents; speak instead of typing; микрофон; диктовка; речь; говорить вместо печати",
+    "remote": "phone; tablet; mobile; connect another device; access remotely; телефон; планшет; подключить устройство",
+    "updates": "upgrade; version; check for updates; automatic updates; обновление; версия; автоматические обновления"
   }
 }

@@ -61,7 +61,7 @@ const decisionClass: Record<string, string> = {
 <template>
   <SettingsPage :title="t('settings.sections.policy')" :description="t('settings.pages.policyDescription')">
     <section class="space-y-2">
-      <h2 class="text-sm font-semibold">{{ t('settings.policy.howTitle') }}</h2>
+      <h2 class="text-sm font-semibold" :data-setting-key="'settings.policy.howTitle'">{{ t('settings.policy.howTitle') }}</h2>
       <p class="text-xs text-muted-foreground">{{ t('settings.policy.how') }}</p>
       <ul class="text-xs space-y-1">
         <li v-for="h in guarantees" :key="h.id" class="flex items-center gap-2">
@@ -73,7 +73,7 @@ const decisionClass: Record<string, string> = {
 
     <section class="space-y-2">
       <div>
-        <h2 class="text-sm font-semibold">{{ t('settings.policy.globalTitle') }}</h2>
+        <h2 class="text-sm font-semibold" :data-setting-key="'settings.policy.globalTitle'">{{ t('settings.policy.globalTitle') }}</h2>
         <p class="text-xs text-muted-foreground font-mono truncate">{{ global.file.value?.path }}</p>
       </div>
       <PolicyRulesEditor autosave
@@ -88,7 +88,7 @@ const decisionClass: Record<string, string> = {
     <section class="space-y-2">
       <div class="flex items-end gap-3">
         <div class="flex-1 min-w-0">
-          <h2 class="text-sm font-semibold">{{ t('settings.policy.projectTitle') }}</h2>
+          <h2 class="text-sm font-semibold" :data-setting-key="'settings.policy.projectTitle'">{{ t('settings.policy.projectTitle') }}</h2>
           <p class="text-xs text-muted-foreground font-mono truncate">{{ project.file.value?.path }}</p>
         </div>
         <label v-if="realProjects.length" class="text-xs">
@@ -114,7 +114,7 @@ const decisionClass: Record<string, string> = {
     </section>
 
     <section class="space-y-2">
-      <h2 class="text-sm font-semibold">{{ t('settings.policy.testTitle') }}</h2>
+      <h2 class="text-sm font-semibold" :data-setting-key="'settings.policy.testTitle'">{{ t('settings.policy.testTitle') }}</h2>
       <form class="flex gap-2" @submit.prevent="runTest">
         <input
           v-model="testCommand"

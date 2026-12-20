@@ -1,0 +1,246 @@
+[
+  {
+    "path": "/settings/models",
+    "key": "settings.models.defaults"
+  },
+  {
+    "path": "/settings/models",
+    "key": "settings.models.harnessAndModel"
+  },
+  {
+    "path": "/settings/models",
+    "key": "settings.models.defaultEffort"
+  },
+  {
+    "path": "/settings/models",
+    "key": "settings.models.available"
+  },
+  {
+    "path": "/settings/updates",
+    "key": "settings.updates.harnesses"
+  },
+  {
+    "path": "/settings/updates",
+    "key": "settings.updates.autoCheck"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.colorScheme"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.theme"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.preset"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.accent"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.background"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.foreground"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.contrast"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.uiFont"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.codeFont"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.textSize"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.uiFontSize"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.codeFontSize"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.window"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.translucentSidebar"
+  },
+  {
+    "path": "/settings/appearance",
+    "key": "settings.appearance.pointerCursors"
+  },
+  {
+    "path": "/settings/remote",
+    "key": "settings.remote.mcpTitle"
+  },
+  {
+    "path": "/settings/remote",
+    "key": "settings.remote.mobileTitle"
+  },
+  {
+    "path": "/settings/remote",
+    "key": "settings.remote.tokensTitle"
+  },
+  {
+    "path": "/settings/remote",
+    "key": "settings.remote.activityTitle"
+  },
+  {
+    "path": "/settings/actions",
+    "key": "projectActions.settings.project"
+  },
+  {
+    "path": "/settings/actions",
+    "key": "projectActions.settings.trustTitle"
+  },
+  {
+    "path": "/settings/actions",
+    "key": "projectActions.settings.resolvedTitle"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.sessionDefaults"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.useWorktree"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.switchWithoutWarning"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.autoDelete"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.ageLimit"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.autoOpenDiff"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.experimental"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.sessionOrchestration"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.notifications"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.sessionNotifications"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.attentionOnly"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.sound"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.messageSending"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.suggestedReplies"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.whileWorking"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.language.heading"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.language.language"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.language.regionalFormat"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.language.sessionLanguage"
+  },
+  {
+    "path": "/settings/policy",
+    "key": "settings.policy.howTitle"
+  },
+  {
+    "path": "/settings/policy",
+    "key": "settings.policy.globalTitle"
+  },
+  {
+    "path": "/settings/policy",
+    "key": "settings.policy.projectTitle"
+  },
+  {
+    "path": "/settings/policy",
+    "key": "settings.policy.testTitle"
+  },
+  {
+    "path": "/settings/voice",
+    "key": "settings.voice.conversation"
+  },
+  {
+    "path": "/settings/links",
+    "key": "settings.links.heading"
+  },
+  {
+    "path": "/settings/links",
+    "key": "settings.links.agentHeading"
+  },
+  {
+    "path": "/settings/links",
+    "key": "settings.links.agentTools"
+  },
+  {
+    "path": "/settings/data",
+    "key": "settings.data.dangerZone"
+  },
+  {
+    "path": "/settings/data",
+    "key": "settings.data.appSettings"
+  },
+  {
+    "path": "/settings/data",
+    "key": "settings.data.projectDefinitions"
+  },
+  {
+    "path": "/settings/data",
+    "key": "settings.data.globalDefinitions"
+  },
+  {
+    "path": "/settings/data",
+    "key": "settings.retention.title"
+  },
+  {
+    "path": "/settings/data",
+    "key": "settings.retention.keep"
+  }
+]

@@ -52,36 +52,36 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
     <LanguageSettingsSection />
     <template v-if="draft">
       <section class="space-y-3" aria-labelledby="session-defaults-heading">
-        <h2 id="session-defaults-heading" class="text-sm font-semibold">{{ t('settings.general.sessionDefaults') }}</h2>
+        <h2 id="session-defaults-heading" class="text-sm font-semibold" :data-setting-key="'settings.general.sessionDefaults'">{{ t('settings.general.sessionDefaults') }}</h2>
         <div class="divide-y rounded-lg border">
           <label class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.useWorktree') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.useWorktreeHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.useWorktree'">{{ t('settings.general.useWorktree') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.useWorktreeHint') }}</span></span>
             <Switch v-model="draft.defaultUseWorktree" :aria-label="t('settings.general.useWorktree')" />
           </label>
           <label class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.switchWithoutWarning') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.switchWithoutWarningHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.switchWithoutWarning'">{{ t('settings.general.switchWithoutWarning') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.switchWithoutWarningHint') }}</span></span>
             <Switch v-model="draft.gitSwitchWithoutSoftReject" :aria-label="t('settings.general.switchWithoutWarning')" />
           </label>
           <label class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.autoDelete') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.autoDeleteHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.autoDelete'">{{ t('settings.general.autoDelete') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.autoDeleteHint') }}</span></span>
             <Switch v-model="draft.sessionExpiryEnabled" :aria-label="t('settings.general.autoDelete')" />
           </label>
           <label v-if="draft.sessionExpiryEnabled" class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.ageLimit') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.ageLimitHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.ageLimit'">{{ t('settings.general.ageLimit') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.ageLimitHint') }}</span></span>
             <select v-model="draft.sessionExpiryDays" class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-52">
               <option v-for="days in [1, 3, 7, 14, 21, 30]" :key="days" :value="days">{{ t('settings.general.days', {}, days) }}</option><option :value="null">{{ t('settings.general.never') }}</option>
             </select>
           </label>
-          <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.autoOpenDiff') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.autoOpenDiffHint') }}</span></span><Switch v-model="draft.autoOpenDiff" :aria-label="t('settings.general.autoOpenDiff')" /></label>
+          <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.autoOpenDiff'">{{ t('settings.general.autoOpenDiff') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.autoOpenDiffHint') }}</span></span><Switch v-model="draft.autoOpenDiff" :aria-label="t('settings.general.autoOpenDiff')" /></label>
         </div>
       </section>
 
       <section class="space-y-3" aria-labelledby="experimental-heading">
-        <h2 id="experimental-heading" class="text-sm font-semibold">{{ t('settings.general.experimental') }}</h2>
+        <h2 id="experimental-heading" class="text-sm font-semibold" :data-setting-key="'settings.general.experimental'">{{ t('settings.general.experimental') }}</h2>
         <div class="rounded-lg border">
           <label class="flex items-center gap-4 px-4 py-3">
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium">{{ t('settings.general.sessionOrchestration') }}</span>
+              <span class="block text-sm font-medium" :data-setting-key="'settings.general.sessionOrchestration'">{{ t('settings.general.sessionOrchestration') }}</span>
               <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.sessionOrchestrationHint') }}</span>
             </span>
             <Switch v-model="draft.sessionOrchestrationEnabled" :aria-label="t('settings.general.sessionOrchestration')" />
@@ -90,33 +90,33 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
       </section>
 
       <section class="space-y-3" aria-labelledby="notifications-heading">
-        <h2 id="notifications-heading" class="text-sm font-semibold">{{ t('settings.general.notifications') }}</h2>
+        <h2 id="notifications-heading" class="text-sm font-semibold" :data-setting-key="'settings.general.notifications'">{{ t('settings.general.notifications') }}</h2>
         <div class="divide-y rounded-lg border">
           <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.sessionNotifications') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.sessionNotificationsHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.sessionNotifications'">{{ t('settings.general.sessionNotifications') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.sessionNotificationsHint') }}</span></span>
             <select v-model="draft.notifications" class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-60">
               <option value="all">{{ t('settings.general.notify.all') }}</option><option value="notification-only">{{ t('settings.general.notify.notificationOnly') }}</option><option value="sound-only">{{ t('settings.general.notify.soundOnly') }}</option><option value="toast">{{ t('settings.general.notify.toast') }}</option><option value="disabled">{{ t('settings.general.notify.disabled') }}</option>
             </select>
           </label>
           <label class="flex items-center gap-4 px-4 py-3">
-            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.attentionOnly') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.attentionOnlyHint') }}</span></span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.attentionOnly'">{{ t('settings.general.attentionOnly') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.attentionOnlyHint') }}</span></span>
             <Switch v-model="draft.notificationAttentionOnly" :aria-label="t('settings.general.attentionOnly')" />
           </label>
           <div v-if="draft.notifications === 'all' || draft.notifications === 'sound-only'" class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-            <div class="min-w-0 flex-1"><p class="text-sm font-medium">{{ t('settings.general.sound') }}</p><p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.general.soundHint') }}</p></div>
+            <div class="min-w-0 flex-1"><p class="text-sm font-medium" :data-setting-key="'settings.general.sound'">{{ t('settings.general.sound') }}</p><p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.general.soundHint') }}</p></div>
             <div class="flex gap-2"><select v-model="draft.notificationSound" :aria-label="t('settings.general.sound')" class="min-w-36 rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><option v-for="sound in NOTIFICATION_SOUND_VALUES" :key="sound" :value="sound">{{ t(`settings.general.sounds.${sound}`) }}</option></select><Button size="sm" variant="outline" @click="playNotificationSound(draft.notificationSound)">{{ t('settings.common.preview') }}</Button></div>
           </div>
         </div>
       </section>
 
       <section class="space-y-3" aria-labelledby="message-heading">
-        <h2 id="message-heading" class="text-sm font-semibold">{{ t('settings.general.messageSending') }}</h2>
+        <h2 id="message-heading" class="text-sm font-semibold" :data-setting-key="'settings.general.messageSending'">{{ t('settings.general.messageSending') }}</h2>
         <div class="divide-y rounded-lg border">
-          <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.suggestedReplies') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.suggestedRepliesHint') }}</span></span><Switch v-model="draft.composerPredictionsEnabled" :aria-label="t('settings.general.suggestedReplies')" /></label>
+          <label class="flex items-center gap-4 px-4 py-3"><span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.suggestedReplies'">{{ t('settings.general.suggestedReplies') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.suggestedRepliesHint') }}</span></span><Switch v-model="draft.composerPredictionsEnabled" :aria-label="t('settings.general.suggestedReplies')" /></label>
           <fieldset class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
             <legend class="sr-only">{{ t('settings.general.deliveryLegend') }}</legend>
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium">{{ t('settings.general.whileWorking') }}</span>
+              <span class="block text-sm font-medium" :data-setting-key="'settings.general.whileWorking'">{{ t('settings.general.whileWorking') }}</span>
               <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.whileWorkingHint', { shortcut: alternateDeliveryShortcut }) }}</span>
             </span>
             <div class="grid w-full grid-cols-2 gap-2 sm:w-auto">

@@ -220,7 +220,7 @@ const engineKinds = ['os', 'self-hosted', 'cloud'] as const
         </template>
         <button v-else @click="player.speak([t('settings.voice.previewPhrase')])">{{ t('settings.voice.previewVoice') }}</button>
       </section>
-      <h2 class="font-semibold">{{ t('settings.voice.conversation') }}</h2>
+      <h2 class="font-semibold" :data-setting-key="'settings.voice.conversation'">{{ t('settings.voice.conversation') }}</h2>
       <label v-for="key in toggles" :key="key"
         ><span
           >{{ t(`settings.voice.toggles.${key}.title`) }}<small class="block text-muted-foreground">{{ t(`settings.voice.toggles.${key}.hint`) }}</small></span

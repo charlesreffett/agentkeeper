@@ -26,7 +26,7 @@ useSettingsAutosave(draft, (value) => saveSettings({ browser: value }))
     <template v-if="draft">
       <section class="space-y-3" aria-labelledby="links-heading">
         <div>
-          <h2 id="links-heading" class="text-sm font-semibold">{{ t('settings.links.heading') }}</h2>
+          <h2 id="links-heading" class="text-sm font-semibold" :data-setting-key="'settings.links.heading'">{{ t('settings.links.heading') }}</h2>
           <p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.links.modifierHint', { key: modifier }) }}</p>
         </div>
         <div class="divide-y rounded-lg border">
@@ -40,9 +40,9 @@ useSettingsAutosave(draft, (value) => saveSettings({ browser: value }))
       </section>
 
       <section class="space-y-3" aria-labelledby="browser-agents-heading">
-        <h2 id="browser-agents-heading" class="text-sm font-semibold">{{ t('settings.links.agentHeading') }}</h2>
+        <h2 id="browser-agents-heading" class="text-sm font-semibold" :data-setting-key="'settings.links.agentHeading'">{{ t('settings.links.agentHeading') }}</h2>
         <label class="flex items-center gap-4 rounded-lg border px-4 py-3">
-          <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.links.agentTools') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.links.agentToolsHint') }}</span></span>
+          <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.links.agentTools'">{{ t('settings.links.agentTools') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.links.agentToolsHint') }}</span></span>
           <Switch v-model="draft.agentTools" :aria-label="t('settings.links.agentTools')" />
         </label>
       </section>

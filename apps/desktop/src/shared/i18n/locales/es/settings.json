@@ -593,5 +593,27 @@
     "agentTools": "Permitir que los agentes usen el navegador",
     "agentToolsHint": "Los agentes tienen sus propias pestañas sin sesión iniciada y no ven las tuyas. Ejecutar un script en una página requiere tu aprobación. Se aplica la próxima vez que se inicie el agente de una sesión.",
     "saved": "Configuración de enlaces guardada"
+  },
+  "search": {
+    "label": "Buscar ajustes…",
+    "empty": "No se encontraron ajustes. Prueba otra búsqueda.",
+    "count": "{count} resultados"
+  },
+  "searchTerms": {
+    "fontSize": "zoom; scaling; larger; smaller; make text bigger; increase text size; text too small; enlarge text; bigger letters; zoom; escala; ampliar; reducir; texto demasiado pequeño; hacer el texto más grande",
+    "font": "typeface; typography; font family; change lettering; tipografía; tipo de letra",
+    "theme": "dark mode; light mode; night mode; colors; colour; change appearance; modo oscuro; modo claro; modo nocturno; colores",
+    "notifications": "alerts; banners; notify me when done; tell me when agents finish; stop notifications; alertas; avisos; avisarme al terminar",
+    "sound": "audio; volume; mute; silence; beep; stop making noise; turn off sounds; audio; volumen; silenciar; silencio; desactivar sonidos",
+    "language": "translation; locale; change language; reply in another language; traducción; idioma; cambiar idioma",
+    "region": "date format; time format; currency; regional settings; formato de fecha; formato de hora; moneda",
+    "cleanup": "retention; expiry; expiration; cleanup; clean up old sessions; delete old chats; free up space; retención; caducidad; limpieza; borrar chats antiguos; liberar espacio",
+    "models": "provider; harness; ai model; switch ai; change model; authentication; login; proveedor; modelo; cambiar modelo; iniciar sesión",
+    "reasoning": "thinking; effort; intelligence; think harder; reasoning depth; pensamiento; esfuerzo; pensar más",
+    "worktree": "isolation; isolated branch; separate workspace; git worktree; aislamiento; rama aislada; espacio separado",
+    "permissions": "security; trust; approval; permissions; allow commands; restrict tools; seguridad; confianza; aprobación; permisos",
+    "voice": "microphone; dictation; speech; talk to agents; speak instead of typing; micrófono; dictado; voz; hablar en vez de escribir",
+    "remote": "phone; tablet; mobile; connect another device; access remotely; teléfono; tableta; móvil; conectar otro dispositivo",
+    "updates": "upgrade; version; check for updates; automatic updates; actualizar; versión; actualizaciones automáticas"
   }
 }

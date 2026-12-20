@@ -49,13 +49,13 @@ async function resetSelected() {
     <template #actions><ScopeBar :scope="scope" :options="options" :label="label" :color="color" @select="setScope" @pick-and-add="pickAndAdd" /></template>
     <UsageRetentionSection />
     <section class="space-y-3" aria-labelledby="reset-heading">
-      <div><h2 id="reset-heading" class="text-sm font-semibold text-destructive">{{ t('settings.data.dangerZone') }}</h2><p class="mt-1 text-xs text-muted-foreground">{{ t('settings.data.dangerZoneHint') }}</p></div>
+      <div><h2 id="reset-heading" class="text-sm font-semibold text-destructive" :data-setting-key="'settings.data.dangerZone'">{{ t('settings.data.dangerZone') }}</h2><p class="mt-1 text-xs text-muted-foreground">{{ t('settings.data.dangerZoneHint') }}</p></div>
       <div class="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
-        <label class="flex items-start gap-3"><input v-model="resetApp" type="checkbox" class="mt-0.5 size-4 rounded border-input"><span><span class="block text-sm font-medium">{{ t('settings.data.appSettings') }}</span><span class="block text-xs text-muted-foreground">{{ t('settings.data.appSettingsHint') }}</span></span></label>
+        <label class="flex items-start gap-3"><input v-model="resetApp" type="checkbox" class="mt-0.5 size-4 rounded border-input"><span><span class="block text-sm font-medium" :data-setting-key="'settings.data.appSettings'">{{ t('settings.data.appSettings') }}</span><span class="block text-xs text-muted-foreground">{{ t('settings.data.appSettingsHint') }}</span></span></label>
         <!-- i18n-ignore: paths -->
-        <label v-if="projectPath" class="flex items-start gap-3"><input v-model="resetProject" type="checkbox" class="mt-0.5 size-4 rounded border-input"><span class="min-w-0"><span class="block text-sm font-medium">{{ t('settings.data.projectDefinitions') }}</span><span class="block truncate font-mono text-xs text-muted-foreground">{{ projectPath }}/.agentkeeper/</span></span></label>
+        <label v-if="projectPath" class="flex items-start gap-3"><input v-model="resetProject" type="checkbox" class="mt-0.5 size-4 rounded border-input"><span class="min-w-0"><span class="block text-sm font-medium" :data-setting-key="'settings.data.projectDefinitions'">{{ t('settings.data.projectDefinitions') }}</span><span class="block truncate font-mono text-xs text-muted-foreground">{{ projectPath }}/.agentkeeper/</span></span></label>
         <!-- i18n-ignore: paths -->
-        <label class="flex items-start gap-3"><input v-model="resetGlobal" type="checkbox" class="mt-0.5 size-4 rounded border-input"><span><span class="block text-sm font-medium">{{ t('settings.data.globalDefinitions') }}</span><span class="block font-mono text-xs text-muted-foreground">~/.agentkeeper/</span></span></label>
+        <label class="flex items-start gap-3"><input v-model="resetGlobal" type="checkbox" class="mt-0.5 size-4 rounded border-input"><span><span class="block text-sm font-medium" :data-setting-key="'settings.data.globalDefinitions'">{{ t('settings.data.globalDefinitions') }}</span><span class="block font-mono text-xs text-muted-foreground">~/.agentkeeper/</span></span></label>
         <p v-if="message" class="rounded-md border bg-background/70 px-3 py-2 text-xs" role="status">{{ message }}</p>
         <div class="flex justify-end"><Button variant="destructive" size="sm" :disabled="!canReset || resetting" @click="resetSelected">{{ resetting ? t('settings.data.resetting') : t('settings.data.resetSelected') }}</Button></div>
       </div>

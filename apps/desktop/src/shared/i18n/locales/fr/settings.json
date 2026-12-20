@@ -593,5 +593,27 @@
     "agentTools": "Autoriser les agents à utiliser le navigateur",
     "agentToolsHint": "Les agents ont leurs propres onglets, sans vos connexions, et ne voient pas les vôtres. L’exécution d’un script dans une page demande votre accord. S’applique au prochain démarrage de l’agent d’une session.",
     "saved": "Réglages des liens enregistrés"
+  },
+  "search": {
+    "label": "Rechercher un paramètre…",
+    "empty": "Aucun paramètre trouvé. Essayez une autre recherche.",
+    "count": "{count} résultats"
+  },
+  "searchTerms": {
+    "fontSize": "zoom; scaling; larger; smaller; make text bigger; increase text size; text too small; enlarge text; bigger letters; zoom; agrandir; réduire; texte trop petit; agrandir le texte",
+    "font": "typeface; typography; font family; change lettering; typographie; police de caractères",
+    "theme": "dark mode; light mode; night mode; colors; colour; change appearance; mode sombre; mode clair; mode nuit; couleurs",
+    "notifications": "alerts; banners; notify me when done; tell me when agents finish; stop notifications; alertes; avertissements; prévenir quand terminé",
+    "sound": "audio; volume; mute; silence; beep; stop making noise; turn off sounds; audio; volume; muet; silence; désactiver les sons",
+    "language": "translation; locale; change language; reply in another language; traduction; langue; changer de langue",
+    "region": "date format; time format; currency; regional settings; format de date; format horaire; devise",
+    "cleanup": "retention; expiry; expiration; cleanup; clean up old sessions; delete old chats; free up space; rétention; expiration; nettoyage; supprimer les anciens chats; libérer de l’espace",
+    "models": "provider; harness; ai model; switch ai; change model; authentication; login; fournisseur; modèle; changer de modèle; connexion",
+    "reasoning": "thinking; effort; intelligence; think harder; reasoning depth; réflexion; effort; réfléchir davantage",
+    "worktree": "isolation; isolated branch; separate workspace; git worktree; isolation; branche isolée; espace séparé",
+    "permissions": "security; trust; approval; permissions; allow commands; restrict tools; sécurité; confiance; approbation; autorisations",
+    "voice": "microphone; dictation; speech; talk to agents; speak instead of typing; microphone; dictée; parole; parler au lieu de taper",
+    "remote": "phone; tablet; mobile; connect another device; access remotely; téléphone; tablette; mobile; connecter un autre appareil",
+    "updates": "upgrade; version; check for updates; automatic updates; mise à jour; version; mises à jour automatiques"
   }
 }
