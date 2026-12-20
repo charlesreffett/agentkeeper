@@ -232,6 +232,8 @@ const api: AgentKeeperApi = {
     },
   },
   sessions: {
+    searchMessages: (projectPath: string | null, sessionId: string, query: string, harnessId?: string) =>
+      invoke(IPC_CHANNELS.sessionsSearchMessages, projectPath, sessionId, query, harnessId) as Promise<string | null>,
     list: (projectPath: string | null) =>
       invoke(IPC_CHANNELS.sessionsList, projectPath) as Promise<never>,
     read: (projectPath: string | null, sessionId: string, harnessId?: string) =>

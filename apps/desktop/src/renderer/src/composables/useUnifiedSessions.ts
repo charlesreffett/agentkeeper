@@ -17,6 +17,7 @@ export type UnifiedSessionSource = 'live' | 'persisted' | 'historical'
  */
 export interface UnifiedSession {
   localId: string
+  harnessId?: string
   parentSessionId?: string | null
   title: string
   status: LiveSessionStatus | 'inactive'
@@ -77,6 +78,7 @@ export function useUnifiedSessions() {
     const live: UnifiedSession[] = inMemory.filter((s) => !s.isDraft).map((s) => {
       const projectName = pathToProjectName(s.projectPath)
       return {
+        harnessId: s.harnessId,
         localId: s.localId,
         parentSessionId: s.parentSessionId,
         title:
@@ -104,6 +106,7 @@ export function useUnifiedSessions() {
       .map((s) => {
         const projectName = pathToProjectName(s.projectPath)
         return {
+          harnessId: s.harnessId,
           localId: s.localId,
           parentSessionId: s.parentSessionId,
           title: s.workItem?.title ?? s.title ?? (s.initialPrompt.trim() || '(no messages)'),
@@ -129,6 +132,7 @@ export function useUnifiedSessions() {
       .map(({ projectPath, summary: s }) => {
         const projectName = pathToProjectName(projectPath)
         return {
+          harnessId: s.harnessId,
           localId: s.id,
           title: s.firstUserMessage ?? t('sessions.list.noUserMessage'),
           status: 'inactive' as const,

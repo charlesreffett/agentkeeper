@@ -10,7 +10,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="prose prose-sm dark:prose-invert max-w-none select-text text-sm">
+  <div data-message-text class="prose prose-sm dark:prose-invert max-w-none select-text text-sm">
     <Suspense>
       <Comark :markdown="block.text" :plugins="transcriptPlugins" :components="transcriptComponents" :streaming="streaming ?? false" />
       <template #fallback>

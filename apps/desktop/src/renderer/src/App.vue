@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlobalSearchDialog from '@/components/session/GlobalSearchDialog.vue'
 import { i18nState, t } from '@/i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
@@ -122,6 +123,7 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <GlobalSearchDialog />
   <AppLayout />
   <Toaster :theme="layoutStore.resolvedTheme" position="bottom-right" />
   <ProjectActionNotices />

@@ -26,6 +26,8 @@ import SessionManagerDialog from '@/components/session/SessionManagerDialog.vue'
 import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vue'
 import SidebarSessionRow from '@/components/session/SidebarSessionRow.vue'
 import SidebarSessionGroup from '@/components/session/SidebarSessionGroup.vue'
+import { isMacPlatform } from '@/lib/shortcutKeys'
+import { openGlobalSearch } from '@/composables/useGlobalSearch'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
 import { usePendingApprovals } from '@/composables/useApprovals'
@@ -57,6 +59,7 @@ function readExpandedProjects(): string[] | null {
   }
 }
 
+const searchShortcut = isMacPlatform ? '⌘K' : 'Ctrl+K'
 const router = useRouter()
 const { countBySession: approvalCounts } = usePendingApprovals()
 const { projects, reorder, remove: removeProject } = useProjectsQuery()
@@ -442,6 +445,11 @@ function handleProjectDragEnd() {
       </Button>
     </div>
 
+    <div class="px-2 pt-2">
+      <button class="flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs text-muted-foreground hover:bg-accent" @click="openGlobalSearch">
+        <span>{{ t('sessions.search.placeholder') }}</span><kbd>{{ searchShortcut }}</kbd>
+      </button>
+    </div>
     <div class="flex-1 overflow-y-auto px-2 py-3">
       <section v-if="projectNodes.length">
         <TreeRoot

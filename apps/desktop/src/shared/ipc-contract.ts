@@ -1738,6 +1738,7 @@ export interface AgentKeeperApi {
     }
   }
   sessions: {
+    searchMessages: (projectPath: string | null, sessionId: string, query: string, harnessId?: string) => Promise<string | null>
     list: (projectPath: string | null) => Promise<SessionSummary[]>
     read: (
       projectPath: string | null,
@@ -2151,6 +2152,7 @@ export const IPC_CHANNELS = {
   projectPick: 'project:pick',
   projectRecentList: 'project:recent:list',
   projectRecentRemove: 'project:recent:remove',
+  sessionsSearchMessages: 'sessions:searchMessages',
   sessionsList: 'sessions:list',
   sessionsRead: 'sessions:read',
   sessionsReadSubagent: 'sessions:readSubagent',
