@@ -268,3 +268,24 @@ describe('right panel', () => {
     expect(panel.browserPages.first).toBeUndefined()
   })
 })
+
+ describe('legacy browser selections', () => {
+  it('resolves a revealed browser to a concrete visible pane', () => {
+    const panel = launch()
+    panel.syncBrowserPanes('a', [{ id: 'page', sessionLocalId: 'a', title: 'Page' } as BrowserTab])
+    panel.reveal('browser')
+    expect(panel.activeTab).toBe('browser:page')
+    expect(panel.visibleBrowserIds).toEqual(['page'])
+  })
+  it('migrates a focused legacy pane when browser pages load', () => {
+    const panel = launch()
+    panel.reveal('browser')
+    panel.movePane('browser', true)
+    panel.syncBrowserPanes('a', [{ id: 'page', sessionLocalId: 'a', title: 'Page' } as BrowserTab])
+    expect(panel.focusSelection).toBe('browser:page')
+    expect(panel.focusPanes).toEqual(['browser:page'])
+    expect(panel.focused).toBe(true)
+    expect(panel.visibleBrowserIds).toEqual(['page'])
+    expect(panel.paneIds).not.toContain('browser')
+  })
+})

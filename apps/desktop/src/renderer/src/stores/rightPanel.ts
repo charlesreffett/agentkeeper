@@ -137,13 +137,21 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     const state = rails.value.get(id) ?? defaultRail()
     const current = new Set(tabs.map(tab => `browser:${tab.id}` as RailTabId))
     const panes = [...(state.panes ?? []).filter(pane => (pane !== 'browser' || !tabs.length) && (!pane.startsWith('browser:') || current.has(pane))), ...current]
-    const focusPanes = (state.focusPanes ?? []).filter(pane => panes.includes(pane))
-    update(id, { panes: [...new Set(panes)], focusPanes, ...((state.focusPanes?.length && !focusPanes.length) ? { layout: 'split' } : {}) })
+    const selected = tabs.find(tab => tab.id === browserTabs.value[id]) ?? tabs.at(-1)
+    const concrete: RailTabId | undefined = selected ? `browser:${selected.id}` : undefined
+    const resolve = (pane: RailTabId | undefined) => pane === 'browser' && concrete ? concrete : pane
+    const focusPanes = (state.focusPanes ?? []).map(pane => resolve(pane)!).filter(pane => panes.includes(pane))
+    update(id, { panes: [...new Set(panes)], focusPanes, sideSelection: resolve(state.sideSelection), focusSelection: resolve(state.focusSelection), ...(state.tab === 'browser' && concrete ? { tab: concrete } : {}), ...((state.focusPanes?.length && !focusPanes.length) ? { layout: 'split' } : {}) })
   }
   const visibleBrowserIds = computed(() => paneIds.value.filter(id => id.startsWith('browser:') && paneVisible(id)).map(id => id.slice(8)))
 
 
   function reveal(tab: RailTabId, id = sessionId.value) {
+    if (tab === 'browser' && id) {
+      const pages = Object.values(browserPages.value).filter(page => page.sessionLocalId === id)
+      const selected = pages.find(page => page.id === browserTabs.value[id]) ?? pages.at(-1)
+      if (selected) tab = `browser:${selected.id}`
+    }
     manual({ open: true, tab }, id)
   }
   /** Set until the diff pane has scrolled to it. */
