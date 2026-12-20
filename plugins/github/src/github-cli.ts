@@ -21,23 +21,27 @@ import { t } from './l10n.js'
 
 let githubFetch: PluginContext['fetch'] | null = null
 let githubToken = ''
+let credentialResolver: ((repo: string) => Promise<string>) | undefined
 
-export function configureGitHubApi(fetch: PluginContext['fetch'], token?: string): void {
+export function configureGitHubApi(fetch: PluginContext['fetch'], token?: string, resolver?: (repo: string) => Promise<string>): void {
+  credentialResolver = resolver
   githubFetch = fetch
   githubToken = token?.trim() ?? ''
 }
 
 export function githubCredentialsPresent(): boolean {
-  return Boolean(githubFetch && githubToken)
+  return Boolean(githubFetch && (githubToken || credentialResolver))
 }
 
 async function githubRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!githubCredentialsPresent()) throw new Error(t('error.noToken'))
+  const repo = /^\/repos\/([^/]+\/[^/?]+)/.exec(path)?.[1] ?? ''
+  const token = credentialResolver ? await credentialResolver(repo) : githubToken
   const response = await githubFetch!(`https://api.github.com${path}`, {
     ...init,
     headers: {
       accept: 'application/vnd.github+json',
-      authorization: `Bearer ${githubToken}`, // i18n-ignore: HTTP header
+      authorization: `Bearer ${token}`, // i18n-ignore: HTTP header
       'x-github-api-version': '2022-11-28',
       ...(init.body ? { 'content-type': 'application/json' } : {}),
       ...(init.headers ?? {}),
@@ -328,8 +332,9 @@ async function fetchAPIComments(
 
 export async function getPRDiff(repo: string, number: number): Promise<string> {
   const { owner, repoName } = splitRepo(repo)
-  if (!githubCredentialsPresent()) throw new Error(t('error.noToken'))
-  const response = await githubFetch!(`https://api.github.com/repos/${owner}/${repoName}/pulls/${number}`, { headers: { accept: 'application/vnd.github.diff', authorization: `Bearer ${githubToken}`, 'x-github-api-version': '2022-11-28' } }) // i18n-ignore: API path and header
+  const token = credentialResolver ? await credentialResolver(repo) : githubToken
+  if (!token || !githubFetch) throw new Error(t('error.noToken'))
+  const response = await githubFetch(`https://api.github.com/repos/${owner}/${repoName}/pulls/${number}`, { headers: { accept: 'application/vnd.github.diff', authorization: `Bearer ${token}`, 'x-github-api-version': '2022-11-28' } }) // i18n-ignore: API path and header
   if (!response.ok) throw new Error(t('error.api', { status: response.status, detail: await response.text() }))
   return response.text()
 }

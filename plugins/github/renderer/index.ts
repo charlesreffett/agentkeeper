@@ -113,7 +113,33 @@ async function renderSettings(): Promise<void> {
   save.addEventListener('click', async () => { save.disabled = true; try { await api.invoke('github.settings.save', { token: token.value }); void renderSettings() } catch (error) { status.textContent = error instanceof Error ? error.message : String(error); save.disabled = false } })
   remove.hidden = !state.connected; remove.addEventListener('click', async () => { await api.invoke('github.settings.removeToken'); void renderSettings() })
   create.addEventListener('click', () => api.openExternal('https://github.com/settings/personal-access-tokens/new'))
-  actions.append(test, save, remove, create); shell.append(el('div', 'eyebrow', t('settings.eyebrow')), el('h1', '', t('settings.title')), status, token, actions); root.replaceChildren(shell)
+  const routing = await api.invoke<{ mode: string; rules: Record<string, string>; ghxPath?: string }>('github.accounts.get')
+  const mode = el('select', 'filter'), rules = el('textarea', 'textarea'), executable = el('input', 'search')
+  for (const value of ['tokens', 'ghx']) { const option = el('option', '', t(value === 'tokens' ? 'accounts.tokens' : 'accounts.ghx')); option.value = value; mode.append(option) }
+  mode.value = routing.mode; rules.value = Object.entries(routing.rules).map(([pattern, account]) => `${pattern} ${account}`).join('\n')
+  executable.value = routing.ghxPath ?? 'gh'; executable.setAttribute('aria-label', t('accounts.path'))
+  rules.setAttribute('aria-label', t('accounts.rules'))
+  const routingSave = el('button', 'action primary', t('accounts.save'))
+  routingSave.onclick = async () => { try {
+    const mappings: Record<string, string> = {}
+    for (const line of rules.value.split('\n').filter(line => line.trim())) { const parts = line.trim().split(/\s+/); if (parts.length !== 2) throw new Error(t('accounts.help')); mappings[parts[0]!] = parts[1]! }
+    await api.invoke('github.accounts.save', { mode: mode.value, rules: mappings, ghxPath: executable.value })
+    status.textContent = t('accounts.saved')
+  } catch (error) { status.textContent = String(error) } }
+  const account = el('input', 'search'), accountToken = el('input', 'search'), accountSave = el('button', 'action', t('accounts.tokenSave'))
+  account.placeholder = t('accounts.login'); accountToken.type = 'password'; accountToken.autocomplete = 'off'; accountToken.placeholder = t('settings.tokenPlaceholder')
+  accountSave.onclick = async () => { try { await api.invoke('github.accounts.token', { account: account.value, token: accountToken.value }); accountToken.value = ''; status.textContent = t('accounts.saved') } catch (error) { status.textContent = String(error) } }
+  const accountRemove = el('button', 'action', t('settings.remove'))
+  accountRemove.onclick = async () => { try { await api.invoke('github.accounts.removeToken', { account: account.value }); status.textContent = t('accounts.saved') } catch (error) { status.textContent = String(error) } }
+  const accountSection = el('section')
+  accountSection.append(el('h2', '', t('accounts.title')), el('p', 'meta', t('accounts.help')), mode, el('p', 'meta', t('accounts.path')), executable, rules, routingSave, el('p', 'meta', t('accounts.login')), account, accountToken, accountSave, accountRemove)
+  const projects = await api.invoke<GitHubProject[]>('github.projects.list')
+  for (const project of projects) {
+    const row = el('p', 'meta', project.repo + ' '), inspect = el('button', 'action', t('accounts.test'))
+    inspect.onclick = async () => { try { const user = await api.invoke<{ login: string }>('github.accounts.resolve', { repo: project.repo }); row.firstChild!.textContent = `${project.repo}: ${user.login} ` } catch (error) { status.textContent = String(error) } }
+    row.append(inspect); accountSection.append(row)
+  }
+  actions.append(test, save, remove, create); shell.append(el('div', 'eyebrow', t('settings.eyebrow')), el('h1', '', t('settings.title')), status, token, actions, accountSection); root.replaceChildren(shell)
 }
 function render(path: string): void { if (path === 'settings') { void renderSettings(); return } const issue = /^work-items\/(.+)$/.exec(path); if (issue) { void renderIssue(decodeURIComponent(issue[1]!)); return } const pull = /^pulls\/(.+)\/(\d+)(?:\/(conversation|checks|reviews))?$/.exec(path); if (pull) { void renderPull(decodeURIComponent(pull[1]!), Number(pull[2]), pull[3] ?? 'conversation'); return } void renderPulls() }
 setLocale(api.getLocale())
