@@ -1,18 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { toast } from 'vue-sonner'
+import { ref, watch } from 'vue'
 import { LINK_CATEGORIES, LINK_TARGETS, type BrowserSettings } from '@shared/browser'
-import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
-import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
+import { useSettingsAutosave } from '@/composables/useSettingsAutosave'
 import { t } from '@/i18n'
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<BrowserSettings | null>(null)
-const baseline = ref<BrowserSettings | null>(null)
-const saving = ref(false)
 const modifier = /Mac/i.test(navigator.platform) ? t('sessions.composer.keyCommand') : t('sessions.composer.keyControl')
 
 const copy = (value: BrowserSettings): BrowserSettings => ({ links: { ...value.links }, agentTools: value.agentTools })
@@ -20,29 +16,9 @@ const copy = (value: BrowserSettings): BrowserSettings => ({ links: { ...value.l
 watch(storedSettings, (value) => {
   if (!value || draft.value) return
   draft.value = copy(value.browser)
-  baseline.value = copy(value.browser)
 }, { immediate: true })
 
-const isDirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(baseline.value))
-
-async function save() {
-  if (!draft.value || !isDirty.value) return
-  saving.value = true
-  try {
-    const browser = copy(draft.value)
-    await saveSettings({ browser })
-    baseline.value = browser
-    toast.success(t('settings.links.saved'))
-  } finally {
-    saving.value = false
-  }
-}
-
-function discard() {
-  if (baseline.value) draft.value = copy(baseline.value)
-}
-
-useSettingsLeavePrompt(isDirty, save)
+useSettingsAutosave(draft, (value) => saveSettings({ browser: value }))
 </script>
 
 <template>
@@ -73,11 +49,5 @@ useSettingsLeavePrompt(isDirty, save)
     </template>
     <p v-else class="text-sm text-muted-foreground">{{ t('settings.common.loading') }}</p>
 
-    <template #footer>
-      <footer class="flex shrink-0 items-center justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6">
-        <Button variant="ghost" size="sm" :disabled="!isDirty || saving" @click="discard">{{ t('settings.common.discard') }}</Button>
-        <Button size="sm" :disabled="!isDirty || saving" @click="save">{{ saving ? t('settings.common.saving') : t('settings.common.save') }}</Button>
-      </footer>
-    </template>
   </SettingsPage>
 </template>

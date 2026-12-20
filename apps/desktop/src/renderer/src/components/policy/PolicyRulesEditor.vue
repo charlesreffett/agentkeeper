@@ -11,6 +11,7 @@ const props = defineProps<{
   loadErrors?: Array<{ index: number | null; message: string }>
   /** Inside another form: no save button; every edit emits `change`. */
   embedded?: boolean
+  autosave?: boolean
 }>()
 const emit = defineEmits<{ save: [rules: PolicyRule[]]; change: [rules: PolicyRule[]] }>()
 
@@ -52,6 +53,7 @@ const drafts = ref<DraftRule[]>([])
 // Rows still being typed have no pattern yet and aren't rules.
 const filledRules = (list = drafts.value) => list.filter(d => d.patternText.trim()).map(toRule)
 const baseline = ref('')
+const submitted = new Set<string>()
 
 function reset() {
   drafts.value = props.rules.map(toDraft)
@@ -59,8 +61,9 @@ function reset() {
 }
 
 watch(() => props.rules, (rules) => {
+  if (props.autosave && submitted.delete(JSON.stringify(rules))) return
   // An embedded editor's own `change` comes back as the new rules prop.
-  if (props.embedded && JSON.stringify(rules) === JSON.stringify(filledRules())) return
+  if ((props.embedded || props.autosave) && JSON.stringify(rules) === JSON.stringify(filledRules())) return
   reset()
 }, { immediate: true })
 watch(drafts, (list) => {
@@ -76,18 +79,21 @@ function addRule() {
 
 function removeRule(key: number) {
   drafts.value = drafts.value.filter(d => d.key !== key)
+  if (props.autosave) save()
 }
 
 function save() {
   if (emptyPattern.value) return
-  emit('save', drafts.value.map(toRule))
+  const rules = drafts.value.map(toRule)
+  if (props.autosave) submitted.add(JSON.stringify(rules))
+  emit('save', rules)
 }
 
 defineExpose({ dirty })
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div class="space-y-3" @change="props.autosave && save()">
     <div
       v-if="loadErrors?.length"
       role="alert"
@@ -151,7 +157,7 @@ defineExpose({ dirty })
         @click="addRule"
       >{{ t('settings.policy.addRule') }}</button>
       <span class="flex-1" />
-      <template v-if="!embedded">
+      <template v-if="!embedded && !autosave">
       <button
         v-if="dirty"
         type="button"

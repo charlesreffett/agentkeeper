@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { toast } from 'vue-sonner'
 import type { AppSettings } from '@shared/ipc-contract'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import LanguageSettingsSection from '@/components/settings/LanguageSettingsSection.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
-import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
+import { useSettingsAutosave } from '@/composables/useSettingsAutosave'
 import { NOTIFICATION_SOUND_VALUES, playNotificationSound } from '@/lib/notificationSound'
 import { t } from '@/i18n'
 
@@ -18,8 +17,6 @@ type GeneralDraft = Pick<AppSettings,
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<GeneralDraft | null>(null)
-const baseline = ref<GeneralDraft | null>(null)
-const saving = ref(false)
 const isMac = /Mac/i.test(navigator.platform)
 
 const alternateDeliveryShortcut = computed(() => {
@@ -44,28 +41,9 @@ function selectGeneral(settings: AppSettings): GeneralDraft {
 watch(storedSettings, (value) => {
   if (!value || draft.value) return
   draft.value = selectGeneral(value)
-  baseline.value = selectGeneral(value)
 }, { immediate: true })
 
-const isDirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(baseline.value))
-
-async function save() {
-  if (!draft.value || !isDirty.value) return
-  saving.value = true
-  try {
-    await saveSettings({ ...draft.value })
-    baseline.value = { ...draft.value }
-    toast.success(t('settings.general.saved'))
-  } finally {
-    saving.value = false
-  }
-}
-
-function discard() {
-  if (baseline.value) draft.value = { ...baseline.value }
-}
-
-useSettingsLeavePrompt(isDirty, save)
+useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
 </script>
 
 <template>
@@ -152,11 +130,5 @@ useSettingsLeavePrompt(isDirty, save)
     </template>
     <p v-else class="text-sm text-muted-foreground">{{ t('settings.common.loading') }}</p>
 
-    <template #footer>
-      <footer class="flex shrink-0 items-center justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6">
-        <Button variant="ghost" size="sm" :disabled="!isDirty || saving" @click="discard">{{ t('settings.common.discard') }}</Button>
-        <Button size="sm" :disabled="!isDirty || saving" @click="save">{{ saving ? t('settings.common.saving') : t('settings.common.save') }}</Button>
-      </footer>
-    </template>
   </SettingsPage>
 </template>

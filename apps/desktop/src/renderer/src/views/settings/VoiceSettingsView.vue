@@ -5,22 +5,18 @@ import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
-import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
+import { useSettingsAutosave } from '@/composables/useSettingsAutosave'
 import { useVoiceEngines } from '@/composables/useVoiceEngines'
 import { useDictation } from '@/composables/useDictation'
 import type { VoiceSettings, EngineConfig, Model, Voice } from '@shared/voice'
 import { formatters, t } from '@/i18n'
 const { settings, saveSettings } = useSettingsQuery()
 const v = ref<VoiceSettings | null>(null)
-const baseline = ref<VoiceSettings | null>(null)
-const saving = ref(false)
 watch(settings, (value) => {
   if (!value || v.value) return
   const voice = JSON.parse(JSON.stringify(value.voice)) as VoiceSettings
   v.value = voice
-  baseline.value = JSON.parse(JSON.stringify(voice)) as VoiceSettings
 }, { immediate: true })
-const isDirty = computed(() => JSON.stringify(v.value) !== JSON.stringify(baseline.value))
 const input = useVoiceEngines('stt'),
   output = useVoiceEngines('tts')
 const api = window.agentkeeper.voice
@@ -53,25 +49,7 @@ const sections = computed(() => [
 function save(change: Partial<VoiceSettings>) {
   v.value = { ...v.value!, ...change }
 }
-async function persist() {
-  if (!v.value || !isDirty.value) return
-  saving.value = true
-  try {
-    // Electron IPC cannot serialize Vue's reactive proxies, including nested engine configs.
-    const updated = await saveSettings({ voice: JSON.parse(JSON.stringify(v.value)) as VoiceSettings })
-    v.value = structuredClone(updated.voice)
-    baseline.value = structuredClone(updated.voice)
-    toast.success(t('settings.voice.saved'))
-  } catch (error) {
-    toast.error(t('settings.voice.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
-  } finally {
-    saving.value = false
-  }
-}
-function discard() {
-  if (baseline.value) v.value = JSON.parse(JSON.stringify(baseline.value)) as VoiceSettings
-}
-useSettingsLeavePrompt(isDirty, persist)
+useSettingsAutosave(v, (value) => saveSettings({ voice: value }))
 function field(id: string, key: keyof EngineConfig, value: string) {
   return save({
     engines: {
@@ -249,12 +227,6 @@ const engineKinds = ['os', 'self-hosted', 'cloud'] as const
         ><input type="checkbox" :checked="v[key]" @change="save({ [key]: !v[key] })"
       /></label>
     </div>
-    <template #footer>
-      <footer class="flex shrink-0 items-center justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6">
-        <Button variant="ghost" size="sm" :disabled="!isDirty || saving" @click="discard">{{ t('settings.common.discard') }}</Button>
-        <Button size="sm" :disabled="!isDirty || saving" @click="persist">{{ saving ? t('settings.common.saving') : t('settings.common.save') }}</Button>
-      </footer>
-    </template>
   </SettingsPage>
 </template>
 <style scoped>

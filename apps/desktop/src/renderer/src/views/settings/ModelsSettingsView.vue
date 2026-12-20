@@ -9,7 +9,6 @@ import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
 import EffortPicker from '@/components/EffortPicker.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { useHarnessAuth, useHarnessList, useSetActiveHarness } from '@/composables/useHarness'
-import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
 
@@ -20,12 +19,10 @@ const { data: harnessAuth } = useHarnessAuth()
 const setActiveHarness = useSetActiveHarness()
 
 const draft = ref<Pick<AppSettings, 'defaultModel' | 'defaultEffort' | 'harnessId' | 'harnessBins'> | null>(null)
-const baseline = ref<typeof draft.value>(null)
+const configHarnessId = ref<string | null>(null)
 const configValues = ref<Record<string, string | boolean>>({})
-const configBaseline = ref<Record<string, string | boolean>>({})
 const secretInputs = ref<Record<string, string>>({})
 const storedSecretFields = ref<string[]>([])
-const saving = ref(false)
 const authenticatingId = ref<string | null>(null)
 
 watch(storedSettings, (value) => {
@@ -37,7 +34,6 @@ watch(storedSettings, (value) => {
     harnessBins: { ...value.harnessBins },
   }
   draft.value = { ...next, harnessBins: { ...next.harnessBins } }
-  baseline.value = { ...next, harnessBins: { ...next.harnessBins } }
 }, { immediate: true })
 
 const activeHarness = computed(() => harnesses.value?.find(item => item.id === draft.value?.harnessId))
@@ -57,20 +53,19 @@ function setBinaryPath(harnessId: string, value: string): void {
 watch(() => draft.value?.harnessId, async (id) => {
   if (!id) return
   const config = await window.agentkeeper.harness.getConfiguration(id)
+  if (draft.value?.harnessId !== id) return
+  configHarnessId.value = id
   configValues.value = { ...config.values }
-  configBaseline.value = { ...config.values }
   secretInputs.value = {}
   storedSecretFields.value = config.secretFields
+  if (storedSettings.value?.harnessId !== id) save()
 }, { immediate: true })
 
-const isDirty = computed(() => {
-  return JSON.stringify(draft.value) !== JSON.stringify(baseline.value)
-    || JSON.stringify(configValues.value) !== JSON.stringify(configBaseline.value)
-    || Object.values(secretInputs.value).some(value => value.trim())
-})
-
 function changeDefaultEffort(value: string) {
-  if (draft.value && isEffortId(value)) draft.value.defaultEffort = value
+  if (draft.value && isEffortId(value)) {
+    draft.value.defaultEffort = value
+    save()
+  }
 }
 
 function authFor(id: string) {
@@ -96,57 +91,47 @@ async function removeSecret(fieldId: string) {
   storedSecretFields.value = storedSecretFields.value.filter(id => id !== fieldId)
 }
 
-async function save() {
-  if (!draft.value || !isDirty.value) return
-  saving.value = true
-  try {
-    const harnessBins = Object.fromEntries(
-      Object.entries(draft.value.harnessBins ?? {})
-        .map(([id, value]) => [id, value.trim()])
-        .filter(([, value]) => value),
-    )
-    const harnessId = draft.value.harnessId
+let pending = Promise.resolve()
+function save() {
+  if (!draft.value) return
+  const snapshot = JSON.parse(JSON.stringify(draft.value)) as NonNullable<typeof draft.value>
+  const values = configHarnessId.value === snapshot.harnessId ? { ...configValues.value } : null
+  const secrets = values ? { ...secretInputs.value } : {}
+  pending = pending.then(async () => {
+    const harnessBins = Object.fromEntries(Object.entries(snapshot.harnessBins ?? {})
+      .map(([id, value]) => [id, value.trim()]).filter(([, value]) => value))
+    const harnessId = snapshot.harnessId
     if (harnessId) {
-      await window.agentkeeper.harness.setConfiguration(harnessId, { ...configValues.value })
-      for (const [fieldId, value] of Object.entries(secretInputs.value)) {
-        if (value.trim()) await window.agentkeeper.harness.setSecret(harnessId, fieldId, value.trim())
+      if (values) await window.agentkeeper.harness.setConfiguration(harnessId, values)
+      for (const [fieldId, value] of Object.entries(secrets)) {
+        if (!value.trim()) continue
+        await window.agentkeeper.harness.setSecret(harnessId, fieldId, value.trim())
+        if (draft.value?.harnessId === harnessId) {
+          if (!storedSecretFields.value.includes(fieldId)) storedSecretFields.value.push(fieldId)
+          if (secretInputs.value[fieldId] === value) secretInputs.value[fieldId] = ''
+        }
       }
       await setActiveHarness.mutateAsync(harnessId)
     }
-    // New session drafts prefer lastUsedModels, so update that entry as well.
     const lastUsedModels = { ...storedSettings.value?.lastUsedModels }
-    if (harnessId) lastUsedModels[harnessId] = draft.value.defaultModel
-    await saveSettings({ ...draft.value, harnessBins, lastUsedModels })
-    draft.value.harnessBins = { ...harnessBins }
-    baseline.value = { ...draft.value, harnessBins: { ...harnessBins } }
-    configBaseline.value = { ...configValues.value }
-    secretInputs.value = {}
-    toast.success(t('settings.models.saved'))
-  } catch (error) {
+    if (harnessId) lastUsedModels[harnessId] = snapshot.defaultModel
+    await saveSettings({ ...snapshot, harnessBins, lastUsedModels })
+  }).catch((error: unknown) => {
     toast.error(t('settings.models.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
-  } finally {
-    saving.value = false
-  }
+  })
 }
 
-function discard() {
-  if (baseline.value) draft.value = { ...baseline.value, harnessBins: { ...baseline.value.harnessBins } }
-  configValues.value = { ...configBaseline.value }
-  secretInputs.value = {}
-}
-
-useSettingsLeavePrompt(isDirty, save)
 </script>
 
 <template>
-  <SettingsPage :title="t('settings.sections.models')" :description="t('settings.models.description')">
+  <SettingsPage @change="save" :title="t('settings.sections.models')" :description="t('settings.models.description')">
     <template v-if="draft">
       <section class="space-y-3" aria-labelledby="defaults-heading">
         <h2 id="defaults-heading" class="text-sm font-semibold">{{ t('settings.models.defaults') }}</h2>
         <div class="divide-y rounded-lg border">
           <div class="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(16rem,22rem)] sm:items-center">
             <div><p class="text-sm font-medium">{{ t('settings.models.harnessAndModel') }}</p><p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.models.harnessAndModelHint') }}</p></div>
-            <ExecutionTargetPicker :model-value="draft.defaultModel" :harness-id="draft.harnessId" :allow-agencies="false" :harness-switchable="true" display="field" @update:model-value="draft.defaultModel = $event" @update:harness-id="draft.harnessId = $event" />
+            <ExecutionTargetPicker :model-value="draft.defaultModel" :harness-id="draft.harnessId" :allow-agencies="false" :harness-switchable="true" display="field" @update:model-value="draft.defaultModel = $event; save()" @update:harness-id="draft.harnessId = $event" />
           </div>
           <label class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
             <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.models.defaultEffort') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.models.defaultEffortHint') }}</span></span>
@@ -174,7 +159,7 @@ useSettingsLeavePrompt(isDirty, save)
             </div>
             <div class="grid gap-1.5 pl-5 sm:grid-cols-[minmax(10rem,1fr)_minmax(16rem,22rem)] sm:items-center">
               <label :for="`harness-binary-${harness.id}`" class="text-xs text-muted-foreground">{{ t('settings.models.binary') }} <span class="sr-only">{{ t('settings.models.binaryFor', { harness: harness.name }) }}</span></label>
-              <input :id="`harness-binary-${harness.id}`" :value="binaryPathFor(harness.id)" type="text" autocomplete="off" :placeholder="t('settings.models.autoDetect', { harness: harness.name })" class="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" @input="setBinaryPath(harness.id, ($event.target as HTMLInputElement).value)">
+              <input :id="`harness-binary-${harness.id}`" :value="binaryPathFor(harness.id)" type="text" autocomplete="off" :placeholder="t('settings.models.autoDetect', { harness: harness.name })" class="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" @change="setBinaryPath(harness.id, ($event.target as HTMLInputElement).value)">
             </div>
           </div>
         </div>
@@ -197,6 +182,5 @@ useSettingsLeavePrompt(isDirty, save)
     </template>
     <p v-else class="text-sm text-muted-foreground">{{ t('settings.models.loading') }}</p>
 
-    <template #footer><footer class="flex shrink-0 items-center justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6"><Button variant="ghost" size="sm" :disabled="!isDirty || saving" @click="discard">{{ t('settings.common.discard') }}</Button><Button size="sm" :disabled="!isDirty || saving" @click="save">{{ saving ? t('settings.common.saving') : t('settings.common.save') }}</Button></footer></template>
   </SettingsPage>
 </template>
