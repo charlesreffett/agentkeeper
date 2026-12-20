@@ -105,7 +105,7 @@
     }
   },
   "notification": {
-    "sessionComplete": "Session terminée"
+    "sessionComplete": "Mise à jour de la session"
   },
   "remote": {
     "migratedToken": "Téléphone associé avant les jetons"

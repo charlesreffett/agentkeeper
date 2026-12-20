@@ -13,9 +13,5 @@
   },
   "colorField": {
     "picker": "{label} colour picker"
-  },
-  "general": {
-    "attentionOnly": "Only notify when attention is needed",
-    "attentionOnlyHint": "Mute routine completions. Keep notifications for blocked sessions and errors."
   }
 }

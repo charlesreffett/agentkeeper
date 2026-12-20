@@ -174,7 +174,9 @@
     "whileWorking": "Mientras el agente está trabajando",
     "whileWorkingHint": "Enter utiliza la acción primaria. {shortcut} utiliza la otra acción. Shift+Enter inicia una nueva línea.",
     "queue": "Cola",
-    "steer": "Redirigir"
+    "steer": "Redirigir",
+    "attentionOnly": "Notificar solo cuando se necesite atención",
+    "attentionOnlyHint": "Silenciar las finalizaciones rutinarias. Mantener las notificaciones de sesiones bloqueadas y errores."
   },
   "updates": {
     "source": {
