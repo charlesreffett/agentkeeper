@@ -56,8 +56,14 @@ const searchInput = ref<HTMLInputElement | null>(null)
 const browsingHarnessId = ref<string | undefined>(props.harnessId)
 const { data: harnesses } = useHarnessList()
 const { data: activeHarness } = useActiveHarness()
-const { models, isLoading, error, status, refreshIfStale } = useModelsQuery(() => browsingHarnessId.value)
+const { models, defaultValue, resolvedLabelFor: browsingLabelFor, isLoading, error, status, refreshIfStale } = useModelsQuery(() => browsingHarnessId.value)
 const { resolvedLabelFor } = useModelsQuery(() => props.harnessId)
+// Browsing previews the destination's default without changing the session.
+const viewingSessionHarness = computed(() =>
+  (browsingHarnessId.value ?? activeHarness.value?.id) === (props.harnessId ?? activeHarness.value?.id),
+)
+const asideModel = computed(() => viewingSessionHarness.value ? props.modelValue : defaultValue.value)
+const asideModelLabel = computed(() => browsingLabelFor(asideModel.value))
 const allHarnessModels = ref<Array<{ harnessId: string; harnessName: string; model: AvailableModel }>>([])
 const isLoadingAllModels = ref(false)
 let searchGeneration = 0
@@ -248,7 +254,7 @@ function chooseAgency(agency: Agency) {
               <div v-if="!query.trim() && !isLoading && !error && !groupedModels.length" class="py-12 text-center text-xs text-muted-foreground">{{ t('shell.models.empty') }}</div>
             </div>
             <div v-if="$slots.aside" class="w-44 shrink-0 overflow-y-auto border-l border-border p-1.5 dark:border-white/30">
-              <slot name="aside" :model-label="triggerLabel" />
+              <slot name="aside" :model-label="asideModelLabel" :model="asideModel" :harness-id="browsingHarnessId" :viewing-session-harness="viewingSessionHarness" />
             </div>
           </div>
         </div>
