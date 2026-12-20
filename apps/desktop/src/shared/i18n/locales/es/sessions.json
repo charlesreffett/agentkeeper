@@ -541,5 +541,19 @@
       "bottom-left": "Chat abajo a la izquierda",
       "bottom-right": "Chat abajo a la derecha"
     }
+  },
+  "search": {
+    "placeholder": "Buscar sesiones y mensajes",
+    "searching": "Buscando…",
+    "empty": "No se encontraron sesiones ni mensajes coincidentes.",
+    "error": "La búsqueda falló. Inténtalo de nuevo.",
+    "inSession": "Buscar en la conversación",
+    "previous": "Mensaje coincidente anterior",
+    "next": "Mensaje coincidente siguiente",
+    "close": "Cerrar la búsqueda de mensajes",
+    "all": "Todo",
+    "chats": "Conversaciones",
+    "actions": "Acciones",
+    "keyboardHint": "↑ ↓ Navegar · Intro Abrir · Esc Cerrar"
   }
 }

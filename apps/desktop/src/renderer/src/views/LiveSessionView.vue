@@ -10,6 +10,7 @@ import {
   Minus,
   MoreHorizontal,
   ShieldCheck,
+  Search,
 } from '@/components/icons/app-icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import Transcript from '@/components/transcript/Transcript.vue'
@@ -283,6 +284,7 @@ async function pickContextProject(): Promise<void> {
 // ─── Scroll tracking ────────────────────────────────────────────────────────
 
 interface TranscriptExpose {
+  openSearch: () => Promise<void>
   scrollToEnd: () => void
   scrollTo: (offset: number) => void
   getAnchor: () => { index: number; share: number } | null
@@ -291,6 +293,14 @@ interface TranscriptExpose {
 }
 
 const transcriptRef = ref<TranscriptExpose | null>(null)
+const searchPanelHost = ref<HTMLElement | null>(null)
+function onConversationKeydown(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && transcriptRef.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    void transcriptRef.value.openSearch()
+  }
+}
 
 const isAtBottom = ref(true)
 const hasNewMessages = ref(false)
@@ -886,7 +896,7 @@ const streamingEventUuid = computed((): string | undefined => {
 </script>
 
 <template>
-  <div v-if="session" class="h-full flex overflow-hidden">
+  <div v-if="session" class="h-full flex overflow-hidden" @keydown="onConversationKeydown">
 
     <!-- ── Center column: Chat ────────────────────────────────────────────── -->
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -949,7 +959,7 @@ const streamingEventUuid = computed((): string | undefined => {
           </template>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1.5">
+        <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <SessionDelegation
             v-if="sessionOrchestrationEnabled && rootSession && !isDraft"
             :key="props.liveId"
@@ -1051,7 +1061,11 @@ const streamingEventUuid = computed((): string | undefined => {
             <Minus class="size-3.5" />
           </button>
         </div>
+        <button v-if="!isDraft" type="button" class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" :title="t('sessions.search.inSession')" :aria-label="t('sessions.search.inSession')" :disabled="!transcriptRef" @click="transcriptRef?.openSearch()">
+          <Search class="size-3.5" />
+        </button>
       </header>
+      <div ref="searchPanelHost" class="relative z-30 h-0 shrink-0" />
 
       <!-- "Working in" strip — the session's context at a glance -->
       <div v-if="!isDraft" class="border-b border-border/50 px-4 py-1 shrink-0 flex items-center gap-2 text-[11px] text-muted-foreground" :class="floating && 'overflow-x-auto empty:hidden'">
@@ -1133,6 +1147,7 @@ const streamingEventUuid = computed((): string | undefined => {
           <Transcript
             v-else
             ref="transcriptRef"
+            :search-container="searchPanelHost"
             :events="agentEvents"
             :agent-local-id="selectedAgentLocalId"
             :worktree-path="rootSession?.worktreePath ?? rootSession?.projectPath ?? undefined"

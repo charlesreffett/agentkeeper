@@ -541,5 +541,19 @@
       "bottom-left": "Chat at the bottom left",
       "bottom-right": "Chat at the bottom right"
     }
+  },
+  "search": {
+    "placeholder": "Search sessions and messages",
+    "searching": "Searching…",
+    "empty": "No matching sessions or messages.",
+    "error": "Search failed. Try again.",
+    "inSession": "Find in conversation",
+    "previous": "Previous matching message",
+    "next": "Next matching message",
+    "close": "Close message search",
+    "all": "All",
+    "chats": "Chats",
+    "actions": "Actions",
+    "keyboardHint": "↑ ↓ Navigate · Enter Open · Esc Close"
   }
 }

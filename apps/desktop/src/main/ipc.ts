@@ -71,6 +71,7 @@ import { detectProjectRemotes, recentProjectsStore } from './store'
 import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitRepo, listBranches, pull, push, stageFiles, switchBranch, switchBranchCreate, unstageFiles } from './git'
 import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
+import { findMessageMatch } from '../shared/session-search'
 import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from './agent'
 import { harnessSecrets } from './secrets'
@@ -349,6 +350,24 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
   ipcMain.handle(IPC_CHANNELS.projectRecentRemove, (_event, p: string) => {
     recentProjectsStore.remove(p)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.sessionsSearchMessages, async (_event, projectPath: string | null, sessionId: string, query: string, harnessId?: string) => {
+    const needle = query.trim().toLowerCase()
+    if (!needle || needle.length > 1000) return null
+    const session = sessionRegistry.getSession(sessionId)
+    const targets = session
+      ? sessionRegistry.listAgentsBySession(sessionId).flatMap(agent => [
+          ...(agent.transcriptHistory ?? []),
+          ...(agent.sdkSessionId ? [{ sdkSessionId: agent.sdkSessionId, harnessId: agent.harnessId ?? session.harnessId }] : []),
+        ])
+      : [{ sdkSessionId: sessionId, harnessId }]
+    for (const target of targets) {
+      const transcript = await readSession(session?.worktreePath ?? session?.projectPath ?? projectPath, target.sdkSessionId, target.harnessId)
+      const match = transcript ? findMessageMatch(transcript.events, needle) : null
+      if (match) return match
+    }
+    return null
   })
 
   // Sessions — historical

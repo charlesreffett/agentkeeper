@@ -541,5 +541,19 @@
       "bottom-left": "Chat en bas à gauche",
       "bottom-right": "Chat en bas à droite"
     }
+  },
+  "search": {
+    "placeholder": "Rechercher des sessions et des messages",
+    "searching": "Recherche…",
+    "empty": "Aucune session ni aucun message correspondant.",
+    "error": "La recherche a échoué. Réessayez.",
+    "inSession": "Rechercher dans la conversation",
+    "previous": "Message correspondant précédent",
+    "next": "Message correspondant suivant",
+    "close": "Fermer la recherche de messages",
+    "all": "Tout",
+    "chats": "Conversations",
+    "actions": "Commandes",
+    "keyboardHint": "↑ ↓ Parcourir · Entrée Ouvrir · Échap Fermer"
   }
 }

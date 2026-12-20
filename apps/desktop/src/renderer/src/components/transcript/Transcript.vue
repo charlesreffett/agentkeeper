@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, ref, useAttrs } from 'vue'
+import { computed, nextTick, provide, ref, useAttrs, watch } from 'vue'
 import { VList, type VListHandle } from 'virtua/vue'
 import type { Attachment, ContentBlock, TranscriptEvent } from '@shared/ipc-contract'
 import TranscriptEventView from './TranscriptEvent.vue'
@@ -9,12 +9,17 @@ import ImageLightbox from '@/components/ImageLightbox.vue'
 import { groupTranscript } from '@shared/transcript-grouping'
 import { provideFileLinks } from '@/composables/useFileLinks'
 import { t } from '@/i18n'
+import { ChevronUp, ChevronDown, X } from '@/components/icons/app-icons'
+import { Input } from '@/components/ui/input'
+import { useSearchHighlights } from '@/composables/useSearchHighlights'
+import { findMessageMatch } from '@shared/session-search'
 
 defineOptions({ inheritAttrs: false })
 
 const attrs = useAttrs()
 const props = defineProps<{
   events: TranscriptEvent[]
+  searchContainer?: HTMLElement | null
   agentLocalId?: string
   worktreePath?: string
   roleName?: string | null
@@ -90,9 +95,53 @@ function openTranscriptLightbox(src: string) {
 provide('openTranscriptLightbox', openTranscriptLightbox)
 
 const listRef = ref<VListHandle | null>(null)
+const transcriptRoot = ref<HTMLElement | null>(null)
+const searchOpen = ref(false)
+const searchQuery = ref('')
+const searchInput = ref<InstanceType<typeof Input> | null>(null)
+const selectedMatch = ref(0)
+const searchMatches = computed(() => renderItems.value.flatMap((item, index) => {
+  const event = item.type === 'event' ? item.event : item.turn.finalEvent
+  return event && findMessageMatch([event], searchQuery.value) ? [index] : []
+}))
+useSearchHighlights(transcriptRoot, computed(() => searchOpen.value ? searchQuery.value : ''))
+const selectedItem = computed(() => searchOpen.value ? searchMatches.value[selectedMatch.value] : undefined)
+async function openSearch() {
+  searchOpen.value = true
+  await nextTick()
+  const element = searchInput.value?.$el as HTMLInputElement | undefined
+  element?.focus()
+  element?.select()
+}
+function closeSearch() {
+  searchOpen.value = false
+  searchQuery.value = ''
+}
+function jumpToMatch(direction: number) {
+  const count = searchMatches.value.length
+  if (!count) return
+  selectedMatch.value = (selectedMatch.value + direction + count) % count
+  listRef.value?.scrollToIndex(searchMatches.value[selectedMatch.value]!, { align: 'start' })
+}
+watch(searchQuery, () => {
+  selectedMatch.value = 0
+  void nextTick(() => jumpToMatch(0))
+})
+watch(searchMatches, () => {
+  if (selectedMatch.value >= searchMatches.value.length) selectedMatch.value = 0
+})
+function onFindKey(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault()
+    event.stopPropagation()
+    void openSearch()
+  }
+}
 
 defineExpose({
+  openSearch,
   scrollToEnd() {
+    if (searchOpen.value && searchQuery.value.trim()) return
     listRef.value?.scrollToIndex(renderItems.value.length - 1, { align: 'end' })
   },
   scrollTo(offset: number) {
@@ -118,35 +167,46 @@ defineExpose({
 </script>
 
 <template>
-  <div v-bind="attrs" class="h-full relative">
+  <div ref="transcriptRoot" v-bind="attrs" class="h-full min-h-0 relative flex flex-col" data-conversation-transcript tabindex="0" @keydown="onFindKey" @conversation-find="openSearch">
+    <Teleport :to="searchContainer ?? 'body'" :disabled="!searchContainer">
+      <div v-if="searchOpen" class="absolute right-3 top-0 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-lg border bg-popover p-1.5 shadow-lg">
+        <Input ref="searchInput" v-model="searchQuery" class="h-7 w-56 min-w-0 flex-1" :placeholder="t('sessions.search.inSession')" :aria-label="t('sessions.search.inSession')" @keydown.enter.prevent="jumpToMatch($event.shiftKey ? -1 : 1)" @keydown.esc.stop.prevent="closeSearch" />
+        <span class="shrink-0 text-xs text-muted-foreground" role="status">{{ searchMatches.length ? selectedMatch + 1 : 0 }} / {{ searchMatches.length }}</span>
+        <button class="rounded p-1 hover:bg-accent disabled:opacity-40" :disabled="!searchMatches.length" :aria-label="t('sessions.search.previous')" @click="jumpToMatch(-1)"><ChevronUp class="size-4" /></button>
+        <button class="rounded p-1 hover:bg-accent disabled:opacity-40" :disabled="!searchMatches.length" :aria-label="t('sessions.search.next')" @click="jumpToMatch(1)"><ChevronDown class="size-4" /></button>
+        <button class="rounded p-1 hover:bg-accent" :aria-label="t('sessions.search.close')" @click="closeSearch"><X class="size-4" /></button>
+      </div>
+    </Teleport>
     <!-- Virtual list — always rendered so scroll metrics are available when Transcript is mounted -->
     <VList
       ref="listRef"
       :data="renderItems"
-      class="h-full"
+      class="min-h-0 flex-1"
       @scroll="emit('scroll', $event)"
     >
       <template #default="{ item, index }">
         <div
+          :data-search-match="searchOpen && searchMatches.includes(index) ? (selectedItem === index ? 'selected' : 'match') : undefined"
           :class="[
             'px-6 max-w-4xl mx-auto w-full',
             index === 0 ? 'pt-6' : 'pt-5',
             index === renderItems.length - 1 ? 'pb-6' : '',
           ]"
         >
-          <TranscriptEventView
-            v-if="item.type === 'event'"
-            :event="item.event"
-            :agent-name="roleName ?? undefined"
-            :harness-id="harnessId"
-            :assistant-name="assistantName"
-            :streaming="item.event.uuid === streamingEventUuid"
-            :is-doomed="doomedFromIndex >= 0 && index > doomedFromIndex"
-            :can-rewrite="canRewrite"
-            @hover-rewrite="hoverRewriteUuid = $event"
-            @edit-submit="(uuid, newText, attachments) => emit('edit-submit', uuid, newText, attachments)"
-            @regenerate="(uuid) => emit('regenerate', uuid)"
-          />
+          <div v-if="item.type === 'event'" data-search-message>
+            <TranscriptEventView
+              :event="item.event"
+              :agent-name="roleName ?? undefined"
+              :harness-id="harnessId"
+              :assistant-name="assistantName"
+              :streaming="item.event.uuid === streamingEventUuid"
+              :is-doomed="doomedFromIndex >= 0 && index > doomedFromIndex"
+              :can-rewrite="canRewrite"
+              @hover-rewrite="hoverRewriteUuid = $event"
+              @edit-submit="(uuid, newText, attachments) => emit('edit-submit', uuid, newText, attachments)"
+              @regenerate="(uuid) => emit('regenerate', uuid)"
+            />
+          </div>
           <template v-else>
             <TurnActivityGroup
               :turn="item.turn"
@@ -155,19 +215,20 @@ defineExpose({
               :live-ended-at="index === renderItems.length - 1 ? turnEndedAt : null"
               :streaming="active && index === renderItems.length - 1"
             />
-            <TranscriptEventView
-              v-if="item.turn.finalEvent"
-              :event="item.turn.finalEvent"
-              :agent-name="roleName ?? undefined"
-              :harness-id="harnessId"
-              :assistant-name="assistantName"
-              :streaming="item.turn.finalEvent.uuid === streamingEventUuid"
-              :is-doomed="doomedFromIndex >= 0 && index > doomedFromIndex"
-              :can-rewrite="canRewrite"
-              @hover-rewrite="hoverRewriteUuid = $event"
-              @edit-submit="(uuid, newText, attachments) => emit('edit-submit', uuid, newText, attachments)"
-              @regenerate="(uuid) => emit('regenerate', uuid)"
-            />
+            <div v-if="item.turn.finalEvent" data-search-message>
+              <TranscriptEventView
+                :event="item.turn.finalEvent"
+                :agent-name="roleName ?? undefined"
+                :harness-id="harnessId"
+                :assistant-name="assistantName"
+                :streaming="item.turn.finalEvent.uuid === streamingEventUuid"
+                :is-doomed="doomedFromIndex >= 0 && index > doomedFromIndex"
+                :can-rewrite="canRewrite"
+                @hover-rewrite="hoverRewriteUuid = $event"
+                @edit-submit="(uuid, newText, attachments) => emit('edit-submit', uuid, newText, attachments)"
+                @regenerate="(uuid) => emit('regenerate', uuid)"
+              />
+            </div>
             <OpenDiffChip v-if="agentLocalId && worktreePath" :agent="agentLocalId" :worktree="worktreePath" :started-at="item.turn.startedAt" :ended-at="item.turn.endedAt" />
           </template>
         </div>

@@ -106,3 +106,13 @@ html.no-pointer-cursors :is(button, [role='button'], [role='tab'], [role='menuit
   --usage-series-7: #9085e9;
   --usage-series-8: #e66767;
 }
+
+::highlight(conversation-search) {
+  background-color: #facc15;
+  color: #18181b;
+}
+
+::highlight(conversation-search-selected) {
+  background-color: #fb923c;
+  color: #18181b;
+}

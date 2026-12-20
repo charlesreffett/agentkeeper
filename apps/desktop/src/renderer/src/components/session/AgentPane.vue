@@ -9,6 +9,7 @@ import { agentTabName } from '@/lib/agentName'
 import { agentStatusDot } from '@/lib/sessionDetails'
 import type { AgentTab } from '@/lib/sessionRail'
 import { t } from '@/i18n'
+import { Search } from '@/components/icons/app-icons'
 
 const props = defineProps<{ tab: AgentTab }>()
 const { session, agent, harnessId, status, running, events, loading } = useAgentTranscript(() => props.tab)
@@ -19,6 +20,7 @@ const streamingUuid = computed(() => (running.value ? events.value.filter((event
 
 const area = ref<HTMLElement | null>(null)
 const transcript = ref<InstanceType<typeof Transcript> | null>(null)
+const searchPanelHost = ref<HTMLElement | null>(null)
 const AT_END = 64
 let following = true
 function onScroll(offset: number) {
@@ -43,12 +45,15 @@ useResizeObserver(area, follow)
       <StatusDot v-if="agent" :variant="agentStatusDot(status)" />
       <span class="min-w-0 truncate font-medium" :title="name">{{ name }}</span>
       <span v-if="agent" class="shrink-0 text-muted-foreground">{{ t(`sessions.status.${status}`) }}</span>
+      <button v-if="agent" type="button" class="ml-auto rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" :disabled="!transcript" :title="t('sessions.search.inSession')" :aria-label="t('sessions.search.inSession')" @click="transcript?.openSearch()"><Search class="size-3.5" /></button>
     </p>
+    <div ref="searchPanelHost" class="relative z-30 h-0 shrink-0" />
     <p v-if="!agent" class="p-3 text-xs text-muted-foreground">{{ t('shell.agent.gone') }}</p>
     <p v-else-if="!events.length" class="p-3 text-xs text-muted-foreground">{{ loading || running ? t('shell.agent.loading') : t('shell.agent.empty') }}</p>
     <div v-else ref="area" class="min-h-0 flex-1">
       <Transcript
         ref="transcript"
+        :search-container="searchPanelHost"
         :events="events"
         :agent-local-id="tab.subagent ? undefined : tab.agentLocalId"
         :worktree-path="session?.worktreePath ?? session?.projectPath ?? undefined"
