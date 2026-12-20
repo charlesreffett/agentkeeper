@@ -65,3 +65,13 @@ export async function modeRequiresApproval(harnessId: string | undefined, reques
   if (!known.some((m) => m.value === mode || m.aliases?.includes(mode))) return true
   return asking.get(getHarness(harnessId).id)?.has(mode) ?? false
 }
+
+/** Defaults are the app's full-access modes; other modes cannot be translated
+ * safely between providers, even when a sandbox never asks for approval. */
+export async function unrestrictedDelegation(harnessId: string | undefined, requested: string | null | undefined): Promise<boolean> {
+  const modes = await getPermissionModes(harnessId)
+  const resolved = resolvePermissionMode(modes, requested)
+  if (requested && !modes.some(mode => mode.value === requested || mode.aliases?.includes(requested))) return false
+  const mode = modes.find(mode => mode.value === resolved)
+  return !!mode?.isDefault && !mode.plan && !(await modeRequiresApproval(harnessId, resolved))
+}

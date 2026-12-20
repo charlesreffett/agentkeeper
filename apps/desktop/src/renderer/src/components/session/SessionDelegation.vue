@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { computed } from 'vue'
 import { Users } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,8 @@ import type { Approval } from '@shared/ipc-contract'
 
 const props = defineProps<{ session: LiveSession; pending: Approval[] }>()
 const panel = useRightPanelStore()
-const workers = computed(() => sessionSubagents(props.session, props.pending))
+const { unifiedSessions } = useUnifiedSessions()
+const workers = computed(() => [...sessionSubagents(props.session, props.pending), ...unifiedSessions.value.filter(child => child.parentSessionId === props.session.localId)])
 const active = computed(() => workers.value.filter(({ status }) => status === 'running' || status === 'starting').length)
 const waiting = computed(() => workers.value.filter(({ status }) => status === 'blocked').length)
 </script>

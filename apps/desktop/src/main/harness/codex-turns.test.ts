@@ -37,3 +37,7 @@ describe('codexApprovalPolicy', () => {
     expect(codexApprovalPolicy('workspace-write', false)).toBe('never')
   })
 })
+
+it('keeps native worker coordination from app-server items', () => {
+  expect(toExecItem({ type: 'collabAgentToolCall', id: 'spawn', tool: 'spawn_agent', senderThreadId: 'parent', receiverThreadIds: ['child'], prompt: 'Review', agentsStates: { child: { status: 'running' } }, status: 'completed' })).toMatchObject({ type: 'collab_tool_call', tool: 'spawn_agent', receiver_thread_ids: ['child'], agents_states: { child: { status: 'running' } } })
+})

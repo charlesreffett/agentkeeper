@@ -26,6 +26,7 @@ function str(value: unknown): string | undefined {
 // ─── Item translation ───────────────────────────────────────────────────────
 
 const ITEM_TYPES: Record<string, string> = {
+  collabAgentToolCall: 'collab_tool_call',
   agentMessage: 'agent_message',
   commandExecution: 'command_execution',
   fileChange: 'file_change',
@@ -46,6 +47,8 @@ export function toExecItem(item: Json): Json | null {
   if (!type) return null
   const base = { id: item.id, type }
   switch (type) {
+    case 'collab_tool_call':
+      return { ...base, tool: item.tool, sender_thread_id: item.senderThreadId, receiver_thread_ids: item.receiverThreadIds ?? [], prompt: item.prompt, agents_states: item.agentsStates ?? {}, status: item.status }
     case 'agent_message':
     case 'plan':
       return { ...base, text: item.text ?? '' }

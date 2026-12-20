@@ -1,7 +1,7 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import type { LiveSessionStatus, TranscriptEvent } from '@shared/ipc-contract'
-import { isSubagentEvent, mergeSubagentEvents, subagentStatus } from '@shared/subagents'
+import { codexSubagentEvents, codexSubagentStatus, isSubagentEvent, mergeSubagentEvents, subagentStatus } from '@shared/subagents'
 import { queryKeys } from '@/lib/queryKeys'
 import type { AgentTarget } from '@/lib/sessionRail'
 import { useSessionStore } from '@/stores/sessions'
@@ -17,6 +17,7 @@ export function useAgentTranscript(target: MaybeRefOrGetter<AgentTarget>) {
 
   const status = computed<LiveSessionStatus>(() => {
     const own = agent.value?.status ?? 'inactive'
+    if (toolUseId.value && harnessId.value === 'codex') return codexSubagentStatus(stream.value, toolUseId.value, own)
     return toolUseId.value ? subagentStatus(stream.value, toolUseId.value, own) : own
   })
   const running = computed(() => status.value === 'running' || status.value === 'starting')
@@ -34,7 +35,7 @@ export function useAgentTranscript(target: MaybeRefOrGetter<AgentTarget>) {
       }
       return null
     },
-    enabled: computed(() => !!toolUseId.value && !!agent.value),
+    enabled: computed(() => !!toolUseId.value && !!agent.value && harnessId.value !== 'codex'),
     // The file appears a moment after the agent starts.
     refetchInterval: (query) => (running.value && !query.state.data ? 1000 : false),
     staleTime: 0,
@@ -44,6 +45,7 @@ export function useAgentTranscript(target: MaybeRefOrGetter<AgentTarget>) {
   const events = computed<TranscriptEvent[]>(() => {
     const id = toolUseId.value
     if (!id) return stream.value.filter((event) => !isSubagentEvent(event))
+    if (harnessId.value === 'codex') return codexSubagentEvents(stream.value, id)
     return mergeSubagentEvents(saved.data.value ?? [], stream.value.filter((event) => isSubagentEvent(event) && event.parentToolUseId === id))
   })
 

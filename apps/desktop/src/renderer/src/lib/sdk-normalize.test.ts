@@ -126,3 +126,10 @@ describe('harness activity normalization', () => {
     expect(completed.content[1]).toMatchObject({ type: 'tool_result', is_error: true, exit_code: 2, duration_ms: 2500 })
   })
 })
+
+it('preserves Codex delegation prompts and worker states from start to completion', () => {
+  const item = { id: 'delegate', type: 'collab_tool_call', tool: 'spawn_agent', prompt: 'Review parser', receiver_thread_ids: ['worker'], agents_states: { worker: { status: 'running' } } }
+  const normalize = (type: string) => harnessStreamToTranscriptEvent({ type: 'stream_event', provider: 'codex', event: { type, item } })
+  expect(normalize('item.started')?.content).toEqual([{ type: 'tool_use', id: 'delegate', name: 'spawn_agent', input: item }])
+  expect(normalize('item.completed')?.content).toHaveLength(2)
+})

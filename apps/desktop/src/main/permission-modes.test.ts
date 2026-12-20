@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 const adapters: Record<string, unknown> = {
   test: { id: 'test', capabilities: {} },
+  delegating: { id: 'delegating', capabilities: {}, getPermissionModes: async () => [
+    { value: 'full', label: 'Full', isDefault: true },
+    { value: 'read-only', label: 'Read only' },
+    { value: 'ask', label: 'Ask', requiresApproval: true },
+  ] },
   routed: { id: 'routed', capabilities: { approvals: true }, getPermissionModes: async () => [
     { value: 'ask', label: 'Ask', requiresApproval: true, aliases: ['old-ask'] },
     { value: 'full', label: 'Full' },
@@ -10,7 +15,7 @@ const adapters: Record<string, unknown> = {
 }
 vi.mock('./harness', () => ({ getHarness: (id?: string) => adapters[id ?? 'test'], harnessRegistry: { list: () => [] } }))
 
-import { getPermissionModes, modeRequiresApproval, resolvePermissionMode } from './permission-modes'
+import { unrestrictedDelegation, getPermissionModes, modeRequiresApproval, resolvePermissionMode } from './permission-modes'
 
 describe('getPermissionModes', () => {
   it('offers prompting modes only on harnesses that route approvals', async () => {
@@ -75,4 +80,12 @@ describe('resolvePermissionMode', () => {
   it('sends nothing to a harness without modes', () => {
     expect(resolvePermissionMode([], 'bypassPermissions')).toBeUndefined()
   })
+})
+
+it('only delegates across harnesses from a known full-access mode', async () => {
+  expect(await unrestrictedDelegation('delegating', 'full')).toBe(true)
+  expect(await unrestrictedDelegation('delegating', 'read-only')).toBe(false)
+  expect(await unrestrictedDelegation('delegating', 'ask')).toBe(false)
+  expect(await unrestrictedDelegation('delegating', 'unknown')).toBe(false)
+  expect(await unrestrictedDelegation('test', null)).toBe(false)
 })

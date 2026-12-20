@@ -114,6 +114,11 @@
     "doesNotProvideAnAuthenticationAction": "{name} ne propose pas d’action d’authentification."
   },
   "orchestrator": {
+    "restrictedDelegationTarget": "Une conversation principale restreinte ne peut pas déléguer à un autre moteur tant qu’une application équivalente des autorisations n’est pas garantie.",
+    "delegationModelUnavailable": "Le modèle demandé est indisponible. Choisissez un modèle dans delegation_capabilities.",
+    "assignmentCanceledBeforeDispatch": "La tâche a été annulée avant son envoi.",
+    "workerPermissionsDiffer": "Les autorisations de l’agent délégué diffèrent de celles de la conversation principale restreinte.",
+    "worktreeIsolationRequiresGit": "L’isolation dans un arbre de travail nécessite un projet Git.",
     "agencyNotFound": "Agence « {agencyId} » ({agencyScope}) introuvable.",
     "agencyHasNoRoles": "L’agence n’a aucun rôle.",
     "agencyHasNoEntryPoints": "L’agence n’a aucun point d’entrée.",

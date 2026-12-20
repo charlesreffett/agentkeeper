@@ -114,6 +114,11 @@
     "doesNotProvideAnAuthenticationAction": "{name} no proporciona una acción de autenticación."
   },
   "orchestrator": {
+    "restrictedDelegationTarget": "Un chat principal restringido no puede delegar entre entornos de ejecución hasta que se garantice una aplicación equivalente de los permisos.",
+    "delegationModelUnavailable": "El modelo solicitado no está disponible. Elige un modelo de delegation_capabilities.",
+    "assignmentCanceledBeforeDispatch": "La asignación se canceló antes de enviarse.",
+    "workerPermissionsDiffer": "Los permisos del agente delegado difieren de los del chat principal restringido.",
+    "worktreeIsolationRequiresGit": "El aislamiento mediante un árbol de trabajo requiere un proyecto Git.",
     "agencyNotFound": "Agencia \"{agencyId}\" ({agencyScope}) no encontrado.",
     "agencyHasNoRoles": "La Agencia no tiene roles.",
     "agencyHasNoEntryPoints": "La Agencia no tiene puntos de entrada.",

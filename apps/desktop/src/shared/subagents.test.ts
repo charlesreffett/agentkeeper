@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock, LiveSessionStatus, TranscriptEvent } from './ipc-contract'
-import { asSubagentEvent, mergeSubagentEvents, subagentStatus } from './subagents'
+import { codexSubagentEvents, codexSubagentStatus, asSubagentEvent, mergeSubagentEvents, subagentStatus } from './subagents'
 import { groupTranscript } from './transcript-grouping'
 
 function event(uuid: string, role: 'user' | 'assistant' | 'system', content: ContentBlock[], extra: Partial<TranscriptEvent> = {}): TranscriptEvent {
@@ -39,5 +39,16 @@ describe('subagents', () => {
     ['not in the stream', [], 'running', 'completed'],
   ])('knows one is %s', (_name, stream, status, expected) => {
     expect(subagentStatus(stream, 'id', status)).toBe(expected)
+  })
+})
+
+describe('Codex native workers', () => {
+  it('uses subsequent coordination snapshots without mixing unrelated workers', () => {
+    const spawn = event('spawn', 'assistant', [{ type: 'tool_use', id: 'spawn', name: 'spawn_agent', input: { receiver_thread_ids: ['child'], prompt: 'Review parser', agents_states: { child: { status: 'running' } } } }])
+    const unrelated = event('other', 'assistant', [{ type: 'tool_use', id: 'other', name: 'wait', input: { receiver_thread_ids: ['other'], agents_states: { other: { status: 'errored' } } } }])
+    const done = event('done', 'assistant', [{ type: 'tool_use', id: 'wait', name: 'wait', input: { receiver_thread_ids: ['child'], agents_states: { child: { status: 'completed', message: 'No findings' } } } }])
+    expect(codexSubagentEvents([spawn, unrelated, done], 'spawn')).toEqual([spawn, done])
+    expect(codexSubagentStatus([spawn, unrelated], 'spawn', 'running')).toBe('running')
+    expect(codexSubagentStatus([spawn, unrelated, done], 'spawn', 'running')).toBe('completed')
   })
 })

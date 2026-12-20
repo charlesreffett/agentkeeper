@@ -158,6 +158,11 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
     if (!item) return null
     const itemType = String(item['type'] ?? '')
     const id = String(item['id'] ?? cryptoRandomId())
+    if (itemType === 'collab_tool_call') {
+      const blocks: ContentBlock[] = [{ type: 'tool_use', id, name: String(item['tool'] ?? 'spawn_agent'), input: item }]
+      if (type === 'item.completed') blocks.push({ type: 'tool_result', tool_use_id: id, content: item, is_error: item['status'] === 'failed' })
+      return eventFromBlocks(blocks, { uuid: id })
+    }
     // A started command renders as a running row; its completion replaces the
     // event by id. Other item kinds only matter once complete.
     if (type === 'item.started') {
