@@ -1340,7 +1340,16 @@ export function createProjectMcp(
             if (sessionId) {
               const worker = registry.getSession(sessionId)
               if (!(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode)) && worker?.permissionMode !== parent.permissionMode) throw new Error(t('errors.orchestrator.workerPermissionsDiffer'))
-              await sendInput(workerId, brief, undefined, { inputUuid: id })
+              if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
+              try {
+                await sendInput(workerId, brief, undefined, { inputUuid: id })
+              } finally {
+                if (!parentSession() || getAssignment(id)?.status === 'interrupted') {
+                  await interruptSession(workerId)
+                  if (listQueued(workerId).some(message => message.id === id)) await removeQueued(id)
+                  updateAssignment(id, workerId, 'interrupted', 'Assignment canceled during dispatch.')
+                }
+              }
             } else {
               let worktreePath = parent.worktreePath ?? undefined
               if (isolation === 'worktree') {
