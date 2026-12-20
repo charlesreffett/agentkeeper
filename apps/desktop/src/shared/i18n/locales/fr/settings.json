@@ -174,7 +174,9 @@
     "whileWorking": "Pendant que l’agent travaille",
     "whileWorkingHint": "Entrée déclenche l’action principale. {shortcut} déclenche l’autre action. Maj+Entrée insère un saut de ligne.",
     "queue": "File d’attente",
-    "steer": "Réorienter"
+    "steer": "Réorienter",
+    "attentionOnly": "Notifier uniquement lorsqu’une intervention est nécessaire",
+    "attentionOnlyHint": "Désactiver les notifications de fin habituelles. Conserver celles des sessions bloquées et des erreurs."
   },
   "updates": {
     "source": {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ChevronRight } from '@/components/icons/app-icons'
+import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vue'
 import SidebarSessionRow from '@/components/session/SidebarSessionRow.vue'
 import type { UnifiedSession } from '@/composables/useUnifiedSessions'
 
@@ -21,6 +22,7 @@ defineEmits<{ open: [session: UnifiedSession]; remove: [session: UnifiedSession]
     >
       <ChevronRight class="size-3.5 shrink-0 text-muted-foreground group-open/chat-group:rotate-90" />
       <span class="flex-1 truncate">{{ sessions[0]?.title }}</span>
+      <SessionAttentionBadge :sessions="sessions" :approval-counts="approvalCounts" />
       <span class="pr-1 text-xs tabular-nums text-muted-foreground">{{ sessions.length }}</span>
     </summary>
     <div class="ml-3 border-l pl-1">

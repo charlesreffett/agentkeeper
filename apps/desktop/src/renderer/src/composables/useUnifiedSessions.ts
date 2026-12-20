@@ -33,6 +33,7 @@ export interface UnifiedSession {
   model: string | null
   branch: string | null
   agencyName: string | null
+  attentionRoles?: string[]
   messageCount: number | null
 }
 
@@ -82,6 +83,7 @@ export function useUnifiedSessions() {
           liveSessionTitle(s) ?? '(no messages)',
         status: s.status,
         source: 'live' as const,
+        attentionRoles: s.agents.filter(a => a.status === 'blocked' || a.status === 'error').map(a => a.roleName ?? a.localId),
         projectPath: s.projectPath,
         projectName,
         projectColor: projectColor(projectName),

@@ -185,7 +185,8 @@
     "deleteTitle": "Delete session?",
     "deleteBody": "This will permanently delete “{title}”. This action cannot be undone.",
     "deleting": "Deleting…",
-    "delete": "Delete"
+    "delete": "Delete",
+    "needsAttention": "Needs attention: {count}"
   },
   "general": "General",
   "manager": {

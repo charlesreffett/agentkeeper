@@ -105,7 +105,7 @@
     }
   },
   "notification": {
-    "sessionComplete": "Session complete"
+    "sessionComplete": "Session update"
   },
   "remote": {
     "migratedToken": "Phone paired before tokens"

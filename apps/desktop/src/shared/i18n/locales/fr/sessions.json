@@ -185,7 +185,8 @@
     "deleteTitle": "Supprimer la session ?",
     "deleteBody": "« {title} » sera définitivement supprimée. Cette action est irréversible.",
     "deleting": "Suppression…",
-    "delete": "Supprimer"
+    "delete": "Supprimer",
+    "needsAttention": "À surveiller : {count}"
   },
   "general": "Général",
   "manager": {

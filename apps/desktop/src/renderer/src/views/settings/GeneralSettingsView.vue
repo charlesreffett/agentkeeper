@@ -12,7 +12,7 @@ import { t } from '@/i18n'
 
 type GeneralDraft = Pick<AppSettings,
   'defaultUseWorktree' | 'gitSwitchWithoutSoftReject' | 'sessionExpiryEnabled' |
-  'sessionExpiryDays' | 'notifications' | 'notificationSound' |
+  'sessionExpiryDays' | 'notificationAttentionOnly' | 'notifications' | 'notificationSound' |
   'autoOpenDiff' | 'composerPredictionsEnabled' | 'midTurnDelivery' | 'sessionOrchestrationEnabled'>
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
@@ -30,6 +30,7 @@ function selectGeneral(settings: AppSettings): GeneralDraft {
     sessionExpiryEnabled: settings.sessionExpiryEnabled,
     sessionExpiryDays: settings.sessionExpiryDays,
     notifications: settings.notifications,
+    notificationAttentionOnly: settings.notificationAttentionOnly,
     notificationSound: settings.notificationSound,
     autoOpenDiff: settings.autoOpenDiff,
     composerPredictionsEnabled: settings.composerPredictionsEnabled,
@@ -96,6 +97,10 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
             <select v-model="draft.notifications" class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-60">
               <option value="all">{{ t('settings.general.notify.all') }}</option><option value="notification-only">{{ t('settings.general.notify.notificationOnly') }}</option><option value="sound-only">{{ t('settings.general.notify.soundOnly') }}</option><option value="toast">{{ t('settings.general.notify.toast') }}</option><option value="disabled">{{ t('settings.general.notify.disabled') }}</option>
             </select>
+          </label>
+          <label class="flex items-center gap-4 px-4 py-3">
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ t('settings.general.attentionOnly') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.attentionOnlyHint') }}</span></span>
+            <Switch v-model="draft.notificationAttentionOnly" :aria-label="t('settings.general.attentionOnly')" />
           </label>
           <div v-if="draft.notifications === 'all' || draft.notifications === 'sound-only'" class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
             <div class="min-w-0 flex-1"><p class="text-sm font-medium">{{ t('settings.general.sound') }}</p><p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.general.soundHint') }}</p></div>

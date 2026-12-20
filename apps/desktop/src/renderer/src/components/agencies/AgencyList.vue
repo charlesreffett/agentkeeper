@@ -18,6 +18,7 @@
         @click="emit('select', a.id)"
       >
         <div class="text-sm font-medium truncate text-foreground">{{ a.name }}</div>
+        <SessionAttentionBadge :sessions="unifiedSessions.filter(s => s.agencyName === a.name)" :approval-counts="approvalCounts" />
         <div class="text-xs text-muted-foreground truncate mt-0.5">
           {{ a.description || t('agencies.agencyList.noDescription') }}
         </div>
@@ -35,8 +36,14 @@
 </template>
 
 <script setup lang="ts">
+import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vue'
+import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
+import { usePendingApprovals } from '@/composables/useApprovals'
 import { t, formatters } from '@/i18n'
 import type { Agency } from '../../../../shared/ipc-contract'
+
+const { unifiedSessions } = useUnifiedSessions()
+const { countBySession: approvalCounts } = usePendingApprovals()
 
 defineProps<{
   agencies: Agency[]

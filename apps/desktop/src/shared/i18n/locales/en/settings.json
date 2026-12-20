@@ -174,7 +174,9 @@
     "whileWorking": "While the agent is working",
     "whileWorkingHint": "Enter uses the primary action. {shortcut} uses the other action. Shift+Enter starts a new line.",
     "queue": "Queue",
-    "steer": "Steer"
+    "steer": "Steer",
+    "attentionOnly": "Only notify when attention is needed",
+    "attentionOnlyHint": "Mute routine completions. Keep notifications for blocked sessions and errors."
   },
   "updates": {
     "source": {

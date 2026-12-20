@@ -185,7 +185,8 @@
     "deleteTitle": "¿Eliminar sesión?",
     "deleteBody": "«{title}» se eliminará permanentemente. Esta acción no se puede deshacer.",
     "deleting": "Suprimiendo…",
-    "delete": "Eliminar"
+    "delete": "Eliminar",
+    "needsAttention": "Requieren atención: {count}"
   },
   "general": "Generalidades",
   "manager": {

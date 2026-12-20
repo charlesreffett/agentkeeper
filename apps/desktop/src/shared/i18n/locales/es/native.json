@@ -105,7 +105,7 @@
     }
   },
   "notification": {
-    "sessionComplete": "Sesión completa"
+    "sessionComplete": "Actualización de la sesión"
   },
   "remote": {
     "migratedToken": "Teléfono vinculado antes de los tokens"

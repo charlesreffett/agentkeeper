@@ -40,6 +40,7 @@ const DEFAULTS: AppSettings = {
   translucentSidebar: false,
   pointerCursors: true,
   notifications: 'all',
+  notificationAttentionOnly: false,
   notificationSound: 'chime',
   mcpServers: [],
   harnessId: 'claude-code',
@@ -108,6 +109,7 @@ function read(): AppSettings {
     merged.autoOpenDiff = parsed.autoOpenDiff !== false
     merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
     merged.sessionOrchestrationEnabled = parsed.sessionOrchestrationEnabled === true
+    merged.notificationAttentionOnly = parsed.notificationAttentionOnly === true
     merged.harnessUpdateChecks = parsed.harnessUpdateChecks !== false
     if (!NOTIFICATIONS_VALUES.includes(merged.notifications)) {
       merged.notifications = DEFAULTS.notifications

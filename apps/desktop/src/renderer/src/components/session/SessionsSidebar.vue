@@ -23,6 +23,7 @@ import {
 import EditProjectDialog from '@/components/project/EditProjectDialog.vue'
 import ProjectHoverTooltip from '@/components/project/ProjectHoverTooltip.vue'
 import SessionManagerDialog from '@/components/session/SessionManagerDialog.vue'
+import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vue'
 import SidebarSessionRow from '@/components/session/SidebarSessionRow.vue'
 import SidebarSessionGroup from '@/components/session/SidebarSessionGroup.vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
@@ -38,7 +39,7 @@ type SessionNode = { type: 'session'; key: string; session: UnifiedSession }
 type GroupNode = { type: 'group'; key: string; sessions: UnifiedSession[] }
 type ShowMoreNode = { type: 'show-more'; key: string; projectPath: string }
 type EmptyNode = { type: 'empty'; key: string }
-type ProjectNode = { type: 'project'; key: string; path: string; name: string; registered: boolean; sessionCount: number; children: (SessionNode | GroupNode | ShowMoreNode)[] }
+type ProjectNode = { type: 'project'; key: string; path: string; name: string; registered: boolean; sessionCount: number; sessions: UnifiedSession[]; children: (SessionNode | GroupNode | ShowMoreNode)[] }
 type SectionNode = { type: 'section'; key: string; name: string; children: ProjectNode[] }
 type TreeNode = SectionNode | ProjectNode | SessionNode | GroupNode | ShowMoreNode | EmptyNode
 
@@ -119,6 +120,7 @@ const projectNodes = computed<ProjectNode[]>(() => {
       name,
       registered,
       sessionCount: sessions.length,
+      sessions,
       children: rows.length > visibleCount
         ? [...visibleSessions, { type: 'show-more', key: `show-more:${path}`, projectPath: path }]
         : visibleSessions,
@@ -491,6 +493,7 @@ function handleProjectDragEnd() {
                 <component :is="isExpanded ? FolderOpen : Folder" class="size-3.5 shrink-0 text-muted-foreground" />
                 <span data-project-drag-label class="min-w-0 flex-1 truncate font-normal">{{ item.value.name }}</span>
               </div>
+              <SessionAttentionBadge :sessions="item.value.sessions" :approval-counts="approvalCounts" />
               <div
                 class="flex shrink-0 items-center transition-opacity"
                 :class="actionMenuPath === item.value.path ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
