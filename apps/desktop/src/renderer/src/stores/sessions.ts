@@ -160,10 +160,10 @@ interface TokenStats {
   cacheCreationCostUsd: number
 }
 
-async function triggerSessionNotification(sessionLocalId: string, title: string) {
+async function triggerSessionNotification(sessionLocalId: string, title: string, attention = false) {
   const settings = await window.agentkeeper.settings.get()
   const pref = settings.notifications ?? 'all'
-  if (pref === 'disabled') return
+  if (pref === 'disabled' || (settings.notificationAttentionOnly && !attention)) return
 
   if (pref === 'sound-only' || pref === 'all') {
     playNotificationSound(settings.notificationSound ?? 'chime')
@@ -1492,7 +1492,10 @@ export const useSessionStore = defineStore('sessions', () => {
         const hasAskUser = evt.content.some(
           (b) => b.type === 'tool_use' && b.name.toLowerCase().replace(/[_-]/g, '') === 'askuser',
         )
-        if (hasAskUser) s.status = 'blocked'
+        if (hasAskUser && s.status !== 'blocked') {
+          s.status = 'blocked'
+          void triggerSessionNotification(s.localId, s.title ?? s.localId, true)
+        }
       }
     } else {
       const events = ensureBuffer(sessionId).events
@@ -1635,6 +1638,9 @@ export const useSessionStore = defineStore('sessions', () => {
       s.lastActivityAt = Date.now()
 
       const newStatus = s.status
+      if ((newStatus === 'blocked' || newStatus === 'error') && newStatus !== prevStatus) {
+        void triggerSessionNotification(s.localId, s.title ?? s.localId, true)
+      }
       if (
         (newStatus === 'idle' || newStatus === 'completed') &&
         newStatus !== prevStatus &&

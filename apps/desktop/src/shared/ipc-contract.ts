@@ -1072,6 +1072,7 @@ export interface AppSettings {
   /** When false, interactive controls keep the arrow cursor like native apps. */
   pointerCursors: boolean
   notifications: 'all' | 'notification-only' | 'sound-only' | 'toast' | 'disabled'
+  notificationAttentionOnly: boolean
   notificationSound: 'chime' | 'bell' | 'ping' | 'ding' | 'pulse'
   /** User-configured external MCP servers available to sessions. */
   mcpServers: McpServerEntry[]
