@@ -5,14 +5,14 @@ export type AccountSettings = { mode: 'tokens' | 'ghx'; rules: Record<string, st
 export const defaultSettings: AccountSettings = { mode: 'tokens', rules: {} }
 
 export function matchingAccount(rules: Record<string, string>, repo: string): string | undefined {
-  const normalized = Object.fromEntries(Object.entries(rules).map(([key, value]) => [key.toLowerCase(), value]))
+  const normalized = new Map(Object.entries(rules).map(([key, value]) => [key.toLowerCase(), value]))
   const slug = repo.toLowerCase()
-  return normalized[slug] ?? normalized[slug.split('/')[0]!] ?? normalized['*']
+  return normalized.get(slug) ?? normalized.get(slug.split('/')[0]!) ?? normalized.get('*')
 }
 
 export function validateSettings(value: AccountSettings): AccountSettings {
   if (!value || !['tokens', 'ghx'].includes(value.mode) || !value.rules || typeof value.rules !== 'object' || Array.isArray(value.rules)) throw new Error(t('accounts.invalidSettings'))
-  const rules: Record<string, string> = {}
+  const rules: Record<string, string> = Object.create(null)
   for (const [pattern, account] of Object.entries(value.rules)) {
     if (!/^(\*|[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?)$/.test(pattern) || typeof account !== 'string' || !/^[A-Za-z0-9-]+$/.test(account)) throw new Error(t('accounts.invalidRule'))
     rules[pattern.toLowerCase()] = account

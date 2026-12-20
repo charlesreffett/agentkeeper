@@ -48,3 +48,9 @@ test('ghx errors do not fall back to the legacy token and the queue recovers', a
   ctx.process = { execFile: async () => ({ stdout: '{"account":"invalid/name"}', stderr: '' }) }
   await assert.rejects(resolveCredential(ctx, 'work/repo'), /resolve a GitHub account/)
 })
+
+test('inherited property names do not override routing defaults', () => {
+  assert.equal(matchingAccount({}, 'constructor/repo'), undefined)
+  assert.equal(matchingAccount({ '*': 'alice' }, 'constructor/repo'), 'alice')
+  assert.equal(matchingAccount({ '*': 'alice' }, 'toString/repo'), 'alice')
+})
