@@ -208,6 +208,13 @@ describe('session orchestration routing', () => {
 
     expect(harness.systemPrompts[0]).toContain('You are running inside AgentKeeper')
     expect(harness.systemPrompts[0]?.includes('assign_sessions')).toBe(expectsGuidance)
+    if (expectsGuidance) {
+      expect(harness.systemPrompts[0]).toContain('assign_sessions as the default')
+      expect(harness.systemPrompts[0]).toContain('start a named assignment for each area')
+      expect(harness.systemPrompts[0]).toContain('collect assignment_results')
+      expect(harness.systemPrompts[0]).toContain('including read-only restrictions')
+      expect(harness.systemPrompts[0]).toContain('native workers do not create grouped child chats')
+    }
     expect(harness.received).toEqual([prompt])
   })
 })

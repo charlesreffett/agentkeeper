@@ -26,6 +26,7 @@ import SessionManagerDialog from '@/components/session/SessionManagerDialog.vue'
 import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vue'
 import SidebarSessionRow from '@/components/session/SidebarSessionRow.vue'
 import SidebarSessionGroup from '@/components/session/SidebarSessionGroup.vue'
+import { groupSidebarSessions, type SessionNode, type GroupNode } from '@/lib/sidebarSessionGroups'
 import { isMacPlatform } from '@/lib/shortcutKeys'
 import { openGlobalSearch } from '@/composables/useGlobalSearch'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
@@ -37,8 +38,6 @@ import type { RecentProject } from '@shared/ipc-contract'
 const props = defineProps<{ collapsed: boolean; activeId: string; sessionOrchestrationEnabled?: boolean }>()
 defineEmits<{ collapse: []; expand: [] }>()
 
-type SessionNode = { type: 'session'; key: string; session: UnifiedSession }
-type GroupNode = { type: 'group'; key: string; sessions: UnifiedSession[] }
 type ShowMoreNode = { type: 'show-more'; key: string; projectPath: string }
 type EmptyNode = { type: 'empty'; key: string }
 type ProjectNode = { type: 'project'; key: string; path: string; name: string; registered: boolean; sessionCount: number; sessions: UnifiedSession[]; children: (SessionNode | GroupNode | ShowMoreNode)[] }
@@ -83,25 +82,6 @@ const sortedSessions = computed(() =>
   unifiedSessions.value.slice().sort((a, b) => b.lastActivityAt - a.lastActivityAt),
 )
 
-function groupSessions(sessions: UnifiedSession[]): (SessionNode | GroupNode)[] {
-  const byId = new Map(sessions.map((session) => [session.localId, session]))
-  const groups = new Map<string, UnifiedSession[]>()
-  const rows: (SessionNode | GroupNode)[] = []
-  for (const session of sessions) {
-    const parent = props.sessionOrchestrationEnabled && session.parentSessionId ? byId.get(session.parentSessionId) : undefined
-    const root = parent ?? session
-    const group = groups.get(root.localId)
-    if (!group) groups.set(root.localId, parent ? [root, session] : [root])
-    else if (parent) group.push(session)
-  }
-  for (const [id, members] of groups) {
-    rows.push(members.length === 1
-      ? { type: 'session', key: `session:${id}`, session: members[0]! }
-      : { type: 'group', key: `group:${id}`, sessions: members })
-  }
-  return rows
-}
-
 const projectNodes = computed<ProjectNode[]>(() => {
   const sessionsByPath = new Map<string, UnifiedSession[]>()
   for (const session of sortedSessions.value) {
@@ -114,7 +94,7 @@ const projectNodes = computed<ProjectNode[]>(() => {
   const knownPaths = new Set(projects.value.map((project) => project.path))
   const toProjectNode = (path: string, name: string, registered: boolean, sessions: UnifiedSession[]): ProjectNode => {
     const visibleCount = visibleProjectSessionCounts.value[path] ?? PROJECT_SESSION_BATCH_SIZE
-    const rows = groupSessions(sessions)
+    const rows = groupSidebarSessions(sessions, props.sessionOrchestrationEnabled === true)
     const visibleSessions = rows.slice(0, visibleCount)
     return {
       type: 'project',
@@ -189,7 +169,7 @@ watch(expandedProjects, (keys, previousKeys) => {
   visibleProjectSessionCounts.value = nextCounts
 })
 
-const recentSessions = computed(() => groupSessions(sortedSessions.value.filter((session) => !session.projectPath)))
+const recentSessions = computed(() => groupSidebarSessions(sortedSessions.value.filter((session) => !session.projectPath), props.sessionOrchestrationEnabled === true))
 
 function treeChildren(node: TreeNode): TreeNode[] | undefined {
   if (node.type === 'section') return node.children

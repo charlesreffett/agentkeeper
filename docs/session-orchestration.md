@@ -3,10 +3,15 @@
 Enable **Settings → General → Experimental → Session orchestration**, then start
 or resume a stopped chat after loading the updated application.
 
-The lead proactively delegates useful independent work. It can use native
-subagents for bounded work with inherited settings, or `assign_sessions` for
-interactive child chats, background work, another harness/model, or an isolated
-checkout. User requests to avoid delegation take precedence.
+The lead uses `assign_sessions` by default for useful independent subtasks,
+creating named child chats grouped under the lead in the Sessions sidebar. For
+requests to independently assess several areas, it assigns each area before
+combining the results into a report. Each assignment preserves the user’s
+constraints, including read-only restrictions. Read-only reviews share the
+workspace unless the user requests worktrees. Trivial or indivisible work stays
+in the lead chat. Native subagents are used when requested or when managed
+sessions are unsuitable; they do not create grouped child chats. User requests
+to avoid delegation take precedence.
 
 ## Activity and lifecycle
 
