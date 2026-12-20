@@ -1,3 +1,4 @@
+import type { BrowserTab } from '@shared/browser'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,7 +59,7 @@ describe('right panel', () => {
     panel.open = false
     panel.showAutomaticSubagents('a', { canSplit: true, hasRepository: true })
     panel.closeTab('subagents')
-    expect([panel.open, panel.activeTab]).toEqual([false, 'browser'])
+    expect([panel.open, panel.activeTab]).toEqual([true, 'browser'])
   })
 
   it('selects Agents when a projectless session shows the empty Files panel', () => {
@@ -110,7 +111,7 @@ describe('right panel', () => {
     const restarted = launch()
     expect([restarted.activeTab, restarted.opened[0]]).toEqual(['file:src/a.ts', { kind: 'file', id: 'file:src/a.ts', path: 'src/a.ts', line: 7, from: { open: false, tab: 'files' } }])
     restarted.closeTab('file:src/a.ts')
-    expect([restarted.open, restarted.activeTab, restarted.opened]).toEqual([false, 'files', []])
+    expect([restarted.open, restarted.activeTab, restarted.opened]).toEqual([true, 'files', []])
   })
 
   it('keeps the layout per session, and the chat placement for all of them', () => {
@@ -177,5 +178,114 @@ describe('right panel', () => {
     panel.open = true
     expect(panel.open).toBe(false)
     expect(saved.size).toBe(0)
+  })
+})
+
+ describe('pane placement', () => {
+  it('starts with the pane picker and returns to it after closing the last pane', () => {
+    const panel = launch()
+    panel.open = true
+    expect(panel.paneIds).toEqual([])
+    panel.reveal('browser')
+    panel.closeTab('browser')
+    expect(panel.open).toBe(true)
+    expect(panel.paneIds).toEqual([])
+  })
+  it('focuses a single pane while preserving an independent side selection', () => {
+    const panel = launch()
+    panel.reveal('files')
+    panel.reveal('terminal')
+    panel.reveal('browser')
+    panel.movePane('browser', true)
+    expect(panel.focused).toBe(true)
+    expect(panel.focusSelection).toBe('browser')
+    panel.activeTab = 'terminal'
+    expect(panel.paneVisible('browser')).toBe(true)
+    expect(panel.paneVisible('terminal')).toBe(true)
+    expect(panel.paneVisible('files')).toBe(false)
+    const restored = launch()
+    expect(restored.focusSelection).toBe('browser')
+    expect(restored.sideSelection).toBe('terminal')
+    restored.moveAll(false)
+    expect(restored.focused).toBe(false)
+    expect(restored.sidePanes).toEqual(['files', 'terminal', 'browser'])
+  })
+  it('restores the chat layout after the last focused pane closes', () => {
+    const panel = launch()
+    panel.reveal('browser')
+    panel.reveal('files')
+    panel.movePane('browser', true)
+    panel.closeTab('browser')
+    expect(panel.focused).toBe(false)
+    expect(panel.sidePanes).toEqual(['files'])
+  })
+})
+
+ describe('pane groups across sessions', () => {
+  it('keeps focus placement separate for each session', () => {
+    const panel = launch()
+    panel.reveal('files')
+    panel.reveal('browser')
+    panel.movePane('browser', true)
+    visit('b')
+    panel.reveal('terminal')
+    expect(panel.focused).toBe(false)
+    expect(panel.paneIds).toEqual(['terminal'])
+    visit('a')
+    expect(panel.focusPanes).toEqual(['browser'])
+    expect(panel.sidePanes).toEqual(['files'])
+    expect(panel.paneVisible('browser')).toBe(true)
+  })
+  it('keeps both group selections when an inactive pane is closed', () => {
+    const panel = launch()
+    panel.reveal('files')
+    panel.reveal('terminal')
+    panel.reveal('browser')
+    panel.movePane('browser', true)
+    panel.activeTab = 'terminal'
+    panel.closeTab('files')
+    expect(panel.sideSelection).toBe('terminal')
+    expect(panel.focusSelection).toBe('browser')
+    expect(panel.paneVisible('terminal')).toBe(true)
+    expect(panel.paneVisible('browser')).toBe(true)
+  })
+})
+
+ describe('browser pane tabs', () => {
+  it('tracks page titles and supports one browser page in each group', () => {
+    const panel = launch()
+    const pages = ['first', 'second'].map(id => ({ id, sessionLocalId: 'a', title: id, url: 'about:blank', owner: 'user' } as BrowserTab))
+    panel.syncBrowserPanes('a', pages)
+    panel.reveal('browser:first')
+    panel.movePane('browser:first', true)
+    panel.reveal('browser:second')
+    expect(panel.paneVisible('browser:first')).toBe(true)
+    expect(panel.paneVisible('browser:second')).toBe(true)
+    expect(panel.visibleBrowserIds).toEqual(['first', 'second'])
+    expect(launch().focusPanes).toEqual(['browser:first'])
+    panel.syncBrowserPanes('a', [pages[1]!])
+    expect(panel.paneIds).toEqual(['browser:second'])
+    expect(panel.browserPages.first).toBeUndefined()
+  })
+})
+
+ describe('legacy browser selections', () => {
+  it('resolves a revealed browser to a concrete visible pane', () => {
+    const panel = launch()
+    panel.syncBrowserPanes('a', [{ id: 'page', sessionLocalId: 'a', title: 'Page' } as BrowserTab])
+    panel.reveal('browser')
+    expect(panel.activeTab).toBe('browser:page')
+    expect(panel.visibleBrowserIds).toEqual(['page'])
+  })
+  it('migrates a focused legacy pane when browser pages load', () => {
+    const panel = launch()
+    panel.reveal('browser')
+    panel.movePane('browser', true)
+    panel.syncBrowserPanes('a', [{ id: 'page', sessionLocalId: 'a', title: 'Page' } as BrowserTab])
+    expect(panel.focusSelection).toBe('browser:page')
+    expect(panel.focusPanes).toEqual(['browser:page'])
+    expect(panel.focused).toBe(true)
+    expect(panel.visibleBrowserIds).toEqual(['page'])
+    expect(panel.paneIds).not.toContain('browser')
   })
 })

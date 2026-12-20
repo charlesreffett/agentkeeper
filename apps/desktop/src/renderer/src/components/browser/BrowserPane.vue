@@ -4,9 +4,8 @@ import { toast } from 'vue-sonner'
 import { connectionKind, type BrowserCommand } from '@shared/browser'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, Plus, RefreshCw, Search, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
+import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, RefreshCw, Search, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
 import AnnotationDialog from '@/components/browser/AnnotationDialog.vue'
-import { useRailShortcuts } from '@/composables/useRailShortcuts'
 import { useBrowserTabs } from '@/composables/useBrowserTabs'
 import { isLiveRun, useActionRuns } from '@/composables/useProjectActions'
 import { elementAttachments } from '@/lib/browserAttachment'
@@ -14,14 +13,11 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 import { useSessionStore } from '@/stores/sessions'
 import { t } from '@/i18n'
 
+const props = defineProps<{ pageId?: string }>()
 const sessions = useSessionStore()
 const store = useRightPanelStore()
 const session = computed(() => sessions.currentSession ?? null)
-const { sessionId, tabs, active, select, go, close, command } = useBrowserTabs(() => session.value)
-
-// BrowserPages.vue draws the page over this pane's placeholder.
-watch(() => (active.value && !active.value.error ? active.value.id : null), (id) => { store.shownBrowserTab = id }, { immediate: true })
-onBeforeUnmount(() => { store.shownBrowserTab = null })
+const { sessionId, active, go, command } = useBrowserTabs(() => session.value, () => props.pageId)
 
 const { runs } = useActionRuns(() => session.value?.worktreePath ?? session.value?.projectPath)
 const servers = computed(() => [...new Set(runs.value.filter((run) => run.url && isLiveRun(run)).map((run) => run.url!))])
@@ -62,12 +58,6 @@ function onAddressBlur() {
 function resetAddress() {
   addressInput.value?.blur()
 }
-function newTab() {
-  select(null)
-  address.value = ''
-  void nextTick(() => addressInput.value?.focus())
-}
-
 const connection = computed(() => (active.value ? connectionKind(active.value.url) : null))
 const connectionLabel = computed(() => (connection.value ? t(`shell.browser.${connection.value}`) : ''))
 const isAgentTab = computed(() => active.value?.owner === 'agent')
@@ -160,11 +150,6 @@ const stopShortcut = window.agentkeeper.browser.onShortcut((event) => {
   addressInput.value?.focus()
   addressInput.value?.select()
 })
-useRailShortcuts((action) => {
-  if (action !== 'close' || !active.value) return false
-  run(close(active.value))
-  return true
-})
 onBeforeUnmount(() => {
   stopFound()
   stopShortcut()
@@ -175,38 +160,6 @@ onBeforeUnmount(() => {
 <template>
   <p v-if="!session" class="p-4 text-sm text-muted-foreground">{{ t('shell.browser.noSession') }}</p>
   <div v-else class="flex h-full min-h-0 flex-col">
-    <div class="flex items-center gap-1 px-2 pt-2">
-      <div class="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="group" :aria-label="t('shell.browser.tabs')">
-        <div
-          v-for="tab in tabs"
-          :key="tab.id"
-          class="flex h-7 min-w-24 max-w-48 flex-1 items-center rounded-md text-xs"
-          :class="tab.id === active?.id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/50'"
-        >
-          <button
-            type="button"
-            class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            :aria-pressed="tab.id === active?.id"
-            :title="tab.title || tab.url"
-            @click="select(tab.id)"
-          >
-            <Bot v-if="tab.owner === 'agent'" class="size-3.5 shrink-0 text-primary" :aria-label="t('shell.browser.agentProfile')" />
-            <Globe v-else class="size-3.5 shrink-0" aria-hidden="true" />
-            <span class="truncate">{{ tab.title || tab.url || t('shell.browser.newTab') }}</span>
-          </button>
-          <button
-            type="button"
-            class="mr-1 grid size-5 shrink-0 place-items-center rounded hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            :aria-label="t('shell.browser.closeTab', { title: tab.title || tab.url })"
-            @click="run(close(tab))"
-          >
-            <X class="size-3" />
-          </button>
-        </div>
-      </div>
-      <Button variant="ghost" size="icon" class="size-7 shrink-0" :title="t('shell.browser.newTab')" :aria-label="t('shell.browser.newTab')" @click="newTab"><Plus /></Button>
-    </div>
-
     <div class="flex items-center gap-0.5 border-b p-2">
       <Button variant="ghost" size="icon" class="size-7" :disabled="!active?.canGoBack" :title="t('shell.browser.back')" :aria-label="t('shell.browser.back')" @click="act('back')"><ArrowLeft /></Button>
       <Button variant="ghost" size="icon" class="size-7" :disabled="!active?.canGoForward" :title="t('shell.browser.forward')" :aria-label="t('shell.browser.forward')" @click="act('forward')"><ArrowRight /></Button>
@@ -279,7 +232,7 @@ onBeforeUnmount(() => {
     <p v-if="picking" class="border-b bg-accent px-3 py-1.5 text-xs text-accent-foreground" role="status">{{ t('shell.browser.picking') }}</p>
     <p v-else-if="lastAction" class="flex items-center gap-1.5 truncate border-b px-3 py-1.5 text-xs text-muted-foreground" :title="lastAction"><Bot class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ lastAction }}</span></p>
 
-    <div data-browser-page class="min-h-0 flex-1 [anchor-name:--browser-page]">
+    <div data-browser-page class="min-h-0 flex-1" :style="{ anchorName: props.pageId ? `--browser-page-${props.pageId}` : '--browser-page' }">
       <div v-if="!active" class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <p class="text-sm text-muted-foreground">{{ t('shell.browser.empty') }}</p>
         <Button v-for="url in servers" :key="url" variant="outline" size="sm" @click="open(url)">{{ t('shell.browser.openServer', { url }) }}</Button>

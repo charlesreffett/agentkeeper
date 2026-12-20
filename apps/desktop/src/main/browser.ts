@@ -156,7 +156,7 @@ export function registerBrowserIpc(assertTrusted: (event: IpcMainInvokeEvent) =>
   })
   handle(IPC_CHANNELS.browserFind, (_e, tabId: string, text: string, options: { forward?: boolean; next?: boolean }) =>
     browserHost.find(tabId, String(text), options))
-  handle(IPC_CHANNELS.browserShow, (_e, tabId: string | null) => browserHost.show(tabId))
+  handle(IPC_CHANNELS.browserShow, (_e, tabId: string | string[] | null) => browserHost.show(tabId))
   handle(IPC_CHANNELS.browserAgentClickNoted, (_e, tabId: string) => unacknowledged.get(tabId)?.())
   handle(IPC_CHANNELS.browserPages, () => browserHost.pages())
   handle(IPC_CHANNELS.browserScreenshot, async (_e, tabId: string) => (await browserHost.contents(tabId).capturePage()).toPNG().toString('base64'))

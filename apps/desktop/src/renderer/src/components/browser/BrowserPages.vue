@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { isSessionRoute } from '@/lib/settingsShell'
 import { useBrowserPages } from '@/composables/useBrowserTabs'
 import { createFocusKeeper } from '@/lib/agentFocus'
 import { useRightPanelStore } from '@/stores/rightPanel'
@@ -9,7 +11,20 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 // page lives here for as long as its tab does. Only its CSS position changes.
 const store = useRightPanelStore()
 const pages = useBrowserPages()
-watch(() => store.shownBrowserTab, (id) => void window.agentkeeper.browser.show(id), { immediate: true })
+const route = useRoute()
+const visibleIds = computed(() => isSessionRoute(route.path) ? store.visibleBrowserIds : [])
+watch(visibleIds, (ids) => void window.agentkeeper.browser.show(ids), { immediate: true })
+watch(() => store.sessionId, async (id) => {
+  if (id) store.syncBrowserPanes(id, await window.agentkeeper.browser.list(id))
+}, { immediate: true })
+onBeforeUnmount(window.agentkeeper.browser.onChanged(event => store.syncBrowserPanes(event.sessionLocalId, event.tabs)))
+function position(id: string) {
+  const anchor = `--browser-page-${id}`
+  // i18n-ignore: CSS anchor positioning expressions, not user-facing text.
+  return { top: `anchor(${anchor} top, 0px)`, right: `anchor(${anchor} right, 0px)`, bottom: `anchor(${anchor} bottom, 0px)`, left: `anchor(${anchor} left, 0px)` }
+}
+
+onBeforeUnmount(() => { void window.agentkeeper.browser.show([]) })
 
 const keepFocus = createFocusKeeper()
 onBeforeUnmount(window.agentkeeper.browser.onAgentClick(({ tabId, clicking }) => {
@@ -38,11 +53,13 @@ function closed(tabId: string) {
     :key="page.src"
     :src="page.src"
     allowpopups
-    :tabindex="page.tabId === store.shownBrowserTab ? 0 : -1"
-    :aria-hidden="page.tabId !== store.shownBrowserTab"
+    :tabindex="visibleIds.includes(page.tabId) ? 0 : -1"
+    :aria-hidden="!visibleIds.includes(page.tabId)"
     :data-browser-tab="page.tabId"
     class="page"
-    :class="[page.tabId === store.shownBrowserTab ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page', pressed && 'pointer-events-none']"
+    :style="visibleIds.includes(page.tabId) ? position(page.tabId) : undefined"
+    :class="[visibleIds.includes(page.tabId) ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page', pressed && 'pointer-events-none']"
+    @focus="store.activeTab = `browser:${page.tabId}`"
     @close="closed(page.tabId)"
   />
 </template>

@@ -13,6 +13,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
+const props = withDefaults(defineProps<{ embedded?: boolean; visible?: boolean }>(), { visible: true })
 const terminalStore = useTerminalStore()
 const sessionStore = useSessionStore()
 
@@ -111,11 +112,12 @@ function stopResize() {
   <div
     ref="root"
     class="flex flex-col border-t border-border shrink-0"
-    :style="{ height: terminalStore.height + 'px' }"
+    :style="{ height: props.embedded ? '100%' : terminalStore.height + 'px' }"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
   >
     <div
+      v-if="!props.embedded"
       class="h-1 cursor-ns-resize bg-border hover:bg-primary/30 shrink-0"
       @mousedown="startResize"
     />
@@ -178,6 +180,7 @@ function stopResize() {
         <button
           class="size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
           :title="t('sessions.terminal.closePanel')"
+          v-if="!props.embedded"
           @click="terminalStore.toggle()"
         >
           <X class="h-3 w-3" />
@@ -191,7 +194,7 @@ function stopResize() {
         :key="`${tab.key}-${tab.epoch}`"
         class="absolute inset-0"
         :tab="tab"
-        :active="tab.key === activeKey"
+        :active="tab.key === activeKey && props.visible"
       />
     </div>
   </div>

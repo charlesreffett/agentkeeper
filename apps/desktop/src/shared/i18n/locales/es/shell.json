@@ -166,7 +166,14 @@
     "gitChanges": "Cambios Git",
     "noFiles": "Sin archivos",
     "browser": "Navegador",
-    "focus": "Vista centrada en el panel"
+    "focus": "Vista centrada en el panel",
+    "openPane": "Abrir panel",
+    "focusGroup": "Paneles principales",
+    "sideGroup": "Paneles laterales",
+    "moveSide": "Mover panel al lateral",
+    "moveFocus": "Mover panel al área principal",
+    "moveAllSide": "Mover todos los paneles al lateral",
+    "moveAllFocus": "Mover todos los paneles al área principal"
   },
   "file": {
     "loading": "Cargando archivo…",

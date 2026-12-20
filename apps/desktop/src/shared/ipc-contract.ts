@@ -2021,7 +2021,7 @@ export interface AgentKeeperApi {
     command: (tabId: string, command: BrowserCommand) => Promise<void>
     find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) => Promise<void>
     /** Tells main which page is on screen; only that one may ask for permissions. */
-    show: (tabId: string | null) => Promise<void>
+    show: (tabId: string | string[] | null) => Promise<void>
     /** Pages of every session, for the layer that mounts them. */
     pages: () => Promise<BrowserPage[]>
     /** Main waits for `agentClickNoted` before the click goes ahead. */

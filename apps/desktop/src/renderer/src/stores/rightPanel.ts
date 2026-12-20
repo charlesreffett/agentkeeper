@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
+import type { BrowserTab } from '@shared/browser'
 import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
 import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, openSubagentsTab, parseRails, serializeRails, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
@@ -35,6 +36,13 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   function update(id: string | null, change: Partial<SessionRail>) {
     if (!id) return
     const next = { ...(rails.value.get(id) ?? defaultRail()), ...change }
+    if (change.opened && change.panes === undefined) next.panes = [...new Set([...(next.panes ?? []), ...change.opened.map(tab => tab.id)])]
+    if (change.tab && change.panes === undefined) {
+      next.panes = [...new Set([...(next.panes ?? []), change.tab])]
+      if (next.layout === 'focus' && !next.focusPanes?.length) next.focusPanes = [change.tab]
+      if (next.focusPanes?.includes(change.tab)) next.focusSelection = change.tab
+      else next.sideSelection = change.tab
+    }
     // Re-inserted, so the map stays ordered by last use.
     rails.value.delete(id)
     rails.value.set(id, next)
@@ -79,6 +87,19 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     },
     set: (value: RailTabId) => manual({ tab: value }),
   })
+  const paneIds = computed(() => (rail.value.panes ?? []).filter(id => !isPluginTabId(id) || pluginTabs.value.some(tab => tab.tabId === id)))
+  const focusPanes = computed(() => paneIds.value.filter(id => rail.value.focusPanes?.includes(id)))
+  const sidePanes = computed(() => paneIds.value.filter(id => !focusPanes.value.includes(id)))
+  const sideSelection = computed(() => sidePanes.value.includes(rail.value.sideSelection!) ? rail.value.sideSelection : sidePanes.value[0])
+  const focusSelection = computed(() => focusPanes.value.includes(rail.value.focusSelection!) ? rail.value.focusSelection : focusPanes.value[0])
+  function movePane(id: RailTabId, focus: boolean) {
+    const ids = focus ? [...new Set([...(rail.value.focusPanes ?? []), id])] : (rail.value.focusPanes ?? []).filter(tab => tab !== id)
+    manual({ focusPanes: ids, layout: ids.length ? 'focus' : 'split', ...(focus ? { focusSelection: id } : { sideSelection: id }) })
+  }
+  function moveAll(focus: boolean) {
+    manual({ focusPanes: focus ? [...paneIds.value] : [], layout: focus ? 'focus' : 'split' })
+  }
+  function paneVisible(id: RailTabId) { return open.value && (sideSelection.value === id || (focused.value && focusSelection.value === id)) }
   const opened = computed(() => rail.value.opened)
   const diffSource = computed({ get: () => rail.value.diffSource, set: (value) => manual({ diffSource: value }) })
 
@@ -92,7 +113,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   /** The panel is the main view and the chat floats over it. */
   const focused = computed(() => rail.value.open && rail.value.layout === 'focus')
   function toggleFocus() {
-    manual({ open: true, layout: focused.value ? 'split' : 'focus' })
+    manual({ open: true }); moveAll(!focused.value)
   }
   const chatCollapsed = computed({ get: () => rail.value.chatCollapsed, set: (value) => update(sessionId.value, { chatCollapsed: value }) })
   /** Where the floating chat sits. One preference for every session. */
@@ -109,8 +130,28 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   const browserTabs = ref<Record<string, string | null>>({})
   /** The page shown in the panel, or null when none is on screen. */
   const shownBrowserTab = ref<string | null>(null)
+  const browserPages = ref<Record<string, BrowserTab>>({})
+  function syncBrowserPanes(id: string, tabs: BrowserTab[]) {
+    for (const [key, tab] of Object.entries(browserPages.value)) if (tab.sessionLocalId === id) delete browserPages.value[key]
+    for (const tab of tabs) browserPages.value[tab.id] = tab
+    const state = rails.value.get(id) ?? defaultRail()
+    const current = new Set(tabs.map(tab => `browser:${tab.id}` as RailTabId))
+    const panes = [...(state.panes ?? []).filter(pane => (pane !== 'browser' || !tabs.length) && (!pane.startsWith('browser:') || current.has(pane))), ...current]
+    const selected = tabs.find(tab => tab.id === browserTabs.value[id]) ?? tabs.at(-1)
+    const concrete: RailTabId | undefined = selected ? `browser:${selected.id}` : undefined
+    const resolve = (pane: RailTabId | undefined) => pane === 'browser' && concrete ? concrete : pane
+    const focusPanes = (state.focusPanes ?? []).map(pane => resolve(pane)!).filter(pane => panes.includes(pane))
+    update(id, { panes: [...new Set(panes)], focusPanes, sideSelection: resolve(state.sideSelection), focusSelection: resolve(state.focusSelection), ...(state.tab === 'browser' && concrete ? { tab: concrete } : {}), ...((state.focusPanes?.length && !focusPanes.length) ? { layout: 'split' } : {}) })
+  }
+  const visibleBrowserIds = computed(() => paneIds.value.filter(id => id.startsWith('browser:') && paneVisible(id)).map(id => id.slice(8)))
+
 
   function reveal(tab: RailTabId, id = sessionId.value) {
+    if (tab === 'browser' && id) {
+      const pages = Object.values(browserPages.value).filter(page => page.sessionLocalId === id)
+      const selected = pages.find(page => page.id === browserTabs.value[id]) ?? pages.at(-1)
+      if (selected) tab = `browser:${selected.id}`
+    }
     manual({ open: true, tab }, id)
   }
   /** Set until the diff pane has scrolled to it. */
@@ -149,19 +190,16 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   }
 
   function reopenPluginTab(id: PluginTabId) {
-    manual({ tab: id, closedPluginTabs: rail.value.closedPluginTabs?.filter(tab => tab !== id) })
+    manual({ open: true, tab: id, closedPluginTabs: rail.value.closedPluginTabs?.filter(tab => tab !== id) })
   }
   function closeTab(id: RailTabId) {
-    if (isPluginTabId(id)) {
-      manual({
-        tab: activeTab.value === id ? 'files' : rail.value.tab,
-        closedPluginTabs: [...(rail.value.closedPluginTabs ?? []), id],
-      })
-    } else {
-      manual(closeOpenTab(rail.value, id))
-    }
+    if (id.startsWith('browser:')) void window.agentkeeper.browser.close(id.slice(8)).catch(() => {})
+    const state = isPluginTabId(id) ? rail.value : closeOpenTab(rail.value, id)
+    const panes = paneIds.value.filter(tab => tab !== id)
+    const focusPanes = (rail.value.focusPanes ?? []).filter(tab => tab !== id)
+    manual({ ...state, open: true, panes, focusPanes, layout: focusPanes.length ? 'focus' : 'split', tab: panes.includes(state.tab) ? state.tab : panes[0] ?? 'files', ...(isPluginTabId(id) ? { closedPluginTabs: [...(rail.value.closedPluginTabs ?? []), id] } : {}) })
   }
-  const canCloseActiveTab = computed(() => isPluginTabId(activeTab.value) || opened.value.some(tab => tab.id === activeTab.value))
+  const canCloseActiveTab = computed(() => paneIds.value.includes(activeTab.value))
   const triggerGitAnalyze = ref(0)
 
   function openGitChanges() {
@@ -169,5 +207,5 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, openSubagents, showAutomaticSubagents, closeTab, triggerGitAnalyze, openGitChanges }
+  return { browserPages, syncBrowserPanes, visibleBrowserIds, paneIds, sidePanes, focusPanes, sideSelection, focusSelection, movePane, moveAll, paneVisible, sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, openSubagents, showAutomaticSubagents, closeTab, triggerGitAnalyze, openGitChanges }
 })

@@ -230,7 +230,8 @@ onUnmounted(() => {
           </Button>
         </div>
       </FloatingChat>
-      <RightPanel v-if="sessionExists && rightPanel.open" :project-path="repositoryPath" />
+      <div v-if="sessionExists && rightPanel.open && !rightPanel.focused" class="pane-scrim" aria-hidden="true" @click="rightPanel.open = false" />
+      <RightPanel v-if="sessionExists" v-show="rightPanel.open" :project-path="repositoryPath" />
     </div>
   </div>
 </template>
@@ -239,5 +240,16 @@ onUnmounted(() => {
 .rail-space {
   /* Both axes: the floating chat's height is a share of this one's. */
   container: rail-space / size;
+}
+.pane-scrim {
+  display: none;
+}
+@container rail-space (width < 40rem) {
+  .pane-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 0.3);
+  }
 }
 </style>

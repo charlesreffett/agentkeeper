@@ -10,6 +10,8 @@ import TerminalPanel from '@/components/TerminalPanel.vue'
 import { computed } from 'vue'
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar'
 import { useSessionStore } from '@/stores/sessions'
+import { useRightPanelStore } from '@/stores/rightPanel'
+import { watch } from 'vue'
 import { useTerminalStore } from '@/stores/terminalStore'
 import { isGeneralProject } from '@shared/ipc-contract'
 import { isSessionRoute, isSettingsRoute } from '@/lib/settingsShell'
@@ -18,6 +20,10 @@ import { useUpdateAnnouncements } from '@/composables/useUpdates'
 
 const sessionStore = useSessionStore()
 const terminalStore = useTerminalStore()
+const rightPanel = useRightPanelStore()
+watch(() => terminalStore.isOpen, (open) => {
+  if (open && isSessionRoute(route.path)) rightPanel.reveal('terminal')
+})
 const route = useRoute()
 useUpdateAnnouncements()
 const isSettings = computed(() => isSettingsRoute(route.path))
@@ -33,7 +39,7 @@ const activeProjectName = computed(() => activeProjectPath.value.split('/').pop(
 
 function onKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 't' || e.key === 'T')) {
-    if (!terminalStore.isOpen || !terminalStore.focused) return
+    if (!terminalStore.focused) return
     e.preventDefault()
     terminalStore.addTab(activeProjectName.value)
   }
@@ -57,7 +63,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="flex-1 min-h-0 overflow-hidden">
             <RouterView />
           </div>
-          <TerminalPanel v-if="terminalStore.isOpen && !isSettings" />
+          <TerminalPanel v-if="terminalStore.isOpen && !isSettings && !isSessionRoute(route.path)" />
         </div>
       </SidebarInset>
       <BrowserPages />
