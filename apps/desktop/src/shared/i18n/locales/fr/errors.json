@@ -394,6 +394,7 @@
     "exitCodeUnavailable": "indisponible",
     "invalidTimeZone": "Fuseau horaire non valide",
     "duplicateStepId": "Identifiant d’étape en double",
-    "unknownInput": "Entrée inconnue « {key} »"
+    "unknownInput": "Entrée inconnue « {key} »",
+    "gateRejected": "L’approbation du workflow a été refusée"
   }
 }

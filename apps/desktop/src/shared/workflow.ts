@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { bindTranslate } from './i18n/messages'
 
+export const supportedWorkflowSteps = ['action', 'wait', 'agent', 'gate'] as const
+
 const identifier = z.string().regex(/^[a-zA-Z0-9_-]+$/)
 const values = z.record(z.string(), z.unknown())
 
@@ -52,7 +54,10 @@ export function createWorkflowDefinitionSchema(t: ReturnType<typeof bindTranslat
     allowOverlap: z.boolean().default(false),
   }).strict().superRefine((definition, context) => {
     const seen = new Set<string>()
-    definition.steps.forEach(({ id }, index) => {
+    definition.steps.forEach(({ id, type }, index) => {
+      if (!(supportedWorkflowSteps as readonly string[]).includes(type)) {
+        context.addIssue({ code: 'custom', path: ['steps', index, 'type'], message: t('errors.workflows.executorUnavailable', { step: type }) })
+      }
       if (seen.has(id)) {
         context.addIssue({ code: 'custom', path: ['steps', index, 'id'], message: t('errors.workflows.duplicateStepId') })
       }

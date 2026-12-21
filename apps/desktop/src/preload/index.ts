@@ -620,8 +620,11 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.policyTest, command, projectPath ?? null, roleId ?? null) as Promise<PolicyTestResult>,
   },
   workflows: {
-    start: (projectPath: string, id: string, inputs: Record<string, unknown>) =>
-      invoke(IPC_CHANNELS.workflowsStart, projectPath, id, inputs) as Promise<string>,
+    inspect: (projectPath: string) => invoke(IPC_CHANNELS.workflowsInspect, projectPath) as Promise<import('../shared/ipc-contract').WorkflowOverview>,
+    decide: (runId: string, stepId: string, attempt: number, approved: boolean) => invoke(IPC_CHANNELS.workflowsDecide, runId, stepId, attempt, approved) as Promise<boolean>,
+    cancel: (runId: string) => invoke(IPC_CHANNELS.workflowsCancel, runId) as Promise<boolean>,
+    start: (projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string) =>
+      invoke(IPC_CHANNELS.workflowsStart, projectPath, id, inputs, parentSessionId) as Promise<string>,
   },
   projectActions: {
     get: (projectPath: string) =>

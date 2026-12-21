@@ -1238,6 +1238,101 @@ function buildJobTools(callerId: string): SdkMcpToolDefinition<any>[] {
   ]
 }
 
+
+export interface ManagedAssignmentRequest {
+  key: string
+  title: string
+  assignment: string
+  sessionId?: string
+  harnessId?: 'claude-code' | 'codex' | 'opencode'
+  model?: string
+  isolation: 'shared' | 'worktree'
+  baseRef?: string
+}
+const assignmentView = (entry: ReturnType<typeof listAssignments>[number]) => ({
+  id: entry.id, sessionId: entry.workerSessionId, title: registry.getSession(entry.workerSessionId)?.title,
+  harnessId: registry.getSession(entry.workerSessionId)?.harnessId,
+  worktreePath: registry.getSession(entry.workerSessionId)?.worktreePath,
+  status: entry.status, result: entry.result,
+})
+
+/** Shared managed dispatch for chat tools and user-started workflows. */
+export async function dispatchSessionAssignments(parentId: string, assignments: ManagedAssignmentRequest[], authorized: () => boolean = () => true) {
+  const parent = registry.getSession(parentId)
+  if (!settingsStore.get().sessionOrchestrationEnabled || !parent || parent.parentSessionId || parent.agencyId || parent.agencyName || !authorized()) throw new Error(t('errors.workflows.executorUnavailable', { step: 'agent' }))
+  const parentSession = () => authorized() && registry.getSession(parentId)
+  const results = await Promise.all(assignments.map(async ({ key, title, assignment, sessionId, harnessId, model, isolation, baseRef }) => {
+    // Stable across a retry. Scope the dispatch key to its originating chat.
+    const hash = createHash('sha256').update(parent.localId).update('\0').update(key).digest('hex')
+    const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+    const existing = getAssignment(id)
+    if (existing) return { ...assignmentView(existing), reused: true }
+    if (sessionId && registry.getSession(sessionId)?.parentSessionId !== parent.localId) {
+      return { key, status: 'rejected', result: 'Choose a worker launched from this chat.' }
+    }
+    const pending = listAssignments(parent.localId).filter((entry) => entry.status === 'queued' || entry.status === 'running')
+    if (pending.length >= 4) return { key, status: 'rejected', result: 'Four assignments are already in flight. Collect results before dispatching more.' }
+
+    if (sessionId && (harnessId || model || isolation !== 'shared' || baseRef)) return { key, status: 'rejected', result: 'Follow-ups retain the worker target and workspace.' }
+    const workerId = sessionId ?? randomUUID()
+    queueAssignment(id, parent.localId, workerId)
+    const brief = `AgentKeeper assignment ${id} from the parent chat.\n\n${assignment}\n\nBefore ending this turn, call the AgentKeeper report_assignment tool with ID ${id}, an outcome of completed or blocked, and a concise result with evidence. Then give your usual reply in this chat.`
+    try {
+      const targetHarness = harnessId ?? (sessionId ? registry.getSession(sessionId)?.harnessId : parent.harnessId) ?? getHarness().id
+      if (targetHarness !== parent.harnessId && !(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode))) {
+        throw new Error(t('errors.orchestrator.restrictedDelegationTarget'))
+      }
+      if (model) {
+        const available = await getAvailableModels(targetHarness)
+        if (available.status !== 'ready' || !available.models.some(entry => entry.value === model)) throw new Error(t('errors.orchestrator.delegationModelUnavailable'))
+      }
+      if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
+      if (sessionId) {
+        const worker = registry.getSession(sessionId)
+        if (!(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode)) && worker?.permissionMode !== parent.permissionMode) throw new Error(t('errors.orchestrator.workerPermissionsDiffer'))
+        if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
+        try {
+          await sendInput(workerId, brief, undefined, { inputUuid: id })
+        } finally {
+          if (!parentSession() || getAssignment(id)?.status === 'interrupted') {
+            await interruptSession(workerId)
+            if (listQueued(workerId).some(message => message.id === id)) await removeQueued(id)
+            updateAssignment(id, workerId, 'interrupted', 'Assignment canceled during dispatch.')
+          }
+        }
+      } else {
+        let worktreePath = parent.worktreePath ?? undefined
+        if (isolation === 'worktree') {
+          if (isGeneralProject(parent.projectPath)) throw new Error(t('errors.orchestrator.worktreeIsolationRequiresGit'))
+          const wt = await createWorktree(parent.projectPath, { baseRef: baseRef ?? await worktreeHead(parent.worktreePath ?? parent.projectPath), branchRequest: `agentkeeper/delegate-${workerId.slice(0, 8)}`, createdBySession: parent.localId })
+          worktreePath = wt.path
+          setWorktreeOwner(wt.path, workerId)
+        }
+        if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
+        await startSession({
+          localId: workerId,
+          projectPath: parent.projectPath,
+          worktreePath,
+          initialPrompt: brief,
+          harnessId: targetHarness,
+          model: model ?? (targetHarness === parent.harnessId ? parent.model ?? undefined : undefined),
+          effort: targetHarness === parent.harnessId ? parent.effort ?? undefined : undefined,
+          permissionMode: targetHarness === parent.harnessId ? parent.permissionMode ?? undefined : undefined,
+          responseLanguage: parent.responseLanguage ?? undefined,
+        }, { parentSessionId: parent.localId, title, inputUuid: id })
+        if (!parentSession() || getAssignment(id)?.status === 'interrupted') {
+          await interruptSession(workerId)
+          updateAssignment(id, workerId, 'interrupted', 'Assignment canceled during launch.')
+        }
+      }
+    } catch (error) {
+      updateAssignment(id, workerId, 'failed', error instanceof Error ? error.message : String(error))
+    }
+    return assignmentView(getAssignment(id)!)
+  }))
+  return results
+}
+
 export function createProjectMcp(
   projectPath: string | null,
   callerId: string,
@@ -1268,12 +1363,7 @@ export function createProjectMcp(
       responseLanguage: session.responseLanguage, parentSessionId: session.parentSessionId,
       canAssignSessions: !!parentSession() })
   }))
-  const assignmentView = (entry: ReturnType<typeof listAssignments>[number]) => ({
-    id: entry.id, sessionId: entry.workerSessionId, title: registry.getSession(entry.workerSessionId)?.title,
-    harnessId: registry.getSession(entry.workerSessionId)?.harnessId,
-    worktreePath: registry.getSession(entry.workerSessionId)?.worktreePath,
-    status: entry.status, result: entry.result,
-  })
+
 
   if (registry.getSession(callerId)?.parentSessionId) {
     tools.push(tool(
@@ -1320,75 +1410,7 @@ export function createProjectMcp(
       async ({ assignments }) => {
         const parent = parentSession()
         if (!parent) return errorResult('Assignments require the Session orchestration preview and an active top-level solo chat.')
-        const results = await Promise.all(assignments.map(async ({ key, title, assignment, sessionId, harnessId, model, isolation, baseRef }) => {
-          // Stable across a retry. Scope the dispatch key to its originating chat.
-          const hash = createHash('sha256').update(parent.localId).update('\0').update(key).digest('hex')
-          const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
-          const existing = getAssignment(id)
-          if (existing) return { ...assignmentView(existing), reused: true }
-          if (sessionId && registry.getSession(sessionId)?.parentSessionId !== parent.localId) {
-            return { key, status: 'rejected', result: 'Choose a worker launched from this chat.' }
-          }
-          const pending = listAssignments(parent.localId).filter((entry) => entry.status === 'queued' || entry.status === 'running')
-          if (pending.length >= 4) return { key, status: 'rejected', result: 'Four assignments are already in flight. Collect results before dispatching more.' }
-
-          if (sessionId && (harnessId || model || isolation !== 'shared' || baseRef)) return { key, status: 'rejected', result: 'Follow-ups retain the worker target and workspace.' }
-          const workerId = sessionId ?? randomUUID()
-          queueAssignment(id, parent.localId, workerId)
-          const brief = `AgentKeeper assignment ${id} from the parent chat.\n\n${assignment}\n\nBefore ending this turn, call the AgentKeeper report_assignment tool with ID ${id}, an outcome of completed or blocked, and a concise result with evidence. Then give your usual reply in this chat.`
-          try {
-            const targetHarness = harnessId ?? (sessionId ? registry.getSession(sessionId)?.harnessId : parent.harnessId) ?? getHarness().id
-            if (targetHarness !== parent.harnessId && !(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode))) {
-              throw new Error(t('errors.orchestrator.restrictedDelegationTarget'))
-            }
-            if (model) {
-              const available = await getAvailableModels(targetHarness)
-              if (available.status !== 'ready' || !available.models.some(entry => entry.value === model)) throw new Error(t('errors.orchestrator.delegationModelUnavailable'))
-            }
-            if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
-            if (sessionId) {
-              const worker = registry.getSession(sessionId)
-              if (!(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode)) && worker?.permissionMode !== parent.permissionMode) throw new Error(t('errors.orchestrator.workerPermissionsDiffer'))
-              if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
-              try {
-                await sendInput(workerId, brief, undefined, { inputUuid: id })
-              } finally {
-                if (!parentSession() || getAssignment(id)?.status === 'interrupted') {
-                  await interruptSession(workerId)
-                  if (listQueued(workerId).some(message => message.id === id)) await removeQueued(id)
-                  updateAssignment(id, workerId, 'interrupted', 'Assignment canceled during dispatch.')
-                }
-              }
-            } else {
-              let worktreePath = parent.worktreePath ?? undefined
-              if (isolation === 'worktree') {
-                if (isGeneralProject(parent.projectPath)) throw new Error(t('errors.orchestrator.worktreeIsolationRequiresGit'))
-                const wt = await createWorktree(parent.projectPath, { baseRef: baseRef ?? await worktreeHead(parent.worktreePath ?? parent.projectPath), branchRequest: `agentkeeper/delegate-${workerId.slice(0, 8)}`, createdBySession: parent.localId })
-                worktreePath = wt.path
-                setWorktreeOwner(wt.path, workerId)
-              }
-              if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
-              await startSession({
-                localId: workerId,
-                projectPath: parent.projectPath,
-                worktreePath,
-                initialPrompt: brief,
-                harnessId: targetHarness,
-                model: model ?? (targetHarness === parent.harnessId ? parent.model ?? undefined : undefined),
-                effort: targetHarness === parent.harnessId ? parent.effort ?? undefined : undefined,
-                permissionMode: targetHarness === parent.harnessId ? parent.permissionMode ?? undefined : undefined,
-                responseLanguage: parent.responseLanguage ?? undefined,
-              }, { parentSessionId: parent.localId, title, inputUuid: id })
-              if (!parentSession() || getAssignment(id)?.status === 'interrupted') {
-                await interruptSession(workerId)
-                updateAssignment(id, workerId, 'interrupted', 'Assignment canceled during launch.')
-              }
-            }
-          } catch (error) {
-            updateAssignment(id, workerId, 'failed', error instanceof Error ? error.message : String(error))
-          }
-          return assignmentView(getAssignment(id)!)
-        }))
+        const results = await dispatchSessionAssignments(parent.localId, assignments, () => !!parentSession())
         return json(results)
       },
     ))

@@ -166,5 +166,12 @@
     "reopen": "Reopen",
     "uncollected": "Uncollected",
     "inventoryError": "File inventory failed (git exit {code}); preview is incomplete."
+  },
+  "workflows": {
+    "title": "Workflows",
+    "inputs": "Inputs (JSON)",
+    "start": "Start",
+    "approve": "Approve",
+    "reject": "Reject"
   }
 }

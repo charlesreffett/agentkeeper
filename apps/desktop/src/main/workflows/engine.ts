@@ -64,6 +64,7 @@ export interface WorkflowStepContext {
   parameters: Values
   outputs: Values
   signal: AbortSignal
+  attempt: number
   checkpoint: unknown
   wait: (checkpoint: unknown) => void
 }
@@ -147,6 +148,24 @@ export class WorkflowEngine {
     }, { behavior: 'immediate' })
     if (changed) this.active.get(id)?.abort()
     return changed
+  }
+
+  list(projectPath: string): Run[] {
+    return getDb().select().from(workflowRuns).where(eq(workflowRuns.projectIdentity, canonicalPath(projectPath))).orderBy(desc(workflowRuns.startedAt)).limit(50).all()
+  }
+
+  decideGate(id: string, stepId: string, attempt: number, approved: boolean): boolean {
+    return getDb().transaction((tx) => {
+      const run = tx.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
+      if (!run || run.status !== 'waiting') return false
+      const definition = workflowDefinitionSchema.parse(JSON.parse(run.definition))
+      if (!definition.steps.some(step => step.id === stepId && step.type === 'gate')) return false
+      const key = and(eq(workflowSteps.runId, id), eq(workflowSteps.stepId, stepId), eq(workflowSteps.attempt, attempt), eq(workflowSteps.status, 'waiting'))
+      const row = tx.select().from(workflowSteps).where(key).get()
+      if (!row || row.superseded || (row.output && JSON.parse(row.output).decision !== undefined)) return false
+      tx.update(workflowSteps).set({ output: JSON.stringify({ ...(row.output ? JSON.parse(row.output) : {}), decision: approved, decidedAt: Date.now() }) }).where(key).run()
+      return true
+    }, { behavior: 'immediate' })
   }
 
   async retryFromStep(id: string, stepId: string): Promise<void> {
@@ -305,8 +324,8 @@ export class WorkflowEngine {
             const stepSignal = step.timeoutSec
               ? AbortSignal.any([signal, AbortSignal.timeout(Math.min(2_147_483_647, Math.ceil(step.timeoutSec * 1000)))])
               : signal
-            const executing = this.execute({
-              run: { ...run, planId: plan.id }, step, outputs, signal: stepSignal,
+            const context: WorkflowStepContext = {
+              run: { ...run, planId: plan.id }, step, attempt, outputs, signal: stepSignal,
               parameters: renderWorkflowValue(step.with, inputs, outputs) as Values,
               checkpoint: waiting && previous?.output != null ? JSON.parse(previous.output) : undefined,
               wait: (value) => {
@@ -316,7 +335,19 @@ export class WorkflowEngine {
                   tx.update(workflowRuns).set({ status: 'waiting' }).where(eq(workflowRuns.id, run.id)).run()
                 })
               },
-            })
+            }
+            const executing = step.type === 'gate' ? (async () => {
+              const saved = waiting && previous?.output ? JSON.parse(previous.output) : {}
+              context.wait({ prompt: context.parameters.prompt, ...saved })
+              for (;;) {
+                stepSignal.throwIfAborted()
+                const row = db.select().from(workflowSteps).where(key).get()
+                const decision = row?.output ? JSON.parse(row.output) : {}
+                if (decision.decision === true) return decision
+                if (decision.decision === false) throw new Error(t('errors.workflows.gateRejected'))
+                await delay(250, undefined, { signal: stepSignal })
+              }
+            })() : this.execute(context)
             unsettled.set(run.id, executing)
             const release = () => unsettled.delete(run.id)
             void executing.then(release, release)
@@ -337,7 +368,7 @@ export class WorkflowEngine {
         } catch (error) {
           if (signal.aborted) return
           status = 'failed'
-          finish(status, null, error instanceof Error ? error.message : String(error))
+          finish(status, step.type === 'gate' ? (db.select().from(workflowSteps).where(key).get()?.output ?? null) : null, error instanceof Error ? error.message : String(error))
         }
         if (signal.aborted) return
         const exhausted = status === 'failed' && (unsettled.has(run.id) || attempt - retryBoundary > (step.retry?.max ?? 0))

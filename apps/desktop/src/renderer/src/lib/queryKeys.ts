@@ -1,4 +1,5 @@
 export const queryKeys = {
+  workflows: { overview: (path: string) => ['workflows', path] as const },
   reviewNotes: { list: (session: string) => ['reviewNotes', session] as const },
   diffs: {
     all: () => ['diffs'] as const,

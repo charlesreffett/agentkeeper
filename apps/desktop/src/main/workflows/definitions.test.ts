@@ -50,3 +50,11 @@ describe('workflow definitions', () => {
     expect(() => renderWorkflowValue('${{ inputs.constructor }}', {}, {})).toThrow('Unknown workflow expression')
   })
 })
+
+it('reports unavailable executors during authoring', () => {
+  for (const type of ['agency', 'plugin', 'cleanup']) {
+    const file = parseWorkflow(source.replace('type: action', `type: ${type}`), { id: 'unsupported', scope: 'project', path: 'test.md' })
+    expect(file.definition).toBeNull()
+    expect(file.errors.join(' ')).toContain('executor unavailable')
+  }
+})

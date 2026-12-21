@@ -166,5 +166,12 @@
     "reopen": "Rouvrir",
     "uncollected": "Non récupéré",
     "inventoryError": "Échec de l’inventaire des fichiers (code git {code}) ; aperçu incomplet."
+  },
+  "workflows": {
+    "title": "Flux de travail",
+    "inputs": "Entrées (JSON)",
+    "start": "Démarrer",
+    "approve": "Approuver",
+    "reject": "Refuser"
   }
 }

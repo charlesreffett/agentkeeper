@@ -166,5 +166,12 @@
     "reopen": "Reabrir",
     "uncollected": "Sin recopilar",
     "inventoryError": "Falló el inventario de archivos (salida de git {code}); la vista previa está incompleta."
+  },
+  "workflows": {
+    "title": "Flujos",
+    "inputs": "Entradas (JSON)",
+    "start": "Iniciar",
+    "approve": "Aprobar",
+    "reject": "Rechazar"
   }
 }

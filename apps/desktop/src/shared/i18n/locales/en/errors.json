@@ -394,6 +394,7 @@
     "exitCodeUnavailable": "unavailable",
     "invalidTimeZone": "Invalid time zone",
     "duplicateStepId": "Duplicate step ID",
-    "unknownInput": "Unknown input \"{key}\""
+    "unknownInput": "Unknown input \"{key}\"",
+    "gateRejected": "Workflow approval was rejected"
   }
 }
