@@ -11,6 +11,19 @@
     "blocked": "En attente"
   },
   "delegation": {
+    "lead": "Agent principal",
+    "returnToLead": "Revenir à l’agent principal",
+    "summary": "Délégations : {running} en cours · {attention} nécessitent une intervention · {results} résultats à récupérer",
+    "activityError": "Impossible de charger l’activité des délégations. Nouvelle tentative…",
+    "uncollected": "En attente de récupération",
+    "assignmentStatus": {
+      "queued": "En file d’attente",
+      "running": "En cours",
+      "completed": "Terminée",
+      "blocked": "Informations requises",
+      "failed": "Échec",
+      "interrupted": "Interrompue"
+    },
     "title": "Agents délégués",
     "activeCount": "{count} en cours",
     "waitingCount": "{count} en attente"

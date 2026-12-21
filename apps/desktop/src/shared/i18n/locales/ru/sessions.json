@@ -11,6 +11,19 @@
     "blocked": "Ожидание"
   },
   "delegation": {
+    "lead": "Ведущий агент",
+    "returnToLead": "Вернуться к ведущему агенту",
+    "summary": "Задания: в работе — {running} · требуют внимания — {attention} · результатов к получению — {results}",
+    "activityError": "Не удалось загрузить активность заданий. Повторная попытка…",
+    "uncollected": "Ожидает получения",
+    "assignmentStatus": {
+      "queued": "В очереди",
+      "running": "В работе",
+      "completed": "Завершено",
+      "blocked": "Нужны данные",
+      "failed": "Ошибка",
+      "interrupted": "Прервано"
+    },
     "title": "Агенты",
     "activeCount": "В работе: {count}",
     "waitingCount": "В ожидании: {count}"

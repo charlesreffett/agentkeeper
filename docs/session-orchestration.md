@@ -26,6 +26,20 @@ available. `cancel_assignments` stops selected pending assignments. Follow-ups u
 `assign_sessions` with a new key and the existing worker's `sessionId`; target and
 workspace options cannot be changed on a follow-up.
 
+## Lead and assignment activity
+
+The Agents panel pins the lead above managed child chats. From a child, **Return
+to lead** opens its originating conversation; siblings remain accessible in the
+same panel. The managed summary separates running assignments, workers needing
+attention (including pending approvals, failures, and interrupted outcomes), and
+completed results awaiting collection by the lead. Native workers retain their
+own status rows.
+
+Expand an outcome under its worker to inspect the saved report and assignment
+creation time. Viewing a report does not collect it or accept the overall task.
+A follow-up on the same worker keeps earlier outcomes available. Activity refreshes
+while the panel is open; a failed refresh shows an explicit retrying state.
+
 ## Managed worker targets
 
 Call `delegation_capabilities` before selecting a different harness or model.

@@ -22,6 +22,15 @@ export function isGeneralProject(projectPath: string | null | undefined): projec
   return !projectPath
 }
 
+export interface AssignmentActivity {
+  id: string
+  workerSessionId: string
+  status: 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted'
+  delivery: 'pending' | 'collected' | 'dispatched' | 'suppressed'
+  result: string | null
+  createdAt: number
+}
+
 // ─── Attachments ────────────────────────────────────────────────────────────
 
 export interface Attachment {
@@ -1770,6 +1779,7 @@ export interface AgentKeeperApi {
     onStats: (callback: (stats: LiveSessionStats) => void) => () => void
     onCreated: (callback: (localId: string) => void) => () => void
     onDeleted: (callback: (localId: string) => void) => () => void
+    assignmentActivity: (parentId: string) => Promise<AssignmentActivity[]>
     listPersisted: (projectPath: string | null) => Promise<Session[]>
     getByLocalId: (localId: string) => Promise<Session | null>
     resume: (localId: string) => Promise<string>
@@ -2244,6 +2254,7 @@ export const IPC_CHANNELS = {
   pluginsInvoke: 'plugins:invoke',
   pluginsGetRendererBundle: 'plugins:getRendererBundle',
   remotesDetect: 'remotes:detect',
+  sessionsAssignmentActivity: 'sessions:assignmentActivity',
   sessionsListPersisted: 'sessions:listPersisted',
   sessionsGetByLocalId: 'sessions:getByLocalId',
   sessionsResume: 'sessions:resume',

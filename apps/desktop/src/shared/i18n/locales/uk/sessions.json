@@ -11,6 +11,19 @@
     "blocked": "Офіціант"
   },
   "delegation": {
+    "lead": "Провідний агент",
+    "returnToLead": "Повернутися до провідного агента",
+    "summary": "Завдання: у роботі — {running} · потребують уваги — {attention} · результатів до отримання — {results}",
+    "activityError": "Не вдалося завантажити активність завдань. Повторна спроба…",
+    "uncollected": "Очікує отримання",
+    "assignmentStatus": {
+      "queued": "У черзі",
+      "running": "У роботі",
+      "completed": "Завершено",
+      "blocked": "Потрібні дані",
+      "failed": "Помилка",
+      "interrupted": "Перервано"
+    },
     "title": "Агенти",
     "activeCount": "У роботі: {count}",
     "waitingCount": "В очікуванні: {count}"

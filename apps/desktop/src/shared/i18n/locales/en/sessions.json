@@ -12,6 +12,19 @@
   },
   "delegation": {
     "title": "Agents",
+    "lead": "Lead",
+    "returnToLead": "Return to lead",
+    "summary": "Managed: {running} running · {attention} need attention · {results} results to collect",
+    "activityError": "Could not load assignment activity. Retrying…",
+    "uncollected": "Awaiting collection",
+    "assignmentStatus": {
+      "queued": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "blocked": "Needs input",
+      "failed": "Failed",
+      "interrupted": "Interrupted"
+    },
     "activeCount": "{count} active",
     "waitingCount": "{count} waiting"
   },
