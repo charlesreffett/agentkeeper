@@ -13,6 +13,8 @@ if (!app.isPackaged) {
 }
 app.name = 'AgentKeeper'
 import path from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { developmentDataPath } from './development-data-path'
 import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -54,9 +56,15 @@ import { buildAppMenu } from './app-menu'
 import { initialWindowAppearance } from './window-appearance'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const devUserDataPath = process.env['AGENTKEEPER_USER_DATA_DIR']
-if (!app.isPackaged && devUserDataPath) {
-  app.setPath('userData', path.resolve(devUserDataPath))
+const devUserDataPath = developmentDataPath({
+  packaged: app.isPackaged,
+  appPath: app.getAppPath(),
+  userDataPath: app.getPath('userData'),
+  override: process.env['AGENTKEEPER_USER_DATA_DIR'],
+})
+if (devUserDataPath) {
+  mkdirSync(devUserDataPath, { recursive: true })
+  app.setPath('userData', devUserDataPath)
   console.info(`[startup] Using development data directory: ${app.getPath('userData')}`)
 }
 initLocale()
