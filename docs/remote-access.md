@@ -178,3 +178,27 @@ After `pnpm build`, from `apps/desktop`:
 node scripts/remote-e2e.cjs          # real app, temporary profile
 node scripts/remote-e2e.cjs --live   # also starts a real Claude session
 ```
+
+## Compatibility and reconnection
+
+Authenticated `/api/health` responses advertise application `protocolVersion`,
+`minProtocolVersion`, capabilities, and `controlReplay: false`. MCP clients can
+read the same contract with `connection_capabilities`; MCP transport negotiation
+remains separate. Version 1 is the current application contract. Requests that
+supply an unsupported `X-AgentKeeper-Protocol` receive HTTP 426 before dispatch,
+including WebSocket upgrades. Headerless older clients remain supported by the
+desktop; the updated phone requires a version-1 desktop when pairing/connecting.
+
+The phone retries session/list subscriptions with bounded exponential backoff.
+A successful transport ping precedes the connected indicator, and a new
+subscription refreshes session details, history, queue, plan, approvals, and
+status from desktop state. While disconnected, the session view labels displayed
+content as saved state. Periodic pings close unresponsive session/list sockets.
+Harness-update subscriptions reconnect and receive a fresh desktop snapshot.
+Old connection termination callbacks cannot close a replacement connection.
+
+Only subscriptions reconnect automatically. Control requests perform a protocol
+health check first and are never automatically replayed. A dropped response or
+server failure after a control request reports that its outcome may be unknown;
+inspect refreshed desktop state before explicitly retrying. Authentication and
+protocol incompatibility stop the session/list retry loop and display the error.

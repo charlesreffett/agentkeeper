@@ -603,3 +603,11 @@ export async function getPlanById(id: string) {
 export function listRuntimes() {
   return listActiveSessions().map(({ workItem: _workItem, ...runtime }) => runtime)
 }
+
+/** Application contract, separate from MCP transport negotiation. */
+export function connectionCapabilities() {
+  return { protocolVersion: 1, minProtocolVersion: 1, capabilities: ['authoritative-refresh', 'subscriptions', 'no-control-replay'], controlReplay: false }
+}
+export function acceptsProtocol(version: string | undefined): boolean {
+  return version === undefined || version === '1'
+}

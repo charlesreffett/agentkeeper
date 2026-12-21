@@ -306,6 +306,7 @@ struct StreamEnvelope: Codable {
 }
 
 enum SessionStreamItem {
+    case connected
     case event(LiveEvent)
     case queue(QueueUpdate)
     case usageLimit(UsageLimitUpdate)

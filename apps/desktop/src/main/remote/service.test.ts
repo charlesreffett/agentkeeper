@@ -173,3 +173,12 @@ it('limits projects to registered ones', () => {
   expect(service.requireProject('/repo')).toBe('/repo')
   expect(() => service.requireProject('/etc')).toThrow(status(404))
 })
+
+it('advertises application compatibility and never promises control replay', async () => {
+  const { connectionCapabilities, acceptsProtocol } = await import('./service')
+  expect(connectionCapabilities()).toMatchObject({ protocolVersion: 1, minProtocolVersion: 1, controlReplay: false })
+  expect(acceptsProtocol('1')).toBe(true)
+  expect(acceptsProtocol(undefined)).toBe(true)
+  expect(acceptsProtocol('2')).toBe(false)
+  expect(acceptsProtocol('')).toBe(false)
+})

@@ -124,7 +124,7 @@ struct SessionDetailView: View {
                 HStack {
                     Text("Disconnected").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Retry") { Task { await startWebSocket() } }
+                    Text("Showing saved state")
                         .font(.caption)
                 }
                 .padding(8)
@@ -879,13 +879,32 @@ struct SessionDetailView: View {
     }
 
     private func startWebSocket() async {
+        var backoff: UInt64 = 1
+        while !Task.isCancelled {
+            do {
+                _ = try await client.health()
+                await consumeWebSocket()
+            } catch let failure as APIError {
+                wsState = .disconnected
+                self.error = failure.errorDescription
+                if !failure.isConnectionFailure { return }
+            } catch {
+                wsState = .disconnected
+                self.error = error.localizedDescription
+            }
+            if Task.isCancelled { return }
+            do { try await Task.sleep(nanoseconds: backoff * 1_000_000_000) } catch { return }
+            backoff = min(30, backoff * 2)
+        }
+    }
+
+    private func consumeWebSocket() async {
         wsState = .connecting
         let stream = await wsClient.connect(
             baseURL: config.baseURL,
             secretKey: config.secretKey,
             sessionId: session.localId
         )
-        wsState = .connected
         // Queue, plan and status changes made while disconnected never arrive as pushes.
         await reloadQueue()
         await reloadPlan()
@@ -899,6 +918,17 @@ struct SessionDetailView: View {
         for await item in stream {
             let event: LiveEvent
             switch item {
+            case .connected:
+                do { _ = try await client.getSession(id: session.localId) }
+                catch { self.error = error.localizedDescription; wsState = .disconnected; return }
+                await loadDetail()
+                await reloadQueue()
+                await reloadPlan()
+                await reloadApprovals()
+                await refreshLatest()
+                wsState = .connected
+                self.error = nil
+                continue
             case .queue(let update):
                 queuesByAgent[update.agentLocalId] = update.messages.isEmpty ? nil : update.messages
                 continue
