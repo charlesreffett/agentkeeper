@@ -64,7 +64,8 @@
     "more": "Más acciones",
     "history": "Historial de ejecuciones",
     "runningCount": "{count} en curso | {count} en curso",
-    "startFailed": "No se pudo iniciar {action}."
+    "startFailed": "No se pudo iniciar {action}.",
+    "setupFailed": "Error de preparación · Ver salida y reintentar"
   },
   "status": {
     "running": "En curso",
@@ -86,7 +87,12 @@
     "empty": "Todavía no se ha ejecutado ninguna acción en este worktree.",
     "exit": "salida {code}",
     "stop": "Detener",
-    "noOutput": "(sin salida)"
+    "noOutput": "(sin salida)",
+    "historical": "Histórico",
+    "unknownRevision": "Revisión no disponible",
+    "retry": "Reintentar",
+    "noWorkspaceRun": "No hay ninguna ejecución de acción en este espacio de trabajo.",
+    "captureLimit": "Esta ejecución ya tiene 10 capturas. Inicia otra verificación para adjuntar más."
   },
   "settings": {
     "project": "Proyecto",

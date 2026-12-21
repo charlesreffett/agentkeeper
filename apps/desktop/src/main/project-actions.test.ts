@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
@@ -36,6 +36,8 @@ vi.mock('./terminal', () => {
 import { getRawSqlite, initDb } from './db/index'
 import {
   appendTail,
+  workspaceRevision,
+  attachBrowserEvidence,
   cancelRun,
   copyFromMainCheckout,
   listRuns,
@@ -143,7 +145,7 @@ describe('tasks', () => {
     const run = await runAction({ projectPath: project, worktreePath: worktree, actionId: 'check', trigger: 'agent', agentLocalId: null })
     expect(run).toMatchObject({ status: 'failed', exitCode: 3, trigger: 'agent' })
     expect(run.outputTail).toMatch(/offset=\d+ action=check x=y/)
-    expect(listRuns({ worktreePath: worktree })[0]).toMatchObject({ id: run.id, status: 'failed', exitCode: 3 })
+    expect((await listRuns({ worktreePath: worktree }))[0]).toMatchObject({ id: run.id, status: 'failed', exitCode: 3 })
   })
 
   it('runs in a subdirectory and rejects one that escapes through a symlink', async () => {
@@ -153,7 +155,9 @@ describe('tasks', () => {
     await trustCurrent()
     const sub = await runAction({ projectPath: project, worktreePath: worktree, actionId: 'sub', trigger: 'user' })
     expect(sub.outputTail.trim().endsWith(path.join(worktree, 'pkg'))).toBe(true)
-    await expect(runAction({ projectPath: project, worktreePath: worktree, actionId: 'away', trigger: 'user' })).rejects.toThrow(/outside the worktree/)
+    const rejected = await runAction({ projectPath: project, worktreePath: worktree, actionId: 'away', trigger: 'user' })
+    expect(rejected.status).toBe('failed')
+    expect(rejected.outputTail).toMatch(/outside the worktree/)
   })
 
   it('times out and cancels', async () => {
@@ -192,7 +196,7 @@ describe('servers', () => {
     const second = await startAction({ projectPath: project, worktreePath: worktree, actionId: 'dev', trigger: 'user' })
     expect(second.run.id).toBe(first.run.id)
     cancelRun(first.run.id)
-    await vi.waitFor(() => expect(listRuns({ worktreePath: worktree })[0]!.status).toBe('cancelled'), { timeout: 10_000 })
+    await vi.waitFor(async () => expect((await listRuns({ worktreePath: worktree }))[0]!.status).toBe('cancelled'), { timeout: 10_000 })
   }, 30_000)
 })
 
@@ -256,5 +260,43 @@ describe('lifecycle hooks', () => {
     const report = await runWorktreeRemovingHooks(project, worktree)
     expect(report.outcome).toBe('failed')
     expect(report.runs[0]).toMatchObject({ actionId: 'cleanup', exitCode: 2 })
+  })
+})
+
+
+describe('verification receipts', () => {
+  it('tracks committed, dirty, and untracked workspace revisions', async () => {
+    const git = (...args: string[]) => execFileSync('git', ['-C', worktree, ...args])
+    git('init'); git('config', 'user.email', 'test@example.com'); git('config', 'user.name', 'Test')
+    fs.writeFileSync(path.join(worktree, 'app.txt'), 'one')
+    git('add', '.'); git('commit', '-m', 'initial')
+    const clean = await workspaceRevision(worktree)
+    expect(clean).toBeTruthy()
+    writeConfig({ check: { run: 'true' } })
+    await trustCurrent()
+    const checked = await runAction({ projectPath: project, worktreePath: worktree, actionId: 'check', trigger: 'user' })
+    expect((await listRuns({ worktreePath: worktree })).find(run => run.id === checked.id)?.historical).toBe(false)
+    fs.writeFileSync(path.join(worktree, 'app.txt'), 'two')
+    expect(await workspaceRevision(worktree)).not.toBe(clean)
+    expect((await listRuns({ worktreePath: worktree })).find(run => run.id === checked.id)?.historical).toBe(true)
+    fs.writeFileSync(path.join(worktree, 'app.txt'), 'one')
+    expect(await workspaceRevision(worktree)).toBe(clean)
+    fs.writeFileSync(path.join(worktree, 'new.txt'), 'untracked')
+    expect(await workspaceRevision(worktree)).not.toBe(clean)
+  })
+
+  it('persists pre-spawn failures and permits retry after the workspace is repaired', async () => {
+    writeConfig({ setup: { run: 'echo repaired', cwd: 'missing' } })
+    await trustCurrent()
+    const failed = await runAction({ projectPath: project, worktreePath: worktree, actionId: 'setup', trigger: 'user' })
+    expect(failed.status).toBe('failed')
+    expect((await listRuns({ worktreePath: worktree }))[0]!.outputTail).toBeTruthy()
+    fs.mkdirSync(path.join(worktree, 'missing'))
+    const retried = await runAction({ projectPath: project, worktreePath: worktree, actionId: 'setup', trigger: 'user' })
+    expect(retried.status).toBe('succeeded')
+    const evidence = { revision: null, url: 'http://localhost:3000', capturedAt: Date.now(), sessionLocalId: 'worker', tabId: 'tab', screenshot: 'png', consoleErrors: ['error'], networkErrors: [] }
+    expect(() => attachBrowserEvidence(retried.id, project, evidence)).toThrow()
+    attachBrowserEvidence(retried.id, worktree, evidence)
+    expect((await listRuns({ worktreePath: worktree })).find(r => r.id === retried.id)?.evidence).toEqual([evidence])
   })
 })

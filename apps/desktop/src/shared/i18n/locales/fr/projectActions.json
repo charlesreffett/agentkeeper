@@ -64,7 +64,8 @@
     "more": "Autres actions",
     "history": "Historique des exécutions",
     "runningCount": "{count} en cours | {count} en cours",
-    "startFailed": "Impossible de lancer {action}."
+    "startFailed": "Impossible de lancer {action}.",
+    "setupFailed": "Échec de la préparation · Voir la sortie et réessayer"
   },
   "status": {
     "running": "En cours",
@@ -86,7 +87,12 @@
     "empty": "Aucune action n'a encore été exécutée dans ce worktree.",
     "exit": "code de sortie {code}",
     "stop": "Arrêter",
-    "noOutput": "(aucune sortie)"
+    "noOutput": "(aucune sortie)",
+    "historical": "Historique",
+    "unknownRevision": "Révision indisponible",
+    "retry": "Réessayer",
+    "noWorkspaceRun": "Aucune exécution d’action dans cet espace de travail.",
+    "captureLimit": "Cette exécution contient déjà 10 captures. Lancez une nouvelle vérification pour en joindre d’autres."
   },
   "settings": {
     "project": "Projet",

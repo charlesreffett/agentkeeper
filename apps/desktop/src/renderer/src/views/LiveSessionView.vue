@@ -1086,6 +1086,7 @@ const streamingEventUuid = computed((): string | undefined => {
           <ProjectActionsBar
             v-if="rootSession?.projectPath && !isGeneralProject(rootSession.projectPath)"
             class="ml-auto shrink-0"
+            :session-local-id="rootSession.localId"
             :project-path="rootSession.projectPath"
             :worktree-path="rootSession.worktreePath ?? rootSession.projectPath"
           />

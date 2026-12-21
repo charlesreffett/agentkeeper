@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
           class="max-w-28 shrink-0 truncate text-xs"
           :class="isAgentTab ? 'font-medium text-primary' : 'text-muted-foreground'"
           :title="isAgentTab ? t('shell.browser.agentProfileHint') : t('shell.browser.userProfileHint')"
-        >{{ isAgentTab ? t('shell.browser.agentProfile') : t('shell.browser.userProfile') }}</span>
+        >{{ isAgentTab ? `${t('shell.browser.agentProfile')} · ${active?.sessionLocalId}` : t('shell.browser.userProfile') }}</span>
       </form>
 
       <Button variant="ghost" size="icon" class="size-7" :class="picking && 'bg-accent text-accent-foreground'" :disabled="!active || !!active.error" :aria-pressed="!!picking" :title="t('shell.browser.pick')" :aria-label="t('shell.browser.pick')" @click="pick"><SquareMousePointer /></Button>

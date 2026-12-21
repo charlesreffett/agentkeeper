@@ -36,6 +36,7 @@ export function useActionRuns(worktreePath: MaybeRefOrGetter<string | null | und
     queryKey: computed(() => queryKeys.projectActions.runs(path.value)),
     queryFn: () => window.agentkeeper.projectActions.listRuns({ worktreePath: path.value!, limit: 50 }),
     enabled: computed(() => !!path.value),
+    refetchInterval: 10_000,
   })
   const off = window.agentkeeper.projectActions.onRunChanged((run) => {
     if (run.worktreePath !== path.value) return
@@ -47,6 +48,7 @@ export function useActionRuns(worktreePath: MaybeRefOrGetter<string | null | und
       next[index] = run
       return next
     })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.projectActions.runs(path.value) })
   })
   onScopeDispose(off)
   const runs = computed<ActionRun[]>(() => query.data.value ?? [])
