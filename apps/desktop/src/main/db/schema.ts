@@ -341,7 +341,7 @@ export const reviewNotes = sqliteTable('review_notes', {
   side: text('side').$type<'old' | 'new'>().notNull(),
   snippet: text('snippet').notNull(),
   body: text('body').notNull(),
-  status: text('status').$type<'draft' | 'sent' | 'resolved' | 'archived'>().notNull().default('draft'),
+  status: text('status').$type<'draft' | 'sent' | 'addressed' | 'reopened' | 'resolved' | 'archived'>().notNull().default('draft'),
   createdAt: integer('created_at').notNull(),
   sentAt: integer('sent_at'),
 })

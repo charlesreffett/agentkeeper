@@ -7,7 +7,7 @@ export interface DiffResult { prefix: string; files: DiffFile[]; additions: numb
 export interface DiffCommit { sha: string; subject: string; timestamp: number }
 export interface TurnSnapshot { agentLocalId: string; turn: number; worktreePath: string; startRef: string | null; endRef: string | null; startedAt: number; endedAt: number | null; otherWritersDetected: boolean; skipReason: string | null }
 export interface ReviewNote {
-  id: string; sessionLocalId: string; agentLocalId: string | null; worktreePath: string; source: DiffSource; file: string; startLine: number; endLine: number; side: 'old' | 'new'; snippet: string; body: string; status: 'draft' | 'sent' | 'resolved' | 'archived'; createdAt: number; sentAt: number | null
+  id: string; sessionLocalId: string; agentLocalId: string | null; worktreePath: string; source: DiffSource; file: string; startLine: number; endLine: number; side: 'old' | 'new'; snippet: string; body: string; status: 'draft' | 'sent' | 'addressed' | 'reopened' | 'resolved' | 'archived'; createdAt: number; sentAt: number | null
 }
 export type NewReviewNote = Omit<ReviewNote, 'id' | 'status' | 'createdAt' | 'sentAt'>
 

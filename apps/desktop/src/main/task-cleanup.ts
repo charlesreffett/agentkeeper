@@ -1,3 +1,4 @@
+import { previewCleanupFiles } from './cleanup-file-preview'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -23,8 +24,8 @@ import {
   type WorktreeSafetyReasonCode,
 } from '../shared/ipc-contract'
 import { getDb, getRawSqlite } from './db/index'
-import { archiveReviewNotes, pruneTurnRefs } from './cleanup-artifacts'
-import { cleanupRuns } from './db/schema'
+import { pruneTurnRefs } from './cleanup-artifacts'
+import { cleanupRuns, sessionAssignments } from './db/schema'
 import * as registry from './session-registry'
 import {
   forgetSessionApprovals,
@@ -37,7 +38,7 @@ import {
 import { disposeAgencyRuntime, listBusyAgencyRuntimes } from './orchestrator'
 import { liveRunsIn, stopServersIn } from './project-actions'
 import { approvalBroker } from './approvals'
-import { completePlan, getPlan, listPlans, planSessionIds } from './plans'
+import { getPlan, listPlans, planSessionIds } from './plans'
 import {
   canonicalPath,
   getWorktreeRecord,
@@ -282,6 +283,35 @@ function evaluationOptions(sessionIds: string[]) {
   return { stoppingSessions: new Set(sessionIds), stopsServers: true, archiveUnmerged: true }
 }
 
+
+async function collectEvidence(resolved: ResolvedScope): Promise<NonNullable<CleanupReport['evidence']>> {
+  const sqlite = getRawSqlite()
+  const hasNotes = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name = 'review_notes'").get()
+  const feedback = hasNotes ? resolved.worktreePaths.flatMap(path =>
+    sqlite.prepare('SELECT * FROM review_notes WHERE worktree_path = ?').all(canonicalPath(path))) : []
+  const workers = resolved.sessionIds.length ? getDb().select().from(sessionAssignments)
+    .where(inArray(sessionAssignments.parentSessionId, resolved.sessionIds)).all() : []
+  const artifacts = []
+  for (const path of resolved.worktreePaths) {
+    const ids = registry.listSessions(resolved.projectPath)
+      .filter(s => samePath(s.worktreePath, path))
+      .flatMap(s => registry.listAgentsBySession(s.localId).map(a => a.localId))
+    const turnRefs = []
+    for (const id of ids) {
+      if (resolved.projectPath) turnRefs.push(...(await git(resolved.projectPath,
+        ['for-each-ref', '--format=%(refname)', `refs/agentkeeper/turns/${id}/`])).trim().split('\n').filter(Boolean))
+    }
+    const inventory = await previewCleanupFiles(path, ['ls-files', '-z', '--others', '--exclude-standard'])
+    const ignored = await previewCleanupFiles(path, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard'])
+    const modified = await previewCleanupFiles(path, ['ls-files', '-z', '--modified', '--deleted'])
+    artifacts.push({ path, turnRefs, files: [...inventory.files, ...ignored.files, ...modified.files],
+      fileCount: inventory.fileCount + ignored.fileCount + modified.fileCount,
+      error: [inventory.error, ignored.error, modified.error].filter(Boolean).join(' ') || undefined })
+
+  }
+  return { feedback: feedback as NonNullable<CleanupReport['evidence']>['feedback'], workers, artifacts }
+}
+
 export async function previewCleanup(scope: CleanupScope): Promise<CleanupPlan> {
   const resolved = await resolveScope(scope)
   if (resolved.projectPath && !isGeneralProject(resolved.projectPath)) await reconcileWorktrees(resolved.projectPath)
@@ -296,6 +326,7 @@ export async function previewCleanup(scope: CleanupScope): Promise<CleanupPlan> 
     worktrees,
     planId: resolved.planId,
     generatedAt: Date.now(),
+    evidence: await collectEvidence(resolved),
   }
 }
 
@@ -384,13 +415,7 @@ async function finishRemovedWorktree(state: RunState, projectPath: string, workt
     prunedTurnRefs = await pruneTurnRefs(projectPath, agentIds)
     journal(state, `${refKey}=${prunedTurnRefs}`)
   }
-  const noteKey = `archive-notes:${worktreePath}`
-  let archivedReviewNotes = journalCount(state, noteKey)
-  if (archivedReviewNotes === null) {
-    archivedReviewNotes = archiveReviewNotes(getRawSqlite(), worktreePath)
-    journal(state, `${noteKey}=${archivedReviewNotes}`)
-  }
-  return { prunedTurnRefs, archivedReviewNotes }
+  return { prunedTurnRefs, archivedReviewNotes: 0 }
 }
 
 async function cleanWorktree(
@@ -521,15 +546,6 @@ async function runCleanup(state: RunState): Promise<CleanupReport> {
       }
     }
 
-    if (resolved.planId && projectPath && !journalled(state, 'plan-complete')) {
-      progress({ runId: state.id, step: 'complete-plan', state: 'started' })
-      if (await completePlan(projectPath, resolved.planId)) state.report.planCompleted = resolved.planId
-      journal(state, 'plan-complete')
-      progress({ runId: state.id, step: 'complete-plan', state: 'finished' })
-    } else if (resolved.planId && journalled(state, 'plan-complete')) {
-      state.report.planCompleted = resolved.planId
-    }
-
     state.report.endedAt = Date.now()
     persist(state, 'completed')
     progress({ runId: state.id, step: 'done', state: 'finished' })
@@ -551,6 +567,8 @@ export async function executeCleanup(scope: CleanupScope, options: CleanupOption
     options,
     journal: [],
     report: {
+      handoff: options.handoff ?? { changes: '', checks: 'Not recorded', unresolvedDecisions: 'Review acceptance remains separate from cleanup', nextAction: 'Review preserved feedback and worker results' },
+      evidence: await collectEvidence(resolved),
       runId: '',
       scope,
       status: 'running',

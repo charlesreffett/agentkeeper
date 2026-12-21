@@ -501,17 +501,31 @@ export interface CleanupPlanSession {
   agents: Array<{ agentLocalId: string; label: string; status: string }>
 }
 
+export interface CleanupHandoff {
+  changes: string
+  checks: string
+  unresolvedDecisions: string
+  nextAction: string
+}
+export interface CleanupEvidence {
+  feedback: Array<{ id: string; worktree_path: string; status?: string; body?: string; snippet?: string; file?: string }>
+  workers: Array<{ id: string; workerSessionId: string; status: string; result: string | null; delivery: string }>
+  artifacts: Array<{ path: string; turnRefs: string[]; files: string[]; fileCount?: number; error?: string }>
+}
+
 export interface CleanupPlan {
   scope: CleanupScope
   projectPath: string | null
   sessions: CleanupPlanSession[]
   worktrees: WorktreeEvaluation[]
-  /** Plan marked complete when the cleanup finishes. */
+  /** Associated plan; cleanup never accepts or completes it. */
   planId: string | null
   generatedAt: number
+  evidence?: CleanupEvidence
 }
 
 export interface CleanupOptions {
+  handoff?: CleanupHandoff
   /** Worktrees the user chose to remove despite uncommitted or untracked files. */
   forcePaths?: string[]
   /** Push archive tags to the remote as well. */
@@ -537,6 +551,8 @@ export interface CleanupWorktreeReport {
 }
 
 export interface CleanupReport {
+  handoff?: CleanupHandoff
+  evidence?: CleanupEvidence
   runId: string
   scope: CleanupScope
   status: CleanupRunStatus

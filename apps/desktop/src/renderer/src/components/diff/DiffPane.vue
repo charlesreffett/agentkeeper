@@ -30,7 +30,7 @@ const commits = useDiffCommits(() => props.worktree)
 const sessions = useSessionStore()
 const sessionId = computed(() => sessions.currentSession?.localId ?? '')
 const review = useReviewNotes(sessionId)
-const drafts = computed(() => review.notes.data.value?.filter(note => note.status === 'draft') ?? [])
+const drafts = computed(() => review.notes.data.value?.filter(note => ['draft', 'reopened'].includes(note.status)) ?? [])
 const visibleNotes = computed(() => review.notes.data.value?.filter(note => note.status !== 'archived') ?? [])
 const selection = ref<{ file: DiffFile; side: 'old' | 'new'; start: number; end: number } | null>(null)
 const body = ref('')
@@ -251,7 +251,8 @@ watch(() => Math.max(0, ...(turns.data.value ?? []).map(turn => turn.endedAt ?? 
         <p class="font-mono truncate">{{ `${note.file}:${anchorReviewNote(note, diff.data.value?.files ?? []).line}` }} · {{ note.status }}</p>
         <p v-if="diff.data.value && anchorReviewNote(note, diff.data.value?.files ?? []).outdated" class="text-amber-500">{{ t('shell.diff.outdated') }}</p>
         <p class="whitespace-pre-wrap">{{ note.body }}</p>
-        <button v-if="note.status !== 'resolved'" class="underline" @click="review.setStatus.mutate({ id: note.id, status: 'resolved' })">{{ t('shell.diff.resolve') }}</button>
+        <button v-if="!['resolved', 'addressed'].includes(note.status)" class="underline" @click="review.setStatus.mutate({ id: note.id, status: 'addressed' })">{{ t('shell.diff.resolve') }}</button>
+        <button v-else class="underline" @click="review.setStatus.mutate({ id: note.id, status: 'reopened' })">Reopen</button>
       </div>
       <button v-if="drafts.length" class="border rounded px-2 py-1" :disabled="review.compose.isPending.value || !!store.pendingReview" @click="sendNotes">{{ t('shell.diff.sendNotes', { n: drafts.length }) }}</button>
     </div>
