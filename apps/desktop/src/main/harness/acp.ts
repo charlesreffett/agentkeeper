@@ -13,6 +13,7 @@ import { readAcpUpdatesFile } from './acp-transcript'
 import { acpApprovalRequest } from './protocol-approvals'
 import { grokAuthDetail, grokUsageReader } from './grok-usage'
 import { t } from '../translate'
+import { prepareAcpMcp } from './acp-mcp'
 import { harnessExitText } from './limit-labels'
 
 const execFileAsync = promisify(execFile)
@@ -116,11 +117,11 @@ class AcpConnection {
 const ACP_LOAD_TIMEOUT_MS = 30_000
 
 type AcpHarnessConfig = {
-  id: 'cursor' | 'grok'
+  id: 'cursor' | 'grok' | 'copilot'
   name: string
   bin: BinConfig
   args: string[]
-  authMethod: string
+  authMethod?: string
   defaultModel: string
   provider: string
   login: { command: string; args: string[] }
@@ -130,7 +131,9 @@ type AcpHarnessConfig = {
   usage?: HarnessUsageReader
   readLimits?: (runCLI: (args: string[]) => Promise<string>) => Promise<HarnessLimitSnapshot>
   probeAuth?: (runCLI: (args: string[]) => Promise<string>) => Promise<HarnessAuthDetail>
-  selfUpdate: { args: string[]; owns(realPath: string): boolean }
+  selfUpdate?: { args: string[]; owns(realPath: string): boolean }
+  npmPackage?: string
+  capabilities?: Partial<HarnessCapabilities>
   latestSelfVersion?: (runCLI: (args: string[]) => Promise<string>) => Promise<string | null>
 }
 
@@ -162,6 +165,7 @@ export function modelsFromAcp(value: unknown, fallback: HarnessModelInfo): Harne
   const list = (Array.isArray(root.models) ? root.models : state.availableModels ?? state.models) as Array<Record<string, unknown>> | undefined
   if (!Array.isArray(list) || !list.length) return [fallback]
   const current = String(state.currentModelId ?? state.currentValue ?? '')
+  const seen = new Set<string>()
   return list.map((model) => {
     const value = String(model.modelId ?? model.value ?? '')
     const effort = acpModelEfforts(model)
@@ -171,7 +175,11 @@ export function modelsFromAcp(value: unknown, fallback: HarnessModelInfo): Harne
       ...(effort.levels.length ? { effortLevels: effort.levels } : {}),
       ...(effort.defaultEffort ? { defaultEffort: effort.defaultEffort } : {}),
     }
-  }).filter((model) => !!model.value)
+  }).filter((model) => {
+    if (!model.value || seen.has(model.value)) return false
+    seen.add(model.value)
+    return true
+  })
 }
 
 /** ACP has no standard per-model effort list; Grok publishes one in the
@@ -245,12 +253,14 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     return { login: { ...this.config.login, label: t('harness.config.authenticate') } }
   }
   constructor(private config: AcpHarnessConfig) {
+    Object.assign(this.capabilities, config.capabilities)
     this.id = config.id
     this.name = config.name
     const latestSelfVersion = config.latestSelfVersion
     this.maintenance = {
       binary: () => resolveBin(config.bin),
       selfUpdate: config.selfUpdate,
+      npmPackage: config.npmPackage,
       latestSelfVersion: latestSelfVersion ? () => latestSelfVersion((args) => this.runCLI(args, { timeout: 15_000 })) : undefined,
     }
     this.usage = config.usage
@@ -266,16 +276,21 @@ export class AcpHarnessAdapter implements HarnessAdapter {
   private async connect(cwd: string, env?: Record<string, string>, signal?: AbortSignal, onPermission?: AcpPermissionHandler) {
     const child = spawnHarnessProcess(this.bin(), this.config.args, { cwd, env, signal })
     const connection = new AcpConnection(child, onPermission)
-    const initialized = await connection.request('initialize', {
-      protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: 'agentkeeper', title: 'AgentKeeper', version: '0.1.0' },
-    }) as Record<string, unknown>
-    const authMethods = initialized.authMethods as Array<{ id?: string }> | undefined
-    if (authMethods?.some((method) => method.id === this.config.authMethod)) {
-      await connection.request('authenticate', { methodId: this.config.authMethod })
+    try {
+      const initialized = await connection.request('initialize', {
+        protocolVersion: 1,
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientInfo: { name: 'agentkeeper', title: 'AgentKeeper', version: '0.1.0' },
+      }) as Record<string, unknown>
+      const authMethods = initialized.authMethods as Array<{ id?: string }> | undefined
+      if (authMethods?.some((method) => method.id === this.config.authMethod)) {
+        await connection.request('authenticate', { methodId: this.config.authMethod })
+      }
+      return { child, connection, initialized }
+    } catch (error) {
+      child.kill()
+      throw error
     }
-    return { child, connection, initialized }
   }
 
   async *runSession(prompt: string, options: HarnessSessionOptions): AsyncIterable<HarnessEvent> {
@@ -287,11 +302,15 @@ export class AcpHarnessAdapter implements HarnessAdapter {
     if (turnPrompt === undefined) return
     const signal = options.abortController?.signal
     const onPermission = options.approvals ? acpPermissionHandler(options.approvals, options.cwd, signal) : undefined
-    const { child, connection } = await this.connect(options.cwd, options.env, signal, onPermission)
+    const mcp = await prepareAcpMcp(options.mcpServers)
+    let child: ChildProcessWithoutNullStreams | undefined
     try {
+      const connected = await this.connect(options.cwd, options.env, signal, onPermission)
+      child = connected.child
+      const { connection } = connected
       const setup = await connection.request(options.resume ? 'session/load' : 'session/new', options.resume
-        ? { sessionId: options.resume, cwd: options.cwd, mcpServers: [] }
-        : { cwd: options.cwd, mcpServers: [] }) as Record<string, unknown>
+        ? { sessionId: options.resume, cwd: options.cwd, mcpServers: mcp.servers }
+        : { cwd: options.cwd, mcpServers: mcp.servers }) as Record<string, unknown>
       // session/load answers without a sessionId and replays the prior
       // conversation as session/update notifications before responding. That
       // history is already in the transcript, so drop it.
@@ -346,7 +365,8 @@ export class AcpHarnessAdapter implements HarnessAdapter {
         turnPrompt = nextPrompt
       }
     } finally {
-      child.kill()
+      child?.kill()
+      await mcp.close()
     }
   }
 
@@ -412,7 +432,7 @@ export class AcpHarnessAdapter implements HarnessAdapter {
       child?.kill()
     }
   }
-  getSessionsRoot() { return path.join(os.homedir(), `.${this.id}`, 'sessions') }
+  getSessionsRoot() { return path.join(os.homedir(), `.${this.id}`, this.id === 'copilot' ? 'session-state' : 'sessions') }
   // Cursor and Grok expose no verified native command registration contract.
   getCommandLocations(_scope: 'project' | 'global', _projectPath?: string) { return [] }
   getSkillLocations(scope: 'project' | 'global', projectPath?: string) {
@@ -479,3 +499,13 @@ export const grokHarness = new AcpHarnessAdapter({ id: 'grok', name: 'Grok', bin
   selfUpdate: { args: ['update'], owns: () => true },
   latestSelfVersion: async (runCLI) => grokLatestFromCheck(await runCLI(['update', '--check', '--json'])),
   updatesFile: (sessionId, cwd) => path.join(process.env['GROK_HOME'] || path.join(os.homedir(), '.grok'), 'sessions', encodeURIComponent(cwd), sessionId, 'updates.jsonl') })
+
+// Copilot uses its existing CLI login; do not initiate interactive OAuth over ACP.
+export const copilotHarness = new AcpHarnessAdapter({
+  id: 'copilot', name: 'GitHub Copilot',
+  bin: { harnessId: 'copilot', fallbackBins: ['copilot'], envVar: 'COPILOT_BIN' },
+  npmPackage: '@github/copilot',
+  args: ['--acp', '--stdio'], defaultModel: 'default', provider: 'GitHub Copilot',
+  login: { command: 'copilot', args: ['login'] },
+  capabilities: { effort: false, skills: false, customModels: false },
+})

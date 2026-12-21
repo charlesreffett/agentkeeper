@@ -2,7 +2,7 @@ import { HarnessRegistry, type HarnessAdapter } from '@agentkeeper/core'
 import { ClaudeCodeHarnessAdapter } from './claude-code'
 import { OpenCodeHarnessAdapter } from './opencode'
 import { CodexHarnessAdapter } from './codex'
-import { cursorHarness, grokHarness } from './acp'
+import { cursorHarness, grokHarness, copilotHarness } from './acp'
 import { InternalError } from '../translate'
 
 export const claudeCodeHarness = new ClaudeCodeHarnessAdapter()
@@ -15,6 +15,7 @@ harnessRegistry.register(openCodeHarness)
 harnessRegistry.register(codexHarness)
 harnessRegistry.register(cursorHarness)
 harnessRegistry.register(grokHarness)
+harnessRegistry.register(copilotHarness)
 
 /** Re-apply the user's saved harness choice as the registry default at startup.
  *  Guarded: an id whose adapter is no longer registered is ignored, so the

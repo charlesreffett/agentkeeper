@@ -54,7 +54,7 @@ describe('harness activity normalization', () => {
     ])
   })
 
-  for (const provider of ['cursor', 'grok']) {
+  for (const provider of ['cursor', 'grok', 'copilot']) {
     it(`normalizes ${provider} ACP thought and tool updates`, () => {
       const thought = harnessStreamToTranscriptEvent({ provider, event: { params: { update: {
         sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'thinking' },

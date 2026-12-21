@@ -12,6 +12,8 @@ const normalizedHarness = computed(() => `${props.harnessId} ${props.harnessName
 
 const icon = computed(() => {
   const harness = normalizedHarness.value
+  // GitHub retired the standalone Copilot mascot; use the GitHub brand mark.
+  if (harness.includes('copilot')) return 'simple-icons:github'
   if (harness.includes('claude')) return 'simple-icons:claude'
   if (harness.includes('opencode')) return 'simple-icons:opencode'
   if (harness.includes('codex') || harness.includes('openai')) return 'simple-icons:openai'
@@ -22,6 +24,7 @@ const icon = computed(() => {
 
 const colorClass = computed(() => {
   const harness = normalizedHarness.value
+  if (harness.includes('copilot')) return 'text-black dark:text-white'
   if (harness.includes('claude')) return 'text-[#d97757]'
   if (harness.includes('opencode')) return 'text-[#211e1e] dark:text-[#f1ecec]'
   if (harness.includes('cursor')) return 'text-[#26251e] dark:text-[#edecec]'
