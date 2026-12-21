@@ -174,7 +174,8 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     manual(openAgentTab({ ...rail.value, tab: activeTab.value }, target))
   }
   function openSubagents() {
-    manual(openSubagentsTab({ ...rail.value, tab: activeTab.value }))
+    const next = openSubagentsTab({ ...rail.value, tab: activeTab.value })
+    manual({ open: next.open, tab: next.tab, opened: next.opened })
   }
 
   function showAutomaticSubagents(id: string, { canSplit, hasRepository }: { canSplit: boolean; hasRepository: boolean }) {
@@ -182,7 +183,8 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     const state = { ...rail.value, tab: activeTab.value }
     const emptyFiles = state.open && state.tab === 'files' && !hasRepository
     if ((canSplit && canAutoOpen(state)) || emptyFiles) {
-      update(id, openSubagentsTab(state))
+      const next = openSubagentsTab(state)
+      update(id, { open: next.open, tab: next.tab, opened: next.opened })
     } else if (!state.opened.some((tab) => tab.kind === 'subagents')) {
       // Make the workers visible in the tab strip while preserving the current view.
       update(id, { opened: openSubagentsTab(state).opened })

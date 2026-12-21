@@ -25,6 +25,14 @@ beforeEach(() => {
 })
 
 describe('right panel', () => {
+  it('makes Agents visible from an empty rail and restores it after restart', () => {
+    const panel = launch()
+    panel.openSubagents()
+    expect(panel.paneIds).toContain('subagents')
+    expect(panel.paneVisible('subagents')).toBe(true)
+    expect(launch().paneVisible('subagents')).toBe(true)
+  })
+
   it('belongs to a session', () => {
     const panel = launch()
     panel.openDiff({ kind: 'turn', agent: 'x', turn: 2 })

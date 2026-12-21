@@ -1,3 +1,4 @@
+import { listAssignments } from './session-assignments'
 import { startManualWorkflow } from './workflows/runtime'
 import { revertTurn } from './turn-snapshots'
 import * as reviewNotesService from './review-notes'
@@ -1150,6 +1151,11 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   flushInProgressTokens()
   sessionRegistry.pruneExpiredIfEnabled()
 
+  ipcMain.handle(
+    IPC_CHANNELS.sessionsAssignmentActivity,
+    (_event, parentId: string) => listAssignments(parentId).map(({ id, workerSessionId, status, delivery, result, createdAt }) =>
+      ({ id, workerSessionId, status, delivery, result, createdAt })),
+  )
   ipcMain.handle(
     IPC_CHANNELS.sessionsListPersisted,
     (_event, projectPath: string | null) => sessionRegistry.listSessions(projectPath),

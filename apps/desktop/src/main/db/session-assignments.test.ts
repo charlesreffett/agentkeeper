@@ -14,7 +14,7 @@ it('keeps results attached to the correct worker and preserves queued work acros
       INSERT INTO queued_messages (id, agent_local_id, session_local_id, text, position, created_at)
       VALUES ('next', 'worker', 'worker', 'Follow-up', 0, 1);
     `)
-    for (const id of ['first', 'next', 'lost']) queueAssignment(id, 'parent', 'worker')
+    for (const id of ['first', 'next', 'lost', 'uncollected', 'stopped']) queueAssignment(id, 'parent', 'worker')
     expect(updateAssignment('first', 'other-worker', 'completed', 'wrong worker')).toBe(false)
     expect(updateAssignment('unrelated-turn', 'worker', 'completed', 'wrong turn')).toBe(false)
     expect(updateAssignment('first', 'worker', 'running')).toBe(true)
@@ -25,11 +25,16 @@ it('keeps results attached to the correct worker and preserves queued work acros
     markAssignmentDelivery('parent', ['first'], 'dispatched')
     markAssignmentDelivery('parent', ['first'], 'collected')
     expect(getAssignment('first')?.delivery).toBe('dispatched')
+    updateAssignment('uncollected', 'worker', 'completed', 'Durable evidence')
+    updateAssignment('stopped', 'worker', 'completed', 'Evidence retained after stop')
+    markAssignmentDelivery('parent', ['stopped'], 'suppressed')
     getRawSqlite().close()
 
     await initDb(directory, 'test')
     interruptRunningAssignments()
     expect(getAssignment('first')).toMatchObject({ status: 'completed', result: '42', delivery: 'dispatched' })
+    expect(getAssignment('uncollected')).toMatchObject({ status: 'completed', result: 'Durable evidence', delivery: 'pending' })
+    expect(getAssignment('stopped')).toMatchObject({ status: 'completed', result: 'Evidence retained after stop', delivery: 'suppressed' })
     expect(getAssignment('next')).toMatchObject({ status: 'queued' })
     expect(getAssignment('lost')).toMatchObject({ status: 'interrupted' })
   } finally {

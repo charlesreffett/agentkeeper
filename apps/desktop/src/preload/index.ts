@@ -267,6 +267,8 @@ const api: AgentKeeperApi = {
     onStats: (cb) => onChannel<LiveSessionStats>(IPC_CHANNELS.sessionStats, cb),
     onCreated: (cb) => onChannel<string>(IPC_CHANNELS.sessionCreated, cb),
     onDeleted: (cb) => onChannel<string>(IPC_CHANNELS.sessionDeleted, cb),
+    assignmentActivity: (parentId: string) =>
+      invoke(IPC_CHANNELS.sessionsAssignmentActivity, parentId) as Promise<import('../shared/ipc-contract').AssignmentActivity[]>,
     listPersisted: (projectPath: string | null) =>
       invoke(IPC_CHANNELS.sessionsListPersisted, projectPath) as Promise<Session[]>,
     getByLocalId: (localId: string) =>

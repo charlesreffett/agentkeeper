@@ -38,6 +38,7 @@ export const queryKeys = {
     branches: (projectPath: string) => ['git', 'branches', projectPath] as const,
   },
   sessions: {
+    assignmentActivity: (parentId: string | undefined) => ['sessions', 'assignmentActivity', parentId] as const,
     search: (query: string, ids: string[]) => ['sessions', 'search', query, ids] as const,
     persisted: (projectPath: string | null) => ['sessions', 'persisted', projectPath] as const,
     historical: (projectPath: string | null) => ['sessions', 'historical', projectPath] as const,

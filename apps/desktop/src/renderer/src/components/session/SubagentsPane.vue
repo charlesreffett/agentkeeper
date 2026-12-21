@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { computed } from 'vue'
+import { useAssignmentActivity } from '@/composables/useAssignmentActivity'
+import { assignmentActivitySummary } from '@/lib/assignmentActivity'
 import { StatusDot } from '@/components/ui/status-dot'
 import { usePendingApprovals } from '@/composables/useApprovals'
 import { t } from '@/i18n'
@@ -11,7 +13,25 @@ import { useSessionStore } from '@/stores/sessions'
 
 const { unifiedSessions, open } = useUnifiedSessions()
 const sessions = useSessionStore()
-const children = computed(() => unifiedSessions.value.filter(child => child.parentSessionId === sessions.currentSession?.localId))
+const leadId = computed(() => sessions.currentSession?.parentSessionId ?? sessions.currentSession?.localId)
+const lead = computed(() => unifiedSessions.value.find(session => session.localId === leadId.value))
+const children = computed(() => unifiedSessions.value.filter(child => child.parentSessionId === leadId.value))
+const activity = useAssignmentActivity(leadId)
+const summary = computed(() => assignmentActivitySummary(
+  activity.data.value ?? [],
+  new Set([
+    ...children.value.filter(child => child.status === 'blocked').map(child => child.localId),
+    ...pending.value.filter(approval => children.value.some(child => child.localId === approval.sessionLocalId)).map(approval => approval.sessionLocalId),
+  ]),
+))
+const latestAssignment = computed(() => {
+  const rows = new Map<string, NonNullable<typeof activity.data.value>[number]>()
+  for (const row of activity.data.value ?? []) {
+    const previous = rows.get(row.workerSessionId)
+    if (!previous || row.createdAt >= previous.createdAt) rows.set(row.workerSessionId, row)
+  }
+  return rows
+})
 const panel = useRightPanelStore()
 const { pending } = usePendingApprovals()
 const workers = computed(() => sessions.currentSession ? sessionSubagents(sessions.currentSession, pending.value) : [])
@@ -19,6 +39,17 @@ const workers = computed(() => sessions.currentSession ? sessionSubagents(sessio
 
 <template>
   <section class="h-full overflow-auto px-3 py-2" :aria-label="t('sessions.delegation.title')">
+    <div v-if="lead" class="sticky top-0 z-10 mb-2 border-b bg-background pb-2">
+      <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm hover:bg-muted" @click="open(lead)">
+        <StatusDot :variant="agentStatusDot(lead.status)" />
+        <span class="min-w-0 flex-1 truncate">{{ lead.title }}</span>
+        <span class="text-xs text-muted-foreground">{{ t(sessions.currentSession?.localId === leadId ? 'sessions.delegation.lead' : 'sessions.delegation.returnToLead') }}</span>
+      </button>
+      <p v-if="activity.isError.value" class="px-2 text-xs text-destructive" role="status">{{ t('sessions.delegation.activityError') }}</p>
+      <p v-else-if="activity.data.value" class="px-2 text-xs text-muted-foreground">
+        {{ t('sessions.delegation.summary', summary) }}
+      </p>
+    </div>
     <ul class="divide-y">
       <li v-for="worker in workers" :key="worker.id">
         <button
@@ -36,8 +67,12 @@ const workers = computed(() => sessions.currentSession ? sessionSubagents(sessio
           <StatusDot :variant="agentStatusDot(child.status)" />
           <span class="min-w-0 flex-1 truncate" :title="child.title">{{ child.title }}</span>
           <span class="shrink-0 text-xs text-muted-foreground">{{ child.harnessId }}<template v-if="child.branch"> · {{ child.branch }}</template></span>
-          <span class="shrink-0 text-xs text-muted-foreground">{{ t(`sessions.status.${child.status}`) }}</span>
+          <span class="shrink-0 text-xs text-muted-foreground">{{ child.status === 'blocked' ? t('sessions.delegation.assignmentStatus.blocked') : latestAssignment.get(child.localId) ? t(`sessions.delegation.assignmentStatus.${latestAssignment.get(child.localId)!.status}`) : t(`sessions.status.${child.status}`) }}</span>
         </button>
+        <details v-for="result in (activity.data.value ?? []).filter(row => row.workerSessionId === child.localId && !['queued', 'running'].includes(row.status))" :key="result.id" class="px-2 pb-2 text-xs">
+          <summary class="cursor-pointer py-1">{{ t(`sessions.delegation.assignmentStatus.${result.status}`) }} · {{ new Date(result.createdAt).toLocaleString() }}<template v-if="result.status === 'completed' && result.delivery === 'pending'"> · {{ t('sessions.delegation.uncollected') }}</template></summary>
+          <p class="whitespace-pre-wrap break-words text-muted-foreground">{{ result.result }}</p>
+        </details>
       </li>
     </ul>
   </section>
