@@ -164,3 +164,5 @@ AgentKeeper can serve its sessions, plans, and usage to Claude Code, Codex, and
 other MCP clients. Turn on the MCP endpoint in **Settings → Sharing & access** and
 create a token; the page shows the setup command for each client. See
 [Remote access](docs/remote-access.md) for scopes, encryption, and limits.
+
+Development copies use a separate data directory for each checkout so they can run alongside the installed app and other worktrees. Set `AGENTKEEPER_USER_DATA_DIR` to override the development profile. For agent smoke tests, use the `dev` project action to keep the app running after the agent replies.
