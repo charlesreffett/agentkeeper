@@ -39,17 +39,17 @@ rl.on('line', (line) => {
 
 vi.mock('./bin', () => ({ resolveBin: () => fakeAgent }))
 
-const { acpEffortConfigId, acpPermissionModes, cursorHarness, modelsFromAcp } = await import('./acp')
+const { acpEffortConfigId, acpPermissionModes, cursorHarness, copilotHarness, modelsFromAcp } = await import('./acp')
 
 afterAll(() => fs.rmSync(fakeAgentDir, { recursive: true, force: true }))
 
-describe('ACP prompt delivery', () => {
+describe.each([cursorHarness, copilotHarness])('$name ACP prompt delivery', (harness) => {
   it('sends the queued live-session message instead of the empty prompt', async () => {
     async function* messages() {
       yield { type: 'user' as const, message: { role: 'user' as const, content: 'Hi! this is a test' } }
     }
     let result: unknown
-    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, messageQueue: messages() })) {
+    for await (const event of harness.runSession('', { cwd: fakeAgentDir, messageQueue: messages() })) {
       if (event.type === 'result') result = event.result
     }
     expect(result).toBe('echo:Hi! this is a test')
@@ -62,7 +62,7 @@ describe('ACP prompt delivery', () => {
     const requests: HarnessApprovalRequest[] = []
     const approvals = { request: async (request: HarnessApprovalRequest) => { requests.push(request); return { optionId: 'no' } } }
     let result: unknown
-    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, messageQueue: messages(), approvals })) {
+    for await (const event of harness.runSession('', { cwd: fakeAgentDir, messageQueue: messages(), approvals })) {
       if (event.type === 'result') result = event.result
     }
     expect(requests).toHaveLength(1)
@@ -76,7 +76,7 @@ describe('ACP prompt delivery', () => {
     }
     const approvals = { request: async () => { throw new Error('stopped') } }
     let result: unknown
-    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, messageQueue: messages(), approvals })) {
+    for await (const event of harness.runSession('', { cwd: fakeAgentDir, messageQueue: messages(), approvals })) {
       if (event.type === 'result') result = event.result
     }
     expect(result).toBe('outcome:cancelled')
@@ -88,7 +88,7 @@ describe('ACP prompt delivery', () => {
     }
     const sessionIds: unknown[] = []
     let result: unknown
-    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, resume: 'prior-session', messageQueue: messages() })) {
+    for await (const event of harness.runSession('', { cwd: fakeAgentDir, resume: 'prior-session', messageQueue: messages() })) {
       if (event.type === 'system') sessionIds.push(event.session_id)
       if (event.type === 'result') result = event.result
     }
@@ -102,7 +102,7 @@ describe('ACP prompt delivery', () => {
       yield { type: 'user' as const, message: { role: 'user' as const, content: 'second' } }
     }
     const results: unknown[] = []
-    for await (const event of cursorHarness.runSession('', { cwd: fakeAgentDir, messageQueue: messages() })) {
+    for await (const event of harness.runSession('', { cwd: fakeAgentDir, messageQueue: messages() })) {
       if (event.type === 'result') results.push(event.result)
     }
     expect(results).toEqual(['echo:first', 'echo:second'])
@@ -111,6 +111,15 @@ describe('ACP prompt delivery', () => {
 
 describe('ACP model discovery', () => {
   const fallback = { value: 'default', label: 'Default', provider: 'Cursor', isDefault: true }
+
+  it('deduplicates the Auto entries returned by Copilot Free', () => {
+    const models = modelsFromAcp({ currentModelId: 'auto', availableModels: [
+      { modelId: 'auto', name: 'Auto', description: 'Let Copilot pick the best model' },
+      { modelId: 'auto', name: 'Auto', description: 'Auto', _meta: { copilotEnablement: 'enabled' } },
+    ] }, { ...fallback, provider: 'GitHub Copilot' })
+    expect(models).toHaveLength(1)
+    expect(models[0]).toMatchObject({ value: 'auto', label: 'Auto', isDefault: true, description: 'Let Copilot pick the best model' })
+  })
 
   it('normalizes the typed session model state used by Grok', () => {
     expect(modelsFromAcp({

@@ -119,7 +119,7 @@ function eventFromBlocks(
  * Fold a thinking-only event into the immediately preceding thinking-only event
  * so one reasoning pass renders as one block. Returns true when merged. */
 export function mergeThinkingChunk(provider: unknown, previous: TranscriptEvent | undefined, next: TranscriptEvent): boolean {
-  if (provider !== 'cursor' && provider !== 'grok') return false
+  if (provider !== 'cursor' && provider !== 'grok' && provider !== 'copilot') return false
   const isThinkingOnly = (event: TranscriptEvent) =>
     event.content.length === 1 && event.content[0]!.type === 'thinking'
   if (!previous || !isThinkingOnly(previous) || !isThinkingOnly(next)) return false
@@ -219,7 +219,7 @@ export function harnessStreamToTranscriptEvent(raw: unknown): TranscriptEvent | 
 
   // ACP transports Cursor and Grok updates using the same session/update
   // envelope. Support the standard content and tool-call update variants.
-  if (providerId === 'cursor' || providerId === 'grok') {
+  if (providerId === 'cursor' || providerId === 'grok' || providerId === 'copilot') {
     const update = retiresObject(payload['params']) && retiresObject((payload['params'] as Record<string, unknown>)['update'])
       ? (payload['params'] as Record<string, unknown>)['update'] as Record<string, unknown>
       : null
