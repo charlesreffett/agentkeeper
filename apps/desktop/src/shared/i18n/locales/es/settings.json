@@ -272,7 +272,40 @@
     "stopRecording": "Detener la grabación",
     "previewPhrase": "Así sonarás tus respuestas.",
     "previewVoice": "Vista previa de la voz",
-    "conversation": "Conversación"
+    "conversation": "Conversación",
+    "kokoro": {
+      "title": "Servidor local de Kokoro",
+      "description": "Requiere Docker en ejecución localmente. La configuración descarga la imagen para CPU e inicia un servidor local en el puerto 8880. La descarga puede tardar varios minutos. El servidor sigue en ejecución hasta que lo detengas.",
+      "setup": "Configurar Kokoro local",
+      "start": "Iniciar",
+      "stop": "Detener",
+      "refresh": "Actualizar estado",
+      "useLocal": "Usar servidor local",
+      "working": "Procesando…",
+      "state": {
+        "unavailable": "Docker no disponible o conflicto de contenedor",
+        "missing": "Sin configurar",
+        "stopped": "Detenido",
+        "running": "En ejecución"
+      },
+      "localDocker": "Selecciona un contexto local de Docker antes de configurar Kokoro.",
+      "conflict": "El nombre del contenedor de Kokoro está en uso o su configuración ha cambiado. Resuélvelo en Docker antes de continuar.",
+      "dockerUnavailable": "Inicia Docker localmente y actualiza. Comprueba que el nombre agentkeeper-kokoro esté disponible.",
+      "setupFirst": "Configura Kokoro local primero.",
+      "notReady": "El contenedor se inició, pero la síntesis de voz aún no está lista. Revisa sus registros en Docker y vuelve a intentarlo.",
+      "failed": "La operación de Kokoro falló. Comprueba Docker, el acceso a la red y si el puerto 8880 está disponible.",
+      "engine": "Kokoro (alojamiento propio)",
+      "installed": "Configurado",
+      "phase": {
+        "checking": "Comprobando Docker",
+        "pulling": "Descargando imagen de Kokoro",
+        "creating": "Creando contenedor",
+        "starting": "Iniciando contenedor",
+        "waiting": "Esperando al motor de voz",
+        "stopping": "Deteniendo contenedor"
+      },
+      "elapsed": "{seconds}s transcurridos"
+    }
   },
   "models": {
     "authCompleted": "Autenticación completada",
