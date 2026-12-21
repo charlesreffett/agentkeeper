@@ -252,7 +252,7 @@ watch(() => Math.max(0, ...(turns.data.value ?? []).map(turn => turn.endedAt ?? 
         <p v-if="diff.data.value && anchorReviewNote(note, diff.data.value?.files ?? []).outdated" class="text-amber-500">{{ t('shell.diff.outdated') }}</p>
         <p class="whitespace-pre-wrap">{{ note.body }}</p>
         <button v-if="!['resolved', 'addressed'].includes(note.status)" class="underline" @click="review.setStatus.mutate({ id: note.id, status: 'addressed' })">{{ t('shell.diff.resolve') }}</button>
-        <button v-else class="underline" @click="review.setStatus.mutate({ id: note.id, status: 'reopened' })">Reopen</button>
+        <button v-else class="underline" @click="review.setStatus.mutate({ id: note.id, status: 'reopened' })">{{ t('projectActions.cleanupEvidence.reopen') }}</button>
       </div>
       <button v-if="drafts.length" class="border rounded px-2 py-1" :disabled="review.compose.isPending.value || !!store.pendingReview" @click="sendNotes">{{ t('shell.diff.sendNotes', { n: drafts.length }) }}</button>
     </div>

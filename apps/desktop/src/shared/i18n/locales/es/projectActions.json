@@ -138,5 +138,27 @@
     "prMergedOffer": "Se fusionó la PR #{number}. ¿Finalizar la tarea?",
     "workItemDoneOffer": "{id} terminado. ¿Finalizar la tarea?",
     "ageDays": "{count} días"
+  },
+  "cleanupEvidence": {
+    "separation": "Eliminar árboles de trabajo no acepta la tarea ni completa su plan. Las pruebas de revisión se conservan en el historial de limpieza.",
+    "handoff": "Registro de finalización y traspaso",
+    "changes": "Cambios",
+    "checks": "Comprobaciones y resultados",
+    "unresolvedDecisions": "Decisiones pendientes",
+    "nextAction": "Próxima acción",
+    "feedback": "Comentarios de revisión pendientes",
+    "workers": "Resultados de trabajadores sin recopilar",
+    "artifacts": "Artefactos eliminados con cada árbol de trabajo",
+    "inventory": "{count} entradas de archivos; se muestran {shown}. Incluye rutas modificadas, sin seguimiento e ignoradas.",
+    "history": "Historial de traspasos de limpieza",
+    "cleanupOnly": "Solo limpieza",
+    "acceptance": "La aceptación de la tarea es independiente de la limpieza.",
+    "forceRemoved": "Eliminado a la fuerza",
+    "notRecorded": "Sin registrar",
+    "defaultDecision": "La aceptación de la revisión sigue siendo independiente de la limpieza",
+    "defaultAction": "Revisar los comentarios y resultados de trabajadores conservados",
+    "reopen": "Reabrir",
+    "uncollected": "Sin recopilar",
+    "inventoryError": "Falló el inventario de archivos (salida de git {code}); la vista previa está incompleta."
   }
 }

@@ -29,24 +29,24 @@ function toggleForce(path: string) {
       </DialogHeader>
       <p v-if="cleanup.loading.value && !cleanup.plan.value" class="text-sm">{{ t('projectActions.cleanup.loading') }}</p>
       <template v-if="cleanup.plan.value">
-        <p class="text-sm">Removing worktrees does not accept the task or mark its plan complete. Review evidence is preserved in cleanup history.</p>
+        <p class="text-sm">{{ t('projectActions.cleanupEvidence.separation') }}</p>
         <section class="space-y-2 text-sm">
-          <h3 class="font-semibold">Completion and handoff record</h3>
+          <h3 class="font-semibold">{{ t('projectActions.cleanupEvidence.handoff') }}</h3>
           <label v-for="field in (['changes', 'checks', 'unresolvedDecisions', 'nextAction'] as const)" :key="field" class="block">
-            {{ { changes: 'Changes', checks: 'Checks and results', unresolvedDecisions: 'Unresolved decisions', nextAction: 'Next action' }[field] }}
+            {{ t(`projectActions.cleanupEvidence.${field}`) }}
             <textarea v-model="handoff[field]" class="block w-full rounded border p-2" />
           </label>
         </section>
         <section v-if="cleanup.plan.value.evidence" class="space-y-2 text-sm">
-          <h3 class="font-semibold">Unresolved review feedback</h3>
+          <h3 class="font-semibold">{{ t('projectActions.cleanupEvidence.feedback') }}</h3>
           <p v-for="note in cleanup.plan.value.evidence.feedback.filter(n => !['addressed', 'resolved'].includes(n.status ?? ''))" :key="note.id">{{ note.status }} · {{ note.file }} · {{ note.body || note.id }}</p>
-          <h3 class="font-semibold">Uncollected worker results</h3>
+          <h3 class="font-semibold">{{ t('projectActions.cleanupEvidence.workers') }}</h3>
           <p v-for="worker in cleanup.plan.value.evidence.workers.filter(w => ['pending', 'suppressed'].includes(w.delivery))" :key="worker.id">{{ worker.workerSessionId }} · {{ worker.status }} · {{ worker.delivery }} · {{ worker.result }}</p>
-          <h3 class="font-semibold">Artifacts removed with each worktree</h3>
+          <h3 class="font-semibold">{{ t('projectActions.cleanupEvidence.artifacts') }}</h3>
           <div v-for="artifact in cleanup.plan.value.evidence.artifacts" :key="artifact.path">
             <p class="break-all">{{ artifact.path }}</p>
             <p v-if="artifact.error" role="alert" class="text-destructive">{{ artifact.error }}</p>
-            <p>{{ artifact.fileCount ?? artifact.files.length }} file entries; showing {{ artifact.files.length }}. Includes modified, untracked, and ignored paths.</p>
+            <p>{{ t('projectActions.cleanupEvidence.inventory', { count: artifact.fileCount ?? artifact.files.length, shown: artifact.files.length }) }}</p>
             <p v-for="item in [...artifact.turnRefs, ...artifact.files]" :key="item" class="break-all text-muted-foreground">{{ item }}</p>
           </div>
         </section>

@@ -1,3 +1,4 @@
+import { t } from './translate'
 import { spawn } from 'node:child_process'
 
 /** Stream NUL-delimited paths so large ignored trees cannot overflow execFile.
@@ -21,7 +22,7 @@ export function previewCleanupFiles(cwd: string, args: string[], limit = 100): P
     child.stderr.resume()
     child.on('error', error => resolve({ files, fileCount, error: error.message }))
     child.on('close', code => resolve({
-      files, fileCount, ...(code === 0 ? {} : { error: `File inventory failed (git exit ${code}); preview is incomplete.` }),
+      files, fileCount, ...(code === 0 ? {} : { error: t('projectActions.cleanupEvidence.inventoryError', { code: String(code) }) }),
     }))
   })
 }

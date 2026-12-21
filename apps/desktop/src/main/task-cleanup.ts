@@ -567,7 +567,7 @@ export async function executeCleanup(scope: CleanupScope, options: CleanupOption
     options,
     journal: [],
     report: {
-      handoff: options.handoff ?? { changes: '', checks: 'Not recorded', unresolvedDecisions: 'Review acceptance remains separate from cleanup', nextAction: 'Review preserved feedback and worker results' },
+      handoff: options.handoff ?? { changes: '', checks: t('projectActions.cleanupEvidence.notRecorded'), unresolvedDecisions: t('projectActions.cleanupEvidence.defaultDecision'), nextAction: t('projectActions.cleanupEvidence.defaultAction') },
       evidence: await collectEvidence(resolved),
       runId: '',
       scope,

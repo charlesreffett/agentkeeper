@@ -138,5 +138,27 @@
     "prMergedOffer": "PR #{number} merged — finish task?",
     "workItemDoneOffer": "{id} done — finish task?",
     "ageDays": "{count} days"
+  },
+  "cleanupEvidence": {
+    "separation": "Removing worktrees does not accept the task or mark its plan complete. Review evidence is preserved in cleanup history.",
+    "handoff": "Completion and handoff record",
+    "changes": "Changes",
+    "checks": "Checks and results",
+    "unresolvedDecisions": "Unresolved decisions",
+    "nextAction": "Next action",
+    "feedback": "Unresolved review feedback",
+    "workers": "Uncollected worker results",
+    "artifacts": "Artifacts removed with each worktree",
+    "inventory": "{count} file entries; showing {shown}. Includes modified, untracked, and ignored paths.",
+    "history": "Cleanup handoff history",
+    "cleanupOnly": "Cleanup only",
+    "acceptance": "Task acceptance is separate from cleanup.",
+    "forceRemoved": "Force removed",
+    "notRecorded": "Not recorded",
+    "defaultDecision": "Review acceptance remains separate from cleanup",
+    "defaultAction": "Review preserved feedback and worker results",
+    "reopen": "Reopen",
+    "uncollected": "Uncollected",
+    "inventoryError": "File inventory failed (git exit {code}); preview is incomplete."
   }
 }
