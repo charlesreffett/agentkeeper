@@ -8,10 +8,10 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 interface BrowserSession { localId: string; projectPath: string | null }
 
 /** Opens a user tab and brings the browser panel forward. */
-export async function openBrowserTab(session: BrowserSession, url: string): Promise<BrowserTab> {
+export async function openBrowserTab(session: BrowserSession, url: string, agent = false): Promise<BrowserTab> {
   const store = useRightPanelStore()
   const projectPath = session.projectPath && !isGeneralProject(session.projectPath) ? session.projectPath : null
-  const tab = await window.agentkeeper.browser.open({ sessionLocalId: session.localId, projectPath, url })
+  const tab = await window.agentkeeper.browser.open({ sessionLocalId: session.localId, projectPath, url, agent })
   store.browserTabs[session.localId] = tab.id
   store.syncBrowserPanes(session.localId, [...Object.values(store.browserPages).filter(page => page.sessionLocalId === session.localId && page.id !== tab.id), tab])
   store.reveal(`browser:${tab.id}`, session.localId)

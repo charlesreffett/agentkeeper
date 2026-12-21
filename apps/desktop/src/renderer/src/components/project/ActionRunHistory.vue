@@ -5,13 +5,14 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useTerminalStore } from '@/stores/terminalStore'
 import type { ActionRun } from '@shared/ipc-contract'
 import { stripAnsi } from '@shared/project-config'
+import { openBrowserTab } from '@/composables/useBrowserTabs'
 import { isLiveRun, useActionRuns, useProjectActionMutations } from '@/composables/useProjectActions'
 
-const props = defineProps<{ projectPath: string; worktreePath: string }>()
+const props = defineProps<{ projectPath: string; worktreePath: string; sessionLocalId: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { runs, isLoading } = useActionRuns(() => props.worktreePath)
-const { cancel } = useProjectActionMutations()
+const { cancel, run: retry } = useProjectActionMutations()
 const terminalStore = useTerminalStore()
 const expanded = ref<string | null>(null)
 
@@ -63,6 +64,7 @@ const statusClass: Record<ActionRun['status'], string> = {
             >
               <span class="font-medium">{{ run.actionId }}</span>
               <span class="rounded-full px-1.5 py-0.5" :class="statusClass[run.status]">{{ t(`projectActions.status.${run.status}`) }}</span>
+              <span v-if="run.historical" class="text-muted-foreground">{{ t('projectActions.history.historical') }}</span>
               <span v-if="run.exitCode !== null" class="text-muted-foreground">{{ t('projectActions.history.exit', { code: run.exitCode }) }}</span>
               <span class="text-muted-foreground">{{ t(`projectActions.trigger.${run.trigger}`) }}</span>
               <span class="ml-auto text-muted-foreground" :title="formatters.dateTime(run.startedAt)">
@@ -70,8 +72,10 @@ const statusClass: Record<ActionRun['status'], string> = {
               </span>
             </button>
             <div v-if="expanded === run.id" class="space-y-2 border-t border-border px-3 py-2">
+              <p class="break-all font-mono text-muted-foreground">{{ run.id }} · {{ run.revision || t('projectActions.history.unknownRevision') }}</p>
               <div class="flex flex-wrap gap-2">
-                <a v-if="run.url && isLiveRun(run)" :href="run.url" target="_blank" rel="noopener" class="font-mono text-primary hover:underline">{{ run.url }}</a>
+                <button v-if="!isLiveRun(run)" class="rounded border border-border px-2 py-0.5 hover:bg-muted" :disabled="retry.isPending.value" @click="retry.mutate({ projectPath, worktreePath, actionId: run.actionId })">{{ t('projectActions.history.retry') }}</button>
+                <a v-if="run.url && isLiveRun(run)" :href="run.url" @click.prevent="openBrowserTab({ localId: sessionLocalId, projectPath }, run.url!, true)" class="font-mono text-primary hover:underline">{{ run.url }}</a>
                 <button
                   v-if="run.terminalId"
                   class="rounded border border-border px-2 py-0.5 hover:bg-muted"
@@ -84,6 +88,11 @@ const statusClass: Record<ActionRun['status'], string> = {
                   @click="cancel.mutate(run.id)"
                 >{{ t('projectActions.history.stop') }}</button>
               </div>
+              <figure v-for="item in run.evidence" :key="item.capturedAt" class="space-y-1">
+                <figcaption class="break-all">{{ item.url }} · {{ formatters.dateTime(item.capturedAt) }} · {{ item.sessionLocalId }} · {{ item.revision || t('projectActions.history.unknownRevision') }}</figcaption>
+                <img :src="`data:image/png;base64,${item.screenshot}`" class="w-full" :alt="item.url" />
+                <pre class="whitespace-pre-wrap break-all">{{ [...item.consoleErrors, ...item.networkErrors].join('\n') }}</pre>
+              </figure>
               <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-code p-2 font-mono text-[11px] text-code-foreground">{{ output(run) || t('projectActions.history.noOutput') }}</pre>
             </div>
           </li>

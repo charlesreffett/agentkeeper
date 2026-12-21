@@ -1,5 +1,5 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import net from 'node:net'
@@ -9,7 +9,7 @@ import { promisify } from 'node:util'
 import { appWebContents } from './app-web-contents'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { getDb } from './db/index'
-import { actionRuns as runsTable, worktreePorts as portsTable } from './db/schema'
+import { actionRuns as runsTable, worktreePorts as portsTable, appState } from './db/schema'
 import { killPty, spawnPty, writeToPtyTab } from './terminal'
 import {
   invalidateProjectConfig,
@@ -23,6 +23,7 @@ import { t } from './translate'
 import {
   IPC_CHANNELS,
   type ActionRun,
+  type BrowserEvidence,
   type ActionRunStatus,
   type ActionRunTrigger,
   type LifecycleReport,
@@ -77,10 +78,48 @@ export function appendTail(tail: string, chunk: string): string {
 
 // ─── Persistence ─────────────────────────────────────────────────────────────
 
+/** A receipt includes HEAD, staged/unstaged changes, and untracked file contents. */
+export async function workspaceRevision(cwd: string): Promise<string | null> {
+  try {
+    const git = async (...args: string[]) => (await exec('git', ['-C', cwd, ...args], { timeout: 5000, maxBuffer: 16 * 1024 * 1024, encoding: 'buffer' })).stdout
+    const head = (await git('rev-parse', 'HEAD')).toString().trim()
+    const hash = createHash('sha256').update(await git('diff', 'HEAD', '--binary'))
+    for (const file of (await git('ls-files', '--others', '--exclude-standard', '-z')).toString().split('\0').filter(Boolean).sort()) {
+      const target = path.join(cwd, file)
+      const stat = await fs.lstat(target)
+      if (stat.size > 16 * 1024 * 1024) return null
+      hash.update(file).update('\0').update(stat.isSymbolicLink() ? await fs.readlink(target) : await fs.readFile(target)).update('\0')
+    }
+    return `${head}:${hash.digest('hex')}`
+  } catch { return null }
+}
+
+type Receipt = { revision?: string | null; evidence?: BrowserEvidence[] }
+function receipt(id: string): Receipt {
+  const row = getDb().select().from(appState).where(eq(appState.key, `actionReceipt:${id}`)).get()
+  try { return row ? JSON.parse(row.value) : {} } catch { return {} }
+}
+function saveReceipt(id: string, value: Receipt): void {
+  const key = `actionReceipt:${id}`
+  const serialized = JSON.stringify(value)
+  getDb().insert(appState).values({ key, value: serialized }).onConflictDoUpdate({ target: appState.key, set: { value: serialized } }).run()
+}
+
+export function attachBrowserEvidence(runId: string, worktreePath: string, evidence: BrowserEvidence): void {
+  const row = getDb().select().from(runsTable).where(eq(runsTable.id, runId)).get()
+  if (!row || path.resolve(row.worktreePath) !== path.resolve(worktreePath)) throw new Error(t('projectActions.history.noWorkspaceRun'))
+  const saved = receipt(runId)
+  if ((saved.evidence?.length ?? 0) >= 10) throw new Error(t('projectActions.history.captureLimit'))
+  saved.evidence = [...(saved.evidence ?? []), evidence]
+  saveReceipt(runId, saved)
+  publishRun({ ...rowToRun(row), ...saved })
+}
+
 function rowToRun(row: typeof runsTable.$inferSelect): ActionRun {
   const current = live.get(row.id)
-  if (current) return { ...current.run }
+  if (current) return { ...current.run, ...receipt(row.id) }
   return {
+    ...receipt(row.id),
     id: row.id,
     projectPath: row.projectPath,
     worktreePath: row.worktreePath,
@@ -129,17 +168,20 @@ export function markInterruptedRuns(): number {
     .run().changes
 }
 
-export function listRuns(filter: { projectPath?: string; worktreePath?: string; limit?: number }): ActionRun[] {
+export async function listRuns(filter: { projectPath?: string; worktreePath?: string; limit?: number }): Promise<ActionRun[]> {
+  const revisions = new Map<string, string | null>()
   const conditions = [
     ...(filter.projectPath ? [eq(runsTable.projectPath, filter.projectPath)] : []),
     ...(filter.worktreePath ? [eq(runsTable.worktreePath, filter.worktreePath)] : []),
   ]
-  return getDb().select().from(runsTable)
+  const runs = getDb().select().from(runsTable)
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(runsTable.startedAt))
     .limit(Math.min(Math.max(filter.limit ?? 50, 1), 200))
     .all()
     .map(rowToRun)
+  for (const workspace of new Set(runs.map(run => run.worktreePath))) revisions.set(workspace, await workspaceRevision(workspace))
+  return runs.map((run) => ({ ...run, historical: !run.revision || run.revision !== revisions.get(run.worktreePath) }))
 }
 
 // ─── Port offsets ────────────────────────────────────────────────────────────
@@ -279,7 +321,6 @@ export async function startAction(options: RunActionOptions): Promise<{ run: Act
     if (existing) return { run: { ...existing.run }, settled: existing.settled }
   }
 
-  const cwd = await resolveActionCwd(worktreePath, action.cwd)
   const offset = portOffsetFor(options.projectPath, worktreePath)
   const env = actionEnv(action, options.projectPath, worktreePath, offset)
   const run: ActionRun = {
@@ -297,10 +338,14 @@ export async function startAction(options: RunActionOptions): Promise<{ run: Act
     outputTail: '',
     terminalId: null,
   }
+  run.revision = await workspaceRevision(worktreePath)
   saveRun(run, true)
+  saveReceipt(run.id, { revision: run.revision })
 
   let entry: LiveRun
   try {
+    if (action.copy.length) await copyFromMainCheckout(options.projectPath, worktreePath, action.copy)
+    const cwd = await resolveActionCwd(worktreePath, action.cwd)
     entry = action.kind === 'server'
       ? startServer(run, action, cwd, env, offset, options.timeoutSec)
       : startTask(run, action, cwd, env, options.timeoutSec)

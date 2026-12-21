@@ -14,9 +14,10 @@ import {
   useProjectActionMutations,
   useProjectActionsState,
 } from '@/composables/useProjectActions'
+import { openBrowserTab } from '@/composables/useBrowserTabs'
 import ActionRunHistory from './ActionRunHistory.vue'
 
-const props = defineProps<{ projectPath: string; worktreePath: string }>()
+const props = defineProps<{ projectPath: string; worktreePath: string; sessionLocalId: string }>()
 
 const { data: state } = useProjectActionsState(() => props.projectPath)
 const { latestByAction, runs } = useActionRuns(() => props.worktreePath)
@@ -65,8 +66,13 @@ function openTerminal(runItem: ActionRun, action?: ResolvedProjectAction) {
 function statusTitle(action: ResolvedProjectAction): string {
   const last = latest(action.id)
   const base = `${actionLabel(action)} — ${action.command}`
-  return last ? `${base}\n${t(`projectActions.status.${last.status}`)}` : base
+  return last ? `${base}\n${t(`projectActions.status.${last.status}`)}${last.historical ? ` · ${t('projectActions.history.historical')}` : ''}` : base
 }
+
+const setupFailure = computed(() => {
+  const last = latest('setup')
+  return last && ['failed', 'timed_out', 'interrupted'].includes(last.status) ? last : null
+})
 
 const runningCount = computed(() => runs.value.filter(isLiveRun).length)
 </script>
@@ -83,6 +89,7 @@ const runningCount = computed(() => runs.value.filter(isLiveRun).length)
       {{ t('projectActions.bar.review') }}
     </button>
 
+    <button v-if="setupFailure" class="rounded px-2 py-0.5 text-destructive hover:bg-destructive/10" @click="historyOpen = true">{{ t('projectActions.bar.setupFailed') }}</button>
     <template v-for="action in primary" :key="action.id">
       <span class="inline-flex items-center">
         <button
@@ -94,15 +101,16 @@ const runningCount = computed(() => runs.value.filter(isLiveRun).length)
         >
           <Loader2 v-if="live(action.id)?.status === 'running'" class="size-3 animate-spin" />
           <span v-else-if="live(action.id)?.status === 'ready'" class="size-1.5 rounded-full bg-emerald-500" />
-          <Check v-else-if="latest(action.id)?.status === 'succeeded'" class="size-3 text-emerald-600" />
-          <X v-else-if="latest(action.id) && !live(action.id) && latest(action.id)?.status !== 'cancelled'" class="size-3 text-destructive" />
+          <Check v-else-if="latest(action.id)?.status === 'succeeded' && latest(action.id)?.historical === false" class="size-3 text-emerald-600" />
+          <X v-else-if="latest(action.id) && !live(action.id) && latest(action.id)?.status !== 'cancelled' && latest(action.id)?.status !== 'succeeded'" class="size-3 text-destructive" />
           <Play v-else class="size-3" />
           {{ actionLabel(action) }}
+          <span v-if="latest(action.id)?.historical && !live(action.id)" class="text-muted-foreground">· {{ t('projectActions.history.historical') }}</span>
         </button>
         <a
           v-if="live(action.id)?.url"
           :href="live(action.id)!.url!"
-          target="_blank"
+          @click.prevent="openBrowserTab({ localId: sessionLocalId, projectPath }, live(action.id)!.url!, true)"
           rel="noopener"
           class="inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-mono text-primary hover:underline"
           :title="t('projectActions.bar.openUrl')"
@@ -148,6 +156,6 @@ const runningCount = computed(() => runs.value.filter(isLiveRun).length)
       </PopoverContent>
     </Popover>
 
-    <ActionRunHistory v-model:open="historyOpen" :project-path="projectPath" :worktree-path="worktreePath" />
+    <ActionRunHistory v-model:open="historyOpen" :session-local-id="sessionLocalId" :project-path="projectPath" :worktree-path="worktreePath" />
   </div>
 </template>

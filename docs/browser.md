@@ -89,3 +89,29 @@ pnpm build && node scripts/browser-e2e/run.cjs  # also the panel in the built ap
 
 `--live` adds a real Claude session, which uses your account. `--shots=<dir>` saves
 screenshots. macOS needs screen recording permission to include the page itself.
+
+
+## Project verification evidence
+
+From a session's project action bar, run setup, start dev, and click its ready
+URL to open an agent browser tab owned by that session. Setup failures remain
+visible in the bar; action history preserves output and offers Retry, including
+failures before process launch. Retry uses the current trusted action definition.
+
+Action history identifies the workspace, run ID, and revision receipt. Receipts
+combine HEAD with tracked changes and untracked file contents. History refreshes
+every ten seconds while mounted. Changed workspaces and unavailable revisions
+(including older runs without receipts) show Historical rather than a current
+passing check. Ignored files are outside revision receipts. Unreadable or large
+untracked files make the revision unavailable.
+
+Agents can call `browser_evidence` with an action run ID and their tab ID after
+inspecting the page. It persists a screenshot, URL, capture time, session/tab
+ownership, capture revision, and the tab's buffered console errors and failed
+network requests. Inspect captures in action history. Captures are observations,
+not an automatic assertion that the page passed verification. Each run permits
+ten captures; existing captures are never silently replaced. Evidence remains
+in application storage independently of closing a tab or deleting a worktree.
+
+Agent tabs display their owning session. Browser partitions and tool tab lookup
+are isolated by session; closing a worker's tab leaves other sessions' tabs open.

@@ -626,7 +626,21 @@ export type RemoveWorktreeResult =
 export type ActionRunTrigger = 'user' | 'lifecycle' | 'agent' | 'feature'
 export type ActionRunStatus = 'running' | 'ready' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out' | 'interrupted'
 
+export interface BrowserEvidence {
+  revision: string | null
+  url: string
+  capturedAt: number
+  sessionLocalId: string
+  tabId: string
+  screenshot: string
+  consoleErrors: string[]
+  networkErrors: string[]
+}
+
 export interface ActionRun {
+  revision?: string | null
+  historical?: boolean
+  evidence?: BrowserEvidence[]
   id: string
   projectPath: string
   worktreePath: string
@@ -2041,7 +2055,7 @@ export interface AgentKeeperApi {
   browser: {
     list: (sessionLocalId: string) => Promise<BrowserTab[]>
     /** `url` is address-bar text; main applies the navigation policy. */
-    open: (input: { sessionLocalId: string; projectPath: string | null; url: string }) => Promise<BrowserTab>
+    open: (input: { sessionLocalId: string; projectPath: string | null; url: string; agent?: boolean }) => Promise<BrowserTab>
     navigate: (tabId: string, url: string) => Promise<void>
     close: (tabId: string) => Promise<void>
     command: (tabId: string, command: BrowserCommand) => Promise<void>

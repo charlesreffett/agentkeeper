@@ -82,6 +82,7 @@ export async function openAgentTab(sessionLocalId: string, projectPath: string |
     await page(created.id, true)
     contents.navigationHistory.clear()
     browserHost.navigate(created.id, url)
+    browserHost.recordAction(created.id, 'browser_open', url)
     return await settle(created.id)
   } catch (error) {
     browserHost.close(created.id)
@@ -147,8 +148,8 @@ export function registerBrowserIpc(assertTrusted: (event: IpcMainInvokeEvent) =>
     })
   }
   handle(IPC_CHANNELS.browserList, (_e, sessionLocalId: string) => browserHost.list(sessionLocalId))
-  handle(IPC_CHANNELS.browserOpen, (_e, input: { sessionLocalId: string; projectPath: string | null; url: string }) =>
-    browserHost.create({ sessionLocalId: input.sessionLocalId, owner: 'user', projectPath: input.projectPath, url: address(input.url) }))
+  handle(IPC_CHANNELS.browserOpen, (_e, input: { sessionLocalId: string; projectPath: string | null; url: string; agent?: boolean }) =>
+    input.agent ? openAgentTab(input.sessionLocalId, input.projectPath, address(input.url)) : browserHost.create({ sessionLocalId: input.sessionLocalId, owner: 'user', projectPath: input.projectPath, url: address(input.url) }))
   handle(IPC_CHANNELS.browserNavigate, (_e, tabId: string, url: string) => browserHost.navigate(tabId, address(url)))
   handle(IPC_CHANNELS.browserClose, (_e, tabId: string) => browserHost.close(tabId))
   handle(IPC_CHANNELS.browserCommand, (_e, tabId: string, command: BrowserCommand) => {

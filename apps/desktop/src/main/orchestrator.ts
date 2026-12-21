@@ -1127,11 +1127,11 @@ function buildActionTools(projectPath: string, callerId: string): SdkMcpToolDefi
           const config = await loadProjectConfig(projectPath)
           if (!config.actions.length) return textResult('This project defines no actions (.agentkeeper/project.json is missing or empty).')
           const caller = resolveCaller(callerId)
-          const runs = caller.cwd ? listActionRuns({ worktreePath: path.resolve(caller.cwd), limit: 100 }) : []
+          const runs = caller.cwd ? await listActionRuns({ worktreePath: path.resolve(caller.cwd), limit: 100 }) : []
           const trust = trustStateOf(config)
           const lines = config.actions.map((a) => {
             const last = runs.find((r) => r.actionId === a.id)
-            const lastText = last ? ` — last: ${last.status}${last.exitCode !== null ? ` (exit ${last.exitCode})` : ''}${last.url ? ` ${last.url}` : ''}` : ''
+            const lastText = last ? ` — run ${last.id}, revision ${last.revision ?? 'unknown'}${last.historical ? ' (historical)' : ''} — last: ${last.status}${last.exitCode !== null ? ` (exit ${last.exitCode})` : ''}${last.url ? ` ${last.url}` : ''}` : ''
             return `- ${a.id} [${a.kind}${a.port ? `, port ${a.port}+offset` : ''}]: ${a.command}${lastText}`
           })
           return textResult([

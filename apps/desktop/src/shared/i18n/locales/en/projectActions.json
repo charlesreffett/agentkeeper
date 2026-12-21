@@ -64,7 +64,8 @@
     "more": "More actions",
     "history": "Run history",
     "runningCount": "{count} running | {count} running",
-    "startFailed": "Could not start {action}."
+    "startFailed": "Could not start {action}.",
+    "setupFailed": "Setup failed · View output and retry"
   },
   "status": {
     "running": "Running",
@@ -86,7 +87,12 @@
     "empty": "No actions have run in this worktree yet.",
     "exit": "exit {code}",
     "stop": "Stop",
-    "noOutput": "(no output)"
+    "noOutput": "(no output)",
+    "historical": "Historical",
+    "unknownRevision": "Revision unavailable",
+    "retry": "Retry",
+    "noWorkspaceRun": "No action run in this workspace.",
+    "captureLimit": "This run already has 10 evidence captures. Start another verification run to attach more."
   },
   "settings": {
     "project": "Project",
