@@ -44,11 +44,12 @@ const emit = defineEmits<{
 const text = ref('')
 const reviewPanel = useRightPanelStore()
 const reviewNotes = useReviewNotes(() => props.sessionLocalId ?? '')
+const stagedReview = ref<Array<{ session: string; text: string; ids: string[] }>>([])
 watch(() => [reviewPanel.pendingReview, props.sessionLocalId] as const, async ([pending, session]) => {
   if (!pending || pending.session !== session) return
   text.value = [text.value, pending.text].filter(Boolean).join('\n\n')
   reviewPanel.pendingReview = null
-  for (const id of pending.ids) await reviewNotes.setStatus.mutateAsync({ id, status: 'sent' })
+  stagedReview.value.push({ session: pending.session, text: pending.text, ids: [...pending.ids] })
 }, { immediate: true })
 const textarea = ref<HTMLTextAreaElement | null>(null)
 import { Mic } from 'lucide-vue-next'
@@ -229,8 +230,17 @@ function deliver(mode: 'send' | 'steer') {
   mic.cancel()
   const sentAttachments = attachments.value.map(toRaw)
   sending.value = true
+  const reviewBatches = stagedReview.value.filter(batch => batch.session === props.sessionLocalId && v.includes(batch.text))
   const settle = (successful: boolean) => {
-    if (successful) clearIfMatches(v, sentAttachments)
+    if (successful) {
+      for (const batch of reviewBatches) {
+        for (const id of batch.ids) void window.agentkeeper.reviewNotes.status(batch.session, id, 'sent')
+          .then(() => reviewNotes.notes.refetch())
+          .catch(error => console.error('Failed to record review feedback delivery', error))
+      }
+      stagedReview.value = stagedReview.value.filter(batch => !reviewBatches.includes(batch))
+      clearIfMatches(v, sentAttachments)
+    }
     sending.value = false
   }
   if (mode === 'steer') emit('steer', v, sentAttachments, settle)

@@ -23,12 +23,12 @@ export async function addReviewNote(input: NewReviewNote): Promise<ReviewNote> {
   return note
 }
 export function setReviewNoteStatus(sessionLocalId: string, id: string, status: ReviewNote['status']): void {
-  if (!['draft', 'sent', 'resolved', 'archived'].includes(status)) throw new Error(t('errors.diffs.invalidNote'))
+  if (!['draft', 'sent', 'addressed', 'reopened', 'resolved', 'archived'].includes(status)) throw new Error(t('errors.diffs.invalidNote'))
   getDb().update(reviewNotes).set({ status, ...(status === 'sent' ? { sentAt: Date.now() } : {}) }).where(and(eq(reviewNotes.id, id), eq(reviewNotes.sessionLocalId, sessionLocalId))).run()
 }
 export function composeReviewNotes(sessionLocalId: string, ids: string[]): string {
   if (!ids.length) throw new Error(t('errors.diffs.noNotesSelected'))
-  const notes = getDb().select().from(reviewNotes).where(and(eq(reviewNotes.sessionLocalId, sessionLocalId), eq(reviewNotes.status, 'draft'), inArray(reviewNotes.id, ids))).orderBy(asc(reviewNotes.createdAt)).all()
+  const notes = getDb().select().from(reviewNotes).where(and(eq(reviewNotes.sessionLocalId, sessionLocalId), inArray(reviewNotes.status, ['draft', 'reopened']), inArray(reviewNotes.id, ids))).orderBy(asc(reviewNotes.createdAt)).all()
   if (notes.length !== new Set(ids).size) throw new Error(t('errors.diffs.notesChanged'))
   return notes.map(note => `${note.file}:L${note.startLine}-${note.endLine} (${note.side})\n${note.snippet.slice(0, 2000).split('\n').map(line => `> ${line}`).join('\n')}\n\n${note.body}`).join('\n\n---\n\n')
 }

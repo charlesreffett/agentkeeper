@@ -7,7 +7,7 @@ import { sessions } from './db/schema'
 import { addReviewNote, composeReviewNotes, listReviewNotes, setReviewNoteStatus } from './review-notes'
 import { anchorReviewNote } from '../shared/review-note-anchors'
 
-it('round-trips drafts, composes a message and retains sent and resolved notes', async () => {
+it('round-trips drafts, composes a message and retains sent, addressed, and reopened feedback', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'review-test-'))
   try {
     await initDb(directory)
@@ -17,7 +17,11 @@ it('round-trips drafts, composes a message and retains sent and resolved notes',
     expect(listReviewNotes('session')[0]?.status).toBe('draft')
     setReviewNoteStatus('session', note.id, 'sent')
     expect(listReviewNotes('session')[0]?.sentAt).toBeTypeOf('number')
-    setReviewNoteStatus('session', note.id, 'resolved')
+    setReviewNoteStatus('session', note.id, 'addressed')
+    expect(listReviewNotes('session')[0]?.status).toBe('addressed')
+    setReviewNoteStatus('session', note.id, 'reopened')
+    expect(listReviewNotes('session')[0]?.status).toBe('reopened')
+    expect(composeReviewNotes('session', [note.id])).toContain('Please handle zero.')
     expect(listReviewNotes('session')).toHaveLength(1)
     expect(anchorReviewNote(note, [])).toEqual({ line: 1, outdated: true })
     expect(anchorReviewNote(note, [{ file: 'test.ts', oldFile: null, status: 'M', binary: false, renamed: false, truncated: false, additions: 1, deletions: 0, hunks: [{ header: '', lines: [{ text: 'return 1', kind: 'add', oldLine: null, newLine: 7 }] }] }])).toEqual({ line: 7, outdated: false })

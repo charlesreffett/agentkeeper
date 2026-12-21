@@ -138,5 +138,27 @@
     "prMergedOffer": "PR n° {number} fusionnée — terminer la tâche ?",
     "workItemDoneOffer": "{id} terminé — terminer la tâche ?",
     "ageDays": "{count} jours"
+  },
+  "cleanupEvidence": {
+    "separation": "La suppression des arbres de travail ne valide pas la tâche et ne termine pas son plan. Les éléments de révision sont conservés dans l’historique de nettoyage.",
+    "handoff": "Compte rendu de fin et de transmission",
+    "changes": "Modifications",
+    "checks": "Vérifications et résultats",
+    "unresolvedDecisions": "Décisions en suspens",
+    "nextAction": "Prochaine action",
+    "feedback": "Commentaires de révision en suspens",
+    "workers": "Résultats des agents non récupérés",
+    "artifacts": "Éléments supprimés avec chaque arbre de travail",
+    "inventory": "{count} entrées de fichiers ; {shown} affichées. Inclut les chemins modifiés, non suivis et ignorés.",
+    "history": "Historique des transmissions de nettoyage",
+    "cleanupOnly": "Nettoyage uniquement",
+    "acceptance": "La validation de la tâche est indépendante du nettoyage.",
+    "forceRemoved": "Suppression forcée",
+    "notRecorded": "Non renseigné",
+    "defaultDecision": "La validation de la révision reste indépendante du nettoyage",
+    "defaultAction": "Examiner les commentaires et les résultats des agents conservés",
+    "reopen": "Rouvrir",
+    "uncollected": "Non récupéré",
+    "inventoryError": "Échec de l’inventaire des fichiers (code git {code}) ; aperçu incomplet."
   }
 }
