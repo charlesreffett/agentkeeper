@@ -272,7 +272,40 @@
     "stopRecording": "Stop recording",
     "previewPhrase": "This is how your replies will sound.",
     "previewVoice": "Preview voice",
-    "conversation": "Conversation"
+    "conversation": "Conversation",
+    "kokoro": {
+      "title": "Local Kokoro server",
+      "description": "Requires Docker running locally. Setup downloads the CPU image and starts a local server on port 8880. Downloads may take several minutes. The server stays running until you stop it.",
+      "setup": "Set up local Kokoro",
+      "start": "Start",
+      "stop": "Stop",
+      "refresh": "Refresh status",
+      "useLocal": "Use local server",
+      "working": "Working…",
+      "state": {
+        "unavailable": "Docker unavailable or container conflict",
+        "missing": "Not set up",
+        "stopped": "Stopped",
+        "running": "Running"
+      },
+      "localDocker": "Choose a local Docker context before setting up Kokoro.",
+      "conflict": "The Kokoro container name is in use or its configuration has changed. Resolve it in Docker before continuing.",
+      "dockerUnavailable": "Start Docker locally and refresh. Check that the agentkeeper-kokoro container name is available.",
+      "setupFirst": "Set up local Kokoro first.",
+      "notReady": "The container started but speech is not ready. Check its logs in Docker and try again.",
+      "failed": "Kokoro operation failed. Check Docker, network access, and whether port 8880 is available.",
+      "engine": "Kokoro (self-hosted)",
+      "installed": "Set up",
+      "phase": {
+        "checking": "Checking Docker",
+        "pulling": "Downloading Kokoro image",
+        "creating": "Creating container",
+        "starting": "Starting container",
+        "waiting": "Waiting for speech engine",
+        "stopping": "Stopping container"
+      },
+      "elapsed": "{seconds}s elapsed"
+    }
   },
   "models": {
     "authCompleted": "Authentication completed",

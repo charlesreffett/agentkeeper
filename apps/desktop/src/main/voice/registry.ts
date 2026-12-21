@@ -15,6 +15,7 @@ export class VoiceError extends Error {}
 // Built-ins only. A future SDK contributes.voiceEngines adapter can implement these contracts.
 interface Base<D extends Direction> {
   descriptor: EngineDescriptor & { direction: D }
+  testConnection?(cfg: EngineConfig): Promise<Status>
   isAvailable(cfg: EngineConfig): Promise<Status> | Status
 }
 export interface SpeechToTextEngine extends Base<'stt'> {

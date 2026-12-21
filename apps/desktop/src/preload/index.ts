@@ -165,6 +165,8 @@ function onChannel<P>(
 
 const api: AgentKeeperApi = {
   voice: {
+    kokoroStatus: () => ipcRenderer.invoke('voice:kokoroStatus'),
+    kokoroAction: (action) => ipcRenderer.invoke('voice:kokoroAction', action),
     resolveOutput: () => ipcRenderer.invoke('voice:resolveOutput'),
     synthesize: (...args) => ipcRenderer.invoke('voice:synthesize', ...args),
     onAudio: (cb) => onChannel('voice:audio', cb),
