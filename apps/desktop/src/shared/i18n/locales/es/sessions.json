@@ -11,6 +11,19 @@
     "blocked": "Esperando"
   },
   "delegation": {
+    "lead": "Agente principal",
+    "returnToLead": "Volver al agente principal",
+    "summary": "Asignaciones: {running} en curso · {attention} requieren atención · {results} resultados por recoger",
+    "activityError": "No se pudo cargar la actividad de las asignaciones. Reintentando…",
+    "uncollected": "Pendiente de recogida",
+    "assignmentStatus": {
+      "queued": "En cola",
+      "running": "En curso",
+      "completed": "Completada",
+      "blocked": "Necesita información",
+      "failed": "Fallida",
+      "interrupted": "Interrumpida"
+    },
     "title": "Agentes",
     "activeCount": "{count} en curso",
     "waitingCount": "{count} en espera"
