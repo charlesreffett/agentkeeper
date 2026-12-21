@@ -394,6 +394,7 @@
     "exitCodeUnavailable": "недоступен",
     "invalidTimeZone": "Недопустимый часовой пояс",
     "duplicateStepId": "Повторяющийся идентификатор шага",
-    "unknownInput": "Неизвестный входной параметр «{key}»"
+    "unknownInput": "Неизвестный входной параметр «{key}»",
+    "gateRejected": "В согласовании процесса отказано"
   }
 }

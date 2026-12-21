@@ -1,5 +1,5 @@
 import { listAssignments } from './session-assignments'
-import { startManualWorkflow } from './workflows/runtime'
+import { startManualWorkflow, inspectWorkflows, workflowEngine } from './workflows/runtime'
 import { revertTurn } from './turn-snapshots'
 import * as reviewNotesService from './review-notes'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
@@ -195,9 +195,12 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   }
   registerVoice(assertTrustedMainRenderer, mainWebContents)
   registerBrowserIpc(assertTrustedMainRenderer)
-  ipcMain.handle(IPC_CHANNELS.workflowsStart, (event, projectPath: string, id: string, inputs: Record<string, unknown>) => {
+  ipcMain.handle(IPC_CHANNELS.workflowsInspect, (event, projectPath: string) => { assertTrustedMainRenderer(event); return inspectWorkflows(projectPath) })
+  ipcMain.handle(IPC_CHANNELS.workflowsDecide, (event, runId: string, stepId: string, attempt: number, approved: boolean) => { assertTrustedMainRenderer(event); if (typeof approved !== 'boolean' || !Number.isInteger(attempt)) return false; return workflowEngine.decideGate(runId, stepId, attempt, approved) })
+  ipcMain.handle(IPC_CHANNELS.workflowsCancel, (event, runId: string) => { assertTrustedMainRenderer(event); return workflowEngine.cancel(runId) })
+  ipcMain.handle(IPC_CHANNELS.workflowsStart, (event, projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string) => {
     assertTrustedMainRenderer(event)
-    return startManualWorkflow(projectPath, id, inputs)
+    return startManualWorkflow(projectPath, id, inputs, parentSessionId)
   })
   ipcMain.handle(IPC_CHANNELS.appUpdatesGetState, () => getAppUpdateState())
   ipcMain.handle(IPC_CHANNELS.appUpdatesCheck, () => checkForAppUpdate())

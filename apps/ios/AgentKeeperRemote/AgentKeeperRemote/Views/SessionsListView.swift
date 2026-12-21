@@ -199,6 +199,27 @@ struct SessionsListView: View {
     // Live list updates: the desktop pings this topic whenever any session's
     // status changes (created, started, completed). Reload on each ping.
     private func watchSessions() async {
+        var backoff: UInt64 = 1
+        while !Task.isCancelled {
+            do {
+                _ = try await client.health()
+                await consumeSessions()
+                if !Task.isCancelled {
+                    connectionFailed = true
+                    self.error = "Disconnected. Showing saved sessions; reconnecting…"
+                }
+            } catch let failure as APIError {
+                self.error = failure.errorDescription
+                connectionFailed = failure.isConnectionFailure
+                if !failure.isConnectionFailure { return }
+            } catch { self.error = error.localizedDescription }
+            if Task.isCancelled { return }
+            do { try await Task.sleep(nanoseconds: backoff * 1_000_000_000) } catch { return }
+            backoff = min(30, backoff * 2)
+        }
+    }
+
+    private func consumeSessions() async {
         let stream = await wsClient.connectSignals(
             baseURL: config.baseURL,
             secretKey: config.secretKey,

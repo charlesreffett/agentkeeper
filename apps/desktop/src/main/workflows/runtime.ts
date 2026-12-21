@@ -4,7 +4,9 @@ import { z } from 'zod'
 import { recentProjectsStore } from '../store'
 import { cancelRun, startAction } from '../project-actions'
 import { loadWorkflows } from './definitions'
-import { WorkflowEngine } from './engine'
+import { getAssignment, updateAssignment } from '../session-assignments'
+import * as registry from '../session-registry'
+import { WorkflowEngine, type WorkflowStepContext } from './engine'
 
 const actionParameters = z.object({
   actionId: z.string().min(1),
@@ -13,7 +15,44 @@ const actionParameters = z.object({
 
 const waitParameters = z.object({ until: z.iso.datetime({ offset: true }) }).strict()
 
-export const workflowEngine = new WorkflowEngine(async ({ run, step, parameters, signal, wait }) => {
+export async function executeWorkflowStep({ run, step, parameters, signal, wait, checkpoint, attempt }: WorkflowStepContext): Promise<unknown> {
+  if (step.type === 'agent') {
+    const { parentSessionId: requestedParent, assignment } = z.object({ parentSessionId: z.string().uuid().optional(), assignment: z.string().min(1).max(8000) }).strict().parse(parameters)
+    const parentSessionId = z.string().uuid().parse(requestedParent ?? JSON.parse(run.trigger).parentSessionId)
+    const parent = registry.getSession(parentSessionId)
+    if (!parent || parent.projectPath !== run.projectPath) throw new Error(t('errors.workflows.projectUnavailable'))
+    const { dispatchSessionAssignments } = await import('../orchestrator')
+    let assignmentId = (checkpoint as { assignmentId?: string } | undefined)?.assignmentId
+    if (!assignmentId) {
+      const [result] = await dispatchSessionAssignments(parentSessionId, [{ key: `workflow:${run.id}:${step.id}:${attempt}`, title: step.id, assignment, isolation: 'shared' }], () => !signal.aborted)
+      if (!result || !('id' in result)) throw new Error(t('errors.workflows.executorUnavailable', { step: 'agent' }))
+      assignmentId = result.id
+    }
+    const cancel = async () => {
+      const entry = getAssignment(assignmentId!)
+      if (entry && ['queued', 'running'].includes(entry.status)) {
+        updateAssignment(entry.id, entry.workerSessionId, 'interrupted', 'Workflow cancelled') // i18n-ignore: persisted technical reason
+        const { interruptSession } = await import('../agent')
+        await interruptSession(entry.workerSessionId)
+      }
+    }
+    const onAbort = () => { void cancel().catch(error => console.error('[workflows] Worker interruption failed:', error)) }
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      if (signal.aborted) { await cancel(); signal.throwIfAborted() }
+      wait({ assignmentId })
+      for (;;) {
+        signal.throwIfAborted()
+        const entry = getAssignment(assignmentId!)
+        if (!entry) throw new Error(t('errors.workflows.stepNotRun'))
+        if (!['queued', 'running'].includes(entry.status)) {
+          if (entry.status !== 'completed') throw new Error(entry.result ?? entry.status)
+          return { assignmentId: entry.id, sessionId: entry.workerSessionId, result: entry.result }
+        }
+        await delay(250, undefined, { signal })
+      }
+    } finally { signal.removeEventListener('abort', onAbort) }
+  }
   if (step.type === 'wait') {
     const { until } = waitParameters.parse(parameters)
     const timestamp = Date.parse(until)
@@ -28,27 +67,31 @@ export const workflowEngine = new WorkflowEngine(async ({ run, step, parameters,
   const { actionId, allowFailure } = actionParameters.parse(parameters)
   const projectPath = run.projectPath
   signal.throwIfAborted()
-  const action = await startAction({ projectPath, worktreePath: projectPath, actionId, trigger: 'feature' })
+  const workspace = JSON.parse(run.trigger).worktreePath ?? projectPath
+  const action = await startAction({ projectPath, worktreePath: workspace, actionId, trigger: 'feature' })
   const cancel = () => { cancelRun(action.run.id) }
   signal.addEventListener('abort', cancel, { once: true })
   if (signal.aborted) cancel()
   try {
     const result = await action.settled
     signal.throwIfAborted()
-    if (result.status !== 'succeeded' && !allowFailure) {
+    if (!['succeeded', 'ready'].includes(result.status) && !allowFailure) {
       throw new Error(t('errors.workflows.actionFailed', {
         actionId, status: result.status,
         exitCode: result.exitCode ?? t('errors.workflows.exitCodeUnavailable'),
         tail: result.outputTail,
       }))
     }
-    return { actionRunId: result.id, exitCode: result.exitCode, tail: result.outputTail }
+    return { actionRunId: result.id, url: result.url, worktreePath: result.worktreePath, revision: result.revision, exitCode: result.exitCode, tail: result.outputTail }
   } finally {
     signal.removeEventListener('abort', cancel)
   }
-})
+}
 
-export async function startManualWorkflow(projectPath: string, id: string, inputs: Record<string, unknown>): Promise<string> {
+export const workflowEngine = new WorkflowEngine(executeWorkflowStep)
+
+export async function startManualWorkflow(projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string): Promise<string> {
+  if (parentSessionId && registry.getSession(parentSessionId)?.projectPath !== projectPath) throw new Error(t('errors.workflows.projectUnavailable'))
   if (!recentProjectsStore.list().some((project) => project.path === projectPath)) {
     throw new Error(t('errors.workflows.projectUnavailable'))
   }
@@ -56,8 +99,17 @@ export async function startManualWorkflow(projectPath: string, id: string, input
   if (!file?.definition?.triggers.some((trigger) => 'manual' in trigger)) {
     throw new Error(t('errors.workflows.manualTriggerUnavailable'))
   }
-  if (file.definition.steps.some((step) => step.type !== 'action' && step.type !== 'wait')) {
+  if (file.definition.steps.some((step) => !['action', 'wait', 'agent', 'gate'].includes(step.type))) {
     throw new Error(t('errors.workflows.unsupportedSteps'))
   }
-  return workflowEngine.start(projectPath, file, { manual: true }, inputs)
+  return workflowEngine.start(projectPath, file, { manual: true, parentSessionId, worktreePath: (parentSessionId && registry.getSession(parentSessionId)?.worktreePath) || projectPath }, inputs)
+}
+
+export async function inspectWorkflows(projectPath: string): Promise<import('../../shared/ipc-contract').WorkflowOverview> {
+  return {
+    definitions: (await loadWorkflows(projectPath)).map(file => ({ id: file.id, name: file.definition?.name ?? file.id, errors: [...file.errors, ...(file.definition && !file.definition.triggers.some(trigger => 'manual' in trigger) ? [t('errors.workflows.manualTriggerUnavailable')] : [])] })),
+    runs: workflowEngine.list(projectPath).map(run => ({ id: run.id, workflowId: run.workflowId, status: run.status, planId: run.planId,
+      steps: workflowEngine.attempts(run.id).filter(step => !step.superseded).map(step => ({ stepId: step.stepId, attempt: step.attempt, status: step.status, output: step.output, error: step.error, gate: JSON.parse(run.definition).steps.some((item: { id: string; type: string }) => item.id === step.stepId && item.type === 'gate') })),
+    })),
+  }
 }

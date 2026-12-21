@@ -95,7 +95,7 @@ const ROUTES: Route[] = [
   },
   { method: 'POST', path: /^\/api\/voice\/synthesize$/, run: ({ req, res }) => synthesize(req, res) },
   { method: 'POST', path: /^\/api\/voice\/transcribe$/, run: ({ req, res }) => transcribeUpload(req, res) },
-  { method: 'GET', path: /^\/api\/health$/, run: () => ({ ok: true, version: app.getVersion() }) },
+  { method: 'GET', path: /^\/api\/health$/, run: () => ({ ok: true, version: app.getVersion(), ...service.connectionCapabilities() }) },
   { method: 'GET', path: /^\/api\/approvals$/, run: ({ query }) => service.listApprovals(query.get('sessionId')) },
   {
     method: 'POST',
@@ -287,6 +287,10 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
     send(res, 401, { error: 'unauthorized' })
     return
   }
+  if (!service.acceptsProtocol(typeof req.headers['x-agentkeeper-protocol'] === 'string' ? req.headers['x-agentkeeper-protocol'] : req.headers['x-agentkeeper-protocol'] ? '' : undefined)) {
+    send(res, 426, { error: 'incompatible_protocol', ...service.connectionCapabilities() })
+    return
+  }
   if (!token.scopes.includes(requiredScope(req.method))) {
     send(res, 403, { error: 'This device has read-only access.' })
     return
@@ -358,7 +362,9 @@ const handlers: ListenerHandlers = {
     // Not parsed with URL, which throws on paths like `//`.
     if (req.url?.split('?')[0] !== '/ws') { socket.destroy(); return }
     const token = authenticate(req.headers.authorization, 'mobile')
-    const allowed = token?.scopes.includes('read') === true
+    const requestedProtocol = req.headers['x-agentkeeper-protocol']
+    const compatible = service.acceptsProtocol(typeof requestedProtocol === 'string' ? requestedProtocol : requestedProtocol ? '' : undefined)
+    const allowed = token?.scopes.includes('read') === true && compatible
     recordAudit({
       tokenId: token?.id ?? null,
       client: 'mobile',
@@ -368,7 +374,7 @@ const handlers: ListenerHandlers = {
     })
     if (!token || !allowed) {
       console.warn('[mobile-server] ws upgrade refused')
-      socket.write(`HTTP/1.1 ${token ? '403 Forbidden' : '401 Unauthorized'}\r\n\r\n`) // i18n-ignore: protocol
+      socket.write(`HTTP/1.1 ${!token ? '401 Unauthorized' : !compatible ? '426 Upgrade Required' : '403 Forbidden'}\r\n\r\n`) // i18n-ignore: protocol
       socket.destroy()
       return
     }

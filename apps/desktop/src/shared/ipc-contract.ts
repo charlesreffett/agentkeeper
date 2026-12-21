@@ -2037,7 +2037,10 @@ export interface AgentKeeperApi {
     test: (command: string, projectPath?: string | null, roleId?: string | null) => Promise<PolicyTestResult>
   }
   workflows: {
-    start: (projectPath: string, id: string, inputs: Record<string, unknown>) => Promise<string>
+    inspect: (projectPath: string) => Promise<WorkflowOverview>
+    decide: (runId: string, stepId: string, attempt: number, approved: boolean) => Promise<boolean>
+    cancel: (runId: string) => Promise<boolean>
+    start: (projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string) => Promise<string>
   }
   projectActions: {
     get: (projectPath: string) => Promise<ProjectActionsState>
@@ -2362,6 +2365,9 @@ export const IPC_CHANNELS = {
   policyAddRule: 'policy:add-rule',
   policyTest: 'policy:test',
   workflowsStart: 'workflows:start',
+  workflowsInspect: 'workflows:inspect',
+  workflowsDecide: 'workflows:decide',
+  workflowsCancel: 'workflows:cancel',
   projectActionsGet: 'project-actions:get',
   projectActionsSaveFile: 'project-actions:save-file',
   projectActionsTrust: 'project-actions:trust',
@@ -2441,3 +2447,8 @@ export const IPC_CHANNELS = {
   remoteListAudit: 'remote:listAudit',
   remoteChoosePemFile: 'remote:choosePemFile',
 } as const
+
+export interface WorkflowOverview {
+  definitions: Array<{ id: string; name: string; errors: string[] }>
+  runs: Array<{ id: string; workflowId: string; status: string; planId: string | null; steps: Array<{ stepId: string; attempt: number; status: string; output: string | null; error: string | null; gate: boolean }> }>
+}

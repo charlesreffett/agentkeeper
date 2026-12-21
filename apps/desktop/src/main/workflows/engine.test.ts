@@ -171,3 +171,56 @@ it('uses one workflow identity for a project and its symlink', async () => {
     engine.cancel(id)
   }
 })
+
+it('persists a gate across recovery and accepts only one decision for its attempt', async () => {
+  const gate = parseWorkflow(`---
+name: Approval
+triggers:
+  - manual: true
+steps:
+  - id: approval
+    type: gate
+    with:
+      prompt: Inspect the evidence before continuing
+  - id: next
+    type: action
+    with: {}
+---
+`, { id: 'approval', path: 'approval.md', scope: 'project' })
+  const raw = getRawSqlite()
+  raw.prepare(`INSERT INTO workflow_runs (id, project_path, project_identity, workflow_id, definition_hash, definition, trigger, inputs, status) VALUES (?, '/project', '/project', ?, ?, ?, '{}', '{}', 'waiting')`).run('gate-recovery', gate.id, gate.hash, JSON.stringify(gate.definition))
+  raw.prepare(`INSERT INTO workflow_steps (run_id, step_id, attempt, status, output, started_at) VALUES ('gate-recovery', 'approval', 1, 'waiting', '{}', 1)`).run()
+  let calls = 0
+  const engine = new WorkflowEngine(async () => { calls++; return { artifact: 'saved' } })
+  expect(engine.decideGate('gate-recovery', 'approval', 2, true)).toBe(false)
+  expect(engine.decideGate('gate-recovery', 'approval', 1, true)).toBe(true)
+  expect(engine.decideGate('gate-recovery', 'approval', 1, true)).toBe(false)
+  await engine.resume('gate-recovery')
+  await engine.resume('gate-recovery')
+  expect(engine.get('gate-recovery')?.status).toBe('succeeded')
+  expect(calls).toBe(1)
+  expect(JSON.parse(engine.attempts('gate-recovery').find(step => step.stepId === 'approval')!.output!).decision).toBe(true)
+})
+
+it('a rejected gate does not execute dependent steps', async () => {
+  const gate = parseWorkflow(`---
+name: Reject
+triggers:
+  - manual: true
+steps:
+  - id: approval
+    type: gate
+    with: {}
+  - id: next
+    type: action
+    with: {}
+---
+`, { id: 'reject-gate', path: 'reject.md', scope: 'project' })
+  let calls = 0
+  const engine = new WorkflowEngine(async () => { calls++ })
+  const id = engine.start('/project', gate, {}, {})
+  await vi.waitFor(() => expect(engine.get(id)?.status).toBe('waiting'))
+  expect(engine.decideGate(id, 'approval', 1, false)).toBe(true)
+  await vi.waitFor(() => expect(engine.get(id)?.status).toBe('failed'))
+  expect(calls).toBe(0)
+})

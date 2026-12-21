@@ -13,9 +13,14 @@ enum APIError: LocalizedError {
     // The desktop refused the request as invalid and said why.
     case rejected(String)
     case certificateMismatch, untrustedCertificate
+    case incompatibleProtocol, unknownOutcome
 
     var errorDescription: String? {
         switch self {
+        case .incompatibleProtocol:
+            return "This desktop uses an incompatible protocol. Update AgentKeeper on both devices."
+        case .unknownOutcome:
+            return "Connection lost. The action may have completed. Refresh the desktop state before retrying; this request was not replayed."
         case .unauthorized:
             return "The access token was rejected. Pair this phone again in Settings."
         case .notFound:
@@ -62,17 +67,22 @@ actor APIClient {
     static func check(baseURL: String, token: String, fingerprint: String?) async throws {
         guard let url = URL(string: baseURL + "/api/health") else { throw APIError.rejected("The address is not valid.") }
         var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let code: Int
+        let response: (Data, URLResponse)
         do {
-            code = try await RemoteSession.withTemporarySession(fingerprint: fingerprint) { session in
-                (try await session.data(for: req).1 as? HTTPURLResponse)?.statusCode ?? 0
+            response = try await RemoteSession.withTemporarySession(fingerprint: fingerprint) { session in
+                try await session.data(for: req)
             }
         } catch {
             throw connectionError(error, pinned: fingerprint != nil)
         }
+        let code = (response.1 as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 426 { throw APIError.incompatibleProtocol }
         if code == 401 { throw APIError.unauthorized }
         if code != 200 { throw APIError.serverError(code) }
+        struct Health: Decodable { let protocolVersion: Int? }
+        guard (try? JSONDecoder().decode(Health.self, from: response.0))?.protocolVersion == 1 else { throw APIError.incompatibleProtocol }
     }
 
     private static func connectionError(_ error: Error, pinned: Bool) -> APIError {
@@ -104,6 +114,7 @@ actor APIClient {
     }
 
     private func request(_ path: String, method: String = "GET", body: Data? = nil, timeout: TimeInterval = 10) async throws -> Data {
+        if method != "GET" { _ = try await health() }
         let fullURL = await config.baseURL + path
         guard let url = URL(string: fullURL) else {
             print("[Companion] request: bad URL \(fullURL)")
@@ -111,6 +122,7 @@ actor APIClient {
         }
         var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method
+        req.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")
         req.setValue("Bearer \(await config.secretKey)", forHTTPHeaderField: "Authorization")
         if let body { req.httpBody = body; req.setValue(path.hasSuffix("/transcribe") ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type") }
         print("[Companion] -> \(method) \(fullURL)")
@@ -119,6 +131,7 @@ actor APIClient {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let preview = path.hasPrefix("/api/voice/") ? "[voice]" : String(data: data.prefix(200), encoding: .utf8) ?? "<\(data.count) bytes>"
             print("[Companion] <- \(code) \(method) \(path) bytes=\(data.count) body=\(preview)")
+            if code == 426 { throw APIError.incompatibleProtocol }
             if code == 401 { throw APIError.unauthorized }
             if code == 404 { throw APIError.notFound }
             if code == 400 || code == 403, let reason = (try? JSONDecoder().decode(ServerError.self, from: data))?.error {
@@ -128,17 +141,22 @@ actor APIClient {
                 let reason = (try? JSONDecoder().decode(ServerError.self, from: data))?.error
                 throw APIError.conflict(reason ?? "The desktop app rejected the change.")
             }
+            if method != "GET", code >= 500 { throw APIError.unknownOutcome }
             if code < 200 || code >= 300 { throw APIError.serverError(code) }
             return data
         } catch let e as APIError { throw e }
         catch {
             print("[Companion] xx \(method) \(path) network error: \(error.localizedDescription)")
-            throw APIClient.connectionError(error, pinned: await config.fingerprint != nil)
+            let connection = APIClient.connectionError(error, pinned: await config.fingerprint != nil)
+            if method != "GET", connection.isConnectionFailure { throw APIError.unknownOutcome }
+            throw connection
         }
     }
 
     func health() async throws -> Bool {
-        _ = try await request("/api/health")
+        struct Health: Decodable { let protocolVersion: Int?; let capabilities: [String]? }
+        let health = try JSONDecoder().decode(Health.self, from: await request("/api/health"))
+        guard health.protocolVersion == 1, health.capabilities?.contains("authoritative-refresh") == true else { throw APIError.incompatibleProtocol }
         return true
     }
 

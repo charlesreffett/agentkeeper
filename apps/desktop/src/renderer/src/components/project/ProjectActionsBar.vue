@@ -15,6 +15,7 @@ import {
   useProjectActionsState,
 } from '@/composables/useProjectActions'
 import { openBrowserTab } from '@/composables/useBrowserTabs'
+import WorkflowsPanel from './WorkflowsPanel.vue'
 import ActionRunHistory from './ActionRunHistory.vue'
 
 const props = defineProps<{ projectPath: string; worktreePath: string; sessionLocalId: string }>()
@@ -78,7 +79,7 @@ const runningCount = computed(() => runs.value.filter(isLiveRun).length)
 </script>
 
 <template>
-  <div v-if="actions.length" class="flex items-center gap-1" role="toolbar" :aria-label="t('projectActions.bar.label')">
+  <div class="flex items-center gap-1" role="toolbar" :aria-label="t('projectActions.bar.label')">
     <button
       v-if="untrusted && state"
       class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
@@ -156,6 +157,7 @@ const runningCount = computed(() => runs.value.filter(isLiveRun).length)
       </PopoverContent>
     </Popover>
 
+    <WorkflowsPanel :project-path="projectPath" :session-local-id="sessionLocalId" />
     <ActionRunHistory v-model:open="historyOpen" :session-local-id="sessionLocalId" :project-path="projectPath" :worktree-path="worktreePath" />
   </div>
 </template>

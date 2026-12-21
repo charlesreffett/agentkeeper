@@ -394,6 +394,7 @@
     "exitCodeUnavailable": "no disponible",
     "invalidTimeZone": "Zona horaria no válida",
     "duplicateStepId": "ID de paso duplicado",
-    "unknownInput": "Entrada desconocida «{key}»"
+    "unknownInput": "Entrada desconocida «{key}»",
+    "gateRejected": "Se rechazó la aprobación del flujo"
   }
 }

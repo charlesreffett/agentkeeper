@@ -47,6 +47,7 @@ class ImageResult {
 const sessionId = z.string().min(1).describe('Session id from list_sessions')
 
 export const TOOLS: Record<string, Tool> = {
+  connection_capabilities: tool('read', 'Read application protocol compatibility and reconnect behavior. Refresh state after reconnect; control calls must never be silently replayed.', {}, () => service.connectionCapabilities()),
   list_projects: tool('read', 'List the projects registered in AgentKeeper.', {}, () => service.listProjects()),
   list_sessions: tool(
     'read',
