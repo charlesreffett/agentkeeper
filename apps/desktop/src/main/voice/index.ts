@@ -1,3 +1,4 @@
+import { kokoroService } from './kokoro-service'
 import { systemSpeech, remoteSpeech } from './tts'
 import { Menu } from 'electron'
 import type { VoiceApi } from '../../shared/voice'
@@ -13,6 +14,7 @@ import { speechLocale } from '../../shared/i18n/locales'
 export const registry = new Registry()
 for (const engine of [
   systemSpeech,
+  remoteSpeech('kokoro', t('settings.voice.kokoro.engine')),
   remoteSpeech('openai-compatible-speech', 'OpenAI-compatible'),
   remoteSpeech('openai-speech', 'OpenAI', 'https://api.openai.com'),
   remoteSpeech('elevenlabs', 'ElevenLabs', 'https://api.elevenlabs.io'),
@@ -66,6 +68,8 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
   }
   const status = async (id: string) => registry.get(id).isAvailable(cfg(id))
   const api: Omit<VoiceApi, 'onModelProgress' | 'onAudio' | 'onStop'> = {
+    kokoroStatus: () => kokoroService.status(),
+    kokoroAction: (action) => kokoroService.action(action),
     indicator: async (active) => {
       const item = Menu.getApplicationMenu()?.getMenuItemById('voice-stop')
       if (item) item.visible = active
@@ -86,7 +90,10 @@ export function registerVoice(check: (event: Electron.IpcMainInvokeEvent) => voi
       }),
     listEngines: async (d) => registry.list(d),
     getEngineStatus: status,
-    testEngine: status,
+    testEngine: async (id) => {
+      const engine = registry.get(id)
+      return engine.testConnection ? engine.testConnection(cfg(id)) : status(id)
+    },
     listModels: async (id) => {
       const e = registry.get(id)
       return 'listModels' in e ? ((await e.listModels?.(cfg(id))) ?? []) : []

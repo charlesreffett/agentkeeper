@@ -2,13 +2,14 @@
 import { player, systemVoices } from '@/voice/player'
 import { computed, ref, onUnmounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
+import { CircleCheck } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { useSettingsAutosave } from '@/composables/useSettingsAutosave'
 import { useVoiceEngines } from '@/composables/useVoiceEngines'
 import { useDictation } from '@/composables/useDictation'
-import type { VoiceSettings, EngineConfig, Model, Voice } from '@shared/voice'
+import type { VoiceSettings, EngineConfig, Model, Voice, KokoroServiceStatus } from '@shared/voice'
 import { formatters, t } from '@/i18n'
 const { settings, saveSettings } = useSettingsQuery()
 const v = ref<VoiceSettings | null>(null)
@@ -20,6 +21,34 @@ watch(settings, (value) => {
 const input = useVoiceEngines('stt'),
   output = useVoiceEngines('tts')
 const api = window.agentkeeper.voice
+const kokoro = ref<KokoroServiceStatus>()
+const kokoroBusy = ref(false)
+const kokoroPoll = setInterval(() => {
+  if (v.value?.ttsEngineId === 'kokoro') void attempt(refreshKokoro)
+}, 1500)
+onUnmounted(() => clearInterval(kokoroPoll))
+async function refreshKokoro() {
+  kokoro.value = await api.kokoroStatus()
+}
+async function manageKokoro(action: 'setup' | 'start' | 'stop') {
+  kokoroBusy.value = true
+  try {
+    kokoro.value = await api.kokoroAction(action)
+  } finally {
+    kokoroBusy.value = false
+  }
+}
+function useLocalKokoro() {
+  if (!v.value) return
+  save({ engines: { ...v.value.engines, kokoro: {
+    ...v.value.engines.kokoro, endpoint: 'http://127.0.0.1:8880/v1',
+    model: 'kokoro',
+  } } })
+}
+watch(() => v.value?.ttsEngineId, id => {
+  if (id === 'kokoro') void attempt(refreshKokoro)
+}, { immediate: true })
+
 const devices = ref<MediaDeviceInfo[]>([]),
   models = ref<Model[]>([]),
   voices = ref<Voice[]>([])
@@ -121,7 +150,26 @@ const engineKinds = ['os', 'self-hosted', 'cloud'] as const
           </select></label
         >
         <template v-for="e in s.list?.filter((e) => e.id === s.id)" :key="e.id">
-          <small v-if="e.disclosure" class="block text-muted-foreground">{{ e.disclosure }}</small>
+          <div v-if="e.id === 'kokoro'" class="space-y-2 rounded border p-3" aria-live="polite">
+            <h3>{{ t('settings.voice.kokoro.title') }}</h3>
+            <p class="text-muted-foreground">{{ t('settings.voice.kokoro.description') }}</p>
+            <p v-if="kokoro?.phase">{{ t(`settings.voice.kokoro.phase.${kokoro.phase}`) }} · {{ t('settings.voice.kokoro.elapsed', { seconds: kokoro.elapsedSeconds ?? 0 }) }}</p>
+            <p v-if="kokoro?.progress" class="font-mono text-xs">{{ kokoro.progress }}</p>
+            <p v-else-if="!kokoro?.phase">{{ kokoroBusy || kokoro?.busy ? t('settings.voice.kokoro.working') : kokoro ? t(`settings.voice.kokoro.state.${kokoro.state}`) : '' }}</p>
+            <p v-if="kokoro?.message" role="alert">{{ kokoro.message }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <span v-if="kokoro?.state === 'running' || kokoro?.state === 'stopped'" class="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                <CircleCheck class="size-4 shrink-0" aria-hidden="true" />
+                {{ t('settings.voice.kokoro.installed') }}
+              </span>
+              <button v-else :disabled="kokoroBusy || kokoro?.busy || kokoro?.state !== 'missing'"  @click="attempt(() => manageKokoro('setup'))">{{ t('settings.voice.kokoro.setup') }}</button>
+              <button :disabled="kokoroBusy || kokoro?.busy || kokoro?.state !== 'stopped'" @click="attempt(() => manageKokoro('start'))">{{ t('settings.voice.kokoro.start') }}</button>
+              <button :disabled="kokoroBusy || kokoro?.busy || kokoro?.state !== 'running'" @click="attempt(() => manageKokoro('stop'))">{{ t('settings.voice.kokoro.stop') }}</button>
+              <button :disabled="kokoroBusy" @click="attempt(refreshKokoro)">{{ t('settings.voice.kokoro.refresh') }}</button>
+              <button :disabled="kokoroBusy || kokoro?.state !== 'running' || !!kokoro?.message" @click="useLocalKokoro">{{ t('settings.voice.kokoro.useLocal') }}</button>
+            </div>
+          </div>
+          <small v-if="e.disclosure"  class="block text-muted-foreground">{{ e.disclosure }}</small>
           <label v-for="k in e.configFields" :key="k"
             >{{ t(`settings.voice.field.${k}`) }}
             <select

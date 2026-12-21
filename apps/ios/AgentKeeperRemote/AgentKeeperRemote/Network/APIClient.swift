@@ -87,6 +87,13 @@ actor APIClient {
         }
     }
 
+    func kokoroStatus() async throws -> KokoroStatus {
+        try JSONDecoder().decode(KokoroStatus.self, from: await request("/api/voice/kokoro"))
+    }
+    func kokoroAction(_ action: String) async throws -> KokoroStatus {
+        try JSONDecoder().decode(KokoroStatus.self, from: await request("/api/voice/kokoro",
+            method: "POST", body: JSONEncoder().encode(["action": action])))
+    }
     func synthesize(_ text:String) async throws -> Data {
         try await request("/api/voice/synthesize",method:"POST",body:JSONEncoder().encode(["text":text]),timeout:100)
     }
@@ -290,5 +297,26 @@ actor APIClient {
     func sessionPlan(sessionId: String) async throws -> SessionPlan {
         let data = try await request("/api/sessions/\(sessionId)/plan")
         return try JSONDecoder().decode(SessionPlan.self, from: data)
+    }
+}
+
+
+struct KokoroStatus: Decodable {
+    let state: String
+    let busy: Bool
+    let message: String?
+    let phase: String?
+    let progress: String?
+    let elapsedSeconds: Int?
+    var stageLabel: String {
+        switch phase {
+        case "checking": return "Checking Docker"
+        case "pulling": return "Downloading Kokoro image"
+        case "creating": return "Creating container"
+        case "starting": return "Starting container"
+        case "waiting": return "Waiting for speech engine"
+        case "stopping": return "Stopping container"
+        default: return state.capitalized
+        }
     }
 }

@@ -21,6 +21,12 @@ export function normalizeVoice(v?: Partial<VoiceSettings>): VoiceSettings {
     if (typeof c.rate === 'number' && c.rate >= 0.5 && c.rate <= 2) clean.rate = c.rate
     engines[id] = clean
   }
+  engines.kokoro = {
+    endpoint: 'http://127.0.0.1:8880/v1',
+    model: 'kokoro',
+    voiceId: 'af_bella',
+    ...engines.kokoro,
+  }
   return {
     engines,
     autoSendTranscripts: v?.autoSendTranscripts === true,

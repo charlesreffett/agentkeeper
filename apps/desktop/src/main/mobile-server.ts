@@ -1,3 +1,4 @@
+import { kokoroService, kokoroEndpoint } from './voice/kokoro-service'
 import { once } from 'node:events'
 import type http from 'node:http'
 import { app } from 'electron'
@@ -68,6 +69,30 @@ interface Route {
 const ok = { ok: true }
 
 const ROUTES: Route[] = [
+  { method: 'GET', path: /^\/api\/voice\/kokoro$/, run: () => kokoroService.status() },
+  {
+    method: 'POST', path: /^\/api\/voice\/kokoro$/, status: 202,
+    run: async ({ body, res }) => {
+      const { action } = await body()
+      if (action === 'use') {
+        const status = await kokoroService.status()
+        if (status.busy || status.state !== 'running' || status.message) {
+          send(res, 409, { error: t('settings.voice.kokoro.notReady') }); return
+        }
+        const voice = settingsStore.get().voice
+        settingsStore.set({ voice: { ...voice, ttsEngineId: 'kokoro', engines: {
+          ...voice.engines, kokoro: { ...voice.engines.kokoro, endpoint: kokoroEndpoint, model: 'kokoro' },
+        } } })
+        return status
+      }
+      if (action !== 'setup' && action !== 'start' && action !== 'stop') {
+        send(res, 400, { error: 'Invalid Kokoro action' }); return
+      }
+      // Setup can take minutes; return immediately and let the client poll.
+      void kokoroService.action(action)
+      return kokoroService.status()
+    },
+  },
   { method: 'POST', path: /^\/api\/voice\/synthesize$/, run: ({ req, res }) => synthesize(req, res) },
   { method: 'POST', path: /^\/api\/voice\/transcribe$/, run: ({ req, res }) => transcribeUpload(req, res) },
   { method: 'GET', path: /^\/api\/health$/, run: () => ({ ok: true, version: app.getVersion() }) },

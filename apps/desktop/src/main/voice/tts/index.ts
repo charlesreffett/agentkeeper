@@ -22,6 +22,7 @@ export const systemSpeech: TextToSpeechEngine = {
 }
 export function remoteSpeech(id: string, label: string, endpoint?: string): TextToSpeechEngine {
   const eleven = id === 'elevenlabs'
+  const kokoro = id === 'kokoro'
   const url = (c: EngineConfig) => (endpoint || c.endpoint!).replace(/\/(v1\/?)?$/, '') + '/v1'
   return {
     descriptor: {
@@ -32,6 +33,7 @@ export function remoteSpeech(id: string, label: string, endpoint?: string): Text
       runsIn: 'main',
       capabilities: {
         streamingAudio: true,
+        ...(kokoro ? { languages: ['en-US', 'en-GB', 'es', 'fr', 'hi', 'it', 'ja', 'pt-BR', 'zh'] } : {}),
         needsApiKey: !!endpoint,
         needsEndpoint: !endpoint,
         needsModelDownload: false,
@@ -40,6 +42,24 @@ export function remoteSpeech(id: string, label: string, endpoint?: string): Text
     },
     isAvailable: async (c) =>
       eleven && !c.voiceId ? { ok: false, reason: t('errors.voice.selectElevenVoice') } : ready(id, c, !!endpoint),
+    async testConnection(c) {
+      if (endpoint && !eleven) return ready(id, c, true)
+      const status = await ready(id, c, !!endpoint)
+      if (!status.ok) return status
+      try {
+        const response = await request(
+          id, url(c) + (eleven ? '/voices' : '/audio/voices'),
+          null, AbortSignal.timeout(8000), undefined, eleven ? 'xi' : 'Bearer',
+        )
+        const data = await response.json()
+        const items = data.voices ?? data.data ?? data
+        if (!Array.isArray(items) || !items.length)
+          return { ok: false, reason: t('errors.voice.invalidResponse') }
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, reason: error instanceof VoiceError ? error.message : t('errors.voice.invalidResponse') }
+      }
+    },
     async listVoices(c) {
       if ((endpoint && !eleven) || !(await ready(id, c, !!endpoint)).ok) return []
       try {
@@ -72,8 +92,8 @@ export function remoteSpeech(id: string, label: string, endpoint?: string): Text
           }
         : {
             input: text,
-            model: c.model || 'tts-1',
-            voice: c.voiceId || 'alloy',
+            model: c.model || (kokoro ? 'kokoro' : 'tts-1'),
+            voice: c.voiceId || (kokoro ? 'af_bella' : 'alloy'),
             speed: c.rate ?? 1,
             response_format: 'mp3',
           }

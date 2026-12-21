@@ -49,7 +49,17 @@ export interface Status {
   ok: boolean
   reason?: string
 }
+export interface KokoroServiceStatus {
+  phase?: 'checking' | 'pulling' | 'creating' | 'starting' | 'waiting' | 'stopping'
+  progress?: string
+  elapsedSeconds?: number
+  state: 'unavailable' | 'missing' | 'stopped' | 'running'
+  busy: boolean
+  message?: string
+}
 export interface VoiceApi {
+  kokoroStatus(): Promise<KokoroServiceStatus>
+  kokoroAction(action: 'setup' | 'start' | 'stop'): Promise<KokoroServiceStatus>
   resolveOutput(): Promise<{ descriptor: EngineDescriptor; cfg: EngineConfig; reason?: string }>
   synthesize(id: string, text: string, engineId: string): Promise<void>
   onAudio(cb: (data: AudioChunk & { id: string }) => void): () => void
