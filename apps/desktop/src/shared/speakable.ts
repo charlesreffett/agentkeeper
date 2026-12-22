@@ -13,8 +13,12 @@ export function speakable(event: SpeechEvent): string[] {
     .replace(/(?:[\w.~:-]+[\\/]){2,}([\w.-]+)/g, '$1')
     .replace(/^\s*(?:#{1,6}|>|[-*+])\s+/gm, '')
     .replace(/\*+|`+|__|~~/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return speechChunks(prose)
+}
+
+// Selections already contain rendered text, including any explicitly selected code.
+export function speechChunks(text: string): string[] {
+  const prose = text.replace(/\s+/g, ' ').trim()
   if (!prose) return []
   const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
   return [...sentences.segment(prose)]

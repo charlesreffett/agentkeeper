@@ -1158,6 +1158,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             ref="transcriptRef"
             :search-container="searchPanelHost"
             :events="agentEvents"
+            :add-quote="messageInputRef?.addQuote"
             :agent-local-id="selectedAgentLocalId"
             :worktree-path="rootSession?.worktreePath ?? rootSession?.projectPath ?? undefined"
             :role-name="rootSession?.agents.find(a => a.localId === selectedAgentLocalId)?.roleName ?? null"

@@ -2,6 +2,7 @@
 import { computed, nextTick, provide, ref, useAttrs, watch } from 'vue'
 import { VList, type VListHandle } from 'virtua/vue'
 import type { Attachment, ContentBlock, TranscriptEvent } from '@shared/ipc-contract'
+import TextActions from './TextActions.vue'
 import TranscriptEventView from './TranscriptEvent.vue'
 import OpenDiffChip from '@/components/diff/OpenDiffChip.vue'
 import TurnActivityGroup from './TurnActivityGroup.vue'
@@ -19,6 +20,7 @@ defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
 const props = defineProps<{
   events: TranscriptEvent[]
+  addQuote?: (quote: string, reply: string) => void
   searchContainer?: HTMLElement | null
   agentLocalId?: string
   worktreePath?: string
@@ -164,10 +166,32 @@ defineExpose({
     return { offset: h.scrollOffset, scrollSize: h.scrollSize, viewportSize: h.viewportSize }
   },
 })
+
+const selection = ref<{ quote: string; rect: DOMRect }>()
+watch(() => props.agentLocalId, () => { selection.value = undefined })
+
+function captureSelection() {
+  const selected = window.getSelection()
+  if (!selected?.rangeCount || selected.isCollapsed) return
+  const range = selected.getRangeAt(0)
+  const block = range.startContainer.parentElement?.closest('[data-message-text]')
+  if (!block?.contains(range.endContainer) || !transcriptRoot.value?.contains(block)) return
+  const quote = selected.toString().trim()
+  if (!quote) return
+  // A caret collapsed at a block boundary can report (0, 0) in Chromium.
+  // Anchor to a painted fragment at the focus end of the selection instead.
+  const backwards = selected.focusNode === range.startContainer && selected.focusOffset === range.startOffset
+  const fragments = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0)
+  const rect = backwards ? fragments[0] : fragments.at(-1)
+  if (rect) selection.value = { quote, rect }
+}
 </script>
 
 <template>
-  <div ref="transcriptRoot" v-bind="attrs" class="h-full min-h-0 relative flex flex-col" data-conversation-transcript tabindex="0" @keydown="onFindKey" @conversation-find="openSearch">
+  <div ref="transcriptRoot" v-bind="attrs" class="h-full min-h-0 relative flex flex-col" data-conversation-transcript tabindex="0" @keydown="onFindKey" @conversation-find="openSearch"
+    @mouseup="captureSelection" @keyup.shift="captureSelection"
+  >
+    <TextActions v-if="selection" :selection="selection" :add-quote="addQuote" @close="selection = undefined" />
     <Teleport :to="searchContainer ?? 'body'" :disabled="!searchContainer">
       <div v-if="searchOpen" class="absolute right-3 top-0 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-lg border bg-popover p-1.5 shadow-lg">
         <Input ref="searchInput" v-model="searchQuery" class="h-7 w-56 min-w-0 flex-1" :placeholder="t('sessions.search.inSession')" :aria-label="t('sessions.search.inSession')" @keydown.enter.prevent="jumpToMatch($event.shiftKey ? -1 : 1)" @keydown.esc.stop.prevent="closeSearch" />
