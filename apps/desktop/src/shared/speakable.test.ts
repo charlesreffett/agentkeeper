@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { speakable } from './speakable'
+import { speakable, speechChunks } from './speakable'
 const speech = (text: string) => speakable({ kind: 'assistant', content: [{ type: 'text', text }] })
 it('uses only final assistant prose', () => {
   const event = {
@@ -24,3 +24,9 @@ it('shortens paths and links', () =>
     'Try file.ts at example.org.',
   ]))
 it('bounds long chunks', () => expect(speech('a'.repeat(900)).map((x) => x.length)).toEqual([400, 400, 100]))
+
+it('reads rendered selections verbatim in bounded chunks', () => {
+  expect(speechChunks('  src/dir/file.ts\n**literal**  ')).toEqual(['src/dir/file.ts **literal**'])
+  expect(speechChunks('  ')).toEqual([])
+  expect(speechChunks('x'.repeat(810)).map(chunk => chunk.length)).toEqual([400, 400, 10])
+})

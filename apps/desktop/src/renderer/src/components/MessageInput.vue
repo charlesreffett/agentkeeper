@@ -10,6 +10,7 @@ import CommandAutocomplete from '@/components/CommandAutocomplete.vue'
 import FileMentionList from '@/components/FileMentionList.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { HintTooltip } from '@/components/ui/tooltip'
+import { appendQuote, insertDictation } from '@/lib/composerText'
 import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
@@ -62,10 +63,7 @@ const voice = computed(() => voiceSettings.value?.voice)
 function insertTranscript(value: string) {
   const el = textarea.value
   if (!el || !value) return
-  const before = el.value.slice(0, el.selectionStart)
-  const after = el.value.slice(el.selectionEnd)
-  const insertion = (/\S$/.test(before) ? ' ' : '') + value + (/^\w/.test(after) ? ' ' : '')
-  el.setRangeText(insertion, el.selectionStart, el.selectionEnd, 'end')
+  insertDictation(el, value)
   text.value = el.value
   el.focus()
   syncCaret()
@@ -436,7 +434,19 @@ async function handlePaste(event: ClipboardEvent) {
   await Promise.all(promises)
 }
 
+function addQuote(quote: string, reply: string) {
+  text.value = appendQuote(text.value, quote, reply)
+  void nextTick(() => {
+    const input = textarea.value
+    if (!input) return
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+    syncCaret()
+  })
+}
+
 defineExpose({
+  addQuote,
   send, insertTranscript, cancelMic: mic.cancel,
   getText: () => text.value,
   setText: (v: string) => { text.value = v },
