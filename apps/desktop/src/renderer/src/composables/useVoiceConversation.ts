@@ -27,6 +27,7 @@ export function useVoiceConversation(
     review = ''
   let held = false
   const running = () => ['running', 'starting'].includes(status() ?? '')
+  const backgrounded = () => document.hidden || !document.hasFocus()
   function listen() {
     if (!active.value || phase.value === 'paused') return
     if (status() === 'completed' || status() === 'error') return exit()
@@ -131,7 +132,8 @@ export function useVoiceConversation(
     await player.speak(chunks, language?.())
     if (current === epoch && phase.value === 'speaking') {
       mic.cancel()
-      listen()
+      if (backgrounded() && !config.value?.backgroundConversation) phase.value = 'paused'
+      else listen()
     }
   }
   function working() {
@@ -161,18 +163,19 @@ export function useVoiceConversation(
     }
   })
   function focus() {
-    if (!active.value) {
-      if (!document.hasFocus() || document.hidden) player.stop()
-      return
-    }
-    if (!document.hasFocus() || document.hidden) held = false
+    if (!active.value) return
+    const away = backgrounded()
+    if (away) held = false
     if (config.value?.backgroundConversation) return
-    if (document.hidden || !document.hasFocus()) {
-      epoch++
+    if (away) {
       mic.cancel()
-      player.stop()
+      // Let the current reply finish without listening for interruptions.
+      if (phase.value === 'speaking') return
+      epoch++
       phase.value = 'paused'
       reply = []
+    } else if (phase.value === 'speaking') {
+      void mic.start()
     } else if (phase.value === 'paused') {
       phase.value = 'listening'
       listen()
