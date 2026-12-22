@@ -303,6 +303,7 @@
     "delegatedTask": "tarea delegada",
     "subAgent": "subagente",
     "readSelection": "Leer",
+    "readFromHere": "Leer desde aquí",
     "quote": "Citar",
     "replyPlaceholder": "Responder…",
     "addQuote": "Añadir",
@@ -362,6 +363,15 @@
     "start": "Inicio de la voz",
     "autoSend": "Envío automático",
     "readReplies": "Leer las respuestas"
+  },
+  "reader": {
+    "label": "Lector",
+    "progress": "{current} de {total}",
+    "pause": "Pausar lectura",
+    "resume": "Reanudar lectura",
+    "stop": "Detener lectura",
+    "follow": "Seguir la lectura",
+    "resync": "Volver al lector"
   },
   "workspace": {
     "loading": "Cargando sesión…",

@@ -319,7 +319,7 @@ function onEditKeydown(e: KeyboardEvent) {
         <span class="ml-auto tabular-nums text-muted-foreground/50">
           {{ formatTimestamp(event.timestamp) }}
         </span>
-        <button v-if="speech.length" @click="player.speak(speech, speechLocale)">{{ t('sessions.transcript.readAloud') }}</button>
+        <button v-if="speech.length" @click="player.speak(speech, speechLocale, { event: event.uuid })">{{ t('sessions.transcript.readAloud') }}</button>
         <!-- Edit button — only for user messages that can be rewritten -->
         <button
           v-if="isUser && canRewrite !== false"

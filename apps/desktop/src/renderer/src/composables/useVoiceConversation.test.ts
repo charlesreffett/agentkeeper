@@ -8,7 +8,7 @@ vi.mock('./useDictation', () => ({ useDictation: () => mic }))
 vi.mock('./useSettingsQuery', () => ({
   useSettingsQuery: () => ({ settings: { value: { voice: { autoReadReplies: true } } } }),
 }))
-vi.mock('@/voice/player', () => ({ player: { speak: vi.fn(), stop: vi.fn() } }))
+vi.mock('@/voice/player', () => ({ player: { speak: vi.fn(), enqueue: vi.fn(), stop: vi.fn() } }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 vi.mock('vue', async (original) => {
   const vue = await original<typeof import('vue')>()
@@ -33,20 +33,21 @@ afterEach(() => {
 })
 
 function reply() {
-  window.dispatchEvent(new CustomEvent('voice-reply', { detail: { session: 'session', chunks: ['Hello'] } }))
+  window.dispatchEvent(new CustomEvent('voice-reply', { detail: { session: 'session', event: 'reply-1', chunks: ['Hello'] } }))
 }
 
-it('keeps read-aloud playing across blur and hiding until explicitly stopped', () => {
+it('keeps read-aloud playing across blur, hiding, typing, and leaving the session', () => {
   setup()
   reply()
-  expect(player.speak).toHaveBeenCalledOnce()
+  expect(player.enqueue).toHaveBeenCalledWith(['Hello'], undefined, { event: 'reply-1' })
   document.hasFocus = () => false
   window.dispatchEvent(new Event('blur'))
   Object.assign(document, { hidden: true })
   document.dispatchEvent(new Event('visibilitychange'))
-  expect(player.stop).not.toHaveBeenCalled()
   window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }))
-  expect(player.stop).toHaveBeenCalledOnce()
+  window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'a' }))
+  afterCleanup()
+  expect(player.stop).not.toHaveBeenCalled()
 })
 
 it('finishes a spoken conversation reply in the background and waits for focus to listen', async () => {

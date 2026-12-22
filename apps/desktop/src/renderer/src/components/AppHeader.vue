@@ -6,6 +6,7 @@ import {
   SquareTerminal,
 } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
+import ReaderControls from '@/components/ReaderControls.vue'
 import { HintTooltip } from '@/components/ui/tooltip'
 import { RAIL_SHORTCUTS } from '@shared/rail-shortcuts'
 import { SidebarTrigger } from '@/components/ui/sidebar'
@@ -32,6 +33,7 @@ const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.
     <div id="workspace-header" class="pointer-events-none absolute inset-0 overflow-hidden" />
     <!-- Right side -->
     <div data-app-header-actions class="relative z-10 ml-auto flex items-center gap-1 bg-background">
+      <ReaderControls />
       <!-- Terminal toggle -->
       <Button
         v-if="!isSettings"

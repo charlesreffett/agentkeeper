@@ -1455,7 +1455,7 @@ export const useSessionStore = defineStore('sessions', () => {
         mainAgent
       ) {
         window.dispatchEvent(
-          new CustomEvent('voice-reply', { detail: { session: sessionId, chunks: speakable(evt) } }),
+          new CustomEvent('voice-reply', { detail: { session: sessionId, event: evt.uuid, chunks: speakable(evt) } }),
         )
       }
       const partialIdx = streamingPartials[agentKey]

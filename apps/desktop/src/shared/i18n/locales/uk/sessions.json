@@ -303,6 +303,7 @@
     "delegatedTask": "делеговане завдання",
     "subAgent": "суб-агент",
     "readSelection": "Озвучити",
+    "readFromHere": "Читати звідси",
     "quote": "Цитувати",
     "replyPlaceholder": "Відповідь…",
     "addQuote": "Додати",
@@ -362,6 +363,15 @@
     "start": "Почати голос",
     "autoSend": "Авто-сенд",
     "readReplies": "Читати відповіді"
+  },
+  "reader": {
+    "label": "Читання вголос",
+    "progress": "{current} з {total}",
+    "pause": "Призупинити читання",
+    "resume": "Продовжити читання",
+    "stop": "Зупинити читання",
+    "follow": "Стежити за читанням",
+    "resync": "Повернутися до читання"
   },
   "workspace": {
     "loading": "Дата завантаження...",
