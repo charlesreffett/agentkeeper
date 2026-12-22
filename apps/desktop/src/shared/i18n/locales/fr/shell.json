@@ -9,6 +9,26 @@
     "usage": "Utilisation",
     "settings": "Réglages"
   },
+  "inbox": {
+    "title": "Boîte de réception",
+    "count": "Boîte de réception (attention requise : {count})",
+    "description": "Actualités des sessions de tous les projets",
+    "empty": "Vous êtes à jour.",
+    "dismiss": "Masquer « {title} »",
+    "section": {
+      "attention": "Attention requise",
+      "review": "À vérifier",
+      "completed": "Terminées"
+    },
+    "reason": {
+      "approval": "Approbation demandée",
+      "blocked": "Bloquée",
+      "error": "Erreur",
+      "limit": "Limite d’utilisation",
+      "review": "À vérifier",
+      "completed": "Terminée"
+    }
+  },
   "sidebar": {
     "toggle": "Afficher/masquer la barre latérale"
   },

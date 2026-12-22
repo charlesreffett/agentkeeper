@@ -9,6 +9,26 @@
     "usage": "Uso",
     "settings": "Ajustes"
   },
+  "inbox": {
+    "title": "Bandeja de entrada",
+    "count": "Bandeja de entrada (requieren atención: {count})",
+    "description": "Actualizaciones de las sesiones de todos los proyectos",
+    "empty": "Todo al día.",
+    "dismiss": "Descartar «{title}»",
+    "section": {
+      "attention": "Requieren atención",
+      "review": "Listas para revisión",
+      "completed": "Finalizadas"
+    },
+    "reason": {
+      "approval": "Aprobación solicitada",
+      "blocked": "Bloqueada",
+      "error": "Se produjo un error",
+      "limit": "Límite de uso",
+      "review": "Lista para revisión",
+      "completed": "Finalizada"
+    }
+  },
   "sidebar": {
     "toggle": "Mostrar u ocultar la barra lateral"
   },
