@@ -1,8 +1,9 @@
+import { OMITTED_CODE, OMITTED_TABLE } from '@shared/speakable'
 export type Word = { node: Text; start: number; end: number; text: string }
 
 const SKIP = 'button, [aria-hidden="true"], script, style'
 // Same placeholders speakable() uses, so a reading started from the page sounds like one started from the message.
-const OMITTED: Record<string, string> = { PRE: ' Code block omitted. ', TABLE: ' Table omitted. ' }
+const OMITTED: Record<string, string> = { PRE: OMITTED_CODE, TABLE: OMITTED_TABLE }
 const BLOCK = /^(P|LI|H[1-6]|BLOCKQUOTE|DIV|DD|DT|BR)$/
 const WORD = /[\p{L}\p{N}]+/gu
 

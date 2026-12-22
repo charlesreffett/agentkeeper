@@ -11,7 +11,7 @@ function paint() {
   else CSS.highlights.delete('reader-chunk')
 }
 
-const NAVIGATION = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '])
+const NAVIGATION = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']) // i18n-ignore: key names
 
 export function useReaderFollow(
   root: Ref<HTMLElement | null>,
