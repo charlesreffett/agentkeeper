@@ -173,4 +173,4 @@ other MCP clients. Turn on the MCP endpoint in **Settings → Sharing & access**
 create a token; the page shows the setup command for each client. See
 [Remote access](docs/remote-access.md) for scopes, encryption, and limits.
 
-Development copies use a separate data directory for each checkout so they can run alongside the installed app and other worktrees. Set `AGENTKEEPER_USER_DATA_DIR` to override the development profile. For agent smoke tests, use the `dev` project action to keep the app running after the agent replies.
+Running from the primary checkout uses the normal AgentKeeper data directory, so `pnpm dev` there shows your real projects and sessions. Linked git worktrees get their own data directory (`AgentKeeper-dev/<hash>`) so smoke-test copies can run alongside the main app and each other. Set `AGENTKEEPER_USER_DATA_DIR` to override the development profile. For agent smoke tests, use the `dev` project action to keep the app running after the agent replies.
