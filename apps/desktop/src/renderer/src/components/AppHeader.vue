@@ -28,9 +28,10 @@ const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.
   <header class="relative h-11 border-b bg-background flex items-center pr-3 gap-2 shrink-0" :class="isMacOS ? 'pl-[76px]' : 'pl-2'" style="-webkit-app-region: drag">
     <SidebarTrigger style="-webkit-app-region: no-drag" />
 
-    <div id="pane-header" class="flex min-w-0 flex-1 items-center" />
+    <div class="min-w-0 flex-1" />
+    <div id="workspace-header" class="pointer-events-none absolute inset-0 overflow-hidden" />
     <!-- Right side -->
-    <div class="relative z-10 ml-auto flex items-center gap-1 bg-background">
+    <div data-app-header-actions class="relative z-10 ml-auto flex items-center gap-1 bg-background">
       <!-- Terminal toggle -->
       <Button
         v-if="!isSettings"

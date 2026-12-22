@@ -1,9 +1,9 @@
-import { defineStore } from 'pinia'
+import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { BrowserTab } from '@shared/browser'
 import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
-import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, openSubagentsTab, parseRails, serializeRails, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
+import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, openSubagentsTab, parseRails, serializeRails, paneDropTargets, type PaneRegion, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
 import { parsePlacement, type ChatPlacement } from '@/lib/floatingChat'
 import { useSessionStore } from './sessions'
 import { useUIContributionsStore } from './uiContributions'
@@ -39,10 +39,12 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     if (change.opened && change.panes === undefined) next.panes = [...new Set([...(next.panes ?? []), ...change.opened.map(tab => tab.id)])]
     if (change.tab && change.panes === undefined) {
       next.panes = [...new Set([...(next.panes ?? []), change.tab])]
-      if (next.layout === 'focus' && !next.focusPanes?.length) next.focusPanes = [change.tab]
-      if (next.focusPanes?.includes(change.tab)) next.focusSelection = change.tab
-      else next.sideSelection = change.tab
+      const region = next.paneRegions?.[change.tab] ?? 'side-top'
+      next.paneRegions = { ...next.paneRegions, [change.tab]: region }
+      next.regionSelections = { ...next.regionSelections, [region]: change.tab }
+      if (next.expandedRegion && next.expandedRegion !== region) next.expandedRegion = undefined
     }
+    if (next.expandedRegion && !(next.panes ?? []).some(tab => (next.paneRegions?.[tab] ?? 'side-top') === next.expandedRegion)) next.expandedRegion = undefined
     // Re-inserted, so the map stays ordered by last use.
     rails.value.delete(id)
     rails.value.set(id, next)
@@ -58,7 +60,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   }
 
   function canAutoOpen(state: SessionRail) {
-    return state.layout === 'split' && !state.open
+    return !(state.panes ?? []).some(id => state.paneRegions?.[id]?.startsWith('focus')) && !state.open
   }
 
   const autoDiffCandidate = ref<{ id: string }>()
@@ -88,18 +90,33 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     set: (value: RailTabId) => manual({ tab: value }),
   })
   const paneIds = computed(() => (rail.value.panes ?? []).filter(id => !isPluginTabId(id) || pluginTabs.value.some(tab => tab.tabId === id)))
-  const focusPanes = computed(() => paneIds.value.filter(id => rail.value.focusPanes?.includes(id)))
-  const sidePanes = computed(() => paneIds.value.filter(id => !focusPanes.value.includes(id)))
-  const sideSelection = computed(() => sidePanes.value.includes(rail.value.sideSelection!) ? rail.value.sideSelection : sidePanes.value[0])
-  const focusSelection = computed(() => focusPanes.value.includes(rail.value.focusSelection!) ? rail.value.focusSelection : focusPanes.value[0])
+  const focusPanes = computed(() => paneIds.value.filter(id => paneRegion(id).startsWith('focus')))
+  const sidePanes = computed(() => paneIds.value.filter(id => paneRegion(id).startsWith('side')))
+  const draggingPane = ref<RailTabId | null>(null)
+  const dropTargets = computed(() => paneDropTargets(paneIds.value, rail.value.paneRegions ?? {}, draggingPane.value, activeTab.value))
+  function paneRegion(id: RailTabId): PaneRegion { return rail.value.paneRegions?.[id] ?? 'side-top' }
+  function regionPanes(region: PaneRegion) { return paneIds.value.filter(id => paneRegion(id) === region) }
+  function regionSelection(region: PaneRegion) {
+    const ids = regionPanes(region)
+    const selected = rail.value.regionSelections?.[region]
+    return ids.includes(selected!) ? selected : ids[0]
+  }
+  function moveToRegion(id: RailTabId, region: PaneRegion) {
+    if (!paneIds.value.includes(id)) return
+    manual({ open: true, expandedRegion: undefined, paneRegions: { ...rail.value.paneRegions, [id]: region, ...(id.startsWith('browser:') ? { browser: region } : {}) },
+      regionSelections: { ...rail.value.regionSelections, [region]: id } })
+  }
   function movePane(id: RailTabId, focus: boolean) {
-    const ids = focus ? [...new Set([...(rail.value.focusPanes ?? []), id])] : (rail.value.focusPanes ?? []).filter(tab => tab !== id)
-    manual({ focusPanes: ids, layout: ids.length ? 'focus' : 'split', ...(focus ? { focusSelection: id } : { sideSelection: id }) })
+    moveToRegion(id, `${focus ? 'focus' : 'side'}-${paneRegion(id).endsWith('bottom') ? 'bottom' : 'top'}`)
   }
   function moveAll(focus: boolean) {
-    manual({ focusPanes: focus ? [...paneIds.value] : [], layout: focus ? 'focus' : 'split' })
+    const region: PaneRegion = focus ? 'focus-top' : 'side-top'
+    manual({ paneRegions: { ...rail.value.paneRegions, ...Object.fromEntries(paneIds.value.map(id => [id, region])), ...(paneIds.value.some(id => id === 'browser' || id.startsWith('browser:')) ? { browser: region } : {}) }, regionSelections: { [region]: activeTab.value } })
   }
-  function paneVisible(id: RailTabId) { return open.value && (sideSelection.value === id || (focused.value && focusSelection.value === id)) }
+  function paneVisible(id: RailTabId) {
+    const region = paneRegion(id)
+    return open.value && (!focused.value || expandedRegion.value === region) && regionSelection(region) === id
+  }
   const opened = computed(() => rail.value.opened)
   const diffSource = computed({ get: () => rail.value.diffSource, set: (value) => manual({ diffSource: value }) })
 
@@ -111,9 +128,25 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   }
 
   /** The panel is the main view and the chat floats over it. */
-  const focused = computed(() => rail.value.open && rail.value.layout === 'focus')
+  const expandedRegion = computed(() => rail.value.expandedRegion)
+  const focused = computed(() => rail.value.open && !!expandedRegion.value && regionPanes(expandedRegion.value).length > 0)
+  // An explicitly opened empty panel is a real sidebar column too.
+  const sideVisible = computed(() => open.value && !focused.value && (sidePanes.value.length > 0 || paneIds.value.length === 0))
+  function expandRegion(region: PaneRegion) {
+    if (!regionPanes(region).length) return
+    manual({ open: true, expandedRegion: focused.value && expandedRegion.value === region ? undefined : region })
+  }
+  const regionSizes = computed(() => rail.value.regionSizes ?? { top: 0.3, bottom: 0.3, side: 0.3 })
+  function setRegionSizes(change: Partial<{ top: number; bottom: number; side: number }>) {
+    const next = { ...regionSizes.value, ...change }
+    for (const key of ['top', 'bottom', 'side'] as const) next[key] = Math.min(1, Math.max(0, next[key]))
+    manual({ regionSizes: next })
+  }
+  function setRegionSize(key: 'top' | 'bottom' | 'side', value: number) { setRegionSizes({ [key]: value }) }
   function toggleFocus() {
-    manual({ open: true }); moveAll(!focused.value)
+    if (!paneIds.value.length) reveal(activeTab.value)
+    if (focused.value) manual({ expandedRegion: undefined })
+    else expandRegion(paneRegion(activeTab.value))
   }
   const chatCollapsed = computed({ get: () => rail.value.chatCollapsed, set: (value) => update(sessionId.value, { chatCollapsed: value }) })
   /** Where the floating chat sits. One preference for every session. */
@@ -140,8 +173,9 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     const selected = tabs.find(tab => tab.id === browserTabs.value[id]) ?? tabs.at(-1)
     const concrete: RailTabId | undefined = selected ? `browser:${selected.id}` : undefined
     const resolve = (pane: RailTabId | undefined) => pane === 'browser' && concrete ? concrete : pane
-    const focusPanes = (state.focusPanes ?? []).map(pane => resolve(pane)!).filter(pane => panes.includes(pane))
-    update(id, { panes: [...new Set(panes)], focusPanes, sideSelection: resolve(state.sideSelection), focusSelection: resolve(state.focusSelection), ...(state.tab === 'browser' && concrete ? { tab: concrete } : {}), ...((state.focusPanes?.length && !focusPanes.length) ? { layout: 'split' } : {}) })
+    const paneRegions = { ...state.paneRegions, ...Object.fromEntries(panes.map(pane => [pane, state.paneRegions?.[pane] ?? (pane.startsWith('browser:') ? state.paneRegions?.browser : undefined) ?? 'side-top'])) } as SessionRail['paneRegions']
+    const regionSelections = Object.fromEntries(Object.entries(state.regionSelections ?? {}).map(([region, pane]) => [region, resolve(pane)]))
+    update(id, { panes: [...new Set(panes)], paneRegions, regionSelections, ...(state.tab === 'browser' && concrete ? { tab: concrete } : {}) })
   }
   const visibleBrowserIds = computed(() => paneIds.value.filter(id => id.startsWith('browser:') && paneVisible(id)).map(id => id.slice(8)))
 
@@ -168,10 +202,12 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     revealFile.value = { file, sources }
   }
   function openFile(path: string, line?: number) {
-    manual(openFileTab({ ...rail.value, tab: activeTab.value }, path, line))
+    const next = openFileTab({ ...rail.value, tab: activeTab.value }, path, line)
+    manual({ open: next.open, tab: next.tab, opened: next.opened })
   }
   function openAgent(target: AgentTarget) {
-    manual(openAgentTab({ ...rail.value, tab: activeTab.value }, target))
+    const next = openAgentTab({ ...rail.value, tab: activeTab.value }, target)
+    manual({ open: next.open, tab: next.tab, opened: next.opened })
   }
   function openSubagents() {
     const next = openSubagentsTab({ ...rail.value, tab: activeTab.value })
@@ -198,8 +234,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     if (id.startsWith('browser:')) void window.agentkeeper.browser.close(id.slice(8)).catch(() => {})
     const state = isPluginTabId(id) ? rail.value : closeOpenTab(rail.value, id)
     const panes = paneIds.value.filter(tab => tab !== id)
-    const focusPanes = (rail.value.focusPanes ?? []).filter(tab => tab !== id)
-    manual({ ...state, open: true, panes, focusPanes, layout: focusPanes.length ? 'focus' : 'split', tab: panes.includes(state.tab) ? state.tab : panes[0] ?? 'files', ...(isPluginTabId(id) ? { closedPluginTabs: [...(rail.value.closedPluginTabs ?? []), id] } : {}) })
+    manual({ ...state, open: true, panes, tab: panes.includes(state.tab) ? state.tab : panes[0] ?? 'files', ...(isPluginTabId(id) ? { closedPluginTabs: [...(rail.value.closedPluginTabs ?? []), id] } : {}) })
   }
   const canCloseActiveTab = computed(() => paneIds.value.includes(activeTab.value))
   const triggerGitAnalyze = ref(0)
@@ -209,5 +244,9 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     triggerGitAnalyze.value++
   }
 
-  return { browserPages, syncBrowserPanes, visibleBrowserIds, paneIds, sidePanes, focusPanes, sideSelection, focusSelection, movePane, moveAll, paneVisible, sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, openSubagents, showAutomaticSubagents, closeTab, triggerGitAnalyze, openGitChanges }
+  return { sideVisible, dropTargets, expandedRegion, expandRegion, regionSizes, setRegionSize, setRegionSizes, draggingPane, paneRegion, regionPanes, regionSelection, moveToRegion, browserPages, syncBrowserPanes, visibleBrowserIds, paneIds, sidePanes, focusPanes, movePane, moveAll, paneVisible, sessionId, autoDiffCandidate, showAutomaticDiff, open, pluginTabs, closedPluginTabs, reopenPluginTab, canCloseActiveTab, activeTab, opened, diffSource, width, setWidth, focused, toggleFocus, chatCollapsed, chatPlacement, placeChat, pendingAttachments, browserTabs, shownBrowserTab, reveal, pendingReview, revealFile, openDiff, openFileDiff, openFile, openAgent, openSubagents, showAutomaticSubagents, closeTab, triggerGitAnalyze, openGitChanges }
 })
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useRightPanelStore, import.meta.hot))
+}

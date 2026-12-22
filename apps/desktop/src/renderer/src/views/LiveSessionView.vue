@@ -36,6 +36,7 @@ import type { ScopeOption } from '@/composables/usePageScope'
 import { useRightPanelStore } from '@/stores/rightPanel'
 import { useSessionStore } from '@/stores/sessions'
 import { liveSessionTitle } from '@/lib/sessionTitle'
+import { useAppHeaderPosition } from '@/composables/useAppHeaderPosition'
 import { useResizeObserver } from '@vueuse/core'
 import { isSubagentEvent } from '@shared/subagents'
 import { provideAgentLinks } from '@/composables/useAgentLinks'
@@ -893,18 +894,24 @@ const streamingEventUuid = computed((): string | undefined => {
   return undefined
 })
 
+const localChatHeader = computed(() => props.floating || (rightPanel.open && rightPanel.regionPanes('focus-top').length > 0))
+const chatColumn = ref<HTMLElement | null>(null)
+const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
 </script>
 
 <template>
   <div v-if="session" class="h-full flex overflow-hidden" @keydown="onConversationKeydown">
 
     <!-- ── Center column: Chat ────────────────────────────────────────────── -->
-    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+    <div ref="chatColumn" class="flex-1 flex flex-col min-w-0 overflow-hidden">
 
       <!-- Header -->
+      <Teleport defer to="#workspace-header" :disabled="localChatHeader">
       <header
-        class="border-b border-border px-3 h-10 shrink-0 flex items-center gap-2"
-        :class="floating && 'cursor-grab touch-none select-none'"
+        class="pointer-events-auto px-3 shrink-0 flex items-center gap-2"
+        style="-webkit-app-region: no-drag"
+        :style="localChatHeader ? undefined : chatHeaderStyle"
+        :class="localChatHeader ? ['h-10 border-b border-border', floating && 'cursor-grab touch-none select-none'] : 'absolute inset-y-0'"
         :data-chat-handle="floating ? '' : undefined"
       >
 
@@ -1065,6 +1072,7 @@ const streamingEventUuid = computed((): string | undefined => {
           <Search class="size-3.5" />
         </button>
       </header>
+      </Teleport>
       <div ref="searchPanelHost" class="relative z-30 h-0 shrink-0" />
 
       <!-- "Working in" strip — the session's context at a glance -->

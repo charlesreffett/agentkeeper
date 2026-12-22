@@ -87,10 +87,18 @@ pnpm dev          # run the desktop app (electron-vite dev server)
 pnpm typecheck    # type-check all workspace packages
 pnpm build        # build packages, plugins, and the desktop app
 pnpm --filter desktop test # run desktop tests
+pnpm --filter desktop test:layout # run Electron layout regressions after building
 pnpm pack:plugins # build installable GitHub and Jira .akp packages
 pnpm dist:mac     # build a macOS distributable
 pnpm dist:win     # build a Windows distributable
 ```
+
+The layout suite uses a disposable profile and repository. It exercises native
+tab drags, divider resizing, drop previews, sidebar allocation, focus controls,
+minimum sizes, and resize-handle feedback. To use an already running development
+renderer, pass `--renderer-url=http://localhost:5174` (use the URL from `pnpm dev`).
+Set `ELECTRON_PATH` if Electron is installed outside the desktop package. Failed
+runs retain a screenshot and fixtures in the temporary directory printed by the suite.
 
 Plugin validation commands:
 
