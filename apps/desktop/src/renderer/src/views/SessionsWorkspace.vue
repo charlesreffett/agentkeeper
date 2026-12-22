@@ -205,6 +205,7 @@ onUnmounted(() => {
 
     <!-- ── Center column ─────────────────────────────────────────────────── -->
     <div ref="railSpace" data-rail-space class="rail-space relative flex min-w-0 flex-1 overflow-hidden">
+      <RightPanel :project-path="repositoryPath">
       <FloatingChat :floating="floating" :session-id="id">
         <LiveSessionView
           v-if="sessionExists"
@@ -237,8 +238,7 @@ onUnmounted(() => {
           </Button>
         </div>
       </FloatingChat>
-      <div v-if="sessionExists && rightPanel.open && !rightPanel.focused" class="pane-scrim" aria-hidden="true" @click="rightPanel.open = false" />
-      <RightPanel v-if="sessionExists" v-show="rightPanel.open" :project-path="repositoryPath" />
+      </RightPanel>
     </div>
   </div>
 </template>

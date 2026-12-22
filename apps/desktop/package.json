@@ -11,6 +11,7 @@
     "preview": "electron-vite preview",
     "typecheck": "vue-tsc --noEmit",
     "test": "node ../../scripts/electron-vitest.mjs",
+    "test:layout": "node scripts/layout-e2e.cjs",
     "test:watch": "vitest",
     "postinstall": "electron-rebuild -f -w better-sqlite3,keytar,node-pty",
     "rebuild": "electron-rebuild -f -w better-sqlite3,keytar,node-pty",

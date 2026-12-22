@@ -58,7 +58,7 @@ function closed(tabId: string) {
     :data-browser-tab="page.tabId"
     class="page"
     :style="visibleIds.includes(page.tabId) ? position(page.tabId) : undefined"
-    :class="[visibleIds.includes(page.tabId) ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page', pressed && 'pointer-events-none']"
+    :class="[visibleIds.includes(page.tabId) ? 'shown' : page.owner === 'agent' ? 'parked' : 'hidden-page', (pressed || store.draggingPane) && 'pointer-events-none']"
     @focus="store.activeTab = `browser:${page.tabId}`"
     @close="closed(page.tabId)"
   />
