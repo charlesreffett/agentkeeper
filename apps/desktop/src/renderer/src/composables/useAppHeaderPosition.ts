@@ -19,7 +19,7 @@ export function useAppHeaderPosition(element: Ref<HTMLElement | null>, column?: 
   useResizeObserver(element, measure)
   useEventListener(window, 'resize', measure)
   watch(() => [panel.width, panel.focused, panel.open, panel.sideVisible, panel.sessionId], measure, { flush: 'post' })
-  const style = computed(() => ({ left: `${bounds.value.left}px`, width: `${bounds.value.width}px`, clipPath: `inset(0 ${bounds.value.clipRight}px 0 0)` }))
+  const style = computed(() => ({ left: `${bounds.value.left}px`, width: `${bounds.value.width}px`, clipPath: `inset(0 ${bounds.value.clipRight}px 0 0)` })) // i18n-ignore: CSS clip-path
   const rightInset = computed(() => bounds.value.clipRight)
   return { style, rightInset }
 }

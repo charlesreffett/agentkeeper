@@ -72,7 +72,7 @@ function resizeMain(key: 'top' | 'bottom', value: number) {
   })
 }
 const chatStyle = computed(() => store.focused ? {} : { position: 'absolute' as const, left: 0, width: `${mainWidth.value * 100}%`, top: `${topHeight.value * 100}%`, height: `${(1 - topHeight.value - bottomHeight.value) * 100}%` })
-const headerColumns = computed(() => sideWidth.value ? `minmax(0, ${mainWidth.value}fr) minmax(0, ${sideWidth.value}fr)` : 'minmax(0, 1fr)')
+const headerColumns = computed(() => sideWidth.value ? `minmax(0, ${mainWidth.value}fr) minmax(0, ${sideWidth.value}fr)` : 'minmax(0, 1fr)') // i18n-ignore: CSS grid template
 function regionStyle(region: PaneRegion) {
   if (store.focused) return { position: 'absolute' as const, inset: '0' }
   const bothSide = regions.value.includes('side-top') && regions.value.includes('side-bottom')
