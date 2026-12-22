@@ -30,6 +30,7 @@ export interface UnifiedSession {
   workItemTitle: string | null
   initialPrompt: string
   lastActivityAt: number
+  currentTurnEndedAt?: number | null
   lastUserMessageAt: number | null
   model: string | null
   branch: string | null
@@ -93,6 +94,7 @@ export function useUnifiedSessions() {
         workItemTitle: s.workItem?.title ?? null,
         initialPrompt: s.initialPrompt,
         lastActivityAt: s.lastActivityAt,
+        currentTurnEndedAt: s.currentTurnEndedAt,
         lastUserMessageAt: s.lastUserMessageAt,
         model: s.model,
         branch: s.branch,
