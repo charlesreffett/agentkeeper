@@ -9,6 +9,26 @@
     "usage": "Usage",
     "settings": "Settings"
   },
+  "inbox": {
+    "title": "Inbox",
+    "count": "Inbox ({count} requiring attention)",
+    "description": "Session updates across all projects",
+    "empty": "You’re all caught up.",
+    "dismiss": "Dismiss {title}",
+    "section": {
+      "attention": "Needs you",
+      "review": "Ready for review",
+      "completed": "Completed"
+    },
+    "reason": {
+      "approval": "Approval requested",
+      "blocked": "Blocked",
+      "error": "Error",
+      "limit": "Usage limit",
+      "review": "Ready for review",
+      "completed": "Completed"
+    }
+  },
   "sidebar": {
     "toggle": "Toggle Sidebar"
   },
