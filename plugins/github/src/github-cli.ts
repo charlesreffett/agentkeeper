@@ -90,7 +90,7 @@ function splitRepo(repo: string): { owner: string; repoName: string } {
 
 // ─── State normalization ─────────────────────────────────────────────────────
 
-function mapPRState(ghState: string): 'open' | 'closed' | 'merged' {
+export function mapPRState(ghState: string): 'open' | 'closed' | 'merged' {
   switch (ghState.toUpperCase()) {
     case 'OPEN': return 'open'
     case 'CLOSED': return 'closed'

@@ -82,6 +82,9 @@ onMounted(async () => {
   })
 
   cleanupPluginLifecycle = window.agentkeeper.plugins.onEvent((event, payload) => {
+    if (['plugin.activated', 'plugin.deactivated', 'plugin.updated', 'plugin.uninstalled'].includes(event)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.list() })
+    }
     // Keep contributions (especially Settings) mounted while unhealthy so a
     // user can repair missing or invalid plugin credentials.
     if (event !== 'plugin.deactivated' && event !== 'plugin.uninstalled') return

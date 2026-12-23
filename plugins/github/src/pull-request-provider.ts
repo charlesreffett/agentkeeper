@@ -1,0 +1,244 @@
+import type {
+  PluginContext, PullRequestEventPayload, PullRequestFeedback, PullRequestProvider, PullRequestSummary,
+} from '@agentkeeper/sdk'
+import { resolveCredential } from './accounts.js'
+import { listPRs, mapPRState } from './github-cli.js'
+import { t } from './l10n.js'
+
+type Target = Parameters<PullRequestProvider['get']>[0]
+type Head = Target & { headSha: string }
+type Context = { id: string; name: string; status?: string; state?: string; conclusion?: string; url?: string | null }
+type Thread = Omit<PullRequestFeedback['threads'][number], 'comments'> & {
+  comments: { nodes: Array<{ author: { login: string } | null; body: string }> }
+}
+type Snapshot = Omit<PullRequestSummary, 'repo'> & {
+  state: string
+  reviewDecision: string | null
+  reviews: { nodes: Array<{ id: string }> }
+  reviewThreads: { nodes: Thread[] }
+  commits: { nodes: Array<{ commit: { oid: string; statusCheckRollup: { state: string; contexts: { nodes: Context[]; pageInfo: { hasNextPage: boolean } } } | null } }> }
+}
+
+const query = `query Feedback($owner:String!, $name:String!, $number:Int!) {
+  repository(owner:$owner, name:$name) {
+    nameWithOwner
+    pullRequest(number:$number) {
+      number title url state headBranch:headRefName baseBranch:baseRefName headSha:headRefOid
+      reviewDecision
+      reviews(last:1, states:[APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id } }
+      reviewThreads(last:100) {
+        nodes {
+          id path line resolved:isResolved outdated:isOutdated
+          comments(last:20) { nodes { author { login } body } }
+        }
+      }
+      commits(last:1) { nodes { commit { oid statusCheckRollup {
+        state contexts(first:100) { pageInfo { hasNextPage } nodes {
+          ... on CheckRun { id name status conclusion url:detailsUrl }
+          ... on StatusContext { id name:context state url:targetUrl }
+        } }
+      } } } }
+    }
+  }
+}`
+
+function checkState(check: Pick<Context, 'status' | 'state' | 'conclusion'>): PullRequestFeedback['checks'][number]['state'] {
+  switch (check.conclusion ?? check.state ?? check.status) {
+    case 'SUCCESS': return 'pass'
+    case 'SKIPPED': case 'NEUTRAL': return 'skip'
+    case 'PENDING': case 'EXPECTED': case 'QUEUED': case 'IN_PROGRESS':
+    case 'WAITING': case 'REQUESTED': return 'pending'
+    default: return 'fail'
+  }
+}
+
+function summary(pr: PullRequestSummary): PullRequestSummary {
+  const { repo, number, headBranch, baseBranch, headSha, title, url } = pr
+  return { repo, number, headBranch, baseBranch, headSha, title, url }
+}
+
+type Observation = { sha: string; state: string; review?: string; decision: string | null; checks: string }
+
+export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo: unknown) => string) {
+  const observed = new Map<string, Observation>()
+  const newest = new Map<string, number>()
+
+  function repository(repo: string) {
+    if (typeof repo !== 'string' || !/^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/.test(repo) || repo.length >= 300) {
+      throw new Error(t('feedback.repository'))
+    }
+    return requireRepo(repo)
+  }
+
+  async function api<T>(token: string, path: string, body?: unknown): Promise<T> {
+    const response = await ctx.fetch(`https://api.github.com${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
+      ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+    })
+    if (!response.ok) throw new Error(t('feedback.request', { status: response.status }))
+    return response.json() as Promise<T>
+  }
+
+  async function graphql<T>(token: string, query: string, variables: object): Promise<T> {
+    const result = await api<{ data?: T; errors?: unknown[] }>(token, '/graphql', { query, variables })
+    if (!result.data || result.errors?.length) throw new Error(t('feedback.graphql'))
+    return result.data
+  }
+
+  async function read({ repo, number }: Target) {
+    repository(repo)
+    if (!Number.isSafeInteger(number) || number <= 0) throw new Error(t('feedback.number'))
+    const [owner, name] = repo.split('/')
+    const token = await resolveCredential(ctx, repo)
+    const data = await graphql<{ repository: { nameWithOwner: string; pullRequest: Snapshot } }>(
+      token, query, { owner, name, number },
+    )
+    const pr = data.repository?.pullRequest
+    const commit = pr?.commits.nodes[0]?.commit
+    if (!pr || pr.number !== number || data.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase()
+      || !/^[a-f0-9]{40}$/i.test(pr.headSha) || commit?.oid !== pr.headSha) {
+      throw new Error(t('feedback.target'))
+    }
+    // Stay below the host's 1 MiB command limit even for long review discussions.
+    let remaining = 240000
+    function boundedBody(body: string) {
+      const length = Math.min(remaining, body.length)
+      remaining -= length
+      return length < body.length ? body.slice(0, length) + '…' : body
+    }
+    const feedback: PullRequestFeedback = {
+      ...summary({ ...pr, repo }),
+      state: mapPRState(pr.state),
+      checks: (commit.statusCheckRollup?.contexts.nodes ?? []).map(check => ({
+        id: check.id, name: check.name, state: checkState(check),
+        ...(check.url?.startsWith('https://') ? { url: check.url } : {}),
+      })),
+      threads: pr.reviewThreads.nodes.map(({ comments, ...thread }) => ({
+        ...thread, comments: comments.nodes.map(c => ({ author: c.author?.login ?? '', body: boundedBody(c.body) })),
+      })),
+    }
+    return { token, pr, feedback }
+  }
+
+  async function current(input: Head) {
+    const result = await read(input)
+    if (result.pr.state !== 'OPEN' || result.pr.headSha !== input.headSha) {
+      throw new Error(t('feedback.head'))
+    }
+    return result
+  }
+
+  async function currentThread(input: Head & { threadId: string }) {
+    const { token, feedback } = await current(input)
+    if (!feedback.threads.some(t => t.id === input.threadId && !t.resolved && !t.outdated)) {
+      throw new Error(t('feedback.thread'))
+    }
+    return token
+  }
+
+  function opened(payload: PullRequestEventPayload) {
+    newest.set(payload.repo, Math.max(newest.get(payload.repo) ?? 0, payload.number))
+    ctx.events.emit('pullRequest.opened', payload)
+  }
+
+  function observe(pr: Snapshot, feedback: PullRequestFeedback) {
+    const { repo, number, headBranch, baseBranch, headSha, checks } = feedback
+    const payload = { repo, number, headBranch, baseBranch, headSha }
+    const key = `${repo}#${number}`
+    const previous = observed.get(key)
+    const next = {
+      sha: headSha, state: pr.state, decision: pr.reviewDecision, review: pr.reviews.nodes.at(-1)?.id,
+      checks: checks.some(c => c.state === 'fail') ? 'fail'
+        : checks.some(c => c.state === 'pass') && checks.every(c => c.state !== 'pending') ? 'pass' : '',
+    }
+    // A partial page of green checks must never imply that the entire run passed.
+    const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup
+    if (rollup?.contexts.pageInfo.hasNextPage) {
+      next.checks = checkState({ state: rollup.state })
+    }
+    observed.delete(key)
+    if (observed.size >= 500) observed.delete(observed.keys().next().value!)
+    observed.set(key, next)
+    if (!previous) return
+    if (next.state !== 'OPEN') {
+      if (next.state === 'CLOSED' && previous.state === 'OPEN') ctx.events.emit('pullRequest.closed', payload)
+      return
+    }
+    if (previous.state === 'CLOSED') opened(payload)
+    if (previous.sha !== next.sha || previous.checks !== next.checks) {
+      if (next.checks === 'fail') ctx.events.emit('pullRequest.checksFailed', payload)
+      if (next.checks === 'pass') ctx.events.emit('pullRequest.checksPassed', payload)
+    }
+    if (next.review && next.review !== previous.review) ctx.events.emit('pullRequest.reviewReceived', payload)
+    if (next.decision !== previous.decision) {
+      if (next.decision === 'APPROVED') ctx.events.emit('pullRequest.approved', payload)
+      if (next.decision === 'CHANGES_REQUESTED') ctx.events.emit('pullRequest.changesRequested', payload)
+    }
+  }
+
+  const provider: PullRequestProvider = {
+    async list({ repo }) {
+      const rows = await listPRs(repository(repo), { state: 'open' })
+      const previous = newest.get(repo)
+      newest.set(repo, Math.max(previous ?? 0, ...rows.map(row => row.number)))
+      return rows.map(({ number, title, url, headRef, baseRef, headSha }) => {
+        const payload = { repo, number, headBranch: headRef, baseBranch: baseRef, headSha }
+        if (previous !== undefined && number > previous) opened(payload)
+        return { ...payload, title, url }
+      })
+    },
+    async get(input) {
+      const { pr, feedback } = await read(input)
+      observe(pr, feedback)
+      return feedback
+    },
+    async reply(input) {
+      const { threadId, body } = input
+      if (!threadId || typeof body !== 'string' || !body.trim() || body.length > 65536) throw new Error(t('feedback.reply'))
+      const token = await currentThread(input)
+      await graphql(token, `mutation Reply($threadId:ID!, $body:String!) {
+        addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId, body:$body}) { comment { id } }
+      }`, { threadId, body })
+    },
+    async resolve(input) {
+      const { threadId } = input
+      if (!threadId) throw new Error(t('feedback.threadId'))
+      const token = await currentThread(input)
+      await graphql(token, `mutation Resolve($threadId:ID!) {
+        resolveReviewThread(input:{threadId:$threadId}) { thread { id } }
+      }`, { threadId })
+    },
+    async requestReview(input) {
+      const { repo, number, reviewers } = input
+      if (!Array.isArray(reviewers) || !reviewers.length || reviewers.length > 15
+        || reviewers.some(name => typeof name !== 'string' || !/^[\w-]{1,100}$/.test(name))) {
+        throw new Error(t('feedback.reviewers'))
+      }
+      const { token } = await current(input)
+      await api(token, `/repos/${repo}/pulls/${number}/requested_reviewers`, { reviewers })
+    },
+    async logs(input) {
+      const { token, feedback } = await current(input)
+      const { repo, headSha, checkId } = input
+      const check = feedback.checks.find(c => c.id === checkId && c.state === 'fail')
+      const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/\d+\/job\/(\d+)(?:[?#].*)?$/.exec(check?.url ?? '')
+      if (!match || match[1]!.toLowerCase() !== repo.toLowerCase()) throw new Error(t('feedback.noJob'))
+      const path = `/repos/${repo}/actions/jobs/${match[2]}`
+      const job = await api<{ head_sha: string; check_run_url: string }>(token, path)
+      const runId = /\/(\d+)$/.exec(job.check_run_url)?.[1]
+      if (job.head_sha !== headSha || !runId) throw new Error(t('feedback.jobHead'))
+      const run = await api<{ node_id: string }>(token, `/repos/${repo}/check-runs/${runId}`)
+      if (run.node_id !== checkId) throw new Error(t('feedback.jobCheck'))
+      // gh handles the signed storage redirect. Never put tokens in argv or forward stderr.
+      try {
+        const { stdout } = await ctx.process.execFile('gh', ['api', '--hostname', 'github.com', `${path}/logs`], {
+          env: { GH_TOKEN: token, GH_PROMPT_DISABLED: '1' }, timeoutMs: 20000,
+        })
+        return stdout.replaceAll(token, '***').slice(-64000)
+      } catch {
+        throw new Error(t('feedback.logs'))
+      }
+    },
+  }
+  return { provider, opened }
+}

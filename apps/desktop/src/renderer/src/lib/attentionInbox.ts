@@ -7,7 +7,7 @@ export interface AttentionItem {
   sessionId: string
   title: string
   project: string
-  reason: 'approval' | 'blocked' | 'error' | 'limit' | 'review' | 'completed'
+  reason: 'pullRequest' | 'approval' | 'blocked' | 'error' | 'limit' | 'review' | 'completed'
   detail: string
   updatedAt: number
   approvals: Approval[]
@@ -20,6 +20,7 @@ export function attentionItems(
   pending: Approval[],
   holds: UsageLimitHold[],
   dismissed: ReadonlyMap<string, number>,
+  pullRequests: ReadonlyMap<string, string> = new Map(),
 ): AttentionItem[] {
   const bySession = new Map<string, Approval[]>()
   for (const approval of pending) {
@@ -43,6 +44,7 @@ export function attentionItems(
     else if (limited.has(localId)) reason = 'limit'
     else if (status === 'error') reason = 'error'
     else if (status === 'blocked' || attentionRoles?.length) reason = 'blocked'
+    else if (pullRequests.has(localId)) reason = 'pullRequest'
     else if (status === 'completed') reason = 'completed'
     else if (status === 'idle' && hasReply) reason = 'review'
     else continue
@@ -58,7 +60,7 @@ export function attentionItems(
       id, section, sessionId: localId, reason, approvals,
       title: session.title,
       project: session.projectName,
-      detail: [lead, ...roles, session.workItemKey].filter(Boolean).join(' · '),
+      detail: [pullRequests.get(localId), lead, ...roles, session.workItemKey].filter(Boolean).join(' · '),
       updatedAt: approvals.reduce((at, a) => Math.max(at, a.createdAt), timestamp),
     })
   }

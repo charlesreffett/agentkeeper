@@ -13,6 +13,7 @@ import {
   submitReview,
   testConnectionWith,
 } from './github-cli.js'
+import { createPullRequestProvider } from './pull-request-provider.js'
 import { GitHubWorkItemProvider } from './github-provider.js'
 import { setLocale, t } from './l10n.js'
 
@@ -87,6 +88,14 @@ const githubPlugin: Plugin = {
     })
     const configure = () => configureGitHubApi(ctx.fetch, undefined, (repo) => resolveCredential(ctx, repo))
     configure()
+    const { provider, opened } = createPullRequestProvider(ctx, requireRepo)
+    for (const [method, handler] of Object.entries(provider)) {
+      ctx.commands.register({
+        id: `github.pullRequestProvider.${method}`,
+        label: `GitHub pull request ${method}`,
+        handler: handler as (args: unknown) => Promise<unknown>,
+      })
+    }
     ctx.commands.register({ id: 'github.accounts.get', label: 'Get GitHub account routing', handler: async () => await ctx.storage.get<AccountSettings>('accounts') ?? defaultSettings })
     ctx.commands.register({ id: 'github.accounts.save', label: 'Save GitHub account routing', handler: async (args) => {
       await ctx.storage.set('accounts', validateSettings(args as AccountSettings))
@@ -157,7 +166,12 @@ const githubPlugin: Plugin = {
       seenMerged.add(`${repo}#${input.number}`)
       ctx.events.emit('pullRequest.merged', { repo, number: input.number, headBranch: pr.headRef, baseBranch: pr.baseRef, headSha: pr.headSha })
     } })
-    ctx.commands.register({ id: 'github.pulls.create', label: 'Create GitHub pull request', handler: (args) => { const input = args as Parameters<typeof createPR>[1] & { repo?: string }; return createPR(requireRepo(input.repo), input) } })
+    ctx.commands.register({ id: 'github.pulls.create', label: 'Create GitHub pull request', handler: async (args) => {
+      const input = args as Parameters<typeof createPR>[1] & { repo?: string }
+      const pr = await createPR(requireRepo(input.repo), input)
+      opened({ repo: pr.repo, number: pr.number, headBranch: pr.headRef, baseBranch: pr.baseRef, headSha: pr.headSha })
+      return pr
+    } })
     ctx.commands.register({ id: 'github.workItems.get', label: 'Get GitHub issue', handler: (args) => activeSource?.get(String((args as { itemId?: unknown })?.itemId ?? '')) })
 
     await restartWorkItems(ctx)

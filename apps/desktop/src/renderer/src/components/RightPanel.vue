@@ -9,6 +9,7 @@ import PaneTabs from '@/components/PaneTabs.vue'
 import { t } from '@/i18n'
 import FileTree from '@/components/FileTree.vue'
 import DiffPane from '@/components/diff/DiffPane.vue'
+import PullRequestPanel from '@/components/PullRequestPanel.vue'
 import GitChanges from '@/components/GitChanges.vue'
 import BrowserPane from '@/components/browser/BrowserPane.vue'
 import PaneResizer from '@/components/PaneResizer.vue'
@@ -161,7 +162,10 @@ onBeforeUnmount(() => { store.draggingPane = null })
     </div>
     <div v-for="pane in allPanes" v-show="store.paneVisible(pane.id)" :key="`${store.sessionId}:${pane.id}`" :style="paneStyle(pane.id)" class="min-h-0 min-w-0 overflow-hidden border-l" :class="!inAppHeader(store.paneRegion(pane.id)) && 'pt-9'" :id="`pane-content-${pane.id}`" role="tabpanel" :aria-labelledby="`pane-tab-${pane.id}`" tabindex="0">
       <div v-if="pane.id === 'files'" class="h-full overflow-auto p-2"><FileTree :root-path="props.projectPath" @open="openTreeFile" /></div>
-      <div v-else-if="pane.id === 'git'" class="h-full overflow-auto p-2"><GitChanges :project-path="props.projectPath" :auto-analyze="store.triggerGitAnalyze" @open="store.openFileDiff($event, ['uncommitted'])" /></div>
+      <div v-else-if="pane.id === 'git'" class="h-full overflow-auto p-2">
+        <PullRequestPanel v-if="sessions.currentSession" :key="sessions.currentSession.localId" :session="sessions.currentSession" :workspace="props.projectPath" />
+        <GitChanges :project-path="props.projectPath" :auto-analyze="store.triggerGitAnalyze" @open="store.openFileDiff($event, ['uncommitted'])" />
+      </div>
       <DiffPane v-else-if="pane.id === 'diff'" :worktree="props.projectPath" />
       <BrowserPane v-else-if="pane.id === 'browser' || pane.id.startsWith('browser:')" :page-id="pane.id.startsWith('browser:') ? pane.id.slice(8) : undefined" />
       <TerminalPanel v-else-if="pane.id === 'terminal'" embedded :visible="store.paneVisible('terminal')" />

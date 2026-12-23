@@ -152,3 +152,42 @@ pnpm pack:plugins
 
 Keep plugin versions and release configuration aligned whenever the package format or
 feed location changes.
+
+## Pull request feedback
+
+Open **Git Changes** in a project session and choose **Link a pull request**.
+Select the repository and an open PR. The link is local to this desktop session
+and follows the session across restarts. Unlinking removes the association
+without changing the remote PR. Projects without a matching active provider
+keep their usual Git controls.
+
+* **Investigate failures** and **Fix failed checks** append a draft to chat.
+  Select specific failed checks or leave them unchecked to include all failures.
+  Use **Load log** first to include an excerpt. Review the draft for sensitive
+  content before sending. The GitHub plugin uses the GitHub CLI for Actions
+  logs and needs Actions read access. Other CI providers may only supply links.
+* **Address review comments** includes selected current threads or all current
+  unresolved threads by default. The selected PR must still match the working
+  branch by name. Verify the checkout and commit before applying changes,
+  especially for forks. The app does not switch branches or pull revisions.
+* **Post reply**, **Resolve thread**, and **Request review** send separate
+  confirmed requests. Reviewer usernames are comma-separated. Drafting a fix
+  does not post feedback, push commits, or resolve a discussion.
+* Linked PRs refresh every five minutes while the desktop query is active.
+  Failed checks and current unresolved threads appear in **Inbox**. Refresh
+  manually after a push to inspect new results. Closed or merged PRs leave
+  the Inbox but stay linked until removed.
+
+### Provider contract
+
+Implement the SDK's `PullRequestProvider` methods as commands named
+`<pluginId>.pullRequestProvider.<method>`. The desktop matches the remote's
+provider ID to an active plugin registering `list` and `get`. The other
+commands are `logs`, `reply`, `resolve`, and `requestReview`. Providers
+must validate repository and PR identity, revision and target IDs before
+performing operations. Provider credentials stay in the plugin.
+
+The GitHub implementation reads up to 100 open PRs, 100 checks and 100
+review threads, with the last 20 comments per thread. It emits internal
+PR events on observed transitions. These snapshots can miss intermediate
+changes. The events do not by themselves start workflows.
