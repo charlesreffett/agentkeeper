@@ -79,6 +79,7 @@ const taskCleanup = useTaskCleanup()
 const store = useSessionStore()
 const rightPanel = useRightPanelStore()
 const { projects, pickAndAdd } = useProjectsQuery()
+import { feedbackComposers } from '@/lib/prFeedback'
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
 
 const { pending: pendingApprovals, decide: decideApproval } = useSessionApprovals(computed(() => props.liveId))
@@ -102,6 +103,17 @@ const { data: harnesses } = useHarnessList()
 // opencode session doesn't render as "Claude" or resolve to a Claude model.
 const soloRole = computed(() => rootSession.value?.agents.find(a => a.handoff?.solo))
 const selectedRole = computed(() => rootSession.value?.agents.find(a => a.localId === selectedAgentLocalId.value))
+watch(() => props.liveId, (id, _, cleanup) => {
+  const compose = (quote: string, task: string) => {
+    const input = messageInputRef.value
+    if (!input || props.liveId !== id) return false
+    input.addQuote(quote, task)
+    return true
+  }
+  feedbackComposers.set(id, compose)
+  cleanup(() => { if (feedbackComposers.get(id) === compose) feedbackComposers.delete(id) })
+}, { immediate: true })
+
 const sessionHarnessId = computed(() => selectedRole.value?.harnessId ?? rootSession.value?.harnessId ?? null)
 const assistantName = computed(
   () => harnesses.value?.find((h) => h.id === sessionHarnessId.value)?.name ?? null,

@@ -178,8 +178,53 @@ export interface SecretsApi {
   delete(key: string): Promise<void>
 }
 
+export interface PullRequestSummary {
+  number: number
+  title: string
+  url: string
+  headBranch: string
+  baseBranch: string
+  headSha: string
+  repo: string
+}
+
+export interface PullRequestFeedback extends PullRequestSummary {
+  state?: 'open' | 'closed' | 'merged'
+  checks: Array<{ id: string; name: string; state: 'pass' | 'fail' | 'pending' | 'skip'; url?: string }>
+  threads: Array<{
+    id: string
+    path: string
+    line: number | null
+    resolved: boolean
+    outdated: boolean
+    comments: Array<{ author: string; body: string }>
+  }>
+}
+
+type PullRequestTarget = Pick<PullRequestSummary, 'repo' | 'number'>
+type PullRequestHead = PullRequestTarget & { headSha: string }
+
+/** Expose each method as a command named <pluginId>.pullRequestProvider.<method>. */
+export interface PullRequestProvider {
+  list(input: { repo: string }): Promise<PullRequestSummary[]>
+  get(input: PullRequestTarget): Promise<PullRequestFeedback>
+  logs(input: PullRequestHead & { checkId: string }): Promise<string>
+  reply(input: PullRequestHead & { threadId: string; body: string }): Promise<void>
+  resolve(input: PullRequestHead & { threadId: string }): Promise<void>
+  requestReview(input: PullRequestHead & { reviewers: string[] }): Promise<void>
+}
+
+export type PullRequestEventPayload = Omit<PullRequestSummary, 'title' | 'url'>
+
 export type EventMap = {
-  'pullRequest.merged': { repo: string; number: number; headBranch: string; baseBranch: string; headSha: string }
+  'pullRequest.merged': PullRequestEventPayload
+  'pullRequest.opened': PullRequestEventPayload
+  'pullRequest.closed': PullRequestEventPayload
+  'pullRequest.checksFailed': PullRequestEventPayload
+  'pullRequest.checksPassed': PullRequestEventPayload
+  'pullRequest.reviewReceived': PullRequestEventPayload
+  'pullRequest.changesRequested': PullRequestEventPayload
+  'pullRequest.approved': PullRequestEventPayload
   'workItem.statusChanged': { workItemId: string; statusCategory: 'todo' | 'in-progress' | 'done' }
   'task.selected': { workItemId: string }
   'job.started': { jobId: string }

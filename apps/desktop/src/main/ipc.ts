@@ -952,6 +952,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         version: row.version,
         enabled: row.enabled === 1,
         source: row.source as PluginSource,
+        pullRequestProvider: getActiveHost(row.id)?.supportsPullRequests(row.id) ?? false,
         status: getActiveHost(row.id) ? 'active' : (row.enabled === 1 && row.source === 'bundled' ? 'active' : 'inactive'),
         manifest: await localizeManifestFromDirectory(manifest, installedPluginRoot(manifest, row.dev_path)).catch(() => manifest),
         actionRequired: row.action_required === 1,

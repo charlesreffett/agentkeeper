@@ -185,6 +185,10 @@ export class PluginHost {
     await this.runLifecycle('uninstall', 'uninstalled', {}, 10_000)
   }
 
+  supportsPullRequests(pluginId: string): boolean {
+    return ['list', 'get'].every(method => this.registeredCommands.has(`${pluginId}.pullRequestProvider.${method}`))
+  }
+
   async invokeCommand(commandId: string, args: unknown): Promise<unknown> {
     if (!this.registeredCommands.has(commandId)) {
       throw new Error(`Provider command is not available: ${commandId}`)

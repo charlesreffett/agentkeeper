@@ -49,6 +49,13 @@ describe('attention inbox', () => {
     expect(attentionItems([first], [], [], new Map([['review:new', 90]]))).toEqual([])
   })
 
+  it('keeps PR feedback actionable without masking session blockers', () => {
+    const linked = new Map([['a', '#12 · Broken build']])
+    const lookup = (status: UnifiedSession['status']) => attentionItems([session('a', status)], [], [], new Map(), linked)
+    expect(lookup('completed')[0]).toMatchObject({ reason: 'pullRequest', section: 'attention', detail: '#12 · Broken build' })
+    expect(lookup('blocked')[0]?.reason).toBe('blocked')
+  })
+
   it('dismisses only the current update and never suppresses attention', () => {
     const dismissed = new Map([['review:a', 100], ['attention:a', 200], ['completed:b', 100]])
     expect(attentionItems([session('a', 'idle'), session('b', 'completed')], [], [], dismissed)).toEqual([])

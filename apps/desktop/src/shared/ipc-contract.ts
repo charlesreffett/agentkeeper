@@ -1623,6 +1623,7 @@ export interface PluginRecord {
   version: string
   enabled: boolean
   source: PluginSource
+  pullRequestProvider?: boolean
   status: PluginStatus
   unhealthyReason?: string
   manifest: PluginManifest

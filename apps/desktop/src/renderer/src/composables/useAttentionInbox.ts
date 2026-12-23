@@ -1,3 +1,5 @@
+import { usePullRequestAttention } from './usePullRequests'
+import { useRightPanelStore } from '@/stores/rightPanel'
 import { computed, shallowRef } from 'vue'
 import { useSessionStore } from '@/stores/sessions'
 import { attentionItems, type AttentionItem } from '@/lib/attentionInbox'
@@ -35,13 +37,18 @@ export function useAttentionInbox() {
   const { unifiedSessions, open } = useUnifiedSessions()
   const { pending, decide } = usePendingApprovals()
   const store = useSessionStore()
+  const panel = useRightPanelStore()
+  const pullRequests = usePullRequestAttention(unifiedSessions)
   const items = computed(() => attentionItems(
-    unifiedSessions.value, pending.value, Object.values(store.usageLimitHolds), dismissed.value,
+    unifiedSessions.value, pending.value, Object.values(store.usageLimitHolds), dismissed.value, pullRequests.value,
   ))
 
   function openItem(item: AttentionItem) {
     const session = unifiedSessions.value.find(s => s.localId === item.sessionId && s.source !== 'historical')
-    if (session) open(session)
+    if (session) {
+      open(session)
+      if (item.reason === 'pullRequest') panel.reveal('git', item.sessionId)
+    }
   }
 
   return { items, dismiss: dismissInboxItem, openItem, decide }

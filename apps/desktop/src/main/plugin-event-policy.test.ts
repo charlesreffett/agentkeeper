@@ -30,6 +30,18 @@ describe('plugin event policy', () => {
     expect(() => normalizePluginEmittedEvent('github', 'workItem.statusChanged', done)).toThrow()
   })
 
+  it.each(['checksFailed', 'checksPassed', 'reviewReceived', 'changesRequested', 'approved', 'opened', 'closed'])(
+    'validates and strips extra fields from pullRequest.%s', suffix => {
+      const event = `pullRequest.${suffix}`
+      const payload = { repo: 'org/repo', number: 1, headBranch: 'a', baseBranch: 'b', headSha: 'a'.repeat(40) }
+      expect(normalizePluginEmittedEvent('github', event, { ...payload, logs: 'private' })).toEqual({ event, payload })
+      expect(() => normalizePluginEmittedEvent('other', event, payload)).toThrow()
+      for (const invalid of [{ repo: 'org/..' }, { number: 1.5 }, { headSha: 'a'.repeat(41) }, { headBranch: '' }]) {
+        expect(() => normalizePluginEmittedEvent('github', event, { ...payload, ...invalid })).toThrow()
+      }
+    },
+  )
+
   it('delivers settings changes only to their owning plugin', () => {
     const own = { pluginId: 'jira', config: { project: 'APP' } }
     expect(filterPluginSubscription('jira', 'settings.changed', own)).toBe(own)
