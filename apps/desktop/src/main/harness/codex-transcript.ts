@@ -1,3 +1,4 @@
+import { canonicalPath } from '../canonical-path'
 import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
@@ -216,6 +217,7 @@ export async function readCodexTranscript(
   sessionsRoot: string,
   projectPath: string | null,
   sessionId: string,
+  importCwd?: string,
 ): Promise<SessionTranscript | null> {
   const filePath = await findRollout(sessionsRoot, sessionId)
   if (!filePath) return null
@@ -224,6 +226,7 @@ export async function readCodexTranscript(
   const versions = new Set<string>()
   let gitBranch: string | null = null
   let pendingUserImages: ContentBlock[] = []
+  let verified = false
   let ordinal = 0
   const lines = readline.createInterface({
     input: fs.createReadStream(filePath, { encoding: 'utf8' }),
@@ -237,6 +240,11 @@ export async function readCodexTranscript(
       const record = parsed as Record<string, unknown>
       if (record['type'] === 'session_meta' && record['payload'] && typeof record['payload'] === 'object') {
         const meta = record['payload'] as Record<string, unknown>
+        if (importCwd && !verified) {
+          if (meta['id'] !== sessionId || typeof meta['cwd'] !== 'string' || !path.isAbsolute(meta['cwd']) ||
+              canonicalPath(meta['cwd']) !== canonicalPath(importCwd)) return null
+          verified = true
+        }
         if (typeof meta['cli_version'] === 'string') versions.add(meta['cli_version'])
         const git = meta['git'] && typeof meta['git'] === 'object' ? meta['git'] as Record<string, unknown> : null
         if (typeof git?.['branch'] === 'string') gitBranch = git['branch']
@@ -253,6 +261,7 @@ export async function readCodexTranscript(
       events.push(event)
     }
   }
+  if (importCwd && !verified) return null
   return {
     id: sessionId,
     path: filePath,

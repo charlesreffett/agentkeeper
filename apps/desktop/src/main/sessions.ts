@@ -472,3 +472,23 @@ export async function readSession(
     lastActivityAt: stat.mtimeMs,
   }
 }
+
+// Historical native sessions can belong to a harness other than the current
+// default. Codex also stores rollouts in dated directories, unlike Claude.
+export async function nativeSessionSummary(projectPath: string | null, id: string, harnessId: string): Promise<SessionSummary | null> {
+  // Codex stores rollouts across projects under a single date-based directory.
+  const transcript = harnessId === 'codex'
+    ? await readCodexTranscript(claudeProjectsRoot(harnessId), projectPath, id, projectPath || os.homedir())
+    : await readSession(projectPath, id, harnessId)
+  if (!transcript) return null
+  const messages = transcript.events.filter(event => !event.isMeta && !event.isSidechain &&
+    (event.role === 'user' || event.role === 'assistant'))
+  const first = messages.find(event => event.role === 'user')?.content.find(block => block.type === 'text')
+  return {
+    id, harnessId, path: transcript.path, gitBranch: transcript.gitBranch,
+    startedAt: Date.parse(messages[0]?.timestamp ?? '') || transcript.lastActivityAt,
+    lastActivityAt: transcript.lastActivityAt, messageCount: messages.length,
+    model: messages.find(event => event.model)?.model ?? null,
+    firstUserMessage: first?.type === 'text' ? snippet(first.text) : null,
+  }
+}

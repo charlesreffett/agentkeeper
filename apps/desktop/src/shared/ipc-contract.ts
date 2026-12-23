@@ -268,6 +268,24 @@ export function isOfferedPermissionMode(mode: HarnessPermissionMode): boolean {
   return !mode.requiresApproval
 }
 
+export interface HistoricalSessionSource {
+  sdkSessionId: string
+  projectPath: string | null
+  harnessId: string
+  /** Resume the original CLI thread. Omit to keep the history-linked behavior. */
+  native?: boolean
+}
+
+export interface SessionTerminal {
+  id: string
+  title: string
+  cwd: string
+}
+
+export interface SessionTerminalOwner extends SessionTerminal {
+  sessionId: string
+}
+
 export type LiveSessionStatus =
   | 'starting'
   | 'running'
@@ -1777,6 +1795,10 @@ export interface AgentKeeperApi {
     }
   }
   sessions: {
+    exportMarkdown: (text: string) => Promise<void>
+    resumeInTerminal: (sessionId: string) => Promise<SessionTerminal>
+    terminalOwners: () => Promise<SessionTerminalOwner[]>
+    resumeInChat: (sessionId: string) => Promise<void>
     searchMessages: (projectPath: string | null, sessionId: string, query: string, harnessId?: string) => Promise<string | null>
     list: (projectPath: string | null) => Promise<SessionSummary[]>
     read: (
@@ -1815,7 +1837,7 @@ export interface AgentKeeperApi {
     resume: (localId: string) => Promise<string>
     deletePersisted: (localId: string) => Promise<void>
     touchPersisted: (localId: string) => Promise<void>
-    reopen: (id: string, source?: { sdkSessionId: string; projectPath: string | null; harnessId: string }) => Promise<Agent>
+    reopen: (id: string, source?: HistoricalSessionSource) => Promise<Agent>
     contextImage: (id: string, key: string) => Promise<string>
     previewContext: (id: string, harness?: string, model?: string) => Promise<import('./session-context').ContextPreview>
     saveContext: (id: string, choice: import('./session-context').ContextChoice) => Promise<void>
@@ -2291,6 +2313,10 @@ export const IPC_CHANNELS = {
   sessionsListPersisted: 'sessions:listPersisted',
   sessionsGetByLocalId: 'sessions:getByLocalId',
   sessionsResume: 'sessions:resume',
+  sessionsExportMarkdown: 'sessions:exportMarkdown',
+  sessionsResumeInTerminal: 'sessions:resumeInTerminal',
+  sessionsTerminalOwners: 'sessions:terminalOwners',
+  sessionsResumeInChat: 'sessions:resumeInChat',
   sessionsDeletePersisted: 'sessions:deletePersisted',
   sessionsTouchPersisted: 'sessions:touchPersisted',
   modelsList: 'models:list',

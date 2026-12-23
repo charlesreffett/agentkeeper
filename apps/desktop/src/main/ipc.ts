@@ -1,3 +1,4 @@
+import { assertChatAvailable, terminalWorkspaces, withChatWriter } from './session-ownership'
 import { listAssignments } from './session-assignments'
 import { startManualWorkflow, inspectWorkflows, workflowEngine } from './workflows/runtime'
 import { revertTurn } from './turn-snapshots'
@@ -26,6 +27,7 @@ import {
   type HarnessConfigurationState,
   type PluginSource,
   type RecentProject,
+  type HistoricalSessionSource,
   type StartSessionParams,
   type WorkItemCreateParams,
   type WorkItemStatus,
@@ -89,6 +91,8 @@ import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
 import { addPolicyRule, evaluateCommand, loadCommandPolicy, readPolicyFile, toTestResult, writePolicyFile, type EditableScope } from './command-policy'
 import { deleteAgency, listAgencies, saveAgency } from './agencies'
 import { roleRuntime, ensureRoleRuntime, generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
+import { reopenHistoricalSession } from './session-reopen'
+import { resumeInTerminal, terminalOwners, resumeInChat } from './session-terminal'
 import * as sessionRegistry from './session-registry'
 import { executeReset } from './reset'
 import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkills, removeSkill, removeSkills, saveSkill } from './skills'
@@ -525,6 +529,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     IPC_CHANNELS.sessionTerminate,
     async (_event, sessionId: string) => {
       try {
+        assertChatAvailable(sessionId)
         await terminateSession(sessionId)
       } catch (err) {
         console.error('[ipc] session:terminate failed:', err)
@@ -1167,6 +1172,27 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     IPC_CHANNELS.sessionsGetByLocalId,
     (_event, localId: string) => sessionRegistry.getSession(localId) ?? null,
   )
+  ipcMain.handle(IPC_CHANNELS.sessionsExportMarkdown, async (event, text: string) => {
+    assertTrustedMainRenderer(event)
+    if (typeof text !== 'string' || !text.trim()) throw new InternalError('invalid conversation export')
+    const result = await dialog.showSaveDialog({
+      defaultPath: 'conversation.md',
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    })
+    if (!result.canceled && result.filePath) await fs.writeFile(result.filePath, text, { mode: 0o600 })
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsResumeInTerminal, (event, id: string) => {
+    assertTrustedMainRenderer(event)
+    return resumeInTerminal(id)
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsTerminalOwners, event => {
+    assertTrustedMainRenderer(event)
+    return terminalOwners()
+  })
+  ipcMain.handle(IPC_CHANNELS.sessionsResumeInChat, (event, id: string) => {
+    assertTrustedMainRenderer(event)
+    return resumeInChat(id)
+  })
   ipcMain.handle(
     IPC_CHANNELS.sessionsResume,
     async (_event, localId: string) => {
@@ -1203,14 +1229,14 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
   ipcMain.handle(
     IPC_CHANNELS.sessionsDeletePersisted,
-    async (_event, localId: string) => {
+    async (_event, localId: string) => withChatWriter([localId], async () => {
       const session = sessionRegistry.getSession(localId)
       if (session) {
         await removeSessionFromPlans(session.projectPath, localId).catch(() => {})
       }
       forgetSessionApprovals(localId)
       await sessionRegistry.deleteSession(localId)
-    },
+    }),
   )
   ipcMain.handle(
     IPC_CHANNELS.sessionsTouchPersisted,
@@ -1218,26 +1244,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       sessionRegistry.touchSession(localId)
     },
   )
-  ipcMain.handle(IPC_CHANNELS.sessionsReopen, async (event, id: string, source?: {
-    sdkSessionId: string; projectPath: string | null; harnessId: string
-  }) => {
+  ipcMain.handle(IPC_CHANNELS.sessionsReopen, async (event, id: string, source?: HistoricalSessionSource) => {
     assertTrustedMainRenderer(event)
     if (source) {
-      const { sdkSessionId, projectPath, harnessId } = source
-      const summary = (await listSessions(projectPath)).find(s => s.id === sdkSessionId && s.harnessId === harnessId)
-      if (!summary || !summary.messageCount) throw new Error(t('errors.ipc.theOriginalConversationIsUnavailable'))
-      if (sessionRegistry.getSession(id) || sessionRegistry.getAgent(id) ||
-          sessionRegistry.listTrackedSdkIds(projectPath).includes(sdkSessionId)) throw new Error(t('errors.ipc.openTheExistingTrackedSessionInstead'))
-      const common = { localId: id, harnessId, initialPrompt: summary.firstUserMessage ?? '', model: summary.model,
-        status: 'idle' as const, startedAt: summary.startedAt, lastActivityAt: Date.now() }
-      getRawSqlite().transaction(() => {
-        sessionRegistry.registerSession({ ...common, projectPath, worktreePath: null, branch: summary.gitBranch,
-          title: null, effort: null, permissionMode: null, agencyId: null, agencyScope: null, agencyName: null,
-          lastUserMessageAt: null, workItem: null, planState: null })
-        sessionRegistry.registerAgent({ ...common, sessionLocalId: id, sdkSessionId: null,
-          roleId: null, roleName: null, roleInstanceIndex: null, isEntryPoint: true })
-        sessionRegistry.updateAgent(id, { transcriptHistory: [{ harnessId, sdkSessionId }] })
-      })()
+      await reopenHistoricalSession(id, source)
     } else {
       const agent = sessionRegistry.getAgent(id)
       if (!agent || agent.sessionLocalId !== id || agent.status !== 'completed' || isSessionActive(id)) {
@@ -1504,6 +1514,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   // no-op and must allow multiple sessions to share that checkout. Path
   // comparison, not project identity: linked worktrees have independent HEADs.
   function hasLiveSessionAt(projectPath: string): boolean {
+    if ([...terminalWorkspaces().values()].includes(projectPath)) return true
     const LIVE = new Set(['running', 'starting', 'blocked'])
     return sessionRegistry
       .listAllSessions()

@@ -217,6 +217,9 @@
     "thatSourceFolderIsAlreadyUsed": "Esa carpeta fuente ya es usada por otro proyecto"
   },
   "terminal": {
+    "inUse": "Esta sesión está abierta en la terminal. Vuelve al chat para continuar.",
+    "unavailable": "Solo se pueden reanudar en la terminal sesiones individuales e inactivas de Claude Code y Codex con un ID de sesión nativo.",
+    "closing": "El proceso se está cerrando. Vuelve a intentarlo en breve.",
     "failedToSpawnTerminal": "No se pudo iniciar la terminal: {err}"
   },
   "usageLimitHolds": {

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { useTerminalSessions } from '@/stores/terminalSessions'
+import { exportConversation, forkPrompt } from '@/lib/conversationCopy'
+import { visibleText } from '@shared/transcript-history'
 import { useRouter } from 'vue-router'
 import {
   ArrowDown,
@@ -12,6 +15,7 @@ import {
   ShieldCheck,
   Search,
 } from '@/components/icons/app-icons'
+import { PopoverPortal } from 'reka-ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import Transcript from '@/components/transcript/Transcript.vue'
 import MessageInput from '@/components/MessageInput.vue'
@@ -29,6 +33,7 @@ import SessionDelegation from '@/components/session/SessionDelegation.vue'
 import AgentSwitcher from '@/components/session/AgentSwitcher.vue'
 import SessionDetailsPopover from '@/components/session/SessionDetailsPopover.vue'
 import { useLinkedPlan } from '@/composables/useSessionDetails'
+import ResumeCliDialog from '@/components/session/ResumeCliDialog.vue'
 import SessionContextDialog from '@/components/session/SessionContextDialog.vue'
 import UsageLimitBanner from '@/components/session/UsageLimitBanner.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
@@ -428,6 +433,7 @@ async function onSend(
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
+  if (terminalBusy.value) { settle(false); return }
   clearPrediction()
   if (isDraft.value) {
     if (promoting.value || (!text.trim() && attachments.length === 0)) {
@@ -473,6 +479,7 @@ async function onSteer(
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
+  if (terminalBusy.value) { settle(false); return }
   clearPrediction()
   if (isDraft.value) {
     settle(false)
@@ -581,10 +588,11 @@ async function reopen() {
   if (!s || switchingTarget.value) return
   switchingTarget.value = true
   try {
+    if (s.historical && supportsNative.value && !window.confirm(t('sessions.continuity.importHint'))) return
     const sdkSessionId = s.agents[0]?.sdkSessionId
     if (s.historical && (!sdkSessionId || !s.harnessId)) throw new Error(t('sessions.live.sourceHarnessUnknown'))
     const agent = await window.agentkeeper.sessions.reopen(s.localId, s.historical
-      ? { sdkSessionId: sdkSessionId!, harnessId: s.harnessId!, projectPath: s.projectPath } : undefined)
+      ? { native: supportsNative.value, sdkSessionId: sdkSessionId!, harnessId: s.harnessId!, projectPath: s.projectPath } : undefined)
     s.agents = [agent]
     s.historical = false
     s.status = 'idle'
@@ -640,6 +648,54 @@ const statusDotClass = computed(() => {
 // ─── Three-dot action menu ───────────────────────────────────────────────────
 
 const actionsMenuOpen = ref(false)
+const continuity = useTerminalSessions()
+const terminalOwner = computed(() => continuity.owner(props.liveId))
+const terminalBusy = computed(() => !!terminalOwner.value || continuity.pending.has(props.liveId))
+const supportsNative = computed(() => ['claude-code', 'codex'].includes(sessionHarnessId.value ?? ''))
+const canUseTerminal = computed(() => {
+  const s = rootSession.value
+  return s && !s.isDraft && !s.historical && !s.parentSessionId && !s.agencyId && !s.agencyName &&
+    supportsNative.value && s.agents.length === 1 && !s.agents[0]?.roleId && !!s.agents[0]?.sdkSessionId &&
+    ['idle', 'inactive', 'suspended'].includes(s.status) && !pendingApprovals.value.length &&
+    !usageLimitHolds.value.length && !conversation.active.value && !switchingTarget.value
+})
+const canCopy = computed(() => agentEvents.value.some(event => !!visibleText(event)))
+
+async function forkConversation() {
+  actionsMenuOpen.value = false
+  const s = session.value
+  const prompt = forkPrompt(agentEvents.value)
+  if (!s || !prompt || !window.confirm(t('sessions.continuity.forkHint'))) return
+  const harnessId = sessionHarnessId.value
+  try {
+    const settings = await window.agentkeeper.settings.get()
+    if (session.value !== s) return
+    const id = store.createOrFocusDraft({
+      projectPath: s.projectPath,
+      defaultModel: s.model || defaultModelFor(settings, harnessId ?? settings.harnessId),
+      defaultHarnessId: harnessId ?? settings.harnessId,
+      defaultEffort: s.effort ?? settings.defaultEffort,
+      defaultUseWorktree: settings.defaultUseWorktree,
+      forkPrompt: prompt,
+    })
+    await router.push('/sessions/' + id)
+  } catch (error) { toast.error(String(error)) }
+}
+
+async function downloadConversation() {
+  actionsMenuOpen.value = false
+  const text = exportConversation(agentEvents.value)
+  if (!text) return
+  try {
+    await window.agentkeeper.sessions.exportMarkdown(text)
+  } catch (error) { toast.error(String(error)) }
+}
+
+function resumeChat() {
+  actionsMenuOpen.value = false
+  if (terminalOwner.value) void continuity.handoff(props.liveId, true)
+  else void reopen()
+}
 
 // Guards for header menu actions — always derived from the root session so the
 // menu reflects the overall task state regardless of which sub-agent is selected.
@@ -685,6 +741,7 @@ const { models: availableModels, defaultValue: defaultModel, effortLevelsFor, de
 
 
 const canEditParams = computed(() => {
+  if (terminalBusy.value) return false
   if (isDraft.value) return true
   const s = session.value?.status
   return s === 'idle' || s === 'suspended'
@@ -722,9 +779,9 @@ const modelSelectionState = computed(() => resolveModelSelectionState(
 ))
 const switchingTarget = ref(false)
 const targetPickerCapabilities = computed(() => ({
-  canSwitchHarness: isDraft.value || (!canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value),
+  canSwitchHarness: isDraft.value || (!terminalBusy.value && !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value),
   canSelectAgency: isDraft.value,
-  canSwitchModel: !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value,
+  canSwitchModel: !terminalBusy.value && !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value,
   disabledReason: modelSelectionState.value.reason,
 }))
 const supportsSessionPolicies = computed(() => permissionOptions.value.length > 0)
@@ -780,6 +837,7 @@ watch([availableModels, () => session.value?.model], () => {
 }, { immediate: true })
 
 const picker = ref<InstanceType<typeof ExecutionTargetPicker>>()
+const importDialog = ref<InstanceType<typeof ResumeCliDialog>>()
 const contextDialog = ref<InstanceType<typeof SessionContextDialog>>()
 
 async function changeModel(model: string, harnessId?: string) {
@@ -955,8 +1013,12 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             :agents="rootSession.agents"
           />
 
-          <button v-if="canReopen" class="shrink-0 rounded border px-2 py-1 text-xs" :disabled="switchingTarget" @click="reopen">
-            {{ t('sessions.live.continueConversation') }}
+          <template v-if="terminalOwner">
+            <button class="rounded border px-2 py-1 text-xs" @click="continuity.show(terminalOwner)">{{ t('sessions.continuity.show') }}</button>
+            <button class="rounded border px-2 py-1 text-xs" @click="resumeChat">{{ t('sessions.continuity.chat') }}</button>
+          </template>
+          <button v-else-if="canReopen" class="shrink-0 rounded border px-2 py-1 text-xs" :disabled="switchingTarget" @click="reopen">
+            {{ session.historical && supportsNative ? t('sessions.continuity.chat') : t('sessions.live.continueConversation') }}
           </button>
           <template v-else-if="!isDraft">
             <button v-if="!floating" class="min-w-0 truncate rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -980,6 +1042,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             :plan="linkedPlan"
           />
 
+          <ResumeCliDialog v-if="isDraft" ref="importDialog" :project-path="session.projectPath" :harness="session.harnessId" />
           <!-- Three-dot action menu -->
           <Popover v-model:open="actionsMenuOpen">
             <PopoverTrigger as-child>
@@ -991,7 +1054,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
                 <MoreHorizontal class="size-3.5" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" :collision-padding="8" class="w-44 p-1">
+            <PopoverPortal>
+            <PopoverContent align="end" :collision-padding="8" class="max-h-[75vh] w-60 overflow-auto p-1">
               <template v-if="floating">
                 <button
                   class="flex w-full items-center gap-2 text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
@@ -1009,14 +1073,21 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
                   {{ rightPanel.chatPlacement.edge === 'top' ? t('sessions.floating.moveBottom') : t('sessions.floating.moveTop') }}
                 </button>
                 <div class="my-1 border-t border-border/50" />
-                <button
-                  v-if="!isDraft && !canReopen"
-                  class="w-full text-left text-sm px-3 py-1.5 rounded hover:bg-muted transition-colors"
-                  @click="actionsMenuOpen = false; contextDialog?.show()"
-                >
-                  {{ t('sessions.live.sessionContext') }}
-                </button>
               </template>
+              <button v-if="isDraft" class="w-full rounded px-3 py-1.5 text-left text-sm hover:bg-muted" @click="actionsMenuOpen = false; nextTick(() => importDialog?.show())">
+                {{ t('sessions.continuity.chat') }}
+              </button>
+              <div v-if="!isDraft" class="flex flex-col [&>button]:rounded [&>button]:px-3 [&>button]:py-1.5 [&>button]:text-left [&>button]:text-sm [&>button:hover]:bg-muted">
+                <button v-if="canUseTerminal || terminalOwner" @click="actionsMenuOpen = false; continuity.handoff(props.liveId, false)">
+                  {{ terminalOwner ? t('sessions.continuity.show') : t('sessions.continuity.terminal') }}
+                </button>
+                <button v-if="terminalOwner || canReopen" :disabled="switchingTarget" @click="resumeChat">{{ t('sessions.continuity.chat') }}</button>
+                <button v-if="targetPickerCapabilities.canSwitchHarness" @click="actionsMenuOpen = false; nextTick(() => picker?.show())">{{ t('sessions.live.switchHarness') }}</button>
+                <button v-if="canCopy && !terminalBusy" @click="forkConversation">{{ t('sessions.continuity.fork') }}</button>
+                <button v-if="!canReopen && !terminalBusy" @click="actionsMenuOpen = false; contextDialog?.show()">{{ t('sessions.live.sessionContext') }}</button>
+                <button v-if="canCopy && !terminalBusy" @click="downloadConversation">{{ t('sessions.continuity.export') }}</button>
+              </div>
+              <template v-if="!terminalBusy">
               <!-- Interrupt — only when root session is actively running -->
               <button
                 v-if="rootIsRunning"
@@ -1055,7 +1126,9 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
               >
                 {{ rootIsDraft ? t('sessions.live.discardDraft') : t('sessions.live.removeFromList') }}
               </button>
+              </template>
             </PopoverContent>
+            </PopoverPortal>
           </Popover>
           <button
             v-if="floating"
@@ -1165,7 +1238,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             :harness-id="sessionHarnessId"
             :assistant-name="assistantName"
             :streaming-event-uuid="streamingEventUuid"
-            :can-rewrite="!isDraft && !session.agents.some(a => a.transcriptHistory)"
+            :can-rewrite="!terminalBusy && !isDraft && !session.agents.some(a => a.transcriptHistory)"
             :active="session.status === 'running' || session.status === 'starting'"
             :turn-started-at="turnStartedAt"
             :turn-ended-at="turnEndedAt"
@@ -1210,7 +1283,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
 
       <VoiceConversationBar
         v-if="!isDraft && selectedAgentLocalId===(rootSession?.agents.find(a=>a.isEntryPoint)?.localId??props.liveId)"
-        :enabled="!isTerminal || conversation.active.value"
+        :enabled="!terminalBusy && (!isTerminal || conversation.active.value)"
         :active="conversation.active.value"
         :label="conversation.label.value"
         v-model:auto="conversation.auto.value"
@@ -1223,7 +1296,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         :session-local-id="props.liveId"
         :voice-target="selectedAgentLocalId"
         :conversation="conversation.active.value"
-        :disabled="switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
+        :disabled="terminalBusy || switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
         :is-running="!isDraft && session.status === 'running'"
         :mid-turn-delivery="props.midTurnDelivery"
         :project-path="session.projectPath"
@@ -1233,7 +1306,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         :agency-name="session.agencyName"
         :suggestion="composerSuggestion"
         :placeholder="
-          isDraft
+          terminalBusy ? t('sessions.continuity.active') : isDraft
             ? promoting
               ? t('sessions.live.placeholder.starting')
               : t('sessions.live.placeholder.firstMessage')

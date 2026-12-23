@@ -42,6 +42,34 @@ Available models and features depend on the selected harness.
 
 Session and application data are persisted locally with SQLite and Drizzle.
 
+## Continue a conversation in the terminal or chat
+
+In an idle solo Claude Code or Codex session, open **Session actions → Resume in
+terminal**. The desktop starts the configured native CLI with the existing
+session ID in the same checkout. Agents with roles, agencies, child sessions,
+running work and pending approvals cannot hand off. The CLI uses its own
+configuration and permissions. Finish any in-progress work before switching.
+
+While the CLI is running, chat input is paused. **Show terminal** returns to
+the terminal tab. Exit the CLI normally or choose **Resume in AgentKeeper chat**
+to stop it and reload the native transcript. Stopping the CLI interrupts any
+work in progress. Chat uses the same conversation on your next message.
+
+For a CLI conversation started elsewhere, exit that CLI first. In a new chat
+for the same project, choose **Session actions → Resume in AgentKeeper chat**,
+select Claude Code or Codex and enter the native session UUID. The conversation
+must be available in the configured local history. If AgentKeeper already tracks
+it, open the existing session. AgentKeeper can prevent concurrent input from
+its own managed terminals and chat, but cannot detect independent CLI processes.
+
+**Fork conversation** creates a separate unsent draft using the original visible
+request and up to 24,000 characters of recent chat. Review its project and
+worktree before sending. It does not copy files, tool state or native identifiers.
+**Export conversation** saves visible user and assistant text from the selected
+conversation as Markdown. Both omit tool calls, private reasoning, side threads
+and attachments. **Switch harness** and **Session context** use the existing
+cross-provider handoff flow.
+
 ## Stack
 
 - Electron + Vite + Vue 3 + TypeScript

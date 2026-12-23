@@ -1,4 +1,18 @@
 {
+  "continuity": {
+    "id": "CLI session ID",
+    "importHint": "Exit the original CLI first. Resume a Claude Code or Codex session from this project with its native session ID.",
+    "terminal": "Resume in terminal",
+    "show": "Show terminal",
+    "chat": "Resume in AgentKeeper chat",
+    "active": "Chat is paused while the terminal owns this conversation.",
+    "start": "Pause chat and resume this conversation in the native CLI? The CLI uses its own permissions. Close any other copies of this conversation first.",
+    "stop": "Stop the CLI and return to chat? This interrupts any work still running in the terminal.",
+    "fork": "Fork conversation",
+    "forkHint": "Open a separate draft in this project with the original request and recent visible messages? Files and unsaved changes stay in the original workspace. Review the draft and choose a workspace before sending.",
+    "export": "Export conversation",
+    "missing": "Could not reload the full native history. The previous transcript is still shown."
+  },
   "status": {
     "starting": "Starting",
     "draft": "Draft",

@@ -18,6 +18,20 @@ import { isSessionRoute, isSettingsRoute } from '@/lib/settingsShell'
 import { useLinkRouting } from '@/composables/useLinkRouting'
 import { useUpdateAnnouncements } from '@/composables/useUpdates'
 
+import { useTerminalSessions } from '@/stores/terminalSessions'
+const continuity = useTerminalSessions()
+let poll: ReturnType<typeof setInterval>
+function syncOwners() {
+  void continuity.sync().catch(error => console.warn(error))
+}
+onMounted(() => {
+  syncOwners()
+  poll = setInterval(() => {
+    if (continuity.owners.length && !continuity.pending.size) syncOwners()
+  }, 1500)
+})
+onBeforeUnmount(() => clearInterval(poll))
+
 const sessionStore = useSessionStore()
 const terminalStore = useTerminalStore()
 const rightPanel = useRightPanelStore()

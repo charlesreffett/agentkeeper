@@ -1,4 +1,18 @@
 {
+  "continuity": {
+    "id": "ID de sesión de CLI",
+    "importHint": "Cierra primero la CLI original. Continúa una sesión de Claude Code o Codex de este proyecto con su ID nativo.",
+    "terminal": "Continuar en la terminal",
+    "show": "Mostrar terminal",
+    "chat": "Volver al chat de AgentKeeper",
+    "active": "El chat está en pausa mientras se usa la terminal.",
+    "start": "¿Pausar el chat y continuar en la CLI nativa? La CLI usa sus propios permisos. Cierra primero las demás copias de esta conversación.",
+    "stop": "¿Detener la CLI y volver al chat? Esto interrumpe el trabajo en curso en la terminal.",
+    "fork": "Bifurcar conversación",
+    "forkHint": "¿Abrir un borrador independiente con la solicitud original y los mensajes visibles recientes? Los archivos y cambios se quedan en el espacio original. Revisa el borrador y elige un espacio antes de enviarlo.",
+    "export": "Exportar conversación",
+    "missing": "No se pudo cargar todo el historial nativo. Se muestra la transcripción anterior."
+  },
   "status": {
     "starting": "Inicio",
     "draft": "Proyecto",

@@ -30,6 +30,7 @@ export interface SpawnPtyOptions {
   args: string[]
   cwd: string
   env: Record<string, string>
+  discardOnExit?: boolean
   onData?: (data: string) => void
   onExit?: (exitCode: number, signal: number | undefined) => void
 }
@@ -51,6 +52,7 @@ export function spawnPty(options: SpawnPtyOptions): { id: string; pty: pty.IPty 
   })
   ptyProcess.onExit(({ exitCode, signal }) => {
     terminals.delete(id)
+    if (options.discardOnExit) outputBuffers.delete(id)
     options.onExit?.(exitCode, signal)
   })
   terminals.set(id, ptyProcess)

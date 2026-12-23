@@ -1,3 +1,4 @@
+import { terminalWorkspaces } from './session-ownership'
 import { previewCleanupFiles } from './cleanup-file-preview'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -171,6 +172,10 @@ function sessionFolder(sessionLocalId: string): string | null {
 
 function usersOf(worktreePath: string): WorkspaceUser[] {
   const users: WorkspaceUser[] = []
+  // Stopping a chat cannot stop a CLI, so it must also block its own task cleanup.
+  for (const [id, cwd] of terminalWorkspaces()) {
+    if (isInsidePath(worktreePath, cwd)) users.push({ kind: 'live-session', id, sessionLocalId: null })
+  }
   for (const agent of listLiveWorkspaceUsers()) {
     if (!agent.cwd || !isInsidePath(worktreePath, agent.cwd)) continue
     users.push({

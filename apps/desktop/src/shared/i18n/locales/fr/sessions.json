@@ -1,4 +1,18 @@
 {
+  "continuity": {
+    "id": "Identifiant de session CLI",
+    "importHint": "Quittez la CLI d’origine. Reprenez une session Claude Code ou Codex de ce projet avec son identifiant natif.",
+    "terminal": "Reprendre dans le terminal",
+    "show": "Afficher le terminal",
+    "chat": "Reprendre dans le chat AgentKeeper",
+    "active": "Le chat est en pause pendant l’utilisation du terminal.",
+    "start": "Suspendre le chat et reprendre dans la CLI native ? Elle utilise ses propres autorisations. Fermez les autres copies de cette conversation.",
+    "stop": "Arrêter la CLI et revenir au chat ? Cela interrompt les tâches en cours dans le terminal.",
+    "fork": "Dupliquer la conversation",
+    "forkHint": "Ouvrir un brouillon distinct avec la demande initiale et les derniers messages visibles ? Les fichiers et modifications restent dans l’espace initial. Vérifiez le brouillon et choisissez un espace avant l’envoi.",
+    "export": "Exporter la conversation",
+    "missing": "Impossible de recharger tout l’historique natif. La transcription précédente reste affichée."
+  },
   "status": {
     "starting": "Démarrage",
     "draft": "Brouillon",

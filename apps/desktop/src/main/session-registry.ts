@@ -334,6 +334,15 @@ export function listAgentsBySession(sessionLocalId: string): Agent[] {
     .map(rowToAgent)
 }
 
+// Native CLI threads have globally unique IDs. Check earlier history segments
+// too, including sessions registered under a different project or worktree.
+export function tracksNativeSession(id: string): boolean {
+  const key = id.toLowerCase()
+  return getDb().select({ sdkSessionId: agents.sdkSessionId, history: agents.transcriptHistory })
+    .from(agents).all().some(row => row.sdkSessionId?.toLowerCase() === key ||
+      row.history?.some(segment => segment.sdkSessionId.toLowerCase() === key))
+}
+
 export function listTrackedSdkIds(projectPath: string | null): string[] {
   const db = getDb()
   return db
