@@ -1,10 +1,9 @@
 import { t } from './translate'
 import { randomUUID } from 'node:crypto'
 import { eq, and, asc, inArray } from 'drizzle-orm'
-import { BrowserWindow } from 'electron'
+import { emit } from './runtime/events'
 import { getDb } from './db/index'
 import { plans as plansTable, planSteps as planStepsTable, planSessions as planSessionsTable, sessions as sessionsTable, workflowRuns } from './db/schema'
-import { IPC_CHANNELS } from '../shared/ipc-contract'
 import type { Plan, PlanStep, PlansCreateInput, PlansStepPatch, PlansUpdateInput } from '../shared/ipc-contract'
 
 function rowToPlan(
@@ -338,7 +337,5 @@ export async function completePlan(projectPath: string, id: string): Promise<boo
 }
 
 export function broadcastPlanUpdated(projectPath: string, id: string): void {
-  BrowserWindow.getAllWindows().forEach((win) =>
-    win.webContents.send(IPC_CHANNELS.planUpdated, { projectPath, id }),
-  )
+  emit('plans.updated', { projectPath, id })
 }

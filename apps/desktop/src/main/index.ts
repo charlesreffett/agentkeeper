@@ -1,3 +1,4 @@
+import './electron-runtime-environment'
 import { interruptRunningAssignments } from './session-assignments'
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
@@ -13,8 +14,6 @@ if (!app.isPackaged) {
 }
 app.name = 'AgentKeeper'
 import path from 'node:path'
-import { mkdirSync } from 'node:fs'
-import { developmentDataPath } from './development-data-path'
 import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -54,19 +53,14 @@ import { onAppZoom, setAppZoom, stepUiFontSize } from './ui-scale'
 import { initLocale, onLocaleChanged, t } from './i18n'
 import { buildAppMenu } from './app-menu'
 import { initialWindowAppearance } from './window-appearance'
+import { forwardRuntimeEvents } from './runtime-event-forwarding'
+import { setBrowserPort } from './runtime/browser-port'
+import { buildBrowserTools } from './browser-tools'
+import { closeSessionTabs } from './browser'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const devUserDataPath = developmentDataPath({
-  packaged: app.isPackaged,
-  appPath: app.getAppPath(),
-  userDataPath: app.getPath('userData'),
-  override: process.env['AGENTKEEPER_USER_DATA_DIR'],
-})
-if (devUserDataPath) {
-  mkdirSync(devUserDataPath, { recursive: true })
-  app.setPath('userData', devUserDataPath)
-  console.info(`[startup] Using development data directory: ${app.getPath('userData')}`)
-}
+forwardRuntimeEvents()
+setBrowserPort({ closeSessionTabs, agentTools: buildBrowserTools })
 initLocale()
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) app.quit()

@@ -1,10 +1,10 @@
-import { appWebContents } from '../app-web-contents'
+import { emit } from '../runtime/events'
 import type { SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import type { HarnessLimitSnapshot } from '@agentkeeper/core'
 import { getRawSqlite } from '../db/index'
 import { harnessRegistry } from '../harness'
 import { applyClaudeRateLimitEvent } from '../harness/claude-limits'
-import { IPC_CHANNELS, type UsageLimitsEntry, type UsageLimitsRefresh } from '../../shared/ipc-contract'
+import type { UsageLimitsEntry, UsageLimitsRefresh } from '../../shared/ipc-contract'
 
 const STATE_KEY = 'usage.limits'
 // Reading Claude limits spawns a CLI process, so background refreshes are rate-limited.
@@ -42,9 +42,7 @@ function entries(): UsageLimitsEntry[] {
 
 function broadcast(): void {
   const payload = entries()
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.usageLimitsChanged, payload)
-  }
+  emit('usage.limits', payload)
 }
 
 function refreshHarness(id: string): Promise<void> {

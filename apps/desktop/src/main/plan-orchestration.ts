@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { BrowserWindow } from 'electron'
+import { emit } from './runtime/events'
 import { asc, desc, eq } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { pushToMobile } from './mobile-push'
@@ -17,7 +17,6 @@ import * as registry from './session-registry'
 import { getPlan, planIdForSession, updatePlan } from './plans'
 import { getHarness } from './harness/index'
 import { getDefaultModel } from './models'
-import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { parseReviewResponse } from './push-review-policy'
 import type {
   PlanJob,
@@ -93,9 +92,7 @@ function rowToReview(row: typeof pushReviewsTable.$inferSelect): PushReview {
 }
 
 function broadcastProgress(sessionLocalId: string, planId: string | null): void {
-  BrowserWindow.getAllWindows().forEach((win) =>
-    win.webContents.send(IPC_CHANNELS.progressUpdated, { sessionLocalId, planId }),
-  )
+  emit('plans.progress', { sessionLocalId, planId })
   pushToMobile(sessionLocalId, { type: 'plan', sessionId: sessionLocalId })
 }
 

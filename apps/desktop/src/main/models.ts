@@ -1,7 +1,6 @@
-import { appWebContents } from './app-web-contents'
+import { emit } from './runtime/events'
 import { getHarness } from './harness'
 import type { AvailableModel, HarnessModelSnapshot } from '../shared/ipc-contract'
-import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { sanitizeCustomModel } from '@agentkeeper/core'
 import { settingsStore } from './settings'
 
@@ -13,9 +12,7 @@ function harnessIdFor(harnessId?: string): string {
 }
 
 function broadcast(snapshot: HarnessModelSnapshot): void {
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.modelsChanged, snapshot)
-  }
+  emit('models.changed', snapshot)
 }
 
 async function discover(id: string): Promise<AvailableModel[]> {

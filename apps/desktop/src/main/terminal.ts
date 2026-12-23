@@ -1,10 +1,8 @@
-import { ipcMain } from 'electron'
-import { appWebContents } from './app-web-contents'
+import { emit } from './runtime/events'
 import * as pty from 'node-pty'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { t } from './translate'
 
 const terminals = new Map<string, pty.IPty>()
@@ -20,9 +18,7 @@ function appendBuffer(id: string, data: string): void {
 
 function broadcastData(id: string, data: string): void {
   appendBuffer(id, data)
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.terminalData, id, data)
-  }
+  emit('terminal.data', { id, data })
 }
 
 export interface SpawnPtyOptions {
@@ -69,38 +65,31 @@ export function killPty(id: string): void {
   terminals.delete(id)
 }
 
-export function registerTerminalHandlers(): void {
-  ipcMain.handle(IPC_CHANNELS.terminalCreate, (_e, cwd: string) => {
-    const shell = process.env['SHELL'] ?? (process.platform === 'win32' ? 'cmd.exe' : '/bin/bash')
-    const safeCwd = existsSync(cwd) ? cwd : homedir()
-    try {
-      return spawnPty({ file: shell, args: [], cwd: safeCwd, env: process.env as Record<string, string> }).id
-    } catch (err) {
-      throw new Error(t('errors.terminal.failedToSpawnTerminal', { err }))
-    }
-  })
+export function createTerminal(cwd: string): string {
+  const shell = process.env['SHELL'] ?? (process.platform === 'win32' ? 'cmd.exe' : '/bin/bash')
+  const safeCwd = existsSync(cwd) ? cwd : homedir()
+  try {
+    return spawnPty({ file: shell, args: [], cwd: safeCwd, env: process.env as Record<string, string> }).id
+  } catch (err) {
+    throw new Error(t('errors.terminal.failedToSpawnTerminal', { err }))
+  }
+}
 
-  // Returns buffered output for replay; does not create or kill anything.
-  ipcMain.handle(IPC_CHANNELS.terminalAttach, (_e, id: string) => {
-    return outputBuffers.get(id) ?? ''
-  })
+/** Buffered output for replay; does not create or kill anything. */
+export function attachTerminal(id: string): string {
+  return outputBuffers.get(id) ?? ''
+}
 
-  ipcMain.handle(IPC_CHANNELS.terminalSendInput, (_e, id: string, data: string) => {
-    terminals.get(id)?.write(data)
-  })
+export function writeTerminal(id: string, data: string): void {
+  terminals.get(id)?.write(data)
+}
 
-  ipcMain.handle(IPC_CHANNELS.terminalResize, (_e, id: string, cols: number, rows: number) => {
-    terminals.get(id)?.resize(cols, rows)
-  })
+export function resizeTerminal(id: string, cols: number, rows: number): void {
+  terminals.get(id)?.resize(cols, rows)
+}
 
-  // Detach only — PTY keeps running.
-  ipcMain.handle(IPC_CHANNELS.terminalDestroy, (_e, _id: string) => {
-    // intentional no-op: panel close detaches, does not kill
-  })
-
-  // Actually terminates the PTY and clears state.
-  ipcMain.handle(IPC_CHANNELS.terminalKill, (_e, id: string) => {
-    killPty(id)
-    outputBuffers.delete(id)
-  })
+/** Terminates the PTY and drops its buffer; closing a panel only detaches. */
+export function killTerminal(id: string): void {
+  killPty(id)
+  outputBuffers.delete(id)
 }

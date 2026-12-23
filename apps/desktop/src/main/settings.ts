@@ -1,5 +1,5 @@
 import {normalizeVoice} from "../shared/voice-settings"
-import { app } from 'electron'
+import { runtimePaths, runtimeInfo } from './runtime/environment'
 import { DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings } from '../shared/browser'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -60,7 +60,7 @@ const NOTIFICATIONS_VALUES: AppSettings['notifications'][] = ['all', 'notificati
 const NOTIFICATION_SOUND_VALUES: AppSettings['notificationSound'][] = ['chime', 'bell', 'ping', 'ding', 'pulse']
 
 function filePath() {
-  return path.join(app.getPath('userData'), 'settings.json')
+  return path.join(runtimePaths().userData, 'settings.json')
 }
 
 function read(): AppSettings {
@@ -75,7 +75,7 @@ function read(): AppSettings {
     merged.pluginDeveloperMode = parsed.pluginDeveloperMode === true
     // A catalog removed by a downgrade, or the pseudo-locale in a packaged
     // build, drops back to detection rather than pinning English.
-    if (!isUiLocale(merged.locale, !app.isPackaged)) {
+    if (!isUiLocale(merged.locale, !runtimeInfo().packaged)) {
       merged.locale = DEFAULTS.locale
       merged.localeChosen = false
     }

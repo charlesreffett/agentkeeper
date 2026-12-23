@@ -1,10 +1,10 @@
-import { BrowserWindow } from 'electron'
 import { eq } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { approvals as approvalsTable } from './db/schema'
 import { notifyMobileSessionsChanged, pushToMobile } from './mobile-push'
 import { ApprovalBroker, type ApprovalStore } from './approval-broker'
-import { IPC_CHANNELS, type Approval, type ApprovalsChangedEvent } from '../shared/ipc-contract'
+import { emit } from './runtime/events'
+import type { Approval, ApprovalsChangedEvent } from '../shared/ipc-contract'
 
 const store: ApprovalStore = {
   insert(approval) {
@@ -43,7 +43,7 @@ function publish(approval: Approval): void {
     approvalId: approval.id,
     status: approval.status,
   }
-  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC_CHANNELS.approvalsChanged, event)
+  emit('approvals.changed', event)
   pushToMobile(approval.sessionLocalId, { type: 'approval', sessionId: approval.sessionLocalId, approvalId: approval.id, status: approval.status })
   // The phone's session list carries pending counts.
   notifyMobileSessionsChanged()

@@ -89,6 +89,9 @@ import { resumeInChat, resumeInTerminal, terminalOwners } from './session-termin
 import { homedir } from 'node:os'
 
 import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
+import { forwardRuntimeEvents } from './runtime-event-forwarding'
+
+forwardRuntimeEvents()
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly

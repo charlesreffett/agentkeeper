@@ -16,7 +16,7 @@ const service = vi.hoisted(() => {
     findSession: vi.fn((id: string) => (id === 's1' ? { localId: 's1' } : null)),
   }
 })
-vi.mock('electron', () => ({ app: { getVersion: () => '1.0.0', getPath: () => '/tmp' } }))
+vi.mock('../runtime/environment', () => ({ runtimePaths: () => ({ userData: '/tmp', temp: '/tmp' }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 vi.mock('./service', () => service)
 vi.mock('./tls-identity', () => ({ getTlsIdentity: vi.fn() }))
 vi.mock('./debug-tools', () => ({

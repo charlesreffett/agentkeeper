@@ -4,6 +4,26 @@ import { registerSecret } from './remote/redact'
 const SERVICE = 'orchestral-ai'
 const HARNESS_PREFIX = 'harness:'
 
+export interface SecretsBackend {
+  get(account: string): Promise<string | null>
+  set(account: string, value: string): Promise<void>
+  delete(account: string): Promise<void>
+  accounts(): Promise<string[]>
+}
+
+const keytarBackend: SecretsBackend = {
+  get: (account) => keytar.getPassword(SERVICE, account),
+  set: (account, value) => keytar.setPassword(SERVICE, account, value),
+  async delete(account) {
+    await keytar.deletePassword(SERVICE, account)
+  },
+  async accounts() {
+    return (await keytar.findCredentials(SERVICE)).map((entry) => entry.account)
+  },
+}
+
+const backend: SecretsBackend = keytarBackend
+
 export const SECRET_KEYS = {
   anthropicApiKey: 'anthropic-api-key',
   /** Private key and certificate of the self-signed remote-access identity. */
@@ -15,14 +35,14 @@ export type SecretKey = `voice:${string}` | (typeof SECRET_KEYS)[keyof typeof SE
 // Any value this process has handled could end up in a log line or tool result
 // served to a remote client, so each one is masked by its exact text.
 async function readSecret(account: string): Promise<string | null> {
-  const value = await keytar.getPassword(SERVICE, account)
+  const value = await backend.get(account)
   registerSecret(value)
   return value
 }
 
 async function writeSecret(account: string, value: string): Promise<void> {
   registerSecret(value)
-  await keytar.setPassword(SERVICE, account, value)
+  await backend.set(account, value)
 }
 
 export const secrets = {
@@ -37,7 +57,7 @@ export const secrets = {
     return v !== null && v.length > 0
   },
   async delete(key: SecretKey): Promise<void> {
-    await keytar.deletePassword(SERVICE, key)
+    await backend.delete(key)
   },
 }
 
@@ -52,13 +72,13 @@ export const harnessSecrets = {
     return Boolean(await this.get(harnessId, fieldId))
   },
   async delete(harnessId: string, fieldId: string): Promise<void> {
-    await keytar.deletePassword(SERVICE, `${HARNESS_PREFIX}${harnessId}:${fieldId}`)
+    await backend.delete(`${HARNESS_PREFIX}${harnessId}:${fieldId}`)
   },
   async deleteAll(): Promise<void> {
-    const entries = await keytar.findCredentials(SERVICE)
-    await Promise.all(entries
-      .filter((entry) => entry.account.startsWith(HARNESS_PREFIX))
-      .map((entry) => keytar.deletePassword(SERVICE, entry.account)))
+    const accounts = await backend.accounts()
+    await Promise.all(accounts
+      .filter((account) => account.startsWith(HARNESS_PREFIX))
+      .map((account) => backend.delete(account)))
   },
 }
 
@@ -91,7 +111,7 @@ export function createPluginSecrets(pluginId: string): {
       await writeSecret(`${prefix}${key}`, value)
     },
     async delete(key) {
-      await keytar.deletePassword(SERVICE, `${prefix}${key}`)
+      await backend.delete(`${prefix}${key}`)
     },
   }
 }

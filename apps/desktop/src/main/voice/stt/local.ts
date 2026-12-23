@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { runtimePaths } from '../../runtime/environment'
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { existsSync, promises as fs } from 'node:fs'
@@ -6,7 +6,7 @@ import type { SpeechToTextEngine } from '../registry'
 import { deadline } from '../network'
 import { wav } from './http'
 import { InternalError, t } from '../../translate'
-const root = () => join(app.getPath('userData'), 'voice', 'models')
+const root = () => join(runtimePaths().userData, 'voice', 'models')
 function file(model = 'tiny') {
   if (model !== 'tiny') throw new InternalError('Unknown Whisper model')
   return join(root(), 'ggml-tiny.bin')
@@ -71,7 +71,7 @@ export const local: SpeechToTextEngine = {
     const signal = deadline(c.signal)
     signal.throwIfAborted()
     const { transcribeDetailed } = await import('nodejs-whisper')
-    const dir = await fs.mkdtemp(join(app.getPath('temp'), 'voice-'))
+    const dir = await fs.mkdtemp(join(runtimePaths().temp, 'voice-'))
     try {
       const path = join(dir, 'input.wav')
       await fs.writeFile(path, wav(pcm), { mode: 0o600, signal })

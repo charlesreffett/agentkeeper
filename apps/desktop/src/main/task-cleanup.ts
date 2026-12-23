@@ -4,11 +4,9 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { BrowserWindow, Notification } from 'electron'
-import { appWebContents } from './app-web-contents'
+import { emit } from './runtime/events'
 import { desc, eq, inArray } from 'drizzle-orm'
 import {
-  IPC_CHANNELS,
   isGeneralProject,
   type CleanupOptions,
   type CleanupOffer,
@@ -98,14 +96,9 @@ async function offerCleanup(
     if (cleanupOffers.has(id)) continue
     const offer: CleanupOffer = { id, trigger, reference, title, scope, projectPath: project.path, createdAt: Date.now() }
     cleanupOffers.set(id, offer)
-    send(IPC_CHANNELS.taskCleanupOffer, offer)
-    if (mode === 'ask' && ['all', 'notification-only'].includes(settingsStore.get().notifications) && Notification.isSupported()) {
-      const notification = new Notification({ title: 'AgentKeeper', body: title }) // i18n-ignore: product name; body is localized above
-      notification.on('click', () => {
-        BrowserWindow.getAllWindows()[0]?.show()
-        send(IPC_CHANNELS.taskCleanupOffer, offer)
-      })
-      notification.show()
+    emit('cleanup.offer', offer)
+    if (mode === 'ask' && ['all', 'notification-only'].includes(settingsStore.get().notifications)) {
+      emit('cleanup.attention', offer)
     }
     if (mode === 'automatic') {
       void executeCleanup(scope).catch((error) => console.error('[task-cleanup] automatic cleanup failed:', error))
@@ -337,14 +330,8 @@ export async function previewCleanup(scope: CleanupScope): Promise<CleanupPlan> 
 
 // ─── Execution ──────────────────────────────────────────────────────────────
 
-function send(channel: string, payload: unknown): void {
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(channel, payload)
-  }
-}
-
 function progress(event: CleanupProgressEvent): void {
-  send(IPC_CHANNELS.taskCleanupProgress, event)
+  emit('cleanup.progress', event)
 }
 
 interface RunState {

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { PluginManifest } from '@agentkeeper/sdk'
 
-vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
+vi.mock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: tmpdir(), temp: tmpdir() }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 vi.mock('./i18n.js', () => ({ getI18nState: () => ({ locale: 'en' }) }))
 
 const { localizeManifestFromDirectory, parseManifestCatalog } = await import('./plugin-l10n')

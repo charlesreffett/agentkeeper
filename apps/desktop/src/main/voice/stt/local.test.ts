@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { local } from './local'
 const state = vi.hoisted(() => ({ path: '' }))
-vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
+vi.mock('../../runtime/environment', () => ({ runtimePaths: () => ({ userData: tmpdir(), temp: tmpdir() }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 vi.mock('../../secrets', () => ({ secrets: {} }))
 vi.mock('nodejs-whisper', () => ({
   transcribeDetailed: async (path: string) => {

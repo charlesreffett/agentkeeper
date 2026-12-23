@@ -4,7 +4,7 @@ import * as path from 'node:path'
 import * as os from 'node:os'
 import * as crypto from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
-import { app } from 'electron'
+import { runtimePaths, runtimeInfo } from './runtime/environment'
 import keytar from 'keytar'
 import { PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from '@agentkeeper/sdk'
 import type { PluginManifest, PluginPermission, UpdateRelease } from '@agentkeeper/sdk'
@@ -233,7 +233,7 @@ async function installStagedPlugin(staged: StagedArchive, expectedRelease?: Plug
     const existing = db.prepare('SELECT id FROM plugin_registry WHERE id = ?').get(manifest.id)
     if (existing) throw new Error(t('errors.pluginManager.pluginIsAlreadyInstalledUseUpdateplugin', { id: manifest.id }))
 
-    const userDataPath = app.getPath('userData')
+    const userDataPath = runtimePaths().userData
     destDir = path.join(userDataPath, 'plugins', 'installed', `${manifest.id}@${manifest.version}`)
     await fsp.mkdir(path.dirname(destDir), { recursive: true })
     await fsp.rename(extractedDir, destDir)
@@ -302,7 +302,7 @@ export async function getPluginRendererBundle(
 
   const root = row.dev_path
     ? path.resolve(row.dev_path)
-    : path.join(app.getPath('userData'), 'plugins', 'installed', `${pluginId}@${row.version}`)
+    : path.join(runtimePaths().userData, 'plugins', 'installed', `${pluginId}@${row.version}`)
   const entry = path.resolve(root, manifest.renderer.entry)
   if (entry !== root && !entry.startsWith(`${root}${path.sep}`)) {
     throw new InternalError('Invalid provider renderer path')
@@ -317,7 +317,7 @@ export async function getPluginRendererBundle(
 export async function checkForUpdates(): Promise<UpdateAvailable[]> {
   const db = getRawSqlite()
   const rows = db.prepare('SELECT id, version, manifest FROM plugin_registry WHERE enabled = 1').all() as { id: string; version: string; manifest: string }[]
-  const appVer = app.getVersion()
+  const appVer = runtimeInfo().version
   const updates: UpdateAvailable[] = []
 
   await Promise.allSettled(rows.map(async (row) => {
@@ -400,7 +400,7 @@ export async function updatePlugin(pluginId: string, release: UpdateRelease): Pr
       const addedAuthority = authorityExpansion(granted, pluginAuthority(manifest))
       const actionRequired = hasAuthorityExpansion(addedAuthority)
 
-      const userDataPath = app.getPath('userData')
+      const userDataPath = runtimePaths().userData
       const oldDir = path.join(userDataPath, 'plugins', 'installed', `${pluginId}@${previousVersion}`)
       newDir = path.join(userDataPath, 'plugins', 'installed', `${pluginId}@${manifest.version}`)
       await fsp.mkdir(path.dirname(newDir), { recursive: true })
@@ -526,7 +526,7 @@ export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?:
     if (!res.ok) throw new Error(t('errors.pluginManager.failedToFetchPluginManifest', { status: res.status }))
     const data = UpdateManifestSchema.safeParse(await res.json())
     if (!data.success) throw new Error(t('errors.pluginManager.urlDidNotReturnAValid'))
-    const appVer = app.getVersion()
+    const appVer = runtimeInfo().version
     const release = data.data.releases
       .filter(r => satisfiesMinimumAppVersion(appVer, r.min_app_version))
       .sort((a, b) => (semverGt(a.version, b.version) ? -1 : 1))[0]
@@ -656,7 +656,7 @@ export async function uninstallPlugin(pluginId: string): Promise<void> {
     .filter(({ account }) => account.startsWith(legacyPrefix))
     .map(({ account }) => keytar.deletePassword(legacyService, account)))
 
-  const userDataPath = app.getPath('userData')
+  const userDataPath = runtimePaths().userData
   const pluginDir = path.join(userDataPath, 'plugins', 'installed', `${pluginId}@${row.version}`)
   await fsp.rm(pluginDir, { recursive: true, force: true }).catch(() => {})
 
@@ -714,7 +714,7 @@ export async function enablePlugin(pluginId: string): Promise<void> {
   // Skip spawning if the entry file doesn't exist (e.g. bundled plugin not yet built)
   const pluginRoot = row.dev_path
     ? row.dev_path
-    : path.join(app.getPath('userData'), 'plugins', 'installed', `${pluginId}@${manifest.version}`)
+    : path.join(runtimePaths().userData, 'plugins', 'installed', `${pluginId}@${manifest.version}`)
   const entryFullPath = resolvePluginPath(pluginRoot, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths label
 
   if (!fs.existsSync(entryFullPath)) {
