@@ -4,6 +4,8 @@ import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
+  type SessionTerminal,
+  type SessionTerminalOwner,
   type AddAgentParams,
   type Agent,
   type AgencyDraft,
@@ -275,6 +277,13 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsListPersisted, projectPath) as Promise<Session[]>,
     getByLocalId: (localId: string) =>
       invoke(IPC_CHANNELS.sessionsGetByLocalId, localId) as Promise<Session | null>,
+    exportMarkdown: (text: string) => invoke(IPC_CHANNELS.sessionsExportMarkdown, text) as Promise<void>,
+    resumeInTerminal: (sessionId: string) =>
+      invoke(IPC_CHANNELS.sessionsResumeInTerminal, sessionId) as Promise<SessionTerminal>,
+    terminalOwners: () =>
+      invoke(IPC_CHANNELS.sessionsTerminalOwners) as Promise<SessionTerminalOwner[]>,
+    resumeInChat: (sessionId: string) =>
+      invoke(IPC_CHANNELS.sessionsResumeInChat, sessionId) as Promise<void>,
     resume: (localId: string) =>
       invoke(IPC_CHANNELS.sessionsResume, localId) as Promise<string>,
     deletePersisted: (localId: string) =>

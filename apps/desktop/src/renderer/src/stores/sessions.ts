@@ -905,6 +905,7 @@ export const useSessionStore = defineStore('sessions', () => {
   // ─── Drafts ──────────────────────────────────────────────────────────────
 
   function createOrFocusDraft(params: {
+    forkPrompt?: string
     projectPath: string | null
     defaultModel: string
     defaultEffort: RoleEffort
@@ -913,7 +914,7 @@ export const useSessionStore = defineStore('sessions', () => {
     defaultMcpServerIds?: string[]
   }): string {
     const existing = Object.values(sessions).find(
-      (s) => s.isDraft && s.projectPath === params.projectPath,
+      (s) => !params.forkPrompt && s.isDraft && s.projectPath === params.projectPath,
     )
     if (existing) {
       // An untouched branch is only a snapshot of the checkout at the time the
@@ -969,6 +970,11 @@ export const useSessionStore = defineStore('sessions', () => {
       },
       draftMessage: '',
       draftAttachments: [],
+    }
+    if (params.forkPrompt) {
+      setDraftMessage(localId, params.forkPrompt)
+      currentLiveId.value = localId
+      return localId
     }
     void loadDraft(localId).then((d) => {
       const s = sessions[localId]

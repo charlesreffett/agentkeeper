@@ -1,3 +1,4 @@
+import { assertChatAvailable, nativeKey, withChatWriter } from './session-ownership'
 import { LeadResultScheduler, pendingLeadResults, leadResultMessage } from './lead-result-scheduler'
 import { onAssignmentResult, markAssignmentDelivery, listAssignments, updateAssignment } from './session-assignments'
 import { beginTurn, endTurn, takeRevertNotice } from './turn-snapshots'
@@ -780,7 +781,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     if (!session.interrupted && readContext(session.agentLocalId, 'recovery')?.dispatching) {
       throw new Error(t('errors.agent.theDestinationClosedBeforeAcknowledgingThe'))
     }
-    if (session.status !== 'suspended' && session.status !== 'idle') {
+    if (!session.interrupted && session.status !== 'suspended' && session.status !== 'idle') {
       setStatus(session, 'completed')
       if (session.workItem && workItemRegistry) {
         const branch = session.worktreePath
@@ -974,6 +975,15 @@ async function spillAttachment(a: Attachment, cwd: string): Promise<string> {
 }
 
 export async function startSession(
+  params: StartSessionParams,
+  extras: InternalStartExtras = {},
+): Promise<string> {
+  const ids = [params.agentLocalId, params.localId, params.sessionLocalId].filter((id): id is string => !!id)
+  if (params.resumeSdkSessionId) ids.push(nativeKey(params.resumeSdkSessionId))
+  return withChatWriter(ids, () => startSessionInChat(params, extras))
+}
+
+async function startSessionInChat(
   params: StartSessionParams,
   extras: InternalStartExtras = {},
 ): Promise<string> {
@@ -1309,7 +1319,11 @@ export async function startSession(
     })
   }
 
-  void consumeStream(session)
+  const runtime = session
+  streams.set(runtime, {
+    resumeId: params.resumeSdkSessionId,
+    done: consumeStream(runtime).finally(() => streams.delete(runtime)),
+  })
 
   return agentLocalId
 }
@@ -1402,6 +1416,7 @@ function agentRunConfig(agent: Agent | null | undefined, session: Session): { ha
 const sessionStarts = new Map<string, Promise<ActiveSession>>()
 
 async function ensureSession(sessionId: string, waiting = false): Promise<ActiveSession> {
+  assertChatAvailable(sessionId)
   const pending = sessionStarts.get(sessionId)
   if (pending) return pending
   const start = ensureSessionStarted(sessionId, waiting)
@@ -1495,6 +1510,15 @@ export async function sendInput(
   attachments?: Attachment[],
   options: { flushHeld?: boolean; inputUuid?: string } = {},
 ): Promise<void> {
+  return withChatWriter([sessionId], () => sendInputInChat(sessionId, text, attachments, options))
+}
+
+async function sendInputInChat(
+  sessionId: string,
+  text: string,
+  attachments?: Attachment[],
+  options: { flushHeld?: boolean; inputUuid?: string } = {},
+): Promise<void> {
   if (usageLimitHolds.isRetrying(sessionId) && !openSession(sessionId)) throw new Error(t('errors.agent.thePausedTurnIsResumingTry'))
   leadResults.userActivity(sessionId)
   usageLimitHolds.release(sessionId)
@@ -1562,6 +1586,10 @@ export function listQueued(sessionId: string): QueuedMessage[] {
 }
 
 export async function sendQueuedNow(sessionId: string): Promise<void> {
+  return withChatWriter([sessionId], () => sendQueuedNowInChat(sessionId))
+}
+
+async function sendQueuedNowInChat(sessionId: string): Promise<void> {
   leadResults.userActivity(sessionId)
   usageLimitHolds.release(sessionId)
   const agentIds = [...new Set(
@@ -1711,6 +1739,33 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
   return true
 }
 
+// terminateSession removes the active entry immediately. Terminal handoff
+// must also wait for the stream to finish closing the native process.
+const streams = new Map<ActiveSession, { resumeId?: string; done: Promise<void> }>()
+
+export async function closeChatForTerminal(id: string, nativeId: string): Promise<void> {
+  const current = active.get(id)
+  if (sessionStarts.has(id) || restartingIds.has(id) || reconnectAttempts.has(id) ||
+      usageLimitHolds.get(id) || inputQueue.listForAgent(id).length ||
+      approvalBroker.listPending({ sessionLocalId: id }).length ||
+      listAssignments(id).some(entry => entry.status === 'queued' || entry.status === 'running') ||
+      (current && (!['idle', 'suspended'].includes(current.status) || current.backgroundParked ||
+        current.backgroundTaskIds.size || current.input.pendingCount || !streams.has(current)))) {
+    throw new Error(t('errors.terminal.unavailable'))
+  }
+  for (const [runtime, { resumeId }] of streams) {
+    if (runtime !== current && (runtime.sessionLocalId === id || runtime.agentLocalId === id ||
+        runtime.sdkSessionId?.toLowerCase() === nativeId.toLowerCase() || resumeId?.toLowerCase() === nativeId.toLowerCase())) {
+      throw new Error(t('errors.terminal.unavailable'))
+    }
+  }
+  if (!current) return
+  const { done } = streams.get(current)!
+  current.interrupted = true
+  await terminateSession(id)
+  await done
+}
+
 export async function terminateSession(sessionId: string): Promise<void> {
   leadResults.userActivity(sessionId)
   markAssignmentDelivery(sessionId, listAssignments(sessionId).map(entry => entry.id), 'suppressed')
@@ -1760,6 +1815,7 @@ export function setAgentStatus(sessionId: string, status: LiveSessionStatus): vo
 }
 
 export async function resumeSession(localId: string): Promise<string> {
+  assertChatAvailable(localId)
   usageLimitHolds.release(localId)
   const agent = registry.getAgent(localId)
   const persistedSession = registry.getSession(agent?.sessionLocalId ?? localId)
@@ -1859,6 +1915,7 @@ export async function reconnectSessionMcp(
   agentLocalId: string,
   mcpFactory: NonNullable<InternalStartExtras['mcpFactory']>,
 ): Promise<void> {
+  assertChatAvailable(agentLocalId)
   reconnectAttempts.delete(agentLocalId)
   await scheduledReconnect(agentLocalId, { mcpFactory })
 }
@@ -1867,6 +1924,7 @@ async function restartIdle(
   localId: string,
   overrides: { model?: string; effort?: RoleEffort; permissionMode?: PermissionMode },
 ): Promise<void> {
+  assertChatAvailable(localId)
   if (restartingIds.has(localId)) throw new Error(t('errors.agent.sessionIsAlreadyRestarting', { localId }))
   restartingIds.add(localId)
   try {
@@ -1937,6 +1995,10 @@ function supersede(live: ActiveSession) {
 }
 
 export async function setModel(localId: string, model: string, requestedHarness?: string, choice?: ContextChoice): Promise<SetModelResult> {
+  return withChatWriter([localId], () => setModelInChat(localId, model, requestedHarness, choice))
+}
+
+async function setModelInChat(localId: string, model: string, requestedHarness?: string, choice?: ContextChoice): Promise<SetModelResult> {
   const agent = registry.getAgent(localId)
   const persisted = registry.getSession(agent?.sessionLocalId ?? localId)
   if (!persisted) return { ok: false, reason: 'session-not-found', message: t('errors.agent.sessionWasNotFound', { id: localId }) }
@@ -2120,6 +2182,16 @@ export async function editAndRerun(
   originalText?: string | null,
   attachments?: Attachment[],
 ): Promise<void> {
+  return withChatWriter([agentLocalId], () => editAndRerunInChat(agentLocalId, truncateFromUuid, newText, originalText, attachments))
+}
+
+async function editAndRerunInChat(
+  agentLocalId: string,
+  truncateFromUuid: string,
+  newText: string,
+  originalText?: string | null,
+  attachments?: Attachment[],
+): Promise<void> {
   const agent = registry.getAgent(agentLocalId)
   if (!agent?.sdkSessionId) throw new InternalError(`agent ${agentLocalId} has no sdkSessionId`)
   if (agent.transcriptHistory) throw new Error(t('errors.agent.editingAcrossHarnessSwitchesIsUnavailable'))
@@ -2175,6 +2247,10 @@ export async function editAndRerun(
 }
 
 export async function undoEditAndRerun(agentLocalId: string): Promise<void> {
+  return withChatWriter([agentLocalId], () => undoEditAndRerunInChat(agentLocalId))
+}
+
+async function undoEditAndRerunInChat(agentLocalId: string): Promise<void> {
   const buf = undoBuffers.get(agentLocalId)
   if (!buf) return
   undoBuffers.delete(agentLocalId)

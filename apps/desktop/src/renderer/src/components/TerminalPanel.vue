@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, nextTick, ref } from 'vue'
+import { useTerminalSessions } from '@/stores/terminalSessions'
+import { useRouter } from 'vue-router'
+import { useRightPanelStore } from '@/stores/rightPanel'
 import { X, RotateCcw, Plus } from '@/components/icons/app-icons'
 import { useTerminalStore } from '@/stores/terminalStore'
 import { useSessionStore } from '@/stores/sessions'
@@ -19,6 +22,24 @@ const sessionStore = useSessionStore()
 
 const root = ref<HTMLDivElement | null>(null)
 const activeKey = computed(() => terminalStore.activeKey)
+
+const continuity = useTerminalSessions()
+const router = useRouter()
+const rail = useRightPanelStore()
+
+function tabOwner(key: string | null) {
+  const ptyId = terminalStore.tabs.find(tab => tab.key === key)?.ptyId
+  return continuity.owners.find(o => o.id === ptyId)
+}
+const activeOwner = computed(() => tabOwner(activeKey.value))
+
+async function returnToChat(id: string) {
+  if (await continuity.handoff(id, true)) {
+    await router.push('/sessions/' + id)
+    rail.chatCollapsed = false
+    if (rail.focused) rail.toggleFocus()
+  }
+}
 
 const editingKey = ref<string | null>(null)
 const editValue = ref('')
@@ -71,6 +92,11 @@ function newTab(): void {
 }
 
 function closeTab(key: string): void {
+  const owner = tabOwner(key)
+  if (owner) {
+    void returnToChat(owner.sessionId)
+    return
+  }
   const removed = terminalStore.removeTab(key)
   if (removed?.ptyId) window.agentkeeper.terminal.kill(removed.ptyId)
 }
@@ -170,7 +196,11 @@ function stopResize() {
         </div>
       </TooltipProvider>
       <div class="flex items-center gap-1 px-3 shrink-0">
-        <button
+        <button v-if="activeOwner" class="rounded border px-2 py-1 text-xs hover:bg-accent"
+          :disabled="continuity.pending.has(activeOwner.sessionId)" @click="returnToChat(activeOwner.sessionId)">
+          {{ t('sessions.continuity.chat') }}
+        </button>
+        <button v-else
           class="size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
           :title="t('sessions.terminal.restart')"
           @click="restartActive"

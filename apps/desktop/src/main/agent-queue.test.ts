@@ -82,7 +82,13 @@ vi.mock('./session-registry', () => ({
   launchResponseLanguage: (requested?: string) => requested && requested !== 'app' ? requested : h.language,
 }))
 
-import { previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
+vi.mock('./harness/configuration', () => ({ resolveHarnessEnvironment: async () => ({ CODEX_HOME: '/configured' }) }))
+vi.mock('./terminal', () => ({ spawnPty: vi.fn() }))
+import { spawnPty } from './terminal'
+import { resumeInChat, resumeInTerminal, terminalOwners } from './session-terminal'
+import { homedir } from 'node:os'
+
+import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -828,5 +834,99 @@ describe('lead result delivery', () => {
     await new Promise(resolve => setTimeout(resolve, 100))
     expect(harness.received).toEqual(['first'])
     expect(h.assignments[0]?.delivery).toBe('suppressed')
+  })
+})
+
+describe('native terminal continuity', () => {
+  const native = '01957a2c-730a-7000-a546-e3481eea0240'
+  function setup(id: string, harnessId = 'codex') {
+    h.harness = Object.assign(new FakeHarness('next-turn'), { maintenance: { binary: () => '/configured/bin' } })
+    h.sessions.set(id, { localId: id, projectPath: null, initialPrompt: 'prompt', status: 'inactive', harnessId })
+    h.agents.set(id, { localId: id, sessionLocalId: id, isEntryPoint: true, sdkSessionId: native, status: 'inactive', harnessId })
+    const kill = vi.fn()
+    vi.mocked(spawnPty).mockReturnValue({ id: 'pty', pty: { kill } } as unknown as ReturnType<typeof spawnPty>)
+    return kill
+  }
+
+  it.each(['codex', 'claude-code'])('sends the first chat message on the reopened %s thread', async harnessId => {
+    const id = 'historical-' + harnessId
+    setup(id, harnessId)
+    const harness = h.harness as FakeHarness
+    const run = vi.spyOn(harness, 'runSession')
+    await sendInput(id, 'continue here')
+    await flush()
+    expect(run).toHaveBeenCalledWith('', expect.objectContaining({ resume: native }))
+    expect(harness.received).toEqual(['continue here'])
+    harness.endTurn()
+    await flush()
+  })
+
+  it.each([['codex', 'resume'], ['claude-code', '--resume']])('hands off an idle %s runtime', async (harness, arg) => {
+    const id = 'handoff-' + harness
+    const kill = setup(id, harness)
+    await resumeSession(id)
+    const live = getActiveSession(id)!
+    const starting = resumeInTerminal(id)
+    await expect(sendInput(id, 'race')).rejects.toThrow()
+    const tab = await starting
+    expect(live.abortController.signal.aborted).toBe(true)
+    expect(getActiveSession(id)).toBeNull()
+    expect(tab).toMatchObject({ id: 'pty', cwd: homedir() })
+    expect(terminalOwners()).toEqual([{ ...tab, sessionId: id }])
+    const options = vi.mocked(spawnPty).mock.calls[0]![0]
+    expect(options).toMatchObject({ file: '/configured/bin', args: [arg, native], cwd: homedir(), env: { CODEX_HOME: '/configured' } })
+    await expect(resumeSession(id)).rejects.toThrow()
+    await expect(startSession({ projectPath: null, initialPrompt: '', resumeSdkSessionId: native })).rejects.toThrow()
+    await expect(resumeInTerminal(id)).rejects.toThrow()
+    const stopping = resumeInChat(id)
+    expect(kill).toHaveBeenCalledOnce()
+    await expect(sendInput(id, 'still closing')).rejects.toThrow()
+    options.onExit!(0, undefined)
+    await stopping
+    expect(terminalOwners()).toEqual([])
+    expect(h.agents.get(id)?.sdkSessionId).toBe(native)
+    await resumeSession(id)
+    await terminateSession(id)
+    await flush()
+  })
+
+  it('rejects handoff during a chat resume and with a second agent', async () => {
+    const id = 'busy-handoff'
+    setup(id)
+    const starting = resumeSession(id)
+    await expect(resumeInTerminal(id)).rejects.toThrow()
+    await starting
+    h.agents.set('extra', { sessionLocalId: id })
+    await expect(resumeInTerminal(id)).rejects.toThrow()
+    expect(spawnPty).not.toHaveBeenCalled()
+    await terminateSession(id)
+    await flush()
+  })
+
+  it('releases failed starts and natural exits, but retains ownership on a failed kill', async () => {
+    const id = 'natural-exit'
+    const kill = setup(id)
+    h.sessions.get(id)!.worktreePath = process.cwd()
+    vi.mocked(spawnPty).mockImplementationOnce(() => { throw new Error('spawn failed') })
+    await expect(resumeInTerminal(id)).rejects.toThrow('spawn failed')
+    expect((await resumeInTerminal(id)).cwd).toBe(process.cwd())
+    kill.mockImplementationOnce(() => { throw new Error('kill failed') })
+    await expect(resumeInChat(id)).rejects.toThrow('kill failed')
+    await expect(resumeSession(id)).rejects.toThrow()
+    vi.mocked(spawnPty).mock.calls[1]![0].onExit!(1, undefined)
+    expect(terminalOwners()).toEqual([])
+    await resumeInChat(id)
+  })
+
+  it.each([
+    [{ parentSessionId: 'parent' }, {}], [{ agencyId: 'agency' }, {}], [{ status: 'running' }, {}],
+    [{}, { status: 'blocked' }], [{}, { sdkSessionId: '--help' }], [{}, { sdkSessionId: null }],
+    [{}, { harnessId: 'opencode' }], [{}, { isEntryPoint: false }],
+  ])('rejects ineligible persisted sessions %j %j', async (session, agent) => {
+    setup('invalid')
+    Object.assign(h.sessions.get('invalid')!, session)
+    Object.assign(h.agents.get('invalid')!, agent)
+    await expect(resumeInTerminal('invalid')).rejects.toThrow()
+    expect(spawnPty).not.toHaveBeenCalled()
   })
 })

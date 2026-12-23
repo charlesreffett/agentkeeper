@@ -217,6 +217,9 @@
     "thatSourceFolderIsAlreadyUsed": "That source folder is already used by another project"
   },
   "terminal": {
+    "inUse": "This session is open in the terminal. Return to chat before continuing.",
+    "unavailable": "Only idle, standalone Claude Code and Codex sessions with a native session ID can resume in the terminal.",
+    "closing": "The process is still closing. Try again shortly.",
     "failedToSpawnTerminal": "Failed to spawn terminal: {err}"
   },
   "usageLimitHolds": {
