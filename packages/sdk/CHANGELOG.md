@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/sdk-v0.3.0...sdk-v0.4.0) (2026-12-23)
+
+
+### Features
+
+* connect pull request feedback to sessions and the Inbox ([#236](https://github.com/charlesreffett/agentkeeper/issues/236)) ([8ccc658](https://github.com/charlesreffett/agentkeeper/commit/8ccc65888e03a098803846774b3a1c48f398b6ca))
+
 ## [0.3.0](https://github.com/charlesreffett/agentkeeper/compare/sdk-v0.2.0...sdk-v0.3.0) (2026-12-16)
 
 

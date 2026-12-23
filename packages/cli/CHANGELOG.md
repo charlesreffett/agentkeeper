@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.3](https://github.com/charlesreffett/agentkeeper/compare/cli-v0.2.2...cli-v0.2.3) (2026-12-23)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.4.0
+
 ## [0.2.2](https://github.com/charlesreffett/agentkeeper/compare/cli-v0.2.1...cli-v0.2.2) (2026-12-16)
 
 

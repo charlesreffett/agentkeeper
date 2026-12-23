@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.6.0...ios-v0.7.0) (2026-12-23)
+
+
+### Features
+
+* add managed Kokoro speech integration ([#225](https://github.com/charlesreffett/agentkeeper/issues/225)) ([d5cac75](https://github.com/charlesreffett/agentkeeper/commit/d5cac75cb5b0cc108b7251aa35bd3a423ec68ad6))
+* add workflow approvals and remote connection recovery ([#229](https://github.com/charlesreffett/agentkeeper/issues/229)) ([09ba5df](https://github.com/charlesreffett/agentkeeper/commit/09ba5df532cca852b8a3d8cc4e6777512fcda54f))
+
 ## [0.6.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.5.0...ios-v0.6.0) (2026-12-16)
 
 

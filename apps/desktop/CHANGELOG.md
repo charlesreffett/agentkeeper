@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.10.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.9.0...desktop-v0.10.0) (2026-12-23)
+
+
+### Features
+
+* add a unified attention inbox to the desktop app ([#231](https://github.com/charlesreffett/agentkeeper/issues/231)) ([b13ea32](https://github.com/charlesreffett/agentkeeper/commit/b13ea3231193ebbf16c5ee9e836a0a40260c4c3f))
+* add GitHub Copilot ACP adapter ([#224](https://github.com/charlesreffett/agentkeeper/issues/224)) ([00d59b6](https://github.com/charlesreffett/agentkeeper/commit/00d59b668a5509e104b54a01ef22d8b0d6121c42))
+* add managed Kokoro speech integration ([#225](https://github.com/charlesreffett/agentkeeper/issues/225)) ([d5cac75](https://github.com/charlesreffett/agentkeeper/commit/d5cac75cb5b0cc108b7251aa35bd3a423ec68ad6))
+* add workflow approvals and remote connection recovery ([#229](https://github.com/charlesreffett/agentkeeper/issues/229)) ([09ba5df](https://github.com/charlesreffett/agentkeeper/commit/09ba5df532cca852b8a3d8cc4e6777512fcda54f))
+* connect project actions to browser evidence ([#228](https://github.com/charlesreffett/agentkeeper/issues/228)) ([67b9fca](https://github.com/charlesreffett/agentkeeper/commit/67b9fca14c06aeec0564d37aadf9f7f4a5c82938))
+* connect pull request feedback to sessions and the Inbox ([#236](https://github.com/charlesreffett/agentkeeper/issues/236)) ([8ccc658](https://github.com/charlesreffett/agentkeeper/commit/8ccc65888e03a098803846774b3a1c48f398b6ca))
+* preserve review evidence through task cleanup ([#227](https://github.com/charlesreffett/agentkeeper/issues/227)) ([d9986cc](https://github.com/charlesreffett/agentkeeper/commit/d9986cc730a766b5d3b58d4c2443f5f62feb7c58))
+* quote or read selected transcript text ([#233](https://github.com/charlesreffett/agentkeeper/issues/233)) ([eaac761](https://github.com/charlesreffett/agentkeeper/commit/eaac76140aa4524398c53ad2f5095e0ea4b627c4))
+* resume Claude Code and Codex sessions between chat and terminal ([#237](https://github.com/charlesreffett/agentkeeper/issues/237)) ([54a8d26](https://github.com/charlesreffett/agentkeeper/commit/54a8d26ac999f25d17556009189ab1f348798a6a))
+* schedule lead continuation after worker results ([#222](https://github.com/charlesreffett/agentkeeper/issues/222)) ([6b87bad](https://github.com/charlesreffett/agentkeeper/commit/6b87bad3db9b9e267bcdce3c4b3c35d176f621a1))
+* show lead navigation and managed assignment activity ([#223](https://github.com/charlesreffett/agentkeeper/issues/223)) ([9afaa10](https://github.com/charlesreffett/agentkeeper/commit/9afaa107e3f68358942d34fdece25415870d0a03))
+* unify pane layout around docking regions ([#230](https://github.com/charlesreffett/agentkeeper/issues/230)) ([28a6ce4](https://github.com/charlesreffett/agentkeeper/commit/28a6ce452f2b95313e947e1081e7a25a4e42be9f))
+* uninterruptible reader with read-from-here and follow-along ([#235](https://github.com/charlesreffett/agentkeeper/issues/235)) ([f9ca8e2](https://github.com/charlesreffett/agentkeeper/commit/f9ca8e2666cf8d8b3babfb5c82d9f0a8c310d594))
+
+
+### Bug Fixes
+
+* default independent work to grouped sessions ([#221](https://github.com/charlesreffett/agentkeeper/issues/221)) ([c49c70e](https://github.com/charlesreffett/agentkeeper/commit/c49c70e860e912c752fa751d5fe3a6573d84a45e))
+* isolate development profiles by checkout ([#226](https://github.com/charlesreffett/agentkeeper/issues/226)) ([1458600](https://github.com/charlesreffett/agentkeeper/commit/14586000d5a9802bf9b41764644e64abf530aeeb))
+* keep speech playing when AgentKeeper loses focus ([#234](https://github.com/charlesreffett/agentkeeper/issues/234)) ([a4f8bb1](https://github.com/charlesreffett/agentkeeper/commit/a4f8bb156e35ca0c5abebc41e23118236fe5326a))
+* keep the real profile for the primary development checkout ([#232](https://github.com/charlesreffett/agentkeeper/issues/232)) ([1a49529](https://github.com/charlesreffett/agentkeeper/commit/1a495291f90ebe73040b5faf962ae66bc448211f))
+* preview reasoning options for the browsed harness ([#219](https://github.com/charlesreffett/agentkeeper/issues/219)) ([1843fc9](https://github.com/charlesreffett/agentkeeper/commit/1843fc96286683d9ffbd82dccddbf2c4f8859940))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/core bumped to 0.4.1
+    * @agentkeeper/sdk bumped to 0.4.0
+
 ## [0.9.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.8.1...desktop-v0.9.0) (2026-12-20)
 
 
