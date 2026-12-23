@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1](https://github.com/charlesreffett/agentkeeper/compare/plugin-jira-v0.4.0...plugin-jira-v0.4.1) (2026-12-23)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.4.0
+
 ## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-jira-v0.3.0...plugin-jira-v0.4.0) (2026-12-16)
 
 

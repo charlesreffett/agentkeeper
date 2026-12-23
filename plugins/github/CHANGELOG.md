@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.5.0...plugin-github-v0.6.0) (2026-12-23)
+
+
+### Features
+
+* connect pull request feedback to sessions and the Inbox ([#236](https://github.com/charlesreffett/agentkeeper/issues/236)) ([8ccc658](https://github.com/charlesreffett/agentkeeper/commit/8ccc65888e03a098803846774b3a1c48f398b6ca))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.4.0
+
 ## [0.5.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.4.0...plugin-github-v0.5.0) (2026-12-20)
 
 
