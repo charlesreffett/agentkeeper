@@ -303,6 +303,7 @@
     "delegatedTask": "delegated task",
     "subAgent": "sub-agent",
     "readSelection": "Read",
+    "readFromHere": "Read from here",
     "quote": "Quote",
     "replyPlaceholder": "Reply…",
     "addQuote": "Add",
@@ -362,6 +363,15 @@
     "start": "Start voice",
     "autoSend": "Auto-send",
     "readReplies": "Read replies"
+  },
+  "reader": {
+    "label": "Reader",
+    "progress": "{current} of {total}",
+    "pause": "Pause reading",
+    "resume": "Resume reading",
+    "stop": "Stop reading",
+    "follow": "Follow along",
+    "resync": "Back to reader"
   },
   "workspace": {
     "loading": "Loading session…",

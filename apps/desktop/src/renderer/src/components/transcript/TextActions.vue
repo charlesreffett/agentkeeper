@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
-import { Mic, Quote, Volume2 } from 'lucide-vue-next'
+import { Mic, Quote, Volume2, ArrowDownToLine } from 'lucide-vue-next'
 import { speechChunks } from '@shared/speakable'
-import { player, SPEECH_LOCALE_KEY } from '@/voice/player'
+import { player, SPEECH_LOCALE_KEY, type ReaderSource } from '@/voice/player'
+import { messageWords, textFrom, wordIndexAt } from '@/voice/readerText'
 import { insertDictation } from '@/lib/composerText'
 import { useDictation } from '@/composables/useDictation'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 
 const props = defineProps<{
-  selection: { quote: string; rect: DOMRect }
+  selection: { quote: string; rect: DOMRect; range: Range }
   addQuote?: (quote: string, reply: string) => void
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -50,8 +51,27 @@ useEventListener(document, 'scroll', () => {
   if (!editing.value) emit('close')
 }, true)
 
+function message() {
+  return props.selection.range.startContainer.parentElement?.closest('[data-event-uuid]') ?? null
+}
+
+function source(el: Element | null): ReaderSource | undefined {
+  const event = el?.getAttribute('data-event-uuid')
+  if (!el || !event) return undefined
+  const { startContainer, startOffset } = props.selection.range
+  return { event, word: wordIndexAt(messageWords(el), startContainer, startOffset) }
+}
+
 function read() {
-  void player.speak(speechChunks(props.selection.quote), locale?.value)
+  void player.speak(speechChunks(props.selection.quote), locale?.value, source(message()))
+  emit('close')
+}
+
+function readFromHere() {
+  const el = message()
+  const { startContainer, startOffset } = props.selection.range
+  const text = el ? textFrom(el, startContainer, startOffset) : props.selection.quote
+  void player.speak(speechChunks(text), locale?.value, source(el))
   emit('close')
 }
 
@@ -88,6 +108,9 @@ function add() {
         </Button>
         <Button size="sm" variant="ghost" @mousedown.prevent @click="read">
           <Volume2 class="size-4" />{{ t('sessions.transcript.readSelection') }}
+        </Button>
+        <Button size="sm" variant="ghost" @mousedown.prevent @click="readFromHere">
+          <ArrowDownToLine class="size-4" />{{ t('sessions.transcript.readFromHere') }}
         </Button>
       </template>
       <template v-else>

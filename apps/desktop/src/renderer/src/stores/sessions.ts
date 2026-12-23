@@ -28,6 +28,7 @@ import { playNotificationSound } from '@/lib/notificationSound'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
+import { player } from '@/voice/player'
 import { stripSessionNote, type ResponseLanguage } from '@shared/session-language'
 
 /** Renderer-only configuration captured while a session is still a draft. */
@@ -462,6 +463,8 @@ export const useSessionStore = defineStore('sessions', () => {
   async function send(id: string, text: string, attachments?: Attachment[]): Promise<void> {
     const s = sessions[id]
     if (!s) throw new Error(t('sessions.store.notFound', { id }))
+    // Speaking up interrupts the reader, as it would a person reading aloud.
+    player.stop()
     try {
       await window.agentkeeper.sessions.sendInput(id, text, attachments)
       s.error = null
@@ -477,6 +480,7 @@ export const useSessionStore = defineStore('sessions', () => {
   async function steer(id: string, text: string, attachments?: Attachment[]): Promise<void> {
     const s = sessions[id]
     if (!s) throw new Error(t('sessions.store.notFound', { id }))
+    player.stop()
     try {
       await window.agentkeeper.sessions.steerInput(id, text, attachments)
       s.error = null
@@ -1014,6 +1018,7 @@ export const useSessionStore = defineStore('sessions', () => {
     if (!draft || !draft.isDraft || !draft.draftConfig) {
       throw new Error(t('sessions.store.notDraft'))
     }
+    player.stop()
     const cfg = draft.draftConfig
     // `plan` is a generic request; main maps it to the harness's plan mode.
     const launchPermissionMode: PermissionMode | undefined = cfg.interactionMode === 'plan'
@@ -1455,7 +1460,7 @@ export const useSessionStore = defineStore('sessions', () => {
         mainAgent
       ) {
         window.dispatchEvent(
-          new CustomEvent('voice-reply', { detail: { session: sessionId, chunks: speakable(evt) } }),
+          new CustomEvent('voice-reply', { detail: { session: sessionId, event: evt.uuid, chunks: speakable(evt) } }),
         )
       }
       const partialIdx = streamingPartials[agentKey]
@@ -1783,6 +1788,7 @@ export const useSessionStore = defineStore('sessions', () => {
       s.agents.some((a) => a.localId === agentLocalId),
     )
     if (!sessionEntry) return []
+    player.stop()
     const target = sessionEntry.agentEvents[agentLocalId]?.find((e) => e.uuid === truncateFromUuid)
     const originalText = target
       ? target.content

@@ -42,10 +42,13 @@ export function useVoiceConversation(
   function exit() {
     epoch++
     held = false
+    // Leaving a session also lands here; reading the user started outside a conversation keeps going.
+    const was = active.value
     phase.value = 'off'
     reply = []
     review = ''
     mic.cancel()
+    if (!was) return
     player.stop()
     void window.agentkeeper.voice.indicator(false)
   }

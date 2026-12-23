@@ -14,6 +14,7 @@ import { ChevronUp, ChevronDown, X } from '@/components/icons/app-icons'
 import { Input } from '@/components/ui/input'
 import { useSearchHighlights } from '@/composables/useSearchHighlights'
 import { findMessageMatch } from '@shared/session-search'
+import { useReaderFollow } from '@/composables/useReaderFollow'
 
 defineOptions({ inheritAttrs: false })
 
@@ -107,6 +108,7 @@ const searchMatches = computed(() => renderItems.value.flatMap((item, index) => 
   return event && findMessageMatch([event], searchQuery.value) ? [index] : []
 }))
 useSearchHighlights(transcriptRoot, computed(() => searchOpen.value ? searchQuery.value : ''))
+const reader = useReaderFollow(transcriptRoot, listRef, renderItems)
 const selectedItem = computed(() => searchOpen.value ? searchMatches.value[selectedMatch.value] : undefined)
 async function openSearch() {
   searchOpen.value = true
@@ -123,6 +125,7 @@ function jumpToMatch(direction: number) {
   const count = searchMatches.value.length
   if (!count) return
   selectedMatch.value = (selectedMatch.value + direction + count) % count
+  reader.desync()
   listRef.value?.scrollToIndex(searchMatches.value[selectedMatch.value]!, { align: 'start' })
 }
 watch(searchQuery, () => {
@@ -143,10 +146,11 @@ function onFindKey(event: KeyboardEvent) {
 defineExpose({
   openSearch,
   scrollToEnd() {
-    if (searchOpen.value && searchQuery.value.trim()) return
+    if ((searchOpen.value && searchQuery.value.trim()) || reader.following.value) return
     listRef.value?.scrollToIndex(renderItems.value.length - 1, { align: 'end' })
   },
   scrollTo(offset: number) {
+    reader.desync()
     listRef.value?.scrollTo(offset)
   },
   /** The message at the top of the view, and how far through it the view starts. */
@@ -167,7 +171,7 @@ defineExpose({
   },
 })
 
-const selection = ref<{ quote: string; rect: DOMRect }>()
+const selection = ref<{ quote: string; rect: DOMRect; range: Range }>()
 watch(() => props.agentLocalId, () => { selection.value = undefined })
 
 function captureSelection() {
@@ -183,7 +187,7 @@ function captureSelection() {
   const backwards = selected.focusNode === range.startContainer && selected.focusOffset === range.startOffset
   const fragments = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0)
   const rect = backwards ? fragments[0] : fragments.at(-1)
-  if (rect) selection.value = { quote, rect }
+  if (rect) selection.value = { quote, rect, range: range.cloneRange() }
 }
 </script>
 
@@ -206,7 +210,7 @@ function captureSelection() {
       ref="listRef"
       :data="renderItems"
       class="min-h-0 flex-1"
-      @scroll="emit('scroll', $event)"
+      @scroll="emit('scroll', $event); reader.refresh()"
     >
       <template #default="{ item, index }">
         <div
@@ -217,7 +221,7 @@ function captureSelection() {
             index === renderItems.length - 1 ? 'pb-6' : '',
           ]"
         >
-          <div v-if="item.type === 'event'" data-search-message>
+          <div v-if="item.type === 'event'" data-search-message :data-event-uuid="item.event.uuid">
             <TranscriptEventView
               :event="item.event"
               :agent-name="roleName ?? undefined"
@@ -239,7 +243,7 @@ function captureSelection() {
               :live-ended-at="index === renderItems.length - 1 ? turnEndedAt : null"
               :streaming="active && index === renderItems.length - 1"
             />
-            <div v-if="item.turn.finalEvent" data-search-message>
+            <div v-if="item.turn.finalEvent" data-search-message :data-event-uuid="item.turn.finalEvent.uuid">
               <TranscriptEventView
                 :event="item.turn.finalEvent"
                 :agent-name="roleName ?? undefined"

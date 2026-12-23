@@ -107,6 +107,11 @@ html.no-pointer-cursors :is(button, [role='button'], [role='tab'], [role='menuit
   --usage-series-8: #e66767;
 }
 
+::highlight(reader-chunk) {
+  background-color: color-mix(in oklab, var(--highlight) 28%, transparent);
+  text-decoration: underline 2px var(--highlight);
+}
+
 ::highlight(conversation-search) {
   background-color: #facc15;
   color: #18181b;

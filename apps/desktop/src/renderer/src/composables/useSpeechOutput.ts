@@ -1,8 +1,8 @@
-import { computed, onUnmounted, watch, reactive } from 'vue'
+import { computed, onUnmounted, reactive } from 'vue'
 import { player } from '@/voice/player'
 import { useSettingsQuery } from './useSettingsQuery'
 const overrides = reactive(new Map<string, boolean>())
-export type Reply = { session: string; chunks: string[] }
+export type Reply = { session: string; event?: string; chunks: string[] }
 export function useSpeechOutput(id: () => string, receive: (chunks: string[]) => boolean, language?: () => string | undefined) {
   const { settings } = useSettingsQuery()
   const autoRead = computed({
@@ -12,20 +12,12 @@ export function useSpeechOutput(id: () => string, receive: (chunks: string[]) =>
     },
   })
   function reply(event: Event) {
-    const { session, chunks } = (event as CustomEvent<Reply>).detail
+    const { session, event: source, chunks } = (event as CustomEvent<Reply>).detail
     if (session !== id() || !chunks.length || receive(chunks)) return
-    if (document.hasFocus() && autoRead.value) void player.speak(chunks, language?.())
+    if (document.hasFocus() && autoRead.value) player.enqueue(chunks, language?.(), source ? { event: source } : undefined)
   }
-  function key(e: KeyboardEvent) {
-    if (e.key === 'Escape' || e.key.length === 1) player.stop()
-  }
+  // Only the reader controls stop reading: typing, searching, and switching sessions must not.
   window.addEventListener('voice-reply', reply)
-  window.addEventListener('keydown', key)
-  watch(id, () => player.stop())
-  onUnmounted(() => {
-    player.stop()
-    window.removeEventListener('voice-reply', reply)
-    window.removeEventListener('keydown', key)
-  })
+  onUnmounted(() => window.removeEventListener('voice-reply', reply))
   return autoRead
 }

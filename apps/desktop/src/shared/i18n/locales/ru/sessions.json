@@ -303,6 +303,7 @@
     "delegatedTask": "делегированная задача",
     "subAgent": "субагент",
     "readSelection": "Озвучить",
+    "readFromHere": "Читать отсюда",
     "quote": "Цитировать",
     "replyPlaceholder": "Ответ…",
     "addQuote": "Добавить",
@@ -362,6 +363,15 @@
     "start": "Начать голос",
     "autoSend": "Автоотправка",
     "readReplies": "Читать ответы"
+  },
+  "reader": {
+    "label": "Чтение вслух",
+    "progress": "{current} из {total}",
+    "pause": "Приостановить чтение",
+    "resume": "Продолжить чтение",
+    "stop": "Остановить чтение",
+    "follow": "Следить за чтением",
+    "resync": "Вернуться к чтению"
   },
   "workspace": {
     "loading": "Загрузка сеанса…",

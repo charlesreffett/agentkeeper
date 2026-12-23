@@ -1,4 +1,5 @@
-import type { InjectionKey, Ref } from 'vue'
+import { reactive, type InjectionKey, type Ref } from 'vue'
+import { useLocalStorage } from '@vueuse/core'
 import type { EngineConfig } from '@shared/voice'
 import { i18nState, t } from '@/i18n'
 import { speechLocale } from '@shared/i18n/locales'
@@ -45,12 +46,6 @@ class BrowserSpeechAdapter {
         speechSynthesis.speak(u)
       })
   }
-  pause() {
-    speechSynthesis.pause()
-  }
-  resume() {
-    speechSynthesis.resume()
-  }
   stop() {
     speechSynthesis.cancel()
   }
@@ -94,36 +89,75 @@ class MainProcessAdapter {
       signal.removeEventListener('abort', cancel)
     }
   }
-  pause() {
-    void this.context.suspend()
-  }
-  resume() {
-    void this.context.resume()
-  }
   stop() {
     void this.context.close()
   }
 }
+/** Where a reading came from, so a transcript showing it can follow along. */
+export type ReaderSource = { event: string; word?: number }
+type Track = { chunks: string[]; language?: string; source?: ReaderSource }
+export const reader = reactive<{ status: 'idle' | 'playing' | 'paused'; track?: Track; index: number }>({
+  status: 'idle',
+  index: 0,
+})
+export const readerView = reactive({
+  follow: useLocalStorage('agentkeeper.reader.follow', true),
+  synced: true,
+})
 export class TtsPlayer {
   private adapter?: BrowserSpeechAdapter | MainProcessAdapter
   private job?: AbortController
+  private queue: Track[] = []
+  private settle?: () => void
+  // Pausing ends the current sentence; resuming repeats it. Engines disagree on
+  // native pause (system speech can drop it), so this behaves the same on all of them.
   pause() {
-    this.adapter?.pause()
+    if (reader.status !== 'playing') return
+    this.halt()
+    reader.status = 'paused'
   }
   resume() {
-    this.adapter?.resume()
+    if (reader.status === 'paused' && reader.track) void this.play(reader.track, reader.index)
   }
   stop() {
+    this.halt()
+    this.queue = []
+    reader.status = 'idle'
+    reader.track = undefined
+    reader.index = 0
+    const settle = this.settle
+    this.settle = undefined
+    settle?.()
+  }
+  /** Replaces anything playing. `language` is a speech locale such as `es-MX`; omitted means the app's. */
+  speak(chunks: string[], language?: string, source?: ReaderSource): Promise<void> {
+    this.stop()
+    if (!chunks.length) return Promise.resolve()
+    readerView.synced = true
+    return new Promise((resolve) => {
+      this.settle = resolve
+      void this.play({ chunks, language, source }, 0)
+    })
+  }
+  /** Plays after whatever is already playing, so a new reply never cuts off the current one. */
+  enqueue(chunks: string[], language?: string, source?: ReaderSource) {
+    if (!chunks.length) return
+    if (reader.status === 'idle') void this.speak(chunks, language, source)
+    else this.queue.push({ chunks, language, source })
+  }
+  private halt() {
     this.job?.abort()
     this.job = undefined
     this.adapter?.stop()
     this.adapter = undefined
   }
-  /** `language` is a speech locale such as `es-MX`; omitted means the app's. */
-  async speak(chunks: string[], language?: string) {
-    this.stop()
-    if (!chunks.length) return
+  private async play(track: Track, start: number): Promise<void> {
+    this.halt()
+    reader.track = track
+    reader.index = start
+    reader.status = 'playing'
     const job = (this.job = new AbortController())
+    const { chunks, language } = track
     try {
       const { descriptor, cfg, reason } = await window.agentkeeper.voice.resolveOutput()
       if (job.signal.aborted) return
@@ -134,18 +168,23 @@ export class TtsPlayer {
           : new MainProcessAdapter(descriptor.id))
       const prepare = (s: string) =>
         adapter.prepare(s, job.signal).catch((e: unknown) => () => Promise.reject(e))
-      let pending = prepare(chunks[0]!)
-      for (let i = 0; i < chunks.length; i++) {
+      let pending = prepare(chunks[start]!)
+      for (let i = start; i < chunks.length; i++) {
         const play = await pending
         if (job.signal.aborted) return
+        reader.index = i
         if (i + 1 < chunks.length) pending = prepare(chunks[i + 1]!)
         await play()
+        if (job.signal.aborted) return
       }
     } catch (e) {
-      if (!job.signal.aborted) toast.error(String(e))
-    } finally {
-      if (this.job === job) this.stop()
+      if (job.signal.aborted) return
+      toast.error(String(e))
+      return this.stop()
     }
+    const next = this.queue.shift()
+    if (next) return this.play(next, 0)
+    this.stop()
   }
 }
 export const player = new TtsPlayer()
