@@ -2,8 +2,8 @@ import { assertChatAvailable, nativeKey, withChatWriter } from './session-owners
 import { LeadResultScheduler, pendingLeadResults, leadResultMessage } from './lead-result-scheduler'
 import { onAssignmentResult, markAssignmentDelivery, listAssignments, updateAssignment } from './session-assignments'
 import { beginTurn, endTurn, takeRevertNotice } from './turn-snapshots'
-import { appWebContents } from './app-web-contents'
-import { closeSessionTabs } from './browser'
+import { emit } from './runtime/events'
+import { closeSessionTabs } from './runtime/browser-port'
 import { notifyMobileSessionsChanged, pushToMobile } from './mobile-push'
 import { scheduleUsageScan } from './usage/scanner'
 import { randomUUID } from 'node:crypto'
@@ -34,7 +34,7 @@ import { resolveLimitReset, type LimitReset } from './usage-limit-reset'
 import { UsageLimitHolds } from './usage-limit-holds'
 import { truncateSessionJsonl, restoreSessionJsonl } from './sessions'
 import { calculateCost, calculateCostBreakdown } from './pricing'
-import { canSwitchTarget, isGeneralProject, IPC_CHANNELS } from '../shared/ipc-contract'
+import { canSwitchTarget, isGeneralProject } from '../shared/ipc-contract'
 import type {
   Agent,
   AgencyScope,
@@ -209,9 +209,7 @@ export { setMobileEventNotifier, setMobileSessionsNotifier } from './mobile-push
 // orchestrator). Whoever didn't initiate it has no entry in its list yet, so
 // fan a one-shot "created" signal out to every renderer and to mobile.
 function broadcastSessionCreated(localId: string): void {
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send('session:created', localId)
-  }
+  emit('session.created', { sessionLocalId: localId })
   notifyMobileSessionsChanged()
 }
 
@@ -221,9 +219,7 @@ registry.setSessionRegisteredNotifier(broadcastSessionCreated)
 // store, and mobile gets a sessions-list ping to refetch.
 function broadcastSessionDeleted(localId: string): void {
   inputQueue.forgetSession(localId)
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send('session:deleted', localId)
-  }
+  emit('session.deleted', { sessionLocalId: localId })
   notifyMobileSessionsChanged()
 }
 
@@ -282,9 +278,7 @@ function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
     sessionLocalId,
     messages: inputQueue.listForAgent(agentLocalId).map(toQueuedMessage),
   }
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.sessionQueue, payload)
-  }
+  emit('session.queue', payload)
   // Typed so the companion can tell it apart from untyped transcript events.
   pushToMobile(sessionLocalId, { type: 'queue', ...payload })
 }
@@ -422,17 +416,13 @@ function toPlain<T>(value: T): T {
 
 function broadcastEvent(event: LiveSessionEvent): void {
   const payload = toPlain(event)
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send('session:event', payload)
-  }
+  emit('session.event', payload)
   pushToMobile(event.sessionId, payload)
 }
 
 export function broadcastStatus(update: LiveSessionStatusUpdate): void {
   const payload = toPlain(update)
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send('session:status', payload)
-  }
+  emit('session.status', payload)
   notifyMobileSessionsChanged()
   if (update.status !== undefined || update.title !== undefined) {
     pushToMobile(update.sessionId, {
@@ -457,17 +447,13 @@ export function broadcastStatus(update: LiveSessionStatusUpdate): void {
 
 export function broadcastAgencyScaling(update: AgencyScalingUpdate): void {
   const payload = toPlain(update)
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.agencyScaling, payload)
-  }
+  emit('agency.scaling', payload)
 }
 
 function broadcastStats(stats: LiveSessionStats): void {
   if (stats.turnUsage) scheduleUsageScan()
   const payload = toPlain(stats)
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send('session:stats', payload)
-  }
+  emit('session.stats', payload)
 }
 
 const TERMINAL_STATUSES: LiveSessionStatus[] = [

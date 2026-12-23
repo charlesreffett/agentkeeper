@@ -6,7 +6,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { canonicalPath } from './canonical-path'
 import { promisify } from 'node:util'
-import { appWebContents } from './app-web-contents'
+import { emit } from './runtime/events'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { actionRuns as runsTable, worktreePorts as portsTable, appState } from './db/schema'
@@ -21,7 +21,6 @@ import {
 import { TrustRequiredError, revokeTrust, trustConfig, trustStateOf } from './project-trust'
 import { t } from './translate'
 import {
-  IPC_CHANNELS,
   type ActionRun,
   type BrowserEvidence,
   type ActionRunStatus,
@@ -57,18 +56,12 @@ const live = new Map<string, LiveRun>()
 
 // ─── Broadcasting ────────────────────────────────────────────────────────────
 
-function send(channel: string, payload: unknown): void {
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(channel, payload)
-  }
-}
-
 function publishRun(run: ActionRun): void {
-  send(IPC_CHANNELS.projectActionsRunChanged, { ...run })
+  emit('projectActions.run', { ...run })
 }
 
 export function publishNotice(notice: ProjectActionNotice): void {
-  send(IPC_CHANNELS.projectActionsNotice, notice)
+  emit('projectActions.notice', notice)
 }
 
 export function appendTail(tail: string, chunk: string): string {
@@ -397,7 +390,7 @@ function startTask(
   const onChunk = (buffer: Buffer) => {
     const chunk = buffer.toString('utf8')
     run.outputTail = appendTail(run.outputTail, chunk)
-    send(IPC_CHANNELS.projectActionsOutput, { runId: run.id, chunk })
+    emit('projectActions.output', { runId: run.id, chunk })
   }
   child.stdout?.on('data', onChunk)
   child.stderr?.on('data', onChunk)

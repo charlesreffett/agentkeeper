@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { runtimePaths } from './runtime/environment'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -15,7 +15,7 @@ async function removeSafely(p: string): Promise<void> {
 }
 
 async function resetAppSettings(): Promise<void> {
-  await removeSafely(path.join(app.getPath('userData'), 'settings.json'))
+  await removeSafely(path.join(runtimePaths().userData, 'settings.json'))
   const allKeys = Object.values(SECRET_KEYS) as SecretKey[]
   for (const key of allKeys) {
     try {

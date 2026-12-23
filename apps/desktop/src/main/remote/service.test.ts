@@ -18,7 +18,8 @@ const agent = vi.hoisted(() => ({
 const broker = vi.hoisted(() => ({ pending: [] as unknown[], decide: vi.fn() }))
 const transcript = vi.hoisted(() => ({ events: [] as unknown[] }))
 
-vi.mock('electron', () => ({ app: { getPath: () => dir, isPackaged: false, getVersion: () => '1.0.0' }, BrowserWindow: { getAllWindows: () => [] } }))
+vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
+vi.mock('../runtime/environment', () => ({ runtimePaths: () => ({ userData: dir, temp: dir }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 vi.mock('../agent', () => ({
   ...agent,
   getActiveSessionsBySessionLocalId: (id: string) => (agent.running.has(id) ? [{}] : []),

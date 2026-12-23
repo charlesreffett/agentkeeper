@@ -1,6 +1,6 @@
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
-import { app } from 'electron'
+import { runtimePaths } from './runtime/environment'
 import { localizeManifest, pluginLocaleChain, type PluginCatalog, type PluginManifest } from '@agentkeeper/sdk'
 import { readPluginArchiveFile } from './plugin-archive.js'
 import { getI18nState } from './i18n.js'
@@ -36,7 +36,7 @@ function currentLanguage(): string {
 }
 
 export function installedPluginRoot(manifest: Pick<PluginManifest, 'id' | 'version'>, devPath: string | null): string {
-  return devPath ?? path.join(app.getPath('userData'), 'plugins', 'installed', `${manifest.id}@${manifest.version}`)
+  return devPath ?? path.join(runtimePaths().userData, 'plugins', 'installed', `${manifest.id}@${manifest.version}`)
 }
 
 /** Resolves `%key%` manifest strings from an unpacked or installed plugin directory. */

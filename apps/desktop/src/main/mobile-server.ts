@@ -1,7 +1,7 @@
 import { kokoroService, kokoroEndpoint } from './voice/kokoro-service'
 import { once } from 'node:events'
 import type http from 'node:http'
-import { app } from 'electron'
+import { runtimeInfo } from './runtime/environment'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { PermissionMode, RemoteAuditResult, RemoteScope, RemoteToken, RoleEffort } from '../shared/ipc-contract'
 import { speakable } from '../shared/speakable'
@@ -95,7 +95,7 @@ const ROUTES: Route[] = [
   },
   { method: 'POST', path: /^\/api\/voice\/synthesize$/, run: ({ req, res }) => synthesize(req, res) },
   { method: 'POST', path: /^\/api\/voice\/transcribe$/, run: ({ req, res }) => transcribeUpload(req, res) },
-  { method: 'GET', path: /^\/api\/health$/, run: () => ({ ok: true, version: app.getVersion(), ...service.connectionCapabilities() }) },
+  { method: 'GET', path: /^\/api\/health$/, run: () => ({ ok: true, version: runtimeInfo().version, ...service.connectionCapabilities() }) },
   { method: 'GET', path: /^\/api\/approvals$/, run: ({ query }) => service.listApprovals(query.get('sessionId')) },
   {
     method: 'POST',

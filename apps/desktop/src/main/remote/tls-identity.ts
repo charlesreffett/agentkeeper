@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { runtimePaths } from '../runtime/environment'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { SECRET_KEYS, secrets } from '../secrets'
@@ -8,7 +8,7 @@ import { lanInterfaces, localHostNames } from './listener'
 let pending: Promise<TlsIdentity> | null = null
 
 export function certificatePath(): string {
-  return path.join(app.getPath('userData'), 'remote-certificate.pem')
+  return path.join(runtimePaths().userData, 'remote-certificate.pem')
 }
 
 async function load(): Promise<TlsIdentity | null> {

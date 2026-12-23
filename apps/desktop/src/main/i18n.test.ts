@@ -14,6 +14,7 @@ vi.mock('electron', () => ({
   },
   BrowserWindow: { getAllWindows: () => [] },
 }))
+vi.mock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: state.userDataPath, temp: os.tmpdir() }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 
 async function freshModules() {
   vi.resetModules()

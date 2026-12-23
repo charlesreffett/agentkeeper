@@ -1,4 +1,4 @@
-import { assertChatAvailable, terminalWorkspaces, withChatWriter } from './session-ownership'
+import { terminalWorkspaces, withChatWriter } from './session-ownership'
 import { listAssignments } from './session-assignments'
 import { startManualWorkflow, inspectWorkflows, workflowEngine } from './workflows/runtime'
 import { revertTurn } from './turn-snapshots'
@@ -76,7 +76,7 @@ import { liveSessionBlocksBranchSwitch } from './session-branch-policy'
 import { suggestCommits } from './git-ai'
 import { findMessageMatch } from '../shared/session-search'
 import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from './sessions'
-import { broadcastStatus, setTeamResolver, previewContext, saveContext, interruptSession, terminateSession, resumeSession, sendInput, steerInput, steerQueued, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, sendQueuedNow, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from './agent'
+import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from './agent'
 import { harnessSecrets } from './secrets'
 import { registerVoice } from './voice'
 import { registerBrowserIpc } from './browser'
@@ -90,7 +90,7 @@ import { isKnownSearchRoot, searchFiles } from './fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from './roles'
 import { addPolicyRule, evaluateCommand, loadCommandPolicy, readPolicyFile, toTestResult, writePolicyFile, type EditableScope } from './command-policy'
 import { deleteAgency, listAgencies, saveAgency } from './agencies'
-import { roleRuntime, ensureRoleRuntime, generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
+import { roleRuntime, ensureRoleRuntime, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from './orchestrator'
 import { reopenHistoricalSession } from './session-reopen'
 import { resumeInTerminal, terminalOwners, resumeInChat } from './session-terminal'
 import * as sessionRegistry from './session-registry'
@@ -104,7 +104,7 @@ import { harnessRegistry, getHarness } from './harness/index'
 import { configureEndpoint, getRemoteAccessState, issueRemoteToken, regenerateCertificate, resetRemoteAccess, revokeRemoteToken } from './remote'
 import { listAudit, listTokens } from './remote/tokens'
 import { startWatching, stopWatching } from './watcher.js'
-import { registerTerminalHandlers } from './terminal'
+import { attachTerminal, createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
 import { checkHarnessUpdates, getHarnessUpdatesState, onHarnessUpdateSettingsChanged, updateHarness } from './harness-updates'
 import { cancelComposerPrediction, generateComposerPrediction } from './composer-predictions'
@@ -143,7 +143,19 @@ import {
   trustProject,
 } from './project-actions'
 import { TrustRequiredError } from './project-trust'
-import { approvalBroker } from './approvals'
+import { emit } from './runtime/events'
+import { runtimePaths } from './runtime/environment'
+import {
+  decideApproval,
+  interruptSessionTurn,
+  listPendingApprovals,
+  sendSessionInput,
+  sendSessionQueuedNow,
+  startSessionWithSelections,
+  steerQueuedMessage,
+  steerSessionInput,
+  terminateChatSession,
+} from './runtime/session-api'
 import { isResponseLanguage } from '../shared/session-language'
 
 async function isSearchableRoot(root: string): Promise<boolean> {
@@ -189,6 +201,15 @@ async function pickProject(): Promise<RecentProject | null> {
   }
   recentProjectsStore.add(project)
   return project
+}
+
+async function withPlainError<T>(label: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (err) {
+    console.error(`[ipc] ${label} failed:`, err)
+    throw new Error(err instanceof Error ? err.message : String(err))
+  }
 }
 
 export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebContents: Electron.WebContents) {
@@ -399,144 +420,21 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   // Sessions — live. Every handler normalizes its error to a plain message
   // because Electron's IPC structured-clone refuses some Error shapes
   // (causes, AggregateError, class-prototype'd exceptions from the SDK).
-  ipcMain.handle(
-    IPC_CHANNELS.sessionStart,
-    async (_event, params: StartSessionParams) => {
-      try {
-        // Resolve any user-selected external MCP servers into plain configs
-        // the SDK can consume directly (stdio/http/sse — no SDK objects needed).
-        const additionalMcpServers: Record<string, import('./agent').ExternalMcpConfig> = {}
-        if (params.mcpServerIds && params.mcpServerIds.length > 0) {
-          const allEntries = settingsStore.get().mcpServers ?? []
-          for (const id of params.mcpServerIds) {
-            const entry = allEntries.find((e) => e.id === id)
-            if (!entry) continue
-            if (entry.type === 'stdio' && entry.command) {
-              additionalMcpServers[entry.name] = {
-                type: 'stdio' as const,
-                command: entry.command,
-                ...(entry.args ? { args: entry.args } : {}),
-                ...(entry.env ? { env: entry.env } : {}),
-              }
-            } else if ((entry.type === 'http' || entry.type === 'sse') && entry.url) {
-              additionalMcpServers[entry.name] = {
-                type: entry.type,
-                url: entry.url,
-                ...(entry.headers ? { headers: entry.headers } : {}),
-              }
-            }
-          }
-        }
-
-        // The default MCP resolver binds the agentkeeper server to the agent id
-        // startSession assigns, which progress and review tools need.
-        const agentLocalId = await startSession(params, {
-          ...(Object.keys(additionalMcpServers).length > 0 ? { additionalMcpServers } : {}),
-        })
-        if (params.initialPrompt) {
-          // Title is stored on the session row; for solo sessions agentLocalId = sessionLocalId.
-          const sessionId = params.sessionLocalId ?? agentLocalId
-          void generateAndPersistSessionTitle(sessionId, params.initialPrompt)
-        }
-        return agentLocalId
-      } catch (err) {
-        console.error('[ipc] session:start failed:', err)
-        throw new Error(err instanceof Error ? err.message : String(err))
-      }
-    },
-  )
-  // sessionId may be a session UUID (new renderer: agency instanceId or solo
-  // UUID) or an agent UUID (old renderer / direct agent targeting). Resolves
-  // the agent that takes composer input and wakes its agency runtime.
-  async function resolveInputTarget(sessionId: string): Promise<{ agentLocalId: string; touchId: string }> {
-    let agentLocalIdToSend = sessionId
-    let agencySessionId: string | null = null
-
-    const session = sessionRegistry.getSession(sessionId)
-    if (session?.agencyId) {
-      const solo = sessionRegistry.soloRole(sessionId)
-      if (solo) return { agentLocalId: solo.localId, touchId: sessionId }
-      // sessionId is the agency session UUID — find the entry-point agent
-      agencySessionId = sessionId
-      const agents = sessionRegistry.listAgentsBySession(sessionId)
-      const entryAgent = agents.find(a => a.isEntryPoint) ?? agents[0]
-      if (entryAgent) agentLocalIdToSend = entryAgent.localId
-    } else {
-      // sessionId may be an agentLocalId belonging to an agency
-      const agent = sessionRegistry.getAgent(sessionId)
-      if (agent && agent.sessionLocalId !== sessionId) {
-        const parentSession = sessionRegistry.getSession(agent.sessionLocalId)
-        if (parentSession?.agencyId) agencySessionId = agent.sessionLocalId
-      }
-    }
-
-    if (agencySessionId && !isAgencyRuntimeActive(agencySessionId)) {
-      await resumeAgency(agencySessionId)
-    }
-    return { agentLocalId: agentLocalIdToSend, touchId: agencySessionId ?? sessionId }
-  }
-
-  ipcMain.handle(
-    IPC_CHANNELS.sessionInput,
-    async (_event, sessionId: string, text: string, attachments?: Attachment[]) => {
-      try {
-        const target = await resolveInputTarget(sessionId)
-        await sendInput(target.agentLocalId, text, attachments)
-        sessionRegistry.touchSessionUserMessage(target.touchId)
-      } catch (err) {
-        console.error('[ipc] session:input failed:', err)
-        throw new Error(err instanceof Error ? err.message : String(err))
-      }
-    },
-  )
-  ipcMain.handle(
-    IPC_CHANNELS.sessionSteerInput,
-    async (_event, sessionId: string, text: string, attachments?: Attachment[]) => {
-      try {
-        const target = await resolveInputTarget(sessionId)
-        await steerInput(target.agentLocalId, text, attachments)
-        sessionRegistry.touchSessionUserMessage(target.touchId)
-      } catch (err) {
-        console.error('[ipc] session:steer-input failed:', err)
-        throw new Error(err instanceof Error ? err.message : String(err))
-      }
-    },
-  )
+  ipcMain.handle(IPC_CHANNELS.sessionStart, (_event, params: StartSessionParams) =>
+    withPlainError('session:start', () => startSessionWithSelections(params)))
+  ipcMain.handle(IPC_CHANNELS.sessionInput, (_event, sessionId: string, text: string, attachments?: Attachment[]) =>
+    withPlainError('session:input', () => sendSessionInput(sessionId, text, attachments)))
+  ipcMain.handle(IPC_CHANNELS.sessionSteerInput, (_event, sessionId: string, text: string, attachments?: Attachment[]) =>
+    withPlainError('session:steer-input', () => steerSessionInput(sessionId, text, attachments)))
   ipcMain.handle(IPC_CHANNELS.sessionListQueued, (_event, sessionId: string) => listQueued(sessionId))
   ipcMain.handle(IPC_CHANNELS.sessionRemoveQueued, (_event, id: string) => removeQueued(id))
-  ipcMain.handle(IPC_CHANNELS.sessionSteerQueued, async (_event, id: string) => {
-    const sessionLocalId = await steerQueued(id)
-    sessionRegistry.touchSessionUserMessage(sessionLocalId)
-  })
+  ipcMain.handle(IPC_CHANNELS.sessionSteerQueued, (_event, id: string) => steerQueuedMessage(id))
   ipcMain.handle(IPC_CHANNELS.sessionUpdateQueued, (_event, id: string, text: string) => updateQueued(id, text))
-  ipcMain.handle(IPC_CHANNELS.sessionSendQueuedNow, async (_event, sessionId: string) => {
-    const target = await resolveInputTarget(sessionId)
-    await sendQueuedNow(sessionId)
-    sessionRegistry.touchSessionUserMessage(target.touchId)
-  })
-  ipcMain.handle(
-    IPC_CHANNELS.sessionInterrupt,
-    async (_event, sessionId: string) => {
-      try {
-        return await interruptSession(sessionId)
-      } catch (err) {
-        console.error('[ipc] session:interrupt failed:', err)
-        throw new Error(err instanceof Error ? err.message : String(err))
-      }
-    },
-  )
-  ipcMain.handle(
-    IPC_CHANNELS.sessionTerminate,
-    async (_event, sessionId: string) => {
-      try {
-        assertChatAvailable(sessionId)
-        await terminateSession(sessionId)
-      } catch (err) {
-        console.error('[ipc] session:terminate failed:', err)
-        throw new Error(err instanceof Error ? err.message : String(err))
-      }
-    },
-  )
+  ipcMain.handle(IPC_CHANNELS.sessionSendQueuedNow, (_event, sessionId: string) => sendSessionQueuedNow(sessionId))
+  ipcMain.handle(IPC_CHANNELS.sessionInterrupt, (_event, sessionId: string) =>
+    withPlainError('session:interrupt', () => interruptSessionTurn(sessionId)))
+  ipcMain.handle(IPC_CHANNELS.sessionTerminate, (_event, sessionId: string) =>
+    withPlainError('session:terminate', () => terminateChatSession(sessionId)))
 
   // Settings
   ipcMain.handle(IPC_CHANNELS.i18nGetState, () => getI18nState())
@@ -798,7 +696,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     IPC_CHANNELS.skillsAdopt,
     async (_event, projectPath: string, skill: Skill) => {
       try {
-        return await adoptSkill(projectPath, skill, app.getPath('userData'))
+        return await adoptSkill(projectPath, skill, runtimePaths().userData)
       } catch (err) {
         console.error('[ipc] skills:adopt failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
@@ -898,7 +796,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     IPC_CHANNELS.commandsAdopt,
     async (_event, projectPath: string, cmd: SlashCommand) => {
       try {
-        await adoptCommand(projectPath, cmd, app.getPath('userData'))
+        await adoptCommand(projectPath, cmd, runtimePaths().userData)
         broadcastCommandsChanged()
       } catch (err) {
         console.error('[ipc] commands:adopt failed:', err)
@@ -1660,12 +1558,8 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.projectActionsListRuns, (_e, filter: { projectPath?: string; worktreePath?: string; limit?: number }) =>
     listActionRuns(filter ?? {}),
   )
-  ipcMain.handle(IPC_CHANNELS.approvalsList, (_e, filter: { sessionLocalId?: string }) =>
-    approvalBroker.listPending(filter ?? {}),
-  )
-  ipcMain.handle(IPC_CHANNELS.approvalsDecide, (_e, input: ApprovalDecisionInput) =>
-    approvalBroker.decide(input.id, input.optionId, 'desktop', input.message),
-  )
+  ipcMain.handle(IPC_CHANNELS.approvalsList, (_e, filter: { sessionLocalId?: string }) => listPendingApprovals(filter))
+  ipcMain.handle(IPC_CHANNELS.approvalsDecide, (_e, input: ApprovalDecisionInput) => decideApproval(input, 'desktop'))
 
   ipcMain.handle(IPC_CHANNELS.progressForSession, (_e, sessionLocalId: string) =>
     sessionActivity(sessionLocalId),
@@ -1893,7 +1787,13 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     return adapter.runCLI(command.args)
   })
 
-  registerTerminalHandlers()
+  ipcMain.handle(IPC_CHANNELS.terminalCreate, (_e, cwd: string) => createTerminal(cwd))
+  ipcMain.handle(IPC_CHANNELS.terminalAttach, (_e, id: string) => attachTerminal(id))
+  ipcMain.handle(IPC_CHANNELS.terminalSendInput, (_e, id: string, data: string) => writeTerminal(id, data))
+  ipcMain.handle(IPC_CHANNELS.terminalResize, (_e, id: string, cols: number, rows: number) => resizeTerminal(id, cols, rows))
+  // Panel close detaches; the PTY keeps running until terminalKill.
+  ipcMain.handle(IPC_CHANNELS.terminalDestroy, () => {})
+  ipcMain.handle(IPC_CHANNELS.terminalKill, (_e, id: string) => killTerminal(id))
 
   ipcMain.handle(
     IPC_CHANNELS.notificationsTrigger,
@@ -1947,9 +1847,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
 }
 
 function broadcastCommandsChanged(): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send(IPC_CHANNELS.commandsChanged)
-  }
+  emit('commands.changed', {})
 }
 
 /**

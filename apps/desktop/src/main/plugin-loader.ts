@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
 import { app } from 'electron'
+import { runtimePaths, runtimeInfo } from './runtime/environment'
 import { PluginManifestSchema, satisfiesMinimumAppVersion, type PluginLocale, type PluginManifest } from '@agentkeeper/sdk'
 import { PluginHost } from './plugin-host.js'
 import { getRawSqlite } from './db/index.js'
@@ -58,7 +59,7 @@ export async function spawnPlugin(manifest: PluginManifest, webContents?: Electr
 
   // Check min_app_version
   if (manifest.min_app_version) {
-    const appVer = app.getVersion()
+    const appVer = runtimeInfo().version
     if (!satisfiesMinimumAppVersion(appVer, manifest.min_app_version)) {
       console.warn(`[plugin-loader] plugin ${manifest.id} requires app >= ${manifest.min_app_version}, got ${appVer}`)
       const bus = getPluginEventBus()
@@ -131,7 +132,7 @@ function resolveEntryPath(manifest: PluginManifest): string {
     return requirePluginFile(row.dev_path, manifest.entry, 'Plugin entry')
   }
   // Installed: plugins/installed/{id}@{version}/
-  const userDataPath = app.getPath('userData')
+  const userDataPath = runtimePaths().userData
   const installedDir = path.join(userDataPath, 'plugins', 'installed', `${manifest.id}@${manifest.version}`)
   return requirePluginFile(installedDir, manifest.entry, 'Plugin entry')
 }

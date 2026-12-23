@@ -5,9 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ userDataPath: '' }))
 
-vi.mock('electron', () => ({
-  app: { getPath: () => state.userDataPath },
-}))
+vi.mock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: state.userDataPath, temp: os.tmpdir() }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 
 import { settingsStore } from './settings'
 import { DEFAULT_THEMES } from '../shared/theme'

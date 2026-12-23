@@ -2,14 +2,11 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  fork: vi.fn(), watch: vi.fn(), send: vi.fn(),
+  fork: vi.fn(), watch: vi.fn(),
   settings: { usageRetentionDays: 90 as number | null, usagePendingPruneAfter: null as number | null },
   setSettings: vi.fn(),
 }))
-vi.mock('electron', () => ({
-  utilityProcess: { fork: mocks.fork },
-  webContents: { getAllWebContents: () => [{ isDestroyed: () => false, send: mocks.send }] },
-}))
+vi.mock('../runtime/workers', () => ({ forkWorker: mocks.fork }))
 vi.mock('chokidar', () => ({ default: { watch: mocks.watch } }))
 vi.mock('./scan-worker?modulePath', () => ({ default: '/scan-worker.js' }))
 vi.mock('../harness', () => ({ harnessRegistry: { list: () => [{ id: 'claude-code', usage: { roots: () => ['/transcripts'] } }] } }))

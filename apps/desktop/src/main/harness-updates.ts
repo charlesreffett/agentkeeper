@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { BrowserWindow } from 'electron'
+import { emit } from './runtime/events'
 import type { HarnessAdapter } from '@agentkeeper/core'
-import { IPC_CHANNELS, type HarnessUpdateResult, type HarnessUpdatesSnapshot, type HarnessVersionState } from '../shared/ipc-contract'
+import type { HarnessUpdateResult, HarnessUpdatesSnapshot, HarnessVersionState } from '../shared/ipc-contract'
 import { harnessRegistry } from './harness/index'
 import { executableSearchDirs, findExecutable } from './harness/bin'
 import {
@@ -70,9 +70,7 @@ function emptyState(adapter: HarnessAdapter): HarnessVersionState {
 
 function broadcast(): void {
   const payload = snapshot()
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send(IPC_CHANNELS.harnessUpdatesStateChanged, payload)
-  }
+  emit('harnessUpdates.state', payload)
   for (const listener of listeners) listener(payload)
 }
 

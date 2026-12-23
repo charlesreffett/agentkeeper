@@ -6,7 +6,6 @@ import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { markAssignmentDelivery, getAssignment, listAssignments, queueAssignment, updateAssignment } from './session-assignments'
 import { unrestrictedDelegation, permissionModeFor } from './permission-modes'
-import { BrowserWindow } from 'electron'
 import { createSdkMcpServer, tool, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
 import { getHarness } from './harness/index'
 import { getAvailableModels, getDefaultModel } from './models'
@@ -50,7 +49,7 @@ import { authorizeAgentAction } from './project-action-auth'
 import { TrustRequiredError, trustStateOf } from './project-trust'
 import { listRuns as listActionRuns, publishNotice, requireTrustedAction, runAction } from './project-actions'
 import { t, InternalError } from './translate'
-import { buildBrowserTools } from './browser-tools'
+import { browserAgentTools } from './runtime/browser-port'
 import { settingsStore } from './settings'
 
 interface AgencyRoleRestartParams {
@@ -1093,7 +1092,7 @@ function buildPlanTools(projectPath: string, sessionId?: string): SdkMcpToolDefi
     ),
     ...(sessionId ? buildJobTools(sessionId) : []),
     ...(sessionId ? buildActionTools(projectPath, sessionId) : []),
-    ...(sessionId && settingsStore.get().browser.agentTools ? buildBrowserTools(sessionId) : []),
+    ...(sessionId && settingsStore.get().browser.agentTools ? browserAgentTools(sessionId) : []),
   ]
 }
 

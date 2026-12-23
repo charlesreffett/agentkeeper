@@ -1,13 +1,13 @@
 import type { Stats } from 'node:fs'
 import chokidar, { type FSWatcher } from 'chokidar'
-import { utilityProcess, type UtilityProcess } from 'electron'
-import { appWebContents } from '../app-web-contents'
+import { forkWorker, type RuntimeWorker } from '../runtime/workers'
+import { emit } from '../runtime/events'
 import workerPath from './scan-worker?modulePath'
 import { getRawSqlite } from '../db/index'
 import { harnessRegistry } from '../harness'
 import { getAllPricing, litellmRefreshedAt, refreshFromLiteLLM } from '../pricing'
 import { settingsStore } from '../settings'
-import { IPC_CHANNELS, type UsageRetentionInfo, type UsageScanStatus } from '../../shared/ipc-contract'
+import type { UsageRetentionInfo, UsageScanStatus } from '../../shared/ipc-contract'
 import type { ScanReply, ScanRequest } from './scan-worker'
 import { t } from '../translate'
 
@@ -22,14 +22,12 @@ let timer: ReturnType<typeof setInterval> | null = null
 let startup: ReturnType<typeof setTimeout> | null = null
 let debounce: ReturnType<typeof setTimeout> | null = null
 let watcher: FSWatcher | null = null
-let child: UtilityProcess | null = null
+let child: RuntimeWorker | null = null
 let rescanRequested = false
 let started = false
 
 function broadcast(): void {
-  for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.usageScanProgress, { ...status })
-  }
+  emit('usage.scan', { ...status })
 }
 
 export function getUsageScanStatus(): UsageScanStatus { return { ...status } }
@@ -56,7 +54,7 @@ async function runScan(): Promise<void> {
   await refreshPricingIfStale()
   if (!status.running) return
   await new Promise<void>((resolve, reject) => {
-    const worker = utilityProcess.fork(workerPath, [], { serviceName: 'Usage scanner' }) // i18n-ignore: process name
+    const worker = forkWorker(workerPath, 'Usage scanner') // i18n-ignore: process name
     child = worker
     let settled = false
     const send = (request: ScanRequest) => worker.postMessage(request)
