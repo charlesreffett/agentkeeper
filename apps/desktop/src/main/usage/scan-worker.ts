@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import type { ModelPricing } from '../pricing'
 import { pruneUsage } from './ingest'
 import { runTranscriptScan, type ScanProgress, type UsageScanSource } from './scan-engine'
+import { workerPort } from '../runtime/worker-port'
 
 export type ScanRequest =
   | { type: 'scan'; dbPath: string; sources: UsageScanSource[]; prices: Record<string, ModelPricing>; cutoffMs: number }
@@ -13,8 +14,9 @@ export type ScanReply =
   | { type: 'error'; message: string }
 
 let sqlite: InstanceType<typeof Database> | null = null
-const send = (reply: ScanReply) => process.parentPort.postMessage(reply)
-process.parentPort.on('message', async ({ data }: { data: ScanRequest }) => {
+const port = workerPort()
+const send = (reply: ScanReply) => port.postMessage(reply)
+port.onMessage(async (data: ScanRequest) => {
   try {
     if (data.type === 'scan') {
       sqlite = new Database(data.dbPath, { fileMustExist: true })

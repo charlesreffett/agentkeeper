@@ -5,7 +5,10 @@ import path from 'node:path'
 import { app, BrowserWindow, nativeImage } from 'electron'
 import { approvalBroker } from '../../src/main/approvals'
 import { browserHost, closeSessionTabs } from '../../src/main/browser'
-import { buildBrowserTools } from '../../src/main/browser-tools'
+import { decodeFrame, encodeFrame } from '@agentkeeper/runtime'
+import { runBrowserTool } from '../../src/main/browser-tools'
+import { buildBrowserAgentTools } from '../../src/main/runtime/browser-agent-tools'
+import type { BrowserToolRequest } from '../../src/shared/browser-tools'
 import { initDb } from '../../src/main/db/index'
 import { createFocusKeeper } from '../../src/renderer/src/lib/agentFocus'
 import * as registry from '../../src/main/session-registry'
@@ -26,7 +29,9 @@ function register(localId: string): void {
 }
 
 function toolsFor(session: string) {
-  const tools = new Map(buildBrowserTools(session).map((entry) => [entry.name, entry]))
+  // Requests and results take the same encoding they get on the runtime socket.
+  const overTheWire = async (request: BrowserToolRequest) => decodeFrame(encodeFrame(await runBrowserTool(decodeFrame(encodeFrame(request)) as BrowserToolRequest)))
+  const tools = new Map(buildBrowserAgentTools(session, overTheWire).map((entry) => [entry.name, entry]))
   return async (name: string, args: Record<string, unknown> = {}) => {
     const result = await tools.get(name)!.handler(args, {}) as { content: Array<{ type: string; text?: string; data?: string }>; isError?: boolean }
     return { text: result.content.map((block) => block.text ?? '').join('\n'), image: result.content.find((block) => block.type === 'image')?.data, isError: result.isError === true }

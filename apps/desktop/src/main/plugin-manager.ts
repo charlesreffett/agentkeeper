@@ -9,7 +9,7 @@ import keytar from 'keytar'
 import { PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from '@agentkeeper/sdk'
 import type { PluginManifest, PluginPermission, UpdateRelease } from '@agentkeeper/sdk'
 import { spawnPlugin, activatePlugin, spawnAndActivate, getActiveHost, removeActiveHost } from './plugin-loader.js'
-import { getRawSqlite } from './db/index.js'
+import { pluginStore, type PluginRegistryRow } from './plugin-store-client.js'
 import { getPluginEventBus } from './plugins.js'
 import { localizeManifestFromArchive, localizeManifestFromDirectory } from './plugin-l10n.js'
 import { requirePluginFile, resolvePluginPath, validatePluginArchiveEntries } from './plugin-paths.js'
@@ -213,7 +213,6 @@ function semverGt(a: string, b: string): boolean {
 // ---- main API ----
 
 async function installStagedPlugin(staged: StagedArchive, expectedRelease?: PluginReleaseIdentity): Promise<void> {
-  const db = getRawSqlite()
   const extractedDir = path.join(staged.dir, 'extracted')
   await fsp.mkdir(extractedDir, { mode: 0o700 })
   let destDir: string | undefined
@@ -230,7 +229,7 @@ async function installStagedPlugin(staged: StagedArchive, expectedRelease?: Plug
     requirePluginFile(extractedDir, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
     if (manifest.renderer) requirePluginFile(extractedDir, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
 
-    const existing = db.prepare('SELECT id FROM plugin_registry WHERE id = ?').get(manifest.id)
+    const existing = await pluginStore.registryGet(manifest.id)
     if (existing) throw new Error(t('errors.pluginManager.pluginIsAlreadyInstalledUseUpdateplugin', { id: manifest.id }))
 
     const userDataPath = runtimePaths().userData
@@ -239,18 +238,18 @@ async function installStagedPlugin(staged: StagedArchive, expectedRelease?: Plug
     await fsp.rename(extractedDir, destDir)
 
     const manifestJson = JSON.stringify(manifestRaw)
-    db.prepare(`
-      INSERT INTO plugin_registry (
-        id, name, version, enabled, manifest, source, installed_at, granted_authority, action_required
-      ) VALUES (?, ?, ?, 1, ?, 'local', ?, ?, 0)
-    `).run(
-      manifest.id,
-      manifest.name,
-      manifest.version,
-      manifestJson,
-      Date.now(),
-      JSON.stringify(pluginAuthority(manifest)),
-    )
+    await pluginStore.registryInsert({
+      id: manifest.id,
+      name: manifest.name,
+      version: manifest.version,
+      enabled: 1,
+      manifest: manifestJson,
+      source: 'local',
+      installed_at: Date.now(),
+      dev_path: null,
+      granted_authority: JSON.stringify(pluginAuthority(manifest)),
+      action_required: 0,
+    })
     registryInserted = true
 
     try {
@@ -265,7 +264,7 @@ async function installStagedPlugin(staged: StagedArchive, expectedRelease?: Plug
   } catch (err) {
     if (registryInserted) {
       // A failed lifecycle hook must not leave an installed-but-partial record.
-      if (installedId) db.prepare('DELETE FROM plugin_registry WHERE id = ?').run(installedId)
+      if (installedId) await pluginStore.registryDelete(installedId)
     }
     if (destDir) await fsp.rm(destDir, { recursive: true, force: true }).catch(() => {})
     throw err
@@ -284,15 +283,7 @@ export async function getPluginRendererBundle(
   pluginId: string,
   viewId: string,
 ): Promise<{ script: string }> {
-  const db = getRawSqlite()
-  const row = db.prepare(
-    'SELECT version, enabled, manifest, dev_path FROM plugin_registry WHERE id = ?',
-  ).get(pluginId) as {
-    version: string
-    enabled: number
-    manifest: string
-    dev_path: string | null
-  } | undefined
+  const row = await pluginStore.registryGet(pluginId)
   if (!row || row.enabled !== 1) throw new Error(t('errors.pluginManager.providerNotAvailable'))
 
   const manifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
@@ -315,8 +306,7 @@ export async function getPluginRendererBundle(
 }
 
 export async function checkForUpdates(): Promise<UpdateAvailable[]> {
-  const db = getRawSqlite()
-  const rows = db.prepare('SELECT id, version, manifest FROM plugin_registry WHERE enabled = 1').all() as { id: string; version: string; manifest: string }[]
+  const rows = await pluginStore.registryList({ enabled: 1 })
   const appVer = runtimeInfo().version
   const updates: UpdateAvailable[] = []
 
@@ -367,11 +357,7 @@ interface PluginRegistrySnapshot {
 }
 
 export async function updatePlugin(pluginId: string, release: UpdateRelease): Promise<PluginUpdateResult> {
-  const db = getRawSqlite()
-  const row = db.prepare(`
-    SELECT name, version, enabled, manifest, source, dev_path, granted_authority, action_required
-    FROM plugin_registry WHERE id = ?
-  `).get(pluginId) as PluginRegistrySnapshot | undefined
+  const row: PluginRegistrySnapshot | undefined = await pluginStore.registryGet(pluginId)
   if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
   const previousVersion = row.version
 
@@ -409,18 +395,13 @@ export async function updatePlugin(pluginId: string, release: UpdateRelease): Pr
       await stopPlugin(pluginId)
       oldStopped = true
 
-      db.prepare(`
-        UPDATE plugin_registry
-        SET name = ?, version = ?, enabled = ?, manifest = ?, action_required = ?
-        WHERE id = ?
-      `).run(
-        manifest.name,
-        manifest.version,
-        actionRequired ? 0 : row.enabled,
-        JSON.stringify(manifestRaw),
-        actionRequired ? 1 : 0,
-        pluginId,
-      )
+      await pluginStore.registryUpdate(pluginId, {
+        name: manifest.name,
+        version: manifest.version,
+        enabled: actionRequired ? 0 : row.enabled,
+        manifest: JSON.stringify(manifestRaw),
+        action_required: actionRequired ? 1 : 0,
+      })
       registryUpdated = true
 
       if (row.enabled === 1 && !actionRequired) {
@@ -437,22 +418,16 @@ export async function updatePlugin(pluginId: string, release: UpdateRelease): Pr
     } catch (error) {
       if (registryUpdated) {
         await stopPlugin(pluginId)
-        db.prepare(`
-          UPDATE plugin_registry
-          SET name = ?, version = ?, enabled = ?, manifest = ?, source = ?, dev_path = ?,
-              granted_authority = ?, action_required = ?
-          WHERE id = ?
-        `).run(
-          row.name,
-          row.version,
-          row.enabled,
-          row.manifest,
-          row.source,
-          row.dev_path,
-          row.granted_authority,
-          row.action_required,
-          pluginId,
-        )
+        await pluginStore.registryUpdate(pluginId, {
+          name: row.name,
+          version: row.version,
+          enabled: row.enabled,
+          manifest: row.manifest,
+          source: row.source,
+          dev_path: row.dev_path,
+          granted_authority: row.granted_authority,
+          action_required: row.action_required,
+        })
       }
       if (newDir) await fsp.rm(newDir, { recursive: true, force: true }).catch(() => {})
 
@@ -461,7 +436,7 @@ export async function updatePlugin(pluginId: string, release: UpdateRelease): Pr
           const oldManifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
           await spawnAndActivate(oldManifest)
         } catch (rollbackError) {
-          db.prepare('UPDATE plugin_registry SET enabled = 0 WHERE id = ?').run(pluginId)
+          await pluginStore.registryUpdate(pluginId, { enabled: 0 })
           console.error(`[plugin-manager] ${pluginId}: update rollback could not reactivate the previous version`, rollbackError)
         }
       }
@@ -618,8 +593,7 @@ export function cancelAkpInstall(token: string): void {
 }
 
 export async function uninstallPlugin(pluginId: string): Promise<void> {
-  const db = getRawSqlite()
-  const row = db.prepare('SELECT version, source FROM plugin_registry WHERE id = ?').get(pluginId) as { version: string; source: string } | undefined
+  const row = await pluginStore.registryGet(pluginId)
   if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
   if (row.source === 'bundled') throw new Error(t('errors.pluginManager.cannotUninstallBundledPlugin', { pluginId }))
 
@@ -660,23 +634,13 @@ export async function uninstallPlugin(pluginId: string): Promise<void> {
   const pluginDir = path.join(userDataPath, 'plugins', 'installed', `${pluginId}@${row.version}`)
   await fsp.rm(pluginDir, { recursive: true, force: true }).catch(() => {})
 
-  db.prepare('DELETE FROM plugin_storage WHERE plugin_id = ?').run(pluginId)
-  db.prepare('DELETE FROM plugin_registry WHERE id = ?').run(pluginId)
+  await pluginStore.storageClear(pluginId)
+  await pluginStore.registryDelete(pluginId)
   getPluginEventBus()?.emit('plugin.uninstalled', { pluginId })
 }
 
 export async function enablePlugin(pluginId: string): Promise<void> {
-  const db = getRawSqlite()
-  const row = db.prepare(`
-    SELECT manifest, source, dev_path, granted_authority, action_required
-    FROM plugin_registry WHERE id = ?
-  `).get(pluginId) as {
-    manifest: string
-    source: string
-    dev_path: string | null
-    granted_authority: string
-    action_required: number
-  } | undefined
+  const row = await pluginStore.registryGet(pluginId)
   if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
   if (row.source === 'dev' && !settingsStore.get().pluginDeveloperMode) {
     throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
@@ -691,8 +655,7 @@ export async function enablePlugin(pluginId: string): Promise<void> {
     try {
       const fresh = JSON.parse(fs.readFileSync(path.join(row.dev_path, 'manifest.json'), 'utf8'))
       manifestRaw = fresh
-      db.prepare('UPDATE plugin_registry SET manifest = ? WHERE id = ?')
-        .run(JSON.stringify(fresh), pluginId)
+      await pluginStore.registryUpdate(pluginId, { manifest: JSON.stringify(fresh) })
     } catch { /* keep manifestRaw from DB */ }
   }
 
@@ -704,12 +667,11 @@ export async function enablePlugin(pluginId: string): Promise<void> {
   const manifest = result.data
   const expansion = authorityExpansion(parseAuthority(row.granted_authority), pluginAuthority(manifest))
   if (hasAuthorityExpansion(expansion)) {
-    db.prepare('UPDATE plugin_registry SET enabled = 0, manifest = ?, action_required = 1 WHERE id = ?')
-      .run(JSON.stringify(manifestRaw), pluginId)
+    await pluginStore.registryUpdate(pluginId, { enabled: 0, manifest: JSON.stringify(manifestRaw), action_required: 1 })
     throw new Error(t('errors.pluginManager.pluginPermissionsChangedReviewAndApprove'))
   }
 
-  db.prepare('UPDATE plugin_registry SET enabled = 1 WHERE id = ?').run(pluginId)
+  await pluginStore.registryUpdate(pluginId, { enabled: 1 })
 
   // Skip spawning if the entry file doesn't exist (e.g. bundled plugin not yet built)
   const pluginRoot = row.dev_path
@@ -727,19 +689,15 @@ export async function enablePlugin(pluginId: string): Promise<void> {
 }
 
 export async function approvePluginPermissions(pluginId: string): Promise<void> {
-  const db = getRawSqlite()
-  const row = db.prepare('SELECT manifest FROM plugin_registry WHERE id = ?').get(pluginId) as
-    { manifest: string } | undefined
+  const row = await pluginStore.registryGet(pluginId)
   if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
   const manifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
-  db.prepare('UPDATE plugin_registry SET granted_authority = ?, action_required = 0 WHERE id = ?')
-    .run(JSON.stringify(pluginAuthority(manifest)), pluginId)
+  await pluginStore.registryUpdate(pluginId, { granted_authority: JSON.stringify(pluginAuthority(manifest)), action_required: 0 })
   await enablePlugin(pluginId)
 }
 
 export async function disablePlugin(pluginId: string): Promise<void> {
-  const db = getRawSqlite()
-  db.prepare('UPDATE plugin_registry SET enabled = 0 WHERE id = ?').run(pluginId)
+  await pluginStore.registryUpdate(pluginId, { enabled: 0 })
   const host = getActiveHost(pluginId)
   try {
     if (host) await host.deactivate()
@@ -748,39 +706,14 @@ export async function disablePlugin(pluginId: string): Promise<void> {
   }
 }
 
-export function listPlugins(): Array<{
-  id: string
-  name: string
-  version: string
-  enabled: number
-  source: string
-  manifest: string
-  dev_path: string | null
-  action_required: number
-  granted_authority: string
-}> {
-  const db = getRawSqlite()
-  return db.prepare(`
-    SELECT id, name, version, enabled, source, manifest, dev_path, action_required, granted_authority
-    FROM plugin_registry
-  `).all() as Array<{
-    id: string
-    name: string
-    version: string
-    enabled: number
-    source: string
-    manifest: string
-    dev_path: string | null
-    action_required: number
-    granted_authority: string
-  }>
+export function listPlugins(): Promise<PluginRegistryRow[]> {
+  return pluginStore.registryList()
 }
 
 const devWatchers = new Map<string, FSWatcher>()
 
 export async function loadDevPlugin(dirPath: string, approvedAuthority?: PluginAuthority): Promise<void> {
   if (!settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
-  const db = getRawSqlite()
   const manifestPath = path.join(dirPath, 'manifest.json')
   const manifestRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8'))
   const result = PluginManifestSchema.safeParse(manifestRaw)
@@ -802,14 +735,17 @@ export async function loadDevPlugin(dirPath: string, approvedAuthority?: PluginA
   devWatchers.delete(manifest.id)
 
   // Upsert plugin_registry row with source='dev'
-  const row = db.prepare('SELECT id FROM plugin_registry WHERE id = ?').get(manifest.id)
+  const row = await pluginStore.registryGet(manifest.id)
   if (row) {
-    db.prepare("UPDATE plugin_registry SET version=?, manifest=?, source='dev', enabled=1, dev_path=?, granted_authority=?, action_required=0 WHERE id=?")
-      .run(manifest.version, JSON.stringify(manifestRaw), dirPath, JSON.stringify(authority), manifest.id)
+    await pluginStore.registryUpdate(manifest.id, {
+      version: manifest.version, manifest: JSON.stringify(manifestRaw), source: 'dev', enabled: 1,
+      dev_path: dirPath, granted_authority: JSON.stringify(authority), action_required: 0,
+    })
   } else {
-    db.prepare(`INSERT INTO plugin_registry (id, name, version, enabled, manifest, source, installed_at, dev_path, granted_authority, action_required)
-      VALUES (?, ?, ?, 1, ?, 'dev', ?, ?, ?, 0)`)
-      .run(manifest.id, manifest.name, manifest.version, JSON.stringify(manifestRaw), Date.now(), dirPath, JSON.stringify(authority))
+    await pluginStore.registryInsert({
+      id: manifest.id, name: manifest.name, version: manifest.version, enabled: 1, manifest: JSON.stringify(manifestRaw),
+      source: 'dev', installed_at: Date.now(), dev_path: dirPath, granted_authority: JSON.stringify(authority), action_required: 0,
+    })
   }
 
   await spawnAndActivate(manifest)
@@ -828,15 +764,14 @@ export async function loadDevPlugin(dirPath: string, approvedAuthority?: PluginA
         const freshResult = PluginManifestSchema.safeParse(freshRaw)
         if (!freshResult.success) { console.error(`[plugin-dev:${manifest.id}] manifest invalid after reload`); return }
         if (JSON.stringify(pluginAuthority(freshResult.data)) !== JSON.stringify(authority)) {
-          db.prepare('UPDATE plugin_registry SET enabled = 0, action_required = 1 WHERE id = ?').run(manifest.id)
+          await pluginStore.registryUpdate(manifest.id, { enabled: 0, action_required: 1 })
           devWatchers.get(manifest.id)?.close()
           devWatchers.delete(manifest.id)
           removeActiveHost(manifest.id)
           console.warn(`[plugin-dev:${manifest.id}] authority changed; native review is required`)
           return
         }
-        db.prepare('UPDATE plugin_registry SET version = ?, manifest = ? WHERE id = ?')
-          .run(freshResult.data.version, JSON.stringify(freshRaw), manifest.id)
+        await pluginStore.registryUpdate(manifest.id, { version: freshResult.data.version, manifest: JSON.stringify(freshRaw) })
         await spawnAndActivate(freshResult.data)
         console.info(`[plugin-dev:${manifest.id}] reload complete`)
       } catch (err) {
@@ -848,39 +783,21 @@ export async function loadDevPlugin(dirPath: string, approvedAuthority?: PluginA
 }
 
 export async function unloadDevPlugin(pluginId: string): Promise<void> {
-  const db = getRawSqlite()
   devWatchers.get(pluginId)?.close()
   devWatchers.delete(pluginId)
   const host = getActiveHost(pluginId)
   if (host) await host.deactivate()
-  db.prepare('DELETE FROM plugin_registry WHERE id = ?').run(pluginId)
+  await pluginStore.registryDelete(pluginId)
 }
 
 /** Stop unpacked code immediately while retaining its registry metadata and source directory. */
 export async function stopAllDevPlugins(): Promise<void> {
   clearPendingDevInstalls()
-  const db = getRawSqlite()
-  const rows = db.prepare("SELECT id FROM plugin_registry WHERE source = 'dev'").all() as Array<{ id: string }>
+  const rows = await pluginStore.registryList({ source: 'dev' })
   for (const { id } of rows) {
     devWatchers.get(id)?.close()
     devWatchers.delete(id)
     await stopPlugin(id)
   }
-  db.prepare("UPDATE plugin_registry SET enabled = 0 WHERE source = 'dev'").run()
-}
-
-// Call on app quit to clear ephemeral dev rows
-export function clearDevPluginRegistry(): void {
-  try {
-    const db = getRawSqlite()
-    const tableExists = db.prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plugin_registry'",
-    ).get()
-    if (tableExists) {
-      db.prepare("DELETE FROM plugin_registry WHERE source = 'dev'").run()
-    }
-  } catch (err) {
-    // Shutdown cleanup is best-effort and must not mask an earlier startup error.
-    console.warn('[plugin-dev] failed to clear registry during shutdown:', err)
-  }
+  await pluginStore.registryUpdateWhere({ source: 'dev' }, { enabled: 0 })
 }

@@ -8,16 +8,13 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { RemoteEndpointSettings, RemoteScope } from '../../shared/ipc-contract'
 
 const service = vi.hoisted(() => {
-  class RemoteError extends Error { constructor(readonly status: number, message: string) { super(message) } }
   return {
-    RemoteError,
     listProjects: vi.fn(() => [{ path: '/repo', apiKey: 'plain-secret' }]),
     stopSession: vi.fn(async () => true),
     findSession: vi.fn((id: string) => (id === 's1' ? { localId: 's1' } : null)),
   }
 })
 vi.mock('../runtime/environment', () => ({ runtimePaths: () => ({ userData: '/tmp', temp: '/tmp' }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
-vi.mock('./service', () => service)
 vi.mock('./tls-identity', () => ({ getTlsIdentity: vi.fn() }))
 vi.mock('./debug-tools', () => ({
   getAppState: () => ({ version: '1.0.0' }),
@@ -27,8 +24,13 @@ vi.mock('./debug-tools', () => ({
 }))
 
 import { getRawSqlite, initDb } from '../db/index'
+import { dispatchRuntimeEvent, inProcessRuntime, setRuntimeTransport } from '../runtime-link'
 import { mcpEndpoint, TOOLS } from './mcp-server'
+import * as tokens from './tokens'
 import { issueToken, listAudit, revokeToken } from './tokens'
+
+setRuntimeTransport(inProcessRuntime({ remoteTokens: tokens, remoteService: service }))
+tokens.onTokenRevoked((tokenId) => dispatchRuntimeEvent({ seq: 0, at: 0, topic: 'remote.tokenRevoked', payload: { tokenId } }))
 
 let dir: string
 let port = 0

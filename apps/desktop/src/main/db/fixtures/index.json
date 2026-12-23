@@ -142,6 +142,12 @@
       "epoch": 1,
       "revision": 18,
       "source": "release:desktop-v0.9.0"
+    },
+    {
+      "file": "releases/desktop-v0.10.0.sql",
+      "epoch": 1,
+      "revision": 19,
+      "source": "release:desktop-v0.10.0"
     }
   ]
 }

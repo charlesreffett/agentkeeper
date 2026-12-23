@@ -1,5 +1,4 @@
 import './electron-runtime-environment'
-import { interruptRunningAssignments } from './session-assignments'
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
 import { systemPreferences, app, BrowserWindow, dialog } from 'electron'
@@ -18,32 +17,13 @@ import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { registerIpcHandlers, wirePluginEventRelay } from './ipc'
-import { warmAvailableModels } from './models'
-import { warmCapabilities } from './capabilities'
-import { initHarnessDefault, harnessRegistry } from './harness'
 import { startRemoteAccess, stopRemoteAccess } from './remote'
 import { settingsStore } from './settings'
-import { pruneExpiredIfEnabled } from './session-registry'
-import { activatePlugins, pruneLegacyBundledPlugins, WorkItemRegistryImpl } from './plugins'
-import { unloadDevPlugin, clearDevPluginRegistry } from './plugin-manager.js'
-import { setWebContentsOnActiveHosts } from './plugin-loader.js'
-import { restoreUsageHolds, setWorkItemRegistry } from './agent'
-import { initPricing } from './pricing'
-import { init as initCostLedger, flush as flushCostLedger } from './cost-ledger'
-import { initDb } from './db/index'
-import { approvalBroker } from './approvals'
-import { markInterruptedRuns, stopAllRuns } from './project-actions'
-import { reconcileAllWorktrees } from './worktrees'
-import { resumeInterruptedCleanups } from './task-cleanup'
-import { recentProjectsStore } from './store'
-import { workflowEngine } from './workflows/runtime'
-import { describeDatabaseStartupFailure } from './db/startup-errors'
-import { startUsageScanner, stopUsageScanner } from './usage/scanner'
-import { runLegacyImport } from './db/legacy-import'
-import { pruneOrphanedDrafts } from './drafts'
+import { activatePlugins, WorkItemRegistryImpl, type WorkItemRegistryFull } from './plugins'
+import { unloadDevPlugin } from './plugin-manager.js'
+import { deactivateAll, setWebContentsOnActiveHosts } from './plugin-loader.js'
 import { stopAllWatchers, removeSubscriber } from './watcher.js'
 import { initializeAppUpdater } from './app-updater'
-import { initializeHarnessUpdates } from './harness-updates'
 import { blockBrowserHost, isTrustedRendererNavigation } from './navigation-policy'
 import { browserHost } from './browser'
 import { forgetLinkWindow, openLink } from './links'
@@ -53,14 +33,17 @@ import { onAppZoom, setAppZoom, stepUiFontSize } from './ui-scale'
 import { initLocale, onLocaleChanged, t } from './i18n'
 import { buildAppMenu } from './app-menu'
 import { initialWindowAppearance } from './window-appearance'
-import { forwardRuntimeEvents } from './runtime-event-forwarding'
-import { setBrowserPort } from './runtime/browser-port'
-import { buildBrowserTools } from './browser-tools'
+import { forwardRuntimeEvent } from './runtime-event-forwarding'
+import { runBrowserTool } from './browser-tools'
 import { closeSessionTabs } from './browser'
+import { appWebContents } from './app-web-contents'
+import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
+import { dispatchRuntimeEvent, setRuntimeTransport } from './runtime-link'
+import type { RuntimeEvent } from './runtime/events'
+import type { BrowserToolRequest } from '../shared/browser-tools'
+import { CLIENT_CAPABILITIES, CLIENT_METHODS, type RuntimeStatus } from '../shared/runtime-protocol'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-forwardRuntimeEvents()
-setBrowserPort({ closeSessionTabs, agentTools: buildBrowserTools })
 initLocale()
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) app.quit()
@@ -95,6 +78,58 @@ process.on('unhandledRejection', (reason) => {
 })
 
 let cliServer: net.Server | null = null
+let runtime: RuntimeSupervisor | null = null
+let mainWindow: BrowserWindow | null = null
+let quitting = false
+
+function sendRuntimeStatus(status: RuntimeStatus): void {
+  for (const wc of appWebContents()) {
+    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.runtimeStatus, status)
+  }
+}
+
+function createRuntime(registry: WorkItemRegistryFull): RuntimeSupervisor {
+  const supervisor = new RuntimeSupervisor({
+    script: path.join(__dirname, 'agentkeeperd.js'),
+    electronBinary: process.execPath,
+    userData: app.getPath('userData'),
+    temp: app.getPath('temp'),
+    version: app.getVersion(),
+    packaged: app.isPackaged,
+    capabilities: [CLIENT_CAPABILITIES.browser, CLIENT_CAPABILITIES.workItems],
+    topics: ['*'],
+    onEvent: (event) => {
+      forwardRuntimeEvent(event as unknown as RuntimeEvent)
+      dispatchRuntimeEvent(event)
+    },
+    onSnapshot: (_snapshot, _seq, initial) => {
+      if (initial) return
+      // Events were lost while disconnected. The renderer rebuilds every view
+      // from fresh queries after a reload, which is the snapshot it needs.
+      const wc = mainWindow?.webContents
+      if (wc && !wc.isDestroyed()) {
+        wc.once('did-finish-load', () => sendRuntimeStatus({ state: 'resynced' }))
+        wc.reload()
+      }
+    },
+    onStatus: (status) => {
+      if (status.state !== 'connected') console.warn(`[runtime] ${status.state}${status.error ? `: ${status.error}` : ''}`)
+      sendRuntimeStatus(status)
+    },
+  })
+  supervisor.client.handle(CLIENT_METHODS.browserTool, (params) => runBrowserTool((params as [BrowserToolRequest])[0]))
+  supervisor.client.onNotification(CLIENT_METHODS.closeSessionTabs, (params) => {
+    const [sessionLocalId, owner] = params as [string, 'user' | 'agent' | undefined]
+    closeSessionTabs(sessionLocalId, owner)
+  })
+  supervisor.client.handle(CLIENT_METHODS.workItems, (params) => {
+    const [op, ...args] = params as [keyof WorkItemRegistryFull, ...unknown[]]
+    if (op === 'register' || op === 'unregister') throw new Error(`Unsupported work-item operation: ${op}`) // i18n-ignore: programming error
+    return (registry[op] as (...values: unknown[]) => unknown)(...args)
+  })
+  setRuntimeTransport({ call: (method, params) => supervisor.client.call(method, params) })
+  return supervisor
+}
 
 // The renderer sends its own link clicks through `links.open`. What arrives
 // here has no click we can vouch for, such as a plugin calling window.open.
@@ -271,17 +306,22 @@ app.on('second-instance', (_event, argv) => {
   }
 })
 
-app.on('before-quit', () => {
-  pruneExpiredIfEnabled()
+// The runtime must finish its own shutdown (cost flush, run teardown) before
+// this process exits, or it would be orphaned mid-write.
+app.on('before-quit', (event) => {
+  if (quitting) return
+  quitting = true
+  event.preventDefault()
   stopAllWatchers()
-  flushCostLedger()
-  stopUsageScanner()
-  clearDevPluginRegistry()
-  for (const adapter of harnessRegistry.list()) void adapter.dispose?.()
-  void stopRemoteAccess()
   cliServer?.close()
   cliServer = null
-  stopAllRuns()
+  void (async () => {
+    await stopRemoteAccess().catch((error: unknown) => console.error('[quit] remote access:', error))
+    await deactivateAll().catch((error: unknown) => console.error('[quit] plugins:', error))
+    await runtime?.stop().catch((error: unknown) => console.error('[quit] runtime:', error))
+    setRuntimeTransport(null)
+    app.quit()
+  })()
 })
 
 app.whenReady().then(async () => {
@@ -297,36 +337,16 @@ app.whenReady().then(async () => {
       copyright: 'Copyright © 2024', // i18n-ignore: legal notice
     })
   }
-  const userData = app.getPath('userData')
-  await initDb(userData, app.getVersion())
-  interruptRunningAssignments()
-  // Legacy sessions are imported without their ambiguous provider references.
-  runLegacyImport(userData)
-  pruneOrphanedDrafts()
-  // Agents from the last run are gone, so nothing can answer their prompts.
-  approvalBroker.expireStale()
-  markInterruptedRuns()
-  void reconcileAllWorktrees(recentProjectsStore.list().map((p) => p.path))
-    .then(() => resumeInterruptedCleanups())
-    .catch((error) => console.error('[task-cleanup] startup recovery failed:', error))
-  initPricing()
-  initCostLedger(userData)
-  pruneLegacyBundledPlugins()
   const registry = new WorkItemRegistryImpl()
-  setWorkItemRegistry(registry)
-  initHarnessDefault(settingsStore.get().harnessId)
-  warmAvailableModels()
-  warmCapabilities()
-  startRemoteAccess()
-  startUsageScanner()
+  runtime = createRuntime(registry)
+  await runtime.start()
+  void startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
   const win = createWindow()
+  mainWindow = win
   const replaceMainRenderer = registerIpcHandlers(registry, win.webContents)
-  restoreUsageHolds()
   await activatePlugins(registry, win.webContents)
   wirePluginEventRelay(win)
-  void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeAppUpdater()
-  initializeHarnessUpdates()
   setWebContentsOnActiveHosts(win.webContents)
   // win and its webContents are already destroyed when this fires; reading
   // their ids then throws, so capture them up front.
@@ -350,6 +370,7 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       const reopened = createWindow()
+      mainWindow = reopened
       replaceMainRenderer(reopened.webContents)
       wirePluginEventRelay(reopened)
     }
@@ -357,15 +378,17 @@ app.whenReady().then(async () => {
 }).catch((error: unknown) => {
   const message = error instanceof Error ? error.stack ?? error.message : String(error)
   console.error('[startup] Failed to initialize AgentKeeper:', error)
-  const databaseFailure = describeDatabaseStartupFailure(error, app.getPath('userData'))
-  if (databaseFailure) dialog.showErrorBox(databaseFailure.title, databaseFailure.detail)
+  const fatal = error instanceof RuntimeStartupError ? error.fatal : null
+  if (fatal?.title) dialog.showErrorBox(fatal.title, fatal.detail)
   else {
     dialog.showErrorBox(
       t('native.dialog.startupFailed.title'),
-      t('native.dialog.startupFailed.detail', { message }),
+      t('native.dialog.startupFailed.detail', { message: fatal?.detail ?? message }),
     )
   }
-  app.quit()
+  quitting = true
+  void runtime?.stop().finally(() => app.exit(1))
+  if (!runtime) app.exit(1)
 })
 
 app.on('window-all-closed', () => {

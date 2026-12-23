@@ -1,0 +1,48 @@
+import os from 'node:os'
+
+// The desktop starts the runtime with these; a standalone agentkeeperd will
+// read the same names.
+export const RUNTIME_ENV = {
+  userData: 'AGENTKEEPER_RUNTIME_USER_DATA',
+  temp: 'AGENTKEEPER_RUNTIME_TEMP',
+  version: 'AGENTKEEPER_RUNTIME_VERSION',
+  packaged: 'AGENTKEEPER_RUNTIME_PACKAGED',
+  /** Shut down when stdin closes, i.e. when the desktop that started it exits. */
+  exitWithParent: 'AGENTKEEPER_RUNTIME_EXIT_WITH_PARENT',
+  eventBuffer: 'AGENTKEEPER_RUNTIME_EVENT_BUFFER',
+} as const
+
+/** Lines on stdout the desktop's supervisor reads. */
+export const RUNTIME_STDOUT = {
+  ready: 'agentkeeperd:ready ',
+  fatal: 'agentkeeperd:fatal ',
+} as const
+
+export interface RuntimeFatal {
+  kind: 'locked' | 'database' | 'startup'
+  title?: string
+  detail: string
+}
+
+export interface DaemonConfig {
+  userData: string
+  temp: string
+  version: string
+  packaged: boolean
+  exitWithParent: boolean
+  eventBuffer: number | null
+}
+
+export function readDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
+  const userData = env[RUNTIME_ENV.userData]
+  if (!userData) throw new Error(`${RUNTIME_ENV.userData} is required`) // i18n-ignore: startup misconfiguration
+  const buffer = Number(env[RUNTIME_ENV.eventBuffer])
+  return {
+    userData,
+    temp: env[RUNTIME_ENV.temp] || os.tmpdir(),
+    version: env[RUNTIME_ENV.version] || 'development',
+    packaged: env[RUNTIME_ENV.packaged] === '1',
+    exitWithParent: env[RUNTIME_ENV.exitWithParent] === '1',
+    eventBuffer: Number.isInteger(buffer) && buffer > 0 ? buffer : null,
+  }
+}

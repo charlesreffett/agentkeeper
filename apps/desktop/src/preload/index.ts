@@ -4,6 +4,7 @@ import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
+  type RuntimeStatus,
   type SessionTerminal,
   type SessionTerminalOwner,
   type AddAgentParams,
@@ -682,6 +683,10 @@ const api: AgentKeeperApi = {
     open: (input: OpenLinkInput) => invoke(IPC_CHANNELS.linksOpen, input) as Promise<'in-app' | 'handled'>,
     openExternal: (url: string) => invoke(IPC_CHANNELS.linksOpenExternal, url) as Promise<void>,
     onOpenInApp: (cb: (url: string) => void) => onChannel<string>(IPC_CHANNELS.linksOpenInApp, cb),
+  },
+  runtime: {
+    onStatus: (cb: (status: RuntimeStatus) => void) =>
+      onChannel<RuntimeStatus>(IPC_CHANNELS.runtimeStatus, cb),
   },
   approvals: {
     list: (filter?: { sessionLocalId?: string }) =>

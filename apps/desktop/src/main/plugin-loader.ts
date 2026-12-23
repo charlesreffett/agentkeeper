@@ -1,11 +1,10 @@
 import * as fs from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
-import { app } from 'electron'
 import { runtimePaths, runtimeInfo } from './runtime/environment'
 import { PluginManifestSchema, satisfiesMinimumAppVersion, type PluginLocale, type PluginManifest } from '@agentkeeper/sdk'
 import { PluginHost } from './plugin-host.js'
-import { getRawSqlite } from './db/index.js'
+import { pluginStore } from './plugin-store-client.js'
 import { getPluginEventBus } from './plugins.js'
 import type { WorkItemRegistryFull } from './plugins.js'
 import { requirePluginFile } from './plugin-paths.js'
@@ -30,16 +29,7 @@ export function buildDormantRegistry(manifests: PluginManifest[]): void {
 }
 
 export async function spawnPlugin(manifest: PluginManifest, webContents?: Electron.WebContents): Promise<void> {
-  const db = getRawSqlite()
-  const row = db.prepare(
-    'SELECT version, enabled, manifest, action_required, granted_authority FROM plugin_registry WHERE id = ?',
-  ).get(manifest.id) as {
-    version: string
-    enabled: number
-    manifest: string
-    action_required: number
-    granted_authority: string
-  } | undefined
+  const row = await pluginStore.registryGet(manifest.id)
   if (!row) {
     throw new Error(`[plugin-loader] refusing to spawn unregistered plugin: ${manifest.id}`)
   }
@@ -53,7 +43,7 @@ export async function spawnPlugin(manifest: PluginManifest, webContents?: Electr
   }
   const authority = parseAuthority(row.granted_authority)
   if (!authoritiesEqual(authority, authorityFromManifest(registered.data))) {
-    db.prepare('UPDATE plugin_registry SET enabled = 0, action_required = 1 WHERE id = ?').run(manifest.id)
+    await pluginStore.registryUpdate(manifest.id, { enabled: 0, action_required: 1 })
     throw new Error(`[plugin-loader] approved authority does not match manifest: ${manifest.id}`)
   }
 
@@ -68,7 +58,7 @@ export async function spawnPlugin(manifest: PluginManifest, webContents?: Electr
     }
   }
 
-  const entryPath = resolveEntryPath(manifest)
+  const entryPath = await resolveEntryPath(manifest)
 
   const bus = getPluginEventBus()
   if (!bus) throw new Error('[plugin-loader] event bus not initialized')
@@ -111,8 +101,7 @@ function syncLocaleToHosts(): void {
 export async function activatePlugin(pluginId: string): Promise<void> {
   const host = activeHosts.get(pluginId)
   if (!host) throw new Error(`[plugin-loader] no spawned host for plugin: ${pluginId}`)
-  const db = getRawSqlite()
-  const configRows = db.prepare('SELECT key, value FROM plugin_storage WHERE plugin_id = ?').all(pluginId) as { key: string; value: string }[]
+  const configRows = await pluginStore.storageEntries(pluginId)
   const config: Record<string, unknown> = Object.fromEntries(configRows.map(r => [r.key, JSON.parse(r.value) as unknown]))
   await host.activate(config)
 }
@@ -124,10 +113,9 @@ export async function spawnAndActivate(manifest: PluginManifest, webContents?: E
   }
 }
 
-function resolveEntryPath(manifest: PluginManifest): string {
+async function resolveEntryPath(manifest: PluginManifest): Promise<string> {
   // Try dev_path first (dev-loaded plugins)
-  const db = getRawSqlite()
-  const row = db.prepare('SELECT dev_path, source FROM plugin_registry WHERE id = ?').get(manifest.id) as { dev_path: string | null; source: string } | undefined
+  const row = await pluginStore.registryGet(manifest.id)
   if (row?.dev_path) {
     return requirePluginFile(row.dev_path, manifest.entry, 'Plugin entry')
   }
@@ -175,10 +163,7 @@ export async function initPluginLoader(
 ): Promise<void> {
   _workItemRegistry = workItemRegistry
   syncLocaleToHosts()
-  const db = getRawSqlite()
-  const rows = db.prepare(
-    'SELECT id, version, manifest, source FROM plugin_registry WHERE enabled = 1 AND action_required = 0',
-  ).all() as Array<{ id: string; version: string; manifest: string; source: string }>
+  const rows = await pluginStore.registryList({ enabled: 1, action_required: 0 })
   const manifests: PluginManifest[] = []
 
   // The registry is the consent boundary. Never discover executable packages by
@@ -186,7 +171,7 @@ export async function initPluginLoader(
   // manually dropped package must not become executable merely because it exists.
   for (const row of rows) {
     if (row.source === 'dev' && !settingsStore.get().pluginDeveloperMode) {
-      db.prepare('UPDATE plugin_registry SET enabled = 0 WHERE id = ?').run(row.id)
+      await pluginStore.registryUpdate(row.id, { enabled: 0 })
       continue
     }
     try {
@@ -205,7 +190,4 @@ export async function initPluginLoader(
   buildDormantRegistry(manifests)
   await fireActivationEvent('onStartup', webContents)
 
-  app.on('before-quit', async () => {
-    await deactivateAll()
-  })
 }

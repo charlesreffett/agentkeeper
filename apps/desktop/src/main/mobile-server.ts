@@ -1,22 +1,25 @@
 import { kokoroService, kokoroEndpoint } from './voice/kokoro-service'
 import { once } from 'node:events'
 import type http from 'node:http'
+import type { Duplex } from 'node:stream'
 import { runtimeInfo } from './runtime/environment'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { PermissionMode, RemoteAuditResult, RemoteScope, RemoteToken, RoleEffort } from '../shared/ipc-contract'
 import { speakable } from '../shared/speakable'
-import { getActiveSessionsBySessionLocalId, setMobileEventNotifier, setMobileSessionsNotifier } from './agent'
-import { subscribeHarnessUpdates } from './harness-updates'
 import { isSubagentProse, liveActivityLabel } from './mobile-timeline'
 import { RemoteEndpoint } from './remote/endpoint'
+import { RemoteError } from './remote/errors'
 import type { ListenerHandlers, RequestContext } from './remote/listener'
-import * as service from './remote/service'
-import { RemoteError } from './remote/service'
-import { authenticate, isTokenLive, onTokenRevoked, recordAudit } from './remote/tokens'
+import { acceptsProtocol, connectionCapabilities, parseAttachments } from './remote/protocol'
+import { remoteService as service } from './remote/service-client'
+import { onTokenRevoked, remoteTokens } from './remote/tokens-client'
+import { onRuntimeEvent, runtimeModule } from './runtime-link'
+import type * as ClientFacade from './runtime/client-facade'
 import { settingsStore } from './settings'
 import { t } from './translate'
 import { VoiceError } from './voice/registry'
 
+const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
 const subscribers = new Map<string, Set<WebSocket>>()
 
 // Reserved subscription topic for clients watching the whole session list
@@ -95,7 +98,7 @@ const ROUTES: Route[] = [
   },
   { method: 'POST', path: /^\/api\/voice\/synthesize$/, run: ({ req, res }) => synthesize(req, res) },
   { method: 'POST', path: /^\/api\/voice\/transcribe$/, run: ({ req, res }) => transcribeUpload(req, res) },
-  { method: 'GET', path: /^\/api\/health$/, run: () => ({ ok: true, version: runtimeInfo().version, ...service.connectionCapabilities() }) },
+  { method: 'GET', path: /^\/api\/health$/, run: () => ({ ok: true, version: runtimeInfo().version, ...connectionCapabilities() }) },
   { method: 'GET', path: /^\/api\/approvals$/, run: ({ query }) => service.listApprovals(query.get('sessionId')) },
   {
     method: 'POST',
@@ -144,7 +147,7 @@ const ROUTES: Route[] = [
         permissionMode: text(body.permissionMode) as PermissionMode | undefined,
         roleId: text(body.roleId),
         agencyKey: text(body.agencyKey),
-        attachments: service.parseAttachments(body.attachments),
+        attachments: parseAttachments(body.attachments),
       })
     },
   },
@@ -170,7 +173,7 @@ const ROUTES: Route[] = [
       const body = await read()
       await service.sendSessionInput(id, {
         text: text(body.text) ?? '',
-        attachments: service.parseAttachments(body.attachments),
+        attachments: parseAttachments(body.attachments),
         delivery: body.delivery,
       })
       return ok
@@ -277,18 +280,18 @@ function auditResult(status: number): RemoteAuditResult {
 async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse, context: RequestContext): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const action = `${req.method} ${url.pathname}`
-  const token = authenticate(req.headers.authorization, 'mobile')
-  res.once('close', () => recordAudit({
+  const token = await remoteTokens.authenticate(req.headers.authorization, 'mobile')
+  res.once('close', () => void remoteTokens.recordAudit({
     tokenId: token?.id ?? null, client: 'mobile', action, result: auditResult(res.statusCode), address: context.clientAddress,
-  }))
+  }).catch((error: unknown) => console.warn('[mobile-server] audit failed:', error)))
   console.log(`[mobile-server] ${action}`)
   if (!token) {
     console.warn(`[mobile-server] 401 unauthorized: ${action}`)
     send(res, 401, { error: 'unauthorized' })
     return
   }
-  if (!service.acceptsProtocol(typeof req.headers['x-agentkeeper-protocol'] === 'string' ? req.headers['x-agentkeeper-protocol'] : req.headers['x-agentkeeper-protocol'] ? '' : undefined)) {
-    send(res, 426, { error: 'incompatible_protocol', ...service.connectionCapabilities() })
+  if (!acceptsProtocol(typeof req.headers['x-agentkeeper-protocol'] === 'string' ? req.headers['x-agentkeeper-protocol'] : req.headers['x-agentkeeper-protocol'] ? '' : undefined)) {
+    send(res, 426, { error: 'incompatible_protocol', ...connectionCapabilities() })
     return
   }
   if (!token.scopes.includes(requiredScope(req.method))) {
@@ -314,7 +317,9 @@ function acceptSocket(ws: WebSocket, token: RemoteToken): void {
   ws.on('message', (data) => {
     try {
       const msg = JSON.parse(String(data)) as { type?: string; sessionId?: string }
-      if (msg.type === 'subscribe' && msg.sessionId) subscribe(ws, msg.sessionId)
+      if (msg.type === 'subscribe' && msg.sessionId) {
+        void subscribe(ws, msg.sessionId).catch((error: unknown) => console.warn('[mobile-server] subscribe failed:', error))
+      }
     } catch (err) {
       console.warn('[mobile-server] ws malformed message:', err)
     }
@@ -327,7 +332,7 @@ function acceptSocket(ws: WebSocket, token: RemoteToken): void {
   })
 }
 
-function subscribe(ws: WebSocket, topic: string): void {
+async function subscribe(ws: WebSocket, topic: string): Promise<void> {
   let set = subscribers.get(topic)
   if (!set) {
     set = new Set()
@@ -336,11 +341,12 @@ function subscribe(ws: WebSocket, topic: string): void {
   set.add(ws)
   if (topic === SESSIONS_TOPIC) return
   if (topic === HARNESS_UPDATES_TOPIC) {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'harness-updates', ...service.getHarnessUpdatesState() }))
+    const snapshot = await service.getHarnessUpdatesState()
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'harness-updates', ...snapshot }))
     return
   }
   // Replay buffered events for any currently-active agents in this session
-  for (const session of getActiveSessionsBySessionLocalId(topic)) {
+  for (const session of await clientFacade.activeSessionEvents(topic)) {
     for (const message of session.events) {
       if (ws.readyState !== ws.OPEN) return
       if (isSubagentProse(message)) continue
@@ -361,25 +367,32 @@ const handlers: ListenerHandlers = {
   upgrade(req, socket, head, context) {
     // Not parsed with URL, which throws on paths like `//`.
     if (req.url?.split('?')[0] !== '/ws') { socket.destroy(); return }
-    const token = authenticate(req.headers.authorization, 'mobile')
-    const requestedProtocol = req.headers['x-agentkeeper-protocol']
-    const compatible = service.acceptsProtocol(typeof requestedProtocol === 'string' ? requestedProtocol : requestedProtocol ? '' : undefined)
-    const allowed = token?.scopes.includes('read') === true && compatible
-    recordAudit({
-      tokenId: token?.id ?? null,
-      client: 'mobile',
-      action: 'WS /ws', // i18n-ignore: wire protocol
-      result: !token ? 'unauthorized' : allowed ? 'ok' : 'denied',
-      address: context.clientAddress,
-    })
-    if (!token || !allowed) {
-      console.warn('[mobile-server] ws upgrade refused')
-      socket.write(`HTTP/1.1 ${!token ? '401 Unauthorized' : !compatible ? '426 Upgrade Required' : '403 Forbidden'}\r\n\r\n`) // i18n-ignore: protocol
+    void upgradeSocket(req, socket, head, context).catch((error: unknown) => {
+      console.error('[mobile-server] ws upgrade failed:', error)
       socket.destroy()
-      return
-    }
-    wss.handleUpgrade(req, socket, head, (ws) => acceptSocket(ws, token))
+    })
   },
+}
+
+async function upgradeSocket(req: http.IncomingMessage, socket: Duplex, head: Buffer, context: RequestContext): Promise<void> {
+  const token = await remoteTokens.authenticate(req.headers.authorization, 'mobile')
+  const requestedProtocol = req.headers['x-agentkeeper-protocol']
+  const compatible = acceptsProtocol(typeof requestedProtocol === 'string' ? requestedProtocol : requestedProtocol ? '' : undefined)
+  const allowed = token?.scopes.includes('read') === true && compatible
+  void remoteTokens.recordAudit({
+    tokenId: token?.id ?? null,
+    client: 'mobile',
+    action: 'WS /ws', // i18n-ignore: wire protocol
+    result: !token ? 'unauthorized' : allowed ? 'ok' : 'denied',
+    address: context.clientAddress,
+  }).catch((error: unknown) => console.warn('[mobile-server] audit failed:', error))
+  if (!token || !allowed) {
+    console.warn('[mobile-server] ws upgrade refused')
+    socket.write(`HTTP/1.1 ${!token ? '401 Unauthorized' : !compatible ? '426 Upgrade Required' : '403 Forbidden'}\r\n\r\n`) // i18n-ignore: protocol
+    socket.destroy()
+    return
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => acceptSocket(ws, token))
 }
 
 onTokenRevoked((tokenId) => {
@@ -438,15 +451,17 @@ export function notifyMobileSubscribers(sessionId: string, event: unknown): void
 /** Connects session events to the sockets; call once at startup. */
 export function startMobilePushes(): void {
   if (heartbeat) return
-  setMobileEventNotifier(notifyMobileSubscribers)
-  setMobileSessionsNotifier(scheduleSessionsChanged)
-  subscribeHarnessUpdates((snapshot) => publish(HARNESS_UPDATES_TOPIC, JSON.stringify({ type: 'harness-updates', ...snapshot })))
+  onRuntimeEvent((event) => {
+    if (event.topic === 'mobile.push') notifyMobileSubscribers(event.payload.sessionId, event.payload.event)
+    else if (event.topic === 'mobile.sessionsChanged') scheduleSessionsChanged()
+    else if (event.topic === 'harnessUpdates.state') publish(HARNESS_UPDATES_TOPIC, JSON.stringify({ type: 'harness-updates', ...event.payload }))
+  })
   heartbeat = setInterval(() => {
     for (const ws of wss.clients) {
       const tokenId = tokenBySocket.get(ws)
       // Revocation closes sockets at once; this catches tokens that expire.
-      if (tokenId && isTokenLive(tokenId)) ws.ping()
-      else ws.terminate()
+      if (!tokenId) { ws.terminate(); continue }
+      void remoteTokens.isTokenLive(tokenId).then((live) => { if (live) ws.ping(); else ws.terminate() }, () => ws.ping())
     }
   }, 30_000)
 }

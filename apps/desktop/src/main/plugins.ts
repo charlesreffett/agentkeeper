@@ -1,14 +1,13 @@
 import { EventEmitter } from 'node:events'
-import Database from 'better-sqlite3'
-import { getRawSqlite } from './db/index'
 import { initPluginLoader } from './plugin-loader.js'
-import { onPullRequestMerged, onWorkItemStatusChanged } from './task-cleanup'
+import { pluginStore } from './plugin-store-client'
+import { runtimeModule } from './runtime-link'
+import type * as ClientFacade from './runtime/client-facade'
 import type {
   EventBus,
   EventHandler,
   EventMap,
   IssueTransition,
-  ScopedKVStore,
   WorkItem,
   WorkItemCreateParams,
   WorkItemReference,
@@ -88,26 +87,6 @@ export class WorkItemRegistryImpl implements WorkItemRegistryFull {
   }
 }
 
-function buildSQLiteKVStore(pluginId: string, db: InstanceType<typeof Database>): ScopedKVStore {
-  return {
-    async get<T>(key: string): Promise<T | undefined> {
-      const row = db.prepare('SELECT value FROM plugin_storage WHERE plugin_id = ? AND key = ?').get(pluginId, key) as { value: string } | undefined
-      if (!row) return undefined
-      return JSON.parse(row.value) as T
-    },
-    async set(key: string, value: unknown) {
-      db.prepare('INSERT OR REPLACE INTO plugin_storage (plugin_id, key, value) VALUES (?, ?, ?)').run(pluginId, key, JSON.stringify(value))
-    },
-    async delete(key: string) {
-      db.prepare('DELETE FROM plugin_storage WHERE plugin_id = ? AND key = ?').run(pluginId, key)
-    },
-    async list() {
-      const rows = db.prepare('SELECT key FROM plugin_storage WHERE plugin_id = ?').all(pluginId) as { key: string }[]
-      return rows.map((r) => r.key)
-    },
-  }
-}
-
 function buildEventBus(): EventBus {
   const emitter = new EventEmitter()
   return {
@@ -128,20 +107,19 @@ export function getPluginEventBus(): EventBus | null {
   return pluginEventBus
 }
 
-export async function getPluginConfig(pluginId: string, db: InstanceType<typeof Database>): Promise<Record<string, unknown>> {
-  const rows = db.prepare('SELECT key, value FROM plugin_storage WHERE plugin_id = ?').all(pluginId) as { key: string; value: string }[]
+export async function getPluginConfig(pluginId: string): Promise<Record<string, unknown>> {
+  const rows = await pluginStore.storageEntries(pluginId)
   return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]))
 }
 
-export async function setPluginConfig(pluginId: string, config: unknown, db: InstanceType<typeof Database>): Promise<void> {
+export async function setPluginConfig(pluginId: string, config: unknown): Promise<void> {
   if (config !== null && typeof config === 'object') {
-    const stmt = db.prepare('INSERT OR REPLACE INTO plugin_storage (plugin_id, key, value) VALUES (?, ?, ?)')
-    for (const [key, value] of Object.entries(config as Record<string, unknown>)) {
-      stmt.run(pluginId, key, JSON.stringify(value))
-    }
+    await pluginStore.storageSetMany(pluginId, Object.entries(config as Record<string, unknown>).map(([key, value]) => [key, JSON.stringify(value)]))
   }
   pluginEventBus?.emit('settings.changed', { pluginId, config })
 }
+
+const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
 
 export async function activatePlugins(
   workItemRegistry: WorkItemRegistryFull,
@@ -150,17 +128,9 @@ export async function activatePlugins(
   // Initialize event bus before loader so getPluginEventBus() is non-null during activation
   if (!pluginEventBus) {
     pluginEventBus = buildEventBus()
-    pluginEventBus.on('pullRequest.merged', (event) => { void onPullRequestMerged(event).catch(console.error) })
-    pluginEventBus.on('workItem.statusChanged', (event) => { void onWorkItemStatusChanged(event).catch(console.error) })
+    // Task cleanup runs in the runtime, which owns worktrees and sessions.
+    pluginEventBus.on('pullRequest.merged', (event) => { void clientFacade.pluginEvent('pullRequest.merged', event).catch(console.error) })
+    pluginEventBus.on('workItem.statusChanged', (event) => { void clientFacade.pluginEvent('workItem.statusChanged', event).catch(console.error) })
   }
   await initPluginLoader(workItemRegistry, webContents)
-}
-
-export function pruneLegacyBundledPlugins(): void {
-  const db = getRawSqlite()
-  db.prepare(`
-    DELETE FROM plugin_registry
-    WHERE source = 'bundled'
-      AND id IN ('agentkeeper-github', 'agentkeeper-jira', 'github', 'jira', 'agentkeeper-test')
-  `).run()
 }

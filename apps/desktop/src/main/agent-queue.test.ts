@@ -88,10 +88,11 @@ import { spawnPty } from './terminal'
 import { resumeInChat, resumeInTerminal, terminalOwners } from './session-terminal'
 import { homedir } from 'node:os'
 
-import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, setMobileEventNotifier, broadcastStatus } from './agent'
-import { forwardRuntimeEvents } from './runtime-event-forwarding'
+import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, broadcastStatus } from './agent'
+import { subscribe as subscribeRuntimeEvents } from './runtime/events'
+import { forwardRuntimeEvent } from './runtime-event-forwarding'
 
-forwardRuntimeEvents()
+subscribeRuntimeEvents(forwardRuntimeEvent)
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
@@ -302,7 +303,7 @@ describe('queued input on a next-turn harness', () => {
 describe('queue updates for the mobile companion', () => {
   it('pushes each agent queue change as a typed queue message', async () => {
     const pushes: Array<{ sessionId: string; event: { type?: string; messages?: Array<{ text: string }> } }> = []
-    setMobileEventNotifier((sessionId, event) => pushes.push({ sessionId, event: event as never }))
+    const stopPushes = subscribeRuntimeEvents((e) => { if (e.topic === 'mobile.push') pushes.push({ sessionId: e.payload.sessionId, event: e.payload.event as never }) })
     try {
       await start('next-turn', 'mq-1')
       await sendInput('mq-1', 'queued')
@@ -315,7 +316,7 @@ describe('queue updates for the mobile companion', () => {
       expect(texts[0]).toEqual(['queued'])
       expect(texts.at(-1)).toEqual([])
     } finally {
-      setMobileEventNotifier(() => {})
+      stopPushes()
     }
   })
 })
@@ -323,7 +324,7 @@ describe('queue updates for the mobile companion', () => {
 describe('usage-limit updates for the mobile companion', () => {
   it('pushes hold changes as typed usage-limit messages', () => {
     const pushes: Array<{ sessionId: string; event: Record<string, unknown> }> = []
-    setMobileEventNotifier((sessionId, event) => pushes.push({ sessionId, event: event as never }))
+    const stopPushes = subscribeRuntimeEvents((e) => { if (e.topic === 'mobile.push') pushes.push({ sessionId: e.payload.sessionId, event: e.payload.event as never }) })
     try {
       const hold = { sessionId: 's-1', agentLocalId: 'a-1', resetsAt: 1000, windowLabel: '5-hour', autoContinue: false, nextAttemptAt: null }
       broadcastStatus({ sessionId: 's-1', agentLocalId: 'a-1', status: 'idle' })
@@ -335,7 +336,7 @@ describe('usage-limit updates for the mobile companion', () => {
         { sessionId: 's-1', event: { type: 'usage-limit', sessionId: 's-1', agentLocalId: 'a-1', hold: null } },
       ])
     } finally {
-      setMobileEventNotifier(() => {})
+      stopPushes()
     }
   })
 })
@@ -343,7 +344,7 @@ describe('usage-limit updates for the mobile companion', () => {
 describe('status updates for the mobile companion', () => {
   it('pushes agent status, errors and titles as typed status messages', () => {
     const pushes: Array<{ sessionId: string; event: Record<string, unknown> }> = []
-    setMobileEventNotifier((sessionId, event) => pushes.push({ sessionId, event: event as never }))
+    const stopPushes = subscribeRuntimeEvents((e) => { if (e.topic === 'mobile.push') pushes.push({ sessionId: e.payload.sessionId, event: e.payload.event as never }) })
     try {
       broadcastStatus({ sessionId: 's-2', agentLocalId: 'a-2', status: 'error', error: 'boom' })
       broadcastStatus({ sessionId: 's-2', title: 'Fix the build' })
@@ -354,7 +355,7 @@ describe('status updates for the mobile companion', () => {
         { sessionId: 's-2', event: { type: 'status', sessionId: 's-2', agentLocalId: null, status: null, error: null, title: 'Fix the build' } },
       ])
     } finally {
-      setMobileEventNotifier(() => {})
+      stopPushes()
     }
   })
 })

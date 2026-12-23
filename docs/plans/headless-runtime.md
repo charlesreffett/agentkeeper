@@ -1,6 +1,6 @@
 # Headless runtime (`agentkeeperd`)
 
-Status: Phase 0 implemented. Phases 1–6 are design only.
+Status: Phases 0 and 1 implemented. Phases 2–6 are design only.
 
 ## Goal
 
@@ -16,6 +16,15 @@ Split AgentKeeper into one headless **runtime** per machine and any number of
 - Every client connects **directly** to each runtime it uses. Clients never
   relay for other clients. A phone talks to a desktop machine only when it
   connects to that machine's runtime.
+
+## Layout
+
+```
+apps/desktop/  Electron client (+ spawns local runtime)
+apps/runtime/  agentkeeperd — headless runtime
+apps/ios/      iOS client
+packages/core, sdk, cli unchanged
+```
 
 ## Transports
 
@@ -243,3 +252,182 @@ Covered for direct imports only, because a dependency is still coupled:
 | `remote/mcp-server.ts` | `remote/debug-tools.ts` |
 | `plugin-manager.ts` | `plugin-loader.ts` |
 | `plugin-l10n.ts` | `i18n.ts` |
+
+## Phase 1: what landed
+
+The runtime runs as its own process. The desktop starts it, talks to it
+over a private local socket, and routes renderer IPC to it. The preload and
+renderer contract did not change, apart from one new push channel
+(`runtime:status`).
+
+### Where the code lives
+
+- **`apps/runtime` (`@agentkeeper/runtime`)** holds the transport, with no
+  AgentKeeper domain code: NDJSON framing (`framing.ts`), a bidirectional
+  JSON-RPC 2.0 peer (`peer.ts`), the replay ring buffer (`event-log.ts`), the
+  data-folder lock (`lock.ts`), socket and token-file helpers (`socket.ts`),
+  and `RuntimeServer` / `RuntimeClient`. It has no Electron import or
+  dependency; `src/electron-boundary.test.ts` enforces that.
+- **Typed channel lists** live in `apps/desktop/src/shared/runtime-protocol.ts`,
+  not in a `packages/runtime-protocol`. They are derived from
+  `IPC_CHANNELS` / `AgentKeeperApi` in `shared/ipc-contract.ts`, so the
+  contract stays one type definition. A separate package would have to
+  import the desktop's shared folder or duplicate it.
+- **Domain modules stay physically in `apps/desktop/src/main`.** The daemon
+  entry is `main/runtime/daemon.ts`, bundled by electron-vite as
+  `out/main/agentkeeperd.js`. That way better-sqlite3, keytar, and node-pty
+  resolve from the desktop's `node_modules` with the Electron ABI. Moving
+  those files into `apps/runtime` waits for Phase 3's Node-ABI builds (see
+  Deferred).
+
+### Process and transport
+
+- **Spawn.** `main/runtime-process.ts` (`RuntimeSupervisor`) runs
+  `process.execPath out/main/agentkeeperd.js` with `ELECTRON_RUN_AS_NODE=1`.
+  Paths and version are passed as `AGENTKEEPER_RUNTIME_*` variables
+  (`runtime/daemon-env.ts`). The daemon prints `agentkeeperd:ready` or
+  `agentkeeperd:fatal {json}` on stdout. A fatal database error carries the
+  same title and detail that the old in-process startup dialog showed.
+- **Socket.** The default path is `<userData>/runtime/agentkeeperd.sock`. It
+  is created under umask `0177` and then chmodded to `0600`, inside a
+  directory that is `0700` and checked to be owned by the current uid. When
+  that path is longer than 100 bytes (`sun_path` is 104 bytes on macOS and
+  108 on Linux), the socket moves to
+  `$TMPDIR/agentkeeper-<uid>/<sha256(dataDir)[:16]>.sock`, also in a `0700`
+  directory. On Windows it is `\\.\pipe\agentkeeperd-<hash>`. There is no TCP
+  listener.
+- **Peer check.** Node exposes no `SO_PEERCRED` / `getpeereid`. The
+  same-user guarantee therefore comes from the `0700` directory and the
+  `0600` socket. On top of that, every connection must present the token
+  from `agentkeeperd.token` (`0600`, regenerated on each start) in
+  `runtime.hello`. The token is compared in constant time.
+- **Lock.** `agentkeeperd.lock` is created with `wx` and `0600`, and
+  records `{pid, socketPath, startedAt, version}`. A second runtime exits
+  with code 3. A lock whose pid is dead is reclaimed. The lock is also what
+  makes attaching possible: when a live lock exists, the supervisor connects
+  to that socket instead of spawning a new runtime.
+- **Framing.** One JSON message per line, at most 64 MiB. A tagged codec
+  (`$ak`) keeps `Date`, `Uint8Array`, and `undefined` intact, matching what
+  Electron's structured clone delivered before.
+- **Methods.** A method name is the IPC channel string, and the params are
+  the renderer's argument list (181 channels in `RUNTIME_CHANNEL_KEYS`).
+  Calls the desktop makes outside the renderer contract are
+  `internal:<module>.<fn>`, for the modules `pluginStore`, `remoteService`,
+  `remoteTokens`, and `clientFacade`. Calls the runtime makes to the client
+  are `client.browserTool`, `client.workItems`, and the notification
+  `client.closeSessionTabs`. A client advertises the capabilities it
+  serves (`browser`, `workItems`) in `hello`.
+
+### Events, replay, snapshots
+
+- Every bus event (with its Phase 0 seq) is written to a ring buffer of
+  **5000** events (`AGENTKEEPER_RUNTIME_EVENT_BUFFER` overrides this). The
+  buffer is persisted in SQLite tables `runtime_events` and
+  `runtime_event_log_state` (core migration 020). Writes are coalesced on
+  the next macrotask. On restart, seq resumes after the last persisted
+  event.
+- `terminal.data`, `mobile.push`, and `mobile.sessionsChanged` are transient.
+  They advance seq but are not replayed: terminals have their own scrollback,
+  and mobile pushes are live-only.
+- `runtime.subscribe({topics, since})` returns the events after `since`. When
+  `since` is older than the buffer (`gap`) or newer than the runtime's last
+  seq (`unknown-seq`), it returns `snapshot-required` together with a snapshot
+  of pending approvals, live sessions with their agents, and queued messages
+  per session. Live events published during the handshake are held until
+  the reply is sent. The client also deduplicates by seq.
+- If the desktop gets a snapshot after its first connection, it reloads the
+  main renderer, which rebuilds every view from fresh queries, and sends
+  `runtime:status {state:'resynced'}`.
+
+### Lifecycle
+
+- The desktop starts the runtime before it creates the window, and stops it
+  on quit. Quit sends `runtime.shutdown`, falls back to SIGTERM, and sends
+  SIGKILL after 8 seconds. Quit waits for the runtime's own shutdown (prune,
+  cost-ledger flush, run teardown) to finish.
+- The runtime exits when its stdin closes (`exitWithParent`), so killing the
+  desktop does not leave it orphaned. Keep-running-when-closed is not
+  implemented.
+- On a crash, the supervisor restarts the runtime with backoff (250 ms,
+  doubling, capped at 10 s) and reconnects. The client catches up from its
+  last seq. More than 5 crashes in 60 s reports `failed`. The renderer shows
+  a toast for `restarting`, `failed`, `resynced`, and reconnected
+  (`runtime:status`), and invalidates its queries when the runtime is back.
+- Workers that the runtime forks (the usage scan and the debug DB query) exit
+  when their IPC channel disconnects.
+
+### Migration inventory
+
+**Moved to the runtime process** (all of it touches SQLite, harnesses, or
+session state, so it moved together). The handlers are in
+`runtime/handlers.ts`, and startup and shutdown are in
+`runtime/daemon-services.ts`. This covers sessions, agents, queue, approvals,
+projects, project actions, worktrees, task cleanup, roles, agencies, skills,
+commands, plans, progress, policy, workflows, usage, pricing, models,
+drafts, stats, terminals, harnesses and harness updates, diffs, review
+notes, git, fs search, remotes detection, settings writes, reset, and dev
+migrations. It also covers the plugin registry and plugin storage tables
+(`plugin-store.ts`), remote tokens and the audit log (`remote/tokens.ts`),
+the remote service logic (`remote/service.ts`), the debug DB query, harness
+diagnostics, and the event log.
+
+**Stays in the desktop**, because each item needs Electron or a window:
+
+| Stays | Why |
+| --- | --- |
+| Windows, menus, zoom, appearance, file pickers, notifications | Electron UI |
+| Browser pane, CDP host, `browser-tools.ts` executor | Needs `webContents` |
+| Links (`links.ts`) | Native dialogs. It asks the runtime for live dev-server URLs |
+| Voice | Mic, OS speech, keychain-backed keys |
+| App updater | electron-updater |
+| Plugin host, sandbox, loader, native broker, `fs.watch` | Plugin iframes are renderer-hosted. Plugin rows and KV live in the runtime (`pluginStore`) |
+| i18n for menus and dialogs | Native strings. The runtime keeps its own locale and is told about changes |
+| Phone server and MCP server (`mobile-server.ts`, `remote/mcp-server.ts`, `remote/index.ts`, `listener.ts`, TLS identity) | Phase 2 moves them. For now they call the runtime through `remoteService` and `remoteTokens` proxies, the same client the router uses |
+| `remote/debug-tools.ts` (app state, window screenshot) | Window access. DB query and diagnostics go to the runtime |
+| Dev CLI socket (`agentkeeper-cli.sock`) | Plugin dev loop |
+
+**Runtime → client callbacks**:
+
+| Callback | Used by |
+| --- | --- |
+| `client.browserTool(request)` | Agent `browser_*` tools. The tool schemas, URL validation, caller resolution, eval approval, and evidence attach stay in the runtime (`runtime/browser-agent-tools.ts`). Page operations run in the desktop |
+| `client.closeSessionTabs` (notification) | Session close or termination |
+| `client.workItems(op, ...args)` | Work-item providers, which are plugins and run in the desktop |
+
+`main/index.ts` never imports `db/`, `agent.ts`, or the runtime handlers.
+`runtime/electron-boundary.test.ts` asserts this, and the live check also
+confirmed it: only the runtime pid has the database file open.
+
+### Tests
+
+- `apps/runtime`: framing, peer, event-log (replay and snapshot-required),
+  lock contention and stale reclaim, socket and directory permissions, server
+  and client (handshake, auth, replay, reconnect, gap → snapshot), and the
+  Electron boundary. 7 files, 49 tests.
+- Desktop: the boundary guard now also covers the daemon modules and asserts
+  that the desktop graph never reaches `db/`. A handler test checks that the
+  served channels equal `RUNTIME_CHANNEL_KEYS`. An event-store test runs
+  against real SQLite, and `mcp-server.test.ts` runs through the in-process
+  runtime transport.
+
+### Deferred
+
+- **Physical move of domain modules into `apps/runtime`.** This needs
+  Node-ABI native builds (Phase 3). Until then the daemon is built from
+  `apps/desktop/src/main`.
+- **Settings file.** `settings.json` is still read and written by both
+  processes. Reads are not cached, so they are fresh, but the two processes
+  can race on concurrent writes. The single-writer rule covers SQLite only.
+- **Cancelling browser tools.** The runtime does not forward an abort signal
+  to the desktop. A `browser_wait_for` that is interrupted runs until its own
+  timeout.
+- **Plugin secrets.** Plugins still use keytar directly from the desktop.
+- **Remote servers in the runtime.** Phone and MCP servers, pairing, and the
+  `admin` scope are Phase 2.
+- **Named-pipe permissions on Windows.** No ACL is set beyond the defaults,
+  and the token is the only gate.
+- **Peer credentials.** There is no `SO_PEERCRED` check (no Node API). This
+  is covered by the directory and socket modes plus the token, as described
+  above.
+- **Attach is not exposed in the UI.** The lock and socket support it, but
+  the desktop always stops the runtime on quit.

@@ -1,8 +1,17 @@
 import { dialog, shell, type BrowserWindow } from 'electron'
 import { isAllowedBrowserNavigation, normalizeExternalUrl, routeLink } from './navigation-policy'
-import { liveServerUrls } from './project-actions'
+import { runtimeModule } from './runtime-link'
+import type * as ClientFacade from './runtime/client-facade'
 import { settingsStore } from './settings'
 import { t } from './translate'
+
+const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
+
+// Dev servers started by project actions open in the app; when the runtime
+// cannot answer, links fall back to the user's rules alone.
+async function liveServerUrls(): Promise<string[]> {
+  return clientFacade.liveServerUrls().catch(() => [])
+}
 
 const prompting = new Set<number>()
 const cooldowns = new Map<number, number>()
@@ -60,7 +69,7 @@ export interface OpenLinkOptions {
 export async function openLink(win: BrowserWindow, requestedUrl: string, options: OpenLinkOptions): Promise<'in-app' | 'handled'> {
   const url = normalizeExternalUrl(requestedUrl, { allowLocal: true })
   if (!url) return 'handled'
-  const target = routeLink(url, { ...options, rules: settingsStore.get().browser.links, devServerUrls: liveServerUrls() })
+  const target = routeLink(url, { ...options, rules: settingsStore.get().browser.links, devServerUrls: await liveServerUrls() })
   if (target === 'external') {
     await openExternalConfirmed(win, url, options)
     return 'handled'

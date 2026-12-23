@@ -23,6 +23,8 @@ const uiStore = useUIContributionsStore()
 const queryClient = useQueryClient()
 const taskCleanup = useTaskCleanup()
 let cleanupOfferListener: (() => void) | null = null
+let cleanupRuntimeStatus: (() => void) | null = null
+const RUNTIME_TOAST_ID = 'runtime-status'
 
 let cleanupOpenFile: (() => void) | null = null
 let cleanupUiContribution: (() => void) | null = null
@@ -94,6 +96,18 @@ onMounted(async () => {
 
   void window.agentkeeper.plugins.replayUiContributions().catch(console.error)
 
+  cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus((status) => {
+    if (status.state === 'reconnecting') return
+    if (status.state === 'restarting') toast.loading(t('shell.runtime.restarting'), { id: RUNTIME_TOAST_ID })
+    else if (status.state === 'failed') toast.error(t('shell.runtime.failed'), { id: RUNTIME_TOAST_ID, description: status.error, duration: Infinity })
+    else if (status.state === 'resynced') toast.success(t('shell.runtime.resynced'), { id: RUNTIME_TOAST_ID })
+    else {
+      toast.success(t('shell.runtime.reconnected'), { id: RUNTIME_TOAST_ID })
+      // Events published while disconnected were replayed, but queries that
+      // failed during the outage would otherwise stay in their error state.
+      void queryClient.invalidateQueries()
+    }
+  })
   cleanupOfferListener = window.agentkeeper.taskCleanup.onOffer((offer) => {
     toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
   })
@@ -118,6 +132,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   cleanupOfferListener?.()
+  cleanupRuntimeStatus?.()
   closeOpenFileReview()
   cleanupOpenFile?.()
   cleanupUiContribution?.()

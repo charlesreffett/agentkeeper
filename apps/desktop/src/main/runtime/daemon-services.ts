@@ -1,0 +1,113 @@
+import type { RuntimeServer } from '@agentkeeper/runtime'
+import { restoreUsageHolds, setWorkItemRegistry } from '../agent'
+import { approvalBroker } from '../approvals'
+import { warmCapabilities } from '../capabilities'
+import { flush as flushCostLedger, init as initCostLedger } from '../cost-ledger'
+import { runLegacyImport } from '../db/legacy-import'
+import { pruneOrphanedDrafts } from '../drafts'
+import { harnessRegistry, initHarnessDefault } from '../harness'
+import { initializeHarnessUpdates } from '../harness-updates'
+import { warmAvailableModels } from '../models'
+import * as pluginStore from '../plugin-store'
+import { initPricing } from '../pricing'
+import { markInterruptedRuns, stopAllRuns } from '../project-actions'
+import * as remoteService from '../remote/service'
+import * as remoteTokens from '../remote/tokens'
+import { interruptRunningAssignments } from '../session-assignments'
+import { pruneExpiredIfEnabled } from '../session-registry'
+import { settingsStore } from '../settings'
+import { recentProjectsStore } from '../store'
+import { resumeInterruptedCleanups } from '../task-cleanup'
+import { startUsageScanner, stopUsageScanner } from '../usage/scanner'
+import { workflowEngine } from '../workflows/runtime'
+import { reconcileAllWorktrees } from '../worktrees'
+import { CLIENT_CAPABILITIES, CLIENT_METHODS, INTERNAL_METHOD_PREFIX, type RuntimeModuleName } from '../../shared/runtime-protocol'
+import type { BrowserToolRequest } from '../../shared/browser-tools'
+import { setBrowserPort } from './browser-port'
+import { buildBrowserAgentTools } from './browser-agent-tools'
+import * as clientFacade from './client-facade'
+import { emit } from './events'
+import { startRuntimeServices } from './handlers'
+import { workItemRegistryProxy } from './work-items-proxy'
+
+export { createRuntimeHandlers } from './handlers'
+export { sqliteEventStore } from './event-store'
+export { buildRuntimeSnapshot } from './snapshot'
+export { resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
+
+type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>
+
+export function exposedModules(): ModuleTable {
+  return { pluginStore, remoteService, remoteTokens, clientFacade }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function internalFunction(modules: ModuleTable, method: string): ((...args: any[]) => unknown) | null {
+  if (!method.startsWith(INTERNAL_METHOD_PREFIX)) return null
+  const [name, fn] = method.slice(INTERNAL_METHOD_PREFIX.length).split('.')
+  if (!name || !fn || !Object.hasOwn(modules, name)) return null
+  const module = modules[name as RuntimeModuleName]
+  const target = Object.hasOwn(module, fn) ? module[fn] : undefined
+  // Classes such as RemoteError are exported too; only plain functions are callable.
+  return typeof target === 'function' && !/^class\b/.test(Function.prototype.toString.call(target))
+    ? target as (...args: unknown[]) => unknown
+    : null
+}
+
+const BROWSER_TOOL_TIMEOUT_MS = 120_000
+
+/** Capabilities only a client has, reached back over its connection. */
+export function installClientPorts(server: RuntimeServer): void {
+  setBrowserPort({
+    closeSessionTabs(sessionLocalId, owner) {
+      server.clientWith(CLIENT_CAPABILITIES.browser)?.notify(CLIENT_METHODS.closeSessionTabs, [sessionLocalId, owner])
+    },
+    agentTools(callerId) {
+      return buildBrowserAgentTools(callerId, (request: BrowserToolRequest) => {
+        const client = server.clientWith(CLIENT_CAPABILITIES.browser)
+        if (!client) throw new Error('The in-app browser is not available: no AgentKeeper window is connected.') // i18n-ignore: model-facing
+        return client.request(CLIENT_METHODS.browserTool, [request], { timeoutMs: BROWSER_TOOL_TIMEOUT_MS })
+      })
+    },
+  })
+  setWorkItemRegistry(workItemRegistryProxy((op, args) => {
+    const client = server.clientWith(CLIENT_CAPABILITIES.workItems)
+    if (!client) return Promise.reject(new Error('Provider not available')) // i18n-ignore: matches the plugin registry's own error
+    return client.request(CLIENT_METHODS.workItems, [op, ...args])
+  }))
+  remoteTokens.onTokenRevoked((tokenId) => emit('remote.tokenRevoked', { tokenId }))
+}
+
+/** What the desktop's main process used to do at launch for runtime state. */
+export async function startRuntime(userData: string): Promise<void> {
+  interruptRunningAssignments()
+  // Legacy sessions are imported without their ambiguous provider references.
+  runLegacyImport(userData)
+  pruneOrphanedDrafts()
+  // Agents from the last run are gone, so nothing can answer their prompts.
+  approvalBroker.expireStale()
+  markInterruptedRuns()
+  void reconcileAllWorktrees(recentProjectsStore.list().map((p) => p.path))
+    .then(() => resumeInterruptedCleanups())
+    .catch((error) => console.error('[task-cleanup] startup recovery failed:', error))
+  initPricing()
+  initCostLedger(userData)
+  pluginStore.pruneLegacyBundledPlugins()
+  initHarnessDefault(settingsStore.get().harnessId)
+  warmAvailableModels()
+  warmCapabilities()
+  startUsageScanner()
+  startRuntimeServices()
+  restoreUsageHolds()
+  void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
+  initializeHarnessUpdates()
+}
+
+export async function stopRuntime(): Promise<void> {
+  pruneExpiredIfEnabled()
+  flushCostLedger()
+  stopUsageScanner()
+  pluginStore.clearDevPluginRegistry()
+  stopAllRuns()
+  await Promise.allSettled(harnessRegistry.list().map((adapter) => adapter.dispose?.()))
+}

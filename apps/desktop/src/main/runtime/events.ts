@@ -39,6 +39,10 @@ export interface RuntimeTopics {
   'plans.updated': { projectPath: string; id: string }
   'plans.progress': { sessionLocalId: string; planId: string | null }
   'commands.changed': Record<string, never>
+  // Phone pushes, consumed by the mobile server while it lives in the desktop.
+  'mobile.push': { sessionId: string; event: unknown }
+  'mobile.sessionsChanged': Record<string, never>
+  'remote.tokenRevoked': { tokenId: string }
 }
 
 export type RuntimeTopic = keyof RuntimeTopics
@@ -74,3 +78,11 @@ export function subscribe(listener: Listener): () => void {
 export function currentSeq(): number {
   return lastSeq
 }
+
+/** Continues numbering after the last seq a previous runtime persisted. */
+export function resumeSeq(seq: number): void {
+  if (seq > lastSeq) lastSeq = seq
+}
+
+/** High-volume topics a client sees live but never replays. */
+export const TRANSIENT_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['terminal.data', 'mobile.push', 'mobile.sessionsChanged'])

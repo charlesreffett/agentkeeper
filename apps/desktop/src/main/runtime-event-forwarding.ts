@@ -1,6 +1,6 @@
 import { BrowserWindow, Notification } from 'electron'
 import { appWebContents } from './app-web-contents'
-import { subscribe, type RuntimeEvent } from './runtime/events'
+import type { RuntimeEvent } from './runtime/events'
 import { IPC_CHANNELS, type CleanupOffer } from '../shared/ipc-contract'
 
 export function ipcMessageFor(event: RuntimeEvent): [string, ...unknown[]] | null {
@@ -27,6 +27,10 @@ export function ipcMessageFor(event: RuntimeEvent): [string, ...unknown[]] | nul
     case 'plans.updated': return [IPC_CHANNELS.planUpdated, event.payload]
     case 'plans.progress': return [IPC_CHANNELS.progressUpdated, event.payload]
     case 'commands.changed': return [IPC_CHANNELS.commandsChanged]
+    case 'mobile.push':
+    case 'mobile.sessionsChanged':
+    case 'remote.tokenRevoked':
+      return null
   }
 }
 
@@ -46,10 +50,8 @@ function notifyCleanupOffer(offer: CleanupOffer): void {
   notification.show()
 }
 
-export function forwardRuntimeEvents(): () => void {
-  return subscribe((event) => {
-    if (event.topic === 'cleanup.attention') return notifyCleanupOffer(event.payload)
-    const message = ipcMessageFor(event)
-    if (message) sendToApp(...message)
-  })
+export function forwardRuntimeEvent(event: RuntimeEvent): void {
+  if (event.topic === 'cleanup.attention') return notifyCleanupOffer(event.payload)
+  const message = ipcMessageFor(event)
+  if (message) sendToApp(...message)
 }

@@ -17,9 +17,9 @@ import {
 } from '@agentkeeper/sdk'
 import type { WorkItemRegistryFull } from './plugins.js'
 import { appWebContents } from './app-web-contents.js'
-import { getRawSqlite } from './db/index.js'
-import { recentProjectsStore } from './store.js'
-import { detectRemoteSources } from './git.js'
+import { pluginStore } from './plugin-store-client.js'
+import { callRuntime } from './runtime-link.js'
+import { IPC_CHANNELS, type RecentProject, type RemoteSource } from '../shared/ipc-contract'
 import { SandboxedPluginProcess } from './plugin-sandbox.js'
 import type { PluginAuthority } from './plugin-authority.js'
 import { fetchForPlugin } from './plugin-network-broker.js'
@@ -79,6 +79,7 @@ export class PluginHost {
   private proc: SandboxedPluginProcess | null = null
   private port: Electron.MessagePortMain | null = null
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private storageQueue: Promise<unknown> = Promise.resolve()
   private readonly eventListeners = new Map<string, () => void>()
   private readonly uiContributions = new Map<string, UIRegistration>()
   private readonly registeredCommands = new Set<string>()
@@ -286,7 +287,10 @@ export class PluginHost {
 
     try {
       if (this.routeControlMessage(message)) return
-      this.handlePluginMessage(message)
+      void this.handlePluginMessage(message).catch((error: unknown) => {
+        console.error(`[plugin:${this.manifest.id}] message handling failed:`, error)
+        this.deny(message.id, `Host rejected message: ${errorMessage(error)}`)
+      })
     } catch (error) {
       console.error(`[plugin:${this.manifest.id}] message handling failed:`, error)
       this.deny(message.id, `Host rejected message: ${errorMessage(error)}`)
@@ -336,40 +340,46 @@ export class PluginHost {
     return true
   }
 
-  private handlePluginMessage(message: PluginToHostMessage): void {
-    const db = getRawSqlite()
+  /** Storage runs in order, so a capacity check and its write cannot interleave with another write. */
+  private storage<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.storageQueue.then(operation)
+    this.storageQueue = next.catch(() => {})
+    return next
+  }
+
+  private async handlePluginMessage(message: PluginToHostMessage): Promise<void> {
     const pluginId = this.manifest.id
 
     switch (message.type) {
       case 'storage.get': {
-        const row = db.prepare('SELECT value FROM plugin_storage WHERE plugin_id = ? AND key = ?')
-          .get(pluginId, message.key) as { value: string } | undefined
-        this.respond(message.id, row ? JSON.parse(row.value) as unknown : undefined)
+        const value = await this.storage(() => pluginStore.storageGet(pluginId, message.key))
+        this.respond(message.id, value !== undefined ? JSON.parse(value) as unknown : undefined)
         break
       }
       case 'storage.set': {
-        this.assertStorageCapacity(message.key, message.value)
-        db.prepare('INSERT OR REPLACE INTO plugin_storage (plugin_id, key, value) VALUES (?, ?, ?)')
-          .run(pluginId, message.key, message.value)
+        await this.storage(async () => {
+          await this.assertStorageCapacity(message.key, message.value)
+          await pluginStore.storageSet(pluginId, message.key, message.value)
+        })
         this.respond(message.id)
         break
       }
       case 'storage.delete':
-        db.prepare('DELETE FROM plugin_storage WHERE plugin_id = ? AND key = ?').run(pluginId, message.key)
+        await this.storage(() => pluginStore.storageDelete(pluginId, message.key))
         this.respond(message.id)
         break
       case 'storage.list': {
-        const rows = db.prepare('SELECT key FROM plugin_storage WHERE plugin_id = ? LIMIT ?')
-          .all(pluginId, PLUGIN_HOST_LIMITS.storageEntries + 1) as { key: string }[]
-        if (rows.length > PLUGIN_HOST_LIMITS.storageEntries) throw new Error('Plugin storage entry limit exceeded')
-        this.respond(message.id, rows.map((row) => row.key))
+        const keys = await this.storage(() => pluginStore.storageKeys(pluginId, PLUGIN_HOST_LIMITS.storageEntries + 1))
+        if (keys.length > PLUGIN_HOST_LIMITS.storageEntries) throw new Error('Plugin storage entry limit exceeded')
+        this.respond(message.id, keys)
         break
       }
 
       case 'projects.list': {
         if (!this.hasPermission('projects')) { this.deny(message.id, 'Missing projects permission'); break }
-        void Promise.all(recentProjectsStore.list().map(async (project) => {
-          const detected = await detectRemoteSources(project.path)
+        const registered = await callRuntime(IPC_CHANNELS.projectsList) as RecentProject[]
+        void Promise.all(registered.map(async (project) => {
+          const detected = await callRuntime(IPC_CHANNELS.remotesDetect, [project.path]) as RemoteSource[]
           const remotes = detected.length > 0
             ? detected.map((remote) => ({
                 name: remote.remote,
@@ -621,9 +631,8 @@ export class PluginHost {
     throw new Error(reason)
   }
 
-  private assertStorageCapacity(key: string, value: string): void {
-    const db = getRawSqlite()
-    const rows = db.prepare('SELECT key, value FROM plugin_storage WHERE plugin_id = ?').all(this.manifest.id) as Array<{ key: string; value: string }>
+  private async assertStorageCapacity(key: string, value: string): Promise<void> {
+    const rows = await pluginStore.storageEntries(this.manifest.id)
     const withoutCurrent = rows.filter((row) => row.key !== key)
     if (withoutCurrent.length >= PLUGIN_HOST_LIMITS.storageEntries) {
       throw new Error(`Plugin storage entry limit reached (${PLUGIN_HOST_LIMITS.storageEntries})`)
@@ -712,11 +721,9 @@ export class PluginHost {
     } catch (error) {
       console.error(`[plugin:${this.manifest.id}] could not emit unhealthy event:`, error)
     }
-    try {
-      getRawSqlite().prepare('UPDATE plugin_registry SET enabled = 0 WHERE id = ?').run(this.manifest.id)
-    } catch (error) {
+    void pluginStore.registryUpdate(this.manifest.id, { enabled: 0 }).catch((error: unknown) => {
       console.error(`[plugin:${this.manifest.id}] could not persist unhealthy state:`, error)
-    }
+    })
   }
 
   private stopProcess(reason: Error): void {
