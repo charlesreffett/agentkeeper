@@ -516,3 +516,57 @@ the desktop connects to it over SSH.
 - **Project picker**: a remote path is typed, not browsed.
 - **Pairing** (`agentkeeperd pair`) and device keys are not built. SSH
   provides the authentication for remote use.
+
+## Phase 4: identity and routing contract
+
+The desktop holds one connection per runtime: the local one plus every saved
+SSH connection, all in parallel. This section is the contract later work
+builds on.
+
+### Identity
+
+- **`RuntimeId`** names a connection on this desktop. The local runtime is
+  always `local`. A saved SSH connection has an id of the form `rt-xxxxxxxx`
+  that never changes while the connection exists, even when its target is
+  edited.
+- An entity is `(runtimeId, id)`. In the renderer that pair is one opaque
+  string, a **runtime ref**: `<runtimeId>~<raw id or path>`, for example
+  `rt-1a2b3c4d~/home/alice/app`. Sessions, agents, harness session ids,
+  projects, worktrees, plans, approvals, queued messages, terminals, action
+  runs, and cleanup runs are all refs. A Vue Query key, store key, draft, tab,
+  event, notification, or route param made from one can therefore never
+  collide with another runtime's.
+- Names that only mean something inside a scope stay raw: harness, model,
+  role, agency, skill, and MCP server ids, transcript message uuids, and paths
+  relative to a worktree.
+- `apps/desktop/src/shared/runtime-identity.ts` has the only functions that
+  build or take apart a ref: `runtimeRef`, `runtimeOf`, `rawOf`,
+  `displayPath`, and `scopeRef`. `scopeRef(runtimeId, null)` is the "no
+  project" scope of one runtime.
+- The runtime never sees a ref. Its RPC surface, database, and events are
+  unchanged.
+
+### Routing
+
+- `apps/desktop/src/main/runtime-routes.ts` has one entry per runtime channel
+  and one per event topic. An entry says which strings in the arguments,
+  result, or payload are refs. The types require every field whose name looks
+  like an id or a path to be declared as `ref` or `raw`, and a new channel
+  without an entry does not compile.
+- `apps/desktop/src/main/runtime-router.ts` finds the runtime from the refs in
+  the arguments, removes the prefix, calls that runtime, and adds the prefix
+  to the result. A raw id, an unknown runtime, or refs from two runtimes in
+  one call is an error. There is no default runtime and no fallback.
+- Calls that name no entity (harnesses, models, usage, runtime settings) take
+  a `RuntimeId` as their first argument.
+- Runtime events reach the renderer with refs in the payload and the
+  `RuntimeId` as an extra callback argument.
+- Main-process code uses `callRuntime(runtimeId, method, params)` and
+  `runtimeModule(name, runtimeId)`. Plugins and the phone and MCP servers use
+  the local runtime.
+
+### Query keys
+
+The first segment of a runtime-owned query key is the `RuntimeId`; keys for
+this desktop's own data start with `client`. `[runtimeId]` therefore
+invalidates everything from one runtime and nothing else.
