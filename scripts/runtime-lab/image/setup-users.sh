@@ -1,6 +1,7 @@
 #!/bin/sh
 # Creates the lab accounts. Each has its own home (0700), git identity, and
 # clone of the shared demo repository; carol also gets a per-user install.
+# erin is a fresh account the smoke test resets, for first-run checks.
 set -eu
 VERSION=$(cat /opt/agentkeeper/VERSION)
 
@@ -18,7 +19,7 @@ chmod -R a+rX /srv/git
 git config --system --add safe.directory /srv/git/demo.git
 
 uid=1001
-for user in alice bob carol; do
+for user in alice bob carol erin; do
   useradd --create-home --uid "$uid" --shell /bin/bash "$user"
   uid=$((uid + 1))
   chmod 700 "/home/$user"

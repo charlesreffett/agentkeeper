@@ -142,10 +142,19 @@
       "updateFailed": "No se pudo actualizar el proyecto"
     },
     "sessionCount": "{count} sesión | {count} sesiones",
-    "remotePath": "Carpeta en {label}",
-    "remotePathPlaceholder": "/home/usuario/src/proyecto",
-    "addRemotePath": "Añadir carpeta",
-    "remotePathHint": "Esta ventana controla un entorno remoto. Escribe la ruta de un clon en esa máquina."
+    "openRemote": "Abrir proyecto en el servidor",
+    "remoteFolder": {
+      "titleProject": "Abrir un proyecto en el servidor",
+      "titleParent": "Elegir una carpeta principal en el servidor",
+      "titleSource": "Elegir la carpeta de origen en el servidor",
+      "description": "Esta ventana controla el entorno de ejecución de {label}. Las carpetas de este ordenador no están disponibles.",
+      "label": "Carpeta en {label}",
+      "placeholder": "/home/tu/src/proyecto",
+      "hint": "Escribe la ruta completa de un clon en esa máquina. ~ es la carpeta personal de la cuenta con la que te conectaste.",
+      "confirm": "Usar carpeta",
+      "cancel": "Cancelar",
+      "checking": "Comprobando…"
+    }
   },
   "updates": {
     "title": "Actualizaciones",

@@ -8,13 +8,14 @@ Background: [running-a-server.md](running-a-server.md).
 
 ## The lab
 
-`scripts/runtime-lab/` builds a Debian container with sshd and three users:
+`scripts/runtime-lab/` builds a Debian container with sshd and four users:
 
 | User | uid | Install | Notes |
 | --- | --- | --- | --- |
 | alice | 1001 | `/opt/agentkeeper` (on `PATH` through `/usr/local/bin`) | |
 | bob | 1002 | `/opt/agentkeeper` | |
 | carol | 1003 | per user, `~/.agentkeeper/runtime/<version>` (not on `PATH`) | uses the encrypted-file secrets backend |
+| erin | 1004 | `/opt/agentkeeper` | a fresh account; the smoke run deletes her `~/.claude` and runtime data first |
 
 Every user has the git identity `<user> (lab) <user@lab.invalid>`, a clone
 of the shared repository `/srv/git/demo.git` at `~/src/demo`, and a home
@@ -75,7 +76,7 @@ node scripts/runtime-lab/smoke.mjs
 node scripts/runtime-lab/smoke.mjs --container agentkeeper-lab-systemd --prefix lab-sd
 ```
 
-Expected: 14 `PASS` lines and `14/14 checks passed` for each variant. To run
+Expected: 16 `PASS` lines and `16/16 checks passed` for each variant. To run
 one check: `--only kill-9-reconnect-recovery`.
 
 | Check | What it proves |
@@ -94,6 +95,8 @@ one check: `--only kill-9-reconnect-recovery`.
 | settings-revision-conflict | a settings write with an old revision is rejected |
 | cancellation | `$/cancelRequest` and a disconnect abort in-flight work |
 | secrets-encrypted-file | carol's secrets are in a 0600 encrypted file, and the value is not on disk in plaintext |
+| harness-folders-on-first-run | on erin's first run, the harness CLI the runtime starts (a fake `claude`) gets her normal umask, `~/.claude/projects` and `plugins` come out 0755, and a two-turn session works |
+| harness-folders-repaired | with those folders set to 0600, `status` warns with the `chmod` fix, and the next runtime start repairs them to 0700 and logs it |
 
 The desktop side has its own end-to-end script. Run it after `pnpm build`
 with the plain lab running:
@@ -123,8 +126,19 @@ session-streams, approval-round-trip, and switch-back-to-local.
 
 ## 3. Session and approval
 
-1. **Projects → Add**. While connected to a server the dialog asks for a path
-   on the server. Enter `/home/alice/src/demo` and add it.
+1. Choose **New session**. In the draft, click the project button under the
+   message box (**Choose project**), then **New project…**. Expected: a
+   prompt titled **Open a project on the server** that names
+   `alice@agentkeeper-lab`, not the Mac's folder picker.
+   - Enter `/home/alice/nope` → **Use folder**. Expected: "/home/alice/nope
+     does not exist on this runtime's machine", and the prompt stays open.
+   - Enter `/home/alice/src/demo/README.md`. Expected: "… is a file, not a
+     folder".
+   - Enter `~/src/demo` → **Use folder**. Expected: the prompt closes, and the
+     draft's project button reads **demo**.
+   - Open the same menu → **Manage projects…**. Expected: `demo` is listed
+     with `/home/alice/src/demo`, and **Open project on the server** opens the
+     same prompt.
 2. Start a session in `demo`, set the permission mode to **Ask**, and send
    `please run approval`.
 3. Expected: text streams in, then an approval card asks to run `whoami`.
@@ -140,10 +154,12 @@ session-streams, approval-round-trip, and switch-back-to-local.
 
 1. Settings → SSH destination `lab-bob` → **Connect**. Expected: footer shows
    `bob@agentkeeper-lab`. Alice's project and sessions are **not** listed.
-2. Add `/home/bob/src/demo`, then run `please commit`. Expected: `bob (lab)
+2. Add `~/src/demo` the same way (expected path `/home/bob/src/demo`), then
+   run `please commit`. Expected: `bob (lab)
    <bob@lab.invalid>`.
-3. Try to add `/home/alice/src/demo`. Expected: an error (permission denied),
-   because bob cannot read alice's home folder.
+3. Try to add `/home/alice/src/demo`. Expected: "This account cannot open
+   /home/alice/src/demo" in the prompt, because bob cannot read alice's home
+   folder.
 4. On the server:
 
    ```sh

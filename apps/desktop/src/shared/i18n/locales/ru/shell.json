@@ -142,10 +142,19 @@
       "updateFailed": "Не удалось обновить проект"
     },
     "sessionCount": "{count} сеанс | {count} сеанса | {count} сеансов | {count} сеанса",
-    "remotePath": "Папка на {label}",
-    "remotePathPlaceholder": "/home/user/src/project",
-    "addRemotePath": "Добавить папку",
-    "remotePathHint": "Это окно управляет удалённой средой. Укажите путь к клону на той машине."
+    "openRemote": "Открыть проект на сервере",
+    "remoteFolder": {
+      "titleProject": "Открыть проект на сервере",
+      "titleParent": "Выберите родительскую папку на сервере",
+      "titleSource": "Выберите исходную папку на сервере",
+      "description": "Это окно управляет средой выполнения на {label}. Папки этого компьютера недоступны.",
+      "label": "Папка на {label}",
+      "placeholder": "/home/you/src/project",
+      "hint": "Введите полный путь к клону на том компьютере. ~ — домашняя папка учётной записи, под которой вы подключились.",
+      "confirm": "Использовать папку",
+      "cancel": "Отмена",
+      "checking": "Проверка…"
+    }
   },
   "updates": {
     "title": "Обновления",

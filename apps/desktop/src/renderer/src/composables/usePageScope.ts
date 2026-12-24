@@ -62,12 +62,10 @@ export function usePageScope(pageId: string, config: PageScopeConfig = {}) {
     scope.value = next
   }
 
-  /** Add a project via the OS picker, then switch scope to it. */
+  /** Add a project folder, then switch scope to it. */
   async function pickAndAdd_(): Promise<void> {
-    const before = new Set(projects.value.map((p) => p.path))
-    await pickAndAdd()
-    const added = projects.value.find((p) => !before.has(p.path))
-    if (added) setScope(added.path)
+    const added = await pickAndAdd()
+    if (added) setScope(added)
   }
 
   const options = computed<ScopeOption[]>(() => {

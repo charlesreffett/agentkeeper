@@ -16,7 +16,8 @@
     "settings.policy.patternPlaceholder",
     "settings.policy.testPlaceholder",
     "settings.runtime.profilePlaceholder",
-    "settings.runtime.remoteCommandPlaceholder"
+    "settings.runtime.remoteCommandPlaceholder",
+    "shell.projects.remoteFolder.placeholder"
   ],
   "uk": [
     "agencies.addRolePanel.devOps",
@@ -37,7 +38,8 @@
     "settings.policy.patternPlaceholder",
     "settings.policy.testPlaceholder",
     "settings.runtime.profilePlaceholder",
-    "settings.runtime.remoteCommandPlaceholder"
+    "settings.runtime.remoteCommandPlaceholder",
+    "shell.projects.remoteFolder.placeholder"
   ],
   "es": [
     "agencies.addRolePanel.devOps",

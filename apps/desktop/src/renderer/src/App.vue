@@ -14,6 +14,7 @@ import { useLayoutStore } from '@/stores/layout'
 import { useUIContributionsStore } from '@/stores/uiContributions'
 import { queryKeys } from '@/lib/queryKeys'
 import PluginInstallModal from '@/views/plugins/PluginInstallModal.vue'
+import RemoteFolderDialog from '@/components/project/RemoteFolderDialog.vue'
 import type { PluginManifest } from '@agentkeeper/sdk'
 
 const isDev = import.meta.env.DEV
@@ -151,6 +152,7 @@ onUnmounted(() => {
   <Toaster :theme="layoutStore.resolvedTheme" position="bottom-right" />
   <ProjectActionNotices />
   <TaskCleanupDialog />
+  <RemoteFolderDialog />
   <PluginInstallModal
     v-if="openFileManifest"
     :open="true"

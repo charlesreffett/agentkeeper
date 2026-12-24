@@ -295,7 +295,8 @@
     "current": "corriente",
     "worktreeTag": "árbol de trabajo",
     "worktreeHint": "Se ejecuta en un árbol de trabajo de Git aislado.",
-    "worktree": "Árbol de trabajo"
+    "worktree": "Árbol de trabajo",
+    "manageProjects": "Gestionar proyectos…"
   },
   "tool": {
     "running": "Corriendo…",

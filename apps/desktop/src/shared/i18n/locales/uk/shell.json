@@ -142,10 +142,19 @@
       "updateFailed": "Продовжити оновлення проекту"
     },
     "sessionCount": "{count} сесія | {count} сеанси | {count} сеансів | {count} сеанси",
-    "remotePath": "Тека на {label}",
-    "remotePathPlaceholder": "/home/user/src/project",
-    "addRemotePath": "Додати теку",
-    "remotePathHint": "Це вікно керує віддаленим середовищем. Вкажіть шлях до клону на тій машині."
+    "openRemote": "Відкрити проєкт на сервері",
+    "remoteFolder": {
+      "titleProject": "Відкрити проєкт на сервері",
+      "titleParent": "Виберіть батьківську теку на сервері",
+      "titleSource": "Виберіть вихідну теку на сервері",
+      "description": "Це вікно керує середовищем виконання на {label}. Теки цього комп’ютера недоступні.",
+      "label": "Тека на {label}",
+      "placeholder": "/home/you/src/project",
+      "hint": "Введіть повний шлях до клону на тому комп’ютері. ~ — домашня тека облікового запису, під яким ви підключилися.",
+      "confirm": "Використати теку",
+      "cancel": "Скасувати",
+      "checking": "Перевірка…"
+    }
   },
   "updates": {
     "title": "Оновлення",

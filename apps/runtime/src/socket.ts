@@ -67,18 +67,16 @@ export async function listenPrivate(server: net.Server, socketPath: string, plat
       fs.rmSync(socketPath, { force: true })
     }
   }
-  const previous = platform === 'win32' ? null : process.umask(0o177)
-  try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(socketPath, () => {
-        server.off('error', reject)
-        resolve()
-      })
+  // No process.umask() here: it is process-wide and would leak into every
+  // child spawned while listen is pending (a harness CLI then creates its own
+  // folders as 0600). The 0700 directory already keeps other users out.
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(socketPath, () => {
+      server.off('error', reject)
+      resolve()
     })
-  } finally {
-    if (previous !== null) process.umask(previous)
-  }
+  })
   if (platform !== 'win32') fs.chmodSync(socketPath, 0o600)
 }
 

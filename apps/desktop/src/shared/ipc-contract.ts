@@ -1773,6 +1773,10 @@ export interface RuntimeStatus {
 }
 
 /** The runtime this desktop is driving, for the runtime status UI. */
+export type ProjectFolderCheck =
+  | { ok: true; path: string }
+  | { ok: false; path: string; error: string }
+
 export interface RuntimeConnectionInfo {
   connection: RuntimeConnectionSetting
   /** `Local`, or `alice@host (work)` once a remote runtime answered. */
@@ -1818,6 +1822,8 @@ export interface AgentKeeperApi {
     getFocused: () => Promise<RecentProject | null>
     setFocused: (path: string | null) => Promise<void>
     pickFolder: () => Promise<string | null>
+    /** Checks a typed path on the runtime's machine; `~` expands to the runtime account's home. */
+    checkFolder: (path: string) => Promise<ProjectFolderCheck>
     create: (params: CreateProjectParams) => Promise<RecentProject>
     getPinnedBranches: (path: string) => Promise<string[]>
     setPinnedBranches: (path: string, branches: string[]) => Promise<void>
@@ -2250,6 +2256,7 @@ export const IPC_CHANNELS = {
   projectsGetFocused: 'projects:getFocused',
   projectsSetFocused: 'projects:setFocused',
   projectsPickFolder: 'projects:pickFolder',
+  projectsCheckFolder: 'projects:check-folder',
   projectsCreate: 'projects:create',
   projectsRename: 'projects:rename',
   projectsUpdate: 'projects:update',

@@ -295,7 +295,8 @@
     "current": "струм",
     "worktreeTag": "Увійти",
     "worktreeHint": "Запуск у ізольованій робочій дереві git",
-    "worktree": "Мапа"
+    "worktree": "Мапа",
+    "manageProjects": "Керування проєктами…"
   },
   "tool": {
     "running": "Запуск",

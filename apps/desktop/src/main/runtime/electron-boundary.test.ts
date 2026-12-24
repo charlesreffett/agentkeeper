@@ -39,6 +39,7 @@ const RUNTIME_MODULES = [
   'runtime/daemon.ts',
   'runtime/cli.ts',
   'runtime/request-context.ts',
+  'runtime/harness-folders.ts',
   'harness/stub.ts',
   'secrets-file.ts',
   'runtime/daemon-services.ts',

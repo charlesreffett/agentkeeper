@@ -295,7 +295,8 @@
     "current": "actuelle",
     "worktreeTag": "arbre de travail",
     "worktreeHint": "Exécuter dans un arbre de travail git isolé",
-    "worktree": "Arbre de travail"
+    "worktree": "Arbre de travail",
+    "manageProjects": "Gérer les projets…"
   },
   "tool": {
     "running": "Exécution…",

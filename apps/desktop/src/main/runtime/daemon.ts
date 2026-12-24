@@ -19,6 +19,7 @@ import {
   type RuntimeInstanceInfo,
   type RuntimeLock,
 } from '@agentkeeper/runtime'
+import { describeRepairs, repairHarnessFolders } from './harness-folders'
 import { withRequestSignal } from './request-context'
 import { readDaemonConfig, RUNTIME_STDOUT, type RuntimeFatal } from './daemon-env'
 import { configureRuntimeEnvironment } from './environment'
@@ -95,6 +96,7 @@ async function main(): Promise<void> {
   // A runtime killed with SIGKILL leaves its token behind; a client must not
   // pair that token with this runtime's socket while startup is under way.
   fs.rmSync(path.join(dir, TOKEN_FILE), { force: true })
+  for (const line of describeRepairs(repairHarnessFolders())) console.warn(line)
 
   // Imported after the environment is configured: these modules read runtime
   // paths and settings as they load.

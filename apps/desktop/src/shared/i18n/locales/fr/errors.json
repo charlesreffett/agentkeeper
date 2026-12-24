@@ -97,7 +97,6 @@
   },
   "ipc": {
     "projectNameIsRequired": "Le nom du projet est obligatoire",
-    "sourceFolderMustBeADirectory": "Le dossier source doit être un répertoire",
     "directoryAlreadyExists": "Le répertoire existe déjà : {projectPath}",
     "pluginDeveloperModeIsDisabled": "Le mode développeur des plugins est désactivé",
     "pluginInstallationCancelled": "Installation du plugin annulée",
@@ -111,7 +110,13 @@
     "fileOutsideProject": "Seuls les fichiers d’un projet enregistré ou de l’un de ses arbres de travail peuvent être ouverts.",
     "planNotFound": "Plan « {planId} » introuvable.",
     "retentionMustBeAPositiveWhole": "La durée de conservation doit être un nombre entier positif de jours ou null",
-    "doesNotProvideAnAuthenticationAction": "{name} ne propose pas d’action d’authentification."
+    "doesNotProvideAnAuthenticationAction": "{name} ne propose pas d’action d’authentification.",
+    "folderPathRequired": "Saisissez le chemin d’un dossier",
+    "folderPathMustBeAbsolute": "Saisissez un chemin complet comme /home/vous/src/projet, et non {path}",
+    "folderIsNotADirectory": "{path} est un fichier, pas un dossier",
+    "folderDoesNotExist": "{path} n’existe pas sur la machine de ce runtime",
+    "folderIsNotReadable": "Ce compte ne peut pas ouvrir {path}",
+    "folderPickerNeedsLocalRuntime": "Cette fenêtre pilote un runtime distant : les dossiers de cet ordinateur ne peuvent pas être utilisés. Saisissez un chemin sur la machine distante."
   },
   "orchestrator": {
     "restrictedDelegationTarget": "Une conversation principale restreinte ne peut pas déléguer à un autre moteur tant qu’une application équivalente des autorisations n’est pas garantie.",

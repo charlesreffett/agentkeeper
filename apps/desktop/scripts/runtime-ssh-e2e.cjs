@@ -76,10 +76,37 @@ async function main() {
     if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, 'remote-shell.png') }) }
 
     const projectPath = `/home/${user}/src/demo`
-    await page.evaluate((p) => window.agentkeeper.projects.add(p), projectPath)
-    const projects = await page.evaluate(() => window.agentkeeper.projects.list())
-    assert(JSON.stringify(projects).includes(projectPath), `remote project not registered: ${JSON.stringify(projects)}`)
-    pass('remote-project-path', `${projectPath} registered on the remote runtime`)
+    await page.evaluate((p) => window.agentkeeper.projects.remove(p).catch(() => {}), projectPath)
+    const nativePicker = await page.evaluate(() => window.agentkeeper.projects.pickFolder().then(() => 'opened', (e) => e.message))
+    assert.match(nativePicker, /remote runtime/, `native folder picker should refuse while remote: ${nativePicker}`)
+
+    // Add the project the way a user would: from a draft session's project picker.
+    await page.getByRole('button', { name: 'New session' }).first().click()
+    await page.getByTestId('launch-project').click()
+    await page.getByTestId('launch-new-project').click()
+    const prompt = page.getByTestId('remote-folder-dialog')
+    await prompt.waitFor({ timeout: 10_000 })
+    assert((await prompt.innerText()).includes(remote.label), 'prompt does not name the runtime')
+    await page.getByTestId('remote-folder-path').fill(`/home/${user}/does-not-exist`)
+    await page.getByTestId('remote-folder-confirm').click()
+    const missing = (await page.getByTestId('remote-folder-error').innerText({ timeout: 10_000 })).trim()
+    assert.match(missing, /does not exist/, missing)
+    await page.getByTestId('remote-folder-path').fill('~/src/demo')
+    await page.getByTestId('remote-folder-confirm').click()
+    await prompt.waitFor({ state: 'hidden', timeout: 15_000 })
+    await waitFor(page, async (p) => (await window.agentkeeper.projects.list()).some((x) => x.path === p), projectPath)
+    await page.getByTestId('launch-project').filter({ hasText: 'demo' }).waitFor({ timeout: 10_000 })
+    if (shots) await page.screenshot({ path: path.join(shots, 'remote-project-added.png') })
+    pass('remote-project-from-draft', `"${missing}" for a missing path; ~/src/demo added as ${projectPath} and chosen for the draft; native picker refused`)
+
+    await page.getByTestId('launch-project').click()
+    await page.getByTestId('launch-manage-projects').click()
+    await page.getByTestId('project-open').click()
+    await prompt.waitFor({ timeout: 10_000 })
+    await prompt.getByRole('button', { name: 'Cancel' }).click()
+    await prompt.waitFor({ state: 'hidden', timeout: 10_000 })
+    pass('manage-projects-from-draft', 'Manage projects opens from the draft picker and its Open button asks for a server path')
+    await page.mouse.click(5, 5)
 
     await page.evaluate(() => {
       window.__events = []

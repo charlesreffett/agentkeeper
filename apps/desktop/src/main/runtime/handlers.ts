@@ -53,6 +53,7 @@ import { harnessSecrets } from '../secrets'
 import { settingsStore } from '../settings'
 import { RUNTIME_SETTINGS_METHODS, type RuntimeSettingsUpdate } from '../../shared/settings-ownership'
 import { InternalError, t } from '../translate'
+import { checkProjectFolder, requireProjectFolder } from '../project-folder'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from '../worktrees'
 import { dismissCleanupOffer, executeCleanup, listCleanupOffers, listCleanupRuns, listManagedWorktrees, previewCleanup } from '../task-cleanup'
 import type { CleanupOptions, CleanupScope } from '../../shared/ipc-contract'
@@ -176,8 +177,10 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.harnessUpdatesGetState, () => getHarnessUpdatesState())
   handle(IPC_CHANNELS.harnessUpdatesCheck, () => checkHarnessUpdates())
   handle(IPC_CHANNELS.harnessUpdatesRun, (harnessId: string) => { return updateHarness(String(harnessId)) })
-  handle(IPC_CHANNELS.projectsAdd, async (projectPath: string) => {
+  handle(IPC_CHANNELS.projectsCheckFolder, (folder: string) => checkProjectFolder(folder))
+  handle(IPC_CHANNELS.projectsAdd, async (requested: string) => {
     try {
+      const projectPath = await requireProjectFolder(requested)
       const remotes = await detectProjectRemotes(projectPath)
       const existing = recentProjectsStore.list().find((p) => p.path === projectPath)
       const project: RecentProject = {
@@ -226,8 +229,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     try {
       const trimmedName = name.trim()
       if (!trimmedName) throw new Error(t('errors.ipc.projectNameIsRequired'))
-      const stats = await fs.stat(sourcePath)
-      if (!stats.isDirectory()) throw new Error(t('errors.ipc.sourceFolderMustBeADirectory'))
+      sourcePath = await requireProjectFolder(sourcePath)
       const remotes = await detectProjectRemotes(sourcePath)
       return recentProjectsStore.update(oldPath, {
         path: sourcePath,

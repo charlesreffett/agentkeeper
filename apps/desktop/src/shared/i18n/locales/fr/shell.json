@@ -142,10 +142,19 @@
       "updateFailed": "Impossible de mettre à jour le projet"
     },
     "sessionCount": "{count} session | {count} sessions",
-    "remotePath": "Dossier sur {label}",
-    "remotePathPlaceholder": "/home/vous/src/projet",
-    "addRemotePath": "Ajouter le dossier",
-    "remotePathHint": "Cette fenêtre pilote un environnement distant. Saisissez le chemin d’un clone sur cette machine."
+    "openRemote": "Ouvrir un projet sur le serveur",
+    "remoteFolder": {
+      "titleProject": "Ouvrir un projet sur le serveur",
+      "titleParent": "Choisir un dossier parent sur le serveur",
+      "titleSource": "Choisir le dossier source sur le serveur",
+      "description": "Cette fenêtre pilote le runtime de {label}. Les dossiers de cet ordinateur ne sont pas disponibles.",
+      "label": "Dossier sur {label}",
+      "placeholder": "/home/vous/src/projet",
+      "hint": "Saisissez le chemin complet d’un clone sur cette machine. ~ désigne le dossier personnel du compte utilisé pour la connexion.",
+      "confirm": "Utiliser ce dossier",
+      "cancel": "Annuler",
+      "checking": "Vérification…"
+    }
   },
   "updates": {
     "title": "Mises à jour",

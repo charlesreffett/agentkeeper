@@ -97,7 +97,6 @@
   },
   "ipc": {
     "projectNameIsRequired": "Se requiere el nombre del proyecto",
-    "sourceFolderMustBeADirectory": "Carpeta de origen debe ser un directorio",
     "directoryAlreadyExists": "El directorio ya existe: {projectPath}",
     "pluginDeveloperModeIsDisabled": "El modo desarrollador de complementos está desactivado",
     "pluginInstallationCancelled": "Instalación del complemento cancelada",
@@ -111,7 +110,13 @@
     "fileOutsideProject": "Solo se pueden abrir archivos de un proyecto registrado o de uno de sus árboles de trabajo.",
     "planNotFound": "Plan \"{planId}\" no encontrado.",
     "retentionMustBeAPositiveWhole": "La retención debe ser un número entero positivo de días o nulo",
-    "doesNotProvideAnAuthenticationAction": "{name} no proporciona una acción de autenticación."
+    "doesNotProvideAnAuthenticationAction": "{name} no proporciona una acción de autenticación.",
+    "folderPathRequired": "Escribe la ruta de una carpeta",
+    "folderPathMustBeAbsolute": "Escribe una ruta completa como /home/tu/src/proyecto, no {path}",
+    "folderIsNotADirectory": "{path} es un archivo, no una carpeta",
+    "folderDoesNotExist": "{path} no existe en la máquina de este entorno de ejecución",
+    "folderIsNotReadable": "Esta cuenta no puede abrir {path}",
+    "folderPickerNeedsLocalRuntime": "Esta ventana controla un entorno de ejecución remoto, así que no se pueden usar carpetas de este ordenador. Escribe una ruta de la máquina remota."
   },
   "orchestrator": {
     "restrictedDelegationTarget": "Un chat principal restringido no puede delegar entre entornos de ejecución hasta que se garantice una aplicación equivalente de los permisos.",

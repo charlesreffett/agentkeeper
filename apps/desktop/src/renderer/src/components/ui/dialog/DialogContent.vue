@@ -2,7 +2,8 @@
 import { inject, onMounted, onUnmounted, type Ref } from 'vue'
 import { cn } from '@/lib/utils'
 
-const props = defineProps<{ class?: string }>()
+// overlayClass lifts a dialog that can open on top of another one.
+const props = defineProps<{ class?: string; overlayClass?: string }>()
 const open = inject<Ref<boolean>>('dialogOpen')!
 
 function close() { open.value = false }
@@ -21,7 +22,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center">
+    <div v-if="open" :class="cn('fixed inset-0 z-50 flex items-center justify-center', props.overlayClass)">
       <div class="fixed inset-0 bg-black/20 backdrop-blur-md" @click="close" />
       <div
         :class="cn('relative z-50 grid w-full max-w-md max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-lg border border-popover-border bg-popover p-6 shadow-dialog mx-4', props.class)"

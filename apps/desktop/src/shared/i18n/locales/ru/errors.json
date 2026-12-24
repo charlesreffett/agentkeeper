@@ -97,7 +97,6 @@
   },
   "ipc": {
     "projectNameIsRequired": "Укажите название проекта.",
-    "sourceFolderMustBeADirectory": "Исходная папка должна быть каталогом",
     "directoryAlreadyExists": "Каталог уже существует: {projectPath}.",
     "pluginDeveloperModeIsDisabled": "Режим разработчика плагина отключен.",
     "pluginInstallationCancelled": "Установка плагина отменена",
@@ -111,7 +110,13 @@
     "fileOutsideProject": "Можно открывать только файлы зарегистрированного проекта или его рабочих деревьев.",
     "planNotFound": "План «{planId}» не найден.",
     "retentionMustBeAPositiveWhole": "Срок хранения должен быть положительным целым числом дней или нулевым.",
-    "doesNotProvideAnAuthenticationAction": "{name} не обеспечивает действие аутентификации."
+    "doesNotProvideAnAuthenticationAction": "{name} не обеспечивает действие аутентификации.",
+    "folderPathRequired": "Введите путь к папке",
+    "folderPathMustBeAbsolute": "Введите полный путь, например /home/you/src/project, а не {path}",
+    "folderIsNotADirectory": "{path} — это файл, а не папка",
+    "folderDoesNotExist": "{path} не существует на компьютере этой среды выполнения",
+    "folderIsNotReadable": "Эта учётная запись не может открыть {path}",
+    "folderPickerNeedsLocalRuntime": "Это окно управляет удалённой средой выполнения, поэтому папки этого компьютера использовать нельзя. Введите путь на удалённом компьютере."
   },
   "orchestrator": {
     "restrictedDelegationTarget": "Родительский чат с ограничениями не может делегировать работу другой среде выполнения, пока не обеспечен эквивалентный контроль разрешений.",

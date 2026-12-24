@@ -22,6 +22,7 @@ import MessageInput from '@/components/MessageInput.vue'
 import QueuedMessages from '@/components/QueuedMessages.vue'
 import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
 import SessionLaunchContext from '@/components/SessionLaunchContext.vue'
+import ProjectManagerDialog from '@/components/ProjectManagerDialog.vue'
 import SessionControlPicker from '@/components/SessionControlPicker.vue'
 import SessionLanguagePicker from '@/components/SessionLanguagePicker.vue'
 import { useSessionLanguage } from '@/composables/useSessionLanguage'
@@ -292,11 +293,17 @@ async function changeContext(path: string): Promise<void> {
   void router.push(`/sessions/${localId}`)
 }
 
+const manageProjectsOpen = ref(false)
+
 async function pickContextProject(): Promise<void> {
-  const before = new Set(projects.value.map((p) => p.path))
-  await pickAndAdd()
-  const added = projects.value.find((p) => !before.has(p.path))
-  if (added) void changeContext(added.path)
+  let added: string | null
+  try {
+    added = await pickAndAdd()
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : String(error))
+    return
+  }
+  if (added) void changeContext(added)
 }
 
 // ─── Scroll tracking ────────────────────────────────────────────────────────
@@ -1351,7 +1358,9 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             @update:branch="(value) => { if (draftCfg) { draftCfg.branch = value; draftCfg.branchTouched = true } }"
             @update:use-worktree="(value) => { if (draftCfg) draftCfg.useWorktree = value }"
             @new-project="pickContextProject"
+            @manage-projects="manageProjectsOpen = true"
           />
+          <ProjectManagerDialog v-model:open="manageProjectsOpen" />
         </template>
         <template v-if="agenciesBlocked" #notice>
           <span class="min-w-0 text-[11px] text-destructive">

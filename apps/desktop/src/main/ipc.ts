@@ -56,7 +56,14 @@ import type * as RemoteTokens from './remote/tokens'
 const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
 const remoteTokens = runtimeModule<typeof RemoteTokens>('remoteTokens')
 
+// Folders chosen here are on this machine; a remote runtime would register a
+// path that does not exist on its side.
+function assertLocalRuntime(): void {
+  if (clientSettings.get().runtimeConnection.kind !== 'local') throw new Error(t('errors.ipc.folderPickerNeedsLocalRuntime'))
+}
+
 async function pickProject(): Promise<RecentProject | null> {
+  assertLocalRuntime()
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
   const result = win
     ? await dialog.showOpenDialog(win, {
@@ -130,6 +137,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     shell.showItemInFolder(projectPath)
   })
   ipcMain.handle(IPC_CHANNELS.projectsPickFolder, async () => {
+    assertLocalRuntime()
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const result = win
       ? await dialog.showOpenDialog(win, { properties: ['openDirectory'] })

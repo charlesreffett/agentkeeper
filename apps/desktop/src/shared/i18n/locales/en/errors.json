@@ -97,7 +97,6 @@
   },
   "ipc": {
     "projectNameIsRequired": "Project name is required",
-    "sourceFolderMustBeADirectory": "Source folder must be a directory",
     "directoryAlreadyExists": "Directory already exists: {projectPath}",
     "pluginDeveloperModeIsDisabled": "Plugin developer mode is disabled",
     "pluginInstallationCancelled": "Plugin installation cancelled",
@@ -111,7 +110,13 @@
     "fileOutsideProject": "Only files in a registered project or one of its worktrees can be opened.",
     "planNotFound": "Plan \"{planId}\" not found.",
     "retentionMustBeAPositiveWhole": "Retention must be a positive whole number of days or null",
-    "doesNotProvideAnAuthenticationAction": "{name} does not provide an authentication action."
+    "doesNotProvideAnAuthenticationAction": "{name} does not provide an authentication action.",
+    "folderPathRequired": "Enter a folder path",
+    "folderPathMustBeAbsolute": "Enter a full path such as /home/you/src/project, not {path}",
+    "folderIsNotADirectory": "{path} is a file, not a folder",
+    "folderDoesNotExist": "{path} does not exist on this runtime's machine",
+    "folderIsNotReadable": "This account cannot open {path}",
+    "folderPickerNeedsLocalRuntime": "This window drives a remote runtime, so folders on this computer cannot be used. Enter a path on the remote machine."
   },
   "orchestrator": {
     "restrictedDelegationTarget": "A restricted parent cannot delegate across harnesses until equivalent permission enforcement is available.",

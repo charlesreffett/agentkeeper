@@ -29,6 +29,7 @@ import {
   type Launcher,
 } from '@agentkeeper/runtime'
 import { RUNTIME_ENV } from './daemon-env'
+import { describeRepairs, repairHarnessFolders } from './harness-folders'
 
 // Everything here is a command-line tool for server operators; its output
 // is English, like the systemd and SSH tooling around it.
@@ -190,9 +191,11 @@ async function main(argv: string[]): Promise<void> {
       if (!status) {
         if (args.flags.has('json')) process.stdout.write(`${JSON.stringify({ running: false, profile: paths.profile, dataDir: paths.dataDir, socketPath: paths.socketPath })}\n`)
         else process.stdout.write(`not running\nprofile:   ${paths.profile}\ndata dir:  ${paths.dataDir}\nsocket:    ${paths.socketPath}\n`) // i18n-ignore: operator CLI output
+        for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
         process.exit(3)
       }
       process.stdout.write(args.flags.has('json') ? `${JSON.stringify({ running: true, ...status })}\n` : `${formatStatus(status)}\n`)
+      for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
       return
     }
     case 'stop': {

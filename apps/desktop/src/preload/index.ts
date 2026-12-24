@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
   type RuntimeStatus,
+  type ProjectFolderCheck,
   type RuntimeConnectionInfo,
   type RuntimeConnectionSetting,
   type SessionTerminal,
@@ -223,6 +224,7 @@ const api: AgentKeeperApi = {
     setFocused: (projectPath: string | null) =>
       invoke(IPC_CHANNELS.projectsSetFocused, projectPath) as Promise<void>,
     pickFolder: () => invoke(IPC_CHANNELS.projectsPickFolder) as Promise<string | null>,
+    checkFolder: (folder: string) => invoke(IPC_CHANNELS.projectsCheckFolder, folder) as Promise<ProjectFolderCheck>,
     create: (params: CreateProjectParams) =>
       invoke(IPC_CHANNELS.projectsCreate, params) as Promise<RecentProject>,
     getPinnedBranches: (projectPath: string) =>

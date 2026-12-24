@@ -6,7 +6,7 @@
 #   lab.sh stop [--systemd]             stop and remove the container
 #   lab.sh reset [--systemd]            stop, then delete lab state (keys, known_hosts)
 #   lab.sh add-key FILE.pub             authorize another public key for every lab user
-#   lab.sh ssh USER [--systemd] [CMD]   ssh in as alice, bob, or carol
+#   lab.sh ssh USER [--systemd] [CMD]   ssh in as alice, bob, carol, or erin
 #   lab.sh status                       show containers and per-user runtimes
 #
 # --real builds without the stub harness, for real Claude/Codex logins.
@@ -45,6 +45,8 @@ Host lab-bob lab-sd-bob
   User bob
 Host lab-carol lab-sd-carol
   User carol
+Host lab-erin lab-sd-erin
+  User erin
 # ssh takes the first value it finds, so the systemd lab's port comes first.
 Host lab-sd-*
   Port 2223
@@ -103,7 +105,7 @@ case "$command" in
     ensure_key
     grep -qF "$(cat "$file")" "$STATE/authorized_keys" || cat "$file" >> "$STATE/authorized_keys"
     docker exec "$NAME" /usr/local/sbin/install-keys.sh 2>/dev/null || echo "(container not running; the key is installed on next start)"
-    echo "authorized $(cut -d' ' -f3- "$file") for alice, bob, and carol"
+    echo "authorized $(cut -d' ' -f3- "$file") for every lab user"
     ;;
   ssh)
     user=${1:?usage: lab.sh ssh USER [CMD]}; shift
@@ -112,7 +114,7 @@ case "$command" in
     ;;
   status)
     docker ps --filter name=agentkeeper-lab --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
-    for user in alice bob carol; do
+    for user in alice bob carol erin; do
       echo "== $user"; ssh -F "$STATE/ssh_config" "$PREFIX-$user" 'agentkeeperd status' 2>&1 | sed 's/^/   /' || true
     done
     ;;

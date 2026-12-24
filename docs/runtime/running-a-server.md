@@ -134,12 +134,29 @@ back. Only one runtime is open at a time.
 The desktop runs the system `ssh`, so your `~/.ssh/config`, agent, and
 `known_hosts` apply. Connect once in a terminal first to accept the host key.
 
-When you add a project while connected to a server, type the path on the
-server (for example `/home/alice/src/api`). Clone it there first:
+### Adding a project on the server
+
+Projects live on the server, so clone them there first:
 
 ```sh
 ssh alice@box 'git clone git@github.com:acme/api.git ~/src/api'
 ```
+
+While connected to a server, every place that adds or picks a project folder
+asks for a path on the server instead of opening the Mac's folder picker:
+
+- **New session** → the project button under the message box (it reads
+  **Choose project** in a new draft) → **New project…**. The prompt names
+  the server (`Folder on alice@box`). Enter `~/src/api` or
+  `/home/alice/src/api` and choose **Use folder**. The runtime checks that
+  the folder exists and is a folder this account can open, and shows the
+  reason if it is not. `~` is the home folder of the account you connected as.
+- The same menu has **Manage projects…**, which opens the project list. Its
+  **Open project on the server** button asks for a path the same way, as do
+  **Browse…** for a new project's parent folder and the folder button in
+  **Edit project**.
+- On pages with a **Working in** menu (Skills, Commands, Roles, and others),
+  **New project…** and **Manage projects…** work the same way.
 
 If the connection drops, the desktop reconnects with backoff (0.5 s, doubling
 to 30 s). It then replays every event it missed, so streaming transcripts and
@@ -312,3 +329,5 @@ rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and
 | Status says running but the desktop shows "runtime identity" errors | Another process answers on the socket, or the token changed. `agentkeeperd stop`, then reconnect. |
 | Secrets use the encrypted file even though a keychain exists | keytar could not reach the Secret Service (no D-Bus session over SSH). That is expected on servers. Set `AGENTKEEPER_SECRETS_BACKEND=keytar` only if a session bus is available. |
 | Nothing in the log after a crash | Look in the journal for systemd services, since stderr goes there. |
+| The first turn of a Claude session works, the second fails with "No conversation found with session ID" | Claude Code could not write its transcript because `~/.claude/projects` is mode `drw-------`. Runtimes built before this fix set a 0177 umask at startup, and Claude inherited it. Check with `stat -c '%A %n' ~/.claude/projects ~/.claude/plugins`, then fix it with `chmod 700 ~/.claude/projects ~/.claude/plugins`. A fixed runtime repairs these folders when it starts and logs `repaired …`, and `agentkeeperd status` prints a warning while any are broken. Sessions that failed this way cannot be resumed. Start a new one. |
+| "This window drives a remote runtime, so folders on this computer cannot be used" | Something asked for the Mac's folder picker while you were connected to a server. Enter a path on the server in the prompt instead. See [Adding a project on the server](#adding-a-project-on-the-server). |

@@ -142,10 +142,19 @@
       "updateFailed": "Failed to update project"
     },
     "sessionCount": "{count} session | {count} sessions",
-    "remotePath": "Folder on {label}",
-    "remotePathPlaceholder": "/home/you/src/project",
-    "addRemotePath": "Add folder",
-    "remotePathHint": "This window drives a remote runtime. Enter the path of a clone on that machine."
+    "openRemote": "Open project on the server",
+    "remoteFolder": {
+      "titleProject": "Open a project on the server",
+      "titleParent": "Choose a parent folder on the server",
+      "titleSource": "Choose the source folder on the server",
+      "description": "This window drives the runtime on {label}. Folders on this computer are not available.",
+      "label": "Folder on {label}",
+      "placeholder": "/home/you/src/project",
+      "hint": "Enter the full path of a clone on that machine. ~ means the home folder of the account you connected as.",
+      "confirm": "Use folder",
+      "cancel": "Cancel",
+      "checking": "Checking…"
+    }
   },
   "updates": {
     "title": "Updates",

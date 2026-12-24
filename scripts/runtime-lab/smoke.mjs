@@ -386,6 +386,76 @@ await check('secrets-encrypted-file', async () => {
   return `backend encrypted-file; ${modes.join(', ')}; value not on disk in plaintext`
 })
 
+// erin is reset before these checks, so this is a first run with no ~/.claude.
+// A fake `claude` stands in for the real CLI: the runtime probes it at startup,
+// and it creates its folders the way Claude Code does, with the inherited umask.
+const FAKE_CLAUDE = `#!/bin/sh
+mkdir -p "$HOME/.claude/projects" "$HOME/.claude/plugins"
+echo "$(umask) $*" >> "$HOME/claude-calls"
+echo 2.0.0
+`
+const ERIN_ENV = 'CLAUDE_BIN=$HOME/bin/claude PATH=$HOME/bin:$PATH '
+const erinMode = (dir) => dockerExec('erin', `stat -c '%a' /home/erin/.claude/${dir}`).out.trim()
+async function erinCalls() {
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
+    const { out } = dockerExec('erin', 'cat /home/erin/claude-calls 2>/dev/null || true')
+    if (out.trim()) return out.trim().split('\n')
+    await sleep(250)
+  }
+  throw new Error('the runtime never ran the fake claude CLI')
+}
+
+await check('harness-folders-on-first-run', async () => {
+  dockerExec('root', [
+    "su - erin -c 'agentkeeperd stop' >/dev/null 2>&1 || true",
+    'rm -rf /home/erin/.claude /home/erin/.local/share/agentkeeper /home/erin/claude-calls',
+    'install -d -o erin -g erin -m 755 /home/erin/bin',
+    `echo ${Buffer.from(FAKE_CLAUDE).toString('base64')} | base64 -d > /home/erin/bin/claude`,
+    'chown erin:erin /home/erin/bin/claude && chmod 755 /home/erin/bin/claude',
+  ].join(' && '))
+  const conn = await Conn.open('erin', { env: ERIN_ENV })
+  try {
+    await conn.hello()
+    await conn.subscribe(0)
+    const calls = await erinCalls()
+    const umasks = [...new Set(calls.map((line) => line.split(' ')[0]))]
+    assert(umasks.every((u) => u === '0022'), `harness CLI ran with umask ${umasks.join(', ')} (calls: ${calls.join(' | ')})`)
+    const modes = { projects: erinMode('projects'), plugins: erinMode('plugins') }
+    assert(modes.projects === '755' && modes.plugins === '755', `~/.claude modes ${JSON.stringify(modes)}`)
+    dockerExec('erin', 'mkdir -p /home/erin/.claude/projects/-home-erin-src-demo && touch /home/erin/.claude/projects/-home-erin-src-demo/probe.jsonl')
+
+    const projectPath = '/home/erin/src/demo'
+    await conn.call('projects:add', projectPath)
+    const sessionId = await conn.call('session:start', { projectPath, initialPrompt: 'first turn', harnessId: 'stub', permissionMode: 'bypassPermissions', model: 'stub' })
+    await conn.waitForEvent((e) => e.topic === 'session.status' && e.payload.sessionId === sessionId && /idle|inactive|waiting/.test(JSON.stringify(e.payload)), 30_000).catch(() => sleep(2_000))
+    await conn.call('session:input', sessionId, 'second turn')
+    await conn.waitForEvent((e) => e.topic === 'session.event' && e.payload.sessionId === sessionId && /second/.test(JSON.stringify(e.payload.message)), 30_000)
+    return `fake claude ran ${calls.length}× with umask 0022; ~/.claude/projects ${modes.projects}, plugins ${modes.plugins}; transcript folder writable; two-turn session resumed`
+  } finally {
+    conn.close()
+  }
+})
+
+await check('harness-folders-repaired', async () => {
+  sshExec('erin', 'agentkeeperd stop >/dev/null 2>&1; chmod 600 ~/.claude/projects ~/.claude/plugins', { allowFail: true })
+  await sleep(500)
+  const warning = sshExec('erin', 'agentkeeperd status 2>&1', { allowFail: true }).out
+  assert(/chmod u\+rwx '\/home\/erin\/\.claude\/projects'/.test(warning), `status did not warn about the broken folder:\n${warning}`)
+  const conn = await Conn.open('erin', { env: ERIN_ENV })
+  try {
+    await conn.hello()
+    const modes = { projects: erinMode('projects'), plugins: erinMode('plugins') }
+    assert(modes.projects === '700' && modes.plugins === '700', `not repaired: ${JSON.stringify(modes)}`)
+    const log = dockerExec('erin', 'grep -c "repaired /home/erin/.claude" /home/erin/.local/share/agentkeeper/runtime/agentkeeperd.log || true').out.trim()
+    assert(Number(log) >= 2, `expected two repair lines in the log, found ${log}`)
+    return `status warned with the chmod fix; the runtime repaired projects and plugins (600 → ${modes.projects}) and logged it`
+  } finally {
+    conn.close()
+    sshExec('erin', 'agentkeeperd stop', { allowFail: true })
+  }
+})
+
 for (const conn of Object.values(conns)) conn.close()
 
 const failed = results.filter((r) => !r.ok)

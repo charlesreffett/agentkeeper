@@ -22,6 +22,7 @@ const emit = defineEmits<{
   'update:branch': [value: string]
   'update:useWorktree': [value: boolean]
   'newProject': []
+  'manageProjects': []
 }>()
 
 const projectOpen = ref(false)
@@ -74,7 +75,7 @@ function chooseProject(value: string) {
     <Popover v-model:open="projectOpen">
       <PopoverTrigger as-child>
         <HintTooltip :label="t('sessions.launch.project')" :disabled="projectOpen">
-          <button type="button" class="flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-muted">
+          <button type="button" class="flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-muted" data-testid="launch-project">
             <Folder class="size-3.5 shrink-0 text-muted-foreground" />
             <span class="truncate">{{ selectedProject?.label ?? t('sessions.launch.chooseProject') }}</span>
             <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
@@ -94,7 +95,8 @@ function chooseProject(value: string) {
           <div v-if="!filteredProjects.length" class="px-3 py-5 text-center text-xs text-muted-foreground">{{ t('sessions.launch.noProjects') }}</div>
         </div>
         <div class="border-t pt-1">
-          <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" @click="projectOpen = false; emit('newProject')">{{ t('sessions.launch.newProject') }}</button>
+          <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" data-testid="launch-new-project" @click="projectOpen = false; emit('newProject')">{{ t('sessions.launch.newProject') }}</button>
+          <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" data-testid="launch-manage-projects" @click="projectOpen = false; emit('manageProjects')">{{ t('sessions.launch.manageProjects') }}</button>
         </div>
       </PopoverContent>
     </Popover>
