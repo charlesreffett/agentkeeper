@@ -33,7 +33,7 @@ export const sessionAssignments = sqliteTable('session_assignments', {
   id: text('id').primaryKey(),
   parentSessionId: text('parent_session_id').notNull().references(() => sessions.localId, { onDelete: 'cascade' }),
   workerSessionId: text('worker_session_id').notNull(),
-  status: text('status').$type<'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted'>().notNull(),
+  status: text('status').$type<'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted' | 'not_started'>().notNull(),
   result: text('result'),
   delivery: text('delivery').$type<'pending' | 'collected' | 'dispatched' | 'suppressed'>().notNull().default('pending'),
   createdAt: integer('created_at').notNull(),
