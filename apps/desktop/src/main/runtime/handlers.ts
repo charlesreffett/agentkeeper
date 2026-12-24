@@ -1,3 +1,4 @@
+import { environments } from '../environments'
 import { terminalWorkspaces, withChatWriter } from '../session-ownership'
 import { listAssignments } from '../session-assignments'
 import { startManualWorkflow, inspectWorkflows, workflowEngine } from '../workflows/runtime'
@@ -1044,6 +1045,15 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.projectActionsListRuns, (filter: { projectPath?: string; worktreePath?: string; limit?: number }) =>
     listActionRuns(filter ?? {}),
   )
+  handle(IPC_CHANNELS.environmentsList, () => environments().list())
+  handle(IPC_CHANNELS.environmentsCheck, (id: string) => environments().check(id))
+  handle(IPC_CHANNELS.environmentsCancel, (id: string) => environments().cancel(id))
+  handle(IPC_CHANNELS.environmentsSuspend, (id: string) => environments().suspend(id))
+  handle(IPC_CHANNELS.environmentsResume, (id: string) => environments().resume(id))
+  handle(IPC_CHANNELS.environmentsPreviewDestroy, (id: string) => environments().previewDestroy(id))
+  handle(IPC_CHANNELS.environmentsDestroy, (id: string, confirmation: string) => environments().destroy(id, confirmation))
+  handle(IPC_CHANNELS.environmentsForget, (id: string) => environments().forget(id))
+  handle(IPC_CHANNELS.environmentsFindOrphans, (projectPath: string, recipeId: string) => environments().findOrphans(projectPath, recipeId))
   handle(IPC_CHANNELS.approvalsList, (filter: { sessionLocalId?: string }) => listPendingApprovals(filter))
   handle(IPC_CHANNELS.approvalsDecide, (input: ApprovalDecisionInput) => decideApproval(input, 'desktop'))
   handle(IPC_CHANNELS.progressForSession, (sessionLocalId: string) =>

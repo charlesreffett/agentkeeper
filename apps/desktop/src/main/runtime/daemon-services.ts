@@ -5,6 +5,7 @@ import { warmCapabilities } from '../capabilities'
 import { flush as flushCostLedger, init as initCostLedger } from '../cost-ledger'
 import { runLegacyImport } from '../db/legacy-import'
 import { pruneOrphanedDrafts } from '../drafts'
+import * as environmentModule from '../environments'
 import { harnessRegistry, initHarnessDefault } from '../harness'
 import { initializeHarnessUpdates } from '../harness-updates'
 import { warmAvailableModels } from '../models'
@@ -40,7 +41,13 @@ export { resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
 type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>
 
 export function exposedModules(): ModuleTable {
-  return { pluginStore, remoteService, remoteTokens, clientFacade }
+  return {
+    pluginStore,
+    remoteService,
+    remoteTokens,
+    clientFacade,
+    environmentService: { create: environmentModule.create, connectionTarget: environmentModule.connectionTarget },
+  }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -130,6 +137,7 @@ export async function startRuntime(userData: string): Promise<void> {
   restoreUsageHolds()
   void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeHarnessUpdates()
+  environmentModule.startEnvironments()
 }
 
 export async function stopRuntime(): Promise<void> {
@@ -138,5 +146,6 @@ export async function stopRuntime(): Promise<void> {
   stopUsageScanner()
   pluginStore.clearDevPluginRegistry()
   stopAllRuns()
+  await environmentModule.environments().stop()
   await Promise.allSettled(harnessRegistry.list().map((adapter) => adapter.dispose?.()))
 }

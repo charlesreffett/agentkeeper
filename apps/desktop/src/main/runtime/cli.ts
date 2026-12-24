@@ -28,6 +28,7 @@ import {
   type InstancePaths,
   type Launcher,
 } from '@agentkeeper/runtime'
+import { runEnvironmentCommand } from './cli-environments'
 import { RUNTIME_ENV } from './daemon-env'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
 
@@ -60,6 +61,11 @@ Commands:
                                         Manage the per-user systemd units (Linux) or LaunchAgent (macOS)
   admin enable|disable <user> [--linger]
   admin list                            As root: run a user's runtime from the system template agentkeeperd@.service
+  env list [--json]                     Disposable environments of the running runtime
+  env create <recipe> --project DIR [--name N]
+  env check|suspend|resume|connect|forget <id>
+  env destroy <id> [--yes]              Shows unsaved work first; --yes confirms what was shown
+  env orphans <recipe> --project DIR    Find provider resources without a record
   version                               Print the version and protocol
 
 Profiles give one account several runtimes (for example work and personal),
@@ -68,7 +74,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'project', 'name'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []
@@ -206,6 +212,22 @@ async function main(argv: string[]): Promise<void> {
       control.close()
       for (let i = 0; i < 150 && runningRuntime(paths); i++) await new Promise((resolve) => setTimeout(resolve, 100))
       process.stdout.write(runningRuntime(paths) ? `runtime (pid ${lock.pid}) is still stopping\n` : 'stopped\n') // i18n-ignore: operator CLI output
+      return
+    }
+    case 'env': {
+      const text = (name: string) => { const value = args.flags.get(name); return typeof value === 'string' ? value : undefined }
+      const control = await openControl(paths)
+      if (!control) fail('no runtime is running for this profile', 3) // i18n-ignore: operator CLI output
+      try {
+        const code = await runEnvironmentCommand({
+          call: (method, ...params) => control.peer.request(method, params),
+          print: (line) => process.stdout.write(`${line}\n`),
+          options: { json: args.flags.has('json'), yes: args.flags.has('yes'), project: text('project'), name: text('name') },
+        }, sub, target)
+        process.exitCode = code
+      } finally {
+        control.close()
+      }
       return
     }
     case 'service': {

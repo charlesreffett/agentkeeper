@@ -1,6 +1,6 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 
-const KILL_GRACE_MS = 5_000
+export const KILL_GRACE_MS = 5_000
 
 export function shellInvocation(command: string, platform: NodeJS.Platform = process.platform): { file: string; args: string[] } {
   if (platform === 'win32') {

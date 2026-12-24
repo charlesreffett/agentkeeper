@@ -3,7 +3,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dialStdioBridge, PROTOCOL_VERSION, RuntimeClient } from '@agentkeeper/runtime'
 import { t } from '../translate'
-import { IPC_CHANNELS, type Session } from '../../shared/ipc-contract'
+import type { LiveSessionStatus } from '../../shared/ipc-contract'
+import { internalMethod } from '../../shared/runtime-protocol'
 import type { EnvironmentRepository, EnvironmentSsh } from '../../shared/environments'
 import { sshArgs } from '../runtime-ssh'
 import { environmentConnection } from './connection'
@@ -194,7 +195,7 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
     }
   }
 
-  private async sessions(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<Session[]> {
+  private async sessions(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<Array<{ status: LiveSessionStatus }>> {
     const connection = environmentConnection({ id, ssh, remoteCommand })
     const client = new RuntimeClient({
       dial: () => dialStdioBridge({ command: 'ssh', args: sshArgs(connection, this.options.root), timeoutMs: 30_000 }),
@@ -206,7 +207,7 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
     })
     try {
       void client.start().catch(() => {})
-      return await client.call(IPC_CHANNELS.sessionsListPersisted, [], { timeoutMs: 30_000 }) as Session[]
+      return await client.call(internalMethod('remoteService', 'listRuntimes'), [], { timeoutMs: 30_000 }) as Array<{ status: LiveSessionStatus }>
     } finally {
       client.stop()
     }

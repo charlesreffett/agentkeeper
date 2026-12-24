@@ -43,6 +43,7 @@ const RUNTIME_MODULES = [
   'harness/stub.ts',
   'secrets-file.ts',
   'runtime/daemon-services.ts',
+  'environments/index.ts',
   'runtime/environment.ts',
   'runtime/event-store.ts',
   'runtime/events.ts',

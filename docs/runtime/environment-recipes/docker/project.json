@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/charlesreffett/agentkeeper/main/docs/schema/project.json",
+  "actions": {},
+  "environments": {
+    "docker": {
+      "label": "Local Docker",
+      "create": { "run": "sh .agentkeeper/environments/docker/docker.sh create", "timeoutSec": 900 },
+      "status": "sh .agentkeeper/environments/docker/docker.sh status",
+      "suspend": "sh .agentkeeper/environments/docker/docker.sh suspend",
+      "resume": "sh .agentkeeper/environments/docker/docker.sh resume",
+      "destroy": "sh .agentkeeper/environments/docker/docker.sh destroy",
+      "list": "sh .agentkeeper/environments/docker/docker.sh list"
+    }
+  }
+}

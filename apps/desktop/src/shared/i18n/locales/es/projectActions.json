@@ -9,7 +9,9 @@
     "pathEscapes": "Debe ser una ruta relativa que permanezca dentro del worktree.",
     "envName": "Los nombres de variables de entorno solo pueden usar letras, dígitos y guiones bajos, y no pueden empezar por un dígito.",
     "actionId": "Los identificadores de acción solo pueden usar letras, dígitos, \".\", \"_\" y \"-\".",
-    "invalidJson": "Esto no es JSON válido."
+    "invalidJson": "Esto no es JSON válido.",
+    "suspendPair": "Declara suspend y resume juntos, o ninguno.",
+    "reservedEnv": "Los nombres que empiezan por AGENTKEEPER_ están reservados."
   },
   "kind": {
     "task": "Tarea",
@@ -30,6 +32,7 @@
     "description": "Estos comandos se ejecutan en tu equipo con tus permisos cuando tú, un evento del ciclo de vida o un agente los inicia. Revisa cada comando antes de confiar. Cualquier cambio en los archivos vuelve a pedir confirmación.",
     "changedWhileOpen": "La configuración cambió mientras este diálogo estaba abierto. Revisa los comandos actualizados.",
     "listLabel": "Comandos para confiar",
+    "environmentRecipe": "Receta de entorno",
     "localOverride": "Ajuste local",
     "runsOn": "Se ejecuta en {event}",
     "portWithOffset": "{port} más el desplazamiento del worktree",

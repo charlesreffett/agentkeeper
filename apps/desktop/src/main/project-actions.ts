@@ -19,7 +19,7 @@ import {
   type LoadedProjectConfig,
 } from './project-config'
 import { TrustRequiredError, revokeTrust, trustConfig, trustStateOf } from './project-trust'
-import { killTree, shellInvocation } from './shell-command'
+import { KILL_GRACE_MS, killTree, shellInvocation } from './shell-command'
 import { t } from './translate'
 import {
   type ActionRun,
