@@ -125,7 +125,13 @@ Typecheck and build before every commit.
 Every new feature that spans main ↔ renderer follows this four-file path:
 
 1. **`apps/desktop/src/shared/ipc-contract.ts`** — add the method signature to the `AgentKeeperAPI` type and the channel constant to `IPC_CHANNELS`.
-2. **`apps/desktop/src/main/ipc.ts`** — register an `ipcMain.handle` for the new channel.
+2. **Main.** Anything that touches SQLite, harnesses, or session state runs in
+   the runtime process (`agentkeeperd`): add the handler to
+   `apps/desktop/src/main/runtime/handlers.ts` and the key to
+   `RUNTIME_CHANNEL_KEYS` in `shared/runtime-protocol.ts`, and `ipc.ts`
+   forwards it. Window, dialog, browser, voice, and plugin-host work stays a
+   desktop `ipcMain.handle` in `apps/desktop/src/main/ipc.ts`. The desktop
+   process never opens the database. See `docs/plans/headless-runtime.md`.
 3. **`apps/desktop/src/preload/index.ts`** — expose it through `contextBridge.exposeInMainWorld` so the renderer sees `window.agentkeeper.<namespace>.<method>`.
 4. **Renderer** — call `window.agentkeeper.<namespace>.<method>()` from a composable or Vue component.
 

@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 const WORKSPACE_PKGS = [
   '@agentkeeper/sdk',
   '@agentkeeper/core',
+  '@agentkeeper/runtime',
   'http-proxy-agent',
   'https-proxy-agent',
 ]
@@ -19,6 +20,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
+          // agentkeeperd: run by the Electron binary in Node mode (ELECTRON_RUN_AS_NODE).
+          agentkeeperd: resolve(__dirname, 'src/main/runtime/daemon.ts'),
         },
       },
     },

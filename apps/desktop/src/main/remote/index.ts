@@ -15,7 +15,7 @@ import type { RemoteEndpoint } from './endpoint'
 import { lanInterfaces } from './listener'
 import { mcpEndpoint } from './mcp-server'
 import { certificatePath, forgetTlsIdentity, regenerateTlsIdentity } from './tls-identity'
-import { adoptMobileSecret, issueToken, revokeAllTokens, revokeToken } from './tokens'
+import { remoteTokens } from './tokens-client'
 
 const endpoints: Record<RemoteClient, { endpoint: RemoteEndpoint; key: 'mobileServer' | 'mcpEndpoint' }> = {
   mobile: { endpoint: mobileEndpoint, key: 'mobileServer' },
@@ -27,18 +27,18 @@ export async function syncRemoteEndpoints(settings: AppSettings = settingsStore.
   await Promise.all(Object.values(endpoints).map(({ endpoint, key }) => endpoint.sync(settings[key])))
 }
 
-function migrateMobileSecret(): void {
+async function migrateMobileSecret(): Promise<void> {
   const { mobileServer } = settingsStore.get()
   if (!mobileServer?.secretKey) return
-  adoptMobileSecret(mobileServer.secretKey, t('native.remote.migratedToken'))
+  await remoteTokens.adoptMobileSecret(mobileServer.secretKey, t('native.remote.migratedToken'))
   const { secretKey: _moved, ...rest } = mobileServer
   settingsStore.set({ mobileServer: rest })
 }
 
-export function startRemoteAccess(): void {
-  migrateMobileSecret()
+export async function startRemoteAccess(): Promise<void> {
+  await migrateMobileSecret()
   startMobilePushes()
-  void syncRemoteEndpoints()
+  await syncRemoteEndpoints()
 }
 
 export async function stopRemoteAccess(): Promise<void> {
@@ -68,13 +68,13 @@ export async function configureEndpoint(client: RemoteClient, input: RemoteEndpo
 }
 
 export async function issueRemoteToken(input: IssueRemoteTokenInput): Promise<IssuedRemoteToken> {
-  const issued = issueToken(input)
+  const issued = await remoteTokens.issueToken(input)
   await syncRemoteEndpoints()
   return issued
 }
 
 export async function revokeRemoteToken(id: string): Promise<void> {
-  revokeToken(id)
+  await remoteTokens.revokeToken(id)
   await syncRemoteEndpoints()
 }
 
@@ -89,7 +89,7 @@ export async function regenerateCertificate(): Promise<RemoteAccessState> {
 
 /** After an app-settings reset nobody keeps access granted before it. */
 export async function resetRemoteAccess(): Promise<void> {
-  revokeAllTokens()
+  await remoteTokens.revokeAllTokens()
   forgetTlsIdentity()
   fs.rmSync(certificatePath(), { force: true })
   await syncRemoteEndpoints()

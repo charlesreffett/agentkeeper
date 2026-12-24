@@ -142,6 +142,14 @@
       "checksum": "4624e7fcea77238ae3db7bad03119e7eeedaab93eaad8357afb099c8ae425845",
       "file": "core-migrations/019_assignment_delivery.ts",
       "sha256": "6a2a0dd185d7a6cda0ee65aabbc02f3ac47a36ad19c88062ca18375be80a2d63"
+    },
+    {
+      "id": 20,
+      "name": "runtime-event-log",
+      "epoch": 1,
+      "checksum": "8f92b54d89fa41db68ebdf29cae503caae5beb5543829d1e1661a55e254be107",
+      "file": "core-migrations/020_runtime_event_log.ts",
+      "sha256": "093789c0ef66326291958c9ac020283fd511847de902bb4023f3b735711cf079"
     }
   ],
   "bridges": [

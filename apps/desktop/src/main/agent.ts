@@ -203,8 +203,6 @@ export function forgetSessionApprovals(sessionLocalId: string): void {
   }
 }
 
-export { setMobileEventNotifier, setMobileSessionsNotifier } from './mobile-push'
-
 // A session can be created by any client (desktop renderer, mobile, agency
 // orchestrator). Whoever didn't initiate it has no entry in its list yet, so
 // fan a one-shot "created" signal out to every renderer and to mobile.

@@ -369,6 +369,19 @@ export const remoteAudit = sqliteTable('remote_audit', {
   createdAt: integer('created_at').notNull(),
 })
 
+export const runtimeEvents = sqliteTable('runtime_events', {
+  seq: integer('seq').primaryKey().notNull(),
+  at: integer('at').notNull(),
+  topic: text('topic').notNull(),
+  payload: text('payload').notNull(),
+})
+
+export const runtimeEventLogState = sqliteTable('runtime_event_log_state', {
+  singleton: integer('singleton').primaryKey().notNull(),
+  lastSeq: integer('last_seq').notNull(),
+  prunedThrough: integer('pruned_through').notNull(),
+})
+
 export const workflowRuns = sqliteTable('workflow_runs', {
   id: text('id').primaryKey().notNull(),
   projectPath: text('project_path').notNull(),

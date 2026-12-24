@@ -12,9 +12,10 @@ import { getAppState, getHarnessDiagnostics, queryDatabase, screenshotWindow } f
 import { RemoteEndpoint } from './endpoint'
 import type { RequestContext } from './listener'
 import { redactText, redactValue } from './redact'
-import * as service from './service'
-import { RemoteError } from './service'
-import { authenticate, onTokenRevoked, recordAudit } from './tokens'
+import { RemoteError } from './errors'
+import { connectionCapabilities } from './protocol'
+import { remoteService as service } from './service-client'
+import { onTokenRevoked, remoteTokens } from './tokens-client'
 
 const MAX_BODY_BYTES = 4_000_000
 const MAX_RESULT_CHARACTERS = 150_000
@@ -47,7 +48,7 @@ class ImageResult {
 const sessionId = z.string().min(1).describe('Session id from list_sessions')
 
 export const TOOLS: Record<string, Tool> = {
-  connection_capabilities: tool('read', 'Read application protocol compatibility and reconnect behavior. Refresh state after reconnect; control calls must never be silently replayed.', {}, () => service.connectionCapabilities()),
+  connection_capabilities: tool('read', 'Read application protocol compatibility and reconnect behavior. Refresh state after reconnect; control calls must never be silently replayed.', {}, () => connectionCapabilities()),
   list_projects: tool('read', 'List the projects registered in AgentKeeper.', {}, () => service.listProjects()),
   list_sessions: tool(
     'read',
@@ -57,7 +58,7 @@ export const TOOLS: Record<string, Tool> = {
       status: z.string().optional().describe('Only sessions with this status, such as running or idle'),
       limit: z.number().int().min(1).max(200).default(50),
     },
-    ({ project, status, limit }) => service.listSessions()
+    async ({ project, status, limit }) => (await service.listSessions())
       .filter((s) => (!project || s.projectPath === project) && (!status || s.status === status))
       .sort((a, b) => b.lastActivityAt - a.lastActivityAt)
       .slice(0, limit)
@@ -109,7 +110,7 @@ export const TOOLS: Record<string, Tool> = {
       groupBy: z.enum(['model', 'harness', 'project', 'source', 'role', 'agency']).default('model'),
     },
     async ({ rangeDays, groupBy }) => ({
-      summary: service.getUsage(rangeDays, groupBy),
+      summary: await service.getUsage(rangeDays, groupBy),
       limits: await service.getLimits('ifStale'),
     }),
   ),
@@ -131,8 +132,8 @@ export const TOOLS: Record<string, Tool> = {
       model: z.string().optional(),
       worktree: z.string().optional().describe('Branch name; runs the session in a new worktree for that branch'),
     },
-    ({ project, prompt, harness, model, worktree }) => service.createSession({
-      projectPath: service.requireProject(project),
+    async ({ project, prompt, harness, model, worktree }) => service.createSession({
+      projectPath: await service.requireProject(project),
       prompt,
       ...(harness ? { harnessId: harness } : {}),
       ...(model ? { model } : {}),
@@ -153,7 +154,7 @@ export const TOOLS: Record<string, Tool> = {
     'Interrupt a running session. It can be continued later with send_to_session.',
     { sessionId },
     async ({ sessionId: id }) => {
-      const session = service.findSession(id)
+      const session = await service.findSession(id)
       if (!session) throw new RemoteError(404, `Unknown session: ${id}`) // i18n-ignore: agent-facing
       return { stopped: await service.stopSession(session.localId) }
     },
@@ -166,8 +167,8 @@ export const TOOLS: Record<string, Tool> = {
       optionId: z.string().min(1),
       message: z.string().optional().describe('Reason passed to the agent when denying'),
     },
-    ({ approvalId, optionId, message }) => {
-      const { id, status } = service.decideApproval(approvalId, { optionId, message }, 'mcp')
+    async ({ approvalId, optionId, message }) => {
+      const { id, status } = await service.decideApproval(approvalId, { optionId, message }, 'mcp')
       return { id, status }
     },
   ),
@@ -213,6 +214,10 @@ export const TOOLS: Record<string, Tool> = {
   ),
 }
 
+function audit(entry: Parameters<typeof remoteTokens.recordAudit>[0]): void {
+  void remoteTokens.recordAudit(entry).catch((error: unknown) => console.error('[remote] audit write failed:', error))
+}
+
 function textResult(value: unknown): CallToolResult {
   const json = JSON.stringify(redactValue(value), null, 1) ?? 'null'
   const text = json.length > MAX_RESULT_CHARACTERS
@@ -232,27 +237,27 @@ interface CallerInfo {
 
 async function callTool(name: string, args: Record<string, unknown>, caller: CallerInfo | undefined): Promise<CallToolResult> {
   const definition = TOOLS[name]!
-  const audit = (result: RemoteAuditResult) => recordAudit({
+  const record = (result: RemoteAuditResult) => audit({
     tokenId: caller?.token.id ?? null, client: 'mcp', action: name, result, address: caller?.context.clientAddress ?? null,
   })
   // Scope already limits which tools a session lists. Checking the request
   // itself keeps a tool from running if that ever goes wrong.
   if (!caller?.token.scopes.includes(definition.scope)) {
-    audit('denied')
+    record('denied')
     return failure(`This token does not have the ${definition.scope} scope.`)
   }
   if (definition.scope === 'debug' && !caller.context.local) {
-    audit('denied')
+    record('denied')
     return failure('Debug tools are available only over the loopback listener, directly from this computer.')
   }
   try {
     const value = await definition.run(args)
-    audit('ok')
+    record('ok')
     return value instanceof ImageResult
       ? { content: [{ type: 'image', data: value.data, mimeType: 'image/png' }] }
       : textResult(value)
   } catch (error) {
-    audit('error')
+    record('error')
     if (!(error instanceof RemoteError)) console.error(`[remote] MCP tool ${name} failed:`, error)
     return failure(error instanceof Error ? error.message : String(error))
   }
@@ -342,7 +347,7 @@ function auditMessages(body: unknown, token: RemoteToken, context: RequestContex
       action = name
       result = definition && !permitted ? 'denied' : 'error'
     }
-    recordAudit({ tokenId: token.id, client: 'mcp', action, result, address: context.clientAddress })
+    audit({ tokenId: token.id, client: 'mcp', action, result, address: context.clientAddress })
   }
 }
 
@@ -364,16 +369,16 @@ function openSession(token: RemoteToken): McpSession {
 async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse, context: RequestContext): Promise<void> {
   const { pathname } = new URL(req.url ?? '/', 'http://localhost')
   if (pathname !== '/mcp') { reply(res, 404, 'Not found'); return }
-  const token = authenticate(req.headers.authorization, 'mcp')
+  const token = await remoteTokens.authenticate(req.headers.authorization, 'mcp')
   if (!token) {
-    recordAudit({ tokenId: null, client: 'mcp', action: `${req.method} /mcp`, result: 'unauthorized', address: context.clientAddress })
+    audit({ tokenId: null, client: 'mcp', action: `${req.method} /mcp`, result: 'unauthorized', address: context.clientAddress })
     reply(res, 401, 'Unauthorized', { 'WWW-Authenticate': 'Bearer' })
     return
   }
 
   const body = req.method === 'POST' ? await readJson(req) : undefined
   if (body !== undefined) auditMessages(body, token, context)
-  else recordAudit({ tokenId: token.id, client: 'mcp', action: `${req.method} /mcp`, result: 'ok', address: context.clientAddress })
+  else audit({ tokenId: token.id, client: 'mcp', action: `${req.method} /mcp`, result: 'ok', address: context.clientAddress })
 
   const requestedId = req.headers['mcp-session-id']
   let session: McpSession

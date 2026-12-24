@@ -1,0 +1,23 @@
+import os from 'node:os'
+import { describe, expect, it, vi } from 'vitest'
+import { IPC_CHANNELS } from '../../shared/ipc-contract'
+import { RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../../shared/runtime-protocol'
+import { createRuntimeHandlers } from './handlers'
+
+vi.mock('./environment', () => ({
+  runtimePaths: () => ({ userData: os.tmpdir(), temp: os.tmpdir() }),
+  runtimeInfo: () => ({ version: 'test', packaged: false }),
+}))
+
+describe('runtime handlers', () => {
+  const handlers = createRuntimeHandlers()
+
+  it('serve exactly the channels the desktop forwards', () => {
+    const forwarded = RUNTIME_CHANNEL_KEYS.map((key) => IPC_CHANNELS[key]).sort()
+    expect([...handlers.keys()].sort()).toEqual(forwarded)
+  })
+
+  it('mark only forwarded channels as trusted', () => {
+    for (const key of TRUSTED_RUNTIME_CHANNEL_KEYS) expect(RUNTIME_CHANNEL_KEYS).toContain(key)
+  })
+})

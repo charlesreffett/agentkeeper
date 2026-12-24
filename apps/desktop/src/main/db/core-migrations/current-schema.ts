@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 19
+export const CURRENT_SCHEMA_REVISION = 20
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -472,6 +472,19 @@ CREATE TABLE remote_audit (
 );
 
 CREATE INDEX remote_audit_created_idx ON remote_audit(created_at);
+
+CREATE TABLE runtime_events (
+  seq INTEGER PRIMARY KEY NOT NULL,
+  at INTEGER NOT NULL,
+  topic TEXT NOT NULL,
+  payload TEXT NOT NULL
+);
+
+CREATE TABLE runtime_event_log_state (
+  singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
+  last_seq INTEGER NOT NULL,
+  pruned_through INTEGER NOT NULL
+);
 
 CREATE TABLE workflow_runs (
   id TEXT PRIMARY KEY NOT NULL,

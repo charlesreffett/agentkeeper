@@ -30,12 +30,30 @@ const RUNTIME_MODULES = [
   'voice/stt/local.ts',
   'workflows/runtime.ts',
   'worktrees.ts',
+  'plugin-store.ts',
+  'remote/debug-runtime.ts',
+  'remote/tokens.ts',
+  'runtime/browser-agent-tools.ts',
   'runtime/browser-port.ts',
+  'runtime/client-facade.ts',
+  'runtime/daemon.ts',
+  'runtime/daemon-services.ts',
   'runtime/environment.ts',
+  'runtime/event-store.ts',
   'runtime/events.ts',
+  'runtime/handlers.ts',
+  'runtime/locale.ts',
   'runtime/session-api.ts',
+  'runtime/snapshot.ts',
   'runtime/workers.ts',
 ]
+
+// Only agentkeeperd opens the database. The desktop reaching it, even
+// indirectly, would make a second writer.
+const DESKTOP_ENTRY = 'index.ts'
+const RUNTIME_ONLY = new Set(['agent.ts', 'runtime/handlers.ts', 'runtime/daemon-services.ts'])
+const runtimeOnly = (_specifier: string, resolved: string | null) =>
+  resolved !== null && (resolved.startsWith('db/') || RUNTIME_ONLY.has(resolved))
 
 // No direct Electron import, but they still reach Electron through a
 // dependency listed in docs/plans/headless-runtime.md.
@@ -67,18 +85,18 @@ function isElectron(specifier: string): boolean {
   return ELECTRON_SPECIFIERS.has(specifier) || specifier.endsWith('/app-web-contents')
 }
 
-function electronChain(root: string): string[] | null {
+function chainTo(root: string, isTarget: (specifier: string, resolved: string | null) => boolean): string[] | null {
   const parent = new Map<string, string | null>([[root, null]])
   const queue = [root]
   while (queue.length) {
     const file = queue.shift()!
     for (const specifier of specifiers(file)) {
-      if (isElectron(specifier)) {
-        const chain = [specifier, file]
+      const next = resolveLocal(file, specifier)
+      if (isTarget(specifier, next)) {
+        const chain = [next ?? specifier, file]
         for (let at = parent.get(file); at; at = parent.get(at)) chain.push(at)
         return chain.reverse()
       }
-      const next = resolveLocal(file, specifier)
       if (next && !parent.has(next)) {
         parent.set(next, file)
         queue.push(next)
@@ -87,6 +105,8 @@ function electronChain(root: string): string[] | null {
   }
   return null
 }
+
+const electronChain = (root: string) => chainTo(root, (specifier) => isElectron(specifier))
 
 describe('runtime modules do not depend on Electron', () => {
   it.each(RUNTIME_MODULES)('%s', (file) => {
@@ -99,5 +119,15 @@ describe('runtime modules do not depend on Electron', () => {
 
   it('sees an Electron import when one exists', () => {
     expect(electronChain('index.ts')).not.toBeNull()
+  })
+})
+
+describe('the desktop process does not load runtime-only modules', () => {
+  it('index.ts never reaches the database or session core', () => {
+    expect(chainTo(DESKTOP_ENTRY, runtimeOnly)).toBeNull()
+  })
+
+  it('sees a runtime-only import when one exists', () => {
+    expect(chainTo('runtime/daemon.ts', runtimeOnly)).not.toBeNull()
   })
 })

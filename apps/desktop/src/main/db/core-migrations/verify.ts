@@ -32,6 +32,8 @@ const requiredSchema: Readonly<Record<string, readonly string[]>> = {
   cleanup_runs: ['id', 'scope_kind', 'scope_id', 'project_path', 'status', 'plan', 'options', 'journal', 'report', 'started_at', 'ended_at'],
   remote_tokens: ['id', 'name', 'client', 'scopes', 'secret_hash', 'created_at', 'last_used_at', 'expires_at', 'revoked_at'],
   remote_audit: ['id', 'token_id', 'client', 'action', 'result', 'address', 'created_at'],
+  runtime_events: ['seq', 'at', 'topic', 'payload'],
+  runtime_event_log_state: ['singleton', 'last_seq', 'pruned_through'],
   plugin_registry: ['id', 'name', 'version', 'enabled', 'manifest', 'source', 'dev_path', 'granted_authority', 'action_required'],
 }
 

@@ -1756,6 +1756,15 @@ export interface ApprovalsChangedEvent {
 
 // ─── IPC API exposed to renderer as window.agentkeeper ──────────────────────
 
+export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | 'resynced' | 'failed'
+
+/** Pushed to the renderer when the connection to the runtime changes. */
+export interface RuntimeStatus {
+  state: RuntimeStatusState
+  /** Set when the runtime crashed or could not be reached. */
+  error?: string
+}
+
 export interface AgentKeeperApi {
   voice: import('./voice').VoiceApi
   appUpdates: {
@@ -2109,6 +2118,9 @@ export interface AgentKeeperApi {
     /** Main routed a link in-app; the renderer knows which session to use. */
     onOpenInApp: (cb: (url: string) => void) => () => void
   }
+  runtime: {
+    onStatus: (cb: (status: RuntimeStatus) => void) => () => void
+  }
   approvals: {
     list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
     decide: (input: ApprovalDecisionInput) => Promise<Approval | null>
@@ -2428,6 +2440,7 @@ export const IPC_CHANNELS = {
   approvalsList: 'approvals:list',
   approvalsDecide: 'approvals:decide',
   approvalsChanged: 'approvals:changed',
+  runtimeStatus: 'runtime:status',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',
   usageGetScanStatus: 'usage:getScanStatus',

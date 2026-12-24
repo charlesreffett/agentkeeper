@@ -58,17 +58,13 @@ import { getUsageLimits } from '../usage/limits'
 import { getUsageSummary } from '../usage/summary'
 import { createWorktree } from '../worktrees'
 import { redactValue } from './redact'
+import { RemoteError } from './errors'
+
+export { RemoteError } from './errors'
+export { acceptsProtocol, connectionCapabilities, parseAttachments } from './protocol'
 
 // Everything a remote client can do, independent of the transport. The mobile
 // HTTP/WS server and the MCP endpoint are both thin adapters over this module.
-
-/** A refusal the client can act on. `status` follows HTTP semantics. */
-export class RemoteError extends Error {
-  override name = 'RemoteError'
-  constructor(readonly status: 400 | 403 | 404 | 409 | 500, message: string) {
-    super(message)
-  }
-}
 
 const USAGE_RANGES: UsageRangeDays[] = [1, 7, 30, 90, 365]
 const USAGE_GROUPS: UsageGroupBy[] = ['model', 'harness', 'project', 'source', 'role', 'agency']
@@ -83,19 +79,6 @@ async function orConflict<T>(run: () => Promise<T>): Promise<T> {
   } catch (error) {
     throw error instanceof RemoteError ? error : new RemoteError(409, messageOf(error))
   }
-}
-
-/** Validate a client-supplied attachments array down to well-formed entries. */
-export function parseAttachments(value: unknown): Attachment[] {
-  if (!Array.isArray(value)) return []
-  const out: Attachment[] = []
-  for (const item of value) {
-    if (typeof item !== 'object' || item === null) continue
-    const a = item as Record<string, unknown>
-    if (typeof a.name !== 'string' || typeof a.mimeType !== 'string' || typeof a.content !== 'string') continue
-    out.push({ name: a.name, mimeType: a.mimeType, content: a.content })
-  }
-  return out
 }
 
 function pendingApprovalCounts(): Map<string, number> {
@@ -604,10 +587,3 @@ export function listRuntimes() {
   return listActiveSessions().map(({ workItem: _workItem, ...runtime }) => runtime)
 }
 
-/** Application contract, separate from MCP transport negotiation. */
-export function connectionCapabilities() {
-  return { protocolVersion: 1, minProtocolVersion: 1, capabilities: ['authoritative-refresh', 'subscriptions', 'no-control-replay'], controlReplay: false }
-}
-export function acceptsProtocol(version: string | undefined): boolean {
-  return version === undefined || version === '1'
-}
