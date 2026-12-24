@@ -5,6 +5,8 @@ vi.mock('keytar', () => ({
   default: {
     getPassword: async (_service: string, account: string) => store.get(account) ?? null,
     setPassword: async (_service: string, account: string, value: string) => { store.set(account, value) },
+    // Linux probes the keyring with this before trusting it.
+    findCredentials: async () => [...store].map(([account, password]) => ({ account, password })),
   },
 }))
 
