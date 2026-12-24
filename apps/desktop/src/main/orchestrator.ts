@@ -4,7 +4,7 @@ import { readAgentEvents, visibleText } from '../shared/transcript-history'
 import { readSession as readNativeTranscript } from './sessions'
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { markAssignmentDelivery, getAssignment, listAssignments, queueAssignment, updateAssignment } from './session-assignments'
+import { markAssignmentDelivery, getAssignment, listAssignments, queueAssignment, requeueUnstartedAssignment, updateAssignment } from './session-assignments'
 import { unrestrictedDelegation, permissionModeFor } from './permission-modes'
 import { createSdkMcpServer, tool, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
 import { getHarness } from './harness/index'
@@ -1266,7 +1266,7 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
     const hash = createHash('sha256').update(parent.localId).update('\0').update(key).digest('hex')
     const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
     const existing = getAssignment(id)
-    if (existing) return { ...assignmentView(existing), reused: true }
+    if (existing && existing.status !== 'not_started') return { ...assignmentView(existing), reused: true }
     if (sessionId && registry.getSession(sessionId)?.parentSessionId !== parent.localId) {
       return { key, status: 'rejected', result: 'Choose a worker launched from this chat.' }
     }
@@ -1275,7 +1275,9 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
 
     if (sessionId && (harnessId || model || isolation !== 'shared' || baseRef)) return { key, status: 'rejected', result: 'Follow-ups retain the worker target and workspace.' }
     const workerId = sessionId ?? randomUUID()
-    queueAssignment(id, parent.localId, workerId)
+    if (existing) requeueUnstartedAssignment(id, workerId)
+    else queueAssignment(id, parent.localId, workerId)
+    let sent = false
     const brief = `AgentKeeper assignment ${id} from the parent chat.\n\n${assignment}\n\nBefore ending this turn, call the AgentKeeper report_assignment tool with ID ${id}, an outcome of completed or blocked, and a concise result with evidence. Then give your usual reply in this chat.`
     try {
       const targetHarness = harnessId ?? (sessionId ? registry.getSession(sessionId)?.harnessId : parent.harnessId) ?? getHarness().id
@@ -1291,6 +1293,7 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
         const worker = registry.getSession(sessionId)
         if (!(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode)) && worker?.permissionMode !== parent.permissionMode) throw new Error(t('errors.orchestrator.workerPermissionsDiffer'))
         if (!parentSession() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
+        sent = true
         try {
           await sendInput(workerId, brief, undefined, { inputUuid: id })
         } finally {
@@ -1326,7 +1329,10 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
         }
       }
     } catch (error) {
-      updateAssignment(id, workerId, 'failed', error instanceof Error ? error.message : String(error))
+      // Decided now, not on retry: a worker chat deleted later must not make
+      // work that ran look like it never started.
+      const started = sessionId ? sent : !!registry.getSession(workerId)
+      updateAssignment(id, workerId, started ? 'failed' : 'not_started', error instanceof Error ? error.message : String(error))
     }
     return assignmentView(getAssignment(id)!)
   }))
@@ -1396,7 +1402,7 @@ export function createProjectMcp(
     }))
     tools.push(tool(
       'assign_sessions',
-      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. Child sessions must not delegate unless explicitly authorized by their assignment.',
+      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. An assignment with status not_started never ran, so sending it again with the same key starts it; any other status returns the existing assignment. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. Child sessions must not delegate unless explicitly authorized by their assignment.',
       { assignments: z.array(z.object({
         key: z.string().trim().min(1).max(100),
         title: z.string().trim().min(1).max(100),

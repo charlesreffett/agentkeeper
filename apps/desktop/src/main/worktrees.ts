@@ -9,6 +9,7 @@ import { t } from './translate'
 import { releasePortOffset, runWorktreeCreatedHooks, runWorktreeRemovingHooks } from './project-actions'
 import { getDb } from './db/index'
 import { canonicalPath } from './canonical-path'
+import { gitWithLockRetry, inRepositoryQueue } from './git-repository-queue'
 import { sessions, worktrees } from './db/schema'
 
 const exec = promisify(execFile)
@@ -82,26 +83,73 @@ async function branchExists(projectPath: string, branch: string): Promise<boolea
   }
 }
 
+interface WorktreeAttempt {
+  branch: string
+  wtPath: string
+  /** Where this attempt left the branch. A different tip means someone committed. */
+  tip: string
+  hadBranchConfig: boolean
+}
+
+async function hasBranchConfig(projectPath: string, branch: string): Promise<boolean> {
+  const names = await git(projectPath, ['config', '--local', '--list', '--name-only'])
+  return names.split('\n').some((name) => name.startsWith(`branch.${branch}.`))
+}
+
 /**
- * Find a branch name derived from `base` that has neither a worktree on
- * disk nor an existing ref in the repo. Returns { branch, path } ready for
- * `git worktree add -b`.
+ * Claim a folder and branch derived from `base` that nothing else uses. Both
+ * are created with calls that fail if they already exist, so a failed attempt
+ * knows that everything it is about to clean up is its own.
  */
-async function findFreeBranch(
+async function claimWorktree(
   projectPath: string,
   rootDir: string,
   base: string,
-): Promise<{ branch: string; wtPath: string }> {
+  tip: string,
+): Promise<WorktreeAttempt> {
   for (let n = 1; n < 1000; n++) {
-    const candidate = n === 1 ? base : `${base}-${n}`
-    const wtPath = path.join(rootDir, candidate)
-    const pathTaken = await pathExists(wtPath)
-    const refTaken = await branchExists(projectPath, candidate)
-    if (!pathTaken && !refTaken) {
-      return { branch: candidate, wtPath }
+    const branch = n === 1 ? base : `${base}-${n}`
+    const wtPath = path.join(rootDir, branch)
+    if (await pathExists(wtPath) || await branchExists(projectPath, branch)) continue
+    const hadBranchConfig = await hasBranchConfig(projectPath, branch)
+    await fs.mkdir(path.dirname(wtPath), { recursive: true })
+    try {
+      await fs.mkdir(wtPath)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue
+      throw err
     }
+    try {
+      // The empty old value makes git refuse to touch an existing branch.
+      await gitWithLockRetry(projectPath, ['update-ref', `refs/heads/${branch}`, tip, ''])
+    } catch (err) {
+      await fs.rmdir(wtPath).catch(() => {})
+      if (await branchExists(projectPath, branch)) continue
+      throw err
+    }
+    return { branch, wtPath, tip, hadBranchConfig }
   }
   throw new Error(t('errors.worktrees.exhaustedSearchForAFreeBranch', { base }))
+}
+
+async function undoAttempt(projectPath: string, attempt: WorktreeAttempt): Promise<void> {
+  const { branch, wtPath, tip, hadBranchConfig } = attempt
+  try {
+    // The folder started empty, so a .git file means our add registered it.
+    if (await pathExists(path.join(wtPath, '.git'))) {
+      // Forced twice: an interrupted add leaves the worktree locked.
+      await gitWithLockRetry(projectPath, ['worktree', 'remove', '--force', '--force', wtPath])
+    }
+    await fs.rm(wtPath, { recursive: true, force: true })
+    // Deletes only while the branch is still at `tip`. `git branch -D` has no
+    // such check and also needs the config lock.
+    await gitWithLockRetry(projectPath, ['update-ref', '-d', `refs/heads/${branch}`, tip])
+    if (!hadBranchConfig && await hasBranchConfig(projectPath, branch)) {
+      await gitWithLockRetry(projectPath, ['config', '--local', '--remove-section', `branch.${branch}`])
+    }
+  } catch (err) {
+    console.warn('[worktrees] could not fully clean up a failed worktree:', wtPath, err)
+  }
 }
 
 export async function worktreeHead(cwd: string): Promise<string> {
@@ -122,26 +170,37 @@ export async function createWorktree(
   const base = sanitizeBranch(opts.branchRequest)
   const rootDir = worktreesRoot(projectPath)
 
-  await fs.mkdir(rootDir, { recursive: true })
-
-  const { branch, wtPath } = await findFreeBranch(projectPath, rootDir, base)
-
-  try {
-    await git(projectPath, ['worktree', 'add', '-b', branch, wtPath, baseRef])
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    throw new Error(t('errors.worktrees.gitWorktreeAddFailed', { message }))
-  }
-
-  const head = (await git(wtPath, ['rev-parse', 'HEAD'])).trim()
-  recordWorktree({
-    path: wtPath,
-    projectPath,
-    branch,
-    baseRef: await mergeTargetFor(projectPath, baseRef),
-    head,
-    createdBySession: opts.createdBySession ?? null,
-    owned: true,
+  const { branch, wtPath, head } = await inRepositoryQueue(projectPath, async () => {
+    let attempt: WorktreeAttempt | undefined
+    try {
+      const start = (await git(projectPath, ['rev-parse', '--verify', `${baseRef}^{commit}`])).trim() // i18n-ignore: git revspec
+      attempt = await claimWorktree(projectPath, rootDir, base, start)
+      try {
+        // Records the upstream exactly as `git worktree add -b` would: pull and
+        // the ahead/behind counts in the branch list depend on it.
+        await gitWithLockRetry(projectPath, ['branch', '--force', attempt.branch, baseRef])
+      } finally {
+        attempt.tip = (await git(projectPath, ['rev-parse', '--verify', `refs/heads/${attempt.branch}`])).trim()
+      }
+      // Takes no shared lock, and runs the user's post-checkout hook, so it
+      // must be neither retried nor run under a different locale.
+      await git(projectPath, ['worktree', 'add', attempt.wtPath, attempt.branch])
+      const head = (await git(attempt.wtPath, ['rev-parse', 'HEAD'])).trim()
+      recordWorktree({
+        path: attempt.wtPath,
+        projectPath,
+        branch: attempt.branch,
+        baseRef: await mergeTargetFor(projectPath, baseRef),
+        head,
+        createdBySession: opts.createdBySession ?? null,
+        owned: true,
+      })
+      return { branch: attempt.branch, wtPath: attempt.wtPath, head }
+    } catch (err) {
+      if (attempt) await undoAttempt(projectPath, attempt)
+      const message = err instanceof Error ? err.message : String(err)
+      throw new Error(t('errors.worktrees.gitWorktreeAddFailed', { message }))
+    }
   })
   if (opts.skipSetup) return { path: wtPath, branch, head }
   const setup = await runWorktreeCreatedHooks(projectPath, wtPath)
@@ -189,7 +248,7 @@ export async function removeWorktree(
   const args = ['worktree', 'remove']
   if (options.force) args.push('--force')
   args.push(worktreePath)
-  await git(projectPath, args)
+  await inRepositoryQueue(projectPath, () => gitWithLockRetry(projectPath, args))
   releasePortOffset(path.resolve(worktreePath))
   markWorktreeRemoved(worktreePath)
   return { removed: true, ...(cleanup.outcome === 'none' ? {} : { cleanup }) }
