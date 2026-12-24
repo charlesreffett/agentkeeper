@@ -231,6 +231,49 @@ async function until(check, description) {
       await tab('Files').waitFor({ state: 'detached' })
     })
 
+    await check('title bar headers drag the window while their controls stay clickable', async () => {
+      // Input injected by Playwright never reaches the OS, so replay how Electron
+      // builds the region: document order, drag adds and no-drag subtracts.
+      const draggable = locator => locator.evaluate(target => {
+        const r = target.getBoundingClientRect()
+        const x = r.x + r.width / 2, y = r.y + r.height / 2
+        let result = false
+        for (const e of document.querySelectorAll('*')) {
+          const mode = getComputedStyle(e).getPropertyValue('-webkit-app-region')
+          if (mode === 'none') continue
+          const b = e.getBoundingClientRect()
+          if (x >= b.left && x < b.right && y >= b.top && y < b.bottom) result = mode === 'drag'
+        }
+        return result
+      })
+      const assertControls = async () => {
+        for (const control of await page.locator('#workspace-header button:visible, [data-app-header-actions] button:visible').all()) {
+          assert.equal(await draggable(control), false, 'control receives clicks')
+        }
+      }
+      const chat = page.locator('#workspace-header > header')
+      const gap = page.locator('[data-window-drag-gap]')
+      await seed()
+      await state(() => { document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel').open = false })
+      assert.equal(await draggable(chat), true, 'chat header drags with the panel closed')
+      await assertControls()
+      await seed({ files: 'side-top', git: 'side-top', diff: 'side-top', terminal: 'side-top' })
+      assert.equal(await draggable(chat), true, 'chat header drags beside the panel')
+      await state(() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel').setWidth(0.01))
+      await until(async () => (await box(page.locator('#pane-content-terminal'))).width < 300, 'sidebar reaches its minimum')
+      assert.ok((await box(gap)).width >= 32, 'a full tab strip keeps a grab area')
+      assert.equal(await draggable(gap), true, 'sidebar header drags')
+      const expand = page.getByRole('button', { name: 'Expand pane', exact: true })
+      assert.equal(await expand.evaluate(e => {
+        const r = e.getBoundingClientRect()
+        return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      }), true, 'grab area does not push controls out')
+      assert.equal(await draggable(expand), false)
+      await page.getByRole('button', { name: 'Session actions', exact: true }).click()
+      assert.equal(await draggable(page.getByRole('dialog')), false, 'popover receives clicks')
+      await page.keyboard.press('Escape')
+    })
+
     await check('terminal resizes and expands in main and sidebar regions', async () => {
       await seed({ terminal: 'focus-bottom', files: 'side-top' })
       await resize('main-bottom', 0, -45)
