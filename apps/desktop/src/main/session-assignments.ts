@@ -22,6 +22,15 @@ export function queueAssignment(id: string, parentSessionId: string, workerSessi
   getDb().insert(sessionAssignments).values({ id, parentSessionId, workerSessionId, createdAt: Date.now(), status: 'queued' }).run()
 }
 
+/** Reopens an assignment whose worker never started. Any other status means the
+ *  work may have run, so the row is left alone and false is returned. */
+export function requeueUnstartedAssignment(id: string, workerSessionId: string): boolean {
+  return getDb().update(sessionAssignments)
+    .set({ workerSessionId, status: 'queued', result: null, delivery: 'pending', createdAt: Date.now() })
+    .where(and(eq(sessionAssignments.id, id), eq(sessionAssignments.status, 'not_started')))
+    .run().changes === 1
+}
+
 export function updateAssignment(
   id: string | undefined,
   workerSessionId: string,

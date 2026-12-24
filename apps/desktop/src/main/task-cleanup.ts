@@ -26,6 +26,7 @@ import { getDb, getRawSqlite } from './db/index'
 import { pruneTurnRefs } from './cleanup-artifacts'
 import { cleanupRuns, sessionAssignments } from './db/schema'
 import * as registry from './session-registry'
+import { inRepositoryQueue } from './git-repository-queue'
 import {
   forgetSessionApprovals,
   getActiveSessionsBySessionLocalId,
@@ -439,7 +440,7 @@ async function cleanWorktree(
 
     // An earlier attempt got as far as deleting the folder.
     if (!evaluation.exists && evaluation.owned) {
-      await git(projectPath, ['worktree', 'prune']).catch(() => '')
+      await inRepositoryQueue(projectPath, () => git(projectPath, ['worktree', 'prune'])).catch(() => '')
       markWorktreeRemoved(key)
       journal(state, `remove:${key}`)
       return { ...report, outcome: 'removed', reasons: [], ...await finishRemovedWorktree(state, projectPath, key) }

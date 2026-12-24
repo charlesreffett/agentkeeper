@@ -633,7 +633,8 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   )
   handle(IPC_CHANNELS.sessionsAssignmentActivity,
     (parentId: string) => listAssignments(parentId).map(({ id, workerSessionId, status, delivery, result, createdAt }) =>
-      ({ id, workerSessionId, status, delivery, result, createdAt })),
+      // Only a retry of the dispatch cares that the worker never started.
+      ({ id, workerSessionId, status: status === 'not_started' ? 'failed' : status, delivery, result, createdAt })),
   )
   handle(IPC_CHANNELS.sessionsListPersisted,
     (projectPath: string | null) => sessionRegistry.listSessions(projectPath),
