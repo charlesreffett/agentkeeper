@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PluginManifest } from '@agentkeeper/sdk'
-import { collectPackageFiles, requireManifestStrings, requirePackagedFile } from './pack.js'
+import { collectPackageFiles, requireManifestStrings, requirePackagedFile, placementWarning } from './pack.js'
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), 'agentkeeper-pack-'))
@@ -49,5 +49,12 @@ describe('plugin packaging', () => {
     const manifest = (description: string, label: string) => ({ description, contributes: { routes: [], navigation: [{ id: 'n', label, route: 'r' }], settings: [] } }) as unknown as PluginManifest
     expect(() => requireManifestStrings(root, manifest('%manifest.description%', 'Literal'))).not.toThrow()
     expect(() => requireManifestStrings(root, manifest('%manifest.description%', '%manifest.nav%'))).toThrow(/manifest\.nav/)
+  })
+
+  it('asks for a version floor when the backend placement is declared', () => {
+    const manifest = { backend_placement: 'runtime' } as PluginManifest
+    expect(placementWarning(manifest)).toContain('min_app_version')
+    expect(placementWarning({ ...manifest, min_app_version: '0.11.0' })).toBeNull()
+    expect(placementWarning({} as PluginManifest)).toBeNull()
   })
 })
