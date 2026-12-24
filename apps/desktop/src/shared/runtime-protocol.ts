@@ -152,6 +152,15 @@ export const RUNTIME_CHANNEL_KEYS = [
   'projectActionsRun',
   'projectActionsCancel',
   'projectActionsListRuns',
+  'environmentsList',
+  'environmentsCheck',
+  'environmentsCancel',
+  'environmentsSuspend',
+  'environmentsResume',
+  'environmentsPreviewDestroy',
+  'environmentsDestroy',
+  'environmentsForget',
+  'environmentsFindOrphans',
   'approvalsList',
   'approvalsDecide',
   'progressForSession',
@@ -209,6 +218,14 @@ export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
   'sessionsSetResponseLanguage',
   'sessionsGeneratePrediction',
   'sessionsCancelPrediction',
+  'environmentsCheck',
+  'environmentsCancel',
+  'environmentsSuspend',
+  'environmentsResume',
+  'environmentsPreviewDestroy',
+  'environmentsDestroy',
+  'environmentsForget',
+  'environmentsFindOrphans',
 ] as const satisfies readonly (typeof RUNTIME_CHANNEL_KEYS)[number][]
 
 /**
@@ -216,7 +233,7 @@ export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
  * plugin storage, remote-access logic, and client callbacks. Each function is
  * exposed as `internal:<module>.<function>` with its argument list.
  */
-export const RUNTIME_MODULES = ['pluginStore', 'remoteService', 'remoteTokens', 'clientFacade'] as const
+export const RUNTIME_MODULES = ['pluginStore', 'remoteService', 'remoteTokens', 'clientFacade', 'environmentService'] as const
 export type RuntimeModuleName = (typeof RUNTIME_MODULES)[number]
 
 export const INTERNAL_METHOD_PREFIX = 'internal:'

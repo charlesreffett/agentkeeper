@@ -19,6 +19,7 @@ import {
   type LoadedProjectConfig,
 } from './project-config'
 import { TrustRequiredError, revokeTrust, trustConfig, trustStateOf } from './project-trust'
+import { killTree, shellInvocation } from './shell-command'
 import { t } from './translate'
 import {
   type ActionRun,
@@ -36,13 +37,13 @@ const exec = promisify(execFile)
 
 /** Entry point for features that build on actions (cleanup, browser dev server, workflows). */
 export { getAction } from './project-config'
+export { shellInvocation } from './shell-command'
 
 export const OUTPUT_TAIL_MAX = 64 * 1024
 const DEFAULT_TASK_TIMEOUT_SEC = 30 * 60
 const DEFAULT_SERVER_READY_TIMEOUT_SEC = 120
 export const DEFAULT_REMOVING_TIMEOUT_SEC = 120
 const PORT_OFFSET_STEP = 10
-const KILL_GRACE_MS = 5_000
 
 interface LiveRun {
   run: ActionRun
@@ -197,32 +198,6 @@ export function releasePortOffset(worktreePath: string): void {
 }
 
 // ─── Process plumbing ────────────────────────────────────────────────────────
-
-export function shellInvocation(command: string, platform: NodeJS.Platform = process.platform): { file: string; args: string[] } {
-  if (platform === 'win32') {
-    return { file: process.env['ComSpec'] || 'cmd.exe', args: ['/d', '/s', '/c', command] }
-  }
-  // A login shell picks up the PATH a GUI-launched app lacks (nvm, pnpm, cargo).
-  const shell = process.env['SHELL'] || '/bin/sh'
-  return { file: shell, args: ['-lc', command] }
-}
-
-function killTree(child: ChildProcess): void {
-  if (!child.pid || child.exitCode !== null) return
-  if (process.platform === 'win32') {
-    void exec('taskkill', ['/pid', String(child.pid), '/T', '/F']).catch(() => {})
-    return
-  }
-  try {
-    process.kill(-child.pid, 'SIGTERM')
-  } catch {
-    child.kill('SIGTERM')
-  }
-  const timer = setTimeout(() => {
-    try { process.kill(-child.pid!, 'SIGKILL') } catch { /* already gone */ }
-  }, KILL_GRACE_MS)
-  timer.unref()
-}
 
 function canConnect(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -560,6 +535,7 @@ export async function getProjectActionsState(projectPath: string): Promise<Proje
     projectPath,
     platform: config.platform,
     actions: config.actions,
+    environments: config.environments,
     issues: config.issues,
     hash: config.hash,
     trust: trustStateOf(config),
