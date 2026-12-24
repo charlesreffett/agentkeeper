@@ -150,10 +150,18 @@
       "description": "Esta ventana controla el entorno de ejecución de {label}. Las carpetas de este ordenador no están disponibles.",
       "label": "Carpeta en {label}",
       "placeholder": "/home/tu/src/proyecto",
-      "hint": "Escribe la ruta completa de un clon en esa máquina. ~ es la carpeta personal de la cuenta con la que te conectaste.",
+      "hint": "Elige una carpeta de la lista o escribe su ruta completa. ~ es la carpeta personal de la cuenta con la que te conectaste.",
       "confirm": "Usar carpeta",
       "cancel": "Cancelar",
-      "checking": "Comprobando…"
+      "checking": "Comprobando…",
+      "home": "Carpeta personal",
+      "parent": "Carpeta superior",
+      "filter": "Filtrar carpetas",
+      "folders": "Carpetas",
+      "truncated": "No se muestran todas las carpetas. Filtra por nombre o escribe la ruta.",
+      "empty": "Aquí no hay carpetas.",
+      "noMatches": "Ninguna carpeta coincide con «{filter}».",
+      "loading": "Cargando carpetas…"
     }
   },
   "updates": {
@@ -325,7 +333,11 @@
       "placeholder": "¿Qué debe cambiar aquí?",
       "attach": "Adjuntar al mensaje",
       "cancel": "Cancelar"
-    }
+    },
+    "machine": "En {machine}",
+    "machineHint": "En esta pestaña, localhost es {machine}, no este ordenador.",
+    "blockedPort": "Esta página intentó usar {address} en {machine}. Seguirá cerrado hasta que lo permitas.",
+    "allowPort": "Permitir {address}"
   },
   "pr": {
     "link": "Vincular solicitud de incorporación",

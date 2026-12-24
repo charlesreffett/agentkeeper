@@ -1,4 +1,4 @@
-import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from '../shared/browser'
+import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, ForwardedPort, OpenLinkInput, PickedElement } from '../shared/browser'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared/diffs'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
@@ -6,6 +6,7 @@ import {
   IPC_CHANNELS,
   type RuntimeStatus,
   type ProjectFolderCheck,
+  type FolderListing,
   type RuntimeConnectionInfo,
   type RuntimeConnectionSetting,
   type SessionTerminal,
@@ -224,6 +225,7 @@ const api: AgentKeeperApi = {
     setFocused: (projectPath: string | null) =>
       invoke(IPC_CHANNELS.projectsSetFocused, projectPath) as Promise<void>,
     pickFolder: () => invoke(IPC_CHANNELS.projectsPickFolder) as Promise<string | null>,
+    browseFolders: (folder: string, filter?: string) => invoke(IPC_CHANNELS.projectsBrowseFolders, folder, filter ?? '') as Promise<FolderListing>,
     checkFolder: (folder: string) => invoke(IPC_CHANNELS.projectsCheckFolder, folder) as Promise<ProjectFolderCheck>,
     create: (params: CreateProjectParams) =>
       invoke(IPC_CHANNELS.projectsCreate, params) as Promise<RecentProject>,
@@ -672,6 +674,11 @@ const api: AgentKeeperApi = {
     command: (tabId: string, command: BrowserCommand) => invoke(IPC_CHANNELS.browserCommand, tabId, command) as Promise<void>,
     find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) =>
       invoke(IPC_CHANNELS.browserFind, tabId, text, options ?? {}) as Promise<void>,
+    allowPort: (tabId: string, port: number) => invoke(IPC_CHANNELS.browserAllowPort, tabId, port) as Promise<void>,
+    forwards: () => invoke(IPC_CHANNELS.browserForwards) as Promise<ForwardedPort[]>,
+    forwardPort: (port: number) => invoke(IPC_CHANNELS.browserForwardPort, port) as Promise<ForwardedPort>,
+    stopForward: (port: number) => invoke(IPC_CHANNELS.browserStopForward, port) as Promise<void>,
+    onForwardsChanged: (cb: (ports: ForwardedPort[]) => void) => onChannel<ForwardedPort[]>(IPC_CHANNELS.browserForwardsChanged, cb),
     show: (tabId: string | string[] | null) => invoke(IPC_CHANNELS.browserShow, tabId) as Promise<void>,
     pages: () => invoke(IPC_CHANNELS.browserPages) as Promise<BrowserPage[]>,
     onAgentClick: (cb: (event: BrowserAgentClick) => void) => onChannel<BrowserAgentClick>(IPC_CHANNELS.browserAgentClick, cb),

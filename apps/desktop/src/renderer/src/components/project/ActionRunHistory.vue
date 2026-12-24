@@ -6,6 +6,8 @@ import { useTerminalStore } from '@/stores/terminalStore'
 import type { ActionRun } from '@shared/ipc-contract'
 import { stripAnsi } from '@shared/project-config'
 import { openBrowserTab } from '@/composables/useBrowserTabs'
+import RunPortMenu from './RunPortMenu.vue'
+import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
 import { isLiveRun, useActionRuns, useProjectActionMutations } from '@/composables/useProjectActions'
 
 const props = defineProps<{ projectPath: string; worktreePath: string; sessionLocalId: string }>()
@@ -14,6 +16,7 @@ const open = defineModel<boolean>('open', { required: true })
 const { runs, isLoading } = useActionRuns(() => props.worktreePath)
 const { cancel, run: retry } = useProjectActionMutations()
 const terminalStore = useTerminalStore()
+const { isRemote } = useRuntimeConnection()
 const expanded = ref<string | null>(null)
 
 // Task output streams here between run-changed events, which carry the tail only at the end.
@@ -76,6 +79,7 @@ const statusClass: Record<ActionRun['status'], string> = {
               <div class="flex flex-wrap gap-2">
                 <button v-if="!isLiveRun(run)" class="rounded border border-border px-2 py-0.5 hover:bg-muted" :disabled="retry.isPending.value" @click="retry.mutate({ projectPath, worktreePath, actionId: run.actionId })">{{ t('projectActions.history.retry') }}</button>
                 <a v-if="run.url && isLiveRun(run)" :href="run.url" @click.prevent="openBrowserTab({ localId: sessionLocalId, projectPath }, run.url!, true)" class="font-mono text-primary hover:underline">{{ run.url }}</a>
+                <RunPortMenu v-if="run.url && isLiveRun(run) && isRemote" :url="run.url" />
                 <button
                   v-if="run.terminalId"
                   class="rounded border border-border px-2 py-0.5 hover:bg-muted"

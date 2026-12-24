@@ -15,8 +15,10 @@ import {
   useProjectActionsState,
 } from '@/composables/useProjectActions'
 import { openBrowserTab } from '@/composables/useBrowserTabs'
+import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
 import WorkflowsPanel from './WorkflowsPanel.vue'
 import ActionRunHistory from './ActionRunHistory.vue'
+import RunPortMenu from './RunPortMenu.vue'
 
 const props = defineProps<{ projectPath: string; worktreePath: string; sessionLocalId: string }>()
 
@@ -24,6 +26,7 @@ const { data: state } = useProjectActionsState(() => props.projectPath)
 const { latestByAction, runs } = useActionRuns(() => props.worktreePath)
 const { run, cancel } = useProjectActionMutations()
 const terminalStore = useTerminalStore()
+const { info: runtime, isRemote } = useRuntimeConnection()
 const overflowOpen = ref(false)
 const historyOpen = ref(false)
 
@@ -62,6 +65,10 @@ async function start(action: ResolvedProjectAction) {
 function openTerminal(runItem: ActionRun, action?: ResolvedProjectAction) {
   if (!runItem.terminalId) return
   terminalStore.attachPty(runItem.terminalId, action ? actionLabel(action) : runItem.actionId)
+}
+
+function urlTitle(url: string): string {
+  return isRemote.value ? t('projectActions.port.openOn', { address: new URL(url).host, machine: runtime.value?.label ?? '' }) : t('projectActions.bar.openUrl')
 }
 
 function statusTitle(action: ResolvedProjectAction): string {
@@ -114,11 +121,12 @@ const runningCount = computed(() => runs.value.filter(isLiveRun).length)
           @click.prevent="openBrowserTab({ localId: sessionLocalId, projectPath }, live(action.id)!.url!, true)"
           rel="noopener"
           class="inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-mono text-primary hover:underline"
-          :title="t('projectActions.bar.openUrl')"
+          :title="urlTitle(live(action.id)!.url!)"
         >
           {{ live(action.id)!.url!.replace(/^https?:\/\//, '') }}
           <ExternalLink class="size-3" />
         </a>
+        <RunPortMenu v-if="live(action.id)?.url && isRemote" :url="live(action.id)!.url!" />
         <button
           v-if="live(action.id)?.terminalId"
           class="rounded p-0.5 hover:bg-muted hover:text-foreground"

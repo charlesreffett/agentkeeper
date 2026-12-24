@@ -88,7 +88,8 @@
     "openLink": {
       "title": "Відкрити посилання",
       "message": "Де відкрити {host}?",
-      "inApp": "Відкрити в AgentKeeper"
+      "inApp": "Відкрити в AgentKeeper",
+      "hostOnMachine": "{host} на {machine}"
     },
     "browserPermission": {
       "title": "Дозвіл для сторінки",

@@ -379,7 +379,8 @@
     "tooManyTabs": "Cette session a déjà {count} onglets de navigateur. Fermez-en un d’abord.",
     "agentDevTools": "Les outils de développement ne sont pas disponibles dans l’onglet d’un agent.",
     "tabNotFound": "Cet onglet du navigateur est fermé.",
-    "crashed": "La page a cessé de fonctionner."
+    "crashed": "La page a cessé de fonctionner.",
+    "noRemoteRuntime": "Le projet de cette session s’exécute sur cet ordinateur : il n’y a aucun port à rediriger."
   },
   "workflows": {
     "runUnavailable": "L’exécution du flux de travail est indisponible",

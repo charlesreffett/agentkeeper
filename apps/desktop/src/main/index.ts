@@ -39,6 +39,7 @@ import { closeSessionTabs } from './browser'
 import { appWebContents } from './app-web-contents'
 import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
 import { SshRuntime } from './runtime-ssh'
+import { currentRuntimePorts, RuntimePorts, setCurrentRuntimePorts } from './runtime-ports'
 import { runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
 import { migrateClientSettings } from './client-settings'
@@ -167,7 +168,12 @@ function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnec
       packaged: app.isPackaged,
       ...callbacks,
     })
-  host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => runBrowserTool((params as [BrowserToolRequest])[0], signal))
+  // `localhost` in a remote session is that machine, not this one.
+  const ports = connection.kind === 'ssh'
+    ? new RuntimePorts({ id: `ssh:${connection.target}:${connection.profile ?? ''}`, label: () => runtimeInfo().label, connection: host.client })
+    : null
+  setCurrentRuntimePorts(ports)
+  host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => runBrowserTool((params as [BrowserToolRequest])[0], signal, ports))
   host.client.onNotification(CLIENT_METHODS.closeSessionTabs, (params) => {
     const [sessionLocalId, owner] = params as [string, 'user' | 'agent' | undefined]
     closeSessionTabs(sessionLocalId, owner)
@@ -215,6 +221,12 @@ async function switchRuntime(registry: WorkItemRegistryFull, connection: Runtime
   const previous = runtime
   clientSettings.set({ runtimeConnection: connection })
   runtime = null
+  const previousPorts = currentRuntimePorts()
+  if (previousPorts) {
+    browserHost.closeRuntime(previousPorts)
+    setCurrentRuntimePorts(null)
+    previousPorts.dispose()
+  }
   setRuntimeTransport(null)
   resetRuntimeRevision()
   await previous?.stop().catch((error: unknown) => console.error('[runtime] stopping the previous runtime failed:', error))

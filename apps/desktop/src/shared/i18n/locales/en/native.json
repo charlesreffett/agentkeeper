@@ -88,7 +88,8 @@
     "openLink": {
       "title": "Open link",
       "message": "Where should {host} open?",
-      "inApp": "Open in AgentKeeper"
+      "inApp": "Open in AgentKeeper",
+      "hostOnMachine": "{host} on {machine}"
     },
     "browserPermission": {
       "title": "Page permission",

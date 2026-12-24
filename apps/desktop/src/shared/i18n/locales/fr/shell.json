@@ -150,10 +150,18 @@
       "description": "Cette fenêtre pilote le runtime de {label}. Les dossiers de cet ordinateur ne sont pas disponibles.",
       "label": "Dossier sur {label}",
       "placeholder": "/home/vous/src/projet",
-      "hint": "Saisissez le chemin complet d’un clone sur cette machine. ~ désigne le dossier personnel du compte utilisé pour la connexion.",
+      "hint": "Choisissez un dossier ci-dessous ou saisissez son chemin complet. ~ désigne le dossier personnel du compte utilisé pour la connexion.",
       "confirm": "Utiliser ce dossier",
       "cancel": "Annuler",
-      "checking": "Vérification…"
+      "checking": "Vérification…",
+      "home": "Dossier personnel",
+      "parent": "Dossier parent",
+      "filter": "Filtrer les dossiers",
+      "folders": "Dossiers",
+      "truncated": "Tous les dossiers ne sont pas affichés. Filtrez par nom ou saisissez le chemin.",
+      "empty": "Il n’y a aucun dossier ici.",
+      "noMatches": "Aucun dossier ne correspond à « {filter} ».",
+      "loading": "Chargement des dossiers…"
     }
   },
   "updates": {
@@ -325,7 +333,11 @@
       "placeholder": "Décrivez ce qui doit changer ici",
       "attach": "Joindre au message",
       "cancel": "Annuler"
-    }
+    },
+    "machine": "Sur {machine}",
+    "machineHint": "Dans cet onglet, localhost désigne {machine}, pas cet ordinateur.",
+    "blockedPort": "Cette page a tenté d’utiliser {address} sur {machine}. L’accès reste fermé tant que vous ne l’autorisez pas.",
+    "allowPort": "Autoriser {address}"
   },
   "pr": {
     "link": "Lier une demande de fusion",

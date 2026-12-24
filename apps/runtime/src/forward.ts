@@ -186,6 +186,10 @@ export class PortForwarder {
     if (this.connection.state === 'connected') void this.connection.request(FORWARD_METHODS.revoke, { port }).catch(() => {})
   }
 
+  closeExcept(used: ReadonlySet<number>): void {
+    for (const port of [...this.ports]) if (!used.has(port)) this.close(port)
+  }
+
   isOpen(port: number): boolean {
     return this.ports.has(port)
   }
