@@ -181,7 +181,15 @@
     "developmentPluginAuthorityChangedAfterReview": "Development plugin authority changed after review",
     "packageUrl": "Plugin package URL",
     "updateUrl": "Plugin update URL",
-    "updateManifestUrl": "Plugin update manifest URL"
+    "updateManifestUrl": "Plugin update manifest URL",
+    "needsNewerApp": "{plugin} needs AgentKeeper {required} or newer. This is version {version}.",
+    "needsNewerRuntime": "{plugin} needs an AgentKeeper runtime {required} or newer. The connected runtime is version {version}.",
+    "runtimeNotConnected": "{runtime} is not connected. Reconnect to it and try again.",
+    "runtimeTooOld": "The AgentKeeper runtime on {runtime} is too old to run plugins. Update it and try again.",
+    "missingOnRuntime": "{plugin} is not installed on {runtime}. Install it there from the Plugins page.",
+    "unpackedNeedsLocalRuntime": "This plugin runs in the runtime, and an unpacked folder on this computer cannot be loaded on {runtime}. Switch to this computer, or pack the plugin and install it.",
+    "tooManyTransfers": "Too many plugin packages are being transferred. Try again in a moment.",
+    "transferExpired": "The plugin package transfer expired. Install the plugin again."
   },
   "pushReviewPolicy": {
     "reviewerDidNotReturnJson": "Reviewer did not return JSON."

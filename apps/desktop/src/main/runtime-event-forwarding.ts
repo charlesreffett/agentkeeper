@@ -33,6 +33,8 @@ export function ipcMessageFor(event: RuntimeEvent): [string, ...unknown[]] | nul
     case 'mobile.sessionsChanged':
     case 'remote.tokenRevoked':
       return null
+    case 'plugin.ui': return ['plugin:ui-contribution', event.payload]
+    case 'plugin.event': return [IPC_CHANNELS.pluginEvent, event.payload.event, event.payload.payload]
     case 'settings.changed': return [IPC_CHANNELS.settingsChanged]
   }
 }

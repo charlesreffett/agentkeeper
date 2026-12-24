@@ -213,10 +213,10 @@ export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
 
 /**
  * Runtime modules the desktop calls directly, outside the renderer contract:
- * plugin storage, remote-access logic, and client callbacks. Each function is
+ * plugins, remote-access logic, and client callbacks. Each function is
  * exposed as `internal:<module>.<function>` with its argument list.
  */
-export const RUNTIME_MODULES = ['pluginStore', 'remoteService', 'remoteTokens', 'clientFacade'] as const
+export const RUNTIME_MODULES = ['pluginStore', 'plugins', 'remoteService', 'remoteTokens', 'clientFacade'] as const
 export type RuntimeModuleName = (typeof RUNTIME_MODULES)[number]
 
 export const INTERNAL_METHOD_PREFIX = 'internal:'

@@ -16,12 +16,11 @@ import path from 'node:path'
 import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { registerIpcHandlers, wirePluginEventRelay } from './ipc'
+import { registerIpcHandlers } from './ipc'
 import { startRemoteAccess, stopRemoteAccess } from './remote'
 import { clientSettings } from './client-settings'
-import { activatePlugins, WorkItemRegistryImpl, type WorkItemRegistryFull } from './plugins'
-import { unloadDevPlugin } from './plugin-manager.js'
-import { deactivateAll, setWebContentsOnActiveHosts } from './plugin-loader.js'
+import type { WorkItemRegistryFull } from './plugins'
+import { clientWorkItems, plugins, setPluginRuntimeConnection } from './desktop-plugins'
 import { stopAllWatchers, removeSubscriber } from './watcher.js'
 import { initializeAppUpdater } from './app-updater'
 import { blockBrowserHost, isTrustedRendererNavigation } from './navigation-policy'
@@ -132,7 +131,7 @@ function runtimeInfo(): RuntimeConnectionInfo {
   }
 }
 
-function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnectionSetting): RuntimeHost {
+function createRuntime(connection: RuntimeConnectionSetting): RuntimeHost {
   const callbacks = {
     capabilities: clientCapabilities(),
     topics: ['*'],
@@ -152,7 +151,7 @@ function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnec
     },
     onStatus: (status: RuntimeStatus) => {
       if (status.state !== 'connected') console.warn(`[runtime] ${status.state}${status.error ? `: ${status.error}` : ''}`)
-      if (status.state === 'connected') announceLocale()
+      if (status.state === 'connected') runtimeReady()
       sendRuntimeStatus(status)
     },
   }
@@ -175,7 +174,8 @@ function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnec
   host.client.handle(CLIENT_METHODS.workItems, (params) => {
     const [op, ...args] = params as [keyof WorkItemRegistryFull, ...unknown[]]
     if (op === 'register' || op === 'unregister') throw new Error(`Unsupported work-item operation: ${op}`) // i18n-ignore: programming error
-    return (registry[op] as (...values: unknown[]) => unknown)(...args)
+    // Only this desktop's own providers: the runtime already asked those it runs.
+    return (clientWorkItems[op] as (...values: unknown[]) => unknown)(...args)
   })
   setRuntimeTransport({ call: (method, params) => host.client.call(method, params) })
   return host
@@ -185,15 +185,26 @@ function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnec
 const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
 
 function announceLocale(): void {
-  void clientFacade.localeChanged(getI18nState().locale).catch((error: unknown) => console.warn('[runtime] locale update failed:', error))
+  const { locale, formatLocale } = getI18nState()
+  void clientFacade.localeChanged(locale, formatLocale).catch((error: unknown) => console.warn('[runtime] locale update failed:', error))
 }
 
+function runtimeReady(): void {
+  announceLocale()
+  void plugins.runtimeConnected()
+}
+
+setPluginRuntimeConnection(() => {
+  const { connection, label } = runtimeInfo()
+  return { local: connection.kind === 'local', connected: runtime?.client.state === 'connected', label }
+})
+
 /** Starts the configured runtime. A remote one that is down does not block the window; it keeps retrying. */
-async function startRuntime(registry: WorkItemRegistryFull): Promise<void> {
+async function startRuntime(): Promise<void> {
   const connection = clientSettings.get().runtimeConnection
   runtimeState = 'connecting'
   runtimeError = undefined
-  runtime = createRuntime(registry, connection)
+  runtime = createRuntime(connection)
   if (runtime instanceof SshRuntime) {
     const connected = await runtime.start()
     if (!connected) {
@@ -206,20 +217,21 @@ async function startRuntime(registry: WorkItemRegistryFull): Promise<void> {
     await runtime.start()
   }
   runtimeState = 'connected'
-  announceLocale()
+  runtimeReady()
 }
 
 let switching: Promise<RuntimeConnectionInfo> | null = null
 
-async function switchRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnectionSetting): Promise<RuntimeConnectionInfo> {
+async function switchRuntime(connection: RuntimeConnectionSetting): Promise<RuntimeConnectionInfo> {
   const previous = runtime
   clientSettings.set({ runtimeConnection: connection })
   runtime = null
   setRuntimeTransport(null)
   resetRuntimeRevision()
+  await plugins.runtimeChanged()
   await previous?.stop().catch((error: unknown) => console.error('[runtime] stopping the previous runtime failed:', error))
   try {
-    await startRuntime(registry)
+    await startRuntime()
   } catch (error) {
     runtimeState = 'failed'
     runtimeError = error instanceof Error ? error.message : String(error)
@@ -230,7 +242,7 @@ async function switchRuntime(registry: WorkItemRegistryFull, connection: Runtime
   return runtimeInfo()
 }
 
-function registerRuntimeIpc(registry: WorkItemRegistryFull): void {
+function registerRuntimeIpc(): void {
   const trusted = (event: Electron.IpcMainInvokeEvent) => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized runtime IPC sender') // i18n-ignore: security guard
   }
@@ -239,7 +251,7 @@ function registerRuntimeIpc(registry: WorkItemRegistryFull): void {
     trusted(event)
     const connection = normalizeRuntimeConnection(requested)
     if ((requested as { kind?: unknown } | null)?.kind === 'ssh' && connection.kind !== 'ssh') throw new Error(t('settings.runtime.invalidTarget'))
-    switching = (switching ?? Promise.resolve(runtimeInfo())).catch(() => runtimeInfo()).then(() => switchRuntime(registry, connection))
+    switching = (switching ?? Promise.resolve(runtimeInfo())).catch(() => runtimeInfo()).then(() => switchRuntime(connection))
     return switching
   })
   clientSettings.onChanged((_settings, changed) => {
@@ -273,7 +285,7 @@ async function startCliSocket(): Promise<void> {
       if (cmd.cmd === 'loadDev' && cmd.dirPath) {
         socket.write(JSON.stringify({ ok: false, error: 'Unpacked plugins must be loaded and reviewed in AgentKeeper Settings' }) + '\n') // i18n-ignore: dev control socket
       } else if (cmd.cmd === 'unloadDev' && cmd.pluginId) {
-        unloadDevPlugin(cmd.pluginId)
+        plugins.unloadDev(cmd.pluginId)
           .then(() => socket.write(JSON.stringify({ ok: true }) + '\n'))
           .catch((err: Error) => socket.write(JSON.stringify({ ok: false, error: err.message }) + '\n'))
       } else {
@@ -433,7 +445,7 @@ app.on('before-quit', (event) => {
   cliServer = null
   void (async () => {
     await stopRemoteAccess().catch((error: unknown) => console.error('[quit] remote access:', error))
-    await deactivateAll().catch((error: unknown) => console.error('[quit] plugins:', error))
+    await plugins.stop().catch((error: unknown) => console.error('[quit] plugins:', error))
     await runtime?.stop().catch((error: unknown) => console.error('[quit] runtime:', error))
     setRuntimeTransport(null)
     app.quit()
@@ -453,17 +465,14 @@ app.whenReady().then(async () => {
       copyright: 'Copyright © 2024', // i18n-ignore: legal notice
     })
   }
-  const registry = new WorkItemRegistryImpl()
-  registerRuntimeIpc(registry)
-  await startRuntime(registry)
+  registerRuntimeIpc()
+  await startRuntime()
   void startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
   const win = createWindow()
   mainWindow = win
-  const replaceMainRenderer = registerIpcHandlers(registry, win.webContents)
-  await activatePlugins(registry, win.webContents)
-  wirePluginEventRelay(win)
+  const replaceMainRenderer = registerIpcHandlers(() => runtimeInfo().connection.kind === 'ssh' ? runtimeInfo().label : null, win.webContents)
+  void plugins.start()
   initializeAppUpdater()
-  setWebContentsOnActiveHosts(win.webContents)
   // win and its webContents are already destroyed when this fires; reading
   // their ids then throws, so capture them up front.
   const winId = win.id
@@ -488,7 +497,6 @@ app.whenReady().then(async () => {
       const reopened = createWindow()
       mainWindow = reopened
       replaceMainRenderer(reopened.webContents)
-      wirePluginEventRelay(reopened)
     }
   })
 }).catch((error: unknown) => {

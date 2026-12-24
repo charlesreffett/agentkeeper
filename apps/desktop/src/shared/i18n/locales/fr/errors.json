@@ -181,7 +181,15 @@
     "developmentPluginAuthorityChangedAfterReview": "Les droits du plugin de développement ont changé après vérification",
     "packageUrl": "URL du paquet du plugin",
     "updateUrl": "URL de mise à jour du plugin",
-    "updateManifestUrl": "URL du manifeste de mise à jour du plugin"
+    "updateManifestUrl": "URL du manifeste de mise à jour du plugin",
+    "needsNewerApp": "{plugin} nécessite AgentKeeper {required} ou une version ultérieure. Cette version est la {version}.",
+    "needsNewerRuntime": "{plugin} nécessite un environnement AgentKeeper {required} ou ultérieur. L’environnement connecté est en version {version}.",
+    "runtimeNotConnected": "{runtime} n’est pas connecté. Reconnectez-vous et réessayez.",
+    "runtimeTooOld": "L’environnement AgentKeeper sur {runtime} est trop ancien pour exécuter des plugins. Mettez-le à jour et réessayez.",
+    "missingOnRuntime": "{plugin} n’est pas installé sur {runtime}. Installez-le depuis la page Plugins.",
+    "unpackedNeedsLocalRuntime": "Ce plugin s’exécute dans l’environnement, et un dossier non empaqueté de cet ordinateur ne peut pas être chargé sur {runtime}. Revenez à cet ordinateur, ou empaquetez le plugin et installez-le.",
+    "tooManyTransfers": "Trop de paquets de plugins sont en cours de transfert. Réessayez dans un instant.",
+    "transferExpired": "Le transfert du paquet du plugin a expiré. Installez à nouveau le plugin."
   },
   "pushReviewPolicy": {
     "reviewerDidNotReturnJson": "Le relecteur n’a pas renvoyé de JSON."

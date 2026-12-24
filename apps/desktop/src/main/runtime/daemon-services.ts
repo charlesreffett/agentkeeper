@@ -30,7 +30,8 @@ import { emit } from './events'
 import { requestSignal } from './request-context'
 import { createPluginSecrets, secretsBackendKind } from '../secrets'
 import { startRuntimeServices } from './handlers'
-import { workItemRegistryProxy } from './work-items-proxy'
+import * as plugins from './plugin-service'
+import { runtimeWorkItemRegistry } from './work-items-proxy'
 
 export { createRuntimeHandlers } from './handlers'
 export { sqliteEventStore } from './event-store'
@@ -40,7 +41,7 @@ export { resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
 type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>
 
 export function exposedModules(): ModuleTable {
-  return { pluginStore, remoteService, remoteTokens, clientFacade }
+  return { pluginStore, plugins, remoteService, remoteTokens, clientFacade }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,10 +100,13 @@ export function installClientPorts(server: RuntimeServer): void {
       })
     },
   })
-  setWorkItemRegistry(workItemRegistryProxy((op, args) => {
-    const client = server.clientWith(CLIENT_CAPABILITIES.workItems)
-    if (!client) return Promise.reject(new Error('Provider not available')) // i18n-ignore: matches the plugin registry's own error
-    return client.request(CLIENT_METHODS.workItems, [op, ...args])
+  setWorkItemRegistry(runtimeWorkItemRegistry(plugins.runtimeWorkItems, {
+    available: () => server.clientWith(CLIENT_CAPABILITIES.workItems) !== null,
+    call(op, args) {
+      const client = server.clientWith(CLIENT_CAPABILITIES.workItems)
+      if (!client) return Promise.reject(new Error('Provider not available')) // i18n-ignore: matches the plugin registry's own error
+      return client.request(CLIENT_METHODS.workItems, [op, ...args])
+    },
   }))
   remoteTokens.onTokenRevoked((tokenId) => emit('remote.tokenRevoked', { tokenId }))
 }
@@ -127,6 +131,7 @@ export async function startRuntime(userData: string): Promise<void> {
   warmCapabilities()
   startUsageScanner()
   startRuntimeServices()
+  plugins.startPlugins()
   restoreUsageHolds()
   void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeHarnessUpdates()
@@ -136,7 +141,7 @@ export async function stopRuntime(): Promise<void> {
   pruneExpiredIfEnabled()
   flushCostLedger()
   stopUsageScanner()
-  pluginStore.clearDevPluginRegistry()
+  await plugins.stopPlugins()
   stopAllRuns()
   await Promise.allSettled(harnessRegistry.list().map((adapter) => adapter.dispose?.()))
 }

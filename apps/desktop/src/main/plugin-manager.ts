@@ -1,803 +1,634 @@
-import * as fs from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
-import * as os from 'node:os'
-import * as crypto from 'node:crypto'
-import { watch, type FSWatcher } from 'node:fs'
-import { runtimePaths, runtimeInfo } from './runtime/environment'
-import keytar from 'keytar'
-import { PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from '@agentkeeper/sdk'
-import type { PluginManifest, PluginPermission, UpdateRelease } from '@agentkeeper/sdk'
-import { spawnPlugin, activatePlugin, spawnAndActivate, getActiveHost, removeActiveHost } from './plugin-loader.js'
-import { pluginStore, type PluginRegistryRow } from './plugin-store-client.js'
-import { getPluginEventBus } from './plugins.js'
+import { pluginBackendPlacement, PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from '@agentkeeper/sdk'
+import type { PluginManifest, UpdateRelease } from '@agentkeeper/sdk'
+import type { PluginRecord, PluginRuntimeState, PluginUpdateResult, UpdateAvailable } from '../shared/ipc-contract'
+import type { PluginUiMessage } from '../shared/plugin-messages'
+import type { EnginePluginRecord, PluginEngine, PluginInstallOptions } from './plugin-engine.js'
 import { localizeManifestFromArchive, localizeManifestFromDirectory } from './plugin-l10n.js'
-import { requirePluginFile, resolvePluginPath, validatePluginArchiveEntries } from './plugin-paths.js'
+import type { PluginLibrary } from './plugin-library.js'
+import { assertHttpsUrl, downloadToTmp, parseAuthority, pluginAuthority, readArchiveManifest, sha256File, stageLocalArchive, type PluginAuthority, type StagedArchive } from './plugin-packages.js'
+import { requirePluginFile } from './plugin-paths.js'
+import type { PluginRegistryRow, PluginStore } from './plugin-store-types.js'
 import { assertReleaseIdentity, comparePluginVersions, type PluginReleaseIdentity } from './plugin-update-policy.js'
-import { extractPluginArchive, readPluginArchiveFile } from './plugin-archive.js'
-import { clientSettings } from './client-settings'
-import { t, InternalError } from './translate'
+import type { WorkItemRegistryFull, WorkItemRegistryImpl } from './plugins.js'
+import { RuntimeMethodMissingError, type RemoteModule } from './runtime-link.js'
+import type * as PluginService from './runtime/plugin-service'
+import { InternalError, t } from './translate'
 
-// ---- helpers ----
-
-export const MAX_AKP_BYTES = 200 * 1024 * 1024
-export const MAX_AKP_ENTRIES = 10_000
-export const MAX_AKP_COMPRESSION_RATIO = 100
 const INSTALL_TOKEN_TTL_MS = 15 * 60 * 1000
+const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024
+const LIST_START_WAIT_MS = 3_000
+const NO_AUTHORITY: PluginAuthority = { permissions: [], networkHosts: [], environmentVariables: [] }
 
-export interface PluginAuthority {
-  permissions: PluginPermission[]
-  networkHosts: string[]
-  environmentVariables: string[]
+export interface PluginManagerDeps {
+  /** Runs client-placed backends in this process. */
+  engine: PluginEngine
+  store: PluginStore
+  packagesDir(): string
+  library: PluginLibrary
+  workItems: WorkItemRegistryImpl
+  runtime: RemoteModule<typeof PluginService>
+  /** The runtime's own registry, for plugins that change sides on this machine. */
+  runtimeStore: RemoteModule<PluginStore>
+  /** Where the runtime on this machine unpacks packages. */
+  localRuntimePackagesDir(): string
+  connection(): { local: boolean; connected: boolean; label: string }
+  language(): string
+  appVersion(): string
+  developerMode(): boolean
+  sendUi(message: PluginUiMessage): void
 }
 
-interface StagedArchive {
-  dir: string
-  path: string
-  sha256: string
+interface PendingInstall {
+  source: { kind: 'akp'; staged: StagedArchive } | { kind: 'dev'; devPath: string; manifestHash: string }
+  manifest: PluginManifest
+  /** From this desktop's library, for a runtime that lacks the plugin or has an older one. */
+  fromLibrary: boolean
+  createdAt: number
 }
 
-function sortedUnique<T extends string>(values: readonly T[]): T[] {
-  return [...new Set(values)].sort()
+function newer(a: string, b: string): boolean {
+  return comparePluginVersions(a, b) > 0
 }
 
-export function pluginAuthority(manifest: PluginManifest): PluginAuthority {
-  return {
-    permissions: sortedUnique(manifest.permissions),
-    networkHosts: sortedUnique(manifest.network?.hosts ?? []),
-    environmentVariables: sortedUnique(manifest.environment?.variables ?? []),
+async function fetchJson(url: URL, timeoutMs: number): Promise<{ ok: boolean; status: number; body: unknown }> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' })
+  return { ok: response.ok, status: response.status, body: response.ok ? await response.json() : null }
+}
+
+/**
+ * The desktop's view of all plugins: those it runs itself and those the
+ * connected runtime runs. It decides where a package goes and which side
+ * answers; installing and running are the engines' job.
+ */
+export class PluginManager {
+  private readonly pending = new Map<string, PendingInstall>()
+  private runtimePlugins = new Map<string, EnginePluginRecord>()
+  private runtimeVersion: string | null = null
+  private runtimeUnsupported = false
+  private readonly runtimeUi = new Map<string, Extract<PluginUiMessage, { action: 'add' }>>()
+  private started: Promise<void> = Promise.resolve()
+  private syncing: Promise<void> = Promise.resolve()
+  private epoch = 0
+
+  /** Work items from both sides, for the renderer. */
+  readonly workItems: WorkItemRegistryFull
+
+  constructor(private readonly deps: PluginManagerDeps) {
+    this.workItems = this.combinedWorkItems()
   }
-}
 
-export function authorityExpansion(granted: PluginAuthority, requested: PluginAuthority): PluginAuthority {
-  return {
-    permissions: requested.permissions.filter(value => !granted.permissions.includes(value)),
-    networkHosts: requested.networkHosts.filter(value => !granted.networkHosts.includes(value)),
-    environmentVariables: requested.environmentVariables.filter(value => !granted.environmentVariables.includes(value)),
+  // ---- lifecycle ----
+
+  start(): Promise<void> {
+    return this.started = (async () => {
+      if (this.deps.connection().connected) await this.runtimeConnected()
+      await this.deps.engine.start()
+    })().catch((error) => console.error('[plugins] startup failed:', error))
   }
-}
 
-function hasAuthorityExpansion(expansion: PluginAuthority): boolean {
-  return expansion.permissions.length > 0
-    || expansion.networkHosts.length > 0
-    || expansion.environmentVariables.length > 0
-}
-
-function parseAuthority(value: string): PluginAuthority {
-  try {
-    const parsed = JSON.parse(value) as Partial<PluginAuthority>
-    return {
-      permissions: sortedUnique(Array.isArray(parsed.permissions)
-        ? parsed.permissions.filter((item): item is PluginPermission => typeof item === 'string')
-        : []),
-      networkHosts: sortedUnique(Array.isArray(parsed.networkHosts)
-        ? parsed.networkHosts.filter((item): item is string => typeof item === 'string')
-        : []),
-      environmentVariables: sortedUnique(Array.isArray(parsed.environmentVariables)
-        ? parsed.environmentVariables.filter((item): item is string => typeof item === 'string')
-        : []),
-    }
-  } catch {
-    return { permissions: [], networkHosts: [], environmentVariables: [] }
+  stop(): Promise<void> {
+    return this.deps.engine.stop()
   }
-}
 
-function assertHttpsUrl(value: string, label: string): URL {
-  let url: URL
-  try { url = new URL(value) } catch { throw new Error(t('errors.pluginManager.mustBeAValidUrl', { label })) }
-  if (url.protocol !== 'https:') throw new Error(t('errors.pluginManager.mustUseHttps', { label }))
-  if (url.username || url.password) throw new Error(t('errors.pluginManager.mustNotContainCredentials', { label }))
-  return url
-}
-
-async function extractZip(zipPath: string, destDir: string): Promise<void> {
-  await extractPluginArchive(zipPath, destDir)
-}
-
-function sha256File(filePath: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const hash = crypto.createHash('sha256')
-    const s = fs.createReadStream(filePath)
-    s.on('error', reject)
-    s.on('data', (chunk) => hash.update(chunk))
-    s.on('end', () => resolve(hash.digest('hex')))
-  })
-}
-
-async function createStagingArea(): Promise<{ dir: string; archivePath: string }> {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'agentkeeper-plugin-'))
-  await fsp.chmod(dir, 0o700)
-  return { dir, archivePath: path.join(dir, 'package.akp') }
-}
-
-async function stageLocalArchive(sourcePath: string): Promise<StagedArchive> {
-  const { dir, archivePath } = await createStagingArea()
-  const hash = crypto.createHash('sha256')
-  let source: fsp.FileHandle | undefined
-  let destination: fsp.FileHandle | undefined
-  try {
-    source = await fsp.open(sourcePath, 'r')
-    const stat = await source.stat()
-    if (!stat.isFile()) throw new Error(t('errors.pluginManager.pluginPackageMustBeARegular'))
-    if (stat.size > MAX_AKP_BYTES) throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
-    destination = await fsp.open(archivePath, 'wx', 0o600)
-    const buffer = Buffer.allocUnsafe(1024 * 1024)
-    let position = 0
-    while (true) {
-      const { bytesRead } = await source.read(buffer, 0, buffer.length, position)
-      if (bytesRead === 0) break
-      position += bytesRead
-      if (position > MAX_AKP_BYTES) throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
-      const chunk = buffer.subarray(0, bytesRead)
-      hash.update(chunk)
-      await destination.write(chunk)
-    }
-    await destination.sync()
-    return { dir, path: archivePath, sha256: hash.digest('hex') }
-  } catch (error) {
-    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {})
-    throw error
-  } finally {
-    await source?.close().catch(() => {})
-    await destination?.close().catch(() => {})
+  /** Call on every new connection: what the runtime had contributed before may be gone. */
+  runtimeConnected(): Promise<void> {
+    const epoch = this.epoch
+    return this.syncing = this.syncing.then(async () => {
+      if (epoch !== this.epoch) return
+      if (this.deps.connection().local) await this.adoptClientPlugins().catch((error) => console.error('[plugins] moving desktop plugins out of the runtime failed:', error))
+      await this.refresh()
+      for (const { pluginId, registrationId } of this.runtimeUi.values()) this.deps.sendUi({ action: 'remove', pluginId, registrationId })
+      this.runtimeUi.clear()
+      if (!this.runtimeUnsupported) await this.deps.runtime.replayUi()
+    }).catch((error) => console.error('[plugins] could not read the runtime\'s plugins:', error))
   }
-}
 
-async function downloadToTmp(urlValue: string): Promise<StagedArchive> {
-  const url = assertHttpsUrl(urlValue, t('errors.pluginManager.packageUrl'))
-  const { dir, archivePath } = await createStagingArea()
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 30_000)
-  let destination: fsp.FileHandle | undefined
-  try {
-    const res = await fetch(url, { signal: controller.signal, redirect: 'error' })
-    if (!res.ok) throw new Error(t('errors.pluginManager.downloadFailed', { status: res.status, url }))
-    const declaredLength = Number(res.headers.get('content-length'))
-    if (Number.isFinite(declaredLength) && declaredLength > MAX_AKP_BYTES) {
-      throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
-    }
-    if (!res.body) throw new Error(t('errors.pluginManager.pluginPackageDownloadReturnedNoBody'))
-
-    destination = await fsp.open(archivePath, 'wx', 0o600)
-    const hash = crypto.createHash('sha256')
-    const reader = res.body.getReader()
-    let received = 0
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      received += value.byteLength
-      if (received > MAX_AKP_BYTES) {
-        controller.abort()
-        throw new Error(t('errors.pluginManager.pluginPackageExceedsThe200Mib'))
-      }
-      const chunk = Buffer.from(value)
-      hash.update(chunk)
-      await destination.write(chunk)
-    }
-    await destination.sync()
-    return { dir, path: archivePath, sha256: hash.digest('hex') }
-  } catch (error) {
-    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {})
-    throw error
-  } finally {
-    clearTimeout(timeout)
-    await destination?.close().catch(() => {})
+  /** The desktop is about to talk to another runtime. */
+  async runtimeChanged(): Promise<void> {
+    this.epoch++
+    this.runtimePlugins.clear()
+    this.runtimeUi.clear()
+    this.runtimeVersion = null
+    this.runtimeUnsupported = false
+    await this.shadow()
   }
-}
 
-async function readArchiveManifest(archivePath: string): Promise<{ raw: unknown; manifest: PluginManifest }> {
-  const manifestData = await readPluginArchiveFile(archivePath, 'manifest.json', 1024 * 1024)
-  const raw = JSON.parse(manifestData.toString('utf8')) as unknown
-  const result = PluginManifestSchema.safeParse(raw)
-  if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
-  return { raw, manifest: result.data }
-}
-
-async function stopPlugin(pluginId: string): Promise<void> {
-  const host = getActiveHost(pluginId)
-  try {
-    if (host) await host.deactivate()
-  } catch (error) {
-    console.warn(`[plugin-manager] ${pluginId}: lifecycle shutdown failed; forcing removal`, error)
-  } finally {
-    removeActiveHost(pluginId)
+  /** Another client may have changed the runtime's plugins. */
+  runtimePluginEvent(event: string): void {
+    if (!['plugin.activated', 'plugin.deactivated', 'plugin.updated', 'plugin.uninstalled', 'plugin.unhealthy'].includes(event)) return
+    void this.refresh().catch((error) => console.warn('[plugins] refresh failed:', error))
   }
-}
 
-// ---- semver helpers ----
+  noteRuntimeUi(message: PluginUiMessage): void {
+    if (message.action === 'add') this.runtimeUi.set(message.registrationId, message)
+    else this.runtimeUi.delete(message.registrationId)
+  }
 
-function semverGt(a: string, b: string): boolean {
-  return comparePluginVersions(a.replace(/^v/, ''), b.replace(/^v/, '')) > 0
-}
-
-// ---- main API ----
-
-async function installStagedPlugin(staged: StagedArchive, expectedRelease?: PluginReleaseIdentity): Promise<void> {
-  const extractedDir = path.join(staged.dir, 'extracted')
-  await fsp.mkdir(extractedDir, { mode: 0o700 })
-  let destDir: string | undefined
-  let registryInserted = false
-  let installedId: string | undefined
-  try {
-    await extractZip(staged.path, extractedDir)
-    const manifestRaw = JSON.parse(await fsp.readFile(path.join(extractedDir, 'manifest.json'), 'utf8')) as unknown
-    const result = PluginManifestSchema.safeParse(manifestRaw)
-    if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
-    const manifest = result.data
-    installedId = manifest.id
-    if (expectedRelease) assertReleaseIdentity(expectedRelease, manifest)
-    requirePluginFile(extractedDir, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
-    if (manifest.renderer) requirePluginFile(extractedDir, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
-
-    const existing = await pluginStore.registryGet(manifest.id)
-    if (existing) throw new Error(t('errors.pluginManager.pluginIsAlreadyInstalledUseUpdateplugin', { id: manifest.id }))
-
-    const userDataPath = runtimePaths().userData
-    destDir = path.join(userDataPath, 'plugins', 'installed', `${manifest.id}@${manifest.version}`)
-    await fsp.mkdir(path.dirname(destDir), { recursive: true })
-    await fsp.rename(extractedDir, destDir)
-
-    const manifestJson = JSON.stringify(manifestRaw)
-    await pluginStore.registryInsert({
-      id: manifest.id,
-      name: manifest.name,
-      version: manifest.version,
-      enabled: 1,
-      manifest: manifestJson,
-      source: 'local',
-      installed_at: Date.now(),
-      dev_path: null,
-      granted_authority: JSON.stringify(pluginAuthority(manifest)),
-      action_required: 0,
-    })
-    registryInserted = true
-
+  private async refresh(): Promise<void> {
+    if (!this.deps.connection().connected) return
+    const epoch = this.epoch
     try {
-      await spawnPlugin(manifest)
-      await getActiveHost(manifest.id)?.install()
-      await activatePlugin(manifest.id)
+      const { version, plugins } = await this.deps.runtime.list(this.deps.language())
+      if (epoch !== this.epoch) return
+      this.runtimeVersion = version
+      this.runtimeUnsupported = false
+      this.runtimePlugins = new Map(plugins.map((plugin) => [plugin.id, plugin]))
     } catch (error) {
-      await stopPlugin(manifest.id)
-      throw error
+      if (!(error instanceof RuntimeMethodMissingError)) throw error
+      if (epoch !== this.epoch) return
+      this.runtimeUnsupported = true
+      this.runtimePlugins.clear()
     }
-    getPluginEventBus()?.emit('plugin.installed', { pluginId: manifest.id, version: manifest.version })
-  } catch (err) {
-    if (registryInserted) {
-      // A failed lifecycle hook must not leave an installed-but-partial record.
-      if (installedId) await pluginStore.registryDelete(installedId)
+    await this.shadow()
+  }
+
+  /** The runtime's copy of a plugin replaces a desktop-only one while connected, so work is not done twice. */
+  private async shadow(moving?: string): Promise<void> {
+    const suspended = new Set<string>(moving ? [moving] : [])
+    for (const row of await this.deps.store.registryList()) {
+      if (this.runtimePlugins.has(row.id) && this.placementOf(row) !== 'both') suspended.add(row.id)
     }
-    if (destDir) await fsp.rm(destDir, { recursive: true, force: true }).catch(() => {})
-    throw err
-  }
-}
-
-export interface UpdateAvailable {
-  pluginId: string
-  currentVersion: string
-  availableVersion: string
-  releaseNotes?: string
-  release: UpdateRelease
-}
-
-export async function getPluginRendererBundle(
-  pluginId: string,
-  viewId: string,
-): Promise<{ script: string }> {
-  const row = await pluginStore.registryGet(pluginId)
-  if (!row || row.enabled !== 1) throw new Error(t('errors.pluginManager.providerNotAvailable'))
-
-  const manifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
-  if (!manifest.permissions.includes('ui') || !manifest.renderer?.views.includes(viewId)) {
-    throw new Error(t('errors.pluginManager.providerViewNotAvailable'))
+    await this.deps.engine.suspend(suspended)
   }
 
-  const root = row.dev_path
-    ? path.resolve(row.dev_path)
-    : path.join(runtimePaths().userData, 'plugins', 'installed', `${pluginId}@${row.version}`)
-  const entry = path.resolve(root, manifest.renderer.entry)
-  if (entry !== root && !entry.startsWith(`${root}${path.sep}`)) {
-    throw new InternalError('Invalid provider renderer path')
+  private placementOf(row: PluginRegistryRow) {
+    return pluginBackendPlacement(JSON.parse(row.manifest) as PluginManifest)
   }
-  const stat = await fsp.stat(entry)
-  if (!stat.isFile() || stat.size > 5 * 1024 * 1024) {
-    throw new InternalError('Invalid provider renderer bundle')
-  }
-  return { script: await fsp.readFile(entry, 'utf8') }
-}
 
-export async function checkForUpdates(): Promise<UpdateAvailable[]> {
-  const rows = await pluginStore.registryList({ enabled: 1 })
-  const appVer = runtimeInfo().version
-  const updates: UpdateAvailable[] = []
-
-  await Promise.allSettled(rows.map(async (row) => {
-    let manifest: PluginManifest
-    try { manifest = PluginManifestSchema.parse(JSON.parse(row.manifest)) } catch { return }
-    if (!manifest.update_url) return
-    try {
-      const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 10_000)
-      let res: Response
-      try {
-        assertHttpsUrl(manifest.update_url, t('errors.pluginManager.updateUrl'))
-        res = await fetch(manifest.update_url, { signal: controller.signal, redirect: 'error' })
-      } finally {
-        clearTimeout(timeout)
+  /**
+   * Desktop plugins used to be registered in the runtime's database. Only the
+   * runtime on this machine holds this desktop's entries. The old copy goes
+   * last, so an interruption leaves one complete copy and the next start
+   * finishes the move.
+   */
+  private async adoptClientPlugins(): Promise<void> {
+    const { store, runtimeStore } = this.deps
+    for (const row of await runtimeStore.registryList()) {
+      if (row.source !== 'local') continue
+      const manifest = PluginManifestSchema.safeParse(JSON.parse(row.manifest) as unknown)
+      if (!manifest.success || manifest.data.id !== row.id || pluginBackendPlacement(manifest.data) !== 'client') continue
+      const folder = `${row.id}@${row.version}`
+      const oldRoot = path.join(this.deps.localRuntimePackagesDir(), folder)
+      if (!await store.registryGet(row.id)) {
+        const root = path.join(this.deps.packagesDir(), folder)
+        try {
+          await fsp.rm(root, { recursive: true, force: true })
+          await fsp.cp(oldRoot, root, { recursive: true })
+        } catch (error) {
+          console.error(`[plugins] ${row.id}: package could not be moved; leaving it in place`, error)
+          continue
+        }
+        const entries = await runtimeStore.storageEntries(row.id)
+        await store.storageSetMany(row.id, entries.map(({ key, value }) => [key, value]))
+        await store.registryInsert(row)
       }
-      if (!res.ok) return
-      const data = UpdateManifestSchema.safeParse(await res.json())
-      if (!data.success || data.data.id !== row.id) return
-      const candidates = data.data.releases
-        .filter(r => semverGt(r.version, row.version) && satisfiesMinimumAppVersion(appVer, r.min_app_version))
-        .sort((a, b) => semverGt(a.version, b.version) ? -1 : 1)
-      const best = candidates[0]
-      if (best) {
-        updates.push({ pluginId: row.id, currentVersion: row.version, availableVersion: best.version, releaseNotes: best.release_notes, release: best })
-      }
-    } catch { /* silent — never block */ }
-  }))
-
-  return updates
-}
-
-export interface PluginUpdateResult {
-  actionRequired: boolean
-  addedAuthority: PluginAuthority
-}
-
-interface PluginRegistrySnapshot {
-  name: string
-  version: string
-  enabled: number
-  manifest: string
-  source: string
-  dev_path: string | null
-  granted_authority: string
-  action_required: number
-}
-
-export async function updatePlugin(pluginId: string, release: UpdateRelease): Promise<PluginUpdateResult> {
-  const row: PluginRegistrySnapshot | undefined = await pluginStore.registryGet(pluginId)
-  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
-  const previousVersion = row.version
-
-  const staged = await downloadToTmp(release.url)
-  try {
-    if (staged.sha256 !== release.sha256.toLowerCase()) {
-      throw new Error(t('errors.pluginManager.sha256MismatchForExpectedGot', { pluginId, expected: release.sha256, actual: staged.sha256 }))
+      await runtimeStore.storageClear(row.id)
+      await runtimeStore.registryDelete(row.id)
+      await fsp.rm(oldRoot, { recursive: true, force: true })
     }
+  }
 
-    const extractedDir = path.join(staged.dir, 'extracted')
-    await fsp.mkdir(extractedDir, { mode: 0o700 })
-    let newDir: string | undefined
-    let registryUpdated = false
-    let oldStopped = false
-    try {
-      await extractZip(staged.path, extractedDir)
-      const manifestRaw = JSON.parse(await fsp.readFile(path.join(extractedDir, 'manifest.json'), 'utf8')) as unknown
-      const result = PluginManifestSchema.safeParse(manifestRaw)
-      if (!result.success) throw new Error(t('errors.pluginManager.invalidManifestInUpdatePackage'))
-      const manifest = result.data
-      assertReleaseIdentity({ id: pluginId, version: release.version }, manifest, previousVersion)
-      requirePluginFile(extractedDir, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
-      if (manifest.renderer) requirePluginFile(extractedDir, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
+  // ---- listing ----
 
-      const granted = parseAuthority(row.granted_authority)
-      const addedAuthority = authorityExpansion(granted, pluginAuthority(manifest))
-      const actionRequired = hasAuthorityExpansion(addedAuthority)
+  async list(): Promise<PluginRecord[]> {
+    // Right after launch the list would show every plugin as inactive.
+    await Promise.race([this.started, new Promise((resolve) => setTimeout(resolve, LIST_START_WAIT_MS))])
+    const { connected } = this.deps.connection()
+    const language = this.deps.language()
+    await this.refresh().catch((error) => console.warn('[plugins] refresh failed:', error))
 
-      const userDataPath = runtimePaths().userData
-      const oldDir = path.join(userDataPath, 'plugins', 'installed', `${pluginId}@${previousVersion}`)
-      newDir = path.join(userDataPath, 'plugins', 'installed', `${pluginId}@${manifest.version}`)
-      await fsp.mkdir(path.dirname(newDir), { recursive: true })
-      await fsp.rename(extractedDir, newDir)
-
-      await stopPlugin(pluginId)
-      oldStopped = true
-
-      await pluginStore.registryUpdate(pluginId, {
+    const absent: PluginRuntimeState = this.runtimeUnsupported ? 'unsupported' : connected ? 'missing' : 'unreachable'
+    const records = new Map<string, PluginRecord>()
+    for (const plugin of this.runtimePlugins.values()) {
+      const stored = this.deps.library.get(plugin.id)
+      const older = stored !== null && plugin.source !== 'dev' && newer(stored.version, plugin.version)
+      records.set(plugin.id, { ...plugin, runtimeState: !connected ? 'unreachable' : older ? 'older' : 'installed', ...(older ? { availableVersion: stored.version } : {}) })
+    }
+    for (const plugin of await this.deps.engine.list(language)) {
+      const there = records.get(plugin.id)
+      if (!there) records.set(plugin.id, plugin.placement === 'both' ? { ...plugin, runtimeState: absent } : plugin)
+      else if (plugin.placement === 'both' && plugin.status !== 'active') there.status = plugin.status
+    }
+    for (const manifest of this.deps.library.list()) {
+      if (records.has(manifest.id)) continue
+      records.set(manifest.id, {
+        id: manifest.id,
         name: manifest.name,
         version: manifest.version,
-        enabled: actionRequired ? 0 : row.enabled,
-        manifest: JSON.stringify(manifestRaw),
-        action_required: actionRequired ? 1 : 0,
+        enabled: false,
+        source: 'local',
+        placement: pluginBackendPlacement(manifest),
+        status: 'inactive',
+        manifest: await this.deps.library.localize(manifest, language),
+        actionRequired: false,
+        grantedAuthority: NO_AUTHORITY,
+        runtimeState: absent,
       })
-      registryUpdated = true
+    }
+    return [...records.values()]
+  }
 
-      if (row.enabled === 1 && !actionRequired) {
-        await spawnAndActivate(manifest)
-        await getActiveHost(pluginId)?.update(previousVersion)
-      }
+  // ---- review and install ----
 
-      await fsp.rm(oldDir, { recursive: true, force: true }).catch((error) => {
-        console.warn(`[plugin-manager] ${pluginId}: could not remove superseded version`, error)
-      })
-      getPluginEventBus()?.emit('plugin.updated', { pluginId, previousVersion, version: manifest.version })
+  async prepareInstall(source: { filePath?: string; manifestUrl?: string }): Promise<{ manifest: PluginManifest; token: string }> {
+    if (Boolean(source.filePath) === Boolean(source.manifestUrl)) throw new Error(t('errors.pluginManager.provideExactlyOnePluginFileOr'))
+    if (source.filePath) return this.review(await stageLocalArchive(source.filePath))
 
-      return { actionRequired, addedAuthority }
+    const { ok, status, body } = await fetchJson(assertHttpsUrl(source.manifestUrl!, t('errors.pluginManager.updateManifestUrl')), 15_000)
+    if (!ok) throw new Error(t('errors.pluginManager.failedToFetchPluginManifest', { status }))
+    const feed = UpdateManifestSchema.safeParse(body)
+    if (!feed.success) throw new Error(t('errors.pluginManager.urlDidNotReturnAValid'))
+    const release = feed.data.releases
+      .filter((candidate) => satisfiesMinimumAppVersion(this.deps.appVersion(), candidate.min_app_version))
+      .sort((a, b) => comparePluginVersions(b.version, a.version))[0]
+    if (!release) throw new Error(t('errors.pluginManager.noCompatibleReleaseFoundInUpdate'))
+    return this.review(await this.download(feed.data.id, release), { expected: { id: feed.data.id, version: release.version } })
+  }
+
+  /** Reviews the stored package for a runtime that lacks the plugin or has an older version. */
+  async prepareRuntimeInstall(pluginId: string): Promise<{ manifest: PluginManifest; token: string }> {
+    this.requireRuntime()
+    return this.review(await this.deps.library.stage(pluginId), { fromLibrary: true })
+  }
+
+  private async download(pluginId: string, release: UpdateRelease): Promise<StagedArchive> {
+    const staged = await downloadToTmp(release.url)
+    if (staged.sha256 !== release.sha256.toLowerCase()) {
+      await this.discard(staged)
+      throw new Error(t('errors.pluginManager.sha256MismatchForExpectedGot', { pluginId, expected: release.sha256, actual: staged.sha256 }))
+    }
+    return staged
+  }
+
+  private async discard(staged: StagedArchive): Promise<void> {
+    await fsp.rm(staged.dir, { recursive: true, force: true }).catch(() => {})
+  }
+
+  private async review(staged: StagedArchive, options: { expected?: PluginReleaseIdentity; fromLibrary?: boolean } = {}): Promise<{ manifest: PluginManifest; token: string }> {
+    let manifest: PluginManifest
+    try {
+      manifest = await readArchiveManifest(staged.path)
+      if (options.expected) assertReleaseIdentity(options.expected, manifest)
     } catch (error) {
-      if (registryUpdated) {
-        await stopPlugin(pluginId)
-        await pluginStore.registryUpdate(pluginId, {
-          name: row.name,
-          version: row.version,
-          enabled: row.enabled,
-          manifest: row.manifest,
-          source: row.source,
-          dev_path: row.dev_path,
-          granted_authority: row.granted_authority,
-          action_required: row.action_required,
-        })
-      }
-      if (newDir) await fsp.rm(newDir, { recursive: true, force: true }).catch(() => {})
-
-      if (oldStopped && row.enabled === 1) {
-        try {
-          const oldManifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
-          await spawnAndActivate(oldManifest)
-        } catch (rollbackError) {
-          await pluginStore.registryUpdate(pluginId, { enabled: 0 })
-          console.error(`[plugin-manager] ${pluginId}: update rollback could not reactivate the previous version`, rollbackError)
-        }
-      }
+      await this.discard(staged)
       throw error
     }
-  } finally {
-    await fsp.rm(staged.dir, { recursive: true, force: true }).catch(() => {})
-  }
-}
-
-// ---- two-phase install (prepare → confirm/cancel) ----
-
-interface PendingAkpInstall {
-  kind: 'akp'
-  staged: StagedArchive
-  sha256: string
-  createdAt: number
-  expectedRelease?: PluginReleaseIdentity
-}
-
-interface PendingDevInstall {
-  kind: 'dev'
-  devPath: string
-  manifestHash: string
-  createdAt: number
-}
-
-type PendingInstall = PendingAkpInstall | PendingDevInstall
-
-const pendingInstalls = new Map<string, PendingInstall>()
-
-export function isPendingDevInstall(token: string): boolean {
-  return pendingInstalls.get(token)?.kind === 'dev'
-}
-
-export function clearPendingDevInstalls(): void {
-  for (const [token, pending] of pendingInstalls) {
-    if (pending.kind === 'dev') pendingInstalls.delete(token)
-  }
-}
-
-export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?: string }): Promise<{ manifest: PluginManifest; token: string }> {
-  if (Boolean(opts.filePath) === Boolean(opts.manifestUrl)) {
-    throw new Error(t('errors.pluginManager.provideExactlyOnePluginFileOr'))
+    const token = this.remember({ source: { kind: 'akp', staged }, manifest, fromLibrary: options.fromLibrary ?? false, createdAt: Date.now() })
+    return { manifest: await localizeManifestFromArchive(manifest, staged.path, this.deps.language()).catch(() => manifest), token }
   }
 
-  let staged: StagedArchive
-  let expectedRelease: PluginReleaseIdentity | undefined
+  private remember(install: PendingInstall): string {
+    const token = randomUUID()
+    this.pending.set(token, install)
+    return token
+  }
 
-  if (opts.filePath) {
-    staged = await stageLocalArchive(opts.filePath)
-  } else if (opts.manifestUrl) {
-    const manifestUrl = assertHttpsUrl(opts.manifestUrl, t('errors.pluginManager.updateManifestUrl'))
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 15_000)
-    let res: Response
+  async prepareDev(devPath: string): Promise<{ manifest: PluginManifest; token: string }> {
+    this.requireDeveloperMode()
+    const root = path.resolve(devPath)
+    const manifestPath = path.join(root, 'manifest.json')
+    const result = PluginManifestSchema.safeParse(JSON.parse(await fsp.readFile(manifestPath, 'utf8')) as unknown)
+    if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
+    const manifest = result.data
+    this.requireLocalFor(manifest)
+    requirePluginFile(root, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
+    if (manifest.renderer) requirePluginFile(root, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
+    const token = this.remember({ source: { kind: 'dev', devPath: root, manifestHash: await sha256File(manifestPath) }, manifest, fromLibrary: false, createdAt: Date.now() })
+    return { manifest: await localizeManifestFromDirectory(manifest, root, this.deps.language()).catch(() => manifest), token }
+  }
+
+  pendingInstall(token: string): { development: boolean; manifest: PluginManifest } | null {
+    const pending = this.pending.get(token)
+    return pending ? { development: pending.source.kind === 'dev', manifest: pending.manifest } : null
+  }
+
+  async confirmInstall(token: string): Promise<void> {
+    const pending = this.pending.get(token)
+    if (!pending) throw new Error(t('errors.pluginManager.noPendingInstallFoundItMay'))
+    this.pending.delete(token)
+    const { source } = pending
     try {
-      res = await fetch(manifestUrl, { signal: controller.signal, redirect: 'error' })
-    } finally {
-      clearTimeout(timeout)
-    }
-    if (!res.ok) throw new Error(t('errors.pluginManager.failedToFetchPluginManifest', { status: res.status }))
-    const data = UpdateManifestSchema.safeParse(await res.json())
-    if (!data.success) throw new Error(t('errors.pluginManager.urlDidNotReturnAValid'))
-    const appVer = runtimeInfo().version
-    const release = data.data.releases
-      .filter(r => satisfiesMinimumAppVersion(appVer, r.min_app_version))
-      .sort((a, b) => (semverGt(a.version, b.version) ? -1 : 1))[0]
-    if (!release) throw new Error(t('errors.pluginManager.noCompatibleReleaseFoundInUpdate'))
-    expectedRelease = { id: data.data.id, version: release.version }
-    staged = await downloadToTmp(release.url)
-    if (staged.sha256 !== release.sha256.toLowerCase()) {
-      await fsp.rm(staged.dir, { recursive: true, force: true }).catch(() => {})
-      throw new Error(t('errors.pluginManager.sha256MismatchExpectedGot', { expected: release.sha256, actual: staged.sha256 }))
-    }
-  } else {
-    throw new InternalError('Must provide filePath or manifestUrl')
-  }
-
-  let manifest: PluginManifest
-  try {
-    manifest = (await readArchiveManifest(staged.path)).manifest
-    if (expectedRelease) assertReleaseIdentity(expectedRelease, manifest)
-  } catch (err) {
-    await fsp.rm(staged.dir, { recursive: true, force: true }).catch(() => {})
-    throw err
-  }
-
-  const token = crypto.randomUUID()
-  pendingInstalls.set(token, { kind: 'akp', staged, sha256: staged.sha256, createdAt: Date.now(), expectedRelease })
-  return { manifest: await localizeManifestFromArchive(manifest, staged.path).catch(() => manifest), token }
-}
-
-export async function prepareDevPluginInstall(devPath: string): Promise<{ manifest: PluginManifest; token: string }> {
-  if (!clientSettings.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
-  const resolvedPath = path.resolve(devPath)
-  const manifestPath = path.join(resolvedPath, 'manifest.json')
-  const manifestRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8')) as unknown
-  const result = PluginManifestSchema.safeParse(manifestRaw)
-  if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
-  requirePluginFile(resolvedPath, result.data.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
-  if (result.data.renderer) requirePluginFile(resolvedPath, result.data.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
-
-  const token = crypto.randomUUID()
-  pendingInstalls.set(token, {
-    kind: 'dev',
-    devPath: resolvedPath,
-    manifestHash: await sha256File(manifestPath),
-    createdAt: Date.now(),
-  })
-  return { manifest: await localizeManifestFromDirectory(result.data, resolvedPath).catch(() => result.data), token }
-}
-
-export async function confirmAkpInstall(token: string): Promise<void> {
-  const pending = pendingInstalls.get(token)
-  if (!pending) throw new Error(t('errors.pluginManager.noPendingInstallFoundItMay'))
-  if (pending.kind === 'dev' && !clientSettings.get().pluginDeveloperMode) {
-    pendingInstalls.delete(token)
-    throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
-  }
-  pendingInstalls.delete(token)
-  try {
-    if (Date.now() - pending.createdAt > INSTALL_TOKEN_TTL_MS) {
-      throw new Error(t('errors.pluginManager.pendingInstallExpiredReviewThePackage'))
-    }
-    if (pending.kind === 'dev') {
-      const manifestPath = path.join(pending.devPath, 'manifest.json')
-      if (await sha256File(manifestPath) !== pending.manifestHash) {
-        throw new Error(t('errors.pluginManager.theDevelopmentPluginManifestChangedAfter'))
+      if (Date.now() - pending.createdAt > INSTALL_TOKEN_TTL_MS) throw new Error(t('errors.pluginManager.pendingInstallExpiredReviewThePackage'))
+      if (source.kind === 'dev') {
+        await this.confirmDev(source, pending.manifest)
+        return
       }
-      const raw = JSON.parse(await fsp.readFile(manifestPath, 'utf8')) as unknown
-      const manifest = PluginManifestSchema.parse(raw)
-      await loadDevPlugin(pending.devPath, pluginAuthority(manifest))
+      if (await sha256File(source.staged.path) !== source.staged.sha256) throw new Error(t('errors.pluginManager.theStagedPluginPackageChangedAfter'))
+      await this.refresh()
+      const { id } = pending.manifest
+      if (!pending.fromLibrary && await this.isInstalled(id)) throw new Error(t('errors.pluginManager.pluginIsAlreadyInstalledUseUpdateplugin', { id }))
+      const result = await this.deploy(source.staged, pending.manifest, pluginAuthority(pending.manifest), true)
+      // An older copy kept its earlier grant, and the user has just reviewed the new one.
+      if (result.actionRequired) await this.approve(id)
+    } finally {
+      if (source.kind === 'akp') await this.discard(source.staged)
+    }
+  }
+
+  private async confirmDev(source: { devPath: string; manifestHash: string }, manifest: PluginManifest): Promise<void> {
+    this.requireDeveloperMode()
+    if (await sha256File(path.join(source.devPath, 'manifest.json')) !== source.manifestHash) {
+      throw new Error(t('errors.pluginManager.theDevelopmentPluginManifestChangedAfter'))
+    }
+    this.requireLocalFor(manifest)
+    const placement = pluginBackendPlacement(manifest)
+    const approved = pluginAuthority(manifest)
+    if (placement !== 'client') await this.deps.runtime.loadDev(source.devPath, approved)
+    if (placement !== 'runtime') await this.deps.engine.loadDev(source.devPath, approved)
+    await this.refresh()
+  }
+
+  cancelInstall(token: string): void {
+    const pending = this.pending.get(token)
+    this.pending.delete(token)
+    if (pending?.source.kind === 'akp') void this.discard(pending.source.staged)
+  }
+
+  private async isInstalled(pluginId: string): Promise<boolean> {
+    return this.runtimePlugins.has(pluginId) || Boolean(await this.deps.store.registryGet(pluginId))
+  }
+
+  private requireDeveloperMode(): void {
+    if (!this.deps.developerMode()) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
+  }
+
+  private requireRuntime(): void {
+    const { connected, label } = this.deps.connection()
+    if (!connected) throw new Error(t('errors.pluginManager.runtimeNotConnected', { runtime: label }))
+    if (this.runtimeUnsupported) throw new Error(t('errors.pluginManager.runtimeTooOld', { runtime: label }))
+  }
+
+  /** An unpacked folder is on this machine, so another machine's runtime cannot load it. */
+  private requireLocalFor(manifest: PluginManifest): void {
+    if (pluginBackendPlacement(manifest) === 'client') return
+    this.requireRuntime()
+    const { local, label } = this.deps.connection()
+    if (!local) throw new Error(t('errors.pluginManager.unpackedNeedsLocalRuntime', { runtime: label }))
+  }
+
+  // ---- placing a package ----
+
+  /** Sends the package to the runtime, which checks size and digest before it opens it. */
+  private async upload(staged: StagedArchive): Promise<string> {
+    const { runtime } = this.deps
+    const file = await fsp.open(staged.path, 'r')
+    try {
+      const { size } = await file.stat()
+      const id = await runtime.beginUpload(size, staged.sha256)
+      try {
+        for (let offset = 0; offset < size;) {
+          const chunk = Buffer.alloc(Math.min(UPLOAD_CHUNK_BYTES, size - offset))
+          const { bytesRead } = await file.read(chunk, 0, chunk.length, offset)
+          if (bytesRead === 0) throw new Error(t('errors.pluginManager.theStagedPluginPackageChangedAfter'))
+          await runtime.uploadChunk(id, offset, new Uint8Array(chunk.subarray(0, bytesRead)))
+          offset += bytesRead
+        }
+        return id
+      } catch (error) {
+        await runtime.cancelUpload(id).catch(() => {})
+        throw error
+      }
+    } finally {
+      await file.close()
+    }
+  }
+
+  /**
+   * Installs or updates a package on every side its manifest names, moving
+   * state when the plugin changes sides on this machine. `approved` covers
+   * sides that have no copy yet; an existing copy keeps its own grant.
+   */
+  private async deploy(staged: StagedArchive, manifest: PluginManifest, approved: PluginAuthority, reviewed: boolean): Promise<PluginUpdateResult> {
+    const { engine, runtime, store, runtimeStore } = this.deps
+    const { local } = this.deps.connection()
+    const placement = pluginBackendPlacement(manifest)
+    const expected = { id: manifest.id, version: manifest.version }
+    const here = await store.registryGet(manifest.id)
+    const there = this.runtimePlugins.get(manifest.id)
+    const results: PluginUpdateResult[] = []
+    const carry = async (from: { version: string; enabled: boolean }, entries: Promise<Array<{ key: string; value: string }>> | Array<{ key: string; value: string }>): Promise<PluginInstallOptions['carry']> => ({
+      storage: (await entries).map(({ key, value }) => [key, value]),
+      enabled: from.enabled,
+      previousVersion: from.version,
+    })
+
+    if (placement !== 'client' || there) this.requireRuntime()
+    let installedThere = false
+    try {
+      // A plugin that already runs in both and is missing from this runtime
+      // is only added to it when the user asks for that.
+      const addThere = placement !== 'client' && !there && (reviewed || !here || this.placementOf(here) === 'client')
+      if (addThere) {
+        const moved = local && here ? here : null
+        if (moved) await this.shadow(moved.id)
+        const uploadId = await this.upload(staged)
+        results.push(await runtime.install(uploadId, {
+          approved: moved && !reviewed ? parseAuthority(moved.granted_authority) : approved,
+          expected,
+          ...(moved ? { carry: await carry({ version: moved.version, enabled: moved.enabled === 1 }, store.storageEntries(moved.id)) } : {}),
+        }))
+        installedThere = true
+      } else if (placement !== 'client' && there && newer(manifest.version, there.version)) {
+        results.push(await runtime.update(await this.upload(staged), expected))
+      }
+
+      if (placement !== 'runtime') {
+        if (!here) {
+          const moved = local && there ? there : null
+          results.push(await engine.install(staged, {
+            approved: moved && !reviewed ? moved.grantedAuthority : approved,
+            expected,
+            ...(moved ? { carry: await carry(moved, runtimeStore.storageEntries(moved.id)) } : {}),
+          }))
+        } else if (newer(manifest.version, here.version)) {
+          results.push(await engine.update(staged, expected))
+        }
+      }
+    } catch (error) {
+      if (installedThere) await (here || there ? runtime.release(manifest.id) : runtime.uninstall(manifest.id)).catch((cleanup) => console.error('[plugins] rollback failed:', cleanup))
+      await this.refresh().catch(() => this.shadow())
+      throw error
+    }
+
+    // On this machine both sides read the same credentials, so the copy that
+    // is no longer needed leaves without clearing them. Another machine's
+    // runtime keeps its own, and the desktop's copy stays for local use.
+    if (placement === 'client' && there) await (local ? runtime.release(manifest.id) : runtime.uninstall(manifest.id))
+    if (placement === 'runtime' && here && local) await engine.release(manifest.id)
+    if (placement === 'client') await this.deps.library.remove(manifest.id)
+    else await this.deps.library.save(staged, manifest)
+    await this.refresh()
+    const blocked = results.find((result) => result.actionRequired)
+    return blocked ?? { actionRequired: false, addedAuthority: NO_AUTHORITY }
+  }
+
+  // ---- updates ----
+
+  async checkForUpdates(): Promise<UpdateAvailable[]> {
+    return (await this.findUpdates()).map(({ release: _release, ...update }) => update)
+  }
+
+  private async findUpdates(): Promise<Array<UpdateAvailable & { release: UpdateRelease }>> {
+    const updates: Array<UpdateAvailable & { release: UpdateRelease }> = []
+    await Promise.allSettled((await this.list()).filter((plugin) => plugin.enabled && plugin.source !== 'dev').map(async (plugin) => {
+      if (!plugin.manifest.update_url) return
+      const { ok, body } = await fetchJson(assertHttpsUrl(plugin.manifest.update_url, t('errors.pluginManager.updateUrl')), 10_000)
+      const feed = UpdateManifestSchema.safeParse(body)
+      if (!ok || !feed.success || feed.data.id !== plugin.id) return
+      const hosts = [this.deps.appVersion(), ...(plugin.placement !== 'client' && this.runtimeVersion ? [this.runtimeVersion] : [])]
+      const release = feed.data.releases
+        .filter((candidate) => newer(candidate.version, plugin.version) && hosts.every((version) => satisfiesMinimumAppVersion(version, candidate.min_app_version)))
+        .sort((a, b) => comparePluginVersions(b.version, a.version))[0]
+      if (release) updates.push({ pluginId: plugin.id, currentVersion: plugin.version, availableVersion: release.version, releaseNotes: release.release_notes, release })
+    }))
+    return updates
+  }
+
+  async update(pluginId: string): Promise<PluginUpdateResult> {
+    const update = (await this.findUpdates()).find((candidate) => candidate.pluginId === pluginId)
+    if (!update) throw new Error(t('errors.ipc.noUpdateAvailableForPlugin', { pluginId }))
+    const staged = await this.download(pluginId, update.release)
+    try {
+      const manifest = await readArchiveManifest(staged.path)
+      assertReleaseIdentity({ id: pluginId, version: update.release.version }, manifest, update.currentVersion)
+      // Nobody has reviewed this plugin for a machine it was never on, so it
+      // arrives there disabled and waits for approval.
+      return await this.deploy(staged, manifest, NO_AUTHORITY, false)
+    } finally {
+      await this.discard(staged)
+    }
+  }
+
+  // ---- management ----
+
+  /** Runs `action` on every side whose copy is in use. */
+  private async onEach(pluginId: string, action: { runtime(): Promise<unknown>; client(): Promise<unknown> }): Promise<void> {
+    const there = this.runtimePlugins.has(pluginId)
+    const here = await this.deps.store.registryGet(pluginId)
+    if (!there && !here) throw new Error(this.deps.library.get(pluginId) ? this.missingMessage(pluginId) : t('errors.pluginManager.pluginNotFound', { pluginId }))
+    if (there) {
+      this.requireRuntime()
+      await action.runtime()
+    }
+    if (here && (!there || this.placementOf(here) === 'both')) await action.client()
+    if (there) await this.refresh()
+  }
+
+  enable(pluginId: string): Promise<void> {
+    return this.onEach(pluginId, { runtime: () => this.deps.runtime.enable(pluginId), client: () => this.deps.engine.enable(pluginId) })
+  }
+
+  disable(pluginId: string): Promise<void> {
+    return this.onEach(pluginId, { runtime: () => this.deps.runtime.disable(pluginId), client: () => this.deps.engine.disable(pluginId) })
+  }
+
+  approve(pluginId: string): Promise<void> {
+    return this.onEach(pluginId, { runtime: () => this.deps.runtime.approve(pluginId), client: () => this.deps.engine.approve(pluginId) })
+  }
+
+  async uninstall(pluginId: string): Promise<void> {
+    const plugin = this.runtimePlugins.get(pluginId)
+    // On a server, this removes the server's copy. The desktop's own copy and
+    // stored package stay, for the local runtime and for other servers.
+    if (plugin && !this.deps.connection().local) {
+      this.requireRuntime()
+      await this.deps.runtime.uninstall(pluginId)
+      await this.refresh()
       return
     }
-
-    const actualHash = await sha256File(pending.staged.path)
-    if (actualHash !== pending.sha256) throw new Error(t('errors.pluginManager.theStagedPluginPackageChangedAfter'))
-    await installStagedPlugin(pending.staged, pending.expectedRelease)
-  } finally {
-    if (pending.kind === 'akp') {
-      await fsp.rm(pending.staged.dir, { recursive: true, force: true }).catch(() => {})
+    if (plugin || await this.deps.store.registryGet(pluginId)) {
+      await this.onEach(pluginId, { runtime: () => this.deps.runtime.uninstall(pluginId), client: () => this.deps.engine.uninstall(pluginId) })
+    } else if (!this.deps.library.get(pluginId)) {
+      throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
     }
-  }
-}
-
-export function cancelAkpInstall(token: string): void {
-  const pending = pendingInstalls.get(token)
-  if (!pending) return
-  pendingInstalls.delete(token)
-  if (pending.kind === 'akp') {
-    void fsp.rm(pending.staged.dir, { recursive: true, force: true }).catch(() => {})
-  }
-}
-
-export async function uninstallPlugin(pluginId: string): Promise<void> {
-  const row = await pluginStore.registryGet(pluginId)
-  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
-  if (row.source === 'bundled') throw new Error(t('errors.pluginManager.cannotUninstallBundledPlugin', { pluginId }))
-
-  // Dev plugins have a file watcher; close it before touching the host so a
-  // mid-uninstall file event can't re-spawn the plugin.
-  if (row.source === 'dev') {
-    devWatchers.get(pluginId)?.close()
-    devWatchers.delete(pluginId)
+    await this.deps.library.remove(pluginId)
   }
 
-  const host = getActiveHost(pluginId)
-  if (host) {
-    try {
-      await host.uninstall()
-    } catch (error) {
-      // Lifecycle callbacks are advisory. A plugin must not be able to veto or
-      // indefinitely block a host-owned control action.
-      console.warn(`[plugin-manager] ${pluginId}: uninstall hook failed`, error)
+  async unloadDev(pluginId: string): Promise<void> {
+    if (this.runtimePlugins.get(pluginId)?.source === 'dev') await this.deps.runtime.unloadDev(pluginId)
+    await this.deps.engine.unloadDev(pluginId)
+    await this.refresh()
+  }
+
+  /** Stop unpacked code immediately, wherever it runs. */
+  async stopAllDev(): Promise<void> {
+    for (const [token, pending] of this.pending) if (pending.source.kind === 'dev') this.pending.delete(token)
+    await this.deps.engine.stopAllDev()
+    if (this.deps.connection().connected && [...this.runtimePlugins.values()].some((plugin) => plugin.source === 'dev')) await this.deps.runtime.stopAllDev()
+    await this.refresh()
+  }
+
+  // ---- use ----
+
+  private missingMessage(pluginId: string): string {
+    const { connected, label } = this.deps.connection()
+    const plugin = this.deps.library.get(pluginId)?.name ?? pluginId
+    if (!connected) return t('errors.pluginManager.runtimeNotConnected', { runtime: label })
+    if (this.runtimeUnsupported) return t('errors.pluginManager.runtimeTooOld', { runtime: label })
+    return t('errors.pluginManager.missingOnRuntime', { plugin, runtime: label })
+  }
+
+  async invoke(pluginId: string, commandId: string, args: unknown): Promise<unknown> {
+    if (this.runtimePlugins.has(pluginId)) {
+      const answer = await this.deps.runtime.invoke(pluginId, commandId, args)
+      if (answer.handled) return answer.result
     }
-  }
-  await stopPlugin(pluginId)
-
-  // PluginHost stores plugin credentials under a per-plugin keytar service.
-  // Clear every account before releasing the ID for reuse.
-  const keychainService = `agentkeeper:${pluginId}`
-  const credentials = await keytar.findCredentials(keychainService)
-  await Promise.all(credentials.map(({ account }) => keytar.deletePassword(keychainService, account)))
-
-  // Remove credentials written through the older secrets adapter as well.
-  const legacyService = 'orchestral-ai'
-  const legacyPrefix = `plugin:${pluginId}:`
-  const legacyCredentials = await keytar.findCredentials(legacyService)
-  await Promise.all(legacyCredentials
-    .filter(({ account }) => account.startsWith(legacyPrefix))
-    .map(({ account }) => keytar.deletePassword(legacyService, account)))
-
-  const userDataPath = runtimePaths().userData
-  const pluginDir = path.join(userDataPath, 'plugins', 'installed', `${pluginId}@${row.version}`)
-  await fsp.rm(pluginDir, { recursive: true, force: true }).catch(() => {})
-
-  await pluginStore.storageClear(pluginId)
-  await pluginStore.registryDelete(pluginId)
-  getPluginEventBus()?.emit('plugin.uninstalled', { pluginId })
-}
-
-export async function enablePlugin(pluginId: string): Promise<void> {
-  const row = await pluginStore.registryGet(pluginId)
-  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
-  if (row.source === 'dev' && !clientSettings.get().pluginDeveloperMode) {
-    throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
-  }
-  if (row.action_required === 1) {
-    throw new Error(t('errors.pluginManager.pluginPermissionsChangedReviewAndApprove'))
+    if (this.deps.engine.canInvoke(pluginId, commandId)) return this.deps.engine.invoke(pluginId, commandId, args)
+    if (!await this.isInstalled(pluginId) && this.deps.library.get(pluginId)) throw new Error(this.missingMessage(pluginId))
+    throw new Error(t('errors.ipc.providerNotAvailable'))
   }
 
-  // For bundled/dev plugins, re-read manifest from disk to recover from stale DB values
-  let manifestRaw: unknown = JSON.parse(row.manifest)
-  if (row.dev_path) {
-    try {
-      const fresh = JSON.parse(fs.readFileSync(path.join(row.dev_path, 'manifest.json'), 'utf8'))
-      manifestRaw = fresh
-      await pluginStore.registryUpdate(pluginId, { manifest: JSON.stringify(fresh) })
-    } catch { /* keep manifestRaw from DB */ }
+  rendererBundle(pluginId: string, viewId: string): Promise<{ script: string }> {
+    return this.runtimePlugins.has(pluginId)
+      ? this.deps.runtime.rendererBundle(pluginId, viewId)
+      : this.deps.engine.rendererBundle(pluginId, viewId)
   }
 
-  const result = PluginManifestSchema.safeParse(manifestRaw)
-  if (!result.success) {
-    console.warn(`[plugin-manager] ${pluginId}: invalid manifest, enabled in DB only`)
-    return
-  }
-  const manifest = result.data
-  const expansion = authorityExpansion(parseAuthority(row.granted_authority), pluginAuthority(manifest))
-  if (hasAuthorityExpansion(expansion)) {
-    await pluginStore.registryUpdate(pluginId, { enabled: 0, manifest: JSON.stringify(manifestRaw), action_required: 1 })
-    throw new Error(t('errors.pluginManager.pluginPermissionsChangedReviewAndApprove'))
+  getConfig(pluginId: string): Promise<Record<string, unknown>> {
+    return this.runtimePlugins.has(pluginId) ? this.deps.runtime.getConfig(pluginId) : this.deps.engine.config(pluginId)
   }
 
-  await pluginStore.registryUpdate(pluginId, { enabled: 1 })
-
-  // Skip spawning if the entry file doesn't exist (e.g. bundled plugin not yet built)
-  const pluginRoot = row.dev_path
-    ? row.dev_path
-    : path.join(runtimePaths().userData, 'plugins', 'installed', `${pluginId}@${manifest.version}`)
-  const entryFullPath = resolvePluginPath(pluginRoot, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths label
-
-  if (!fs.existsSync(entryFullPath)) {
-    console.info(`[plugin-manager] ${pluginId}: entry not found at ${entryFullPath}, enabled in DB only`)
-    return
-  }
-  requirePluginFile(pluginRoot, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
-
-  await spawnAndActivate(manifest)
-}
-
-export async function approvePluginPermissions(pluginId: string): Promise<void> {
-  const row = await pluginStore.registryGet(pluginId)
-  if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
-  const manifest = PluginManifestSchema.parse(JSON.parse(row.manifest) as unknown)
-  await pluginStore.registryUpdate(pluginId, { granted_authority: JSON.stringify(pluginAuthority(manifest)), action_required: 0 })
-  await enablePlugin(pluginId)
-}
-
-export async function disablePlugin(pluginId: string): Promise<void> {
-  await pluginStore.registryUpdate(pluginId, { enabled: 0 })
-  const host = getActiveHost(pluginId)
-  try {
-    if (host) await host.deactivate()
-  } finally {
-    removeActiveHost(pluginId)
-  }
-}
-
-export function listPlugins(): Promise<PluginRegistryRow[]> {
-  return pluginStore.registryList()
-}
-
-const devWatchers = new Map<string, FSWatcher>()
-
-export async function loadDevPlugin(dirPath: string, approvedAuthority?: PluginAuthority): Promise<void> {
-  if (!clientSettings.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
-  const manifestPath = path.join(dirPath, 'manifest.json')
-  const manifestRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8'))
-  const result = PluginManifestSchema.safeParse(manifestRaw)
-  if (!result.success) throw new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(result.error.flatten()) }))
-  const manifest = result.data
-  const authority = pluginAuthority(manifest)
-  if (approvedAuthority && JSON.stringify(approvedAuthority) !== JSON.stringify(authority)) {
-    throw new Error(t('errors.pluginManager.developmentPluginAuthorityChangedAfterReview'))
-  }
-  requirePluginFile(dirPath, manifest.entry, 'Plugin entry') // i18n-ignore: plugin-paths messages stay English
-  if (manifest.renderer) requirePluginFile(dirPath, manifest.renderer.entry, 'Renderer entry') // i18n-ignore: plugin-paths messages stay English
-
-  // Deactivate any previous dev instance
-  const existing = getActiveHost(manifest.id)
-  if (existing) {
-    await existing.deactivate()
-  }
-  devWatchers.get(manifest.id)?.close()
-  devWatchers.delete(manifest.id)
-
-  // Upsert plugin_registry row with source='dev'
-  const row = await pluginStore.registryGet(manifest.id)
-  if (row) {
-    await pluginStore.registryUpdate(manifest.id, {
-      version: manifest.version, manifest: JSON.stringify(manifestRaw), source: 'dev', enabled: 1,
-      dev_path: dirPath, granted_authority: JSON.stringify(authority), action_required: 0,
-    })
-  } else {
-    await pluginStore.registryInsert({
-      id: manifest.id, name: manifest.name, version: manifest.version, enabled: 1, manifest: JSON.stringify(manifestRaw),
-      source: 'dev', installed_at: Date.now(), dev_path: dirPath, granted_authority: JSON.stringify(authority), action_required: 0,
-    })
+  setConfig(pluginId: string, config: unknown): Promise<void> {
+    return this.onEach(pluginId, { runtime: () => this.deps.runtime.setConfig(pluginId, config), client: () => this.deps.engine.setConfig(pluginId, config) })
   }
 
-  await spawnAndActivate(manifest)
+  async replayUi(): Promise<void> {
+    this.deps.engine.replayUi()
+    if (this.deps.connection().connected && !this.runtimeUnsupported) await this.deps.runtime.replayUi()
+  }
 
-  // File watcher with 300ms debounce
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null
-  const watcher = watch(dirPath, { recursive: true }, (_eventType, filename) => {
-    if (debounceTimer) clearTimeout(debounceTimer)
-    debounceTimer = setTimeout(async () => {
-      console.info(`[plugin-dev:${manifest.id}] change detected (${filename ?? '?'}), reloading…`)
-      try {
-        const host = getActiveHost(manifest.id)
-        if (host) await host.deactivate()
-        // Re-read manifest in case it changed
-        const freshRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8'))
-        const freshResult = PluginManifestSchema.safeParse(freshRaw)
-        if (!freshResult.success) { console.error(`[plugin-dev:${manifest.id}] manifest invalid after reload`); return }
-        if (JSON.stringify(pluginAuthority(freshResult.data)) !== JSON.stringify(authority)) {
-          await pluginStore.registryUpdate(manifest.id, { enabled: 0, action_required: 1 })
-          devWatchers.get(manifest.id)?.close()
-          devWatchers.delete(manifest.id)
-          removeActiveHost(manifest.id)
-          console.warn(`[plugin-dev:${manifest.id}] authority changed; native review is required`)
-          return
-        }
-        await pluginStore.registryUpdate(manifest.id, { version: freshResult.data.version, manifest: JSON.stringify(freshRaw) })
-        await spawnAndActivate(freshResult.data)
-        console.info(`[plugin-dev:${manifest.id}] reload complete`)
-      } catch (err) {
-        console.error(`[plugin-dev:${manifest.id}] reload failed:`, err)
+  private combinedWorkItems(): WorkItemRegistryFull {
+    const { workItems: local, runtime } = this.deps
+    const route = (op: PluginService.WorkItemOperation) => async (...args: unknown[]) => {
+      const target = args[0]
+      const source = typeof target === 'string' ? target : (target as { sourceId?: string } | undefined)?.sourceId
+      if (source !== undefined && this.runtimePlugins.has(source)) {
+        const answer = await runtime.workItems(op, args)
+        if (answer.handled) return answer.result
       }
-    }, 300)
-  })
-  devWatchers.set(manifest.id, watcher)
-}
-
-export async function unloadDevPlugin(pluginId: string): Promise<void> {
-  devWatchers.get(pluginId)?.close()
-  devWatchers.delete(pluginId)
-  const host = getActiveHost(pluginId)
-  if (host) await host.deactivate()
-  await pluginStore.registryDelete(pluginId)
-}
-
-/** Stop unpacked code immediately while retaining its registry metadata and source directory. */
-export async function stopAllDevPlugins(): Promise<void> {
-  clearPendingDevInstalls()
-  const rows = await pluginStore.registryList({ source: 'dev' })
-  for (const { id } of rows) {
-    devWatchers.get(id)?.close()
-    devWatchers.delete(id)
-    await stopPlugin(id)
+      return (local[op] as (...values: unknown[]) => Promise<unknown>)(...args)
+    }
+    const register = () => { throw new InternalError('Work-item sources register with an engine') }
+    return {
+      register,
+      unregister: register,
+      list: async (sourceId?: string) => {
+        if (sourceId !== undefined) return route('list')(sourceId)
+        const asked = this.runtimePlugins.size > 0 && this.deps.connection().connected
+        const [answer, here] = await Promise.all([asked ? runtime.workItems('list', []) : null, local.list()])
+        const there = answer?.handled ? answer.result as typeof here : []
+        const sources = new Set(there.map((item) => item.source))
+        return [...there, ...here.filter((item) => !sources.has(item.source))]
+      },
+      get: route('get'),
+      updateStatus: route('updateStatus'),
+      getTransitions: route('getTransitions'),
+      transition: route('transition'),
+      addComment: route('addComment'),
+      create: route('create'),
+    } as WorkItemRegistryFull
   }
-  await pluginStore.registryUpdateWhere({ source: 'dev' }, { enabled: 0 })
 }

@@ -30,6 +30,10 @@ const RUNTIME_MODULES = [
   'voice/stt/local.ts',
   'workflows/runtime.ts',
   'worktrees.ts',
+  'plugin-engine.ts',
+  'plugin-host.ts',
+  'plugin-manager.ts',
+  'plugin-node-sandbox.ts',
   'plugin-store.ts',
   'remote/debug-runtime.ts',
   'remote/tokens.ts',
@@ -48,6 +52,7 @@ const RUNTIME_MODULES = [
   'runtime/events.ts',
   'runtime/handlers.ts',
   'runtime/locale.ts',
+  'runtime/plugin-service.ts',
   'runtime/session-api.ts',
   'runtime/snapshot.ts',
   'runtime/workers.ts',
@@ -56,7 +61,7 @@ const RUNTIME_MODULES = [
 // Only agentkeeperd opens the database. The desktop reaching it, even
 // indirectly, would make a second writer.
 const DESKTOP_ENTRY = 'index.ts'
-const RUNTIME_ONLY = new Set(['agent.ts', 'runtime/handlers.ts', 'runtime/daemon-services.ts'])
+const RUNTIME_ONLY = new Set(['agent.ts', 'runtime/handlers.ts', 'runtime/daemon-services.ts', 'runtime/plugin-service.ts'])
 const runtimeOnly = (_specifier: string, resolved: string | null) =>
   resolved !== null && (resolved.startsWith('db/') || RUNTIME_ONLY.has(resolved))
 
@@ -64,8 +69,6 @@ const runtimeOnly = (_specifier: string, resolved: string | null) =>
 // dependency listed in docs/plans/headless-runtime.md.
 const DIRECT_ONLY_MODULES = [
   'mobile-server.ts',
-  'plugin-l10n.ts',
-  'plugin-manager.ts',
   'remote/mcp-server.ts',
 ]
 

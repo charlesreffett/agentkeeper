@@ -6,7 +6,7 @@ import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 
 import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus } from '@agentkeeper/sdk'
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
-import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
+import type { PluginBackendPlacement, PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
 import type { ActionKind, ActionLifecycleEvent, ActionPlatform, ProjectConfigIssue, ResolvedProjectAction } from './project-config'
 import type { HarnessApprovalRequest, HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
@@ -1636,6 +1636,13 @@ export type SetModelResult =
 export type PluginSource = 'bundled' | 'local' | 'dev'
 export type PluginStatus = 'active' | 'inactive' | 'unhealthy'
 
+/**
+ * The connected runtime's copy of a plugin that belongs there: `older` than
+ * the package this desktop holds, `missing`, or unknown because the runtime
+ * cannot be reached or predates plugins of its own.
+ */
+export type PluginRuntimeState = 'installed' | 'older' | 'missing' | 'unreachable' | 'unsupported'
+
 export interface PluginAuthoritySnapshot {
   permissions: PluginPermission[]
   networkHosts: string[]
@@ -1648,6 +1655,11 @@ export interface PluginRecord {
   version: string
   enabled: boolean
   source: PluginSource
+  placement: PluginBackendPlacement
+  /** Absent for plugins that run only in the desktop. */
+  runtimeState?: PluginRuntimeState
+  /** With `older`: the version this desktop can install on the runtime. */
+  availableVersion?: string
   pullRequestProvider?: boolean
   status: PluginStatus
   unhealthyReason?: string
@@ -2017,6 +2029,8 @@ export interface AgentKeeperApi {
     list: () => Promise<PluginRecord[]>
     pickAkpFile: () => Promise<string | null>
     prepareAkpInstall: (opts: { filePath?: string; manifestUrl?: string }) => Promise<{ manifest: PluginManifest; token: string }>
+    /** Reviews a plugin this desktop holds for the connected runtime, which lacks it or has an older version. */
+    prepareRuntimeInstall: (pluginId: string) => Promise<{ manifest: PluginManifest; token: string }>
     confirmAkpInstall: (token: string) => Promise<void>
     cancelAkpInstall: (token: string) => Promise<void>
     getDeveloperMode: () => Promise<boolean>
@@ -2344,6 +2358,7 @@ export const IPC_CHANNELS = {
   pluginsReplayUi: 'plugins:replay-ui',
   pluginsPickAkpFile: 'plugins:pickAkpFile',
   pluginsPrepareAkpInstall: 'plugins:prepareAkpInstall',
+  pluginsPrepareRuntimeInstall: 'plugins:prepareRuntimeInstall',
   pluginsConfirmAkpInstall: 'plugins:confirmAkpInstall',
   pluginsCancelAkpInstall: 'plugins:cancelAkpInstall',
   pluginsLoadDev: 'plugins:loadDev',

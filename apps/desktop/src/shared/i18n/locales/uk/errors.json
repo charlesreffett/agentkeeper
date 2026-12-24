@@ -181,7 +181,15 @@
     "developmentPluginAuthorityChangedAfterReview": "Повноваження щодо розробки плагіна змінено після перевірки",
     "packageUrl": "Пакет плагінів URL",
     "updateUrl": "Оновлення плагіна URL",
-    "updateManifestUrl": "Маніфест оновлення плагіна URL"
+    "updateManifestUrl": "Маніфест оновлення плагіна URL",
+    "needsNewerApp": "Для {plugin} потрібен AgentKeeper {required} або новіший. Поточна версія: {version}.",
+    "needsNewerRuntime": "Для {plugin} потрібне середовище AgentKeeper {required} або новіше. Версія підключеного середовища: {version}.",
+    "runtimeNotConnected": "Немає підключення до {runtime}. Підключіться знову й повторіть спробу.",
+    "runtimeTooOld": "Середовище AgentKeeper на {runtime} застаре для роботи плагінів. Оновіть його й повторіть спробу.",
+    "missingOnRuntime": "{plugin} не встановлено на {runtime}. Установіть його там на сторінці «Плагіни».",
+    "unpackedNeedsLocalRuntime": "Цей плагін працює в середовищі, а розпаковану папку з цього комп’ютера не можна завантажити на {runtime}. Перемкніться на цей комп’ютер або запакуйте плагін і встановіть його.",
+    "tooManyTransfers": "Передається забагато пакетів плагінів. Повторіть спробу трохи згодом.",
+    "transferExpired": "Час передавання пакета плагіна минув. Установіть плагін ще раз."
   },
   "pushReviewPolicy": {
     "reviewerDidNotReturnJson": "Рецензент не повернув JSON."

@@ -15,6 +15,7 @@ import type {
   UsageScanStatus,
 } from '../../shared/ipc-contract'
 
+import type { PluginUiMessage, RelayedPluginEvent } from '../../shared/plugin-messages'
 import type { RuntimeSettingsState } from '../../shared/settings-ownership'
 
 export interface RuntimeTopics {
@@ -45,6 +46,9 @@ export interface RuntimeTopics {
   'mobile.push': { sessionId: string; event: unknown }
   'mobile.sessionsChanged': Record<string, never>
   'remote.tokenRevoked': { tokenId: string }
+  // From plugin backends in this runtime. Live only: a client that was away asks for a replay.
+  'plugin.ui': PluginUiMessage
+  'plugin.event': { event: RelayedPluginEvent; payload: unknown }
   'settings.changed': RuntimeSettingsState & { keys: string[] }
 }
 
@@ -88,4 +92,4 @@ export function resumeSeq(seq: number): void {
 }
 
 /** High-volume topics a client sees live but never replays. */
-export const TRANSIENT_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['terminal.data', 'mobile.push', 'mobile.sessionsChanged'])
+export const TRANSIENT_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['terminal.data', 'mobile.push', 'mobile.sessionsChanged', 'plugin.ui', 'plugin.event'])

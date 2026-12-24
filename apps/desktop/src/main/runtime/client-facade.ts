@@ -6,6 +6,7 @@ import { onPullRequestMerged, onWorkItemStatusChanged } from '../task-cleanup'
 import type { EventMap } from '@agentkeeper/sdk'
 import { runtimePaths } from './environment'
 import { setRuntimeLocale } from './locale'
+import { pluginLocaleChanged } from './plugin-service'
 
 /** Buffered events of a session's live agents, replayed to a phone that subscribes. */
 export function activeSessionEvents(sessionLocalId: string): Array<{ sessionLocalId: string; agentLocalId: string; events: unknown[] }> {
@@ -38,11 +39,12 @@ export function runtimeState() {
   }
 }
 
-export function localeChanged(locale: string): void {
-  setRuntimeLocale(locale)
+export function localeChanged(locale: string, formatLocale?: string): void {
+  setRuntimeLocale(locale, formatLocale)
+  pluginLocaleChanged()
 }
 
-/** Plugin events that drive runtime work; plugins themselves run in the desktop. */
+/** Events from plugins the desktop runs that drive runtime work. */
 export async function pluginEvent(event: 'pullRequest.merged' | 'workItem.statusChanged', payload: unknown): Promise<void> {
   if (event === 'pullRequest.merged') await onPullRequestMerged(payload as EventMap['pullRequest.merged'])
   else if (event === 'workItem.statusChanged') await onWorkItemStatusChanged(payload as EventMap['workItem.statusChanged'])
