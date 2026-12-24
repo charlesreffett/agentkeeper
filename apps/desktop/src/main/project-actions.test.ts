@@ -57,7 +57,7 @@ import { TrustRequiredError } from './project-trust'
 import { subscribe as subscribeRuntimeEvents } from './runtime/events'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 
-subscribeRuntimeEvents(forwardRuntimeEvent)
+subscribeRuntimeEvents((event) => forwardRuntimeEvent(event, 'local'))
 import { invalidateProjectConfig } from './project-config'
 
 const dbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-actions-db-'))

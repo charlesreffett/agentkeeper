@@ -4,7 +4,6 @@ import path from 'node:path'
 import fs from 'node:fs/promises'
 import {
   IPC_CHANNELS,
-  type AppSettings,
   type Attachment,
   type PluginSource,
   type RecentProject,
@@ -43,27 +42,22 @@ import { installedPluginRoot, localizeManifestFromDirectory } from './plugin-l10
 import { registerVoice } from './voice'
 import { registerBrowserIpc } from './browser'
 import { clientSettings } from './client-settings'
-import { readSettings, writeSettings } from './desktop-settings'
+import { readRuntimeSettings, writeRuntimeSettings } from './desktop-settings'
 import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { configureEndpoint, getRemoteAccessState, issueRemoteToken, regenerateCertificate, resetRemoteAccess, revokeRemoteToken } from './remote'
 import { startWatching, stopWatching } from './watcher.js'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
 import { InternalError } from './translate'
-import { callRuntime, runtimeModule } from './runtime-link'
-import type * as ClientFacade from './runtime/client-facade'
+import { runtimeModule } from './runtime-link'
+import { requireRuntimeId, routeRuntimeCall } from './runtime-router'
+import type { RuntimeConnections } from './runtime-connections'
+import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, runtimeRef, type RuntimeId } from '../shared/runtime-identity'
+import type { ClientSettings, RuntimeSettings } from '../shared/settings-ownership'
 import type * as RemoteTokens from './remote/tokens'
 
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
-const remoteTokens = runtimeModule<typeof RemoteTokens>('remoteTokens')
-
-// Folders chosen here are on this machine; a remote runtime would register a
-// path that does not exist on its side.
-function assertLocalRuntime(): void {
-  if (clientSettings.get().runtimeConnection.kind !== 'local') throw new Error(t('errors.ipc.folderPickerNeedsLocalRuntime'))
-}
+const remoteTokens = runtimeModule<typeof RemoteTokens>('remoteTokens', LOCAL_RUNTIME_ID)
 
 async function pickProject(): Promise<RecentProject | null> {
-  assertLocalRuntime()
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
   const result = win
     ? await dialog.showOpenDialog(win, {
@@ -75,7 +69,7 @@ async function pickProject(): Promise<RecentProject | null> {
         title: t('native.dialog.openProject.title'),
       })
   if (result.canceled || result.filePaths.length === 0) return null
-  return await callRuntime(IPC_CHANNELS.projectsAdd, [result.filePaths[0]!]) as RecentProject
+  return await routeRuntimeCall('projectsAdd', [runtimeRef(LOCAL_RUNTIME_ID, result.filePaths[0]!)]) as RecentProject
 }
 
 async function withPlainError<T>(label: string, run: () => Promise<T>): Promise<T> {
@@ -87,7 +81,7 @@ async function withPlainError<T>(label: string, run: () => Promise<T>): Promise<
   }
 }
 
-export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebContents: Electron.WebContents) {
+export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebContents: Electron.WebContents, runtimes: Pick<RuntimeConnections, 'syncSaved'>) {
   const assertTrustedMainRenderer = (event: Electron.IpcMainInvokeEvent): void => {
     if (event.sender !== mainWebContents || event.senderFrame !== mainWebContents.mainFrame) {
       throw new InternalError('Unauthorized plugin IPC sender')
@@ -96,9 +90,8 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   registerVoice(assertTrustedMainRenderer, mainWebContents)
   registerBrowserIpc(assertTrustedMainRenderer)
 
-  // Runtime-owned channels go to the runtime process unchanged: same channel,
-  // same arguments. Its errors arrive as plain messages, as withPlainError
-  // produced before the split.
+  // Runtime-owned channels go to the runtime their refs name. Its errors
+  // arrive as plain messages, as withPlainError produced before the split.
   const trusted = new Set<string>(TRUSTED_RUNTIME_CHANNEL_KEYS.map((key) => IPC_CHANNELS[key]))
   const routedHere = new Set<string>([IPC_CHANNELS.resetExecute])
   for (const key of RUNTIME_CHANNEL_KEYS) {
@@ -106,25 +99,32 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     if (routedHere.has(channel)) continue
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       if (trusted.has(channel)) assertTrustedMainRenderer(event)
-      return callRuntime(channel, args)
+      return routeRuntimeCall(key, args)
     })
   }
 
-  ipcMain.handle(IPC_CHANNELS.settingsGet, () => readSettings())
-  ipcMain.handle(IPC_CHANNELS.settingsSet, async (event, partial: Partial<AppSettings>) => {
+  ipcMain.handle(IPC_CHANNELS.settingsGet, () => clientSettings.get())
+  ipcMain.handle(IPC_CHANNELS.settingsGetRuntime, (_event, runtimeId: unknown) => readRuntimeSettings(requireRuntimeId(runtimeId)))
+  ipcMain.handle(IPC_CHANNELS.settingsSetRuntime, (event, runtimeId: unknown, partial: Partial<RuntimeSettings>) => {
     assertTrustedMainRenderer(event)
-    // Developer mode, language, remote access, and the runtime connection each have their own authority path.
-    const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, mobileServer: _mobile, mcpEndpoint: _mcp, runtimeConnection: _connection, ...safePartial } = partial ?? {}
-    const updated = await writeSettings(safePartial)
+    return writeRuntimeSettings(requireRuntimeId(runtimeId), partial ?? {})
+  })
+  ipcMain.handle(IPC_CHANNELS.settingsSet, (event, partial: Partial<ClientSettings>) => {
+    assertTrustedMainRenderer(event)
+    // Developer mode, language, remote access, and the runtime connections each have their own authority path.
+    const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, mobileServer: _mobile, mcpEndpoint: _mcp, runtimeConnections: _connections, ...safePartial } = partial ?? {}
+    const updated = clientSettings.set(safePartial)
     if (partial.uiFontSize !== undefined) setAppZoom(event.sender, updated.uiFontSize)
     if (partial.theme !== undefined || partial.themes !== undefined || partial.translucentSidebar !== undefined) applyWindowAppearance(updated)
     return updated
   })
-  ipcMain.handle(IPC_CHANNELS.resetExecute, async (_event, request: ResetRequest) => {
-    const result = await callRuntime(IPC_CHANNELS.resetExecute, [request]) as ResetResult
-    if (result.appSettingsCleared) {
+  ipcMain.handle(IPC_CHANNELS.resetExecute, async (_event, runtimeId: RuntimeId, request: ResetRequest) => {
+    const result = await routeRuntimeCall('resetExecute', [runtimeId, request]) as ResetResult
+    // Resetting a server leaves this desktop's own settings alone.
+    if (result.appSettingsCleared && runtimeId === LOCAL_RUNTIME_ID) {
       clientSettings.reset()
       await resetRemoteAccess()
+      await runtimes.syncSaved()
     }
     return result
   })
@@ -134,15 +134,14 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.appUpdatesDownload, () => downloadAppUpdate())
   ipcMain.handle(IPC_CHANNELS.appUpdatesInstall, () => installAppUpdate())
   ipcMain.handle(IPC_CHANNELS.projectsReveal, (_event, projectPath: string) => {
-    shell.showItemInFolder(projectPath)
+    if (runtimeOf(projectPath) === LOCAL_RUNTIME_ID) shell.showItemInFolder(rawOf(projectPath))
   })
   ipcMain.handle(IPC_CHANNELS.projectsPickFolder, async () => {
-    assertLocalRuntime()
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const result = win
       ? await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
       : await dialog.showOpenDialog({ properties: ['openDirectory'] })
-    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]!
+    return result.canceled || result.filePaths.length === 0 ? null : runtimeRef(LOCAL_RUNTIME_ID, result.filePaths[0]!)
   })
   ipcMain.handle(IPC_CHANNELS.dialogOpenFiles, async (): Promise<Attachment[]> => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -179,9 +178,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.i18nGetState, () => getI18nState())
   ipcMain.handle(IPC_CHANNELS.i18nSetLocale, (event, locale: unknown) => {
     assertTrustedMainRenderer(event)
-    const state = setLocale(locale)
-    void clientFacade.localeChanged(state.locale).catch((error: unknown) => console.warn('[ipc] runtime locale update failed:', error))
-    return state
+    return setLocale(locale)
   })
   ipcMain.handle(IPC_CHANNELS.i18nSetRegionalFormat, (event, tag: unknown) => {
     assertTrustedMainRenderer(event)
@@ -410,10 +407,11 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     if (!result.canceled && result.filePath) await fs.writeFile(result.filePath, text, { mode: 0o600 })
   })
   ipcMain.handle(IPC_CHANNELS.fsWatchStart, (event, projectPath: string) => {
-    startWatching(projectPath, event.sender.id)
+    // Only this computer's files can be watched; a server's views refresh on their own events.
+    if (runtimeOf(projectPath) === LOCAL_RUNTIME_ID) startWatching(rawOf(projectPath), event.sender.id)
   })
   ipcMain.handle(IPC_CHANNELS.fsWatchStop, (event, projectPath: string) => {
-    stopWatching(projectPath, event.sender.id)
+    if (runtimeOf(projectPath) === LOCAL_RUNTIME_ID) stopWatching(rawOf(projectPath), event.sender.id)
   })
   ipcMain.handle(IPC_CHANNELS.workItemsList, async (_event, sourceId?: string) => {
     try {

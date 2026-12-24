@@ -1,3 +1,4 @@
+import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, type RuntimeRef } from '../shared/runtime-identity'
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { app, dialog, session, systemPreferences, type BrowserWindow, type WebContents, type WebPreferences } from 'electron'
@@ -63,8 +64,13 @@ export interface CreateTabOptions {
   activate?: boolean
 }
 
+// Local projects keep the partition, and so the logins, they had before refs.
+function partitionKey(projectPath: RuntimeRef): string {
+  return runtimeOf(projectPath) === LOCAL_RUNTIME_ID ? rawOf(projectPath) : projectPath
+}
+
 export function userPartition(projectPath: string | null): string {
-  const hash = createHash('sha256').update(projectPath ?? 'general').digest('hex').slice(0, 16)
+  const hash = createHash('sha256').update(projectPath ? partitionKey(projectPath) : 'general').digest('hex').slice(0, 16)
   return `persist:ak-browser-${hash}`
 }
 

@@ -669,6 +669,7 @@
     "stateReconnecting": "Reconnecting",
     "stateFailed": "Not connected",
     "invalidTarget": "Enter an SSH destination such as alice{'@'}server.",
-    "switchNote": "Switching reloads this window. Sessions keep running on the runtime you leave."
+    "switchNote": "Switching reloads this window. Sessions keep running on the runtime you leave.",
+    "duplicate": "This connection reaches the same runtime as {label}. Remove one of them."
   }
 }

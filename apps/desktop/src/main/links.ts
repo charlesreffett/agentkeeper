@@ -1,11 +1,12 @@
 import { dialog, shell, type BrowserWindow } from 'electron'
 import { isAllowedBrowserNavigation, normalizeExternalUrl, routeLink } from './navigation-policy'
 import { runtimeModule } from './runtime-link'
+import { LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
 import type * as ClientFacade from './runtime/client-facade'
 import { clientSettings } from './client-settings'
 import { t } from './translate'
 
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
+const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade', LOCAL_RUNTIME_ID)
 
 // Dev servers started by project actions open in the app; when the runtime
 // cannot answer, links fall back to the user's rules alone.

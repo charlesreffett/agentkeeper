@@ -13,13 +13,14 @@ import type { ListenerHandlers, RequestContext } from './remote/listener'
 import { acceptsProtocol, connectionCapabilities, parseAttachments } from './remote/protocol'
 import { remoteService as service } from './remote/service-client'
 import { onTokenRevoked, remoteTokens } from './remote/tokens-client'
-import { onRuntimeEvent, runtimeModule } from './runtime-link'
+import { onLocalRuntimeEvent, runtimeModule } from './runtime-link'
+import { LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
 import type * as ClientFacade from './runtime/client-facade'
 import { clientSettings } from './client-settings'
 import { t } from './translate'
 import { VoiceError } from './voice/registry'
 
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
+const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade', LOCAL_RUNTIME_ID)
 const subscribers = new Map<string, Set<WebSocket>>()
 
 // Reserved subscription topic for clients watching the whole session list
@@ -451,7 +452,7 @@ export function notifyMobileSubscribers(sessionId: string, event: unknown): void
 /** Connects session events to the sockets; call once at startup. */
 export function startMobilePushes(): void {
   if (heartbeat) return
-  onRuntimeEvent((event) => {
+  onLocalRuntimeEvent((event) => {
     if (event.topic === 'mobile.push') notifyMobileSubscribers(event.payload.sessionId, event.payload.event)
     else if (event.topic === 'mobile.sessionsChanged') scheduleSessionsChanged()
     else if (event.topic === 'harnessUpdates.state') publish(HARNESS_UPDATES_TOPIC, JSON.stringify({ type: 'harness-updates', ...event.payload }))

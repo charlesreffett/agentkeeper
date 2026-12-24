@@ -115,8 +115,7 @@
     "folderPathMustBeAbsolute": "Escribe una ruta completa como /home/tu/src/proyecto, no {path}",
     "folderIsNotADirectory": "{path} es un archivo, no una carpeta",
     "folderDoesNotExist": "{path} no existe en la máquina de este entorno de ejecución",
-    "folderIsNotReadable": "Esta cuenta no puede abrir {path}",
-    "folderPickerNeedsLocalRuntime": "Esta ventana controla un entorno de ejecución remoto, así que no se pueden usar carpetas de este ordenador. Escribe una ruta de la máquina remota."
+    "folderIsNotReadable": "Esta cuenta no puede abrir {path}"
   },
   "orchestrator": {
     "restrictedDelegationTarget": "Un chat principal restringido no puede delegar entre entornos de ejecución hasta que se garantice una aplicación equivalente de los permisos.",
@@ -404,5 +403,9 @@
     "duplicateStepId": "ID de paso duplicado",
     "unknownInput": "Entrada desconocida «{key}»",
     "gateRejected": "Se rechazó la aprobación del flujo"
+  },
+  "runtime": {
+    "unknown": "Ese entorno de ejecución ya no está conectado a esta aplicación. Vuelve a añadirlo en Ajustes.",
+    "offline": "{label} no está conectado. Inténtalo de nuevo cuando vuelva."
   }
 }

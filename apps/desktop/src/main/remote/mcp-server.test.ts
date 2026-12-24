@@ -29,8 +29,8 @@ import { mcpEndpoint, TOOLS } from './mcp-server'
 import * as tokens from './tokens'
 import { issueToken, listAudit, revokeToken } from './tokens'
 
-setRuntimeTransport(inProcessRuntime({ remoteTokens: tokens, remoteService: service }))
-tokens.onTokenRevoked((tokenId) => dispatchRuntimeEvent({ seq: 0, at: 0, topic: 'remote.tokenRevoked', payload: { tokenId } }))
+setRuntimeTransport('local', inProcessRuntime({ remoteTokens: tokens, remoteService: service }))
+tokens.onTokenRevoked((tokenId) => dispatchRuntimeEvent({ seq: 0, at: 0, topic: 'remote.tokenRevoked', payload: { tokenId } }, 'local'))
 
 let dir: string
 let port = 0

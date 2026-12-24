@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { initPluginLoader } from './plugin-loader.js'
 import { pluginStore } from './plugin-store-client'
 import { runtimeModule } from './runtime-link'
+import { connectedRuntimes } from './runtime-router'
 import type * as ClientFacade from './runtime/client-facade'
 import type {
   EventBus,
@@ -119,7 +120,12 @@ export async function setPluginConfig(pluginId: string, config: unknown): Promis
   pluginEventBus?.emit('settings.changed', { pluginId, config })
 }
 
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
+/** Every runtime matches the event against its own repositories and sessions. */
+function tellRuntimes(event: 'pullRequest.merged' | 'workItem.statusChanged', payload: unknown): void {
+  for (const runtimeId of connectedRuntimes()) {
+    void runtimeModule<typeof ClientFacade>('clientFacade', runtimeId).pluginEvent(event, payload).catch(console.error)
+  }
+}
 
 export async function activatePlugins(
   workItemRegistry: WorkItemRegistryFull,
@@ -129,8 +135,8 @@ export async function activatePlugins(
   if (!pluginEventBus) {
     pluginEventBus = buildEventBus()
     // Task cleanup runs in the runtime, which owns worktrees and sessions.
-    pluginEventBus.on('pullRequest.merged', (event) => { void clientFacade.pluginEvent('pullRequest.merged', event).catch(console.error) })
-    pluginEventBus.on('workItem.statusChanged', (event) => { void clientFacade.pluginEvent('workItem.statusChanged', event).catch(console.error) })
+    pluginEventBus.on('pullRequest.merged', (event) => tellRuntimes('pullRequest.merged', event))
+    pluginEventBus.on('workItem.statusChanged', (event) => tellRuntimes('workItem.statusChanged', event))
   }
   await initPluginLoader(workItemRegistry, webContents)
 }

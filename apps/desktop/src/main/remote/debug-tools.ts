@@ -1,11 +1,12 @@
 import { app, BrowserWindow } from 'electron'
 import { runtimeModule } from '../runtime-link'
+import { LOCAL_RUNTIME_ID } from '../../shared/runtime-identity'
 import type * as ClientFacade from '../runtime/client-facade'
 import { RemoteError } from './errors'
 
 const MAX_SCREENSHOT_WIDTH = 1_600
 
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
+const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade', LOCAL_RUNTIME_ID)
 
 export function getHarnessDiagnostics() {
   return clientFacade.harnessDiagnostics()

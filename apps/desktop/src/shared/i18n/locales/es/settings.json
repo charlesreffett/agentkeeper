@@ -669,6 +669,7 @@
     "stateReconnecting": "Reconectando",
     "stateFailed": "Sin conexión",
     "invalidTarget": "Escribe un destino SSH como alice{'@'}servidor.",
-    "switchNote": "Al cambiar se recarga esta ventana. Las sesiones siguen ejecutándose en el entorno que dejas."
+    "switchNote": "Al cambiar se recarga esta ventana. Las sesiones siguen ejecutándose en el entorno que dejas.",
+    "duplicate": "Esta conexión llega al mismo entorno de ejecución que {label}. Elimina una de las dos."
   }
 }

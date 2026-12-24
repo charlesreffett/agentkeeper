@@ -19,6 +19,7 @@ import type { WorkItemRegistryFull } from './plugins.js'
 import { appWebContents } from './app-web-contents.js'
 import { pluginStore } from './plugin-store-client.js'
 import { callRuntime } from './runtime-link.js'
+import { LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
 import { IPC_CHANNELS, type RecentProject, type RemoteSource } from '../shared/ipc-contract'
 import { SandboxedPluginProcess } from './plugin-sandbox.js'
 import type { PluginAuthority } from './plugin-authority.js'
@@ -377,9 +378,9 @@ export class PluginHost {
 
       case 'projects.list': {
         if (!this.hasPermission('projects')) { this.deny(message.id, 'Missing projects permission'); break }
-        const registered = await callRuntime(IPC_CHANNELS.projectsList) as RecentProject[]
+        const registered = await callRuntime(LOCAL_RUNTIME_ID, IPC_CHANNELS.projectsList) as RecentProject[]
         void Promise.all(registered.map(async (project) => {
-          const detected = await callRuntime(IPC_CHANNELS.remotesDetect, [project.path]) as RemoteSource[]
+          const detected = await callRuntime(LOCAL_RUNTIME_ID, IPC_CHANNELS.remotesDetect, [project.path]) as RemoteSource[]
           const remotes = detected.length > 0
             ? detected.map((remote) => ({
                 name: remote.remote,

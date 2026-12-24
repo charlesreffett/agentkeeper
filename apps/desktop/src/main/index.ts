@@ -43,13 +43,15 @@ import { runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
 import { migrateClientSettings } from './client-settings'
 import { resetRuntimeRevision } from './desktop-settings'
-import { normalizeRuntimeConnection } from './settings-normalize'
-import type { LoggedEvent } from '@agentkeeper/runtime'
-import { dispatchRuntimeEvent, setRuntimeTransport } from './runtime-link'
+import { RuntimeConnections, type HostCallbacks, type RuntimeHost } from './runtime-connections'
+import { setRuntimeDirectory } from './runtime-router'
+import { flushRuntimeCaches, forgetRuntimeCache } from './runtime-cache'
+import { dispatchRuntimeEvent } from './runtime-link'
+import { runtimeRef, type RuntimeId } from '../shared/runtime-identity'
 import type { RuntimeEvent } from './runtime/events'
 import type { BrowserToolRequest } from '../shared/browser-tools'
-import { CLIENT_CAPABILITIES, CLIENT_METHODS, type RuntimeSnapshot, type RuntimeStatus } from '../shared/runtime-protocol'
-import type { RuntimeConnectionInfo, RuntimeConnectionSetting } from '../shared/ipc-contract'
+import { CLIENT_CAPABILITIES, CLIENT_METHODS } from '../shared/runtime-protocol'
+import type { SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // Before anything reads client settings: the first start after the settings split.
@@ -88,19 +90,14 @@ process.on('unhandledRejection', (reason) => {
 })
 
 let cliServer: net.Server | null = null
-let runtime: RuntimeHost | null = null
 let mainWindow: BrowserWindow | null = null
 let quitting = false
 
-type RuntimeHost = RuntimeSupervisor | SshRuntime
-let runtimeState: RuntimeConnectionInfo['state'] = 'connecting'
-let runtimeError: string | undefined
+let connections: RuntimeConnections | null = null
 
-function sendRuntimeStatus(status: RuntimeStatus): void {
-  runtimeState = status.state
-  runtimeError = status.error
+function sendToRenderer(channel: string, payload: unknown): void {
   for (const wc of appWebContents()) {
-    if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.runtimeStatus, status)
+    if (!wc.isDestroyed()) wc.send(channel, payload)
   }
 }
 
@@ -112,52 +109,10 @@ function clientCapabilities(): string[] {
   ]
 }
 
-function runtimeInfo(): RuntimeConnectionInfo {
-  const connection = clientSettings.get().runtimeConnection
-  const instance = runtime?.client.server?.instance
-  const hello = runtime?.client.server
-  let label = t('shell.runtime.local')
-  if (connection.kind === 'ssh') {
-    label = instance
-      ? `${instance.owner}@${instance.host}${instance.profile !== 'default' ? ` (${instance.profile})` : ''}`
-      : `${connection.target}${connection.profile ? ` (${connection.profile})` : ''}`
-  }
-  const error = runtimeError ?? (runtime instanceof SshRuntime ? runtime.error ?? undefined : undefined)
-  return {
-    connection,
-    label,
-    state: runtime?.client.state === 'connected' ? 'connected' : runtime?.client.state === 'failed' ? 'failed' : runtimeState,
-    ...(error && runtime?.client.state !== 'connected' ? { error } : {}),
-    ...(instance && hello ? { runtime: { owner: instance.owner, host: instance.host, profile: instance.profile, dataDir: instance.dataDir, version: hello.version, pid: hello.pid, protocol: hello.protocol } } : {}),
-  }
-}
-
-function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnectionSetting): RuntimeHost {
-  const callbacks = {
-    capabilities: clientCapabilities(),
-    topics: ['*'],
-    onEvent: (event: LoggedEvent) => {
-      forwardRuntimeEvent(event as unknown as RuntimeEvent)
-      dispatchRuntimeEvent(event)
-    },
-    onSnapshot: (_snapshot: RuntimeSnapshot, _seq: number, initial: boolean) => {
-      if (initial) return
-      // Events were lost while disconnected. The renderer rebuilds every view
-      // from fresh queries after a reload, which is the snapshot it needs.
-      const wc = mainWindow?.webContents
-      if (wc && !wc.isDestroyed()) {
-        wc.once('did-finish-load', () => sendRuntimeStatus({ state: 'resynced' }))
-        wc.reload()
-      }
-    },
-    onStatus: (status: RuntimeStatus) => {
-      if (status.state !== 'connected') console.warn(`[runtime] ${status.state}${status.error ? `: ${status.error}` : ''}`)
-      if (status.state === 'connected') announceLocale()
-      sendRuntimeStatus(status)
-    },
-  }
-  const host: RuntimeHost = connection.kind === 'ssh'
-    ? new SshRuntime({ connection, ...callbacks })
+function createHost(registry: WorkItemRegistryFull, runtimeId: RuntimeId, connection: SavedRuntimeConnection | null, callbacks: HostCallbacks): RuntimeHost {
+  const options = { capabilities: clientCapabilities(), topics: ['*'], ...callbacks }
+  const host = connection
+    ? new SshRuntime({ connection, ...options })
     : new RuntimeSupervisor({
       script: path.join(__dirname, 'agentkeeperd.js'),
       electronBinary: process.execPath,
@@ -165,85 +120,84 @@ function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnec
       temp: app.getPath('temp'),
       version: app.getVersion(),
       packaged: app.isPackaged,
-      ...callbacks,
+      ...options,
     })
-  host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => runBrowserTool((params as [BrowserToolRequest])[0], signal))
+  // Browser tabs are keyed by session, so requests carry the runtime they came from.
+  host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => {
+    const [request] = params as [BrowserToolRequest]
+    return runBrowserTool({
+      ...request,
+      sessionLocalId: runtimeRef(runtimeId, request.sessionLocalId),
+      projectPath: request.projectPath === null ? null : runtimeRef(runtimeId, request.projectPath),
+    }, signal)
+  })
   host.client.onNotification(CLIENT_METHODS.closeSessionTabs, (params) => {
     const [sessionLocalId, owner] = params as [string, 'user' | 'agent' | undefined]
-    closeSessionTabs(sessionLocalId, owner)
+    closeSessionTabs(runtimeRef(runtimeId, sessionLocalId), owner)
   })
   host.client.handle(CLIENT_METHODS.workItems, (params) => {
     const [op, ...args] = params as [keyof WorkItemRegistryFull, ...unknown[]]
     if (op === 'register' || op === 'unregister') throw new Error(`Unsupported work-item operation: ${op}`) // i18n-ignore: programming error
     return (registry[op] as (...values: unknown[]) => unknown)(...args)
   })
-  setRuntimeTransport({ call: (method, params) => host.client.call(method, params) })
   return host
 }
 
-// The runtime renders some strings itself; it learns the language from its client.
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
-
-function announceLocale(): void {
-  void clientFacade.localeChanged(getI18nState().locale).catch((error: unknown) => console.warn('[runtime] locale update failed:', error))
+// A runtime renders some strings itself; it learns the language from its client.
+function announceLocale(runtimeId: RuntimeId): void {
+  void runtimeModule<typeof ClientFacade>('clientFacade', runtimeId).localeChanged(getI18nState().locale)
+    .catch((error: unknown) => console.warn(`[runtime] locale update for ${runtimeId} failed:`, error))
 }
 
-/** Starts the configured runtime. A remote one that is down does not block the window; it keeps retrying. */
-async function startRuntime(registry: WorkItemRegistryFull): Promise<void> {
-  const connection = clientSettings.get().runtimeConnection
-  runtimeState = 'connecting'
-  runtimeError = undefined
-  runtime = createRuntime(registry, connection)
-  if (runtime instanceof SshRuntime) {
-    const connected = await runtime.start()
-    if (!connected) {
-      runtimeState = runtime.client.state === 'failed' ? 'failed' : 'reconnecting'
-      runtimeError = runtime.error ?? undefined
-      console.warn(`[runtime] ${connection.kind === 'ssh' ? connection.target : ''} is not reachable yet: ${runtimeError ?? 'timed out'}`)
-      return
-    }
-  } else {
-    await runtime.start()
-  }
-  runtimeState = 'connected'
-  announceLocale()
-}
-
-let switching: Promise<RuntimeConnectionInfo> | null = null
-
-async function switchRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnectionSetting): Promise<RuntimeConnectionInfo> {
-  const previous = runtime
-  clientSettings.set({ runtimeConnection: connection })
-  runtime = null
-  setRuntimeTransport(null)
-  resetRuntimeRevision()
-  await previous?.stop().catch((error: unknown) => console.error('[runtime] stopping the previous runtime failed:', error))
-  try {
-    await startRuntime(registry)
-  } catch (error) {
-    runtimeState = 'failed'
-    runtimeError = error instanceof Error ? error.message : String(error)
-  }
-  // Every view belongs to the runtime it was loaded from.
-  const wc = mainWindow?.webContents
-  if (wc && !wc.isDestroyed()) wc.reload()
-  return runtimeInfo()
-}
-
-function registerRuntimeIpc(registry: WorkItemRegistryFull): void {
-  const trusted = (event: Electron.IpcMainInvokeEvent) => {
-    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized runtime IPC sender') // i18n-ignore: security guard
-  }
-  ipcMain.handle(IPC_CHANNELS.runtimeInfo, (event) => { trusted(event); return runtimeInfo() })
-  ipcMain.handle(IPC_CHANNELS.runtimeSetConnection, async (event, requested: unknown) => {
-    trusted(event)
-    const connection = normalizeRuntimeConnection(requested)
-    if ((requested as { kind?: unknown } | null)?.kind === 'ssh' && connection.kind !== 'ssh') throw new Error(t('settings.runtime.invalidTarget'))
-    switching = (switching ?? Promise.resolve(runtimeInfo())).catch(() => runtimeInfo()).then(() => switchRuntime(registry, connection))
-    return switching
+function createConnections(registry: WorkItemRegistryFull): RuntimeConnections {
+  const created = new RuntimeConnections({
+    createHost: (runtimeId, connection, callbacks) => createHost(registry, runtimeId, connection, callbacks),
+    saved: {
+      get: () => clientSettings.get().runtimeConnections,
+      set: (runtimeConnections) => { clientSettings.set({ runtimeConnections }) },
+    },
+    localLabel: () => t('shell.runtime.local'),
+    text: {
+      duplicate: (label) => t('settings.runtime.duplicate', { label }),
+      invalidTarget: () => t('settings.runtime.invalidTarget'),
+    },
+    onEvent: (event, runtimeId) => {
+      forwardRuntimeEvent(event as unknown as RuntimeEvent, runtimeId)
+      dispatchRuntimeEvent(event, runtimeId)
+    },
+    onConnected: announceLocale,
+    onStatus: (status) => sendToRenderer(IPC_CHANNELS.runtimeStatus, status),
+    onChanged: (runtimes) => sendToRenderer(IPC_CHANNELS.runtimesChanged, runtimes),
+    onRemoved: (runtimeId) => {
+      forgetRuntimeCache(runtimeId)
+      resetRuntimeRevision(runtimeId)
+    },
   })
+  setRuntimeDirectory(created)
+  return created
+}
+
+function registerRuntimeIpc(runtimes: RuntimeConnections): void {
+  const handle = (channel: string, run: (...args: never[]) => unknown) => {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
+        throw new Error('Unauthorized runtime IPC sender') // i18n-ignore: security guard
+      }
+      return run(...args as never[])
+    })
+  }
+  handle(IPC_CHANNELS.runtimesList, () => runtimes.list())
+  handle(IPC_CHANNELS.runtimesAdd, (input: SshConnectionInput) => runtimes.add(input))
+  handle(IPC_CHANNELS.runtimesUpdate, (runtimeId: RuntimeId, input: SshConnectionInput) => runtimes.update(runtimeId, input))
+  handle(IPC_CHANNELS.runtimesRemove, (runtimeId: RuntimeId) => runtimes.remove(runtimeId))
+  handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => runtimes.setEnabled(runtimeId, enabled === true))
+  handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => runtimes.reconnect(runtimeId))
   clientSettings.onChanged((_settings, changed) => {
-    if (changed.browser && runtime) void runtime.client.updateClient({ name: 'desktop', capabilities: clientCapabilities() }).catch(() => {})
+    if (changed.browser) runtimes.updateCapabilities(clientCapabilities())
+  })
+  onLocaleChanged(() => {
+    for (const runtimeId of runtimes.connectedIds()) announceLocale(runtimeId)
+    runtimes.refresh()
   })
 }
 
@@ -434,8 +388,8 @@ app.on('before-quit', (event) => {
   void (async () => {
     await stopRemoteAccess().catch((error: unknown) => console.error('[quit] remote access:', error))
     await deactivateAll().catch((error: unknown) => console.error('[quit] plugins:', error))
-    await runtime?.stop().catch((error: unknown) => console.error('[quit] runtime:', error))
-    setRuntimeTransport(null)
+    await connections?.stopAll()
+    flushRuntimeCaches()
     app.quit()
   })()
 })
@@ -454,12 +408,15 @@ app.whenReady().then(async () => {
     })
   }
   const registry = new WorkItemRegistryImpl()
-  registerRuntimeIpc(registry)
-  await startRuntime(registry)
+  connections = createConnections(registry)
+  const runtimes = connections
+  registerRuntimeIpc(runtimes)
+  await runtimes.startLocal()
+  runtimes.startSaved()
   void startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
   const win = createWindow()
   mainWindow = win
-  const replaceMainRenderer = registerIpcHandlers(registry, win.webContents)
+  const replaceMainRenderer = registerIpcHandlers(registry, win.webContents, runtimes)
   await activatePlugins(registry, win.webContents)
   wirePluginEventRelay(win)
   initializeAppUpdater()
@@ -503,8 +460,7 @@ app.whenReady().then(async () => {
     )
   }
   quitting = true
-  void runtime?.stop().finally(() => app.exit(1))
-  if (!runtime) app.exit(1)
+  void Promise.resolve(connections?.stopAll()).finally(() => app.exit(1))
 })
 
 app.on('window-all-closed', () => {

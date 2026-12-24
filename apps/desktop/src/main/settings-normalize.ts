@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto'
 import { normalizeVoice } from '../shared/voice-settings'
 import { normalizeBrowserSettings, DEFAULT_BROWSER_SETTINGS } from '../shared/browser'
-import { isEffortId, type AppSettings, type RuntimeConnectionSetting } from '../shared/ipc-contract'
+import { isEffortId, type AppSettings, type SavedRuntimeConnection, type SshConnectionInput } from '../shared/ipc-contract'
+import { isRuntimeId, LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
 import { DEFAULT_LOCALE, MATCH_SYSTEM_FORMAT, isValidFormatTag } from '../shared/i18n/locales'
 import { isUiLocale } from '../shared/i18n/messages'
 import { DEFAULT_SESSION_LANGUAGE, isSessionLanguageSetting } from '../shared/session-language'
@@ -8,7 +10,7 @@ import { DEFAULT_ENDPOINTS, normalizeRemoteEndpoint } from './remote/endpoint-se
 import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE, clampFontSize, normalizeThemeSettings } from '../shared/theme'
 
 export const DEFAULTS: AppSettings = {
-  runtimeConnection: { kind: 'local' },
+  runtimeConnections: [],
   voice: normalizeVoice(),
   browser: DEFAULT_BROWSER_SETTINGS,
   locale: DEFAULT_LOCALE,
@@ -58,14 +60,39 @@ const NOTIFICATION_SOUND_VALUES: AppSettings['notificationSound'][] = ['chime', 
 const SSH_TARGET = /^(?!-)[A-Za-z0-9._@:%/\[\]-]{1,255}$/
 const PROFILE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
-/** Anything that could become an ssh option or a shell word is dropped. */
-export function normalizeRuntimeConnection(value: unknown): RuntimeConnectionSetting {
-  const raw = value as Partial<Extract<RuntimeConnectionSetting, { kind: 'ssh' }>> | null | undefined
-  if (raw?.kind !== 'ssh' || typeof raw.target !== 'string' || !SSH_TARGET.test(raw.target.trim())) return { kind: 'local' }
-  const out: RuntimeConnectionSetting = { kind: 'ssh', target: raw.target.trim() }
+/** Null when the target could become an ssh option; other unsafe parts are dropped. */
+export function normalizeSshConnection(value: unknown): SshConnectionInput | null {
+  const raw = value as Partial<SshConnectionInput> | null | undefined
+  if (typeof raw?.target !== 'string' || !SSH_TARGET.test(raw.target.trim())) return null
+  const out: SshConnectionInput = { target: raw.target.trim() }
   if (typeof raw.profile === 'string' && PROFILE.test(raw.profile)) out.profile = raw.profile
   if (typeof raw.remoteCommand === 'string' && /^[A-Za-z0-9._/~-]{1,512}$/.test(raw.remoteCommand.trim())) out.remoteCommand = raw.remoteCommand.trim()
+  if (typeof raw.name === 'string' && raw.name.trim()) out.name = raw.name.trim().slice(0, 60)
   return out
+}
+
+/** The same connection gets the same id when it is removed and added again, so its tabs and drafts are found. */
+export function runtimeIdFor(connection: SshConnectionInput, taken: ReadonlySet<string> = new Set()): string {
+  for (let salt = 0; ; salt++) {
+    const key = [connection.target, connection.profile ?? '', connection.remoteCommand ?? '', ...(salt ? [salt] : [])].join('\0')
+    const id = `rt-${createHash('sha256').update(key).digest('hex').slice(0, 8)}`
+    if (!taken.has(id)) return id
+  }
+}
+
+export function normalizeRuntimeConnections(value: unknown, legacy?: unknown): SavedRuntimeConnection[] {
+  if (!Array.isArray(value)) {
+    // Before several runtimes could be used at once there was one `runtimeConnection`.
+    const previous = (legacy as { kind?: unknown } | null | undefined)?.kind === 'ssh' ? normalizeSshConnection(legacy) : null
+    return previous ? [{ id: runtimeIdFor(previous), ...previous, enabled: true }] : []
+  }
+  const seen = new Set<string>()
+  return value.flatMap((entry: Partial<SavedRuntimeConnection> | null) => {
+    const connection = normalizeSshConnection(entry)
+    if (!connection || !isRuntimeId(entry?.id) || entry.id === LOCAL_RUNTIME_ID || seen.has(entry.id)) return []
+    seen.add(entry.id)
+    return [{ id: entry.id, ...connection, enabled: entry.enabled !== false }]
+  })
 }
 
 /** Fills defaults and repairs stale or hand-edited values. */
@@ -133,7 +160,7 @@ export function normalizeSettings(parsed: Partial<AppSettings>, packaged: boolea
   const secretKey = parsed.mobileServer?.secretKey
   merged.mobileServer = { ...normalizeRemoteEndpoint('mobile', parsed.mobileServer), ...(secretKey ? { secretKey } : {}) }
   merged.mcpEndpoint = normalizeRemoteEndpoint('mcp', parsed.mcpEndpoint)
-  merged.runtimeConnection = normalizeRuntimeConnection(parsed.runtimeConnection)
+  merged.runtimeConnections = normalizeRuntimeConnections(parsed.runtimeConnections, (parsed as { runtimeConnection?: unknown }).runtimeConnection)
   return merged
 }
 

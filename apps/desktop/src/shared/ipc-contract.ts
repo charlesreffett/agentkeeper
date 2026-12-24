@@ -7,6 +7,9 @@ import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus } from '@agentkeeper/sdk'
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
+import type { ProjectScope, RuntimeId } from './runtime-identity'
+import type { ClientSettings, RuntimeSettings } from './settings-ownership'
+export type { ProjectScope, RuntimeId } from './runtime-identity'
 import type { ThemePreference, ThemeSettings } from './theme'
 import type { ActionKind, ActionLifecycleEvent, ActionPlatform, ProjectConfigIssue, ResolvedProjectAction } from './project-config'
 import type { HarnessApprovalRequest, HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
@@ -1082,14 +1085,24 @@ export interface McpServerEntry {
 
 // ─── Settings & secrets ─────────────────────────────────────────────────────
 
-/** Which runtime this desktop drives. `ssh` runs `ssh -T <target> agentkeeperd connect --stdio`. */
-export type RuntimeConnectionSetting =
-  | { kind: 'local' }
-  | { kind: 'ssh'; target: string; profile?: string; remoteCommand?: string }
+/** How to reach a runtime over SSH: `ssh -T <target> agentkeeperd connect --stdio`. */
+export interface SshConnectionInput {
+  target: string
+  profile?: string
+  remoteCommand?: string
+  /** Shown instead of `user@host` when set. */
+  name?: string
+}
+
+export interface SavedRuntimeConnection extends SshConnectionInput {
+  id: RuntimeId
+  /** False keeps the connection saved without connecting. */
+  enabled: boolean
+}
 
 export interface AppSettings {
-  /** Runtime this desktop is a client of. Client-owned. */
-  runtimeConnection: RuntimeConnectionSetting
+  /** Runtimes this desktop connects to besides the local one. Client-owned. */
+  runtimeConnections: SavedRuntimeConnection[]
   /** In-app browser: where links open, and whether agents get browser tools. */
   browser: import('./browser').BrowserSettings
   voice: import('./voice').VoiceSettings
@@ -1767,22 +1780,28 @@ export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | '
 
 /** Pushed to the renderer when the connection to the runtime changes. */
 export interface RuntimeStatus {
+  runtimeId: RuntimeId
   state: RuntimeStatusState
   /** Set when the runtime crashed or could not be reached. */
   error?: string
 }
 
-/** The runtime this desktop is driving, for the runtime status UI. */
 export type ProjectFolderCheck =
   | { ok: true; path: string }
   | { ok: false; path: string; error: string }
 
-export interface RuntimeConnectionInfo {
-  connection: RuntimeConnectionSetting
-  /** `Local`, or `alice@host (work)` once a remote runtime answered. */
+export type RuntimeInfoState = 'connecting' | 'connected' | 'reconnecting' | 'restarting' | 'failed' | 'disabled'
+
+/** One connection of this desktop, for the UI. */
+export interface RuntimeInfo {
+  id: RuntimeId
+  kind: 'local' | 'ssh'
+  /** The machine label: `This computer`, the connection's name, or `alice@host (work)`. */
   label: string
-  state: RuntimeStatusState | 'connecting'
+  state: RuntimeInfoState
   error?: string
+  /** Set for saved connections. */
+  connection?: SavedRuntimeConnection
   runtime?: {
     owner: string
     host: string
@@ -1804,12 +1823,12 @@ export interface AgentKeeperApi {
     onStateChanged: (callback: (state: AppUpdateState) => void) => () => void
   }
   harnessUpdates: {
-    getState: () => Promise<HarnessUpdatesSnapshot>
+    getState: (runtimeId: RuntimeId) => Promise<HarnessUpdatesSnapshot>
     /** Re-resolves every harness, bypassing the latest-version cache. */
-    check: () => Promise<HarnessUpdatesSnapshot>
+    check: (runtimeId: RuntimeId) => Promise<HarnessUpdatesSnapshot>
     /** Runs the install's update command; resolves when it finishes. */
-    update: (harnessId: string) => Promise<HarnessVersionState>
-    onStateChanged: (callback: (snapshot: HarnessUpdatesSnapshot) => void) => () => void
+    update: (runtimeId: RuntimeId, harnessId: string) => Promise<HarnessVersionState>
+    onStateChanged: (callback: (snapshot: HarnessUpdatesSnapshot, runtimeId: RuntimeId) => void) => () => void
   }
   projects: {
     add: (path: string) => Promise<RecentProject>
@@ -1817,10 +1836,11 @@ export interface AgentKeeperApi {
     rename: (oldPath: string, newName: string, renameDir: boolean) => Promise<RecentProject>
     update: (oldPath: string, name: string, sourcePath: string) => Promise<RecentProject>
     reveal: (path: string) => Promise<void>
-    reorder: (paths: string[]) => Promise<void>
-    list: () => Promise<RecentProject[]>
-    getFocused: () => Promise<RecentProject | null>
-    setFocused: (path: string | null) => Promise<void>
+    reorder: (runtimeId: RuntimeId, paths: string[]) => Promise<void>
+    list: (runtimeId: RuntimeId) => Promise<RecentProject[]>
+    getFocused: (runtimeId: RuntimeId) => Promise<RecentProject | null>
+    setFocused: (scope: ProjectScope) => Promise<void>
+    /** Native picker, so the folder is always on this computer. */
     pickFolder: () => Promise<string | null>
     /** Checks a typed path on the runtime's machine; `~` expands to the runtime account's home. */
     checkFolder: (path: string) => Promise<ProjectFolderCheck>
@@ -1831,17 +1851,17 @@ export interface AgentKeeperApi {
   project: {
     pick: () => Promise<RecentProject | null>
     recent: {
-      list: () => Promise<RecentProject[]>
+      list: (runtimeId: RuntimeId) => Promise<RecentProject[]>
       remove: (path: string) => Promise<void>
     }
   }
   sessions: {
     exportMarkdown: (text: string) => Promise<void>
     resumeInTerminal: (sessionId: string) => Promise<SessionTerminal>
-    terminalOwners: () => Promise<SessionTerminalOwner[]>
+    terminalOwners: (runtimeId: RuntimeId) => Promise<SessionTerminalOwner[]>
     resumeInChat: (sessionId: string) => Promise<void>
     searchMessages: (projectPath: string | null, sessionId: string, query: string, harnessId?: string) => Promise<string | null>
-    list: (projectPath: string | null) => Promise<SessionSummary[]>
+    list: (scope: ProjectScope) => Promise<SessionSummary[]>
     read: (
       projectPath: string | null,
       sessionId: string,
@@ -1869,11 +1889,11 @@ export interface AgentKeeperApi {
     /** Send held messages now instead of waiting for the next message. */
     sendQueuedNow: (sessionId: string) => Promise<void>
     onQueue: (callback: (update: QueuedMessagesUpdate) => void) => () => void
-    onStats: (callback: (stats: LiveSessionStats) => void) => () => void
+    onStats: (callback: (stats: LiveSessionStats, runtimeId: RuntimeId) => void) => () => void
     onCreated: (callback: (localId: string) => void) => () => void
     onDeleted: (callback: (localId: string) => void) => () => void
     assignmentActivity: (parentId: string) => Promise<AssignmentActivity[]>
-    listPersisted: (projectPath: string | null) => Promise<Session[]>
+    listPersisted: (scope: ProjectScope) => Promise<Session[]>
     getByLocalId: (localId: string) => Promise<Session | null>
     resume: (localId: string) => Promise<string>
     deletePersisted: (localId: string) => Promise<void>
@@ -1887,15 +1907,15 @@ export interface AgentKeeperApi {
     /** Change a session's reply language; agents hear about it on their next turn. */
     setResponseLanguage: (sessionLocalId: string, language: import('./session-language').ResponseLanguage) => Promise<void>
     setPermissionMode: (localId: string, mode: PermissionMode) => Promise<void>
-    listUsageLimitHolds: () => Promise<UsageLimitHold[]>
+    listUsageLimitHolds: (runtimeId: RuntimeId) => Promise<UsageLimitHold[]>
     setUsageLimitAutoContinue: (agentLocalId: string, enabled: boolean) => Promise<UsageLimitHold | null>
     continueAfterUsageLimit: (agentLocalId: string) => Promise<void>
     deleteHistorical: (projectPath: string | null, sessionId: string) => Promise<void>
-    deleteAllHistorical: (projectPath: string | null) => Promise<void>
-    deleteAllPersisted: (projectPath: string | null) => Promise<void>
+    deleteAllHistorical: (scope: ProjectScope) => Promise<void>
+    deleteAllPersisted: (scope: ProjectScope) => Promise<void>
     getAgents: (sessionLocalId: string) => Promise<Agent[]>
     addAgent: (sessionLocalId: string, params: AddAgentParams) => Promise<string>
-    listTrackedSdkIds: (projectPath: string | null) => Promise<string[]>
+    listTrackedSdkIds: (scope: ProjectScope) => Promise<string[]>
     reconnectMcp: (agentLocalId: string) => Promise<void>
     editAndRerun: (agentLocalId: string, truncateFromUuid: string, newText: string, originalText?: string | null, attachments?: Attachment[]) => Promise<void>
     undoEditAndRerun: (agentLocalId: string) => Promise<void>
@@ -1912,33 +1932,33 @@ export interface AgentKeeperApi {
   taskCleanup: {
     preview: (scope: CleanupScope) => Promise<CleanupPlan>
     execute: (scope: CleanupScope, options?: CleanupOptions) => Promise<CleanupReport>
-    runs: () => Promise<CleanupRunSummary[]>
+    runs: (runtimeId: RuntimeId) => Promise<CleanupRunSummary[]>
     worktrees: (projectPath: string) => Promise<ManagedWorktree[]>
     onProgress: (listener: (event: CleanupProgressEvent) => void) => () => void
-    offers: () => Promise<CleanupOffer[]>
+    offers: (runtimeId: RuntimeId) => Promise<CleanupOffer[]>
     dismissOffer: (id: string) => Promise<void>
     onOffer: (listener: (offer: CleanupOffer) => void) => () => void
   }
   roles: {
-    list: (projectPath: string | null) => Promise<Role[]>
+    list: (project: ProjectScope) => Promise<Role[]>
     save: (
       scope: RoleScope,
-      projectPath: string | null,
+      project: ProjectScope,
       role: RoleDraft,
     ) => Promise<Role>
-    remove: (scope: RoleScope, projectPath: string | null, id: string) => Promise<void>
-    generate: (prompt: string) => Promise<RolesGenerateResult>
+    remove: (scope: RoleScope, project: ProjectScope, id: string) => Promise<void>
+    generate: (runtimeId: RuntimeId, prompt: string) => Promise<RolesGenerateResult>
   }
   agencies: {
-    list: (projectPath: string | null) => Promise<Agency[]>
+    list: (project: ProjectScope) => Promise<Agency[]>
     save: (
       scope: AgencyScope,
-      projectPath: string | null,
+      project: ProjectScope,
       agency: AgencyDraft,
     ) => Promise<Agency>
     remove: (
       scope: AgencyScope,
-      projectPath: string | null,
+      project: ProjectScope,
       id: string,
     ) => Promise<void>
     start: (params: StartAgencyParams) => Promise<AgencyInstance>
@@ -1958,7 +1978,7 @@ export interface AgentKeeperApi {
     removeMany: (projectPath: string, skills: Skill[]) => Promise<RemoveSkillsResult>
     adopt: (projectPath: string, skill: Skill) => Promise<void>
     preview: (projectPath: string, source: string) => Promise<SkillPreview[]>
-    generate: (prompt: string) => Promise<string>
+    generate: (runtimeId: RuntimeId, prompt: string) => Promise<string>
     save: (
       projectPath: string,
       id: string,
@@ -1969,8 +1989,8 @@ export interface AgentKeeperApi {
   commands: {
     list: (projectPath: string) => Promise<SlashCommand[]>
     /** Commands and user-invocable skills the given harness can run in this project. */
-    listInvocables: (projectPath: string | null, harnessId: string) => Promise<Invocable[]>
-    generate: (prompt: string) => Promise<string>
+    listInvocables: (project: ProjectScope, harnessId: string) => Promise<Invocable[]>
+    generate: (runtimeId: RuntimeId, prompt: string) => Promise<string>
     save: (
       scope: 'project' | 'global',
       projectPath: string,
@@ -1981,7 +2001,7 @@ export interface AgentKeeperApi {
     remove: (projectPath: string, cmd: SlashCommand) => Promise<void>
     adopt: (projectPath: string, cmd: SlashCommand) => Promise<void>
     /** Fires when command registrations or plugin contributions change. */
-    onChanged: (callback: () => void) => () => void
+    onChanged: (callback: (runtimeId: RuntimeId) => void) => () => void
   }
   i18n: {
     getState: () => Promise<I18nState>
@@ -1991,19 +2011,23 @@ export interface AgentKeeperApi {
     onChanged: (callback: (state: I18nState) => void) => () => void
   }
   settings: {
-    get: () => Promise<AppSettings>
-    set: (partial: Partial<AppSettings>) => Promise<AppSettings>
+    /** Settings of this desktop. */
+    get: () => Promise<ClientSettings>
+    set: (partial: Partial<ClientSettings>) => Promise<ClientSettings>
+    /** Settings a runtime owns; each runtime has its own. */
+    getRuntime: (runtimeId: RuntimeId) => Promise<RuntimeSettings>
+    setRuntime: (runtimeId: RuntimeId, partial: Partial<RuntimeSettings>) => Promise<RuntimeSettings>
     /** Fires when the main process changes uiFontSize (View menu zoom, Ctrl/Cmd+scroll). */
     onUiFontSizeChanged: (callback: (size: number) => void) => () => void
-    /** Settings changed outside this window: another client, or the runtime itself. */
-    onChanged: (callback: () => void) => () => void
+    /** A runtime's settings changed outside this window: another client, or the runtime itself. */
+    onChanged: (callback: (runtimeId: RuntimeId) => void) => () => void
   }
   notifications: {
     trigger: (sessionLocalId: string, sessionTitle: string, silent: boolean) => Promise<void>
     onNavigate: (callback: (sessionLocalId: string) => void) => () => void
   }
   reset: {
-    execute: (request: ResetRequest) => Promise<ResetResult>
+    execute: (runtimeId: RuntimeId, request: ResetRequest) => Promise<ResetResult>
   }
   plugins: {
     getConfig: (pluginId: string) => Promise<unknown>
@@ -2096,10 +2120,10 @@ export interface AgentKeeperApi {
     linkSession: (projectPath: string, planId: string, sessionLocalId: string, stepId?: string | null) => Promise<void>
   }
   policy: {
-    get: (scope: 'global' | 'project', projectPath?: string | null) => Promise<PolicyFileState>
-    save: (scope: 'global' | 'project', projectPath: string | null, rules: PolicyRule[]) => Promise<PolicyFileState>
-    addRule: (scope: 'global' | 'project', projectPath: string | null, rule: PolicyRule) => Promise<PolicyFileState>
-    test: (command: string, projectPath?: string | null, roleId?: string | null) => Promise<PolicyTestResult>
+    get: (scope: 'global' | 'project', project: ProjectScope) => Promise<PolicyFileState>
+    save: (scope: 'global' | 'project', project: ProjectScope, rules: PolicyRule[]) => Promise<PolicyFileState>
+    addRule: (scope: 'global' | 'project', project: ProjectScope, rule: PolicyRule) => Promise<PolicyFileState>
+    test: (command: string, project: ProjectScope, roleId?: string | null) => Promise<PolicyTestResult>
   }
   workflows: {
     inspect: (projectPath: string) => Promise<WorkflowOverview>
@@ -2152,13 +2176,22 @@ export interface AgentKeeperApi {
     onOpenInApp: (cb: (url: string) => void) => () => void
   }
   runtime: {
+    /** Every connection, `local` first. */
+    list: () => Promise<RuntimeInfo[]>
+    onChanged: (cb: (runtimes: RuntimeInfo[]) => void) => () => void
     onStatus: (cb: (status: RuntimeStatus) => void) => () => void
-    info: () => Promise<RuntimeConnectionInfo>
-    /** Saves the connection and switches to it; resolves once connected or failed. */
-    setConnection: (connection: RuntimeConnectionSetting) => Promise<RuntimeConnectionInfo>
+    /** Saves a connection and starts it. Other connections are not affected. */
+    add: (input: SshConnectionInput) => Promise<RuntimeInfo>
+    /** Edits a saved connection; only a changed target, profile, or command reconnects it. */
+    update: (runtimeId: RuntimeId, input: SshConnectionInput) => Promise<RuntimeInfo>
+    /** Disconnects and forgets a saved connection. Agents on that machine keep running. */
+    remove: (runtimeId: RuntimeId) => Promise<void>
+    /** Keeps a saved connection but stops or starts using it. */
+    setEnabled: (runtimeId: RuntimeId, enabled: boolean) => Promise<RuntimeInfo>
+    reconnect: (runtimeId: RuntimeId) => Promise<void>
   }
   approvals: {
-    list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
+    list: (runtimeId: RuntimeId, filter?: { sessionLocalId?: string }) => Promise<Approval[]>
     decide: (input: ApprovalDecisionInput) => Promise<Approval | null>
     onChanged: (cb: (event: ApprovalsChangedEvent) => void) => () => void
   }
@@ -2167,28 +2200,28 @@ export interface AgentKeeperApi {
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) => () => void
   }
   usage: {
-    getSummary: (request: UsageSummaryRequest) => Promise<UsageSummary>
-    getScanStatus: () => Promise<UsageScanStatus>
+    getSummary: (runtimeId: RuntimeId, request: UsageSummaryRequest) => Promise<UsageSummary>
+    getScanStatus: (runtimeId: RuntimeId) => Promise<UsageScanStatus>
     /** Starts an incremental transcript scan; resolves when it finishes. */
-    rescan: () => Promise<UsageScanStatus>
-    onScanProgress: (cb: (status: UsageScanStatus) => void) => () => void
-    getRetention: () => Promise<UsageRetentionInfo>
-    getModelDetail: (request: UsageModelDetailRequest) => Promise<UsageModelDetail>
+    rescan: (runtimeId: RuntimeId) => Promise<UsageScanStatus>
+    onScanProgress: (cb: (status: UsageScanStatus, runtimeId: RuntimeId) => void) => () => void
+    getRetention: (runtimeId: RuntimeId) => Promise<UsageRetentionInfo>
+    getModelDetail: (runtimeId: RuntimeId, request: UsageModelDetailRequest) => Promise<UsageModelDetail>
     /** 'cached' never spawns a harness; 'ifStale' refreshes old readings in the
      *  background; 'force' waits for fresh readings. */
-    getLimits: (refresh: UsageLimitsRefresh) => Promise<UsageLimitsEntry[]>
-    onLimitsChanged: (cb: (entries: UsageLimitsEntry[]) => void) => () => void
+    getLimits: (runtimeId: RuntimeId, refresh: UsageLimitsRefresh) => Promise<UsageLimitsEntry[]>
+    onLimitsChanged: (cb: (entries: UsageLimitsEntry[], runtimeId: RuntimeId) => void) => () => void
     /** Lowering starts a grace period before deletion; raising cancels it and re-reads transcripts. */
-    setRetention: (days: number | null) => Promise<UsageRetentionInfo>
+    setRetention: (runtimeId: RuntimeId, days: number | null) => Promise<UsageRetentionInfo>
   }
   pricing: {
-    getTable: () => Promise<Record<string, ModelPricing>>
-    refresh: () => Promise<Record<string, ModelPricing>>
+    getTable: (runtimeId: RuntimeId) => Promise<Record<string, ModelPricing>>
+    refresh: (runtimeId: RuntimeId) => Promise<Record<string, ModelPricing>>
   }
   models: {
-    list: (harnessId?: string) => Promise<ModelsListResult>
-    refresh: (harnessId?: string) => Promise<ModelsListResult>
-    onChanged: (callback: (snapshot: HarnessModelSnapshot) => void) => () => void
+    list: (runtimeId: RuntimeId, harnessId?: string) => Promise<ModelsListResult>
+    refresh: (runtimeId: RuntimeId, harnessId?: string) => Promise<ModelsListResult>
+    onChanged: (callback: (snapshot: HarnessModelSnapshot, runtimeId: RuntimeId) => void) => () => void
   }
   drafts: {
     get: (sessionLocalId: string) => Promise<DraftRecord>
@@ -2196,9 +2229,9 @@ export interface AgentKeeperApi {
     clear: (sessionLocalId: string) => Promise<void>
   }
   stats: {
-    getAll: () => Promise<SessionStatRow[]>
+    getAll: (runtimeId: RuntimeId) => Promise<SessionStatRow[]>
     upsert: (sessionLocalId: string, totalTokens: number, totalCostUsd: number, turnCount: number, inProgressTokens: number) => Promise<void>
-    importLegacy: (entries: SessionStatRow[]) => Promise<void>
+    importLegacy: (runtimeId: RuntimeId, entries: SessionStatRow[]) => Promise<void>
   }
   terminal: {
     create: (cwd: string) => Promise<string>
@@ -2210,16 +2243,16 @@ export interface AgentKeeperApi {
     onData: (handler: (id: string, data: string) => void) => () => void
   }
   harness: {
-    list: () => Promise<HarnessInfo[]>
-    getActive: () => Promise<HarnessInfo>
-    setActive: (id: string) => Promise<void>
+    list: (runtimeId: RuntimeId) => Promise<HarnessInfo[]>
+    getActive: (runtimeId: RuntimeId) => Promise<HarnessInfo>
+    setActive: (runtimeId: RuntimeId, id: string) => Promise<void>
     /** Auth/availability diagnostics for every registered harness. */
-    auth: () => Promise<HarnessAuthInfo[]>
-    getConfiguration: (id: string) => Promise<HarnessConfigurationState>
-    setConfiguration: (id: string, values: Record<string, string | boolean>) => Promise<void>
-    setSecret: (id: string, fieldId: string, value: string) => Promise<void>
-    deleteSecret: (id: string, fieldId: string) => Promise<void>
-    authenticate: (id: string) => Promise<string>
+    auth: (runtimeId: RuntimeId) => Promise<HarnessAuthInfo[]>
+    getConfiguration: (runtimeId: RuntimeId, id: string) => Promise<HarnessConfigurationState>
+    setConfiguration: (runtimeId: RuntimeId, id: string, values: Record<string, string | boolean>) => Promise<void>
+    setSecret: (runtimeId: RuntimeId, id: string, fieldId: string, value: string) => Promise<void>
+    deleteSecret: (runtimeId: RuntimeId, id: string, fieldId: string) => Promise<void>
+    authenticate: (runtimeId: RuntimeId, id: string) => Promise<string>
   }
   remote: {
     getState: () => Promise<RemoteAccessState>
@@ -2236,7 +2269,7 @@ export interface AgentKeeperApi {
   }
   /** Only present in development builds (`!app.isPackaged`). */
   dev?: {
-    runMigrations: () => Promise<{ applied: number }>
+    runMigrations: (runtimeId: RuntimeId) => Promise<{ applied: number }>
   }
 }
 
@@ -2329,6 +2362,8 @@ export const IPC_CHANNELS = {
   i18nChanged: 'i18n:changed',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
+  settingsGetRuntime: 'settings:get-runtime',
+  settingsSetRuntime: 'settings:set-runtime',
   settingsUiFontSizeChanged: 'settings:uiFontSizeChanged',
   resetExecute: 'reset:execute',
   workItemsList: 'workItems:list',
@@ -2478,8 +2513,13 @@ export const IPC_CHANNELS = {
   approvalsDecide: 'approvals:decide',
   approvalsChanged: 'approvals:changed',
   runtimeStatus: 'runtime:status',
-  runtimeInfo: 'runtime:info',
-  runtimeSetConnection: 'runtime:set-connection',
+  runtimesList: 'runtime:list',
+  runtimesChanged: 'runtime:changed',
+  runtimesAdd: 'runtime:add',
+  runtimesUpdate: 'runtime:update',
+  runtimesRemove: 'runtime:remove',
+  runtimesSetEnabled: 'runtime:set-enabled',
+  runtimesReconnect: 'runtime:reconnect',
   settingsChanged: 'settings:changed',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',

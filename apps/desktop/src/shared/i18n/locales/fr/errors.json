@@ -115,8 +115,7 @@
     "folderPathMustBeAbsolute": "Saisissez un chemin complet comme /home/vous/src/projet, et non {path}",
     "folderIsNotADirectory": "{path} est un fichier, pas un dossier",
     "folderDoesNotExist": "{path} n’existe pas sur la machine de ce runtime",
-    "folderIsNotReadable": "Ce compte ne peut pas ouvrir {path}",
-    "folderPickerNeedsLocalRuntime": "Cette fenêtre pilote un runtime distant : les dossiers de cet ordinateur ne peuvent pas être utilisés. Saisissez un chemin sur la machine distante."
+    "folderIsNotReadable": "Ce compte ne peut pas ouvrir {path}"
   },
   "orchestrator": {
     "restrictedDelegationTarget": "Une conversation principale restreinte ne peut pas déléguer à un autre moteur tant qu’une application équivalente des autorisations n’est pas garantie.",
@@ -404,5 +403,9 @@
     "duplicateStepId": "Identifiant d’étape en double",
     "unknownInput": "Entrée inconnue « {key} »",
     "gateRejected": "L’approbation du workflow a été refusée"
+  },
+  "runtime": {
+    "unknown": "Ce runtime n’est plus relié à cette application. Ajoutez-le de nouveau dans les réglages.",
+    "offline": "{label} n’est pas connecté. Réessayez quand il sera de retour."
   }
 }

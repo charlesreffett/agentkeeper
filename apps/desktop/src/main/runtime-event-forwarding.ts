@@ -3,37 +3,40 @@ import { appWebContents } from './app-web-contents'
 import type { RuntimeEvent } from './runtime/events'
 import { clientSettings } from './client-settings'
 import { noteRuntimeRevision } from './desktop-settings'
+import { qualifyEvent } from './runtime-router'
+import type { RuntimeId } from '../shared/runtime-identity'
 import { IPC_CHANNELS, type CleanupOffer } from '../shared/ipc-contract'
 
-export function ipcMessageFor(event: RuntimeEvent): [string, ...unknown[]] | null {
+/** `event` already carries refs. Events that name no entity pass the runtime id along instead. */
+export function ipcMessageFor(event: RuntimeEvent, runtimeId: RuntimeId): [string, ...unknown[]] | null {
   switch (event.topic) {
     case 'session.created': return [IPC_CHANNELS.sessionCreated, event.payload.sessionLocalId]
     case 'session.deleted': return [IPC_CHANNELS.sessionDeleted, event.payload.sessionLocalId]
     case 'session.event': return [IPC_CHANNELS.sessionEvent, event.payload]
     case 'session.status': return [IPC_CHANNELS.sessionStatus, event.payload]
-    case 'session.stats': return [IPC_CHANNELS.sessionStats, event.payload]
+    case 'session.stats': return [IPC_CHANNELS.sessionStats, event.payload, runtimeId]
     case 'session.queue': return [IPC_CHANNELS.sessionQueue, event.payload]
     case 'agency.scaling': return [IPC_CHANNELS.agencyScaling, event.payload]
     case 'approvals.changed': return [IPC_CHANNELS.approvalsChanged, event.payload]
     case 'terminal.data': return [IPC_CHANNELS.terminalData, event.payload.id, event.payload.data]
-    case 'models.changed': return [IPC_CHANNELS.modelsChanged, event.payload]
+    case 'models.changed': return [IPC_CHANNELS.modelsChanged, event.payload, runtimeId]
     case 'projectActions.run': return [IPC_CHANNELS.projectActionsRunChanged, event.payload]
     case 'projectActions.notice': return [IPC_CHANNELS.projectActionsNotice, event.payload]
     case 'projectActions.output': return [IPC_CHANNELS.projectActionsOutput, event.payload]
     case 'cleanup.offer': return [IPC_CHANNELS.taskCleanupOffer, event.payload]
     case 'cleanup.attention': return null
     case 'cleanup.progress': return [IPC_CHANNELS.taskCleanupProgress, event.payload]
-    case 'harnessUpdates.state': return [IPC_CHANNELS.harnessUpdatesStateChanged, event.payload]
-    case 'usage.limits': return [IPC_CHANNELS.usageLimitsChanged, event.payload]
-    case 'usage.scan': return [IPC_CHANNELS.usageScanProgress, event.payload]
+    case 'harnessUpdates.state': return [IPC_CHANNELS.harnessUpdatesStateChanged, event.payload, runtimeId]
+    case 'usage.limits': return [IPC_CHANNELS.usageLimitsChanged, event.payload, runtimeId]
+    case 'usage.scan': return [IPC_CHANNELS.usageScanProgress, event.payload, runtimeId]
     case 'plans.updated': return [IPC_CHANNELS.planUpdated, event.payload]
     case 'plans.progress': return [IPC_CHANNELS.progressUpdated, event.payload]
-    case 'commands.changed': return [IPC_CHANNELS.commandsChanged]
+    case 'commands.changed': return [IPC_CHANNELS.commandsChanged, runtimeId]
     case 'mobile.push':
     case 'mobile.sessionsChanged':
     case 'remote.tokenRevoked':
       return null
-    case 'settings.changed': return [IPC_CHANNELS.settingsChanged]
+    case 'settings.changed': return [IPC_CHANNELS.settingsChanged, runtimeId]
   }
 }
 
@@ -53,12 +56,13 @@ function notifyCleanupOffer(offer: CleanupOffer): void {
   notification.show()
 }
 
-export function forwardRuntimeEvent(event: RuntimeEvent): void {
+export function forwardRuntimeEvent(received: RuntimeEvent, runtimeId: RuntimeId): void {
+  const event = qualifyEvent(received, runtimeId)
   if (event.topic === 'cleanup.attention') {
     if (['all', 'notification-only'].includes(clientSettings.get().notifications)) notifyCleanupOffer(event.payload)
     return
   }
-  if (event.topic === 'settings.changed') noteRuntimeRevision(event.payload.revision)
-  const message = ipcMessageFor(event)
+  if (event.topic === 'settings.changed') noteRuntimeRevision(runtimeId, event.payload.revision)
+  const message = ipcMessageFor(event, runtimeId)
   if (message) sendToApp(...message)
 }

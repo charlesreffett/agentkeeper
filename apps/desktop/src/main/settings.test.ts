@@ -134,13 +134,31 @@ describe('theme settings persistence', () => {
   })
 })
 
-describe('runtime connection setting', () => {
-  it('defaults to local and drops targets that could become ssh options', () => {
-    expect(clientSettings.get().runtimeConnection).toEqual({ kind: 'local' })
-    clientSettings.set({ runtimeConnection: { kind: 'ssh', target: '-oProxyCommand=x' } })
-    expect(clientSettings.get().runtimeConnection).toEqual({ kind: 'local' })
-    clientSettings.set({ runtimeConnection: { kind: 'ssh', target: 'alice@lab', profile: 'work', remoteCommand: '/opt/agentkeeper/bin/agentkeeperd; rm' } })
-    expect(clientSettings.get().runtimeConnection).toEqual({ kind: 'ssh', target: 'alice@lab', profile: 'work' })
+describe('saved runtime connections', () => {
+  it('starts empty and drops targets that could become ssh options', () => {
+    expect(clientSettings.get().runtimeConnections).toEqual([])
+    clientSettings.set({ runtimeConnections: [
+      { id: 'rt-00000001', target: '-oProxyCommand=x', enabled: true },
+      { id: 'rt-00000002', target: 'alice@lab', profile: 'work', remoteCommand: '/opt/agentkeeper/bin/agentkeeperd; rm', enabled: true },
+      { id: 'local', target: 'bob@lab', enabled: true },
+      { id: 'rt-00000002', target: 'carol@lab', enabled: true },
+    ] })
+    expect(clientSettings.get().runtimeConnections).toEqual([{ id: 'rt-00000002', target: 'alice@lab', profile: 'work', enabled: true }])
+  })
+
+  it('turns the single connection of earlier versions into a saved one with a stable id', () => {
+    fs.writeFileSync(clientFile(), JSON.stringify({ runtimeConnection: { kind: 'ssh', target: 'alice@lab', profile: 'work' }, notifications: 'toast' }))
+    const [first] = clientSettings.get().runtimeConnections
+    expect(first).toEqual({ id: expect.stringMatching(/^rt-[a-f0-9]{8}$/), target: 'alice@lab', profile: 'work', enabled: true })
+    clientSettings.set({ notifications: 'all' })
+    expect(clientSettings.get().runtimeConnections).toEqual([first])
+    clientSettings.set({ runtimeConnections: [] })
+    expect(clientSettings.get().runtimeConnections).toEqual([])
+  })
+
+  it('has nothing to migrate from a local connection', () => {
+    fs.writeFileSync(clientFile(), JSON.stringify({ runtimeConnection: { kind: 'local' } }))
+    expect(clientSettings.get().runtimeConnections).toEqual([])
   })
 })
 

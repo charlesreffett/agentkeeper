@@ -1,33 +1,40 @@
 import { RpcError, type LoggedEvent } from '@agentkeeper/runtime'
 import type { RuntimeEvent } from './runtime/events'
 import { RemoteError } from './remote/errors'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
 import { internalMethod, type RuntimeModuleName } from '../shared/runtime-protocol'
 
 export interface RuntimeTransport {
   call(method: string, params: unknown[]): Promise<unknown>
 }
 
-let transport: RuntimeTransport | null = null
-const eventListeners = new Set<(event: RuntimeEvent) => void>()
+const transports = new Map<RuntimeId, RuntimeTransport>()
+const eventListeners = new Set<(event: RuntimeEvent, runtimeId: RuntimeId) => void>()
 
-/** Runtime events as they arrive over the connection, for desktop-side consumers. */
-export function onRuntimeEvent(listener: (event: RuntimeEvent) => void): () => void {
+/** Events of the local runtime, for the phone and MCP servers and the plugins this desktop hosts. */
+export function onLocalRuntimeEvent(listener: (event: RuntimeEvent) => void): () => void {
+  return onRuntimeEvent((event, runtimeId) => { if (runtimeId === LOCAL_RUNTIME_ID) listener(event) })
+}
+
+/** Events of every runtime as they arrive, with the raw ids that runtime uses. */
+export function onRuntimeEvent(listener: (event: RuntimeEvent, runtimeId: RuntimeId) => void): () => void {
   eventListeners.add(listener)
   return () => { eventListeners.delete(listener) }
 }
 
-export function dispatchRuntimeEvent(event: LoggedEvent): void {
+export function dispatchRuntimeEvent(event: LoggedEvent, runtimeId: RuntimeId): void {
   for (const listener of eventListeners) {
     try {
-      listener(event as RuntimeEvent)
+      listener(event as RuntimeEvent, runtimeId)
     } catch (error) {
       console.error(`[runtime-link] listener failed for ${event.topic}:`, error)
     }
   }
 }
 
-export function setRuntimeTransport(next: RuntimeTransport | null): void {
-  transport = next
+export function setRuntimeTransport(runtimeId: RuntimeId, next: RuntimeTransport | null): void {
+  if (next) transports.set(runtimeId, next)
+  else transports.delete(runtimeId)
 }
 
 /** Rebuilds error classes callers branch on; everything else stays an Error with the runtime's message. */
@@ -43,8 +50,10 @@ function localError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
-export async function callRuntime(method: string, params: unknown[] = []): Promise<unknown> {
-  if (!transport) throw new Error('The AgentKeeper runtime is not connected') // i18n-ignore: startup-order bug
+/** `params` hold raw ids; renderer calls go through runtime-router.ts, which removes the runtime prefix. */
+export async function callRuntime(runtimeId: RuntimeId, method: string, params: unknown[] = []): Promise<unknown> {
+  const transport = transports.get(runtimeId)
+  if (!transport) throw new Error(`No connection to runtime ${runtimeId}`) // i18n-ignore: startup-order bug
   try {
     return await transport.call(method, params)
   } catch (error) {
@@ -60,11 +69,11 @@ export type RemoteModule<T> = {
   [K in keyof T as T[K] extends AnyFunction ? K : never]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never
 }
 
-export function runtimeModule<T>(name: RuntimeModuleName): RemoteModule<T> {
+export function runtimeModule<T>(name: RuntimeModuleName, runtimeId: RuntimeId): RemoteModule<T> {
   return new Proxy({} as RemoteModule<T>, {
     get(_target, fn) {
       if (typeof fn !== 'string' || fn === 'then') return undefined
-      return (...args: unknown[]) => callRuntime(internalMethod(name, fn), args)
+      return (...args: unknown[]) => callRuntime(runtimeId, internalMethod(name, fn), args)
     },
   })
 }

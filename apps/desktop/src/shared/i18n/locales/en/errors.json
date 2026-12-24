@@ -115,8 +115,7 @@
     "folderPathMustBeAbsolute": "Enter a full path such as /home/you/src/project, not {path}",
     "folderIsNotADirectory": "{path} is a file, not a folder",
     "folderDoesNotExist": "{path} does not exist on this runtime's machine",
-    "folderIsNotReadable": "This account cannot open {path}",
-    "folderPickerNeedsLocalRuntime": "This window drives a remote runtime, so folders on this computer cannot be used. Enter a path on the remote machine."
+    "folderIsNotReadable": "This account cannot open {path}"
   },
   "orchestrator": {
     "restrictedDelegationTarget": "A restricted parent cannot delegate across harnesses until equivalent permission enforcement is available.",
@@ -404,5 +403,9 @@
     "duplicateStepId": "Duplicate step ID",
     "unknownInput": "Unknown input \"{key}\"",
     "gateRejected": "Workflow approval was rejected"
+  },
+  "runtime": {
+    "unknown": "That runtime is no longer connected to this app. Add it again in Settings.",
+    "offline": "{label} is not connected. Try again once it is back."
   }
 }
