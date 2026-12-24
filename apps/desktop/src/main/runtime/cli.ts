@@ -110,6 +110,8 @@ async function run(paths: InstancePaths): Promise<void> {
   process.env[RUNTIME_ENV.profile] = paths.profile
   process.env[RUNTIME_ENV.version] = version()
   process.env[RUNTIME_ENV.temp] ||= os.tmpdir()
+  // A terminal inside the desktop app inherits its runtime's environment.
+  delete process.env[RUNTIME_ENV.localDesktop]
   await import('./daemon')
 }
 

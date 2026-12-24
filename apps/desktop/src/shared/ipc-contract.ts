@@ -1207,6 +1207,11 @@ export interface RemoteAccessState {
   mobile: RemoteEndpointStatus
   mcp: RemoteEndpointStatus
   interfaces: Array<{ name: string; address: string }>
+  settings: { mobile: RemoteEndpointSettings; mcp: RemoteEndpointSettings }
+  /** Whether this runtime may serve plain HTTP; only the desktop's own local runtime can. */
+  plainHttpAllowed: boolean
+  /** Who remote clients act as, `owner@host`. */
+  identity: string
   /** PEM copy of the self-signed certificate for clients that need a CA file. */
   certificatePath: string | null
 }

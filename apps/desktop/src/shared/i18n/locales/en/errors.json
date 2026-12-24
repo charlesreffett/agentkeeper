@@ -370,7 +370,8 @@
     "certificateMismatch": "The private key does not match the certificate.",
     "portInUse": "Port {port} is already in use. Choose another port.",
     "addressUnavailable": "The address {address} is not available on this computer.",
-    "invalidSettings": "These remote access settings are not valid."
+    "invalidSettings": "These remote access settings are not valid.",
+    "voiceUnavailable": "Speech needs the AgentKeeper desktop app, which is not connected to this runtime."
   },
   "browser": {
     "noWindow": "The browser needs an open AgentKeeper window.",

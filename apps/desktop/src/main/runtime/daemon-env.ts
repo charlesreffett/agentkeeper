@@ -9,6 +9,8 @@ export const RUNTIME_ENV = {
   packaged: 'AGENTKEEPER_RUNTIME_PACKAGED',
   /** Shut down when stdin closes, i.e. when the desktop that started it exits. */
   exitWithParent: 'AGENTKEEPER_RUNTIME_EXIT_WITH_PARENT',
+  /** Set only by the desktop app for the runtime it starts on this computer. */
+  localDesktop: 'AGENTKEEPER_RUNTIME_LOCAL_DESKTOP',
   eventBuffer: 'AGENTKEEPER_RUNTIME_EVENT_BUFFER',
   /** Socket to listen on; defaults to the data folder's runtime directory. */
   socketPath: 'AGENTKEEPER_RUNTIME_SOCKET',
@@ -37,6 +39,7 @@ export interface DaemonConfig {
   version: string
   packaged: boolean
   exitWithParent: boolean
+  localDesktop: boolean
   eventBuffer: number | null
   socketPath: string | null
   profile: string
@@ -54,6 +57,7 @@ export function readDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
     version: env[RUNTIME_ENV.version] || 'development',
     packaged: env[RUNTIME_ENV.packaged] === '1',
     exitWithParent: env[RUNTIME_ENV.exitWithParent] === '1',
+    localDesktop: env[RUNTIME_ENV.localDesktop] === '1',
     eventBuffer: Number.isInteger(buffer) && buffer > 0 ? buffer : null,
     socketPath: env[RUNTIME_ENV.socketPath] || null,
     profile: env[RUNTIME_ENV.profile] || 'default',

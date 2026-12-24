@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import type {
-  AppSettings,
   IssuedRemoteToken,
   IssueRemoteTokenInput,
   RemoteAccessState,
@@ -8,35 +7,44 @@ import type {
   RemoteEndpointSettings,
 } from '../../shared/ipc-contract'
 import { mobileEndpoint, startMobilePushes } from '../mobile-server'
-import { normalizeRemoteEndpoint } from './endpoint-settings'
-import { clientSettings } from '../client-settings'
+import { settingsStore } from '../settings'
 import { t } from '../translate'
 import type { RemoteEndpoint } from './endpoint'
+import { effectiveEndpoint, normalizeRemoteEndpoint } from './endpoint-settings'
+import { remoteHost } from './host'
 import { lanInterfaces } from './listener'
 import { mcpEndpoint } from './mcp-server'
 import { certificatePath, forgetTlsIdentity, regenerateTlsIdentity } from './tls-identity'
-import { remoteTokens } from './tokens-client'
+import * as tokens from './tokens'
 
 const endpoints: Record<RemoteClient, { endpoint: RemoteEndpoint; key: 'mobileServer' | 'mcpEndpoint' }> = {
   mobile: { endpoint: mobileEndpoint, key: 'mobileServer' },
   mcp: { endpoint: mcpEndpoint, key: 'mcpEndpoint' },
 }
 
-/** Applies settings and token changes to both listeners. */
-export async function syncRemoteEndpoints(settings: Pick<AppSettings, 'mobileServer' | 'mcpEndpoint'> = clientSettings.get()): Promise<void> {
-  await Promise.all(Object.values(endpoints).map(({ endpoint, key }) => endpoint.sync(settings[key])))
+function endpointSettings(client: RemoteClient): RemoteEndpointSettings {
+  const settings = normalizeRemoteEndpoint(client, settingsStore.get()[endpoints[client].key])
+  return effectiveEndpoint(settings, remoteHost().plainHttpAllowed)
 }
 
-async function migrateMobileSecret(): Promise<void> {
-  const { mobileServer } = clientSettings.get()
+/** Applies settings, token, and device changes to both listeners. */
+export async function syncRemoteEndpoints(options: { force?: boolean } = {}): Promise<void> {
+  await Promise.all((Object.keys(endpoints) as RemoteClient[]).map((client) => {
+    const settings = endpointSettings(client)
+    return endpoints[client].endpoint.sync(settings, { force: options.force === true && settings.tls.kind === 'self-signed' })
+  }))
+}
+
+function migrateMobileSecret(): void {
+  const { mobileServer } = settingsStore.get()
   if (!mobileServer?.secretKey) return
-  await remoteTokens.adoptMobileSecret(mobileServer.secretKey, t('native.remote.migratedToken'))
+  tokens.adoptMobileSecret(mobileServer.secretKey, t('native.remote.migratedToken'))
   const { secretKey: _moved, ...rest } = mobileServer
-  clientSettings.set({ mobileServer: rest })
+  settingsStore.set({ mobileServer: rest })
 }
 
 export async function startRemoteAccess(): Promise<void> {
-  await migrateMobileSecret()
+  migrateMobileSecret()
   startMobilePushes()
   await syncRemoteEndpoints()
 }
@@ -46,50 +54,50 @@ export async function stopRemoteAccess(): Promise<void> {
 }
 
 export function getRemoteAccessState(): RemoteAccessState {
+  const { owner, host, plainHttpAllowed } = remoteHost()
   return {
     mobile: mobileEndpoint.status,
     mcp: mcpEndpoint.status,
     interfaces: lanInterfaces(),
+    settings: { mobile: endpointSettings('mobile'), mcp: endpointSettings('mcp') },
+    plainHttpAllowed,
+    identity: `${owner}@${host}`,
     certificatePath: fs.existsSync(certificatePath()) ? certificatePath() : null,
   }
 }
 
 export async function configureEndpoint(client: RemoteClient, input: RemoteEndpointSettings): Promise<RemoteAccessState> {
-  const target = endpoints[client]
-  if (!target) throw new Error(t('errors.remote.invalidSettings'))
-  const settings = normalizeRemoteEndpoint(client, input)
-  const other = clientSettings.get()[client === 'mobile' ? 'mcpEndpoint' : 'mobileServer']
-  if (settings.enabled && other?.enabled && other.port === settings.port) {
+  if (!Object.hasOwn(endpoints, client)) throw new Error(t('errors.remote.invalidSettings'))
+  const settings = effectiveEndpoint(normalizeRemoteEndpoint(client, input), remoteHost().plainHttpAllowed)
+  const other = endpointSettings(client === 'mobile' ? 'mcp' : 'mobile')
+  if (settings.enabled && other.enabled && other.port === settings.port) {
     throw new Error(t('errors.remote.portInUse', { port: String(settings.port) }))
   }
-  clientSettings.set({ [target.key]: settings })
-  await target.endpoint.sync(settings)
+  settingsStore.set({ [endpoints[client].key]: settings })
+  await endpoints[client].endpoint.sync(settings)
   return getRemoteAccessState()
 }
 
 export async function issueRemoteToken(input: IssueRemoteTokenInput): Promise<IssuedRemoteToken> {
-  const issued = await remoteTokens.issueToken(input)
+  const issued = tokens.issueToken(input)
   await syncRemoteEndpoints()
   return issued
 }
 
 export async function revokeRemoteToken(id: string): Promise<void> {
-  await remoteTokens.revokeToken(id)
+  tokens.revokeToken(id)
   await syncRemoteEndpoints()
 }
 
 export async function regenerateCertificate(): Promise<RemoteAccessState> {
   await regenerateTlsIdentity()
-  const settings = clientSettings.get()
-  await Promise.all(Object.values(endpoints)
-    .filter(({ key }) => settings[key]?.tls.kind === 'self-signed')
-    .map(({ endpoint, key }) => endpoint.sync(settings[key], { force: true })))
+  await syncRemoteEndpoints({ force: true })
   return getRemoteAccessState()
 }
 
 /** After an app-settings reset nobody keeps access granted before it. */
 export async function resetRemoteAccess(): Promise<void> {
-  await remoteTokens.revokeAllTokens()
+  tokens.revokeAllTokens()
   forgetTlsIdentity()
   fs.rmSync(certificatePath(), { force: true })
   await syncRemoteEndpoints()

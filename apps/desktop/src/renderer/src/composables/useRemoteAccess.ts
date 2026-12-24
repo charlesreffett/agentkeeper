@@ -2,7 +2,6 @@ import { computed } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { IssueRemoteTokenInput, RemoteClient, RemoteEndpointSettings } from '@shared/ipc-contract'
 import { queryKeys } from '@/lib/queryKeys'
-import { useSettingsQuery } from '@/composables/useSettingsQuery'
 
 // Listener state changes outside this view too, for example when a token expires.
 const POLL_MS = 5_000
@@ -18,17 +17,20 @@ export function useRemoteState() {
 
 export function useRemoteEndpoint(client: RemoteClient) {
   const queryClient = useQueryClient()
-  const { settings } = useSettingsQuery()
   const { state } = useRemoteState()
   const configure = useMutation({
     mutationFn: (next: RemoteEndpointSettings) =>
       // Plain copy: reactive objects can't cross IPC.
       window.agentkeeper.remote.configure(client, JSON.parse(JSON.stringify(next)) as RemoteEndpointSettings),
     onSuccess: (next) => queryClient.setQueryData(queryKeys.remote.state(), next),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings.app() }),
   })
   return {
-    settings: computed(() => (client === 'mobile' ? settings.value?.mobileServer : settings.value?.mcpEndpoint)),
+    // Compared as text: polling must not reset a form that is being edited.
+    settings: computed<RemoteEndpointSettings | undefined>((previous) => {
+      const next = state.value?.settings[client]
+      return previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next
+    }),
+    plainHttpAllowed: computed(() => state.value?.plainHttpAllowed === true),
     status: computed(() => state.value?.[client]),
     interfaces: computed(() => state.value?.interfaces ?? []),
     certificatePath: computed(() => state.value?.certificatePath ?? null),

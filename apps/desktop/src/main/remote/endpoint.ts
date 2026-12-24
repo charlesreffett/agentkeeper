@@ -1,7 +1,6 @@
 import type { RemoteClient, RemoteEndpointSettings, RemoteEndpointStatus } from '../../shared/ipc-contract'
 import { createListener, type Listener, type ListenerHandlers, type ListenerOptions } from './listener'
 import { getTlsIdentity } from './tls-identity'
-import { remoteTokens } from './tokens-client'
 
 const OFF: RemoteEndpointStatus = {
   state: 'off', error: null, urls: [], fingerprint: null, selfSigned: false, insecure: false,
@@ -10,6 +9,8 @@ const OFF: RemoteEndpointStatus = {
 export interface EndpointDefinition {
   client: RemoteClient
   handlers: ListenerHandlers
+  /** Whether anything could authenticate; the port stays closed until then. */
+  hasCredential: () => boolean
   /** Appended to advertised URLs. */
   path?: string
   listenerOptions?: Partial<ListenerOptions>
@@ -47,8 +48,7 @@ export class RemoteEndpoint {
   }
 
   private async apply(settings: RemoteEndpointSettings | undefined, force: boolean): Promise<void> {
-    // With no token nothing could authenticate, so the port stays closed.
-    const usable = !!settings?.enabled && await remoteTokens.hasUsableToken(this.definition.client)
+    const usable = !!settings?.enabled && this.definition.hasCredential()
     const key = usable ? JSON.stringify(settings) : null
     if (!force && key !== null && key === this.appliedKey && this.current.state === 'running') return
 

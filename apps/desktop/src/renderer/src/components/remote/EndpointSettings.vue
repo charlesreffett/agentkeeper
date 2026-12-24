@@ -12,7 +12,7 @@ import { t } from '@/i18n'
 const props = defineProps<{ client: RemoteClient; enableLabel: string }>()
 const fieldId = (field: string) => [props.client, field].join('-')
 
-const { settings, status, interfaces, configure } = useRemoteEndpoint(props.client)
+const { settings, status, interfaces, plainHttpAllowed, configure } = useRemoteEndpoint(props.client)
 const regenerate = useRegenerateCertificate()
 const draft = ref<RemoteEndpointSettings | null>(null)
 const allowedHosts = ref('')
@@ -68,7 +68,7 @@ async function runRegenerate() {
   }
 }
 
-const httpAllowed = computed(() => props.client === 'mobile' || draft.value?.mode !== 'lan')
+const httpAllowed = computed(() => plainHttpAllowed.value && (props.client === 'mobile' || draft.value?.mode !== 'lan'))
 const stateClass = computed(() => ({
   running: status.value?.insecure ? 'bg-warning' : 'bg-success',
   'needs-token': 'bg-warning',

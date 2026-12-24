@@ -370,7 +370,8 @@
     "certificateMismatch": "La clé privée ne correspond pas au certificat.",
     "portInUse": "Le port {port} est déjà utilisé. Choisissez-en un autre.",
     "addressUnavailable": "L’adresse {address} n’est pas disponible sur cet ordinateur.",
-    "invalidSettings": "Ces réglages d’accès distant ne sont pas valides."
+    "invalidSettings": "Ces réglages d’accès distant ne sont pas valides.",
+    "voiceUnavailable": "La voix nécessite l’application de bureau AgentKeeper, qui n’est pas connectée à ce runtime."
   },
   "browser": {
     "noWindow": "Le navigateur nécessite une fenêtre AgentKeeper ouverte.",

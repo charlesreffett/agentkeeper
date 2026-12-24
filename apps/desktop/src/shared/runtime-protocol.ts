@@ -189,6 +189,13 @@ export const RUNTIME_CHANNEL_KEYS = [
   'terminalKill',
   'resetExecute',
   'devRunMigrations',
+  'remoteGetState',
+  'remoteConfigure',
+  'remoteRegenerateCertificate',
+  'remoteListTokens',
+  'remoteIssueToken',
+  'remoteRevokeToken',
+  'remoteListAudit',
 ] as const satisfies readonly ChannelKey[]
 
 /** Channels that only the app's own main renderer may call. */
@@ -209,14 +216,21 @@ export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
   'sessionsSetResponseLanguage',
   'sessionsGeneratePrediction',
   'sessionsCancelPrediction',
+  'remoteGetState',
+  'remoteConfigure',
+  'remoteRegenerateCertificate',
+  'remoteListTokens',
+  'remoteIssueToken',
+  'remoteRevokeToken',
+  'remoteListAudit',
 ] as const satisfies readonly (typeof RUNTIME_CHANNEL_KEYS)[number][]
 
 /**
  * Runtime modules the desktop calls directly, outside the renderer contract:
- * plugin storage, remote-access logic, and client callbacks. Each function is
+ * plugin storage and client callbacks. Each function is
  * exposed as `internal:<module>.<function>` with its argument list.
  */
-export const RUNTIME_MODULES = ['pluginStore', 'remoteService', 'remoteTokens', 'clientFacade'] as const
+export const RUNTIME_MODULES = ['pluginStore', 'clientFacade'] as const
 export type RuntimeModuleName = (typeof RUNTIME_MODULES)[number]
 
 export const INTERNAL_METHOD_PREFIX = 'internal:'
@@ -230,13 +244,21 @@ export const CLIENT_METHODS = {
   browserTool: 'client.browserTool',
   closeSessionTabs: 'client.closeSessionTabs',
   workItems: 'client.workItems',
+  windowTool: 'client.windowTool',
+  voice: 'client.voice',
 } as const
+
+export type DesktopWindowOp = 'appState' | 'screenshot' | 'logs'
 
 export const CLIENT_CAPABILITIES = {
   browser: 'browser',
   /** The client's user allows agents to drive its in-app browser. */
   browserAgentTools: 'browserAgentTools',
   workItems: 'workItems',
+  /** Screenshots, app state, and logs of the desktop app, for local debug tools. */
+  windowTools: 'windowTools',
+  /** Speech engines, for phones paired with this computer's own runtime. */
+  voice: 'voice',
 } as const
 
 /** What a client needs when it is too far behind to replay events. */
