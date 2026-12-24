@@ -3,9 +3,13 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { RuntimeClient, type RuntimeConnectionState } from './client'
+import { Duplex, PassThrough } from 'node:stream'
+import { clientProof } from './auth'
+import { runStdioBridge } from './bridge'
+import { proveRuntime, RuntimeClient, RuntimeIdentityError, RuntimeProtocolError, type RuntimeConnectionState } from './client'
 import { EventLog, type LoggedEvent } from './event-log'
-import { attachPeer, RPC_ERRORS } from './peer'
+import { resolveInstance } from './instance'
+import { attachPeer, RPC_ERRORS, type RpcError } from './peer'
 import { PROTOCOL_VERSION, RUNTIME_METHODS } from './protocol'
 import { RuntimeServer } from './server'
 import { runtimeSocketPath } from './socket'
@@ -27,7 +31,7 @@ function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
   })
 }
 
-async function startServer(log = new EventLog({ capacity: 100 }), socketPath?: string) {
+async function startServer(log = new EventLog({ capacity: 100 }), socketPath?: string, overrides: Partial<ConstructorParameters<typeof RuntimeServer>[0]> = {}) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ak-rt-'))
   cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }))
   const resolvedSocket = socketPath ?? runtimeSocketPath(dir)
@@ -42,6 +46,7 @@ async function startServer(log = new EventLog({ capacity: 100 }), socketPath?: s
       if (method === 'ask-client') return connection.request('client.browserTool', params)
       throw new Error(`no ${method}`)
     },
+    ...overrides,
   })
   await server.listen(resolvedSocket)
   cleanup.push(() => server.close())
@@ -75,15 +80,143 @@ describe('runtime server and client', () => {
     await expect(client.call('nope')).rejects.toThrow('no nope')
   })
 
-  it('refuses a client with the wrong token, before any other method', async () => {
+  it('drops a connection that calls anything before authenticating', async () => {
     const { socketPath } = await startServer()
     const socket = net.connect(socketPath)
     const peer = attachPeer(socket)
     await new Promise((resolve) => socket.once('connect', resolve))
     await expect(peer.request('echo', [])).rejects.toMatchObject({ code: RPC_ERRORS.unauthenticated })
-    await expect(peer.request(RUNTIME_METHODS.hello, { token: 'wrong', protocol: PROTOCOL_VERSION, client: { name: 'x', capabilities: [] } }))
+    await until(() => socket.destroyed)
+  })
+
+  it('refuses a client whose proof does not match the token', async () => {
+    const { socketPath } = await startServer()
+    const socket = net.connect(socketPath)
+    const peer = attachPeer(socket)
+    await new Promise((resolve) => socket.once('connect', resolve))
+    const challenge = await peer.request(RUNTIME_METHODS.challenge, { nonce: 'ab'.repeat(16) }) as { nonce: string }
+    const proof = clientProof('wrong', 'ab'.repeat(16), challenge.nonce)
+    await expect(peer.request(RUNTIME_METHODS.hello, { proof, protocol: PROTOCOL_VERSION, client: { name: 'x', capabilities: [] } }))
       .rejects.toMatchObject({ code: RPC_ERRORS.unauthenticated })
     await until(() => socket.destroyed)
+  })
+
+  it('lets the client detect a socket that does not know the token', async () => {
+    const { socketPath } = await startServer()
+    const socket = net.connect(socketPath)
+    const peer = attachPeer(socket)
+    await new Promise((resolve) => socket.once('connect', resolve))
+    await expect(proveRuntime(peer, 'not-the-token')).rejects.toBeInstanceOf(RuntimeIdentityError)
+    socket.destroy()
+  })
+
+  it('reports a protocol mismatch clearly and stops retrying', async () => {
+    const { socketPath } = await startServer(undefined, undefined, { protocol: PROTOCOL_VERSION + 1 })
+    const { client, states } = startClient(socketPath)
+    await expect(client.start()).rejects.toBeInstanceOf(RuntimeProtocolError)
+    await expect(client.start()).rejects.toThrow(/speaks protocol 3/)
+    expect(states.at(-1)).toBe('failed')
+  })
+
+  it('cancels a request in both directions and on disconnect', async () => {
+    const aborted: string[] = []
+    const { socketPath, server } = await startServer(undefined, undefined, {
+      call: (method, _params, connection, signal) => {
+        if (method === 'wait') {
+          return new Promise((_resolve, reject) => signal.addEventListener('abort', () => { aborted.push('runtime'); reject(new Error('aborted')) }))
+        }
+        if (method === 'ask-and-cancel') {
+          const controller = new AbortController()
+          const pending = connection.request('client.wait', [], { signal: controller.signal })
+          setTimeout(() => controller.abort(), 20)
+          return pending.catch((error: RpcError) => error.code)
+        }
+        throw new Error(`no ${method}`)
+      },
+    })
+    const { client } = startClient(socketPath)
+    client.handle('client.wait', (_params, _peer, signal) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => { aborted.push('client'); reject(new Error('aborted')) })
+    }))
+    await client.start()
+    const controller = new AbortController()
+    const call = client.call('wait', [], { signal: controller.signal })
+    setTimeout(() => controller.abort(), 20)
+    await expect(call).rejects.toMatchObject({ code: RPC_ERRORS.cancelled })
+    await until(() => aborted.includes('runtime'))
+    expect(await client.call('ask-and-cancel')).toBe(RPC_ERRORS.cancelled)
+    await until(() => aborted.includes('client'))
+
+    void client.call('wait').catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    for (const connection of (server as unknown as { live: Set<{ socket: net.Socket }> }).live) connection.socket.destroy()
+    await until(() => aborted.filter((side) => side === 'runtime').length === 2)
+  })
+
+  it('updates what a client offers with a second hello', async () => {
+    const { socketPath, server } = await startServer()
+    const { client } = startClient(socketPath)
+    await client.start()
+    expect(server.clientWith('browser')).not.toBeNull()
+    await client.updateClient({ name: 'test', capabilities: [] })
+    expect(server.clientWith('browser')).toBeNull()
+    expect(server.status().clients).toHaveLength(1)
+  })
+
+  it('bridge retries while a restarted runtime still has its predecessor\'s token on disk', async () => {
+    const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ak-br-'))
+    cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }))
+    const paths = resolveInstance(null, { platform: process.platform, env: { AGENTKEEPER_DATA_DIR: dir } })
+    fs.mkdirSync(paths.runtimeDir, { recursive: true, mode: 0o700 })
+    await startServer(undefined, paths.socketPath, { token: 'new-token' })
+    fs.writeFileSync(path.join(paths.runtimeDir, 'agentkeeperd.token'), 'stale-token', { mode: 0o600 })
+    fs.writeFileSync(path.join(paths.runtimeDir, 'agentkeeperd.lock'), JSON.stringify({ pid: process.pid, socketPath: paths.socketPath, version: 't', startedAt: 1 }))
+    setTimeout(() => fs.writeFileSync(path.join(paths.runtimeDir, 'agentkeeperd.token'), 'new-token'), 600)
+    const output = new PassThrough()
+    const input = new PassThrough()
+    const bridged = runStdioBridge({ paths, input, output, start: async () => {}, startTimeoutMs: 5_000 })
+    const first = await new Promise<string>((resolve) => output.once('data', (chunk: Buffer) => resolve(chunk.toString())))
+    expect(first).toContain(RUNTIME_METHODS.bridgeReady)
+    input.end()
+    expect(await bridged).toBe(0)
+  })
+
+  it('bridges stdio to the runtime without the client knowing the token', async () => {
+    const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ak-br-'))
+    cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }))
+    const paths = resolveInstance(null, { platform: process.platform, env: { AGENTKEEPER_DATA_DIR: dir } })
+    fs.mkdirSync(paths.runtimeDir, { recursive: true, mode: 0o700 })
+    let startedServer: Awaited<ReturnType<typeof startServer>> | null = null
+    const toBridge = new PassThrough()
+    const fromBridge = new PassThrough()
+    const bridged = runStdioBridge({
+      paths,
+      input: toBridge,
+      output: fromBridge,
+      start: async () => {
+        startedServer = await startServer(undefined, paths.socketPath, { token: 'bridge-token' })
+        fs.writeFileSync(path.join(paths.runtimeDir, 'agentkeeperd.token'), 'bridge-token', { mode: 0o600 })
+        fs.writeFileSync(path.join(paths.runtimeDir, 'agentkeeperd.lock'), JSON.stringify({ pid: process.pid, socketPath: paths.socketPath, version: 't', startedAt: 1 }))
+      },
+    })
+    const first = await new Promise<string>((resolve) => fromBridge.once('data', (chunk: Buffer) => resolve(chunk.toString())))
+    expect(first).toContain(RUNTIME_METHODS.bridgeReady)
+    const stream = Duplex.from({ readable: fromBridge, writable: toBridge })
+    const events: LoggedEvent[] = []
+    const client = new RuntimeClient({
+      dial: async () => ({ stream, close: () => stream.destroy() }),
+      client: { name: 'ssh', capabilities: [] },
+      topics: ['*'],
+      onEvent: (event) => events.push(event),
+      onSnapshot: () => {},
+    })
+    cleanup.push(() => client.stop())
+    await client.start()
+    expect(await client.call('echo', ['over', 'stdio'])).toEqual(['over', 'stdio'])
+    startedServer!.emit('session.event', { n: 1 })
+    await until(() => events.length === 1)
+    toBridge.end()
+    expect(await bridged).toBe(0)
   })
 
   it('streams events for subscribed topics only', async () => {

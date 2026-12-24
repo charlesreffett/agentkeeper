@@ -42,7 +42,8 @@ import { getActiveHost, setWebContentsOnActiveHosts } from './plugin-loader.js'
 import { installedPluginRoot, localizeManifestFromDirectory } from './plugin-l10n.js'
 import { registerVoice } from './voice'
 import { registerBrowserIpc } from './browser'
-import { settingsStore } from './settings'
+import { clientSettings } from './client-settings'
+import { readSettings, writeSettings } from './desktop-settings'
 import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { configureEndpoint, getRemoteAccessState, issueRemoteToken, regenerateCertificate, resetRemoteAccess, revokeRemoteToken } from './remote'
 import { startWatching, stopWatching } from './watcher.js'
@@ -92,7 +93,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   // same arguments. Its errors arrive as plain messages, as withPlainError
   // produced before the split.
   const trusted = new Set<string>(TRUSTED_RUNTIME_CHANNEL_KEYS.map((key) => IPC_CHANNELS[key]))
-  const routedHere = new Set<string>([IPC_CHANNELS.settingsSet, IPC_CHANNELS.resetExecute])
+  const routedHere = new Set<string>([IPC_CHANNELS.resetExecute])
   for (const key of RUNTIME_CHANNEL_KEYS) {
     const channel = IPC_CHANNELS[key]
     if (routedHere.has(channel)) continue
@@ -102,16 +103,22 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     })
   }
 
+  ipcMain.handle(IPC_CHANNELS.settingsGet, () => readSettings())
   ipcMain.handle(IPC_CHANNELS.settingsSet, async (event, partial: Partial<AppSettings>) => {
     assertTrustedMainRenderer(event)
-    const updated = await callRuntime(IPC_CHANNELS.settingsSet, [partial]) as AppSettings
+    // Developer mode, language, remote access, and the runtime connection each have their own authority path.
+    const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, mobileServer: _mobile, mcpEndpoint: _mcp, runtimeConnection: _connection, ...safePartial } = partial ?? {}
+    const updated = await writeSettings(safePartial)
     if (partial.uiFontSize !== undefined) setAppZoom(event.sender, updated.uiFontSize)
     if (partial.theme !== undefined || partial.themes !== undefined || partial.translucentSidebar !== undefined) applyWindowAppearance(updated)
     return updated
   })
   ipcMain.handle(IPC_CHANNELS.resetExecute, async (_event, request: ResetRequest) => {
     const result = await callRuntime(IPC_CHANNELS.resetExecute, [request]) as ResetResult
-    if (result.appSettingsCleared) await resetRemoteAccess()
+    if (result.appSettingsCleared) {
+      clientSettings.reset()
+      await resetRemoteAccess()
+    }
     return result
   })
 
@@ -245,7 +252,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     assertTrustedMainRenderer(event)
     try {
       const isDev = isPendingDevInstall(token)
-      if (isDev && !settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.ipc.pluginDeveloperModeIsDisabled'))
+      if (isDev && !clientSettings.get().pluginDeveloperMode) throw new Error(t('errors.ipc.pluginDeveloperModeIsDisabled'))
       const confirmation = await dialog.showMessageBox(BrowserWindow.fromWebContents(mainWebContents)!, {
         type: 'warning', buttons: [t('common.action.cancel'), t('common.action.install')], defaultId: 0, cancelId: 0,
         title: isDev ? t('native.dialog.pluginInstall.titleDev') : t('native.dialog.pluginInstall.title'),
@@ -261,7 +268,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
   ipcMain.handle(IPC_CHANNELS.pluginsDeveloperModeGet, (event) => {
     assertTrustedMainRenderer(event)
-    return settingsStore.get().pluginDeveloperMode
+    return clientSettings.get().pluginDeveloperMode
   })
   ipcMain.handle(IPC_CHANNELS.pluginsDeveloperModeSet, async (event, enabled: boolean) => {
     assertTrustedMainRenderer(event)
@@ -274,10 +281,10 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         detail: t('native.dialog.developerMode.detail'),
       })
       if (confirmation.response !== 1) return false
-      settingsStore.setPluginDeveloperMode(true)
+      clientSettings.setPluginDeveloperMode(true)
       return true
     }
-    settingsStore.setPluginDeveloperMode(false)
+    clientSettings.setPluginDeveloperMode(false)
     await stopAllDevPlugins()
     return false
   })
@@ -287,7 +294,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
   ipcMain.handle(IPC_CHANNELS.pluginsLoadDev, async (event, dirPath?: string) => {
     assertTrustedMainRenderer(event)
-    if (!settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.ipc.enablePluginDeveloperModeInSettings'))
+    if (!clientSettings.get().pluginDeveloperMode) throw new Error(t('errors.ipc.enablePluginDeveloperModeInSettings'))
     try {
       let resolvedPath = dirPath
       if (!resolvedPath) {

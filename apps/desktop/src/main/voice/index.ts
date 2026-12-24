@@ -2,7 +2,7 @@ import { kokoroService } from './kokoro-service'
 import { systemSpeech, remoteSpeech } from './tts'
 import { Menu } from 'electron'
 import type { VoiceApi } from '../../shared/voice'
-import { settingsStore } from '../settings'
+import { clientSettings } from '../client-settings'
 import { secrets } from '../secrets'
 import { Registry, VoiceError } from './registry'
 import { local, downloadModel, deleteModel } from './stt/local'
@@ -25,7 +25,7 @@ for (const engine of [
   httpStt('deepgram', 'Deepgram', 'https://api.deepgram.com'),
 ])
   registry.register(engine)
-const settings = () => settingsStore.get().voice
+const settings = () => clientSettings.get().voice
 const cfg = (id: string) => settings().engines[id] ?? {}
 export async function transcribe(audio: ArrayBuffer, signal: AbortSignal, language?: string) {
   if (

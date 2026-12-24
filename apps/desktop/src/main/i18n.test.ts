@@ -19,7 +19,7 @@ vi.mock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: state
 async function freshModules() {
   vi.resetModules()
   const i18n = await import('./i18n')
-  const { settingsStore } = await import('./settings')
+  const { clientSettings: settingsStore } = await import('./client-settings')
   return { ...i18n, settingsStore }
 }
 

@@ -1082,7 +1082,14 @@ export interface McpServerEntry {
 
 // ─── Settings & secrets ─────────────────────────────────────────────────────
 
+/** Which runtime this desktop drives. `ssh` runs `ssh -T <target> agentkeeperd connect --stdio`. */
+export type RuntimeConnectionSetting =
+  | { kind: 'local' }
+  | { kind: 'ssh'; target: string; profile?: string; remoteCommand?: string }
+
 export interface AppSettings {
+  /** Runtime this desktop is a client of. Client-owned. */
+  runtimeConnection: RuntimeConnectionSetting
   /** In-app browser: where links open, and whether agents get browser tools. */
   browser: import('./browser').BrowserSettings
   voice: import('./voice').VoiceSettings
@@ -1765,6 +1772,24 @@ export interface RuntimeStatus {
   error?: string
 }
 
+/** The runtime this desktop is driving, for the runtime status UI. */
+export interface RuntimeConnectionInfo {
+  connection: RuntimeConnectionSetting
+  /** `Local`, or `alice@host (work)` once a remote runtime answered. */
+  label: string
+  state: RuntimeStatusState | 'connecting'
+  error?: string
+  runtime?: {
+    owner: string
+    host: string
+    profile: string
+    dataDir: string
+    version: string
+    pid: number
+    protocol: number
+  }
+}
+
 export interface AgentKeeperApi {
   voice: import('./voice').VoiceApi
   appUpdates: {
@@ -1964,6 +1989,8 @@ export interface AgentKeeperApi {
     set: (partial: Partial<AppSettings>) => Promise<AppSettings>
     /** Fires when the main process changes uiFontSize (View menu zoom, Ctrl/Cmd+scroll). */
     onUiFontSizeChanged: (callback: (size: number) => void) => () => void
+    /** Settings changed outside this window: another client, or the runtime itself. */
+    onChanged: (callback: () => void) => () => void
   }
   notifications: {
     trigger: (sessionLocalId: string, sessionTitle: string, silent: boolean) => Promise<void>
@@ -2120,6 +2147,9 @@ export interface AgentKeeperApi {
   }
   runtime: {
     onStatus: (cb: (status: RuntimeStatus) => void) => () => void
+    info: () => Promise<RuntimeConnectionInfo>
+    /** Saves the connection and switches to it; resolves once connected or failed. */
+    setConnection: (connection: RuntimeConnectionSetting) => Promise<RuntimeConnectionInfo>
   }
   approvals: {
     list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
@@ -2441,6 +2471,9 @@ export const IPC_CHANNELS = {
   approvalsDecide: 'approvals:decide',
   approvalsChanged: 'approvals:changed',
   runtimeStatus: 'runtime:status',
+  runtimeInfo: 'runtime:info',
+  runtimeSetConnection: 'runtime:set-connection',
+  settingsChanged: 'settings:changed',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',
   usageGetScanStatus: 'usage:getScanStatus',

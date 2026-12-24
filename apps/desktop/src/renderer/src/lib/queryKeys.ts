@@ -14,6 +14,9 @@ export const queryKeys = {
   models: {
     list: (harnessId?: string) => ['models', 'list', harnessId ?? ''] as const,
   },
+  runtime: {
+    info: () => ['runtime', 'info'] as const,
+  },
   settings: {
     all: () => ['settings'] as const,
     app: () => ['settings', 'app'] as const,

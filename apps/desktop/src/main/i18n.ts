@@ -11,7 +11,7 @@ import {
 } from '../shared/i18n/locales'
 import { SHIPPED_LOCALES, createAppI18n, isUiLocale } from '../shared/i18n/messages'
 import { provideI18n } from './translate'
-import { settingsStore } from './settings'
+import { clientSettings } from './client-settings'
 
 const development = !app.isPackaged
 let i18n: ReturnType<typeof createAppI18n> | null = null
@@ -36,11 +36,11 @@ function systemLanguages(): string[] {
  * language whose catalog ships later is picked up without user action.
  */
 export function initLocale(): UiLocale {
-  const settings = settingsStore.get()
+  const settings = clientSettings.get()
   let locale = settings.locale
   if (!settings.localeChosen) {
     const detected = matchSystemLocale(systemLanguages(), SHIPPED_LOCALES)
-    if (detected !== locale) locale = settingsStore.set({ locale: detected }).locale
+    if (detected !== locale) locale = clientSettings.set({ locale: detected }).locale
   }
   launchLocale = locale
   app.commandLine.appendSwitch('lang', chromiumLocale(locale))
@@ -56,7 +56,7 @@ provideI18n(instance)
 export { t } from './translate'
 
 export function getI18nState(): I18nState {
-  const settings = settingsStore.get()
+  const settings = clientSettings.get()
   const system = systemLanguages()
   const available = [
     ...SHIPPED_LOCALES.map((id) => ({ id, endonym: LOCALE_DEFINITIONS[id].endonym })),
@@ -81,7 +81,7 @@ function broadcast(): I18nState {
 
 export function setLocale(locale: unknown): I18nState {
   if (!isUiLocale(locale, development)) throw new Error(`Unsupported locale: ${String(locale)}`)
-  settingsStore.set({ locale, localeChosen: true })
+  clientSettings.set({ locale, localeChosen: true })
   instance().global.locale.value = locale
   return broadcast()
 }
@@ -90,7 +90,7 @@ export function setRegionalFormat(tag: unknown): I18nState {
   if (typeof tag !== 'string' || (tag !== MATCH_SYSTEM_FORMAT && !isValidFormatTag(tag))) {
     throw new Error(`Unsupported regional format: ${String(tag)}`)
   }
-  settingsStore.set({ regionalFormat: tag })
+  clientSettings.set({ regionalFormat: tag })
   return broadcast()
 }
 

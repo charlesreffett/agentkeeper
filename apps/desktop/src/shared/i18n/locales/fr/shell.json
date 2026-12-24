@@ -141,7 +141,11 @@
       "sourceHint": "Ce changement ne déplace ni ne renomme aucun fichier sur le disque.",
       "updateFailed": "Impossible de mettre à jour le projet"
     },
-    "sessionCount": "{count} session | {count} sessions"
+    "sessionCount": "{count} session | {count} sessions",
+    "remotePath": "Dossier sur {label}",
+    "remotePathPlaceholder": "/home/vous/src/projet",
+    "addRemotePath": "Ajouter le dossier",
+    "remotePathHint": "Cette fenêtre pilote un environnement distant. Saisissez le chemin d’un clone sur cette machine."
   },
   "updates": {
     "title": "Mises à jour",
@@ -349,6 +353,10 @@
     "restarting": "Le service d'arrière-plan d'AgentKeeper s'est arrêté. Redémarrage…",
     "reconnected": "Le service d'arrière-plan fonctionne de nouveau",
     "resynced": "Reconnecté au service d'arrière-plan. Les vues ont été rechargées pour se mettre à jour.",
-    "failed": "Le service d'arrière-plan d'AgentKeeper s'arrête sans cesse. Quittez et rouvrez AgentKeeper."
+    "failed": "Le service d'arrière-plan d'AgentKeeper s'arrête sans cesse. Quittez et rouvrez AgentKeeper.",
+    "local": "Cet ordinateur",
+    "badge": "Environnement : {label}",
+    "connecting": "Connexion à {label}…",
+    "unreachable": "{label} est injoignable. Nouvelle tentative en arrière-plan."
   }
 }

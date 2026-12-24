@@ -27,6 +27,8 @@ import { setBrowserPort } from './browser-port'
 import { buildBrowserAgentTools } from './browser-agent-tools'
 import * as clientFacade from './client-facade'
 import { emit } from './events'
+import { requestSignal } from './request-context'
+import { createPluginSecrets, secretsBackendKind } from '../secrets'
 import { startRuntimeServices } from './handlers'
 import { workItemRegistryProxy } from './work-items-proxy'
 
@@ -56,6 +58,32 @@ export function internalFunction(modules: ModuleTable, method: string): ((...arg
 
 const BROWSER_TOOL_TIMEOUT_MS = 120_000
 
+const labStats = { started: 0, completed: 0, aborted: 0 }
+
+/** Methods the runtime lab's smoke test uses to observe cancellation; off unless AGENTKEEPER_LAB_METHODS=1. */
+export function labHandlers(): Map<string, (...args: never[]) => unknown> {
+  return new Map<string, (...args: never[]) => unknown>([
+    ['lab.sleep', (ms: number) => {
+      const signal = requestSignal()
+      labStats.started++
+      return new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => { labStats.completed++; resolve('completed') }, Math.min(Math.max(Number(ms) || 0, 0), 600_000))
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer)
+          labStats.aborted++
+          reject(new Error('aborted'))
+        }, { once: true })
+      })
+    }],
+    ['lab.stats', () => ({ ...labStats })],
+    ['lab.secrets', async (value?: string) => {
+      const store = createPluginSecrets('lab-smoke')
+      if (typeof value === 'string') await store.set('probe', value)
+      return { backend: await secretsBackendKind(), readBack: await store.get('probe') ?? null }
+    }],
+  ])
+}
+
 /** Capabilities only a client has, reached back over its connection. */
 export function installClientPorts(server: RuntimeServer): void {
   setBrowserPort({
@@ -63,10 +91,11 @@ export function installClientPorts(server: RuntimeServer): void {
       server.clientWith(CLIENT_CAPABILITIES.browser)?.notify(CLIENT_METHODS.closeSessionTabs, [sessionLocalId, owner])
     },
     agentTools(callerId) {
-      return buildBrowserAgentTools(callerId, (request: BrowserToolRequest) => {
+      if (!server.clientWith(CLIENT_CAPABILITIES.browserAgentTools)) return []
+      return buildBrowserAgentTools(callerId, (request: BrowserToolRequest, signal?: AbortSignal) => {
         const client = server.clientWith(CLIENT_CAPABILITIES.browser)
         if (!client) throw new Error('The in-app browser is not available: no AgentKeeper window is connected.') // i18n-ignore: model-facing
-        return client.request(CLIENT_METHODS.browserTool, [request], { timeoutMs: BROWSER_TOOL_TIMEOUT_MS })
+        return client.request(CLIENT_METHODS.browserTool, [request], { timeoutMs: BROWSER_TOOL_TIMEOUT_MS, ...(signal ? { signal } : {}) })
       })
     },
   })

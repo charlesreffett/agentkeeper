@@ -1,6 +1,9 @@
 # Headless runtime (`agentkeeperd`)
 
-Status: Phases 0 and 1 implemented. Phases 2–6 are design only.
+Status: Phases 0 and 1 implemented, plus the server runtime (most of Phase 3:
+packaging, SSH stdio, services, secrets fallback). Phases 2 and 4–6 are design
+only. Operator guides: `docs/runtime/running-a-server.md` and
+`docs/runtime/smoke-testing.md`.
 
 ## Goal
 
@@ -85,10 +88,11 @@ The local runtime runs as the Electron binary with `ELECTRON_RUN_AS_NODE=1`,
 so native modules (better-sqlite3, keytar, node-pty) keep the Electron ABI
 and the app ships one set of native builds.
 
-## Open question: user identity on shared runtimes
+## User identity on shared runtimes (decided)
 
-**Must be resolved before any phase that runs `git` or `gh` on a shared
-runtime.**
+Decided and built: **one runtime per OS account**, as in point 1 below. There
+is no shared runtime and no registry of runtimes on a server. Points 2 and 3
+remain future work. The original discussion follows.
 
 Two people using one remote runtime must never have commits, pushes, PR
 comments, or harness usage attributed to the wrong person or to a shared
@@ -415,12 +419,8 @@ confirmed it: only the runtime pid has the database file open.
 - **Physical move of domain modules into `apps/runtime`.** This needs
   Node-ABI native builds (Phase 3). Until then the daemon is built from
   `apps/desktop/src/main`.
-- **Settings file.** `settings.json` is still read and written by both
-  processes. Reads are not cached, so they are fresh, but the two processes
-  can race on concurrent writes. The single-writer rule covers SQLite only.
-- **Cancelling browser tools.** The runtime does not forward an abort signal
-  to the desktop. A `browser_wait_for` that is interrupted runs until its own
-  timeout.
+- ~~Settings file~~ and ~~cancelling browser tools~~: done in the server
+  runtime work below.
 - **Plugin secrets.** Plugins still use keytar directly from the desktop.
 - **Remote servers in the runtime.** Phone and MCP servers, pairing, and the
   `admin` scope are Phase 2.
@@ -431,3 +431,88 @@ confirmed it: only the runtime pid has the database file open.
   above.
 - **Attach is not exposed in the UI.** The lock and socket support it, but
   the desktop always stops the runtime on quit.
+
+## Server runtime: what landed
+
+The runtime now runs headless on a server, one instance per OS account, and
+the desktop connects to it over SSH.
+
+### Decided model
+
+- One runtime per OS account plus optional named profiles. No shared runtime
+  and no registry: an account's runtime is found from its paths alone.
+- Linux paths follow XDG: data in `$XDG_DATA_HOME/agentkeeper[/profiles/<p>]`,
+  socket in `$XDG_RUNTIME_DIR/agentkeeper/<profile>.sock` (falling back to
+  `<data>/runtime/` when unset). macOS data stays in
+  `~/Library/Application Support/AgentKeeper`, shared with the app.
+  `apps/runtime/src/instance.ts` resolves both.
+- The desktop drives one runtime at a time: Local or `ssh user@host [profile]
+  [remote command]`. Switching reloads the window. Merging runtimes is
+  Phase 4.
+
+### Pieces
+
+- **CLI** (`main/runtime/cli.ts`, built as `out/main/agentkeeperd-cli.js`):
+  `run`, `connect --stdio`, `status`, `stop`, `service
+  install|uninstall|status|print`, `admin enable|disable|list`, `version`.
+  `connect --stdio` (`apps/runtime/src/bridge.ts`) starts the runtime if
+  needed (through an installed service first), proves its identity,
+  authenticates, writes one `runtime.bridgeReady` frame, then pipes bytes.
+- **Handshake** (protocol 2): `runtime.challenge` → both sides prove they
+  hold the token with an HMAC over both nonces (`apps/runtime/src/auth.ts`).
+  The token never crosses the wire. Any other method before authentication
+  drops the connection. A version mismatch returns -32004 with both versions,
+  and the client stops retrying (`failed` state).
+- **Services** (`apps/runtime/src/cli/service.ts`): systemd user units with
+  socket activation (`LISTEN_FDS`), profile templates `agentkeeperd@.service`,
+  a root-installed system template with `User=%i` for `admin enable`, and a
+  launchd LaunchAgent.
+- **Packaging** (`scripts/runtime/package-server.mjs`): a tarball with pinned
+  Node 24.15.0 (same ABI as Electron 41's Node), the bundled main output, and
+  natives installed for that Node. Linux builds run in Docker.
+- **Secrets**: keytar when it works, otherwise `secrets-file.ts` (AES-256-GCM
+  file, key from `AGENTKEEPER_SECRETS_KEY_FILE`, a systemd credential, or a
+  generated 0600 key file). Never plaintext.
+- **Settings ownership** (`shared/settings-ownership.ts`): every `AppSettings`
+  key is owned by the runtime or the client, and a test checks the table is
+  complete. Runtime settings change only through `settings.update({patch,
+  baseRevision})`. Writes are atomic, carry a revision, emit
+  `settings.changed`, and fail with -32010 on a stale revision. Client
+  settings live in `client-settings.json` and were migrated once from the old
+  file. The client reports its locale to the runtime on connect.
+- **Cancellation**: `$/cancelRequest {id}` in both directions. Handlers get an
+  `AbortSignal`, and a disconnect aborts everything in flight. Browser tools
+  now stop when the agent's call is cancelled.
+- **Degradation**: browser agent tools exist only while a connected client
+  advertises `browserAgentTools`. Other Electron-only features stay on the
+  desktop.
+- **Desktop**: Settings → General → Runtime connection, a footer pill when
+  remote, typed remote paths in Add Project, backoff reconnect (0.5–30 s)
+  with seq replay (`main/runtime-ssh.ts`).
+- **Lab** (`scripts/runtime-lab/`): Docker lab with alice, bob, carol, an
+  `/opt` install and a per-user install, a systemd variant, a stub harness,
+  and `smoke.mjs` (14 checks). `apps/desktop/scripts/runtime-ssh-e2e.cjs`
+  drives the real desktop against the lab.
+
+### Remaining gaps
+
+- **launchd and macOS servers** are written but not verified on a real
+  second account. Neither is a Linux VM outside Docker.
+- **Windows** has no server story (no service, no SSH bridge testing).
+- **One runtime per window.** Merged lists across runtimes, runtime-qualified
+  ids, and a machine badge are Phase 4.
+- **Phone and MCP servers** still run in the desktop process (Phase 2), so the
+  phone cannot reach a server runtime.
+- **Admin template profiles.** `admin enable` runs only the default profile.
+- **`XDG_RUNTIME_DIR` under the admin template** is unset, so its socket sits
+  in `<data>/runtime/`. Clients still find it because they dial the socket
+  path recorded in the lock file (verified in the systemd lab), but the
+  socket is not on tmpfs. A user service and the admin template for the same
+  profile conflict through the lock, by design.
+- **Remote previews, project actions UI, and browser tools against remote
+  ports** are Phase 5.
+- **Plugins** still run their backends in the desktop, so GitHub and Jira
+  views look at the desktop machine, not the server.
+- **Project picker**: a remote path is typed, not browsed.
+- **Pairing** (`agentkeeperd pair`) and device keys are not built. SSH
+  provides the authentication for remote use.

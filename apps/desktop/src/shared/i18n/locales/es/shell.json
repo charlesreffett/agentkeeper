@@ -141,7 +141,11 @@
       "sourceHint": "Cambiar esto no mueve ni renombra archivos en disco.",
       "updateFailed": "No se pudo actualizar el proyecto"
     },
-    "sessionCount": "{count} sesión | {count} sesiones"
+    "sessionCount": "{count} sesión | {count} sesiones",
+    "remotePath": "Carpeta en {label}",
+    "remotePathPlaceholder": "/home/usuario/src/proyecto",
+    "addRemotePath": "Añadir carpeta",
+    "remotePathHint": "Esta ventana controla un entorno remoto. Escribe la ruta de un clon en esa máquina."
   },
   "updates": {
     "title": "Actualizaciones",
@@ -349,6 +353,10 @@
     "restarting": "El servicio en segundo plano de AgentKeeper se detuvo. Reiniciándolo…",
     "reconnected": "El servicio en segundo plano vuelve a funcionar",
     "resynced": "Se restableció la conexión con el servicio en segundo plano. Las vistas se recargaron para ponerse al día.",
-    "failed": "El servicio en segundo plano de AgentKeeper se detiene una y otra vez. Cierra y vuelve a abrir AgentKeeper."
+    "failed": "El servicio en segundo plano de AgentKeeper se detiene una y otra vez. Cierra y vuelve a abrir AgentKeeper.",
+    "local": "Este equipo",
+    "badge": "Entorno: {label}",
+    "connecting": "Conectando con {label}…",
+    "unreachable": "No se puede contactar con {label}. Se reintentará en segundo plano."
   }
 }

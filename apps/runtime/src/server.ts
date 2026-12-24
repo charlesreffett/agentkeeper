@@ -1,15 +1,27 @@
 import net from 'node:net'
-import { timingSafeEqual } from 'node:crypto'
+import { clientProof, newNonce, sameSecret, serverProof } from './auth'
 import type { EventLog, LoggedEvent } from './event-log'
-import { attachPeer, RPC_ERRORS, RpcError, type RpcPeer } from './peer'
-import { PROTOCOL_VERSION, RUNTIME_METHODS, type ClientHello, type ServerHello, type SubscribeParams, type SubscribeResult } from './protocol'
+import { attachPeer, RPC_ERRORS, RpcError, type RequestOptions, type RpcPeer } from './peer'
+import {
+  PROTOCOL_VERSION,
+  protocolMismatchMessage,
+  RUNTIME_METHODS,
+  type ChallengeParams,
+  type ChallengeResult,
+  type ClientHello,
+  type RuntimeInstanceInfo,
+  type RuntimeStatusInfo,
+  type ServerHello,
+  type SubscribeParams,
+  type SubscribeResult,
+} from './protocol'
 import { listenPrivate } from './socket'
 import { matchesTopic } from './topics'
 
 export interface RuntimeConnection {
   readonly id: number
   readonly client: ClientHello['client'] | null
-  request(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown>
+  request(method: string, params?: unknown, options?: RequestOptions): Promise<unknown>
   notify(method: string, params?: unknown): void
 }
 
@@ -17,10 +29,15 @@ export interface RuntimeServerOptions {
   token: string
   log: EventLog
   version: string
+  instance?: RuntimeInstanceInfo
+  /** Overrides the protocol this server speaks; tests use it to provoke a mismatch. */
+  protocol?: number
+  /** A connection that has not authenticated by then is dropped. */
+  authTimeoutMs?: number
   /** Called synchronously so it agrees with the seq it is returned with. */
   snapshot: () => unknown
   /** Application methods: IPC channel names with their argument lists. */
-  call: (method: string, params: unknown[], connection: RuntimeConnection) => unknown
+  call: (method: string, params: unknown[], connection: RuntimeConnection, signal: AbortSignal) => unknown
   onShutdownRequest?: () => void
   onConnectionsChanged?: (connections: readonly RuntimeConnection[]) => void
 }
@@ -34,10 +51,12 @@ interface Subscription {
 class Connection implements RuntimeConnection {
   client: ClientHello['client'] | null = null
   subscription: Subscription | null = null
+  authenticated = false
+  nonces: { client: string; server: string } | null = null
 
   constructor(readonly id: number, readonly peer: RpcPeer, readonly socket: net.Socket) {}
 
-  request(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown> {
+  request(method: string, params?: unknown, options?: RequestOptions): Promise<unknown> {
     return this.peer.request(method, params, options)
   }
 
@@ -53,21 +72,44 @@ class Connection implements RuntimeConnection {
   }
 }
 
-function sameSecret(a: string, b: string): boolean {
-  const left = Buffer.from(a)
-  const right = Buffer.from(b)
-  return left.length === right.length && timingSafeEqual(left, right)
-}
-
 export class RuntimeServer {
   private readonly server = net.createServer((socket) => this.accept(socket))
   private readonly live = new Set<Connection>()
   private nextId = 1
+  private readonly startedAt = Date.now()
 
   constructor(private readonly options: RuntimeServerOptions) {}
 
+  private get protocol(): number {
+    return this.options.protocol ?? PROTOCOL_VERSION
+  }
+
+  status(): RuntimeStatusInfo {
+    const instance = this.options.instance ?? { owner: '', uid: null, host: '', profile: 'default', dataDir: '', socketPath: '' }
+    return {
+      ...instance,
+      pid: process.pid,
+      version: this.options.version,
+      protocol: this.protocol,
+      startedAt: this.startedAt,
+      seq: this.options.log.lastSeq,
+      clients: [...this.live].filter((c) => c.client).map((c) => ({ id: c.id, name: c.client!.name })),
+    }
+  }
+
   listen(socketPath: string): Promise<void> {
     return listenPrivate(this.server, socketPath)
+  }
+
+  /** A socket someone else created and secured, e.g. systemd socket activation (`{ fd: 3 }`). */
+  listenHandle(handle: { fd: number }): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.server.once('error', reject)
+      this.server.listen(handle, () => {
+        this.server.off('error', reject)
+        resolve()
+      })
+    })
   }
 
   connections(): readonly RuntimeConnection[] {
@@ -98,26 +140,57 @@ export class RuntimeServer {
     const connection = new Connection(this.nextId++, peer, socket)
     this.live.add(connection)
 
+    const reject = (code: number, message: string, data?: Record<string, unknown>): never => {
+      setImmediate(() => socket.destroy())
+      throw new RpcError(code, message, data)
+    }
+    const authTimer = setTimeout(() => { if (!connection.authenticated) socket.destroy() }, this.options.authTimeoutMs ?? 15_000)
+    authTimer.unref?.()
+    socket.once('close', () => clearTimeout(authTimer))
+    const verify = (proof: unknown) => {
+      const nonces = connection.nonces
+      if (!nonces || typeof proof !== 'string' || !sameSecret(proof, clientProof(this.options.token, nonces.client, nonces.server))) {
+        reject(RPC_ERRORS.unauthenticated, 'Invalid runtime credentials')
+      }
+      connection.authenticated = true
+      clearTimeout(authTimer)
+    }
+
+    peer.handle(RUNTIME_METHODS.challenge, (params) => {
+      const nonce = (params as Partial<ChallengeParams> | undefined)?.nonce
+      if (connection.nonces || connection.authenticated) return reject(RPC_ERRORS.invalidRequest, 'Challenge already issued')
+      if (typeof nonce !== 'string' || !/^[0-9a-f]{32,128}$/.test(nonce)) return reject(RPC_ERRORS.invalidParams, 'Challenge needs a hex nonce')
+      const server = newNonce()
+      connection.nonces = { client: nonce, server }
+      return { nonce: server, proof: serverProof(this.options.token, nonce, server), protocol: this.protocol, version: this.options.version } satisfies ChallengeResult
+    })
+
+    peer.handle(RUNTIME_METHODS.authenticate, (params) => {
+      if (!connection.authenticated) verify((params as { proof?: unknown } | undefined)?.proof)
+      return this.serverHello()
+    })
+
     peer.handle(RUNTIME_METHODS.hello, (params) => {
       const hello = params as Partial<ClientHello> | undefined
-      if (typeof hello?.token !== 'string' || !sameSecret(hello.token, this.options.token)) {
-        setImmediate(() => socket.destroy())
-        throw new RpcError(RPC_ERRORS.unauthenticated, 'Invalid runtime token')
+      if (!connection.authenticated) verify(hello?.proof)
+      if (hello?.protocol !== this.protocol) {
+        reject(RPC_ERRORS.protocolMismatch, protocolMismatchMessage(hello?.protocol, this.protocol, this.options.version), {
+          runtimeProtocol: this.protocol, runtimeVersion: this.options.version,
+        })
       }
-      if (hello.protocol !== PROTOCOL_VERSION) {
-        setImmediate(() => socket.destroy())
-        throw new RpcError(RPC_ERRORS.invalidRequest, `Unsupported protocol ${String(hello.protocol)}; runtime speaks ${PROTOCOL_VERSION}`)
-      }
-      const client = hello.client
+      const client = hello!.client
+      // A second hello on the same connection updates what the client offers.
       connection.client = {
         name: typeof client?.name === 'string' ? client.name : 'client',
         capabilities: Array.isArray(client?.capabilities) ? client.capabilities.filter((c): c is string => typeof c === 'string') : [],
       }
       this.options.onConnectionsChanged?.(this.connections())
-      return { protocol: PROTOCOL_VERSION, pid: process.pid, version: this.options.version, seq: this.options.log.lastSeq } satisfies ServerHello
+      return this.serverHello()
     })
 
-    peer.handleAny((method, params) => {
+    peer.handleAny((method, params, _peer, signal) => {
+      if (!connection.authenticated) return reject(RPC_ERRORS.unauthenticated, 'Authenticate first')
+      if (method === RUNTIME_METHODS.status) return this.status()
       if (!connection.client) throw new RpcError(RPC_ERRORS.unauthenticated, 'Send runtime.hello first')
       if (method === RUNTIME_METHODS.subscribe) return this.subscribe(connection, params as SubscribeParams)
       if (method === RUNTIME_METHODS.shutdown) {
@@ -126,8 +199,18 @@ export class RuntimeServer {
       }
       if (method.startsWith('runtime.')) throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`)
       if (params !== undefined && !Array.isArray(params)) throw new RpcError(RPC_ERRORS.invalidParams, 'Params must be an argument list')
-      return this.options.call(method, (params ?? []) as unknown[], connection)
+      return this.options.call(method, (params ?? []) as unknown[], connection, signal)
     })
+  }
+
+  private serverHello(): ServerHello {
+    return {
+      protocol: this.protocol,
+      pid: process.pid,
+      version: this.options.version,
+      seq: this.options.log.lastSeq,
+      ...(this.options.instance ? { instance: this.options.instance } : {}),
+    }
   }
 
   private subscribe(connection: Connection, params: SubscribeParams): SubscribeResult {

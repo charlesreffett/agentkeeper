@@ -5,6 +5,7 @@ import { FolderPlus, FolderOpen, Pencil, X } from '@/components/icons/app-icons'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
 import { projectColor } from '@/lib/projectColor'
 import type { RecentProject } from '@shared/ipc-contract'
 
@@ -14,6 +15,22 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 const { projects, add, remove, rename, create, isCreating, pickAndAdd } = useProjectsQuery()
 
 const error = ref<string | null>(null)
+
+// A remote runtime's folders are not on this machine, so the folder picker cannot reach them.
+const { info: runtimeInfo, isRemote } = useRuntimeConnection()
+const remotePath = ref('')
+
+async function addRemotePath() {
+  const value = remotePath.value.trim()
+  if (!value) return
+  error.value = null
+  try {
+    await add(value)
+    remotePath.value = ''
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  }
+}
 
 const renaming = ref<RecentProject | null>(null)
 const renameValue = ref('')
@@ -90,8 +107,16 @@ async function removeProject(project: RecentProject) {
       </DialogHeader>
 
       <div class="flex flex-col gap-4 py-1 max-h-[60vh]">
+        <form v-if="isRemote" class="space-y-1.5" data-testid="remote-project-path" @submit.prevent="addRemotePath">
+          <label for="remote-project-path" class="text-xs font-medium">{{ t('shell.projects.remotePath', { label: runtimeInfo?.label ?? '' }) }}</label>
+          <div class="flex gap-2">
+            <input id="remote-project-path" v-model="remotePath" type="text" spellcheck="false" autocomplete="off" :placeholder="t('shell.projects.remotePathPlaceholder')" class="flex-1 rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus:outline-none focus:border-ring" />
+            <Button type="submit" size="sm" :disabled="!remotePath.trim()">{{ t('shell.projects.addRemotePath') }}</Button>
+          </div>
+          <p class="text-xs text-muted-foreground">{{ t('shell.projects.remotePathHint') }}</p>
+        </form>
         <!-- Add / create actions -->
-        <div class="flex gap-2">
+        <div v-if="!isRemote" class="flex gap-2">
           <Button variant="outline" size="sm" class="gap-1.5" @click="handleOpen">
             <FolderOpen class="size-3.5" />
             {{ t('shell.projects.openLocal') }}

@@ -1,0 +1,240 @@
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  adminDisable,
+  adminEnable,
+  adminList,
+  ensurePrivateDirectory,
+  formatStatus,
+  installService,
+  InvalidProfileError,
+  launchdPlist,
+  systemdAdminTemplate,
+  systemdUserUnits,
+  openControl,
+  PROTOCOL_VERSION,
+  readStatus,
+  resolveInstance,
+  RUNTIME_METHODS,
+  runningRuntime,
+  runStdioBridge,
+  serviceInstalled,
+  serviceStatus,
+  startInstalledService,
+  uninstallService,
+  type InstancePaths,
+  type Launcher,
+} from '@agentkeeper/runtime'
+import { RUNTIME_ENV } from './daemon-env'
+
+// Everything here is a command-line tool for server operators; its output
+// is English, like the systemd and SSH tooling around it.
+
+const script = fileURLToPath(import.meta.url)
+
+function version(): string {
+  if (process.env[RUNTIME_ENV.version]) return process.env[RUNTIME_ENV.version]!
+  for (const candidate of [path.join(path.dirname(script), '..', '..', 'package.json'), path.join(path.dirname(script), '..', 'package.json')]) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8')) as { version?: string }
+      if (parsed.version) return parsed.version
+    } catch { /* next */ }
+  }
+  return 'development'
+}
+
+// i18n-ignore: operator CLI output
+const USAGE = `Usage: agentkeeperd <command> [options]
+
+Commands:
+  run [--profile P]                     Run this account's runtime in the foreground
+  connect --stdio [--profile P]         Bridge stdin/stdout to the runtime, starting it if needed (used over SSH)
+  status [--profile P] [--json]         Show owner, profile, data folder, socket, pid, and protocol
+  stop [--profile P]                    Ask the running runtime to shut down
+  service install|uninstall|status [--profile P]
+  service print --out DIR [--bin PATH]  Write the unit files without installing them
+                                        Manage the per-user systemd units (Linux) or LaunchAgent (macOS)
+  admin enable|disable <user> [--linger]
+  admin list                            As root: run a user's runtime from the system template agentkeeperd@.service
+  version                               Print the version and protocol
+
+Profiles give one account several runtimes (for example work and personal),
+each with its own data folder and socket. Without --profile the default
+profile is used.`
+
+interface Args { command: string[]; flags: Map<string, string | true> }
+
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin'])
+
+function parseArgs(argv: string[]): Args {
+  const command: string[] = []
+  const flags = new Map<string, string | true>()
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!
+    if (arg.startsWith('--')) {
+      const [name, inline] = arg.slice(2).split('=', 2) as [string, string | undefined]
+      if (inline !== undefined) flags.set(name, inline)
+      else if (VALUE_FLAGS.has(name) && argv[i + 1] && !argv[i + 1]!.startsWith('--')) flags.set(name, argv[++i]!)
+      else flags.set(name, true)
+    } else command.push(arg)
+  }
+  return { command, flags }
+}
+
+function profileOf(args: Args): string | undefined {
+  const value = args.flags.get('profile')
+  if (value === true) throw new InvalidProfileError('--profile needs a name')
+  return value
+}
+
+function launcher(): Launcher {
+  const bin = process.env['AGENTKEEPERD_BIN']
+  if (bin) return { command: [bin], env: {} }
+  const env: Record<string, string> = {}
+  if (process.versions['electron']) env['ELECTRON_RUN_AS_NODE'] = '1'
+  return { command: [process.execPath, script], env }
+}
+
+function fail(message: string, code = 1): never {
+  process.stderr.write(`agentkeeperd: ${message}\n`)
+  process.exit(code)
+}
+
+async function run(paths: InstancePaths): Promise<void> {
+  process.env[RUNTIME_ENV.userData] = paths.dataDir
+  process.env[RUNTIME_ENV.socketPath] = paths.socketPath
+  process.env[RUNTIME_ENV.profile] = paths.profile
+  process.env[RUNTIME_ENV.version] = version()
+  process.env[RUNTIME_ENV.temp] ||= os.tmpdir()
+  await import('./daemon')
+}
+
+/** Starts the runtime detached, logging to the runtime folder, for `connect` without a service. */
+function startDetached(paths: InstancePaths): Promise<void> {
+  if (serviceInstalled(paths)) {
+    try {
+      startInstalledService(paths)
+      return Promise.resolve()
+    } catch (error) {
+      process.stderr.write(`agentkeeperd: could not start the service, starting directly: ${(error as Error).message}\n`) // i18n-ignore: operator CLI output
+    }
+  }
+  fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 })
+  ensurePrivateDirectory(paths.runtimeDir)
+  const log = fs.openSync(paths.logFile, 'a', 0o600)
+  const { command, env } = launcher()
+  const child = spawn(command[0]!, [...command.slice(1), 'run', '--profile', paths.profile], {
+    detached: true,
+    stdio: ['ignore', log, log],
+    env: { ...process.env, ...env },
+    cwd: os.homedir(),
+  })
+  child.unref()
+  fs.closeSync(log)
+  return Promise.resolve()
+}
+
+async function main(argv: string[]): Promise<void> {
+  const args = parseArgs(argv)
+  const [command, sub, target] = args.command
+  if (!command || args.flags.has('help') || command === 'help') {
+    process.stdout.write(`${USAGE}\n`)
+    return
+  }
+  if (command === 'version') {
+    process.stdout.write(args.flags.has('json') ? `${JSON.stringify({ version: version(), protocol: PROTOCOL_VERSION })}\n` : `agentkeeperd ${version()} (protocol ${PROTOCOL_VERSION})\n`) // i18n-ignore: operator CLI output
+    return
+  }
+  if (command === 'admin') {
+    if (process.getuid?.() !== 0) fail('admin commands must run as root (sudo agentkeeperd admin ...)', 2) // i18n-ignore: operator CLI output
+    const linger = args.flags.has('linger')
+    if (sub === 'list') {
+      const entries = adminList({})
+      if (args.flags.has('json')) process.stdout.write(`${JSON.stringify(entries)}\n`)
+      else process.stdout.write(entries.length ? `${entries.map((e) => `${e.user.padEnd(20)} ${e.enabled ? 'enabled ' : 'disabled'} ${e.active}`).join('\n')}\n` : 'No accounts have a system-managed runtime.\n') // i18n-ignore: operator CLI output
+      return
+    }
+    if (!target) fail(`admin ${sub ?? ''} needs a user name`) // i18n-ignore: operator CLI output
+    if (sub === 'enable') return adminEnable({ launcher: launcher(), log: (line) => process.stdout.write(`${line}\n`) }, target, { linger })
+    if (sub === 'disable') return adminDisable({}, target, { linger })
+    fail(`unknown admin command "${sub ?? ''}"`) // i18n-ignore: operator CLI output
+  }
+
+  let paths: InstancePaths
+  try {
+    paths = resolveInstance(profileOf(args))
+  } catch (error) {
+    fail((error as Error).message, 2)
+  }
+
+  switch (command) {
+    case 'run':
+      return run(paths)
+    case 'connect': {
+      if (!args.flags.has('stdio')) fail('connect needs --stdio')
+      const code = await runStdioBridge({
+        paths,
+        input: process.stdin,
+        output: process.stdout,
+        start: () => startDetached(paths),
+        log: (line) => process.stderr.write(`agentkeeperd: ${line}\n`),
+      })
+      process.exit(code)
+    }
+    // eslint-disable-next-line no-fallthrough
+    case 'status': {
+      const status = await readStatus(paths).catch((error: Error) => fail(`runtime at ${paths.socketPath} did not answer: ${error.message}`, 4)) // i18n-ignore: operator CLI output
+      if (!status) {
+        if (args.flags.has('json')) process.stdout.write(`${JSON.stringify({ running: false, profile: paths.profile, dataDir: paths.dataDir, socketPath: paths.socketPath })}\n`)
+        else process.stdout.write(`not running\nprofile:   ${paths.profile}\ndata dir:  ${paths.dataDir}\nsocket:    ${paths.socketPath}\n`) // i18n-ignore: operator CLI output
+        process.exit(3)
+      }
+      process.stdout.write(args.flags.has('json') ? `${JSON.stringify({ running: true, ...status })}\n` : `${formatStatus(status)}\n`)
+      return
+    }
+    case 'stop': {
+      const lock = runningRuntime(paths)
+      const control = await openControl(paths)
+      if (!control || !lock) { process.stdout.write('not running\n'); return } // i18n-ignore: operator CLI output
+      await control.peer.request(RUNTIME_METHODS.shutdown, undefined, { timeoutMs: 5_000 }).catch(() => {})
+      control.close()
+      for (let i = 0; i < 150 && runningRuntime(paths); i++) await new Promise((resolve) => setTimeout(resolve, 100))
+      process.stdout.write(runningRuntime(paths) ? `runtime (pid ${lock.pid}) is still stopping\n` : 'stopped\n') // i18n-ignore: operator CLI output
+      return
+    }
+    case 'service': {
+      const log = (line: string) => process.stdout.write(`${line}\n`)
+      if (sub === 'install') {
+        const units = installService({ launcher: launcher(), paths, log })
+        log(`enabled ${units.join(', ')}`)
+        if (process.platform === 'linux') log('To keep it running after you log out: sudo loginctl enable-linger $USER') // i18n-ignore: operator CLI output
+        return
+      }
+      if (sub === 'uninstall') { uninstallService({ paths }); log('removed'); return }
+      if (sub === 'status') { process.stdout.write(serviceStatus({ paths })); return }
+      if (sub === 'print') {
+        // Writes the units `install` and `admin enable` would, for packaging or a manual install.
+        const out = args.flags.get('out')
+        const bin = args.flags.get('bin')
+        if (typeof out !== 'string') fail('service print needs --out DIR') // i18n-ignore: operator CLI output
+        const chosen: Launcher = typeof bin === 'string' ? { command: [bin], env: {} } : launcher()
+        fs.mkdirSync(path.join(out, 'systemd', 'user'), { recursive: true })
+        fs.mkdirSync(path.join(out, 'launchd'), { recursive: true })
+        for (const [name, content] of Object.entries(systemdUserUnits(chosen))) fs.writeFileSync(path.join(out, 'systemd', 'user', name), content)
+        fs.writeFileSync(path.join(out, 'systemd', 'agentkeeperd@.service'), systemdAdminTemplate(chosen))
+        fs.writeFileSync(path.join(out, 'launchd', 'com.agentkeeper.agentkeeperd.plist'), launchdPlist(chosen, resolveInstance(null, { platform: 'darwin', env: {}, home: '/Users/USER' })))
+        log(`wrote units to ${out}`) // i18n-ignore: operator CLI output
+        return
+      }
+      fail(`unknown service command "${sub ?? ''}"`) // i18n-ignore: operator CLI output
+    }
+    // eslint-disable-next-line no-fallthrough
+    default:
+      fail(`unknown command "${command}"\n\n${USAGE}`) // i18n-ignore: operator CLI output
+  }
+}
+
+main(process.argv.slice(2)).catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)))

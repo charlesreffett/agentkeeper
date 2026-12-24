@@ -9,7 +9,7 @@ import { getPluginEventBus } from './plugins.js'
 import type { WorkItemRegistryFull } from './plugins.js'
 import { requirePluginFile } from './plugin-paths.js'
 import { authoritiesEqual, authorityFromManifest, parseAuthority } from './plugin-authority.js'
-import { settingsStore } from './settings.js'
+import { clientSettings } from './client-settings'
 import { getI18nState, onLocaleChanged } from './i18n.js'
 
 const activeHosts = new Map<string, PluginHost>()
@@ -170,7 +170,7 @@ export async function initPluginLoader(
   // walking writable directories: an orphaned/partially-installed directory or a
   // manually dropped package must not become executable merely because it exists.
   for (const row of rows) {
-    if (row.source === 'dev' && !settingsStore.get().pluginDeveloperMode) {
+    if (row.source === 'dev' && !clientSettings.get().pluginDeveloperMode) {
       await pluginStore.registryUpdate(row.id, { enabled: 0 })
       continue
     }

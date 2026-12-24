@@ -43,7 +43,6 @@ export const RUNTIME_CHANNEL_KEYS = [
   'sessionSendQueuedNow',
   'sessionInterrupt',
   'sessionTerminate',
-  'settingsGet',
   'taskCleanupPreview',
   'taskCleanupExecute',
   'taskCleanupRuns',
@@ -187,7 +186,6 @@ export const RUNTIME_CHANNEL_KEYS = [
   'terminalResize',
   'terminalDestroy',
   'terminalKill',
-  'settingsSet',
   'resetExecute',
   'devRunMigrations',
 ] as const satisfies readonly ChannelKey[]
@@ -233,7 +231,12 @@ export const CLIENT_METHODS = {
   workItems: 'client.workItems',
 } as const
 
-export const CLIENT_CAPABILITIES = { browser: 'browser', workItems: 'workItems' } as const
+export const CLIENT_CAPABILITIES = {
+  browser: 'browser',
+  /** The client's user allows agents to drive its in-app browser. */
+  browserAgentTools: 'browserAgentTools',
+  workItems: 'workItems',
+} as const
 
 /** What a client needs when it is too far behind to replay events. */
 export interface RuntimeSnapshot {

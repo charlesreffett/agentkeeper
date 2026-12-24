@@ -24,7 +24,7 @@ const required = (value: unknown, name: string): string => {
  * the tools, resolves the calling session, validates URLs, and asks for
  * approvals; this only drives the tabs the in-app browser hosts.
  */
-export async function runBrowserTool(request: BrowserToolRequest): Promise<BrowserToolResult | BrowserEvidenceCapture | { tabId: string; origin: string; documentId: string }> {
+export async function runBrowserTool(request: BrowserToolRequest, signal?: AbortSignal): Promise<BrowserToolResult | BrowserEvidenceCapture | { tabId: string; origin: string; documentId: string }> {
   const { sessionLocalId: session, projectPath, args } = request
   const requested = optional(args.tabId)
 
@@ -107,7 +107,7 @@ export async function runBrowserTool(request: BrowserToolRequest): Promise<Brows
       const selector = optional(args.selector)
       const timeoutMs = typeof args.timeoutMs === 'number' ? args.timeoutMs : 10_000
       const { tab, page } = await agentPage(session, requested)
-      const found = await page.waitFor({ ...(wanted !== undefined ? { text: wanted } : { selector }) }, timeoutMs)
+      const found = await page.waitFor({ ...(wanted !== undefined ? { text: wanted } : { selector }) }, timeoutMs, signal)
       const now = describeTab(browserHost.get(tab.id))
       return found ? text(`Found.\n${now}`) : { ...text(`Not found in ${timeoutMs} ms.\n${now}`), isError: true }
     }

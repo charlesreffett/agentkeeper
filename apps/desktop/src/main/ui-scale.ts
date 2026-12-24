@@ -1,7 +1,7 @@
 import { BrowserWindow, type WebContents } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { UI_FONT_SIZE, clampFontSize, uiZoomFactor } from '../shared/theme'
-import { settingsStore } from './settings'
+import { clientSettings } from './client-settings'
 
 export type UiFontSizeStep = 1 | -1 | 'reset'
 
@@ -28,10 +28,10 @@ export function setAppZoom(contents: WebContents, uiFontSize: number): void {
  * and stays in sync with the Appearance page.
  */
 export function stepUiFontSize(step: UiFontSizeStep): void {
-  const current = settingsStore.get().uiFontSize
+  const current = clientSettings.get().uiFontSize
   const next = nextUiFontSize(current, step)
   if (next === current) return
-  settingsStore.set({ uiFontSize: next })
+  clientSettings.set({ uiFontSize: next })
   for (const win of BrowserWindow.getAllWindows()) {
     setAppZoom(win.webContents, next)
     win.webContents.send(IPC_CHANNELS.settingsUiFontSizeChanged, next)

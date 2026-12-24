@@ -141,7 +141,11 @@
       "sourceHint": "Changing this does not move or rename files on disk.",
       "updateFailed": "Failed to update project"
     },
-    "sessionCount": "{count} session | {count} sessions"
+    "sessionCount": "{count} session | {count} sessions",
+    "remotePath": "Folder on {label}",
+    "remotePathPlaceholder": "/home/you/src/project",
+    "addRemotePath": "Add folder",
+    "remotePathHint": "This window drives a remote runtime. Enter the path of a clone on that machine."
   },
   "updates": {
     "title": "Updates",
@@ -349,6 +353,10 @@
     "restarting": "AgentKeeper's background service stopped. Restarting it…",
     "reconnected": "Background service is running again",
     "resynced": "Reconnected to the background service. Views were reloaded to catch up.",
-    "failed": "AgentKeeper's background service keeps stopping. Quit and reopen AgentKeeper."
+    "failed": "AgentKeeper's background service keeps stopping. Quit and reopen AgentKeeper.",
+    "local": "This computer",
+    "badge": "Runtime: {label}",
+    "connecting": "Connecting to {label}…",
+    "unreachable": "Cannot reach {label}. Retrying in the background."
   }
 }

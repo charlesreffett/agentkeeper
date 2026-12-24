@@ -648,5 +648,27 @@
     "voice": "microphone; dictation; speech; talk to agents; speak instead of typing",
     "remote": "phone; tablet; mobile; connect another device; access remotely",
     "updates": "upgrade; version; check for updates; automatic updates"
+  },
+  "runtime": {
+    "title": "Runtime connection",
+    "description": "Choose which AgentKeeper runtime this window drives. A remote runtime is reached over SSH and runs as the account you sign in as, with that account’s files, git identity, and harness logins.",
+    "local": "This computer",
+    "ssh": "Remote over SSH",
+    "target": "SSH destination",
+    "targetPlaceholder": "alice{'@'}server, or a Host from ~/.ssh/config",
+    "profile": "Profile",
+    "profilePlaceholder": "default",
+    "remoteCommand": "agentkeeperd command on the server",
+    "remoteCommandPlaceholder": "agentkeeperd",
+    "connect": "Connect",
+    "useLocal": "Use this computer",
+    "current": "Connected to {label}",
+    "details": "{owner} on {host} · profile {profile} · agentkeeperd {version}",
+    "stateConnected": "Connected",
+    "stateConnecting": "Connecting",
+    "stateReconnecting": "Reconnecting",
+    "stateFailed": "Not connected",
+    "invalidTarget": "Enter an SSH destination such as alice{'@'}server.",
+    "switchNote": "Switching reloads this window. Sessions keep running on the runtime you leave."
   }
 }

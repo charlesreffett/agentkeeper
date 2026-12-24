@@ -15,7 +15,7 @@ import { localizeManifestFromArchive, localizeManifestFromDirectory } from './pl
 import { requirePluginFile, resolvePluginPath, validatePluginArchiveEntries } from './plugin-paths.js'
 import { assertReleaseIdentity, comparePluginVersions, type PluginReleaseIdentity } from './plugin-update-policy.js'
 import { extractPluginArchive, readPluginArchiveFile } from './plugin-archive.js'
-import { settingsStore } from './settings.js'
+import { clientSettings } from './client-settings'
 import { t, InternalError } from './translate'
 
 // ---- helpers ----
@@ -531,7 +531,7 @@ export async function prepareAkpInstall(opts: { filePath?: string; manifestUrl?:
 }
 
 export async function prepareDevPluginInstall(devPath: string): Promise<{ manifest: PluginManifest; token: string }> {
-  if (!settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
+  if (!clientSettings.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   const resolvedPath = path.resolve(devPath)
   const manifestPath = path.join(resolvedPath, 'manifest.json')
   const manifestRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8')) as unknown
@@ -553,7 +553,7 @@ export async function prepareDevPluginInstall(devPath: string): Promise<{ manife
 export async function confirmAkpInstall(token: string): Promise<void> {
   const pending = pendingInstalls.get(token)
   if (!pending) throw new Error(t('errors.pluginManager.noPendingInstallFoundItMay'))
-  if (pending.kind === 'dev' && !settingsStore.get().pluginDeveloperMode) {
+  if (pending.kind === 'dev' && !clientSettings.get().pluginDeveloperMode) {
     pendingInstalls.delete(token)
     throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   }
@@ -642,7 +642,7 @@ export async function uninstallPlugin(pluginId: string): Promise<void> {
 export async function enablePlugin(pluginId: string): Promise<void> {
   const row = await pluginStore.registryGet(pluginId)
   if (!row) throw new Error(t('errors.pluginManager.pluginNotFound', { pluginId }))
-  if (row.source === 'dev' && !settingsStore.get().pluginDeveloperMode) {
+  if (row.source === 'dev' && !clientSettings.get().pluginDeveloperMode) {
     throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   }
   if (row.action_required === 1) {
@@ -713,7 +713,7 @@ export function listPlugins(): Promise<PluginRegistryRow[]> {
 const devWatchers = new Map<string, FSWatcher>()
 
 export async function loadDevPlugin(dirPath: string, approvedAuthority?: PluginAuthority): Promise<void> {
-  if (!settingsStore.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
+  if (!clientSettings.get().pluginDeveloperMode) throw new Error(t('errors.pluginManager.pluginDeveloperModeIsDisabled'))
   const manifestPath = path.join(dirPath, 'manifest.json')
   const manifestRaw = JSON.parse(await fsp.readFile(manifestPath, 'utf8'))
   const result = PluginManifestSchema.safeParse(manifestRaw)

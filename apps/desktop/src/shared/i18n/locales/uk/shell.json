@@ -141,7 +141,11 @@
       "sourceHint": "Змінити це не переміщати або перейменувати файли на диску.",
       "updateFailed": "Продовжити оновлення проекту"
     },
-    "sessionCount": "{count} сесія | {count} сеанси | {count} сеансів | {count} сеанси"
+    "sessionCount": "{count} сесія | {count} сеанси | {count} сеансів | {count} сеанси",
+    "remotePath": "Тека на {label}",
+    "remotePathPlaceholder": "/home/user/src/project",
+    "addRemotePath": "Додати теку",
+    "remotePathHint": "Це вікно керує віддаленим середовищем. Вкажіть шлях до клону на тій машині."
   },
   "updates": {
     "title": "Оновлення",
@@ -349,6 +353,10 @@
     "restarting": "Фонова служба AgentKeeper зупинилася. Перезапуск…",
     "reconnected": "Фонова служба знову працює",
     "resynced": "З'єднання з фоновою службою відновлено. Подання перезавантажено.",
-    "failed": "Фонова служба AgentKeeper постійно зупиняється. Закрийте й знову відкрийте AgentKeeper."
+    "failed": "Фонова служба AgentKeeper постійно зупиняється. Закрийте й знову відкрийте AgentKeeper.",
+    "local": "Цей комп’ютер",
+    "badge": "Середовище: {label}",
+    "connecting": "Підключення до {label}…",
+    "unreachable": "Не вдається зв’язатися з {label}. Повторна спроба у фоні."
   }
 }

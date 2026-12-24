@@ -648,5 +648,27 @@
     "voice": "microphone; dictation; speech; talk to agents; speak instead of typing; мікрофон; диктування; мовлення; говорити замість друку",
     "remote": "phone; tablet; mobile; connect another device; access remotely; телефон; планшет; підключити пристрій",
     "updates": "upgrade; version; check for updates; automatic updates; оновлення; версія; автоматичні оновлення"
+  },
+  "runtime": {
+    "title": "Підключення до середовища",
+    "description": "Виберіть, яким середовищем AgentKeeper керує це вікно. Віддалене середовище доступне через SSH і працює від імені облікового запису, під яким ви входите, з його файлами, git-ідентичністю та входами в агенти.",
+    "local": "Цей комп’ютер",
+    "ssh": "Віддалено через SSH",
+    "target": "Адреса SSH",
+    "targetPlaceholder": "alice{'@'}server або Host з ~/.ssh/config",
+    "profile": "Профіль",
+    "profilePlaceholder": "default",
+    "remoteCommand": "Команда agentkeeperd на сервері",
+    "remoteCommandPlaceholder": "agentkeeperd",
+    "connect": "Підключитися",
+    "useLocal": "Використовувати цей комп’ютер",
+    "current": "Підключено до {label}",
+    "details": "{owner} на {host} · профіль {profile} · agentkeeperd {version}",
+    "stateConnected": "Підключено",
+    "stateConnecting": "Підключення",
+    "stateReconnecting": "Перепідключення",
+    "stateFailed": "Немає підключення",
+    "invalidTarget": "Вкажіть адресу SSH, наприклад alice{'@'}server.",
+    "switchNote": "Під час перемикання вікно перезавантажиться. Сеанси продовжать працювати в попередньому середовищі."
   }
 }

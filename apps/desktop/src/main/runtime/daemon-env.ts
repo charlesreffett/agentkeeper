@@ -10,6 +10,13 @@ export const RUNTIME_ENV = {
   /** Shut down when stdin closes, i.e. when the desktop that started it exits. */
   exitWithParent: 'AGENTKEEPER_RUNTIME_EXIT_WITH_PARENT',
   eventBuffer: 'AGENTKEEPER_RUNTIME_EVENT_BUFFER',
+  /** Socket to listen on; defaults to the data folder's runtime directory. */
+  socketPath: 'AGENTKEEPER_RUNTIME_SOCKET',
+  profile: 'AGENTKEEPER_RUNTIME_PROFILE',
+  /** Adds `lab.*` methods the smoke test uses to exercise cancellation. */
+  labMethods: 'AGENTKEEPER_LAB_METHODS',
+  /** Test only: speak another protocol version to provoke a mismatch. */
+  protocolOverride: 'AGENTKEEPER_RUNTIME_PROTOCOL_OVERRIDE',
 } as const
 
 /** Lines on stdout the desktop's supervisor reads. */
@@ -31,6 +38,10 @@ export interface DaemonConfig {
   packaged: boolean
   exitWithParent: boolean
   eventBuffer: number | null
+  socketPath: string | null
+  profile: string
+  labMethods: boolean
+  protocolOverride: number | null
 }
 
 export function readDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
@@ -44,5 +55,9 @@ export function readDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
     packaged: env[RUNTIME_ENV.packaged] === '1',
     exitWithParent: env[RUNTIME_ENV.exitWithParent] === '1',
     eventBuffer: Number.isInteger(buffer) && buffer > 0 ? buffer : null,
+    socketPath: env[RUNTIME_ENV.socketPath] || null,
+    profile: env[RUNTIME_ENV.profile] || 'default',
+    labMethods: env[RUNTIME_ENV.labMethods] === '1',
+    protocolOverride: Number.isInteger(Number(env[RUNTIME_ENV.protocolOverride])) && env[RUNTIME_ENV.protocolOverride] ? Number(env[RUNTIME_ENV.protocolOverride]) : null,
   }
 }

@@ -11,13 +11,21 @@ export const RPC_ERRORS = {
   unauthenticated: -32001,
   connectionClosed: -32002,
   timeout: -32003,
+  protocolMismatch: -32004,
+  settingsConflict: -32010,
+  /** LSP's RequestCancelled. */
+  cancelled: -32800,
 } as const
+
+/** Either side may cancel a request it sent; the other side aborts the handler. */
+export const CANCEL_REQUEST = '$/cancelRequest'
 
 export interface RpcErrorData {
   /** The error's class name on the side that threw, e.g. `RemoteError`. */
   name?: string
   /** HTTP-style status carried by errors such as RemoteError. */
   status?: number
+  [key: string]: unknown
 }
 
 export class RpcError extends Error {
@@ -33,11 +41,15 @@ interface RequestMessage { jsonrpc: '2.0'; id: Id; method: string; params?: unkn
 interface NotificationMessage { jsonrpc: '2.0'; method: string; params?: unknown }
 interface ResponseMessage { jsonrpc: '2.0'; id: Id | null; result?: unknown; error?: { code: number; message: string; data?: RpcErrorData } }
 
-export type RpcHandler = (params: unknown, peer: RpcPeer) => unknown
+interface PendingEntry { resolve: (value: unknown) => void; reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> }
+
+export type RpcHandler = (params: unknown, peer: RpcPeer, signal: AbortSignal) => unknown
 export type NotificationHandler = (params: unknown, peer: RpcPeer) => void
 
 export interface RequestOptions {
   timeoutMs?: number
+  /** Aborting sends `$/cancelRequest` and rejects with a `cancelled` RpcError. */
+  signal?: AbortSignal
 }
 
 function toErrorObject(error: unknown): { code: number; message: string; data?: RpcErrorData } {
@@ -57,10 +69,11 @@ function toErrorObject(error: unknown): { code: number; message: string; data?: 
  */
 export class RpcPeer {
   private nextId = 1
-  private readonly pending = new Map<Id, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> }>()
+  private readonly pending = new Map<Id, PendingEntry>()
   private readonly handlers = new Map<string, RpcHandler>()
   private readonly notificationHandlers = new Map<string, NotificationHandler>()
-  private fallback: ((method: string, params: unknown, peer: RpcPeer) => unknown) | null = null
+  private fallback: ((method: string, params: unknown, peer: RpcPeer, signal: AbortSignal) => unknown) | null = null
+  private readonly incoming = new Map<Id, AbortController>()
   private closed = false
 
   constructor(private readonly write: (frame: string) => void) {}
@@ -74,7 +87,7 @@ export class RpcPeer {
   }
 
   /** Handles any request method without a dedicated handler. */
-  handleAny(handler: (method: string, params: unknown, peer: RpcPeer) => unknown): void {
+  handleAny(handler: (method: string, params: unknown, peer: RpcPeer, signal: AbortSignal) => unknown): void {
     this.fallback = handler
   }
 
@@ -84,18 +97,37 @@ export class RpcPeer {
 
   request(method: string, params?: unknown, options: RequestOptions = {}): Promise<unknown> {
     if (this.closed) return Promise.reject(new RpcError(RPC_ERRORS.connectionClosed, 'Runtime connection is closed'))
+    if (options.signal?.aborted) return Promise.reject(new RpcError(RPC_ERRORS.cancelled, `${method} was cancelled`))
     const id = this.nextId++
     return new Promise((resolve, reject) => {
-      const entry: { resolve: (value: unknown) => void; reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> } = { resolve, reject }
+      const { signal } = options
+      const onAbort = () => {
+        if (!this.pending.has(id)) return
+        this.finish(id)
+        this.notify(CANCEL_REQUEST, { id })
+        reject(new RpcError(RPC_ERRORS.cancelled, `${method} was cancelled`))
+      }
+      const entry: PendingEntry = {
+        resolve: (value) => { signal?.removeEventListener('abort', onAbort); resolve(value) },
+        reject: (error) => { signal?.removeEventListener('abort', onAbort); reject(error) },
+      }
       if (options.timeoutMs) {
         entry.timer = setTimeout(() => {
-          this.pending.delete(id)
-          reject(new RpcError(RPC_ERRORS.timeout, `${method} timed out after ${options.timeoutMs} ms`))
+          if (!this.pending.has(id)) return
+          this.finish(id)
+          this.notify(CANCEL_REQUEST, { id })
+          entry.reject(new RpcError(RPC_ERRORS.timeout, `${method} timed out after ${options.timeoutMs} ms`))
         }, options.timeoutMs)
       }
       this.pending.set(id, entry)
+      signal?.addEventListener('abort', onAbort, { once: true })
       this.send({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) })
     })
+  }
+
+  /** Requests the other side sent that are still running here. */
+  get inFlight(): number {
+    return this.incoming.size
   }
 
   notify(method: string, params?: unknown): void {
@@ -117,7 +149,8 @@ export class RpcPeer {
     }
     const candidate = message as Partial<RequestMessage & ResponseMessage>
     if (typeof candidate.method === 'string') {
-      if (candidate.id === undefined) this.dispatchNotification(candidate as NotificationMessage)
+      if (candidate.id === undefined && candidate.method === CANCEL_REQUEST) this.cancelIncoming((candidate.params as { id?: Id } | undefined)?.id)
+      else if (candidate.id === undefined) this.dispatchNotification(candidate as NotificationMessage)
       else void this.dispatchRequest(candidate as RequestMessage)
       return
     }
@@ -132,6 +165,24 @@ export class RpcPeer {
       entry.reject(new RpcError(RPC_ERRORS.connectionClosed, reason))
       this.pending.delete(id)
     }
+    // Work for a client that is gone has nobody to answer.
+    for (const controller of this.incoming.values()) controller.abort(new RpcError(RPC_ERRORS.connectionClosed, reason))
+    this.incoming.clear()
+  }
+
+  private finish(id: Id): void {
+    const entry = this.pending.get(id)
+    if (entry?.timer) clearTimeout(entry.timer)
+    this.pending.delete(id)
+  }
+
+  private cancelIncoming(id: Id | undefined): void {
+    if (id === undefined) return
+    const controller = this.incoming.get(id)
+    if (!controller) return
+    this.incoming.delete(id)
+    controller.abort(new RpcError(RPC_ERRORS.cancelled, 'Request cancelled'))
+    this.send({ jsonrpc: '2.0', id, error: { code: RPC_ERRORS.cancelled, message: 'Request cancelled' } })
   }
 
   private send(message: RequestMessage | NotificationMessage | ResponseMessage): void {
@@ -155,14 +206,20 @@ export class RpcPeer {
 
   private async dispatchRequest(message: RequestMessage): Promise<void> {
     const handler = this.handlers.get(message.method)
+    const controller = new AbortController()
+    this.incoming.set(message.id, controller)
+    // A cancelled request was already answered; its late result is dropped.
+    const answerable = () => !this.closed && this.incoming.get(message.id) === controller
     try {
       let result: unknown
-      if (handler) result = await handler(message.params, this)
-      else if (this.fallback) result = await this.fallback(message.method, message.params, this)
+      if (handler) result = await handler(message.params, this, controller.signal)
+      else if (this.fallback) result = await this.fallback(message.method, message.params, this, controller.signal)
       else throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${message.method}`)
-      if (!this.closed) this.send({ jsonrpc: '2.0', id: message.id, result: result === undefined ? UNDEFINED_RESULT : result })
+      if (answerable()) this.send({ jsonrpc: '2.0', id: message.id, result: result === undefined ? UNDEFINED_RESULT : result })
     } catch (error) {
-      if (!this.closed) this.send({ jsonrpc: '2.0', id: message.id, error: toErrorObject(error) })
+      if (answerable()) this.send({ jsonrpc: '2.0', id: message.id, error: toErrorObject(error) })
+    } finally {
+      if (this.incoming.get(message.id) === controller) this.incoming.delete(message.id)
     }
   }
 

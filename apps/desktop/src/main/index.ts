@@ -1,7 +1,7 @@
 import './electron-runtime-environment'
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
-import { systemPreferences, app, BrowserWindow, dialog } from 'electron'
+import { systemPreferences, app, BrowserWindow, dialog, ipcMain } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
 // The port remains overridable so concurrent development instances can run.
@@ -18,7 +18,7 @@ import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { registerIpcHandlers, wirePluginEventRelay } from './ipc'
 import { startRemoteAccess, stopRemoteAccess } from './remote'
-import { settingsStore } from './settings'
+import { clientSettings } from './client-settings'
 import { activatePlugins, WorkItemRegistryImpl, type WorkItemRegistryFull } from './plugins'
 import { unloadDevPlugin } from './plugin-manager.js'
 import { deactivateAll, setWebContentsOnActiveHosts } from './plugin-loader.js'
@@ -30,7 +30,7 @@ import { forgetLinkWindow, openLink } from './links'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
 import { onAppZoom, setAppZoom, stepUiFontSize } from './ui-scale'
-import { initLocale, onLocaleChanged, t } from './i18n'
+import { getI18nState, initLocale, onLocaleChanged, t } from './i18n'
 import { buildAppMenu } from './app-menu'
 import { initialWindowAppearance } from './window-appearance'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
@@ -38,12 +38,22 @@ import { runBrowserTool } from './browser-tools'
 import { closeSessionTabs } from './browser'
 import { appWebContents } from './app-web-contents'
 import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
+import { SshRuntime } from './runtime-ssh'
+import { runtimeModule } from './runtime-link'
+import type * as ClientFacade from './runtime/client-facade'
+import { migrateClientSettings } from './client-settings'
+import { resetRuntimeRevision } from './desktop-settings'
+import { normalizeRuntimeConnection } from './settings-normalize'
+import type { LoggedEvent } from '@agentkeeper/runtime'
 import { dispatchRuntimeEvent, setRuntimeTransport } from './runtime-link'
 import type { RuntimeEvent } from './runtime/events'
 import type { BrowserToolRequest } from '../shared/browser-tools'
-import { CLIENT_CAPABILITIES, CLIENT_METHODS, type RuntimeStatus } from '../shared/runtime-protocol'
+import { CLIENT_CAPABILITIES, CLIENT_METHODS, type RuntimeSnapshot, type RuntimeStatus } from '../shared/runtime-protocol'
+import type { RuntimeConnectionInfo, RuntimeConnectionSetting } from '../shared/ipc-contract'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+// Before anything reads client settings: the first start after the settings split.
+if (migrateClientSettings()) console.log('[settings] moved client settings to client-settings.json')
 initLocale()
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) app.quit()
@@ -78,31 +88,59 @@ process.on('unhandledRejection', (reason) => {
 })
 
 let cliServer: net.Server | null = null
-let runtime: RuntimeSupervisor | null = null
+let runtime: RuntimeHost | null = null
 let mainWindow: BrowserWindow | null = null
 let quitting = false
 
+type RuntimeHost = RuntimeSupervisor | SshRuntime
+let runtimeState: RuntimeConnectionInfo['state'] = 'connecting'
+let runtimeError: string | undefined
+
 function sendRuntimeStatus(status: RuntimeStatus): void {
+  runtimeState = status.state
+  runtimeError = status.error
   for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.runtimeStatus, status)
   }
 }
 
-function createRuntime(registry: WorkItemRegistryFull): RuntimeSupervisor {
-  const supervisor = new RuntimeSupervisor({
-    script: path.join(__dirname, 'agentkeeperd.js'),
-    electronBinary: process.execPath,
-    userData: app.getPath('userData'),
-    temp: app.getPath('temp'),
-    version: app.getVersion(),
-    packaged: app.isPackaged,
-    capabilities: [CLIENT_CAPABILITIES.browser, CLIENT_CAPABILITIES.workItems],
+function clientCapabilities(): string[] {
+  return [
+    CLIENT_CAPABILITIES.browser,
+    CLIENT_CAPABILITIES.workItems,
+    ...(clientSettings.get().browser.agentTools ? [CLIENT_CAPABILITIES.browserAgentTools] : []),
+  ]
+}
+
+function runtimeInfo(): RuntimeConnectionInfo {
+  const connection = clientSettings.get().runtimeConnection
+  const instance = runtime?.client.server?.instance
+  const hello = runtime?.client.server
+  let label = t('shell.runtime.local')
+  if (connection.kind === 'ssh') {
+    label = instance
+      ? `${instance.owner}@${instance.host}${instance.profile !== 'default' ? ` (${instance.profile})` : ''}`
+      : `${connection.target}${connection.profile ? ` (${connection.profile})` : ''}`
+  }
+  const error = runtimeError ?? (runtime instanceof SshRuntime ? runtime.error ?? undefined : undefined)
+  return {
+    connection,
+    label,
+    state: runtime?.client.state === 'connected' ? 'connected' : runtime?.client.state === 'failed' ? 'failed' : runtimeState,
+    ...(error && runtime?.client.state !== 'connected' ? { error } : {}),
+    ...(instance && hello ? { runtime: { owner: instance.owner, host: instance.host, profile: instance.profile, dataDir: instance.dataDir, version: hello.version, pid: hello.pid, protocol: hello.protocol } } : {}),
+  }
+}
+
+function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnectionSetting): RuntimeHost {
+  const callbacks = {
+    capabilities: clientCapabilities(),
     topics: ['*'],
-    onEvent: (event) => {
+    onEvent: (event: LoggedEvent) => {
       forwardRuntimeEvent(event as unknown as RuntimeEvent)
       dispatchRuntimeEvent(event)
     },
-    onSnapshot: (_snapshot, _seq, initial) => {
+    onSnapshot: (_snapshot: RuntimeSnapshot, _seq: number, initial: boolean) => {
       if (initial) return
       // Events were lost while disconnected. The renderer rebuilds every view
       // from fresh queries after a reload, which is the snapshot it needs.
@@ -112,23 +150,101 @@ function createRuntime(registry: WorkItemRegistryFull): RuntimeSupervisor {
         wc.reload()
       }
     },
-    onStatus: (status) => {
+    onStatus: (status: RuntimeStatus) => {
       if (status.state !== 'connected') console.warn(`[runtime] ${status.state}${status.error ? `: ${status.error}` : ''}`)
+      if (status.state === 'connected') announceLocale()
       sendRuntimeStatus(status)
     },
-  })
-  supervisor.client.handle(CLIENT_METHODS.browserTool, (params) => runBrowserTool((params as [BrowserToolRequest])[0]))
-  supervisor.client.onNotification(CLIENT_METHODS.closeSessionTabs, (params) => {
+  }
+  const host: RuntimeHost = connection.kind === 'ssh'
+    ? new SshRuntime({ connection, ...callbacks })
+    : new RuntimeSupervisor({
+      script: path.join(__dirname, 'agentkeeperd.js'),
+      electronBinary: process.execPath,
+      userData: app.getPath('userData'),
+      temp: app.getPath('temp'),
+      version: app.getVersion(),
+      packaged: app.isPackaged,
+      ...callbacks,
+    })
+  host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => runBrowserTool((params as [BrowserToolRequest])[0], signal))
+  host.client.onNotification(CLIENT_METHODS.closeSessionTabs, (params) => {
     const [sessionLocalId, owner] = params as [string, 'user' | 'agent' | undefined]
     closeSessionTabs(sessionLocalId, owner)
   })
-  supervisor.client.handle(CLIENT_METHODS.workItems, (params) => {
+  host.client.handle(CLIENT_METHODS.workItems, (params) => {
     const [op, ...args] = params as [keyof WorkItemRegistryFull, ...unknown[]]
     if (op === 'register' || op === 'unregister') throw new Error(`Unsupported work-item operation: ${op}`) // i18n-ignore: programming error
     return (registry[op] as (...values: unknown[]) => unknown)(...args)
   })
-  setRuntimeTransport({ call: (method, params) => supervisor.client.call(method, params) })
-  return supervisor
+  setRuntimeTransport({ call: (method, params) => host.client.call(method, params) })
+  return host
+}
+
+// The runtime renders some strings itself; it learns the language from its client.
+const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
+
+function announceLocale(): void {
+  void clientFacade.localeChanged(getI18nState().locale).catch((error: unknown) => console.warn('[runtime] locale update failed:', error))
+}
+
+/** Starts the configured runtime. A remote one that is down does not block the window; it keeps retrying. */
+async function startRuntime(registry: WorkItemRegistryFull): Promise<void> {
+  const connection = clientSettings.get().runtimeConnection
+  runtimeState = 'connecting'
+  runtimeError = undefined
+  runtime = createRuntime(registry, connection)
+  if (runtime instanceof SshRuntime) {
+    const connected = await runtime.start()
+    if (!connected) {
+      runtimeState = runtime.client.state === 'failed' ? 'failed' : 'reconnecting'
+      runtimeError = runtime.error ?? undefined
+      console.warn(`[runtime] ${connection.kind === 'ssh' ? connection.target : ''} is not reachable yet: ${runtimeError ?? 'timed out'}`)
+      return
+    }
+  } else {
+    await runtime.start()
+  }
+  runtimeState = 'connected'
+  announceLocale()
+}
+
+let switching: Promise<RuntimeConnectionInfo> | null = null
+
+async function switchRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnectionSetting): Promise<RuntimeConnectionInfo> {
+  const previous = runtime
+  clientSettings.set({ runtimeConnection: connection })
+  runtime = null
+  setRuntimeTransport(null)
+  resetRuntimeRevision()
+  await previous?.stop().catch((error: unknown) => console.error('[runtime] stopping the previous runtime failed:', error))
+  try {
+    await startRuntime(registry)
+  } catch (error) {
+    runtimeState = 'failed'
+    runtimeError = error instanceof Error ? error.message : String(error)
+  }
+  // Every view belongs to the runtime it was loaded from.
+  const wc = mainWindow?.webContents
+  if (wc && !wc.isDestroyed()) wc.reload()
+  return runtimeInfo()
+}
+
+function registerRuntimeIpc(registry: WorkItemRegistryFull): void {
+  const trusted = (event: Electron.IpcMainInvokeEvent) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized runtime IPC sender') // i18n-ignore: security guard
+  }
+  ipcMain.handle(IPC_CHANNELS.runtimeInfo, (event) => { trusted(event); return runtimeInfo() })
+  ipcMain.handle(IPC_CHANNELS.runtimeSetConnection, async (event, requested: unknown) => {
+    trusted(event)
+    const connection = normalizeRuntimeConnection(requested)
+    if ((requested as { kind?: unknown } | null)?.kind === 'ssh' && connection.kind !== 'ssh') throw new Error(t('settings.runtime.invalidTarget'))
+    switching = (switching ?? Promise.resolve(runtimeInfo())).catch(() => runtimeInfo()).then(() => switchRuntime(registry, connection))
+    return switching
+  })
+  clientSettings.onChanged((_settings, changed) => {
+    if (changed.browser && runtime) void runtime.client.updateClient({ name: 'desktop', capabilities: clientCapabilities() }).catch(() => {})
+  })
 }
 
 // The renderer sends its own link clicks through `links.open`. What arrives
@@ -235,7 +351,7 @@ function createWindow(): BrowserWindow {
   })
   win.on('ready-to-show', () => win.show())
   win.webContents.on('did-finish-load', () => {
-    setAppZoom(win.webContents, settingsStore.get().uiFontSize)
+    setAppZoom(win.webContents, clientSettings.get().uiFontSize)
     if (!win.isVisible()) win.show()
   })
   win.webContents.on('zoom-changed', (_event, direction) => {
@@ -338,8 +454,8 @@ app.whenReady().then(async () => {
     })
   }
   const registry = new WorkItemRegistryImpl()
-  runtime = createRuntime(registry)
-  await runtime.start()
+  registerRuntimeIpc(registry)
+  await startRuntime(registry)
   void startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
   const win = createWindow()
   mainWindow = win

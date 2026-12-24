@@ -14,7 +14,9 @@
     "shell.keys.escape",
     "usage.dashboard.projectRange",
     "settings.policy.patternPlaceholder",
-    "settings.policy.testPlaceholder"
+    "settings.policy.testPlaceholder",
+    "settings.runtime.profilePlaceholder",
+    "settings.runtime.remoteCommandPlaceholder"
   ],
   "uk": [
     "agencies.addRolePanel.devOps",
@@ -33,7 +35,9 @@
     "shell.keys.escape",
     "usage.dashboard.projectRange",
     "settings.policy.patternPlaceholder",
-    "settings.policy.testPlaceholder"
+    "settings.policy.testPlaceholder",
+    "settings.runtime.profilePlaceholder",
+    "settings.runtime.remoteCommandPlaceholder"
   ],
   "es": [
     "agencies.addRolePanel.devOps",
@@ -90,7 +94,9 @@
     "settings.policy.testPlaceholder",
     "settings.remote.token",
     "settings.remote.scopes.control",
-    "settings.remote.columns.token"
+    "settings.remote.columns.token",
+    "settings.runtime.profilePlaceholder",
+    "settings.runtime.remoteCommandPlaceholder"
   ],
   "fr": [
     "agencies.addRolePanel.devOps",
@@ -183,6 +189,8 @@
     "usage.dashboard.sessions",
     "usage.dashboard.source",
     "settings.policy.patternPlaceholder",
-    "settings.policy.testPlaceholder"
+    "settings.policy.testPlaceholder",
+    "settings.runtime.profilePlaceholder",
+    "settings.runtime.remoteCommandPlaceholder"
   ]
 }

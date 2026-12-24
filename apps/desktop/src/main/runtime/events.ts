@@ -15,6 +15,8 @@ import type {
   UsageScanStatus,
 } from '../../shared/ipc-contract'
 
+import type { RuntimeSettingsState } from '../../shared/settings-ownership'
+
 export interface RuntimeTopics {
   'session.created': { sessionLocalId: string }
   'session.deleted': { sessionLocalId: string }
@@ -43,6 +45,7 @@ export interface RuntimeTopics {
   'mobile.push': { sessionId: string; event: unknown }
   'mobile.sessionsChanged': Record<string, never>
   'remote.tokenRevoked': { tokenId: string }
+  'settings.changed': RuntimeSettingsState & { keys: string[] }
 }
 
 export type RuntimeTopic = keyof RuntimeTopics
