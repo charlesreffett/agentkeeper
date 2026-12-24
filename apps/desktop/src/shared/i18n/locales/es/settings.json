@@ -648,5 +648,27 @@
     "voice": "microphone; dictation; speech; talk to agents; speak instead of typing; micrófono; dictado; voz; hablar en vez de escribir",
     "remote": "phone; tablet; mobile; connect another device; access remotely; teléfono; tableta; móvil; conectar otro dispositivo",
     "updates": "upgrade; version; check for updates; automatic updates; actualizar; versión; actualizaciones automáticas"
+  },
+  "runtime": {
+    "title": "Conexión del entorno",
+    "description": "Elige qué entorno de AgentKeeper controla esta ventana. A un entorno remoto se llega por SSH y se ejecuta con la cuenta con la que inicias sesión, con sus archivos, su identidad de git y sus inicios de sesión de los agentes.",
+    "local": "Este equipo",
+    "ssh": "Remoto por SSH",
+    "target": "Destino SSH",
+    "targetPlaceholder": "alice{'@'}servidor, o un Host de ~/.ssh/config",
+    "profile": "Perfil",
+    "profilePlaceholder": "default",
+    "remoteCommand": "Comando agentkeeperd en el servidor",
+    "remoteCommandPlaceholder": "agentkeeperd",
+    "connect": "Conectar",
+    "useLocal": "Usar este equipo",
+    "current": "Conectado a {label}",
+    "details": "{owner} en {host} · perfil {profile} · agentkeeperd {version}",
+    "stateConnected": "Conectado",
+    "stateConnecting": "Conectando",
+    "stateReconnecting": "Reconectando",
+    "stateFailed": "Sin conexión",
+    "invalidTarget": "Escribe un destino SSH como alice{'@'}servidor.",
+    "switchNote": "Al cambiar se recarga esta ventana. Las sesiones siguen ejecutándose en el entorno que dejas."
   }
 }

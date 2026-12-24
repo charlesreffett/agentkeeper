@@ -14,7 +14,7 @@ import type { BrowserEvidenceCapture, BrowserToolRequest, BrowserToolResult } fr
 // Everything in this file is read by the model, so it stays in English.
 
 /** Runs one browser operation in the client that hosts the in-app browser. */
-export type BrowserToolRunner = (request: BrowserToolRequest) => Promise<unknown>
+export type BrowserToolRunner = (request: BrowserToolRequest, signal?: AbortSignal) => Promise<unknown>
 
 const text = (value: string): BrowserToolResult => ({ content: [{ type: 'text', text: value }] })
 const failure = (value: string): BrowserToolResult => ({ ...text(`Error: ${value}`), isError: true })
@@ -48,9 +48,10 @@ export function buildBrowserAgentTools(callerId: string, run: BrowserToolRunner)
     return url
   }
 
-  function request(op: BrowserToolRequest['op'], args: Record<string, unknown>): Promise<unknown> {
+  // The signal fires when the agent's turn is interrupted; the client stops the operation.
+  function request(op: BrowserToolRequest['op'], args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     const caller = resolveCaller(callerId)
-    return run({ op, sessionLocalId: caller.sessionLocalId, projectPath: caller.projectPath, args })
+    return run({ op, sessionLocalId: caller.sessionLocalId, projectPath: caller.projectPath, args }, signal)
   }
 
   async function guarded(work: () => Promise<unknown>): Promise<BrowserToolResult> {
@@ -61,7 +62,7 @@ export function buildBrowserAgentTools(callerId: string, run: BrowserToolRunner)
     }
   }
 
-  const simple = (op: BrowserToolRequest['op']) => (args: Record<string, unknown>) => guarded(() => request(op, args))
+  const simple = (op: BrowserToolRequest['op']) => (args: Record<string, unknown>, extra: unknown) => guarded(() => request(op, args, signalOf(extra)))
 
   return [
     tool(
@@ -133,9 +134,9 @@ export function buildBrowserAgentTools(callerId: string, run: BrowserToolRunner)
         timeoutMs: z.number().int().min(0).max(60_000).optional().describe('Default 10000.'),
         tabId,
       },
-      (args) => guarded(async () => {
+      (args, extra) => guarded(async () => {
         if ((args.text === undefined) === (args.selector === undefined)) throw new Error('Pass exactly one of text or selector.') // i18n-ignore: model-facing
-        return request('waitFor', args)
+        return request('waitFor', args, signalOf(extra))
       }),
     ),
     tool(

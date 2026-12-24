@@ -1,5 +1,7 @@
-import keytar from 'keytar'
+import path from 'node:path'
 import { registerSecret } from './remote/redact'
+import { runtimePaths } from './runtime/environment'
+import { FileSecretsBackend } from './secrets-file'
 
 const SERVICE = 'orchestral-ai'
 const HARNESS_PREFIX = 'harness:'
@@ -11,18 +13,72 @@ export interface SecretsBackend {
   accounts(): Promise<string[]>
 }
 
-const keytarBackend: SecretsBackend = {
-  get: (account) => keytar.getPassword(SERVICE, account),
-  set: (account, value) => keytar.setPassword(SERVICE, account, value),
-  async delete(account) {
-    await keytar.deletePassword(SERVICE, account)
-  },
-  async accounts() {
-    return (await keytar.findCredentials(SERVICE)).map((entry) => entry.account)
-  },
+export type SecretsBackendKind = 'keychain' | 'encrypted-file'
+
+/** Forces a backend; `file` is how a headless server avoids probing a keyring it lacks. */
+export const SECRETS_BACKEND_ENV = 'AGENTKEEPER_SECRETS_BACKEND'
+
+type Keytar = typeof import('keytar')
+
+// keytar is loaded lazily: on a server without libsecret its native module
+// cannot even be loaded, and that must not take the runtime down.
+async function loadKeytar(): Promise<Keytar | null> {
+  try {
+    const loaded = await import('keytar') as Keytar & { default?: Keytar }
+    const keytar = loaded.default ?? loaded
+    // Linux needs a Secret Service on the session bus; a headless login has none.
+    if (process.platform === 'linux') await keytar.findCredentials(SERVICE)
+    return keytar
+  } catch (error) {
+    console.warn('[secrets] the OS keychain is not usable; using the encrypted secrets file:', error instanceof Error ? error.message : error)
+    return null
+  }
 }
 
-const backend: SecretsBackend = keytarBackend
+function keytarBackend(keytar: Keytar): SecretsBackend {
+  return {
+    get: (account) => keytar.getPassword(SERVICE, account),
+    set: (account, value) => keytar.setPassword(SERVICE, account, value),
+    async delete(account) {
+      await keytar.deletePassword(SERVICE, account)
+    },
+    async accounts() {
+      return (await keytar.findCredentials(SERVICE)).map((entry) => entry.account)
+    },
+  }
+}
+
+let selected: Promise<{ kind: SecretsBackendKind; backend: SecretsBackend }> | null = null
+
+function fileBackend(): FileSecretsBackend {
+  return new FileSecretsBackend({ dir: path.join(runtimePaths().userData, 'runtime') })
+}
+
+async function select(): Promise<{ kind: SecretsBackendKind; backend: SecretsBackend }> {
+  const forced = process.env[SECRETS_BACKEND_ENV]
+  if (forced !== 'file') {
+    const keytar = await loadKeytar()
+    if (keytar) return { kind: 'keychain', backend: keytarBackend(keytar) }
+    if (forced === 'keytar') throw new Error('AGENTKEEPER_SECRETS_BACKEND=keytar, but the OS keychain is not usable') // i18n-ignore: startup misconfiguration
+  }
+  return { kind: 'encrypted-file', backend: fileBackend() }
+}
+
+function current(): Promise<{ kind: SecretsBackendKind; backend: SecretsBackend }> {
+  selected ??= select()
+  return selected
+}
+
+export async function secretsBackendKind(): Promise<SecretsBackendKind> {
+  return (await current()).kind
+}
+
+const backend: SecretsBackend = {
+  get: async (account) => (await current()).backend.get(account),
+  set: async (account, value) => (await current()).backend.set(account, value),
+  delete: async (account) => (await current()).backend.delete(account),
+  accounts: async () => (await current()).backend.accounts(),
+}
 
 export const SECRET_KEYS = {
   anthropicApiKey: 'anthropic-api-key',

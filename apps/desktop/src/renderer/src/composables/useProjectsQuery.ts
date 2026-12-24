@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
+import { chooseFolder } from '@/composables/useFolderChooser'
 
 export function useProjectsQuery() {
   const queryClient = useQueryClient()
@@ -66,9 +67,12 @@ export function useProjectsQuery() {
     onSuccess: invalidateAll,
   })
 
-  async function pickAndAdd(): Promise<void> {
-    const path = await window.agentkeeper.projects.pickFolder()
-    if (path) await add(path)
+  /** Resolves with the registered path, or null when the user cancelled. */
+  async function pickAndAdd(): Promise<string | null> {
+    const path = await chooseFolder('project')
+    if (!path) return null
+    const project = await add(path) as { path: string }
+    return project.path
   }
 
   return {

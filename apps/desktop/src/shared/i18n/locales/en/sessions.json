@@ -295,7 +295,8 @@
     "current": "current",
     "worktreeTag": "worktree",
     "worktreeHint": "Run in an isolated git worktree",
-    "worktree": "Worktree"
+    "worktree": "Worktree",
+    "manageProjects": "Manage projects…"
   },
   "tool": {
     "running": "Running…",

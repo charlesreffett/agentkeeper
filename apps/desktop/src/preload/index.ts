@@ -5,6 +5,9 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
   type RuntimeStatus,
+  type ProjectFolderCheck,
+  type RuntimeConnectionInfo,
+  type RuntimeConnectionSetting,
   type SessionTerminal,
   type SessionTerminalOwner,
   type AddAgentParams,
@@ -221,6 +224,7 @@ const api: AgentKeeperApi = {
     setFocused: (projectPath: string | null) =>
       invoke(IPC_CHANNELS.projectsSetFocused, projectPath) as Promise<void>,
     pickFolder: () => invoke(IPC_CHANNELS.projectsPickFolder) as Promise<string | null>,
+    checkFolder: (folder: string) => invoke(IPC_CHANNELS.projectsCheckFolder, folder) as Promise<ProjectFolderCheck>,
     create: (params: CreateProjectParams) =>
       invoke(IPC_CHANNELS.projectsCreate, params) as Promise<RecentProject>,
     getPinnedBranches: (projectPath: string) =>
@@ -457,6 +461,7 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.settingsSet, partial) as Promise<never>,
     onUiFontSizeChanged: (callback: (size: number) => void) =>
       onChannel<number>(IPC_CHANNELS.settingsUiFontSizeChanged, callback),
+    onChanged: (callback: () => void) => onChannel<void>(IPC_CHANNELS.settingsChanged, callback),
   },
   notifications: {
     trigger: (sessionLocalId: string, sessionTitle: string, silent: boolean) =>
@@ -687,6 +692,9 @@ const api: AgentKeeperApi = {
   runtime: {
     onStatus: (cb: (status: RuntimeStatus) => void) =>
       onChannel<RuntimeStatus>(IPC_CHANNELS.runtimeStatus, cb),
+    info: () => invoke(IPC_CHANNELS.runtimeInfo) as Promise<RuntimeConnectionInfo>,
+    setConnection: (connection: RuntimeConnectionSetting) =>
+      invoke(IPC_CHANNELS.runtimeSetConnection, connection) as Promise<RuntimeConnectionInfo>,
   },
   approvals: {
     list: (filter?: { sessionLocalId?: string }) =>

@@ -1,0 +1,333 @@
+# Running AgentKeeper on a server
+
+`agentkeeperd` is the AgentKeeper runtime without the desktop window. It owns
+sessions, harnesses, approvals, worktrees, and the database. The desktop app
+connects to it over SSH and works the same way it does with a local runtime.
+
+## The model
+
+- **One runtime per OS account.** Alice's runtime runs as `alice`, with her
+  files, her git identity, her `gh` login, and her Claude or Codex login. Bob
+  gets a separate runtime under his own account. Accounts never share a
+  runtime, and nothing on the server tracks the list of runtimes.
+- **Profiles** give one account more than one runtime, for example `work` and
+  `personal`. Each profile has its own data folder, socket, and database.
+- **The desktop connects over SSH.** It runs
+  `ssh user@host agentkeeperd connect --stdio [--profile P]`. The command starts
+  the runtime if it is not running, then forwards stdin and stdout to it.
+  Nothing listens on a TCP port.
+- **Each user has their own clones.** Clone each project into your own home
+  folder. Session worktrees are created from that clone, as they are on the
+  desktop.
+
+### Where things live
+
+| | Linux | macOS |
+| --- | --- | --- |
+| Data folder | `$XDG_DATA_HOME/agentkeeper` (default `~/.local/share/agentkeeper`) | `~/Library/Application Support/AgentKeeper` |
+| Profile data | `<data>/profiles/<profile>` | same |
+| Socket | `$XDG_RUNTIME_DIR/agentkeeper/<profile>.sock`, or `<data>/runtime/agentkeeperd.sock` when `XDG_RUNTIME_DIR` is unset | `<data>/runtime/agentkeeperd.sock` |
+| Lock, token, log | `<data>/runtime/agentkeeperd.{lock,token,log}` | same |
+| Encrypted secrets (when there is no keychain) | `<data>/runtime/secrets.enc.json` and `secrets.key` | not used |
+
+Setting `AGENTKEEPER_DATA_DIR` replaces the data folder. The socket then also
+moves to `<data>/runtime/`.
+
+The socket directory is mode 0700, the socket and token are mode 0600, and
+each client proves it knows the token before the runtime answers anything
+else. The runtime also proves it knows the token, so a client can tell when
+something else is listening on the socket.
+
+## Requirements
+
+- Linux x64 or arm64 with glibc 2.36 or newer (Debian 12, Ubuntu 24.04, or
+  later; the native modules are built on Debian 12), or macOS.
+- `git`, and the harness CLIs you use (`claude`, `codex`, `opencode`) on each
+  user's `PATH`.
+- An SSH server that the desktop can reach with key authentication. The
+  desktop runs ssh in `BatchMode`, so password prompts fail.
+
+The tarball includes its own Node (24.15.0) and native modules. Nothing else
+needs to be installed.
+
+## Install
+
+Build the tarball from a checkout (Docker is needed for the Linux build):
+
+```sh
+node scripts/runtime/package-server.mjs --arch x64     # or arm64
+# → dist/runtime/agentkeeperd-<version>-linux-<arch>.tar.gz
+```
+
+### System-wide (an admin installs once for every user)
+
+```sh
+sudo mkdir -p /opt/agentkeeper
+sudo tar -xzf agentkeeperd-<version>-linux-x64.tar.gz -C /opt/agentkeeper --strip-components=1
+sudo ln -sf /opt/agentkeeper/bin/agentkeeperd /usr/local/bin/agentkeeperd
+agentkeeperd version
+# agentkeeperd <version> (protocol 2)
+```
+
+### Per user (no root needed)
+
+```sh
+v=<version>
+mkdir -p ~/.agentkeeper/runtime/$v
+tar -xzf agentkeeperd-$v-linux-x64.tar.gz -C ~/.agentkeeper/runtime/$v --strip-components=1
+~/.agentkeeper/runtime/$v/bin/agentkeeperd version
+```
+
+Then either put `~/.agentkeeper/runtime/$v/bin` on your `PATH` in a file
+that non-interactive SSH sessions read (for example `~/.bashrc` before its
+"not interactive" return, or `~/.ssh/environment` if the server allows it), or
+enter the full path as **agentkeeperd command on the server** in the
+desktop's connection settings.
+
+## First run
+
+```sh
+agentkeeperd status
+# not running                      ← exit code 3
+# profile:   default
+# data dir:  /home/alice/.local/share/agentkeeper
+# socket:    /run/user/1001/agentkeeper/default.sock
+
+agentkeeperd run                   # foreground; Ctrl-C stops it
+```
+
+From another shell:
+
+```sh
+agentkeeperd status
+# owner:     alice (uid 1001)
+# host:      box
+# profile:   default
+# data dir:  /home/alice/.local/share/agentkeeper
+# socket:    /run/user/1001/agentkeeper/default.sock
+# pid:       4242
+# version:   <version>
+# protocol:  2
+# started:   2026-12-24T10:00:00.000Z
+# event seq: 0
+# clients:   none
+agentkeeperd stop
+```
+
+Usually you never start it by hand. When `connect --stdio` finds no runtime,
+it starts one in the background (through the service if one is installed),
+and the runtime logs to `<data>/runtime/agentkeeperd.log`.
+
+## Connecting the desktop
+
+Open **Settings → General → Runtime connection**, choose **Remote over SSH**, and fill in:
+
+- **SSH destination**: `alice@box`, an alias from `~/.ssh/config`, or `ssh://alice@box:2200`.
+- **Profile** (optional): for example `work`.
+- **agentkeeperd command on the server** (optional): the path to `agentkeeperd` when it is not on
+  the remote `PATH`, for example `~/.agentkeeper/runtime/0.10.0/bin/agentkeeperd`.
+
+Choose **Connect**. The window reloads against the remote runtime, and the
+sidebar shows `alice@box` at the bottom. Choose **Use this computer** to go
+back. Only one runtime is open at a time.
+
+The desktop runs the system `ssh`, so your `~/.ssh/config`, agent, and
+`known_hosts` apply. Connect once in a terminal first to accept the host key.
+
+### Adding a project on the server
+
+Projects live on the server, so clone them there first:
+
+```sh
+ssh alice@box 'git clone git@github.com:acme/api.git ~/src/api'
+```
+
+While connected to a server, every place that adds or picks a project folder
+asks for a path on the server instead of opening the Mac's folder picker:
+
+- **New session** → the project button under the message box (it reads
+  **Choose project** in a new draft) → **New project…**. The prompt names
+  the server (`Folder on alice@box`). Enter `~/src/api` or
+  `/home/alice/src/api` and choose **Use folder**. The runtime checks that
+  the folder exists and is a folder this account can open, and shows the
+  reason if it is not. `~` is the home folder of the account you connected as.
+- The same menu has **Manage projects…**, which opens the project list. Its
+  **Open project on the server** button asks for a path the same way, as do
+  **Browse…** for a new project's parent folder and the folder button in
+  **Edit project**.
+- On pages with a **Working in** menu (Skills, Commands, Roles, and others),
+  **New project…** and **Manage projects…** work the same way.
+
+If the connection drops, the desktop reconnects with backoff (0.5 s, doubling
+to 30 s). It then replays every event it missed, so streaming transcripts and
+pending approvals pick up where they were.
+
+## Running it as a service
+
+Starting on demand is fine for one person. A service keeps the runtime up
+between connections, restarts it after a crash, and can start it at boot.
+
+### systemd user service (Linux, no root)
+
+```sh
+agentkeeperd service install                  # default profile
+agentkeeperd service install --profile work
+agentkeeperd service status                   # systemctl --user status for the socket and service
+```
+
+This writes `~/.config/systemd/user/agentkeeperd.{service,socket}` (profiles
+use `agentkeeperd@<profile>.{service,socket}`) and enables the socket. systemd
+owns the socket at `%t/agentkeeper/<profile>.sock` and starts the runtime on
+the first connection. The service restarts on failure.
+
+User services stop when you log out. To keep them running without a login
+session, and to start them at boot, enable lingering:
+
+```sh
+sudo loginctl enable-linger alice
+```
+
+`agentkeeperd service uninstall [--profile P]` stops and removes the units.
+
+### Admin template (Linux, root runs it for other users)
+
+An admin can run a user's runtime from one system unit without logging in as
+that user:
+
+```sh
+sudo agentkeeperd admin enable bob            # writes /etc/systemd/system/agentkeeperd@.service
+sudo agentkeeperd admin enable carol --linger # also runs loginctl enable-linger
+sudo agentkeeperd admin list
+# bob                  enabled  active
+# carol                enabled  active
+sudo agentkeeperd admin disable carol
+```
+
+The template runs `agentkeeperd run` with `User=%i`, so each instance runs as
+that user and can read only that user's files. It always runs the default
+profile. A user who also installs a user service for the same profile gets an
+error from the lock, because only one runtime can own a profile. Use one or
+the other.
+
+Running `admin` as a normal user exits with code 2.
+
+### launchd (macOS)
+
+```sh
+agentkeeperd service install                  # ~/Library/LaunchAgents/com.agentkeeper.agentkeeperd.plist
+agentkeeperd service install --profile work   # com.agentkeeper.agentkeeperd.work
+agentkeeperd service status
+agentkeeperd service uninstall
+```
+
+The LaunchAgent starts at login and restarts the runtime when it exits with
+an error. On macOS the runtime uses the same data folder as the desktop app,
+so the app and the service never run at the same time for the same account.
+The lock enforces this.
+
+### Writing the units yourself
+
+`agentkeeperd service print --out DIR [--bin PATH]` writes the user units,
+the profile templates, the admin template, and the LaunchAgent without
+installing anything. The tarball contains a copy in `share/` for an
+`/opt/agentkeeper` install.
+
+## Profiles
+
+```sh
+agentkeeperd run --profile work
+agentkeeperd status --profile work
+agentkeeperd connect --stdio --profile work   # what the desktop runs
+```
+
+A profile name is 1 to 32 characters of lowercase letters, digits, `-`, and
+`_`, and starts with a letter or digit. `default` is the profile used when you
+pass none. Profiles share nothing: separate database, settings, sessions,
+secrets, and socket.
+
+## Status and logs
+
+- `agentkeeperd status [--profile P] [--json]` exits 0 when running and 3
+  when not.
+- Started by `connect`: `<data>/runtime/agentkeeperd.log`.
+- systemd user service: `journalctl --user -u agentkeeperd` (or
+  `agentkeeperd@work`).
+- Admin template: `sudo journalctl -u agentkeeperd@bob`.
+- launchd: `<data>/runtime/agentkeeperd.log`.
+
+## Harness logins
+
+Each user signs in to their own harnesses, as that user, on the server:
+
+```sh
+ssh -t alice@box claude          # then /login
+ssh -t alice@box codex login
+```
+
+Credentials stay in that user's home folder. Clients never read them.
+AgentKeeper's own secrets (API keys you enter in Settings, plugin secrets) go
+to the OS keychain when one is available. On a headless server without a
+keychain they go to an encrypted file:
+
+- `<data>/runtime/secrets.enc.json`: AES-256-GCM, mode 0600.
+- The key, from the first of:
+  1. `AGENTKEEPER_SECRETS_KEY_FILE`
+  2. `$CREDENTIALS_DIRECTORY/agentkeeper-secrets-key` (systemd
+     `LoadCredential=` or `LoadCredentialEncrypted=`)
+  3. `<data>/runtime/secrets.key`, generated on first use, mode 0600.
+
+Keeping the key in the data folder protects the secrets from other users but
+not from someone who can read your home folder. Use a systemd credential to
+keep the key out of it. `AGENTKEEPER_SECRETS_BACKEND=file` or `=keytar`
+forces a backend. Secrets are never written in plaintext.
+
+## Git identity
+
+Commits, pushes, and `gh` calls run as the account the runtime runs under, so
+they use that user's `~/.gitconfig`, SSH keys, and `gh auth`. Set them up
+once per user:
+
+```sh
+git config --global user.name "Alice Example"
+git config --global user.email alice@example.com
+gh auth login
+```
+
+## Upgrade
+
+The desktop and the runtime must speak the same protocol version. When they
+do not, the desktop shows the versions and does not retry.
+
+- System-wide: untar the new version over `/opt/agentkeeper`, then restart
+  the running runtimes (`systemctl --user restart agentkeeperd`,
+  `sudo systemctl restart agentkeeperd@bob`, or `agentkeeperd stop` and let
+  the next connection start it).
+- Per user: untar to a new `~/.agentkeeper/runtime/<version>`, point your
+  `PATH` or the desktop's **agentkeeperd command on the server** at it, and run
+  `agentkeeperd service install` again if you use a service, because the unit
+  records the binary path.
+
+## Uninstall
+
+```sh
+agentkeeperd service uninstall [--profile P]   # each profile with a service
+sudo agentkeeperd admin disable <user>         # each admin-template user
+agentkeeperd stop [--profile P]
+sudo rm -rf /opt/agentkeeper /usr/local/bin/agentkeeperd   # or ~/.agentkeeper/runtime
+rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and secrets
+```
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Desktop: "agentkeeperd: command not found" or exit 127 | Not on the `PATH` that `ssh host cmd` sees. Set **agentkeeperd command on the server** to the full path, or fix the non-interactive `PATH`. Check with `ssh alice@box 'command -v agentkeeperd'`. |
+| Desktop: "Permission denied (publickey)" or "Host key verification failed" | ssh runs in BatchMode. Load your key into the agent, and connect once in a terminal to accept the host key. |
+| "protocol mismatch" with two versions | Upgrade the server or the desktop so both match. `agentkeeperd version` prints the server's protocol. |
+| `run` exits 3 "Another AgentKeeper runtime (pid N) already owns this data folder" | A runtime already owns that profile: the user service, the admin template, or one started by `connect`. `agentkeeperd status` shows its pid. |
+| Socket in `~/.local/share/...` instead of `/run/user/...` | `XDG_RUNTIME_DIR` is unset, usually under `su` or the admin template. This is harmless. Logging in through SSH with `pam_systemd` sets it. |
+| Status says running but the desktop shows "runtime identity" errors | Another process answers on the socket, or the token changed. `agentkeeperd stop`, then reconnect. |
+| Secrets use the encrypted file even though a keychain exists | keytar could not reach the Secret Service (no D-Bus session over SSH). That is expected on servers. Set `AGENTKEEPER_SECRETS_BACKEND=keytar` only if a session bus is available. |
+| Nothing in the log after a crash | Look in the journal for systemd services, since stderr goes there. |
+| The first turn of a Claude session works, the second fails with "No conversation found with session ID" | Claude Code could not write its transcript because `~/.claude/projects` is mode `drw-------`. Runtimes built before this fix set a 0177 umask at startup, and Claude inherited it. Check with `stat -c '%A %n' ~/.claude/projects ~/.claude/plugins`, then fix it with `chmod 700 ~/.claude/projects ~/.claude/plugins`. A fixed runtime repairs these folders when it starts and logs `repaired …`, and `agentkeeperd status` prints a warning while any are broken. Sessions that failed this way cannot be resumed. Start a new one. |
+| "This window drives a remote runtime, so folders on this computer cannot be used" | Something asked for the Mac's folder picker while you were connected to a server. Enter a path on the server in the prompt instead. See [Adding a project on the server](#adding-a-project-on-the-server). |

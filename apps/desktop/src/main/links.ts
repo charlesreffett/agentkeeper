@@ -2,7 +2,7 @@ import { dialog, shell, type BrowserWindow } from 'electron'
 import { isAllowedBrowserNavigation, normalizeExternalUrl, routeLink } from './navigation-policy'
 import { runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
-import { settingsStore } from './settings'
+import { clientSettings } from './client-settings'
 import { t } from './translate'
 
 const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
@@ -69,7 +69,7 @@ export interface OpenLinkOptions {
 export async function openLink(win: BrowserWindow, requestedUrl: string, options: OpenLinkOptions): Promise<'in-app' | 'handled'> {
   const url = normalizeExternalUrl(requestedUrl, { allowLocal: true })
   if (!url) return 'handled'
-  const target = routeLink(url, { ...options, rules: settingsStore.get().browser.links, devServerUrls: await liveServerUrls() })
+  const target = routeLink(url, { ...options, rules: clientSettings.get().browser.links, devServerUrls: await liveServerUrls() })
   if (target === 'external') {
     await openExternalConfirmed(win, url, options)
     return 'handled'

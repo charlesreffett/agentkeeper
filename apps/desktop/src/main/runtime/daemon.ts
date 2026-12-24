@@ -1,5 +1,6 @@
 import { fork } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import {
   acquireRuntimeLock,
@@ -15,8 +16,11 @@ import {
   runtimeSocketPath,
   TOKEN_FILE,
   writeTokenFile,
+  type RuntimeInstanceInfo,
   type RuntimeLock,
 } from '@agentkeeper/runtime'
+import { describeRepairs, repairHarnessFolders } from './harness-folders'
+import { withRequestSignal } from './request-context'
 import { readDaemonConfig, RUNTIME_STDOUT, type RuntimeFatal } from './daemon-env'
 import { configureRuntimeEnvironment } from './environment'
 import { FORKED_WORKER_ENV } from './worker-port'
@@ -79,7 +83,9 @@ process.on('unhandledRejection', (reason) => {
 async function main(): Promise<void> {
   const dir = runtimeDirectory(config.userData)
   ensurePrivateDirectory(dir)
-  const socketPath = runtimeSocketPath(config.userData)
+  // systemd socket activation hands over a listening socket as fd 3.
+  const activated = process.env['LISTEN_PID'] === String(process.pid) && process.env['LISTEN_FDS'] === '1'
+  const socketPath = config.socketPath ?? runtimeSocketPath(config.userData)
   let lock: RuntimeLock
   try {
     lock = acquireRuntimeLock(path.join(dir, LOCK_FILE), { pid: process.pid, socketPath, version: config.version, startedAt: Date.now() })
@@ -87,6 +93,10 @@ async function main(): Promise<void> {
     if (error instanceof RuntimeLockedError) fatal({ kind: 'locked', detail: error.message }, 3)
     throw error
   }
+  // A runtime killed with SIGKILL leaves its token behind; a client must not
+  // pair that token with this runtime's socket while startup is under way.
+  fs.rmSync(path.join(dir, TOKEN_FILE), { force: true })
+  for (const line of describeRepairs(repairHarnessFolders())) console.warn(line)
 
   // Imported after the environment is configured: these modules read runtime
   // paths and settings as they load.
@@ -111,27 +121,40 @@ async function main(): Promise<void> {
   services.resumeSeq(log.lastSeq)
 
   const handlers = services.createRuntimeHandlers()
+  if (config.labMethods) for (const [method, handler] of services.labHandlers()) handlers.set(method, handler)
   const modules = services.exposedModules()
   const token = writeTokenFile(dir)
   let stopping: Promise<void> | null = null
+  const user = os.userInfo()
+  const instance: RuntimeInstanceInfo = {
+    owner: user.username,
+    uid: user.uid >= 0 ? user.uid : null,
+    host: os.hostname(),
+    profile: config.profile,
+    dataDir: config.userData,
+    socketPath,
+  }
   const server = new RuntimeServer({
     token,
     log,
     version: config.version,
+    instance,
+    ...(config.protocolOverride ? { protocol: config.protocolOverride } : {}),
     snapshot: services.buildRuntimeSnapshot,
-    call: (method, params) => {
+    call: (method, params, _connection, signal) => withRequestSignal(signal, () => {
       const handler = handlers.get(method)
       if (handler) return handler(...params)
       const fn = services.internalFunction(modules, method)
       if (fn) return fn(...params)
       throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`) // i18n-ignore: protocol error
-    },
+    }),
     onShutdownRequest: () => { void shutdown(0) },
   })
   services.subscribe((event) => server.publish(event))
   services.installClientPorts(server)
   await services.startRuntime(config.userData)
-  await server.listen(socketPath)
+  if (activated) await server.listenHandle({ fd: 3 })
+  else await server.listen(socketPath)
 
   async function shutdown(code: number): Promise<void> {
     stopping ??= (async () => {
@@ -145,6 +168,7 @@ async function main(): Promise<void> {
       await server.close().catch(() => {})
       fs.rmSync(path.join(dir, TOKEN_FILE), { force: true })
       lock.release()
+      console.log('[runtime] stopped')
       process.exit(code)
     })()
     return stopping

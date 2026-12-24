@@ -1,6 +1,8 @@
 import { BrowserWindow, Notification } from 'electron'
 import { appWebContents } from './app-web-contents'
 import type { RuntimeEvent } from './runtime/events'
+import { clientSettings } from './client-settings'
+import { noteRuntimeRevision } from './desktop-settings'
 import { IPC_CHANNELS, type CleanupOffer } from '../shared/ipc-contract'
 
 export function ipcMessageFor(event: RuntimeEvent): [string, ...unknown[]] | null {
@@ -31,6 +33,7 @@ export function ipcMessageFor(event: RuntimeEvent): [string, ...unknown[]] | nul
     case 'mobile.sessionsChanged':
     case 'remote.tokenRevoked':
       return null
+    case 'settings.changed': return [IPC_CHANNELS.settingsChanged]
   }
 }
 
@@ -51,7 +54,11 @@ function notifyCleanupOffer(offer: CleanupOffer): void {
 }
 
 export function forwardRuntimeEvent(event: RuntimeEvent): void {
-  if (event.topic === 'cleanup.attention') return notifyCleanupOffer(event.payload)
+  if (event.topic === 'cleanup.attention') {
+    if (['all', 'notification-only'].includes(clientSettings.get().notifications)) notifyCleanupOffer(event.payload)
+    return
+  }
+  if (event.topic === 'settings.changed') noteRuntimeRevision(event.payload.revision)
   const message = ipcMessageFor(event)
   if (message) sendToApp(...message)
 }

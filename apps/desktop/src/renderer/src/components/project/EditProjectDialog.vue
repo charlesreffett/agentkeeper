@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { chooseFolder as chooseRuntimeFolder } from '@/composables/useFolderChooser'
 import type { RecentProject } from '@shared/ipc-contract'
 
 const props = defineProps<{ open: boolean; project: RecentProject | null }>()
@@ -25,7 +26,7 @@ watch(() => [props.open, props.project] as const, ([open, project]) => {
 }, { immediate: true })
 
 async function chooseFolder() {
-  const picked = await window.agentkeeper.projects.pickFolder()
+  const picked = await chooseRuntimeFolder('source', sourcePath.value)
   if (picked) sourcePath.value = picked
 }
 

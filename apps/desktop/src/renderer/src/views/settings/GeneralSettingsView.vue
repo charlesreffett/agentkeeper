@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import LanguageSettingsSection from '@/components/settings/LanguageSettingsSection.vue'
+import RuntimeConnectionSection from '@/components/settings/RuntimeConnectionSection.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { useSettingsAutosave } from '@/composables/useSettingsAutosave'
 import { NOTIFICATION_SOUND_VALUES, playNotificationSound } from '@/lib/notificationSound'
@@ -49,6 +50,7 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
 
 <template>
   <SettingsPage :title="t('settings.sections.general')" :description="t('settings.general.description')">
+    <RuntimeConnectionSection />
     <LanguageSettingsSection />
     <template v-if="draft">
       <section class="space-y-3" aria-labelledby="session-defaults-heading">

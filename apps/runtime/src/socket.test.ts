@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
@@ -28,6 +29,24 @@ describe('runtime socket', () => {
     expect(fs.statSync(socketPath).mode & 0o777).toBe(0o600)
     expect(fs.statSync(path.dirname(socketPath)).mode & 0o777).toBe(0o700)
     expect(fs.statSync(socketPath).uid).toBe(process.getuid!())
+  })
+
+  it.runIf(posix)('leaves the process umask alone while listening, so children create normal folders', async () => {
+    const socketPath = runtimeSocketPath(dataDir())
+    const server = net.createServer()
+    servers.push(server)
+    const before = process.umask()
+    const listening = listenPrivate(server, socketPath)
+    // Work that runs while listen is pending (a harness CLI spawned at startup)
+    // must see the user's umask, or its folders come out 0600.
+    expect(process.umask()).toBe(before)
+    const childUmask = execFileSync('sh', ['-c', 'umask'], { encoding: 'utf8' }).trim()
+    expect(parseInt(childUmask, 8)).toBe(before)
+    const folder = path.join(path.dirname(path.dirname(socketPath)), 'made-while-listening')
+    fs.mkdirSync(folder)
+    expect(fs.statSync(folder).mode & 0o777).toBe(0o777 & ~before)
+    await listening
+    expect(fs.statSync(socketPath).mode & 0o777).toBe(0o600)
   })
 
   it.runIf(posix)('tightens a directory others could enter', () => {

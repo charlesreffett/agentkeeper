@@ -295,7 +295,8 @@
     "current": "текущий",
     "worktreeTag": "рабочее дерево",
     "worktreeHint": "Запуск в изолированном рабочем дереве git.",
-    "worktree": "Рабочее дерево"
+    "worktree": "Рабочее дерево",
+    "manageProjects": "Управление проектами…"
   },
   "tool": {
     "running": "Бег…",

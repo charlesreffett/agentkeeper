@@ -1,7 +1,7 @@
 import { BrowserWindow, nativeTheme } from 'electron'
 import type { AppSettings } from '../shared/ipc-contract'
 import { resolveThemeVariant } from '../shared/theme'
-import { settingsStore } from './settings'
+import { clientSettings } from './client-settings'
 
 type AppearanceSettings = Pick<AppSettings, 'theme' | 'themes' | 'translucentSidebar'>
 
@@ -24,12 +24,12 @@ function syncThemeSource(settings: AppearanceSettings): void {
 }
 
 export function initialWindowAppearance(): WindowAppearance {
-  const settings = settingsStore.get()
+  const settings = clientSettings.get()
   syncThemeSource(settings)
   return windowAppearance(settings, process.platform, nativeTheme.shouldUseDarkColors)
 }
 
-export function applyWindowAppearance(settings: AppearanceSettings = settingsStore.get()): void {
+export function applyWindowAppearance(settings: AppearanceSettings = clientSettings.get()): void {
   syncThemeSource(settings)
   const next = windowAppearance(settings, process.platform, nativeTheme.shouldUseDarkColors)
   for (const win of BrowserWindow.getAllWindows()) {

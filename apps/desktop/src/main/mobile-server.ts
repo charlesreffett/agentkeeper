@@ -15,7 +15,7 @@ import { remoteService as service } from './remote/service-client'
 import { onTokenRevoked, remoteTokens } from './remote/tokens-client'
 import { onRuntimeEvent, runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
-import { settingsStore } from './settings'
+import { clientSettings } from './client-settings'
 import { t } from './translate'
 import { VoiceError } from './voice/registry'
 
@@ -82,8 +82,8 @@ const ROUTES: Route[] = [
         if (status.busy || status.state !== 'running' || status.message) {
           send(res, 409, { error: t('settings.voice.kokoro.notReady') }); return
         }
-        const voice = settingsStore.get().voice
-        settingsStore.set({ voice: { ...voice, ttsEngineId: 'kokoro', engines: {
+        const voice = clientSettings.get().voice
+        clientSettings.set({ voice: { ...voice, ttsEngineId: 'kokoro', engines: {
           ...voice.engines, kokoro: { ...voice.engines.kokoro, endpoint: kokoroEndpoint, model: 'kokoro' },
         } } })
         return status
@@ -224,7 +224,7 @@ async function synthesize(req: http.IncomingMessage, res: http.ServerResponse): 
     const { text: spoken } = JSON.parse(Buffer.concat(data).toString())
     if (typeof spoken !== 'string' || !spoken.trim() || spoken.length > 4000) throw Error()
     const { registry } = await import('./voice')
-    const { engine, cfg } = await registry.resolve('tts', settingsStore.get().voice)
+    const { engine, cfg } = await registry.resolve('tts', clientSettings.get().voice)
     if (engine.descriptor.runsIn === 'renderer') {
       send(res, 400, { error: 'Choose a server speech engine on the desktop.' })
       return

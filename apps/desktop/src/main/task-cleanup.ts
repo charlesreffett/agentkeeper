@@ -97,7 +97,8 @@ async function offerCleanup(
     const offer: CleanupOffer = { id, trigger, reference, title, scope, projectPath: project.path, createdAt: Date.now() }
     cleanupOffers.set(id, offer)
     emit('cleanup.offer', offer)
-    if (mode === 'ask' && ['all', 'notification-only'].includes(settingsStore.get().notifications)) {
+    // Whether that becomes a native notification is the client's setting.
+    if (mode === 'ask') {
       emit('cleanup.attention', offer)
     }
     if (mode === 'automatic') {

@@ -9,7 +9,7 @@ import type {
 } from '../../shared/ipc-contract'
 import { mobileEndpoint, startMobilePushes } from '../mobile-server'
 import { normalizeRemoteEndpoint } from './endpoint-settings'
-import { settingsStore } from '../settings'
+import { clientSettings } from '../client-settings'
 import { t } from '../translate'
 import type { RemoteEndpoint } from './endpoint'
 import { lanInterfaces } from './listener'
@@ -23,16 +23,16 @@ const endpoints: Record<RemoteClient, { endpoint: RemoteEndpoint; key: 'mobileSe
 }
 
 /** Applies settings and token changes to both listeners. */
-export async function syncRemoteEndpoints(settings: AppSettings = settingsStore.get()): Promise<void> {
+export async function syncRemoteEndpoints(settings: Pick<AppSettings, 'mobileServer' | 'mcpEndpoint'> = clientSettings.get()): Promise<void> {
   await Promise.all(Object.values(endpoints).map(({ endpoint, key }) => endpoint.sync(settings[key])))
 }
 
 async function migrateMobileSecret(): Promise<void> {
-  const { mobileServer } = settingsStore.get()
+  const { mobileServer } = clientSettings.get()
   if (!mobileServer?.secretKey) return
   await remoteTokens.adoptMobileSecret(mobileServer.secretKey, t('native.remote.migratedToken'))
   const { secretKey: _moved, ...rest } = mobileServer
-  settingsStore.set({ mobileServer: rest })
+  clientSettings.set({ mobileServer: rest })
 }
 
 export async function startRemoteAccess(): Promise<void> {
@@ -58,11 +58,11 @@ export async function configureEndpoint(client: RemoteClient, input: RemoteEndpo
   const target = endpoints[client]
   if (!target) throw new Error(t('errors.remote.invalidSettings'))
   const settings = normalizeRemoteEndpoint(client, input)
-  const other = settingsStore.get()[client === 'mobile' ? 'mcpEndpoint' : 'mobileServer']
+  const other = clientSettings.get()[client === 'mobile' ? 'mcpEndpoint' : 'mobileServer']
   if (settings.enabled && other?.enabled && other.port === settings.port) {
     throw new Error(t('errors.remote.portInUse', { port: String(settings.port) }))
   }
-  settingsStore.set({ [target.key]: settings })
+  clientSettings.set({ [target.key]: settings })
   await target.endpoint.sync(settings)
   return getRemoteAccessState()
 }
@@ -80,7 +80,7 @@ export async function revokeRemoteToken(id: string): Promise<void> {
 
 export async function regenerateCertificate(): Promise<RemoteAccessState> {
   await regenerateTlsIdentity()
-  const settings = settingsStore.get()
+  const settings = clientSettings.get()
   await Promise.all(Object.values(endpoints)
     .filter(({ key }) => settings[key]?.tls.kind === 'self-signed')
     .map(({ endpoint, key }) => endpoint.sync(settings[key], { force: true })))

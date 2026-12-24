@@ -51,7 +51,9 @@ import { listSessions, readSession, readSubagent, deleteHistoricalSession, delet
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from '../agent'
 import { harnessSecrets } from '../secrets'
 import { settingsStore } from '../settings'
+import { RUNTIME_SETTINGS_METHODS, type RuntimeSettingsUpdate } from '../../shared/settings-ownership'
 import { InternalError, t } from '../translate'
+import { checkProjectFolder, requireProjectFolder } from '../project-folder'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from '../worktrees'
 import { dismissCleanupOffer, executeCleanup, listCleanupOffers, listCleanupRuns, listManagedWorktrees, previewCleanup } from '../task-cleanup'
 import type { CleanupOptions, CleanupScope } from '../../shared/ipc-contract'
@@ -175,8 +177,10 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.harnessUpdatesGetState, () => getHarnessUpdatesState())
   handle(IPC_CHANNELS.harnessUpdatesCheck, () => checkHarnessUpdates())
   handle(IPC_CHANNELS.harnessUpdatesRun, (harnessId: string) => { return updateHarness(String(harnessId)) })
-  handle(IPC_CHANNELS.projectsAdd, async (projectPath: string) => {
+  handle(IPC_CHANNELS.projectsCheckFolder, (folder: string) => checkProjectFolder(folder))
+  handle(IPC_CHANNELS.projectsAdd, async (requested: string) => {
     try {
+      const projectPath = await requireProjectFolder(requested)
       const remotes = await detectProjectRemotes(projectPath)
       const existing = recentProjectsStore.list().find((p) => p.path === projectPath)
       const project: RecentProject = {
@@ -225,8 +229,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     try {
       const trimmedName = name.trim()
       if (!trimmedName) throw new Error(t('errors.ipc.projectNameIsRequired'))
-      const stats = await fs.stat(sourcePath)
-      if (!stats.isDirectory()) throw new Error(t('errors.ipc.sourceFolderMustBeADirectory'))
+      sourcePath = await requireProjectFolder(sourcePath)
       const remotes = await detectProjectRemotes(sourcePath)
       return recentProjectsStore.update(oldPath, {
         path: sourcePath,
@@ -306,21 +309,21 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     withPlainError('session:interrupt', () => interruptSessionTurn(sessionId)))
   handle(IPC_CHANNELS.sessionTerminate, (sessionId: string) =>
     withPlainError('session:terminate', () => terminateChatSession(sessionId)))
-  handle(IPC_CHANNELS.settingsGet, () => settingsStore.get())
-  handle(IPC_CHANNELS.settingsSet, (partial: Partial<AppSettings>) => {
-    // Developer mode, language, and remote access each have their own authority path.
-    const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, mobileServer: _mobile, mcpEndpoint: _mcp, ...safePartial } = partial
-    const updated = settingsStore.set(safePartial)
-    if (safePartial.harnessBins || safePartial.customModels) {
+  handle(RUNTIME_SETTINGS_METHODS.get, () => settingsStore.state())
+  handle(RUNTIME_SETTINGS_METHODS.update, (request: RuntimeSettingsUpdate) => {
+    // Developer mode, language, and remote access are client-owned and never reach this store.
+    const patch = request?.patch ?? {}
+    const updated = settingsStore.update(patch, request?.baseRevision)
+    if (patch.harnessBins || patch.customModels) {
       for (const id of new Set([
-        ...Object.keys(safePartial.harnessBins ?? {}),
-        ...Object.keys(safePartial.customModels ?? {}),
+        ...Object.keys(patch.harnessBins ?? {}),
+        ...Object.keys(patch.customModels ?? {}),
       ])) {
         invalidateAvailableModels(id)
         void refreshAvailableModels(id)
       }
     }
-    if (safePartial.harnessBins || safePartial.harnessUpdateChecks !== undefined) onHarnessUpdateSettingsChanged()
+    if (patch.harnessBins || patch.harnessUpdateChecks !== undefined) onHarnessUpdateSettingsChanged()
     return updated
   })
   handle(IPC_CHANNELS.resetExecute, (request: ResetRequest) => withPlainError('reset:execute', () => executeReset(request)))

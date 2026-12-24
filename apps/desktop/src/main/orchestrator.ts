@@ -1092,7 +1092,8 @@ function buildPlanTools(projectPath: string, sessionId?: string): SdkMcpToolDefi
     ),
     ...(sessionId ? buildJobTools(sessionId) : []),
     ...(sessionId ? buildActionTools(projectPath, sessionId) : []),
-    ...(sessionId && settingsStore.get().browser.agentTools ? browserAgentTools(sessionId) : []),
+    // Empty unless a connected client has the browser and lets agents use it.
+    ...(sessionId ? browserAgentTools(sessionId) : []),
   ]
 }
 

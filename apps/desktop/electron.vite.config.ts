@@ -22,6 +22,8 @@ export default defineConfig({
           index: resolve(__dirname, 'src/main/index.ts'),
           // agentkeeperd: run by the Electron binary in Node mode (ELECTRON_RUN_AS_NODE).
           agentkeeperd: resolve(__dirname, 'src/main/runtime/daemon.ts'),
+          // The agentkeeperd command line: run, connect --stdio, service, admin, status.
+          'agentkeeperd-cli': resolve(__dirname, 'src/main/runtime/cli.ts'),
         },
       },
     },

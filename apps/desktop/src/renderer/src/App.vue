@@ -14,6 +14,7 @@ import { useLayoutStore } from '@/stores/layout'
 import { useUIContributionsStore } from '@/stores/uiContributions'
 import { queryKeys } from '@/lib/queryKeys'
 import PluginInstallModal from '@/views/plugins/PluginInstallModal.vue'
+import RemoteFolderDialog from '@/components/project/RemoteFolderDialog.vue'
 import type { PluginManifest } from '@agentkeeper/sdk'
 
 const isDev = import.meta.env.DEV
@@ -24,6 +25,7 @@ const queryClient = useQueryClient()
 const taskCleanup = useTaskCleanup()
 let cleanupOfferListener: (() => void) | null = null
 let cleanupRuntimeStatus: (() => void) | null = null
+let cleanupSettingsChanged: (() => void) | null = null
 const RUNTIME_TOAST_ID = 'runtime-status'
 
 let cleanupOpenFile: (() => void) | null = null
@@ -96,6 +98,9 @@ onMounted(async () => {
 
   void window.agentkeeper.plugins.replayUiContributions().catch(console.error)
 
+  cleanupSettingsChanged = window.agentkeeper.settings.onChanged(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all() })
+  })
   cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus((status) => {
     if (status.state === 'reconnecting') return
     if (status.state === 'restarting') toast.loading(t('shell.runtime.restarting'), { id: RUNTIME_TOAST_ID })
@@ -133,6 +138,7 @@ onMounted(async () => {
 onUnmounted(() => {
   cleanupOfferListener?.()
   cleanupRuntimeStatus?.()
+  cleanupSettingsChanged?.()
   closeOpenFileReview()
   cleanupOpenFile?.()
   cleanupUiContribution?.()
@@ -146,6 +152,7 @@ onUnmounted(() => {
   <Toaster :theme="layoutStore.resolvedTheme" position="bottom-right" />
   <ProjectActionNotices />
   <TaskCleanupDialog />
+  <RemoteFolderDialog />
   <PluginInstallModal
     v-if="openFileManifest"
     :open="true"

@@ -5,13 +5,16 @@ import { FolderPlus, FolderOpen, Pencil, X } from '@/components/icons/app-icons'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { chooseFolder } from '@/composables/useFolderChooser'
+import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
 import { projectColor } from '@/lib/projectColor'
 import type { RecentProject } from '@shared/ipc-contract'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
-const { projects, add, remove, rename, create, isCreating, pickAndAdd } = useProjectsQuery()
+const { projects, remove, rename, create, isCreating, pickAndAdd } = useProjectsQuery()
+const { isRemote } = useRuntimeConnection()
 
 const error = ref<string | null>(null)
 
@@ -39,11 +42,16 @@ watch(
 )
 
 async function handleOpen() {
-  await pickAndAdd()
+  error.value = null
+  try {
+    await pickAndAdd()
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  }
 }
 
 async function browseParent() {
-  const picked = await window.agentkeeper.projects.pickFolder()
+  const picked = await chooseFolder('parent', newParentDir.value)
   if (picked) newParentDir.value = picked
 }
 
@@ -92,9 +100,9 @@ async function removeProject(project: RecentProject) {
       <div class="flex flex-col gap-4 py-1 max-h-[60vh]">
         <!-- Add / create actions -->
         <div class="flex gap-2">
-          <Button variant="outline" size="sm" class="gap-1.5" @click="handleOpen">
+          <Button variant="outline" size="sm" class="gap-1.5" data-testid="project-open" @click="handleOpen">
             <FolderOpen class="size-3.5" />
-            {{ t('shell.projects.openLocal') }}
+            {{ isRemote ? t('shell.projects.openRemote') : t('shell.projects.openLocal') }}
           </Button>
           <Button variant="outline" size="sm" class="gap-1.5" @click="browseParent">
             <FolderPlus class="size-3.5" />

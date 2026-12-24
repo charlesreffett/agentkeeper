@@ -97,7 +97,6 @@
   },
   "ipc": {
     "projectNameIsRequired": "Потрібно вказати назву проекту",
-    "sourceFolderMustBeADirectory": "Вихідна папка має бути каталогом",
     "directoryAlreadyExists": "Каталог уже існує: {projectPath}",
     "pluginDeveloperModeIsDisabled": "Режим розробника плагінів вимкнено",
     "pluginInstallationCancelled": "Встановлення плагіна скасовано",
@@ -111,7 +110,13 @@
     "fileOutsideProject": "Можна відкривати лише файли зареєстрованого проєкту або його робочих дерев.",
     "planNotFound": "План \"{planId}\" не знайдено.",
     "retentionMustBeAPositiveWhole": "Зберігання має бути позитивним цілим числом днів або нульовим",
-    "doesNotProvideAnAuthenticationAction": "{name} не забезпечує дію автентифікації."
+    "doesNotProvideAnAuthenticationAction": "{name} не забезпечує дію автентифікації.",
+    "folderPathRequired": "Введіть шлях до теки",
+    "folderPathMustBeAbsolute": "Введіть повний шлях, наприклад /home/you/src/project, а не {path}",
+    "folderIsNotADirectory": "{path} — це файл, а не тека",
+    "folderDoesNotExist": "{path} не існує на комп’ютері цього середовища виконання",
+    "folderIsNotReadable": "Цей обліковий запис не може відкрити {path}",
+    "folderPickerNeedsLocalRuntime": "Це вікно керує віддаленим середовищем виконання, тому теки цього комп’ютера використати не можна. Введіть шлях на віддаленому комп’ютері."
   },
   "orchestrator": {
     "restrictedDelegationTarget": "Батьківський чат з обмеженнями не може делегувати роботу іншому середовищу виконання, доки не забезпечено еквівалентний контроль дозволів.",

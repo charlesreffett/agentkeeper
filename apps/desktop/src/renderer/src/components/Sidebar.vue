@@ -38,6 +38,7 @@ import { openSettings } from '@/lib/settingsNavigation'
 import UsageLimitRing from '@/components/usage/UsageLimitRing.vue'
 import AttentionInbox from '@/components/AttentionInbox.vue'
 import UpdatesPill from '@/components/UpdatesPill.vue'
+import RuntimePill from '@/components/RuntimePill.vue'
 import { useUsageLimits } from '@/composables/useUsage'
 import { shortWindowLabel, tightestWindow } from '@/lib/usagePace'
 import { useSessionStore } from '@/stores/sessions'
@@ -233,6 +234,7 @@ function openAppSettings() {
 
     <SidebarFooter class="border-t border-sidebar-border">
       <SidebarMenu>
+        <RuntimePill />
         <UpdatesPill />
         <SidebarMenuItem>
           <SidebarMenuButton
