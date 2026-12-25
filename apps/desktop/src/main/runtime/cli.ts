@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import readline from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import {
   adminDisable,
@@ -9,12 +10,14 @@ import {
   adminList,
   ensurePrivateDirectory,
   formatStatus,
+  installRoot,
   installService,
   InvalidProfileError,
   launchdPlist,
   systemdAdminTemplate,
   systemdUserUnits,
   openControl,
+  outdatedProcess,
   PROTOCOL_VERSION,
   readStatus,
   resolveInstance,
@@ -25,6 +28,9 @@ import {
   serviceStatus,
   startInstalledService,
   uninstallService,
+  upgradeHold,
+  upgradeInstall,
+  UpgradeDeclinedError,
   type InstancePaths,
   type Launcher,
 } from '@agentkeeper/runtime'
@@ -54,12 +60,15 @@ Commands:
   run [--profile P]                     Run this account's runtime in the foreground
   connect --stdio [--profile P]         Bridge stdin/stdout to the runtime, starting it if needed (used over SSH)
   status [--profile P] [--json]         Show owner, profile, data folder, socket, pid, and protocol
+  start [--profile P]                   Start the runtime in the background (through its service if installed)
   stop [--profile P]                    Ask the running runtime to shut down
   service install|uninstall|status [--profile P]
   service print --out DIR [--bin PATH]  Write the unit files without installing them
                                         Manage the per-user systemd units (Linux) or LaunchAgent (macOS)
   admin enable|disable <user> [--linger]
   admin list                            As root: run a user's runtime from the system template agentkeeperd@.service
+  upgrade TARBALL [--yes] [--sha256 HEX] [--root DIR]
+                                        Replace this install, restart the runtimes that use it, and roll back on failure
   version                               Print the version and protocol
 
 Profiles give one account several runtimes (for example work and personal),
@@ -68,7 +77,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []
@@ -105,6 +114,8 @@ function fail(message: string, code = 1): never {
 }
 
 async function run(paths: InstancePaths): Promise<void> {
+  const held = upgradeHold(installRoot())
+  if (held) fail(held, 75)
   process.env[RUNTIME_ENV.userData] = paths.dataDir
   process.env[RUNTIME_ENV.socketPath] = paths.socketPath
   process.env[RUNTIME_ENV.profile] = paths.profile
@@ -138,8 +149,40 @@ function startDetached(paths: InstancePaths): Promise<void> {
   return Promise.resolve()
 }
 
+async function upgrade(tarball: string | undefined, args: Args): Promise<void> {
+  if (!tarball) fail('upgrade needs the path of an agentkeeperd-*.tar.gz file', 2) // i18n-ignore: operator CLI output
+  const rootFlag = args.flags.get('root')
+  const checksum = args.flags.get('sha256')
+  const root = typeof rootFlag === 'string' ? path.resolve(rootFlag) : installRoot()
+  if (!root) fail('this agentkeeperd is not a packaged install; pass --root DIR', 2) // i18n-ignore: operator CLI output
+  // An SSH session that drops halfway must not leave the install half replaced.
+  for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(signal, () => {})
+  process.stdout.on('error', () => {})
+  process.stderr.on('error', () => {})
+  const confirm = async (question: string) => {
+    const prompt = readline.createInterface({ input: process.stdin, output: process.stdout })
+    try { return /^y(es)?$/i.test((await prompt.question(`${question} [y/N] `)).trim()) } finally { prompt.close() }
+  }
+  try {
+    const { from, to } = await upgradeInstall({
+      tarball: path.resolve(tarball),
+      root,
+      yes: args.flags.has('yes'),
+      ...(typeof checksum === 'string' ? { sha256: checksum } : {}),
+      ...(process.stdin.isTTY ? { confirm } : {}),
+      log: (line) => process.stdout.write(`${line}\n`),
+    })
+    process.stdout.write(`upgraded ${root} from ${from} to ${to}\n`) // i18n-ignore: operator CLI output
+  } catch (error) {
+    fail(`upgrade: ${(error as Error).message}`, error instanceof UpgradeDeclinedError ? 5 : 1)
+  }
+}
+
 async function main(argv: string[]): Promise<void> {
   const args = parseArgs(argv)
+  // `upgrade` run by root hands over an account's environment this way: as
+  // variables of a process that is still root, LD_PRELOAD would run as root.
+  if (args.flags.has('env-stdin')) Object.assign(process.env, JSON.parse(fs.readFileSync(0, 'utf8')) as NodeJS.ProcessEnv)
   const [command, sub, target] = args.command
   if (!command || args.flags.has('help') || command === 'help') {
     process.stdout.write(`${USAGE}\n`)
@@ -149,6 +192,7 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(args.flags.has('json') ? `${JSON.stringify({ version: version(), protocol: PROTOCOL_VERSION })}\n` : `agentkeeperd ${version()} (protocol ${PROTOCOL_VERSION})\n`) // i18n-ignore: operator CLI output
     return
   }
+  if (command === 'upgrade') return upgrade(sub, args)
   if (command === 'admin') {
     if (process.getuid?.() !== 0) fail('admin commands must run as root (sudo agentkeeperd admin ...)', 2) // i18n-ignore: operator CLI output
     const linger = args.flags.has('linger')
@@ -181,6 +225,7 @@ async function main(argv: string[]): Promise<void> {
         input: process.stdin,
         output: process.stdout,
         start: () => startDetached(paths),
+        hold: () => upgradeHold(installRoot()),
         log: (line) => process.stderr.write(`agentkeeperd: ${line}\n`),
       })
       process.exit(code)
@@ -194,8 +239,22 @@ async function main(argv: string[]): Promise<void> {
         for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
         process.exit(3)
       }
-      process.stdout.write(args.flags.has('json') ? `${JSON.stringify({ running: true, ...status })}\n` : `${formatStatus(status)}\n`)
+      const outdated = outdatedProcess(status, installRoot())
+      process.stdout.write(args.flags.has('json') ? `${JSON.stringify({ running: true, ...status, outdated })}\n` : `${formatStatus(status)}\n`)
+      if (outdated) process.stderr.write(`warning: this runtime is older than the installed files: ${outdated}. Restart it with: agentkeeperd stop && agentkeeperd start${paths.profile === 'default' ? '' : ` (with --profile ${paths.profile})`}\n`) // i18n-ignore: operator CLI output
       for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
+      return
+    }
+    case 'start': {
+      if (!runningRuntime(paths)) {
+        const held = upgradeHold(installRoot())
+        if (held) fail(held, 75)
+        await startDetached(paths)
+        for (let i = 0; i < 300 && !runningRuntime(paths); i++) await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      const lock = runningRuntime(paths)
+      if (!lock) fail(`the runtime did not start; see ${paths.logFile}`) // i18n-ignore: operator CLI output
+      process.stdout.write(`running (pid ${lock.pid})\n`) // i18n-ignore: operator CLI output
       return
     }
     case 'stop': {
