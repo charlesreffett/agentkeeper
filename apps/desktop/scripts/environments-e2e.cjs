@@ -28,8 +28,8 @@ async function waitFor(page, fn, arg, timeout = 30_000) {
   const deadline = Date.now() + timeout
   let last
   while (Date.now() < deadline) {
-    last = await page.evaluate(fn, arg).catch((error) => ({ error: String(error) }))
-    if (last && !last.error) return last
+    last = await page.evaluate(fn, arg).catch((error) => ({ __failed: String(error) }))
+    if (last && !last.__failed) return last
     await new Promise((r) => setTimeout(r, 200))
   }
   throw new Error(`timed out waiting; last value ${JSON.stringify(last)}`)
@@ -199,6 +199,24 @@ async function main() {
     assert.equal((await destroyById(second)).environment.state, 'destroyed')
     assert.equal(docker('ps', '-aq', '--filter', `name=${second}`), '')
     pass('orphan', `${second} found through the recipe's list command and destroyed`)
+
+    const cli = (...args) => execFileSync(electron, [path.resolve(__dirname, '../out/main/agentkeeperd-cli.js'), 'env', ...args], { encoding: 'utf8', env: { ...env, ELECTRON_RUN_AS_NODE: '1', AGENTKEEPER_DATA_DIR: userData } })
+    assert.match(cli('list'), new RegExp(`${id}.*ready`))
+    assert.equal(JSON.parse(cli('connect', id, '--json')).id, id)
+    // Without --yes nothing is destroyed, and the exit code says so.
+    assert.throws(() => cli('destroy', id), (error) => error.status === 2 && /Nothing was destroyed/.test(error.stdout))
+    pass('cli', 'env list, connect, and destroy without --yes work against the running runtime')
+
+    // Idle suspend relies on this probe, so probing must not count as activity.
+    const remoteStatus = () => JSON.parse(docker('exec', '--user', 'dev', id, 'sh', '-c', '~/.agentkeeper/runtime/*/bin/agentkeeperd status --json').split('\n').pop())
+    const probe = () => page.evaluate((e) => window.agentkeeper.environments.previewDestroy(e), id)
+    assert.equal((await probe()).activeSessions, 0)
+    const before = remoteStatus()
+    await probe()
+    const after = remoteStatus()
+    assert(before.running && after.running)
+    assert.equal(after.seq, before.seq)
+    pass('activity-probe', `no active sessions; event seq stayed at ${after.seq}`)
 
     docker('exec', '--user', 'dev', id, 'sh', '-c', 'echo x > ~/work/unsaved.txt')
     await openSettings(page)
