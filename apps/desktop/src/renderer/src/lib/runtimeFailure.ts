@@ -6,6 +6,7 @@ export function runtimeFailureText(kind: RuntimeFailureKind): string {
     case 'auth': return t('settings.runtime.failures.auth')
     case 'host-key': return t('settings.runtime.failures.hostKey')
     case 'not-installed': return t('settings.runtime.failures.notInstalled')
+    case 'environment-stopped': return t('settings.runtime.failures.environmentStopped')
     case 'runtime-older': return t('settings.runtime.failures.runtimeOlder')
     case 'runtime-newer': return t('settings.runtime.failures.runtimeNewer')
   }

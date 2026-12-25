@@ -709,6 +709,7 @@
       "auth": "Le serveur a refusé votre connexion SSH. Chargez votre clé dans l’agent SSH ou vérifiez le nom d’utilisateur, puis réessayez.",
       "hostKey": "La clé d’hôte SSH du serveur n’est pas approuvée. Connectez-vous une fois depuis un terminal pour la vérifier et l’accepter, puis réessayez.",
       "notInstalled": "agentkeeperd est introuvable sur le serveur. Installez-le ou saisissez son chemin complet ci-dessous, puis réessayez.",
+      "environmentStopped": "L’environnement ne répond plus. Il est peut-être en veille ou détruit. Reprenez-le, puis réessayez, ou reconnectez-vous depuis Environnements.",
       "runtimeOlder": "Cet environnement est plus ancien que l’application et ne peut pas être utilisé. Mettez à niveau agentkeeperd sur le serveur, puis réessayez.",
       "runtimeNewer": "Cet environnement est plus récent que l’application. Mettez à jour AgentKeeper, puis réessayez."
     },

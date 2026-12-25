@@ -1838,7 +1838,7 @@ export interface ApprovalsChangedEvent {
 export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | 'resynced' | 'failed'
 
 /** Why the app stopped retrying: someone has to act before trying again helps. */
-export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'runtime-older' | 'runtime-newer'
+export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
 
 /** Pushed to the renderer when the connection to the runtime changes. */
 export interface RuntimeStatus {

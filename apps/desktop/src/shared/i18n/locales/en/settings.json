@@ -709,6 +709,7 @@
       "auth": "The server refused your SSH login. Load your key into the SSH agent or check the user name, then retry.",
       "hostKey": "The server’s SSH host key is not trusted. Connect once in a terminal to check and accept it, then retry.",
       "notInstalled": "agentkeeperd was not found on the server. Install it, or enter its full path below, then retry.",
+      "environmentStopped": "The environment stopped answering. It may be suspended or destroyed. Resume it, then retry, or connect to it again from Environments.",
       "runtimeOlder": "This runtime is older than the app and cannot be used. Upgrade agentkeeperd on the server, then retry.",
       "runtimeNewer": "This runtime is newer than the app. Update AgentKeeper, then retry."
     },

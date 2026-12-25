@@ -31,7 +31,7 @@ export class RuntimeIdentityError extends Error {
   override name = 'RuntimeIdentityError'
 }
 
-export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'runtime-older' | 'runtime-newer'
+export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
 
 /** Trying again without a change on either side gives the same result, so the client stops and waits for reconnectNow(). */
 export class RuntimePermanentError extends Error {

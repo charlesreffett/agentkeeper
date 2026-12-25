@@ -8,7 +8,8 @@ import { PROTOCOL_VERSION, RUNTIME_METHODS, type RuntimeStatusInfo, type Subscri
 import { LOCK_FILE, readTokenFile } from '../socket'
 import type { SessionCount } from './upgrade'
 
-const CLI_CLIENT = 'agentkeeperd-cli'
+/** How `agentkeeperd status` and the other commands introduce themselves; not someone using the runtime. */
+export const CLI_CLIENT = 'agentkeeperd-cli'
 
 export function runningRuntime(paths: InstancePaths): RuntimeLockInfo | null {
   return readRuntimeLock(path.join(paths.runtimeDir, LOCK_FILE))

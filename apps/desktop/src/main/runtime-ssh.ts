@@ -23,6 +23,8 @@ export interface SshRuntimeOptions {
   onStatus: (status: RuntimeStatus) => void
   /** Test seam: the program to run instead of the system `ssh`. */
   sshCommand?: string
+  /** Test seam. */
+  backoff?: { initialMs: number; maxMs: number }
 }
 
 /**
@@ -69,6 +71,12 @@ export function classifySshFailure(error: unknown, connectedBefore: boolean): un
   return error
 }
 
+// A booting environment can refuse the key, or lack its home folder, for a moment.
+const ENVIRONMENT_REFUSALS = 6
+// Unlike a server, an environment may be gone for good. With the backoff below
+// this is 10 to 20 minutes; counting attempts leaves out time spent asleep.
+const ENVIRONMENT_ATTEMPTS = 25
+
 /** A runtime on another machine (or another account), reached through `ssh … agentkeeperd connect --stdio`. */
 export class SshRuntime {
   readonly client: RuntimeClient
@@ -77,6 +85,8 @@ export class SshRuntime {
   private starting = true
   private ready: BridgeReady | null = null
   private lastError: string | null = null
+  private failedDials = 0
+  private refusals = 0
 
   constructor(private readonly options: SshRuntimeOptions) {
     this.client = new RuntimeClient({
@@ -86,7 +96,7 @@ export class SshRuntime {
           args: sshArgs(options.connection),
           timeoutMs: 60_000,
           onStderr: (line) => console.warn(`[runtime-ssh] ${line}`),
-        }).catch((error: unknown) => { throw classifySshFailure(error, this.connectedOnce) })
+        }).catch((error: unknown) => { throw this.classify(error) })
         this.ready = dialed.ready
         return dialed
       },
@@ -96,7 +106,7 @@ export class SshRuntime {
       onSnapshot: (snapshot, seq) => options.onSnapshot(snapshot as RuntimeSnapshot, seq, !this.connectedOnce),
       onStateChange: (state, detail) => this.onState(state, detail?.error),
       // A remote host that is down stays down for a while; don't hammer it.
-      backoff: { initialMs: 500, maxMs: 30_000 },
+      backoff: options.backoff ?? { initialMs: 500, maxMs: 30_000 },
       waitForConnectionMs: 30_000,
       heartbeat: { intervalMs: 30_000, timeoutMs: 30_000 },
     })
@@ -130,6 +140,8 @@ export class SshRuntime {
   }
 
   retry(): void {
+    this.failedDials = 0
+    this.refusals = 0
     this.client.reconnectNow()
   }
 
@@ -137,11 +149,24 @@ export class SshRuntime {
     this.client.stop()
   }
 
+  private classify(error: unknown): unknown {
+    const failure = classifySshFailure(error, this.connectedOnce)
+    if (!this.options.connection.environment) return failure
+    this.failedDials++
+    if (failure instanceof RuntimePermanentError) {
+      return failure.kind !== 'host-key' && ++this.refusals < ENVIRONMENT_REFUSALS ? error : failure
+    }
+    this.refusals = 0
+    return this.failedDials < ENVIRONMENT_ATTEMPTS ? failure : new RuntimePermanentError(error instanceof Error ? error.message : String(error), 'environment-stopped')
+  }
+
   private onState(state: RuntimeConnectionState, error?: Error): void {
     if (error) this.lastError = error.message
     if (state === 'connected') {
       this.lastError = null
       this.connectedOnce = true
+      this.failedDials = 0
+      this.refusals = 0
       if (!this.starting) this.options.onStatus({ state: 'connected' })
     } else if (state === 'failed') {
       const failure = error instanceof RuntimePermanentError ? error.kind : undefined

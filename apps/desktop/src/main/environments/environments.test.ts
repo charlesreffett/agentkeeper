@@ -277,6 +277,18 @@ describe('installing agentkeeperd', () => {
     await expect(remote.ensureRuntime(ID, ssh, signal)).rejects.toThrow('agentkeeperd-1.2.3-linux-x64.tar.gz')
   })
 
+  it('counts connected clients whether or not status lists its own connection', async () => {
+    const clients = async (names: string[]) => {
+      const { remote } = make(() => ({ stdout: JSON.stringify({ running: true, seq: 1, clients: names.map((name) => ({ name })) }) }))
+      vi.spyOn(remote as unknown as { runtimeActivity(): Promise<unknown> }, 'runtimeActivity').mockResolvedValue({ activeSessions: 0, devices: 0 })
+      return (await remote.activity(ID, ssh, 'agentkeeperd')).clients
+    }
+    expect(await clients(['agentkeeperd-cli'])).toBe(0)
+    expect(await clients(['agentkeeperd-cli', 'desktop'])).toBe(1)
+    expect(await clients([])).toBe(0)
+    expect(await clients(['desktop'])).toBe(1)
+  })
+
   it('does not retry a wrong host key', async () => {
     let calls = 0
     const remote = new SshEnvironmentRemote({ root: dir, userData: dir, version: '1', packaged: true, sshWaitMs: 60_000, ssh: async () => { calls++; throw new HostKeyMismatchError('x') } })

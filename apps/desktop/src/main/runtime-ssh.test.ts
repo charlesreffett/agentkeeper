@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BridgeFailedError, RuntimePermanentError } from '@agentkeeper/runtime'
 import type { RuntimeStatus } from '../shared/runtime-protocol'
+import { configureRuntimeEnvironment } from './runtime/environment'
 import { classifySshFailure, sshArgs, SshRuntime } from './runtime-ssh'
 
 const kind = (message: string, exitCode: number, connectedBefore = false) => {
@@ -58,5 +59,50 @@ describe.skipIf(process.platform === 'win32')('SshRuntime', () => {
     runtime.retry()
     await vi.waitFor(() => expect(statuses).toHaveLength(2), 5_000)
     expect(attempts()).toBe(2)
+  })
+
+  describe('to a disposable environment', () => {
+    /** ssh fails with the given messages in turn, then keeps repeating the last one. */
+    function failing(messages: string[]) {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-ssh-'))
+      configureRuntimeEnvironment({ info: { version: 'test', packaged: false }, paths: { userData: dir, temp: dir } })
+      const calls = path.join(dir, 'calls')
+      const ssh = path.join(dir, 'ssh')
+      const cases = messages.map((message, i) => `${i === messages.length - 1 ? '*' : i + 1}) echo '${message}' >&2;;`)
+      fs.writeFileSync(ssh, `#!/bin/sh\necho x >> '${calls}'\ncase $(wc -l < '${calls}' | tr -d ' ') in\n${cases.join('\n')}\nesac\nexit 255\n`, { mode: 0o755 })
+      const statuses: RuntimeStatus[] = []
+      const runtime = new SshRuntime({
+        connection: { kind: 'ssh', target: 'ssh://dev@127.0.0.1:1', environment: { id: 'ak-0123456789ab', identity: 'agentkeeper' } },
+        capabilities: [], topics: ['*'], onEvent: () => {}, onSnapshot: () => {}, onStatus: (status) => statuses.push(status), sshCommand: ssh, backoff: { initialMs: 1, maxMs: 2 },
+      })
+      cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }), () => { void runtime.stop() })
+      return { runtime, statuses, attempts: () => fs.readFileSync(calls, 'utf8').trim().split('\n').length }
+    }
+    const refused = 'connect to host 127.0.0.1 port 1: Connection refused'
+    const denied = 'dev@127.0.0.1: Permission denied (publickey).'
+
+    it('waits out a boot that refuses the key at first, but not a key that stays refused', async () => {
+      const { runtime, statuses, attempts } = failing([denied, denied, refused, denied])
+      expect(await runtime.start()).toBe(false)
+      expect(statuses).toMatchObject([{ state: 'failed', failure: 'auth' }])
+      expect(attempts()).toBe(9)
+    })
+
+    it('refuses another host key at once', async () => {
+      const { runtime, statuses, attempts } = failing(['Host key verification failed.'])
+      expect(await runtime.start()).toBe(false)
+      expect(statuses).toMatchObject([{ state: 'failed', failure: 'host-key' }])
+      expect(attempts()).toBe(1)
+    })
+
+    it('stops redialing one that is gone, and starts over on retry()', async () => {
+      const { runtime, statuses, attempts } = failing([refused])
+      expect(await runtime.start()).toBe(false)
+      expect(statuses).toMatchObject([{ state: 'failed', failure: 'environment-stopped' }])
+      expect(attempts()).toBe(25)
+      runtime.retry()
+      await vi.waitFor(() => expect(attempts()).toBe(50), 10_000)
+    })
   })
 })
