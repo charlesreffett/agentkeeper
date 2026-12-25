@@ -322,6 +322,16 @@ describe('plugin placement', () => {
     expect(await app.record()).toMatchObject({ status: 'inactive', enabled: false, source: 'dev' })
   }, 60_000)
 
+  it('answers a view that asks while a new connection is still being read', async () => {
+    const server = await machine('server')
+    const app = await desktop({ machine: server, local: false, label: 'server' })
+    await app.install(pack({ placement: 'runtime' }))
+    await app.manager.runtimeChanged()
+    const reading = app.manager.runtimeConnected()
+    await expect(app.where()).resolves.toMatchObject({ projects: ['/server/project'] })
+    await reading
+  }, 60_000)
+
   it('drops contributions the previous connection left behind', async () => {
     const server = await machine('server')
     const app = await desktop({ machine: server, local: false, label: 'server' })

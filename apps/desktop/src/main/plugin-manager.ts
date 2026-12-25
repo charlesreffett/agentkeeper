@@ -506,6 +506,7 @@ export class PluginManager {
 
   /** Runs `action` on every side whose copy is in use. */
   private async onEach(pluginId: string, action: { runtime(): Promise<unknown>; client(): Promise<unknown> }): Promise<void> {
+    await this.syncing
     const there = this.runtimePlugins.has(pluginId)
     const here = await this.deps.store.registryGet(pluginId)
     if (!there && !here) throw new Error(this.deps.library.get(pluginId) ? this.missingMessage(pluginId) : t('errors.pluginManager.pluginNotFound', { pluginId }))
@@ -572,6 +573,8 @@ export class PluginManager {
   }
 
   async invoke(pluginId: string, commandId: string, args: unknown): Promise<unknown> {
+    // A view that reloads with a new connection asks before the plugins on it are known.
+    await this.syncing
     if (this.runtimePlugins.has(pluginId)) {
       const answer = await this.deps.runtime.invoke(pluginId, commandId, args)
       if (answer.handled) return answer.result
@@ -581,13 +584,15 @@ export class PluginManager {
     throw new Error(t('errors.ipc.providerNotAvailable'))
   }
 
-  rendererBundle(pluginId: string, viewId: string): Promise<{ script: string }> {
+  async rendererBundle(pluginId: string, viewId: string): Promise<{ script: string }> {
+    await this.syncing
     return this.runtimePlugins.has(pluginId)
       ? this.deps.runtime.rendererBundle(pluginId, viewId)
       : this.deps.engine.rendererBundle(pluginId, viewId)
   }
 
-  getConfig(pluginId: string): Promise<Record<string, unknown>> {
+  async getConfig(pluginId: string): Promise<Record<string, unknown>> {
+    await this.syncing
     return this.runtimePlugins.has(pluginId) ? this.deps.runtime.getConfig(pluginId) : this.deps.engine.config(pluginId)
   }
 
@@ -603,6 +608,7 @@ export class PluginManager {
   private combinedWorkItems(): WorkItemRegistryFull {
     const { workItems: local, runtime } = this.deps
     const route = (op: PluginService.WorkItemOperation) => async (...args: unknown[]) => {
+      await this.syncing
       const target = args[0]
       const source = typeof target === 'string' ? target : (target as { sourceId?: string } | undefined)?.sourceId
       if (source !== undefined && this.runtimePlugins.has(source)) {
@@ -617,6 +623,7 @@ export class PluginManager {
       unregister: register,
       list: async (sourceId?: string) => {
         if (sourceId !== undefined) return route('list')(sourceId)
+        await this.syncing
         const asked = this.runtimePlugins.size > 0 && this.deps.connection().connected
         const [answer, here] = await Promise.all([asked ? runtime.workItems('list', []) : null, local.list()])
         const there = answer?.handled ? answer.result as typeof here : []
