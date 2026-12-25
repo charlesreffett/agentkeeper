@@ -72,6 +72,8 @@ export function useRemoteDevices() {
     queryKey: queryKeys.remote.devices(),
     queryFn: () => window.agentkeeper.remote.listDevices(),
     refetchInterval: POLL_MS,
+    // While someone pairs, they are looking at the other device.
+    refetchIntervalInBackground: true,
   })
   const pair = useMutation({
     mutationFn: (input: CreatePairingCodeInput) =>
