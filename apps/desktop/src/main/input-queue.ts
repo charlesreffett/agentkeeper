@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Attachment, QueuedMessage } from '../shared/ipc-contract'
+import type { AccessLevel, Attachment, QueuedMessage } from '../shared/ipc-contract'
 
 export type QueuedUserInput = {
   type: 'user'
@@ -22,11 +22,14 @@ export interface QueueEntry {
   /** Prepared message handed to the harness; memory only, rebuilt from
    *  text + attachments when a held entry is sent. */
   message: QueuedUserInput | null
+  /** Written by a limited device: never delivered to a session that has been
+   *  given more access than this since. Null for the owner's own messages. */
+  maxAccess: AccessLevel | null
 }
 
 export type PersistedQueueEntry = Pick<
   QueueEntry,
-  'id' | 'agentLocalId' | 'sessionLocalId' | 'text' | 'attachments' | 'createdAt' | 'position'
+  'id' | 'agentLocalId' | 'sessionLocalId' | 'text' | 'attachments' | 'createdAt' | 'position' | 'maxAccess'
 >
 
 export interface QueuePersistence {
@@ -34,6 +37,7 @@ export interface QueuePersistence {
   insert(entry: PersistedQueueEntry): void
   updateText(id: string, text: string): void
   updatePosition(id: string, position: number): void
+  updateMaxAccess(id: string, maxAccess: AccessLevel | null): void
   delete(id: string): void
 }
 
@@ -65,6 +69,7 @@ export class InputQueueStore {
     text: string
     attachments?: Attachment[]
     state: QueueEntry['state']
+    maxAccess?: AccessLevel | null
   }): QueueEntry {
     this.ensureLoaded()
     const id = input.id ?? randomUUID()
@@ -79,6 +84,7 @@ export class InputQueueStore {
       state: input.state,
       deliveryId: id,
       message: null,
+      maxAccess: input.maxAccess ?? null,
     }
     // Persist first: a failed insert must not leave an entry only in memory.
     this.persistence.insert({
@@ -89,6 +95,7 @@ export class InputQueueStore {
       attachments: entry.attachments,
       createdAt: entry.createdAt,
       position: entry.position,
+      maxAccess: entry.maxAccess,
     })
     this.entries.set(id, entry)
     this.changed(entry)
@@ -128,6 +135,13 @@ export class InputQueueStore {
     entry.text = text
     this.persistence.updateText(id, text)
     this.changed(entry)
+  }
+
+  setMaxAccess(id: string, maxAccess: AccessLevel | null): void {
+    const entry = this.get(id)
+    if (!entry || entry.maxAccess === maxAccess) return
+    entry.maxAccess = maxAccess
+    this.persistence.updateMaxAccess(id, maxAccess)
   }
 
   /** Move one entry ahead of this agent's other messages without disturbing

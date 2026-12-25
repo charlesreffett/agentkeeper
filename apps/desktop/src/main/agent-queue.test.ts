@@ -55,6 +55,7 @@ vi.mock('./input-queue-db', () => ({
     insert: (row: { id: string }) => { h.rows.set(row.id, row) },
     updateText: (id: string, text: string) => { const row = h.rows.get(id) as { text: string } | undefined; if (row) row.text = text },
     updatePosition: (id: string, position: number) => { const row = h.rows.get(id) as { position: number } | undefined; if (row) row.position = position },
+    updateMaxAccess: (id: string, maxAccess: string | null) => { const row = h.rows.get(id) as { maxAccess: string | null } | undefined; if (row) row.maxAccess = maxAccess },
     delete: (id: string) => { h.rows.delete(id) },
   },
 }))
@@ -88,8 +89,9 @@ import { spawnPty } from './terminal'
 import { resumeInChat, resumeInTerminal, terminalOwners } from './session-terminal'
 import { homedir } from 'node:os'
 
-import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, steerInput, steerQueued, startSession, updateQueued, getActiveSession, broadcastStatus } from './agent'
+import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, sendQueuedNow, setPermissionMode, steerInput, steerQueued, startSession, updateQueued, getActiveSession, broadcastStatus } from './agent'
 import { subscribe as subscribeRuntimeEvents } from './runtime/events'
+import { withAccessCeiling } from './access-ceiling'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 
 subscribeRuntimeEvents(forwardRuntimeEvent)
@@ -98,7 +100,8 @@ subscribeRuntimeEvents(forwardRuntimeEvent)
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly
  *  like the Agent SDK and reports consumption through command_lifecycle. */
 class FakeHarness {
-  readonly id = 'fake'
+  id = 'fake'
+  getPermissionModes?: () => Promise<Array<{ value: string; label: string; isDefault?: boolean }>>
   async probeAvailability() { return { available: true } }
   readonly capabilities: { inputDelivery: 'next-step' | 'next-turn' }
   readonly received: string[] = []
@@ -932,5 +935,94 @@ describe('native terminal continuity', () => {
     Object.assign(h.agents.get('invalid')!, agent)
     await expect(resumeInTerminal('invalid')).rejects.toThrow()
     expect(spawnPty).not.toHaveBeenCalled()
+  })
+})
+
+describe('callers with an access ceiling', () => {
+  const refused = expect.objectContaining({ status: 403 })
+  const device = <T,>(run: () => T) => withAccessCeiling('ask', run)
+
+  async function launch(id: string, permissionMode?: string, extra: object = {}) {
+    const harness = new FakeHarness('next-turn')
+    harness.id = 'claude-code'
+    harness.getPermissionModes = async () => [
+      { value: 'bypassPermissions', label: 'Full', isDefault: true }, { value: 'manual', label: 'Ask' }, { value: 'acceptEdits', label: 'Edits' },
+    ]
+    h.harness = harness
+    await startSession({ localId: id, projectPath: '/tmp/project', initialPrompt: 'first', ...(permissionMode ? { permissionMode } : {}), ...extra } as never)
+    await flush()
+    return harness
+  }
+
+  it('starts only sessions within the ceiling, counting the harness default', async () => {
+    await expect(device(() => launch('ac-full', 'bypassPermissions'))).rejects.toEqual(refused)
+    await expect(device(() => launch('ac-default'))).rejects.toEqual(refused)
+    await expect(device(() => launch('ac-edits', 'acceptEdits'))).rejects.toEqual(refused)
+    await expect(device(() => launch('ac-unknown', 'mystery'))).rejects.toEqual(refused)
+    await expect(device(() => launch('ac-agency', 'manual', { agencyId: 'team' }))).rejects.toEqual(refused)
+    expect(h.sessions.has('ac-full')).toBe(false)
+    expect((await device(() => launch('ac-ask', 'manual'))).received).toEqual(['first'])
+  })
+
+  it('cannot reach, resume, or steer a full-access session', async () => {
+    const harness = await launch('ac-owner', 'bypassPermissions')
+    await sendInput('ac-owner', 'mine')
+    const [mine] = listQueued('ac-owner')
+    await expect(device(() => sendInput('ac-owner', 'x'))).rejects.toEqual(refused)
+    await expect(device(() => steerInput('ac-owner', 'x'))).rejects.toEqual(refused)
+    await expect(device(() => updateQueued(mine!.id, 'x'))).rejects.toEqual(refused)
+    await expect(device(() => steerQueued(mine!.id))).rejects.toEqual(refused)
+    await expect(device(() => sendQueuedNow('ac-owner'))).rejects.toEqual(refused)
+    expect(listQueued('ac-owner').map((m) => m.text)).toEqual(['mine'])
+    expect(harness.received).toEqual(['first'])
+
+    await interruptSession('ac-owner')
+    await flush()
+    await expect(device(() => sendInput('ac-owner', 'x'))).rejects.toEqual(refused)
+    await expect(device(() => resumeSession('ac-owner'))).rejects.toEqual(refused)
+    expect(harness.received).toEqual(['first'])
+  })
+
+  it('cannot raise a session, and a refused change leaves it running as it was', async () => {
+    await launch('ac-raise', 'manual')
+    const live = getActiveSession('ac-raise')!
+    live.status = 'idle'
+    await expect(device(() => setPermissionMode('ac-raise', 'bypassPermissions'))).rejects.toEqual(refused)
+    expect(getActiveSession('ac-raise')).toBe(live)
+    expect(live.abortController.signal.aborted).toBe(false)
+    expect(h.sessions.get('ac-raise')!.permissionMode).toBe('manual')
+  })
+
+  it('keeps a queued message back when the owner raises the session later', async () => {
+    await launch('ac-queue', 'manual')
+    await device(() => sendInput('ac-queue', 'from the device'))
+    await sendInput('ac-queue', 'edited by the device')
+    await device(() => updateQueued(listQueued('ac-queue')[1]!.id, 'changed'))
+    expect([...h.rows.values()].map((r) => (r as { maxAccess: string }).maxAccess)).toEqual(['ask', 'ask'])
+    await interruptSession('ac-queue')
+    await flush()
+    h.sessions.get('ac-queue')!.permissionMode = 'bypassPermissions'
+
+    const harness = await launch('ac-other', 'manual')
+    harness.received.length = 0
+    await sendInput('ac-queue', 'from the owner')
+    await flush()
+    expect(harness.received).toEqual(['from the owner'])
+    expect(listQueued('ac-queue').map((m) => [m.text, m.state])).toEqual([['from the device', 'held'], ['changed', 'held']])
+
+    await sendQueuedNow('ac-queue', { adopt: true })
+    harness.endTurn()
+    await flush()
+    expect(harness.received).toEqual(['from the owner', 'from the device'])
+  })
+
+  it('treats a worker as its parent, which receives its report', async () => {
+    await launch('ac-parent', 'bypassPermissions')
+    await launch('ac-child', 'manual')
+    h.sessions.get('ac-child')!.parentSessionId = 'ac-parent'
+    await expect(device(() => sendInput('ac-child', 'x'))).rejects.toEqual(refused)
+    h.sessions.get('ac-parent')!.permissionMode = 'manual'
+    getActiveSession('ac-parent')!.permissionMode = 'manual' as never
+    await expect(device(() => sendInput('ac-child', 'x'))).resolves.toBeUndefined()
   })
 })

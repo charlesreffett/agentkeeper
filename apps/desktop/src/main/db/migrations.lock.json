@@ -150,6 +150,14 @@
       "checksum": "8f92b54d89fa41db68ebdf29cae503caae5beb5543829d1e1661a55e254be107",
       "file": "core-migrations/020_runtime_event_log.ts",
       "sha256": "093789c0ef66326291958c9ac020283fd511847de902bb4023f3b735711cf079"
+    },
+    {
+      "id": 21,
+      "name": "remote-devices",
+      "epoch": 1,
+      "checksum": "d9209b3b8683df5ad830c8d16b2063aeae3650d37862ab1fd4d02221bf6bbc4f",
+      "file": "core-migrations/021_remote_devices.ts",
+      "sha256": "2e2d0837ec20b7bc6558897593cb824b0d85c2599d949931a715fa5343fc1436"
     }
   ],
   "bridges": [

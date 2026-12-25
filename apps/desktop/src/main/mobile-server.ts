@@ -1,25 +1,27 @@
-import { kokoroService, kokoroEndpoint } from './voice/kokoro-service'
 import { once } from 'node:events'
 import type http from 'node:http'
 import type { Duplex } from 'node:stream'
+import { RpcError } from '@agentkeeper/runtime'
 import { runtimeInfo } from './runtime/environment'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { PermissionMode, RemoteAuditResult, RemoteScope, RemoteToken, RoleEffort } from '../shared/ipc-contract'
 import { speakable } from '../shared/speakable'
 import { isSubagentProse, liveActivityLabel } from './mobile-timeline'
+import { DEVICE_PATH } from './remote/device-protocol'
+import { closeDeviceConnections, startDevicePushes, upgradeDevice } from './remote/device-server'
+import { listDevices } from './remote/devices'
 import { RemoteEndpoint } from './remote/endpoint'
 import { RemoteError } from './remote/errors'
 import type { ListenerHandlers, RequestContext } from './remote/listener'
+import { hasLiveCode } from './remote/pairing'
 import { acceptsProtocol, connectionCapabilities, parseAttachments } from './remote/protocol'
-import { remoteService as service } from './remote/service-client'
-import { onTokenRevoked, remoteTokens } from './remote/tokens-client'
-import { onRuntimeEvent, runtimeModule } from './runtime-link'
-import type * as ClientFacade from './runtime/client-facade'
-import { clientSettings } from './client-settings'
+import * as service from './remote/service'
+import * as remoteTokens from './remote/tokens'
+import { getActiveSessionsBySessionLocalId } from './agent'
+import { desktopVoice } from './remote/desktop-port'
+import { subscribe as onRuntimeEvent } from './runtime/events'
 import { t } from './translate'
-import { VoiceError } from './voice/registry'
 
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
 const subscribers = new Map<string, Set<WebSocket>>()
 
 // Reserved subscription topic for clients watching the whole session list
@@ -72,28 +74,21 @@ interface Route {
 const ok = { ok: true }
 
 const ROUTES: Route[] = [
-  { method: 'GET', path: /^\/api\/voice\/kokoro$/, run: () => kokoroService.status() },
+  { method: 'GET', path: /^\/api\/voice\/kokoro$/, run: () => desktopVoice.kokoroStatus() },
   {
     method: 'POST', path: /^\/api\/voice\/kokoro$/, status: 202,
     run: async ({ body, res }) => {
       const { action } = await body()
-      if (action === 'use') {
-        const status = await kokoroService.status()
-        if (status.busy || status.state !== 'running' || status.message) {
-          send(res, 409, { error: t('settings.voice.kokoro.notReady') }); return
-        }
-        const voice = clientSettings.get().voice
-        clientSettings.set({ voice: { ...voice, ttsEngineId: 'kokoro', engines: {
-          ...voice.engines, kokoro: { ...voice.engines.kokoro, endpoint: kokoroEndpoint, model: 'kokoro' },
-        } } })
-        return status
-      }
-      if (action !== 'setup' && action !== 'start' && action !== 'stop') {
+      if (action !== 'setup' && action !== 'start' && action !== 'stop' && action !== 'use') {
         send(res, 400, { error: 'Invalid Kokoro action' }); return
       }
-      // Setup can take minutes; return immediately and let the client poll.
-      void kokoroService.action(action)
-      return kokoroService.status()
+      try {
+        return await desktopVoice.kokoroAction(action)
+      } catch (error) {
+        const message = voiceMessage(error)
+        if (!message) throw error
+        send(res, 409, { error: message })
+      }
     },
   },
   { method: 'POST', path: /^\/api\/voice\/synthesize$/, run: ({ req, res }) => synthesize(req, res) },
@@ -208,6 +203,16 @@ const ROUTES: Route[] = [
   },
 ]
 
+/** Text a speech engine wrote for users, or null for errors that may carry a URL or provider response. */
+function voiceMessage(error: unknown): string | null {
+  return error instanceof RpcError && error.data?.name === 'VoiceError' ? error.message : null
+}
+
+function sendVoiceError(res: http.ServerResponse, error: unknown, fallback: string): void {
+  if (error instanceof RemoteError) send(res, error.status, { error: error.message })
+  else send(res, 400, { error: voiceMessage(error) ?? fallback })
+}
+
 async function synthesize(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   const controller = new AbortController()
   res.once('close', () => controller.abort())
@@ -223,21 +228,14 @@ async function synthesize(req: http.IncomingMessage, res: http.ServerResponse): 
     }
     const { text: spoken } = JSON.parse(Buffer.concat(data).toString())
     if (typeof spoken !== 'string' || !spoken.trim() || spoken.length > 4000) throw Error()
-    const { registry } = await import('./voice')
-    const { engine, cfg } = await registry.resolve('tts', clientSettings.get().voice)
-    if (engine.descriptor.runsIn === 'renderer') {
-      send(res, 400, { error: 'Choose a server speech engine on the desktop.' })
-      return
-    }
-    for await (const chunk of engine.synthesize(spoken, { ...cfg, signal: controller.signal })) {
+    for await (const chunk of desktopVoice.synthesize(spoken, controller.signal)) {
       if (!res.headersSent) res.setHeader('Content-Type', chunk.mime)
       if (!res.write(Buffer.from(chunk.bytes))) await once(res, 'drain', { signal: controller.signal })
     }
     res.end()
   } catch (err) {
     if (res.headersSent) res.destroy()
-    else if (!res.destroyed)
-      send(res, 400, { error: err instanceof VoiceError ? err.message : t('errors.voice.synthesisFailed') })
+    else if (!res.destroyed) sendVoiceError(res, err, t('errors.voice.synthesisFailed'))
   }
 }
 
@@ -255,13 +253,9 @@ async function transcribeUpload(req: http.IncomingMessage, res: http.ServerRespo
       }
       chunks.push(chunk)
     }
-    const { transcribe } = await import('./voice')
-    send(res, 200, await transcribe(new Uint8Array(Buffer.concat(chunks)).buffer, controller.signal))
+    send(res, 200, await desktopVoice.transcribe(new Uint8Array(Buffer.concat(chunks)), controller.signal))
   } catch (err) {
-    if (!res.destroyed)
-      send(res, 400, {
-        error: err instanceof VoiceError ? err.message : t('errors.voice.transcriptionFailed'),
-      })
+    if (!res.destroyed) sendVoiceError(res, err, t('errors.voice.transcriptionFailed'))
   }
 }
 
@@ -280,10 +274,10 @@ function auditResult(status: number): RemoteAuditResult {
 async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse, context: RequestContext): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const action = `${req.method} ${url.pathname}`
-  const token = await remoteTokens.authenticate(req.headers.authorization, 'mobile')
-  res.once('close', () => void remoteTokens.recordAudit({
+  const token = remoteTokens.authenticate(req.headers.authorization, 'mobile')
+  res.once('close', () => remoteTokens.recordAudit({
     tokenId: token?.id ?? null, client: 'mobile', action, result: auditResult(res.statusCode), address: context.clientAddress,
-  }).catch((error: unknown) => console.warn('[mobile-server] audit failed:', error)))
+  }))
   console.log(`[mobile-server] ${action}`)
   if (!token) {
     console.warn(`[mobile-server] 401 unauthorized: ${action}`)
@@ -318,7 +312,7 @@ function acceptSocket(ws: WebSocket, token: RemoteToken): void {
     try {
       const msg = JSON.parse(String(data)) as { type?: string; sessionId?: string }
       if (msg.type === 'subscribe' && msg.sessionId) {
-        void subscribe(ws, msg.sessionId).catch((error: unknown) => console.warn('[mobile-server] subscribe failed:', error))
+        subscribe(ws, msg.sessionId)
       }
     } catch (err) {
       console.warn('[mobile-server] ws malformed message:', err)
@@ -332,7 +326,7 @@ function acceptSocket(ws: WebSocket, token: RemoteToken): void {
   })
 }
 
-async function subscribe(ws: WebSocket, topic: string): Promise<void> {
+function subscribe(ws: WebSocket, topic: string): void {
   let set = subscribers.get(topic)
   if (!set) {
     set = new Set()
@@ -341,12 +335,12 @@ async function subscribe(ws: WebSocket, topic: string): Promise<void> {
   set.add(ws)
   if (topic === SESSIONS_TOPIC) return
   if (topic === HARNESS_UPDATES_TOPIC) {
-    const snapshot = await service.getHarnessUpdatesState()
+    const snapshot = service.getHarnessUpdatesState()
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'harness-updates', ...snapshot }))
     return
   }
   // Replay buffered events for any currently-active agents in this session
-  for (const session of await clientFacade.activeSessionEvents(topic)) {
+  for (const session of getActiveSessionsBySessionLocalId(topic)) {
     for (const message of session.events) {
       if (ws.readyState !== ws.OPEN) return
       if (isSubagentProse(message)) continue
@@ -366,7 +360,9 @@ const handlers: ListenerHandlers = {
   },
   upgrade(req, socket, head, context) {
     // Not parsed with URL, which throws on paths like `//`.
-    if (req.url?.split('?')[0] !== '/ws') { socket.destroy(); return }
+    const target = req.url?.split('?')[0]
+    if (target === DEVICE_PATH) { upgradeDevice(req, socket, head, context, mobileEndpoint.status.fingerprint); return }
+    if (target !== '/ws') { socket.destroy(); return }
     void upgradeSocket(req, socket, head, context).catch((error: unknown) => {
       console.error('[mobile-server] ws upgrade failed:', error)
       socket.destroy()
@@ -375,17 +371,17 @@ const handlers: ListenerHandlers = {
 }
 
 async function upgradeSocket(req: http.IncomingMessage, socket: Duplex, head: Buffer, context: RequestContext): Promise<void> {
-  const token = await remoteTokens.authenticate(req.headers.authorization, 'mobile')
+  const token = remoteTokens.authenticate(req.headers.authorization, 'mobile')
   const requestedProtocol = req.headers['x-agentkeeper-protocol']
   const compatible = acceptsProtocol(typeof requestedProtocol === 'string' ? requestedProtocol : requestedProtocol ? '' : undefined)
   const allowed = token?.scopes.includes('read') === true && compatible
-  void remoteTokens.recordAudit({
+  remoteTokens.recordAudit({
     tokenId: token?.id ?? null,
     client: 'mobile',
     action: 'WS /ws', // i18n-ignore: wire protocol
     result: !token ? 'unauthorized' : allowed ? 'ok' : 'denied',
     address: context.clientAddress,
-  }).catch((error: unknown) => console.warn('[mobile-server] audit failed:', error))
+  })
   if (!token || !allowed) {
     console.warn('[mobile-server] ws upgrade refused')
     socket.write(`HTTP/1.1 ${!token ? '401 Unauthorized' : !compatible ? '426 Upgrade Required' : '403 Forbidden'}\r\n\r\n`) // i18n-ignore: protocol
@@ -395,7 +391,7 @@ async function upgradeSocket(req: http.IncomingMessage, socket: Duplex, head: Bu
   wss.handleUpgrade(req, socket, head, (ws) => acceptSocket(ws, token))
 }
 
-onTokenRevoked((tokenId) => {
+remoteTokens.onTokenRevoked((tokenId) => {
   for (const ws of wss.clients) if (tokenBySocket.get(ws) === tokenId) ws.terminate()
 })
 
@@ -404,11 +400,13 @@ let heartbeat: ReturnType<typeof setInterval> | null = null
 export const mobileEndpoint = new RemoteEndpoint({
   client: 'mobile',
   handlers,
+  hasCredential: () => remoteTokens.hasUsableToken('mobile') || listDevices().length > 0 || hasLiveCode(),
   // Plain HTTP stays available until every paired phone runs a build that can
   // pin certificates; settings show a warning while it is in use.
   listenerOptions: { allowInsecureLan: true, allowAnyHost: true },
   onStop: () => {
     for (const ws of wss.clients) ws.terminate()
+    closeDeviceConnections()
   },
 })
 
@@ -451,6 +449,7 @@ export function notifyMobileSubscribers(sessionId: string, event: unknown): void
 /** Connects session events to the sockets; call once at startup. */
 export function startMobilePushes(): void {
   if (heartbeat) return
+  startDevicePushes()
   onRuntimeEvent((event) => {
     if (event.topic === 'mobile.push') notifyMobileSubscribers(event.payload.sessionId, event.payload.event)
     else if (event.topic === 'mobile.sessionsChanged') scheduleSessionsChanged()
@@ -461,7 +460,8 @@ export function startMobilePushes(): void {
       const tokenId = tokenBySocket.get(ws)
       // Revocation closes sockets at once; this catches tokens that expire.
       if (!tokenId) { ws.terminate(); continue }
-      void remoteTokens.isTokenLive(tokenId).then((live) => { if (live) ws.ping(); else ws.terminate() }, () => ws.ping())
+      if (remoteTokens.isTokenLive(tokenId)) ws.ping()
+      else ws.terminate()
     }
   }, 30_000)
 }

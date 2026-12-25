@@ -378,7 +378,11 @@
     "certificateMismatch": "La clé privée ne correspond pas au certificat.",
     "portInUse": "Le port {port} est déjà utilisé. Choisissez-en un autre.",
     "addressUnavailable": "L’adresse {address} n’est pas disponible sur cet ordinateur.",
-    "invalidSettings": "Ces réglages d’accès distant ne sont pas valides."
+    "invalidSettings": "Ces réglages d’accès distant ne sont pas valides.",
+    "voiceUnavailable": "La voix nécessite l’application de bureau AgentKeeper, qui n’est pas connectée à ce runtime.",
+    "invalidDevice": "Choisissez ce que l’appareil peut faire. L’accès complet nécessite l’autorisation d’administration.",
+    "pairingOff": "Activez l’accès depuis le téléphone avant d’associer un appareil.",
+    "pairingNeedsTls": "Les appareils associés ont besoin d’une connexion chiffrée. Choisissez un certificat pour l’accès depuis le téléphone, puis réessayez."
   },
   "browser": {
     "noWindow": "Le navigateur nécessite une fenêtre AgentKeeper ouverte.",

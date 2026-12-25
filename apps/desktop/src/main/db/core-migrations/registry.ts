@@ -11,6 +11,7 @@ import workflows from './017_workflows'
 import sessionParent from './018_session_parent'
 import assignmentDelivery from './019_assignment_delivery'
 import runtimeEventLog from './020_runtime_event_log'
+import remoteDevices from './021_remote_devices'
 
 // Only migrations newer than the current epoch checkpoint live here; fresh
 // databases use the snapshot instead. Add entries with
@@ -29,4 +30,5 @@ export const coreMigrations: readonly Migration[] = [
   sessionParent,
   assignmentDelivery,
   runtimeEventLog,
+  remoteDevices,
 ]

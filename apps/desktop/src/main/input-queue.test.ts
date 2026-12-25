@@ -9,6 +9,7 @@ function memory(initial: PersistedQueueEntry[] = []): QueuePersistence & { rows:
     insert: (row) => { rows.set(row.id, { ...row }) },
     updateText: (id, text) => { const row = rows.get(id); if (row) row.text = text },
     updatePosition: (id, position) => { const row = rows.get(id); if (row) row.position = position },
+    updateMaxAccess: (id, maxAccess) => { const row = rows.get(id); if (row) row.maxAccess = maxAccess },
     delete: (id) => { rows.delete(id) },
   }
 }
@@ -62,11 +63,12 @@ describe('InputQueueStore', () => {
 
   it('reloads persisted rows as held after a restart and keeps ordering', () => {
     const persistence = memory([
-      { ...base, id: 'later', text: 'later', attachments: [], createdAt: 2, position: 7 },
-      { ...base, id: 'earlier', text: 'earlier', attachments: [], createdAt: 1, position: 3 },
+      { ...base, id: 'later', text: 'later', attachments: [], createdAt: 2, position: 7, maxAccess: 'ask' },
+      { ...base, id: 'earlier', text: 'earlier', attachments: [], createdAt: 1, position: 3, maxAccess: null },
     ])
     const store = new InputQueueStore(persistence)
     expect(store.listForAgent('agent').map((e) => [e.id, e.state])).toEqual([['earlier', 'held'], ['later', 'held']])
+    expect(store.get('later')?.maxAccess).toBe('ask')
     const added = store.add({ ...base, text: 'new', state: 'pending' })
     expect(added.position).toBe(8)
   })

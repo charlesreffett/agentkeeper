@@ -11,8 +11,8 @@ import { warmAvailableModels } from '../models'
 import * as pluginStore from '../plugin-store'
 import { initPricing } from '../pricing'
 import { markInterruptedRuns, stopAllRuns } from '../project-actions'
-import * as remoteService from '../remote/service'
-import * as remoteTokens from '../remote/tokens'
+import { startRemoteAccess, stopRemoteAccess } from '../remote'
+import { setDesktopLookup } from '../remote/desktop-port'
 import { interruptRunningAssignments } from '../session-assignments'
 import { pruneExpiredIfEnabled } from '../session-registry'
 import { settingsStore } from '../settings'
@@ -26,9 +26,9 @@ import type { BrowserToolRequest } from '../../shared/browser-tools'
 import { setBrowserPort } from './browser-port'
 import { buildBrowserAgentTools } from './browser-agent-tools'
 import * as clientFacade from './client-facade'
-import { emit } from './events'
 import { requestSignal } from './request-context'
 import { createPluginSecrets, secretsBackendKind } from '../secrets'
+import { setRuntimeDataFolder } from '../access-ceiling'
 import { startRuntimeServices } from './handlers'
 import * as plugins from './plugin-service'
 import { runtimeWorkItemRegistry } from './work-items-proxy'
@@ -36,12 +36,15 @@ import { runtimeWorkItemRegistry } from './work-items-proxy'
 export { createRuntimeHandlers } from './handlers'
 export { sqliteEventStore } from './event-store'
 export { buildRuntimeSnapshot } from './snapshot'
-export { resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
+export { INTERNAL_TOPICS, resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
+export { configureRemoteHost } from '../remote/host'
+export { setDeviceRuntimeHandlers } from '../remote/device-methods'
+export { notifyDesktopChanged } from '../remote/desktop-port'
 
 type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>
 
 export function exposedModules(): ModuleTable {
-  return { pluginStore, plugins, remoteService, remoteTokens, clientFacade }
+  return { pluginStore, plugins, clientFacade }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -108,11 +111,12 @@ export function installClientPorts(server: RuntimeServer): void {
       return client.request(CLIENT_METHODS.workItems, [op, ...args])
     },
   }))
-  remoteTokens.onTokenRevoked((tokenId) => emit('remote.tokenRevoked', { tokenId }))
+  setDesktopLookup((capability) => server.clientWith(capability))
 }
 
 /** What the desktop's main process used to do at launch for runtime state. */
 export async function startRuntime(userData: string): Promise<void> {
+  setRuntimeDataFolder(userData)
   interruptRunningAssignments()
   // Legacy sessions are imported without their ambiguous provider references.
   runLegacyImport(userData)
@@ -135,9 +139,11 @@ export async function startRuntime(userData: string): Promise<void> {
   restoreUsageHolds()
   void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeHarnessUpdates()
+  await startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
 }
 
 export async function stopRuntime(): Promise<void> {
+  await stopRemoteAccess()
   pruneExpiredIfEnabled()
   flushCostLedger()
   stopUsageScanner()

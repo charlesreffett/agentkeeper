@@ -9,6 +9,7 @@ const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 const { WebSocket } = require('ws')
+const { newDeviceKey, pair } = require('./device-client.cjs')
 // Run after pnpm build from apps/desktop. --live also connects the installed
 // claude and codex CLIs with the commands the app shows, and starts a real session through the control tools.
 // --shots=<dir> keeps screenshots of the settings page.
@@ -255,7 +256,7 @@ async function checkCliSetup(url, secret, certificatePath) {
     await window.getByRole('button', { name: 'Create token' }).click()
     await window.getByText('claude mcp add --transport http').waitFor()
     if (shots) await window.screenshot({ path: path.join(shots, 'remote-mcp.png') })
-    await window.getByText('Pair a phone').click()
+    await window.getByText('Pair a phone', { exact: true }).click()
     await window.getByRole('button', { name: 'Show pairing code' }).click()
     const qr = window.getByRole('img', { name: 'Pairing code' })
     await qr.scrollIntoViewIfNeeded()
@@ -265,8 +266,23 @@ async function checkCliSetup(url, secret, certificatePath) {
       await window.getByRole('heading', { name: 'Recent activity' }).scrollIntoViewIfNeeded()
       await window.screenshot({ path: path.join(shots, 'remote-activity.png') })
     }
+    // Paired from the page itself, then revoked there.
+    await window.getByText('Pair a device with its own key').click()
+    await window.getByText(/^This device will act as .+@/).waitFor()
+    await window.getByRole('button', { name: 'Create one-time code' }).click()
+    await window.getByRole('img', { name: 'One-time device code' }).waitFor()
+    if (shots) await window.screenshot({ path: path.join(shots, 'device-code.png') })
+    const link = await window.evaluate(() => [...document.querySelectorAll('*')].map((e) => e.value ?? (e.children.length ? '' : e.textContent)).find((s) => typeof s === 'string' && s.trim().startsWith('agentkeeper://pair?v=2')))
+    assert.ok(link, 'the page shows the pairing link')
+    const device = await pair(link.trim(), newDeviceKey(), 'E2E device')
+    assert.deepEqual([device.welcome.device.scopes, device.welcome.device.maxAccess], [['read', 'control'], 'ask'])
+    await window.getByText('Paired E2E device.').waitFor()
+    await window.getByRole('button', { name: 'Revoke E2E device' }).click()
+    if (shots) await window.screenshot({ path: path.join(shots, 'device-list.png') })
+    await window.getByRole('button', { name: 'Revoke', exact: true }).first().click()
+    assert.equal(await device.closed, 4403)
     assert.deepEqual(errors, [])
-    console.log('settings page: token and pairing flows passed')
+    console.log('settings page: token, phone, and device pairing flows passed')
   } finally {
     await Promise.all(clients.map((c) => c.close().catch(() => {})))
     await app.close()

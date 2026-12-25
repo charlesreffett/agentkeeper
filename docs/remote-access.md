@@ -1,6 +1,7 @@
 # Remote access
 
-AgentKeeper can accept connections from two kinds of client:
+AgentKeeper can accept connections from two kinds of client. The runtime serves
+both, so on a server they work with no desktop app connected:
 
 - **MCP endpoint**: Claude Code, Codex, and other MCP clients inspect and drive
   AgentKeeper. Default port 57373, reachable from this computer only.
@@ -8,7 +9,8 @@ AgentKeeper can accept connections from two kinds of client:
   57372, reachable from the local network.
 
 Both are off by default and are configured in **Settings → Sharing & access**.
-An endpoint opens its port only while it has at least one valid token.
+An endpoint opens its port only while something could use it: a valid token, a
+paired device, or an open pairing code.
 
 ## Connect an agent
 
@@ -35,13 +37,39 @@ writes the public certificate to `remote-certificate.pem` in its data folder.
 Point `NODE_EXTRA_CA_CERTS` (Claude Code) or `CODEX_CA_CERTIFICATE` (Codex) at it
 wherever you run the client. On another computer, copy the file there first.
 
-## Pair a phone
+## Pair a device
+
+A paired device holds its own key instead of a shared token, and you can limit how
+much its sessions may do. This needs an app version that speaks the [device
+protocol](runtime/device-protocol.md); current iOS builds do not yet, so pair them
+with a token as described below.
+
+1. In **Settings → Sharing & access**, turn on phone access with a certificate.
+2. Open **Pair a device with its own key**, choose what it may do, and create a
+   code. The page shows who the device will act as.
+3. Scan the code within five minutes. It works once.
+
+On a server:
+
+```sh
+agentkeeperd pair --enable                        # read and control, sessions that ask
+agentkeeperd pair --scopes read,control --access edit
+agentkeeperd pair --scopes admin                  # everything you can do
+agentkeeperd devices                              # list; add "revoke <id>" to remove one
+```
+
+`--enable` turns on phone access for the local network with the self-signed
+certificate if it is off. [Remote access to a runtime](security/runtime-access.md)
+explains the limits.
+
+## Pair a phone with a token
 
 Turn on phone access, create a pairing code, and scan it on the iOS app's Setup
 screen. The code holds the address, the token, and, with a self-signed
 certificate, its fingerprint. Treat it like a password.
 
-The phone endpoint still defaults to plain HTTP, because iOS builds from before
+A runtime on a server always encrypts. On your own computer, the phone endpoint
+still defaults to plain HTTP, because iOS builds from before
 certificate pinning cannot connect any other way. **On plain HTTP, anyone on the
 network can read the token and your sessions.** Once the phone runs a build that
 can scan pairing codes, switch encryption to the self-signed certificate and pair
@@ -56,10 +84,12 @@ other.
 | `read` | Projects, sessions, transcripts, plans, usage |
 | `control` | Start, message, and stop sessions; answer approvals |
 | `debug` | Logs, diagnostics, database queries, screenshots (MCP only) |
+| `admin` | Devices, secrets, settings, trust, and full access (paired devices only) |
 
 **`control` is equivalent to a shell on this computer.** Agents run commands, full
 access is the default permission mode, and a token with `control` can also answer
-the approvals that would stop them. Give it only to clients you trust that far.
+the approvals that would stop them. Give it only to clients you trust that far, or pair a device, which can be held
+to less.
 
 Scopes do not imply each other, so a client that starts sessions and reads their
 output needs both `read` and `control`. The phone API requires `read` for `GET`
@@ -86,11 +116,17 @@ Debug tools answer only direct connections from this computer, in "This computer
 only" mode. They refuse every request in the other modes, and any request that
 carries forwarding headers.
 
-- `get_logs` reads the last 5,000 main-process log entries, held in memory.
+- `get_logs` reads the last 5,000 log entries of the runtime, held in memory, or
+  of the desktop app with `process: "desktop"`.
 - `db_query` runs one `SELECT` on a read-only connection, in a separate process
-  that is killed after five seconds. The `remote_tokens` and `plugin_storage`
-  tables are blocked.
+  that is killed after five seconds. The `remote_tokens`, `remote_devices`, and
+  `plugin_storage` tables are blocked.
 - `screenshot_window` returns the window as it looks. Nothing in it is redacted.
+- `get_app_state` and `screenshot_window` are listed only while the desktop app is
+  connected to its own local runtime.
+
+Speech for the phone works the same way: the engines belong to the desktop, so a
+server answers 503.
 
 ## Redaction
 
@@ -177,6 +213,7 @@ After `pnpm build`, from `apps/desktop`:
 ```sh
 node scripts/remote-e2e.cjs          # real app, temporary profile
 node scripts/remote-e2e.cjs --live   # also starts a real Claude session
+node scripts/device-e2e.cjs          # headless runtime, stub harness, no logins
 ```
 
 ## Compatibility and reconnection

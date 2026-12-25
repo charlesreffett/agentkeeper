@@ -10,9 +10,6 @@ import {
   type ResetResult,
   type WorkItemCreateParams,
   type WorkItemStatus,
-  type IssueRemoteTokenInput,
-  type RemoteClient,
-  type RemoteEndpointSettings,
 } from '../shared/ipc-contract'
 import { RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../shared/runtime-protocol'
 import { setAppZoom } from './ui-scale'
@@ -24,16 +21,13 @@ import { registerBrowserIpc } from './browser'
 import { clientSettings } from './client-settings'
 import { readSettings, writeSettings } from './desktop-settings'
 import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
-import { configureEndpoint, getRemoteAccessState, issueRemoteToken, regenerateCertificate, resetRemoteAccess, revokeRemoteToken } from './remote'
 import { startWatching, stopWatching } from './watcher.js'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
 import { InternalError } from './translate'
 import { callRuntime, runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
-import type * as RemoteTokens from './remote/tokens'
 
 const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade')
-const remoteTokens = runtimeModule<typeof RemoteTokens>('remoteTokens')
 
 // Folders chosen here are on this machine; a remote runtime would register a
 // path that does not exist on its side.
@@ -110,10 +104,7 @@ export function registerIpcHandlers(remoteRuntimeLabel: () => string | null, mai
   })
   ipcMain.handle(IPC_CHANNELS.resetExecute, async (_event, request: ResetRequest) => {
     const result = await callRuntime(IPC_CHANNELS.resetExecute, [request]) as ResetResult
-    if (result.appSettingsCleared) {
-      clientSettings.reset()
-      await resetRemoteAccess()
-    }
+    if (result.appSettingsCleared) clientSettings.reset()
     return result
   })
 
@@ -459,18 +450,9 @@ export function registerIpcHandlers(remoteRuntimeLabel: () => string | null, mai
       n.show()
     },
   )
-  ipcMain.handle(IPC_CHANNELS.remoteGetState, (event) => { assertTrustedMainRenderer(event); return getRemoteAccessState() })
-  ipcMain.handle(IPC_CHANNELS.remoteConfigure, (event, client: RemoteClient, settings: RemoteEndpointSettings) => {
-    assertTrustedMainRenderer(event)
-    return configureEndpoint(client, settings)
-  })
-  ipcMain.handle(IPC_CHANNELS.remoteRegenerateCertificate, (event) => { assertTrustedMainRenderer(event); return regenerateCertificate() })
-  ipcMain.handle(IPC_CHANNELS.remoteListTokens, (event) => { assertTrustedMainRenderer(event); return remoteTokens.listTokens() })
-  ipcMain.handle(IPC_CHANNELS.remoteIssueToken, (event, input: IssueRemoteTokenInput) => { assertTrustedMainRenderer(event); return issueRemoteToken(input) })
-  ipcMain.handle(IPC_CHANNELS.remoteRevokeToken, (event, id: string) => { assertTrustedMainRenderer(event); return revokeRemoteToken(String(id)) })
-  ipcMain.handle(IPC_CHANNELS.remoteListAudit, (event, limit?: number) => { assertTrustedMainRenderer(event); return remoteTokens.listAudit(limit) })
   ipcMain.handle(IPC_CHANNELS.remoteChoosePemFile, async (event) => {
     assertTrustedMainRenderer(event)
+    assertLocalRuntime()
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = { properties: ['openFile'] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)

@@ -148,6 +148,12 @@
       "epoch": 1,
       "revision": 19,
       "source": "release:desktop-v0.10.0"
+    },
+    {
+      "file": "releases/commit-14d535a115d4.sql",
+      "epoch": 1,
+      "revision": 20,
+      "source": "commit:14d535a115d4"
     }
   ]
 }

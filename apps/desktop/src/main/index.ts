@@ -17,7 +17,6 @@ import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { registerIpcHandlers } from './ipc'
-import { startRemoteAccess, stopRemoteAccess } from './remote'
 import { clientSettings } from './client-settings'
 import type { WorkItemRegistryFull } from './plugins'
 import { clientWorkItems, plugins, setPluginRuntimeConnection } from './desktop-plugins'
@@ -35,6 +34,8 @@ import { initialWindowAppearance } from './window-appearance'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 import { runBrowserTool } from './browser-tools'
 import { closeSessionTabs } from './browser'
+import { handleVoiceRequest } from './voice/companion-port'
+import { handleWindowTool } from './window-tools'
 import { appWebContents } from './app-web-contents'
 import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
 import { SshRuntime } from './runtime-ssh'
@@ -108,6 +109,8 @@ function clientCapabilities(): string[] {
     CLIENT_CAPABILITIES.browser,
     CLIENT_CAPABILITIES.workItems,
     ...(clientSettings.get().browser.agentTools ? [CLIENT_CAPABILITIES.browserAgentTools] : []),
+    // Another computer's runtime gets neither this screen nor this computer's speech keys.
+    ...(clientSettings.get().runtimeConnection.kind === 'local' ? [CLIENT_CAPABILITIES.windowTools, CLIENT_CAPABILITIES.voice] : []),
   ]
 }
 
@@ -177,6 +180,10 @@ function createRuntime(connection: RuntimeConnectionSetting): RuntimeHost {
     // Only this desktop's own providers: the runtime already asked those it runs.
     return (clientWorkItems[op] as (...values: unknown[]) => unknown)(...args)
   })
+  if (connection.kind === 'local') {
+    host.client.handle(CLIENT_METHODS.windowTool, (params) => handleWindowTool(params))
+    host.client.handle(CLIENT_METHODS.voice, (params, _peer, signal) => handleVoiceRequest(params, signal))
+  }
   setRuntimeTransport({ call: (method, params) => host.client.call(method, params) })
   return host
 }
@@ -444,7 +451,6 @@ app.on('before-quit', (event) => {
   cliServer?.close()
   cliServer = null
   void (async () => {
-    await stopRemoteAccess().catch((error: unknown) => console.error('[quit] remote access:', error))
     await plugins.stop().catch((error: unknown) => console.error('[quit] plugins:', error))
     await runtime?.stop().catch((error: unknown) => console.error('[quit] runtime:', error))
     setRuntimeTransport(null)
@@ -467,7 +473,6 @@ app.whenReady().then(async () => {
   }
   registerRuntimeIpc()
   await startRuntime()
-  void startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
   const win = createWindow()
   mainWindow = win
   const replaceMainRenderer = registerIpcHandlers(() => runtimeInfo().connection.kind === 'ssh' ? runtimeInfo().label : null, win.webContents)
