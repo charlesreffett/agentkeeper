@@ -13,6 +13,8 @@ import { t } from '@/i18n'
 import type { Agency, AvailableModel } from '@shared/ipc-contract'
 
 const props = withDefaults(defineProps<{
+  /** The runtime whose harnesses and models are offered. */
+  runtimeId: string
   modelValue: string
   harnessId?: string
   permissionMode?: string | null
@@ -54,10 +56,10 @@ const tab = ref<'models' | 'agencies'>(props.agencyKey ? 'agencies' : 'models')
 const query = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
 const browsingHarnessId = ref<string | undefined>(props.harnessId)
-const { data: harnesses } = useHarnessList()
-const { data: activeHarness } = useActiveHarness()
-const { models, defaultValue, resolvedLabelFor: browsingLabelFor, isLoading, error, status, refreshIfStale } = useModelsQuery(() => browsingHarnessId.value)
-const { resolvedLabelFor } = useModelsQuery(() => props.harnessId)
+const { data: harnesses } = useHarnessList(() => props.runtimeId)
+const { data: activeHarness } = useActiveHarness(() => props.runtimeId)
+const { models, defaultValue, resolvedLabelFor: browsingLabelFor, isLoading, error, status, refreshIfStale } = useModelsQuery(() => props.runtimeId, () => browsingHarnessId.value)
+const { resolvedLabelFor } = useModelsQuery(() => props.runtimeId, () => props.harnessId)
 // Browsing previews the destination's default without changing the session.
 const viewingSessionHarness = computed(() =>
   (browsingHarnessId.value ?? activeHarness.value?.id) === (props.harnessId ?? activeHarness.value?.id),
@@ -129,10 +131,10 @@ async function loadAllHarnessModels() {
         ...models.map(model => ({ harnessId: harness.id, harnessName: harness.name, model })),
       ]
     }
-    const snapshot = await window.agentkeeper.models.list(harness.id)
+    const snapshot = await window.agentkeeper.models.list(props.runtimeId, harness.id)
     publish(snapshot.models)
     if (snapshot.refreshedAt === null || Date.now() - snapshot.refreshedAt >= 5 * 60 * 1000) {
-      publish((await window.agentkeeper.models.refresh(harness.id)).models)
+      publish((await window.agentkeeper.models.refresh(props.runtimeId, harness.id)).models)
     }
   }))
   if (generation === searchGeneration) isLoadingAllModels.value = false

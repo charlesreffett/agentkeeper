@@ -7,6 +7,8 @@ import { useModelsQuery } from '@/composables/useModelsQuery'
 import { effortLabel } from '@/lib/effortLabel'
 
 const props = withDefaults(defineProps<{
+  /** The runtime whose harnesses and models are offered. */
+  runtimeId: string
   modelValue: string
   model?: string
   harnessId?: string
@@ -18,7 +20,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
-const { effortLevelsFor, defaultEffortFor, isLoading } = useModelsQuery(() => props.harnessId)
+const { effortLevelsFor, defaultEffortFor, isLoading } = useModelsQuery(() => props.runtimeId, () => props.harnessId)
 const levels = computed(() => effortLevelsFor(props.model))
 const defaultLevel = computed(() => defaultEffortFor(props.model))
 const selected = computed(() => props.modelValue || defaultLevel.value)

@@ -5,6 +5,7 @@ import { ServerIcon } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { displayPath, runtimeRef } from '@shared/runtime-identity'
 import { useRemoteFolderRequest } from '@/composables/useFolderChooser'
 
 const request = useRemoteFolderRequest()
@@ -20,7 +21,7 @@ const titles = {
 const title = computed(() => (request.value ? titles[request.value.purpose]() : ''))
 
 watch(request, (next) => {
-  value.value = next?.initial ?? ''
+  value.value = displayPath(next?.initial)
   error.value = null
   checking.value = false
 })
@@ -35,7 +36,7 @@ async function submit() {
   checking.value = true
   error.value = null
   try {
-    const check = await window.agentkeeper.projects.checkFolder(value.value)
+    const check = await window.agentkeeper.projects.checkFolder(runtimeRef(current.runtimeId, value.value))
     if (request.value !== current) return
     if (check.ok) current.resolve(check.path)
     else error.value = check.error

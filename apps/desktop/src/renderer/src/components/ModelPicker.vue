@@ -9,6 +9,8 @@ import { featureFlags } from '@/lib/featureFlags'
 import { t } from '@/i18n'
 
 const props = withDefaults(defineProps<{
+  /** The runtime whose harnesses and models are offered. */
+  runtimeId: string
   modelValue: string
   harnessId?: string
   // Rail may switch the session's harness only before it starts.
@@ -32,8 +34,8 @@ const searchInput = ref<HTMLInputElement | null>(null)
 // it; resets to the caller's harness whenever the popover reopens.
 const selectedHarnessId = ref<string | undefined>(props.harnessId)
 
-const { data: harnesses } = useHarnessList()
-const { data: activeHarness } = useActiveHarness()
+const { data: harnesses } = useHarnessList(() => props.runtimeId)
+const { data: activeHarness } = useActiveHarness(() => props.runtimeId)
 // Unreleased: rail only appears when the flag is on, more than one harness
 // exists, and this session can still switch harness (drafts only).
 const showRail = computed(
@@ -44,10 +46,10 @@ const showRail = computed(
 )
 
 // Browse scope: the rail's currently-viewed harness drives the model list.
-const { optionsFor, refreshIfStale, status, error: catalogError } = useModelsQuery(() => selectedHarnessId.value)
+const { optionsFor, refreshIfStale, status, error: catalogError } = useModelsQuery(() => props.runtimeId, () => selectedHarnessId.value)
 // Session scope: the session's own harness drives the trigger label and which
 // row is checked — browsing another harness must change neither.
-const { resolvedLabelFor, effectiveValueFor } = useModelsQuery(() => props.harnessId)
+const { resolvedLabelFor, effectiveValueFor } = useModelsQuery(() => props.runtimeId, () => props.harnessId)
 
 const options = computed(() => optionsFor(props.modelValue))
 

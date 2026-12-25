@@ -1,23 +1,38 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Check, ChevronDown, Folder, GitBranch, Search } from '@/components/icons/app-icons'
+import { Check, ChevronDown, Folder, GitBranch, Search, ServerIcon } from '@/components/icons/app-icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { HintTooltip } from '@/components/ui/tooltip'
 import { useGitBranches } from '@/composables/useGitBranches'
-import type { ScopeOption } from '@/composables/usePageScope'
+import { useRuntimesStore } from '@/stores/runtimes'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { activeBranchToInitialize } from '@/components/session/draftBranch'
 import { t } from '@/i18n'
 
+export interface LaunchProject {
+  /** The copy a click picks. */
+  path: string
+  name: string
+  /** Paths as the user knows them, one per machine. */
+  locations: string[]
+  /** Paths of every copy, to mark the entry in use. */
+  members: string[]
+}
+
 const props = defineProps<{
   projectPath: string | null
-  projects: ScopeOption[]
+  projects: LaunchProject[]
+  runtimeId: RuntimeId
+  /** Machines this session can run on; the choice is offered when there is one. */
+  runtimes: RuntimeId[]
   branch: string
   useWorktree: boolean
 }>()
 
 const emit = defineEmits<{
   'update:projectPath': [value: string]
+  'update:runtimeId': [value: RuntimeId]
   'initialize:branch': [value: string]
   'update:branch': [value: string]
   'update:useWorktree': [value: boolean]
@@ -25,6 +40,8 @@ const emit = defineEmits<{
   'manageProjects': []
 }>()
 
+const machines = useRuntimesStore()
+const runOnOpen = ref(false)
 const projectOpen = ref(false)
 const branchOpen = ref(false)
 const projectQuery = ref('')
@@ -34,10 +51,10 @@ const branchSearch = ref<HTMLInputElement | null>(null)
 const path = computed(() => props.projectPath)
 const { isRepo, branches, currentBranch, isLoading, refetch } = useGitBranches(path)
 
-const selectedProject = computed(() => props.projects.find((p) => p.value === props.projectPath))
+const selectedProject = computed(() => props.projects.find((p) => props.projectPath !== null && p.members.includes(props.projectPath)))
 const filteredProjects = computed(() => {
   const q = projectQuery.value.trim().toLowerCase()
-  return q ? props.projects.filter((p) => `${p.label} ${p.path ?? ''}`.toLowerCase().includes(q)) : props.projects
+  return q ? props.projects.filter((p) => `${p.name} ${p.locations.join(' ')}`.toLowerCase().includes(q)) : props.projects
 })
 const filteredBranches = computed(() => {
   const q = branchQuery.value.trim().toLowerCase()
@@ -77,7 +94,7 @@ function chooseProject(value: string) {
         <HintTooltip :label="t('sessions.launch.project')" :disabled="projectOpen">
           <button type="button" class="flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-muted" data-testid="launch-project">
             <Folder class="size-3.5 shrink-0 text-muted-foreground" />
-            <span class="truncate">{{ selectedProject?.label ?? t('sessions.launch.chooseProject') }}</span>
+            <span class="truncate">{{ selectedProject?.name ?? t('sessions.launch.chooseProject') }}</span>
             <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
           </button>
         </HintTooltip>
@@ -88,9 +105,9 @@ function chooseProject(value: string) {
           <input ref="projectSearch" v-model="projectQuery" class="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none" :placeholder="t('sessions.launch.searchProjects')" />
         </div>
         <div class="max-h-64 overflow-y-auto py-1">
-          <button v-for="project in filteredProjects" :key="project.value" type="button" class="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left hover:bg-muted" @click="chooseProject(project.value)">
-            <Check class="mt-0.5 size-3.5 shrink-0" :class="project.value === projectPath ? 'opacity-100' : 'opacity-0'" />
-            <span class="min-w-0"><span class="block truncate text-sm">{{ project.label }}</span><span class="block truncate text-[11px] text-muted-foreground">{{ project.path }}</span></span>
+          <button v-for="project in filteredProjects" :key="project.path" type="button" class="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left hover:bg-muted" @click="chooseProject(project.path)">
+            <Check class="mt-0.5 size-3.5 shrink-0" :class="project === selectedProject ? 'opacity-100' : 'opacity-0'" />
+            <span class="min-w-0"><span class="block truncate text-sm">{{ project.name }}</span><span v-for="location in project.locations" :key="location" class="block truncate text-[11px] text-muted-foreground">{{ location }}</span></span>
           </button>
           <div v-if="!filteredProjects.length" class="px-3 py-5 text-center text-xs text-muted-foreground">{{ t('sessions.launch.noProjects') }}</div>
         </div>
@@ -98,6 +115,32 @@ function chooseProject(value: string) {
           <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" data-testid="launch-new-project" @click="projectOpen = false; emit('newProject')">{{ t('sessions.launch.newProject') }}</button>
           <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" data-testid="launch-manage-projects" @click="projectOpen = false; emit('manageProjects')">{{ t('sessions.launch.manageProjects') }}</button>
         </div>
+      </PopoverContent>
+    </Popover>
+
+    <Popover v-if="runtimes.length > 1" v-model:open="runOnOpen">
+      <PopoverTrigger as-child>
+        <HintTooltip :label="t('sessions.launch.runOnHint')" :disabled="runOnOpen">
+          <button type="button" class="flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-muted" data-testid="launch-run-on">
+            <ServerIcon class="size-3.5 shrink-0 text-muted-foreground" />
+            <span class="truncate">{{ t('sessions.launch.runOn', { machine: machines.labelOf(runtimeId) }) }}</span>
+            <ChevronDown class="size-3 shrink-0 text-muted-foreground" />
+          </button>
+        </HintTooltip>
+      </PopoverTrigger>
+      <PopoverContent align="start" class="w-64 p-1.5">
+        <button
+          v-for="id in runtimes"
+          :key="id"
+          type="button"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="machines.isOffline(id)"
+          :data-run-on="id"
+          @click="runOnOpen = false; emit('update:runtimeId', id)"
+        >
+          <Check class="size-3.5 shrink-0" :class="id === runtimeId ? 'opacity-100' : 'opacity-0'" />
+          <span class="min-w-0 truncate">{{ machines.isOffline(id) ? t('shell.machine.offline', { machine: machines.labelOf(id) }) : machines.labelOf(id) }}</span>
+        </button>
       </PopoverContent>
     </Popover>
 

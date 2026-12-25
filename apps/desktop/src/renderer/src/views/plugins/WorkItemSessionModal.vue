@@ -2,7 +2,10 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { t } from '@/i18n'
-import type { Agency, RecentProject, RoleEffort, WorkItem } from '@shared/ipc-contract'
+import type { Agency, RoleEffort, WorkItem } from '@shared/ipc-contract'
+import { LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
+import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { useRuntimesStore } from '@/stores/runtimes'
 import { useSessionStore } from '@/stores/sessions'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
@@ -20,7 +23,6 @@ const emit = defineEmits<{ close: [] }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const projectPath = ref('')
-const projects = ref<RecentProject[]>([])
 const agencies = ref<Agency[]>([])
 const agencyKey = ref('')
 const prompt = ref('')
@@ -33,8 +35,12 @@ const starting = ref(false)
 const error = ref('')
 const router = useRouter()
 const sessions = useSessionStore()
-const { models, effortLevelsFor, defaultEffortFor, defaultValue, error: modelsError } = useModelsQuery(() => harnessId.value)
-const { agenciesCapable } = useHarnessCapabilities()
+const runtimes = useRuntimesStore()
+const { projects: allProjects } = useProjectsQuery()
+const projects = computed(() => allProjects.value.filter(project => !runtimes.isRefOffline(project.path)))
+const runtimeId = computed(() => (projectPath.value ? runtimeOf(projectPath.value) : LOCAL_RUNTIME_ID))
+const { models, effortLevelsFor, defaultEffortFor, defaultValue, error: modelsError } = useModelsQuery(runtimeId, () => harnessId.value)
+const { agenciesCapable } = useHarnessCapabilities(runtimeId)
 const isAgency = computed(() => Boolean(agencyKey.value))
 const agencySupported = computed(() => agenciesCapable(harnessId.value))
 
@@ -61,13 +67,24 @@ async function loadProjectOptions(): Promise<void> {
   if (!agencies.value.some(agency => `${agency.scope}:${agency.id}` === agencyKey.value)) agencyKey.value = ''
 }
 
+async function loadRuntimeDefaults(): Promise<void> {
+  const target = runtimeId.value
+  const settings = await window.agentkeeper.settings.getRuntime(target)
+  if (runtimeId.value !== target) return
+  harnessId.value = settings.harnessId
+  model.value = defaultModelFor(settings, settings.harnessId)
+  effort.value = settings.defaultEffort
+  useWorktree.value = settings.defaultUseWorktree
+}
+
+// Harnesses, models and defaults belong to the machine the project is on.
+watch(runtimeId, () => { if (props.open) void loadRuntimeDefaults().catch((cause: unknown) => { error.value = String(cause) }) })
+
 watch(() => props.open, async open => {
   if (!open || !props.item) { dialog.value?.close(); return }
-  const settings = await window.agentkeeper.settings.get()
-  agencyKey.value = ''; prompt.value = t('plugins.workItem.defaultPrompt', { ref: props.item.externalRef, title: props.item.title }); harnessId.value = settings.harnessId; model.value = defaultModelFor(settings, settings.harnessId); effort.value = settings.defaultEffort; useWorktree.value = settings.defaultUseWorktree; branch.value = ''; error.value = ''
-  projects.value = await window.agentkeeper.projects.list()
+  agencyKey.value = ''; prompt.value = t('plugins.workItem.defaultPrompt', { ref: props.item.externalRef, title: props.item.title }); branch.value = ''; error.value = ''
   projectPath.value = projects.value.some(project => project.path === props.suggestedProjectPath) ? props.suggestedProjectPath! : ''
-  await loadProjectOptions(); await nextTick(); dialog.value?.showModal()
+  await Promise.all([loadRuntimeDefaults(), loadProjectOptions()]); await nextTick(); dialog.value?.showModal()
 })
 
 async function worktree(): Promise<{ path?: string; branch?: string }> {
@@ -105,8 +122,8 @@ async function start(): Promise<void> {
         <button type="button" class="text-lg text-muted-foreground hover:text-foreground" :aria-label="t('common.action.close')" @click="emit('close')">×</button>
       </header>
       <div class="space-y-3 p-4">
-        <label class="block space-y-1"><span class="text-xs font-medium">{{ t('plugins.workItem.project') }}</span><select v-model="projectPath" class="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm" @change="loadProjectOptions"><option value="">{{ t('plugins.workItem.selectProject') }}</option><option v-for="project in projects" :key="project.path" :value="project.path">{{ project.name }}</option></select></label>
-        <label class="block space-y-1"><span class="text-xs font-medium">{{ t('plugins.workItem.modelOrAgency') }}</span><ExecutionTargetPicker v-model="model" v-model:harness-id="harnessId" v-model:agency-key="agencyKey" :agencies="agencies" allow-agencies harness-switchable display="field" /></label>
+        <label class="block space-y-1"><span class="text-xs font-medium">{{ t('plugins.workItem.project') }}</span><select v-model="projectPath" class="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm" @change="loadProjectOptions"><option value="">{{ t('plugins.workItem.selectProject') }}</option><option v-for="project in projects" :key="project.path" :value="project.path">{{ [project.name, runtimes.machineOf(project.path)].filter(Boolean).join(' · ') }}</option></select></label>
+        <label class="block space-y-1"><span class="text-xs font-medium">{{ t('plugins.workItem.modelOrAgency') }}</span><ExecutionTargetPicker :runtime-id="runtimeId" v-model="model" v-model:harness-id="harnessId" v-model:agency-key="agencyKey" :agencies="agencies" allow-agencies harness-switchable display="field" /></label>
         <label class="block space-y-1"><span class="text-xs font-medium">{{ t('plugins.workItem.initialPrompt') }}</span><textarea v-model="prompt" rows="4" class="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm" /></label>
         <label v-if="!isAgency && effortLevelsFor(model).length" class="block space-y-1"><span class="text-xs font-medium">{{ t('plugins.workItem.effort') }}</span><select v-model="effort" class="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"><option v-for="level in effortLevelsFor(model)" :key="level">{{ level }}</option></select></label>
         <p v-if="modelsError" class="text-xs text-destructive">{{ t('plugins.workItem.modelsUnavailable') }}</p>

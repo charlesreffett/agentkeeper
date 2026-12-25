@@ -6,7 +6,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { chooseFolder } from '@/composables/useFolderChooser'
-import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { useRuntimesStore } from '@/stores/runtimes'
+import { displayPath, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { projectColor } from '@/lib/projectColor'
 import type { RecentProject } from '@shared/ipc-contract'
 
@@ -14,7 +16,11 @@ const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
 const { projects, remove, rename, create, isCreating, pickAndAdd } = useProjectsQuery()
-const { isRemote } = useRuntimeConnection()
+const runtimes = useRuntimesStore()
+/** Where new projects go. */
+const runtimeId = ref(LOCAL_RUNTIME_ID)
+watch(() => runtimes.isOffline(runtimeId.value), (offline) => { if (offline) runtimeId.value = LOCAL_RUNTIME_ID })
+watch(runtimeId, () => { newParentDir.value = '' })
 
 const error = ref<string | null>(null)
 
@@ -44,14 +50,14 @@ watch(
 async function handleOpen() {
   error.value = null
   try {
-    await pickAndAdd()
+    await pickAndAdd(runtimeId.value)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   }
 }
 
 async function browseParent() {
-  const picked = await chooseFolder('parent', newParentDir.value)
+  const picked = await chooseFolder(runtimeId.value, 'parent', newParentDir.value)
   if (picked) newParentDir.value = picked
 }
 
@@ -99,10 +105,18 @@ async function removeProject(project: RecentProject) {
 
       <div class="flex flex-col gap-4 py-1 max-h-[60vh]">
         <!-- Add / create actions -->
+        <label v-if="runtimes.several" class="flex items-center gap-2 text-xs">
+          <span class="font-medium">{{ t('shell.projects.machine') }}</span>
+          <select v-model="runtimeId" data-testid="project-runtime" class="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <option v-for="runtime in runtimes.listed" :key="runtime.id" :value="runtime.id" :disabled="runtimes.isOffline(runtime.id)">
+              {{ runtimes.isOffline(runtime.id) ? t('shell.machine.offline', { machine: runtime.label }) : runtime.label }}
+            </option>
+          </select>
+        </label>
         <div class="flex gap-2">
           <Button variant="outline" size="sm" class="gap-1.5" data-testid="project-open" @click="handleOpen">
             <FolderOpen class="size-3.5" />
-            {{ isRemote ? t('shell.projects.openRemote') : t('shell.projects.openLocal') }}
+            {{ runtimeId !== LOCAL_RUNTIME_ID ? t('shell.projects.openRemote') : t('shell.projects.openLocal') }}
           </Button>
           <Button variant="outline" size="sm" class="gap-1.5" @click="browseParent">
             <FolderPlus class="size-3.5" />
@@ -129,7 +143,7 @@ async function removeProject(project: RecentProject) {
             <label class="text-xs font-medium">{{ t('shell.projects.parentFolder') }}</label>
             <div class="flex gap-2">
               <input
-                :value="newParentDir"
+                :value="displayPath(newParentDir)"
                 type="text"
                 readonly
                 :placeholder="t('shell.projects.chooseFolder')"
@@ -139,7 +153,7 @@ async function removeProject(project: RecentProject) {
             </div>
           </div>
           <p v-if="newParentDir && dirName" class="text-xs text-muted-foreground break-all">
-            {{ newParentDir }}/{{ dirName }}
+            {{ displayPath(newParentDir) }}/{{ dirName }}
           </p>
           <Button size="sm" :disabled="!canCreate || isCreating" @click="handleCreate">
             {{ isCreating ? t('shell.projects.creating') : t('shell.projects.create') }}
@@ -161,9 +175,9 @@ async function removeProject(project: RecentProject) {
               :style="{ backgroundColor: projectColor(project.name) }"
             />
             <div class="flex-1 min-w-0">
-              <div class="text-sm font-medium truncate">{{ project.name }}</div>
+              <div class="flex items-center gap-2"><span class="truncate text-sm font-medium">{{ project.name }}</span><MachineLabel :of="project.path" /></div>
               <div class="text-[10px] text-muted-foreground font-mono truncate">
-                {{ project.path }}
+                {{ displayPath(project.path) }}
               </div>
             </div>
             <template v-if="renaming?.path === project.path">
@@ -179,14 +193,16 @@ async function removeProject(project: RecentProject) {
             </template>
             <template v-else>
               <button
-                class="size-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                class="size-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-40"
+                :disabled="runtimes.isOffline(runtimeOf(project.path))"
                 :title="t('shell.projects.rename')"
                 @click="startRename(project)"
               >
                 <Pencil class="size-3.5" />
               </button>
               <button
-                class="size-6 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-muted transition-colors"
+                class="size-6 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-muted transition-colors disabled:opacity-40"
+                :disabled="runtimes.isOffline(runtimeOf(project.path))"
                 :title="t('shell.projects.remove')"
                 @click="removeProject(project)"
               >
