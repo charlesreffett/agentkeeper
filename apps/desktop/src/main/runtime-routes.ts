@@ -375,6 +375,7 @@ export const RUNTIME_EVENT_SHAPES: { [K in keyof RuntimeTopics]: Shape<RuntimeTo
   'plans.updated': obj<{ projectPath: string; id: string }>({ projectPath: ref, id: ref }),
   'plans.progress': obj<ProgressUpdatedEvent>({ sessionLocalId: ref, planId: ref }),
   'commands.changed': raw,
+  'projects.changed': raw,
   'mobile.push': raw,
   'mobile.sessionsChanged': raw,
   // A plugin view belongs to the machine the event names, and knows its raw ids.

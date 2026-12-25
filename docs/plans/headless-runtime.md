@@ -797,10 +797,19 @@ invalidates everything from one runtime and nothing else.
   runtime they meant, so each is kept for the local runtime and for the saved
   server (`renderer/lib/runtimeStorage.ts`).
 
+### Project remotes
+
+Copies of a project on several machines are linked by their Git remotes. Each
+runtime reads them again when it starts and when a client asks for its project
+list, at most every 30 seconds and always after answering
+(`main/project-remotes.ts`). A folder that is missing or that Git cannot read keeps
+its saved remotes. Changes go out as the event topic `projects.changed`
+(`window.agentkeeper.projects.onChanged`). URLs are saved without credentials.
+
 ### Remaining gaps
 
-- **Existing projects on other git hosts.** The runtime now records remotes on
-  any host, but a project added earlier has none until it is added again.
+- **Project remotes** changed in a terminal show up after a window gets focus or
+  lists projects, up to 30 seconds later, not at once.
 - **Daily usage** of machines in different time zones is put on the day it
   mostly covers.
 - **Desktop plugins** see this computer's projects only.

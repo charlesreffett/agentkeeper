@@ -1951,6 +1951,8 @@ export interface AgentKeeperApi {
     reveal: (path: string) => Promise<void>
     reorder: (runtimeId: RuntimeId, paths: string[]) => Promise<void>
     list: (runtimeId: RuntimeId) => Promise<RecentProject[]>
+    /** The runtime changed its list by itself, for example after a Git remote changed. */
+    onChanged: (callback: (runtimeId: RuntimeId) => void) => () => void
     getFocused: (runtimeId: RuntimeId) => Promise<RecentProject | null>
     setFocused: (scope: ProjectScope) => Promise<void>
     /** Native picker, so the folder is always on this computer. */
@@ -2518,6 +2520,7 @@ export const IPC_CHANNELS = {
   commandsRemove: 'commands:remove',
   commandsAdopt: 'commands:adopt',
   commandsChanged: 'commands:changed',
+  projectsChanged: 'projects:changed',
   i18nGetState: 'i18n:getState',
   i18nSetLocale: 'i18n:setLocale',
   i18nSetRegionalFormat: 'i18n:setRegionalFormat',

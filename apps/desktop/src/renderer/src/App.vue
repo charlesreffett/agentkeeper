@@ -32,6 +32,7 @@ const taskCleanup = useTaskCleanup()
 let cleanupOfferListener: (() => void) | null = null
 let cleanupRuntimeStatus: (() => void) | null = null
 let cleanupSettingsChanged: (() => void) | null = null
+let cleanupProjectsChanged: (() => void) | null = null
 let stopOffers: (() => void) | null = null
 const runtimes = useRuntimesStore()
 // A first connection is not news; only one that comes back is.
@@ -135,6 +136,9 @@ onMounted(async () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.client() })
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.runtime(runtimeId) })
   })
+  cleanupProjectsChanged = window.agentkeeper.projects.onChanged((runtimeId) => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.projects.list(runtimeId) })
+  })
   stopOutdated = watch(() => runtimes.connected, warnOutdated, { immediate: true })
   cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus(({ runtimeId, state, error, failure }) => {
     const id = `runtime-status-${runtimeId}`
@@ -190,6 +194,7 @@ onUnmounted(() => {
   cleanupRuntimeStatus?.()
   stopOutdated?.()
   cleanupSettingsChanged?.()
+  cleanupProjectsChanged?.()
   closeOpenFileReview()
   cleanupOpenFile?.()
   cleanupUiContribution?.()

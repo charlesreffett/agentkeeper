@@ -155,7 +155,7 @@ export function callDeviceMethod(device: DeviceCaller, method: string, params: u
 
 const READABLE: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>([
   'session.created', 'session.deleted', 'session.event', 'session.status', 'session.stats', 'session.queue', 'agency.scaling',
-  'approvals.changed', 'models.changed', 'harnessUpdates.state', 'usage.limits', 'plans.updated', 'plans.progress', 'commands.changed',
+  'approvals.changed', 'models.changed', 'harnessUpdates.state', 'usage.limits', 'plans.updated', 'plans.progress', 'commands.changed', 'projects.changed',
 ])
 const NEVER: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['mobile.push', 'mobile.sessionsChanged'])
 
