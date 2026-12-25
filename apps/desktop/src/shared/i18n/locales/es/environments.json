@@ -19,7 +19,7 @@
   "lastCheck": "El proveedor indicó {state} {when}",
   "output": "Salida del comando",
   "connect": "Conectar",
-  "connectNote": "Un entorno conectado funciona junto a tus otras máquinas. Mientras está conectado cuenta como en uso; desactívalo en Ajustes → General para que pueda suspenderse por inactividad.",
+  "connectNote": "Un entorno conectado funciona junto a tus otras máquinas. Estar conectado no lo mantiene en marcha: la suspensión por inactividad tiene en cuenta lo que tú y tus agentes hacéis allí. Al conectarte a un entorno suspendido, se reanuda.",
   "check": "Comprobar estado",
   "suspend": "Suspender",
   "resume": "Reanudar",

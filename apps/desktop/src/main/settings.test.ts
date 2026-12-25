@@ -146,6 +146,17 @@ describe('saved runtime connections', () => {
     expect(clientSettings.get().runtimeConnections).toEqual([{ id: 'rt-00000002', target: 'alice@lab', profile: 'work', enabled: true }])
   })
 
+  it('remembers why an environment is off, and only while it is', () => {
+    const environment = { id: 'ak-0123456789ab', identity: 'agentkeeper' as const, managedBy: 'local' }
+    const connections = [
+      { id: 'rt-00000001', target: 'ssh://dev@127.0.0.1:2200', environment, enabled: false, paused: 'suspended' as const },
+      { id: 'rt-00000002', target: 'ssh://dev@127.0.0.1:2201', environment, enabled: true, paused: 'stopping' as const },
+      { id: 'rt-00000003', target: 'alice@lab', enabled: false, paused: 'suspended' as const },
+    ]
+    clientSettings.set({ runtimeConnections: connections })
+    expect(clientSettings.get().runtimeConnections.map(({ paused }) => paused)).toEqual(['suspended', undefined, undefined])
+  })
+
   it('turns the single connection of earlier versions into a saved one with a stable id', () => {
     fs.writeFileSync(clientFile(), JSON.stringify({ runtimeConnection: { kind: 'ssh', target: 'alice@lab', profile: 'work' }, notifications: 'toast' }))
     const [first] = clientSettings.get().runtimeConnections

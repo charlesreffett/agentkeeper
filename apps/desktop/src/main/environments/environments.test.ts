@@ -280,16 +280,15 @@ describe('installing agentkeeperd', () => {
     await expect(remote.ensureRuntime(ID, ssh, signal)).rejects.toThrow('agentkeeperd-1.2.3-linux-x64.tar.gz')
   })
 
-  it('counts connected clients whether or not status lists its own connection', async () => {
-    const clients = async (names: string[]) => {
-      const { remote } = make(() => ({ stdout: JSON.stringify({ running: true, seq: 1, clients: names.map((name) => ({ name })) }) }))
-      vi.spyOn(remote as unknown as { runtimeActivity(): Promise<unknown> }, 'runtimeActivity').mockResolvedValue({ activeSessions: 0, devices: 0 })
-      return (await remote.activity(ID, ssh, 'agentkeeperd')).clients
+  it('reports idle time, and says when the runtime there cannot tell', async () => {
+    const activity = (status: object, answer: object = {}) => {
+      const { remote } = make(() => ({ stdout: JSON.stringify(status) }))
+      vi.spyOn(remote as unknown as { runtimeActivity(): Promise<unknown> }, 'runtimeActivity').mockResolvedValue(answer)
+      return remote.activity(ID, ssh, 'agentkeeperd')
     }
-    expect(await clients(['agentkeeperd-cli'])).toBe(0)
-    expect(await clients(['agentkeeperd-cli', 'desktop'])).toBe(1)
-    expect(await clients([])).toBe(0)
-    expect(await clients(['desktop'])).toBe(1)
+    expect(await activity({ running: true, clients: [{ name: 'desktop' }] }, { activeSessions: 0, idleForMs: 5 })).toEqual({ running: true, activeSessions: 0, idleForMs: 5 })
+    expect(await activity({ running: true }, { activeSessions: 1, devices: 0 })).toEqual({ running: true, activeSessions: 1, idleForMs: null })
+    expect(await activity({ running: false })).toEqual({ running: false, activeSessions: 0, idleForMs: null })
   })
 
   it('does not retry a wrong host key', async () => {
@@ -341,7 +340,7 @@ describe.skipIf(process.platform === 'win32')('lifecycle', () => {
       waitForSsh: vi.fn(async () => {}),
       ensureRuntime: vi.fn(async () => ({ remoteCommand: 'agentkeeperd', version: '1.0.0' })),
       inspectWork: vi.fn(async () => ({ repositories: [], incomplete: false })),
-      activity: vi.fn(async () => ({ running: true, activeSessions: 0, clients: 0, seq: 5 })),
+      activity: vi.fn(async () => ({ running: true, activeSessions: 0, idleForMs: 0 })),
     }
   })
   afterEach(async () => { for (const manager of managers.splice(0)) await manager.stop() })
@@ -580,22 +579,93 @@ describe.skipIf(process.platform === 'win32')('lifecycle', () => {
       expect(remote.activity).not.toHaveBeenCalled()
     })
 
-    it('suspends only after the whole time without clients, sessions, or events', async () => {
+    const idle = (count: number) => ({ running: true, activeSessions: 0, idleForMs: count * 60_000 })
+    const answer = (activity: Awaited<ReturnType<EnvironmentRemote['activity']>>) => { vi.mocked(remote.activity).mockResolvedValue(activity) }
+
+    it('suspends once the runtime there was unused for the whole time', async () => {
       recipeInput!.idleSuspendMinutes = 30
       const manager = start()
       await made(manager)
-      const quiet = { running: true, activeSessions: 0, clients: 0, seq: 5 }
-      await manager.checkIdle(); minutes(29); await manager.checkIdle()
-      for (const busy of [{ ...quiet, clients: 1 }, { ...quiet, activeSessions: 1 }, { ...quiet, seq: 6 }]) {
-        vi.mocked(remote.activity).mockResolvedValue(busy)
-        minutes(5); await manager.checkIdle()
+      minutes(500)
+      for (const busy of [idle(29), { ...idle(500), activeSessions: 1 }, { ...idle(0), idleForMs: null }]) {
+        answer(busy)
+        await manager.checkIdle()
       }
       vi.mocked(remote.activity).mockRejectedValueOnce(new Error('unreachable'))
-      minutes(40); await manager.checkIdle()
+      await manager.checkIdle()
       expect(calls()).not.toContain('suspend')
-      vi.mocked(remote.activity).mockResolvedValue({ ...quiet, seq: 6 })
-      await manager.checkIdle(); minutes(30); await manager.checkIdle()
+      answer(idle(30))
+      await manager.checkIdle()
       expect(manager.list()[0]!.state).toBe('suspended')
     })
+
+    it('starts over after a resume, a check, and when someone connects', async () => {
+      recipeInput!.idleSuspendMinutes = 30
+      const manager = start()
+      const { id } = await made(manager)
+      // A machine frozen with its memory still has its old idle time.
+      answer(idle(500))
+      for (const use of [() => manager.connectionTarget(id), () => manager.check(id), async () => { await manager.suspend(id); await manager.resume(id) }]) {
+        minutes(40)
+        await use()
+        const before = calls().filter((call) => call === 'suspend').length
+        await manager.checkIdle(); minutes(29); await manager.checkIdle()
+        expect(calls().filter((call) => call === 'suspend')).toHaveLength(before)
+      }
+      minutes(1); await manager.checkIdle()
+      expect(manager.list()[0]!.state).toBe('suspended')
+    })
+
+    it('waits the whole time when no runtime runs there', async () => {
+      recipeInput!.idleSuspendMinutes = 30
+      const manager = start()
+      await made(manager)
+      minutes(100)
+      answer({ running: false, activeSessions: 0, idleForMs: null })
+      await manager.checkIdle(); minutes(29); await manager.checkIdle()
+      expect(calls()).not.toContain('suspend')
+      minutes(1); await manager.checkIdle()
+      expect(manager.list()[0]!.state).toBe('suspended')
+    })
+
+    it('does not try again at once after a failed suspend, or without a suspend command', async () => {
+      recipeInput = { ...recipeInput!, idleSuspendMinutes: 30, suspend: 'exit 1' }
+      const manager = start()
+      await made(manager)
+      answer(idle(500)); minutes(40)
+      const probes = () => calls().filter((call) => call === 'status').length
+      await manager.checkIdle()
+      expect(manager.list()[0]).toMatchObject({ state: 'ready', error: expect.stringContaining('suspend') })
+      const after = probes()
+      await manager.checkIdle()
+      expect(probes()).toBe(after)
+      const { suspend: _suspend, resume: _resume, ...rest } = recipeInput
+      recipeInput = rest
+      minutes(40); await manager.checkIdle()
+      expect(probes()).toBe(after)
+    })
+  })
+
+  it('says after a failed suspend or destroy whether the machine is still up', async () => {
+    const manager = start()
+    const { id } = await made(manager)
+    const good = recipeInput!
+    recipeInput = { ...good, suspend: 'exit 1' }
+    await expect(manager.suspend(id)).rejects.toThrow()
+    expect(manager.list()[0]).toMatchObject({ state: 'ready', operation: null, lastCheck: { state: 'running' } })
+    recipeInput = { ...good, destroy: 'exit 1', status: 'exit 1' }
+    await destroy(manager, id)
+    // Nobody could ask, so the answer from before the destroy must not count.
+    expect(manager.list()[0]).toMatchObject({ state: 'failed', lastCheck: null })
+  })
+
+  it('refuses an untrusted suspend or destroy before clients would disconnect', async () => {
+    const manager = start()
+    const { id } = await made(manager)
+    trusted = false
+    changes = []
+    await expect(manager.suspend(id)).rejects.toThrow('untrusted')
+    await expect(destroy(manager, id)).rejects.toThrow('untrusted')
+    expect(changes).toEqual([])
   })
 })

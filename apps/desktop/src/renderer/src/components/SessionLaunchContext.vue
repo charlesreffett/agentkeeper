@@ -139,7 +139,7 @@ function chooseProject(value: string) {
           @click="runOnOpen = false; emit('update:runtimeId', id)"
         >
           <Check class="size-3.5 shrink-0" :class="id === runtimeId ? 'opacity-100' : 'opacity-0'" />
-          <span class="min-w-0 truncate">{{ machines.isOffline(id) ? t('shell.machine.offline', { machine: machines.labelOf(id) }) : machines.labelOf(id) }}</span>
+          <span class="min-w-0 truncate">{{ machines.describe(id) }}</span>
         </button>
       </PopoverContent>
     </Popover>

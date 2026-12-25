@@ -14,7 +14,8 @@ const route = useRoute()
 const runtimes = useRuntimesStore()
 
 const servers = computed(() => runtimes.listed.filter((runtime) => runtime.kind === 'ssh'))
-const down = computed(() => servers.value.filter((runtime) => runtime.state !== 'connected'))
+const suspended = computed(() => servers.value.filter((runtime) => runtime.connection?.paused))
+const down = computed(() => servers.value.filter((runtime) => runtime.state !== 'connected' && !runtime.connection?.paused))
 const failed = computed(() => down.value.find((runtime) => runtime.failure))
 const outdated = computed(() => servers.value.filter((runtime) => runtime.outdated))
 const label = computed(() => servers.value.length === 1
@@ -25,6 +26,7 @@ const tooltip = computed(() => {
   if (failed.value?.failure) return `${failed.value.label}: ${runtimeFailureText(failed.value.failure)}`
   if (down.value.length) return t('shell.runtime.unreachable', { label: names(down.value) })
   if (outdated.value.length) return t('settings.runtime.outdatedTitle', { label: names(outdated.value) })
+  if (suspended.value.length) return t('shell.runtime.suspended', { label: names(suspended.value) })
   return t('shell.runtime.badge', { label: names(servers.value) })
 })
 </script>
@@ -34,7 +36,7 @@ const tooltip = computed(() => {
     <SidebarMenuButton size="sm" :tooltip="tooltip" :aria-label="tooltip" data-testid="runtime-pill" :data-down="down.length" @click="void openSettings(router, route)">
       <span class="relative flex w-8 shrink-0 items-center justify-center">
         <ServerIcon class="size-4" />
-        <span class="absolute right-1 top-0 size-1.5 rounded-full" :class="failed ? 'bg-destructive' : down.length || outdated.length ? 'bg-amber-500' : 'bg-emerald-500'" aria-hidden="true" />
+        <span class="absolute right-1 top-0 size-1.5 rounded-full" :class="failed ? 'bg-destructive' : down.length || outdated.length ? 'bg-amber-500' : suspended.length === servers.length ? 'bg-muted-foreground' : 'bg-emerald-500'" aria-hidden="true" />
       </span>
       <span class="flex-1 truncate">{{ label }}</span>
     </SidebarMenuButton>

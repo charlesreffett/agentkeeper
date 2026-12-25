@@ -43,6 +43,7 @@
     "waitingCount": "{count} en attente"
   },
   "live": {
+    "suspended": "{machine} est en veille. Vous voyez le dernier état connu de cette session. Reprenez l’environnement pour continuer.",
     "noRepository": "Aucun dépôt",
     "noRepositoryAttached": "Aucun dépôt associé",
     "sourceHarnessUnknown": "L’environnement d’exécution d’origine est inconnu.",

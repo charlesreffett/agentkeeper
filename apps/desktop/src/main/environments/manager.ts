@@ -46,6 +46,8 @@ export interface EnvironmentManagerOptions {
   settleTimeoutMs?: number
   settleIntervalMs?: number
   now?: () => number
+  /** Length of an idle minute, and how often idle environments are looked for; e2e tests shorten it. */
+  minuteMs?: number
 }
 
 interface ActiveOperation {
@@ -76,7 +78,10 @@ function parseOutput<T extends z.ZodType>(schema: T, text: string | null, comman
 
 export class EnvironmentManager {
   private readonly active = new Map<string, ActiveOperation>()
-  private readonly idle = new Map<string, { seq: number; since: number }>()
+  /** Since when no runtime was running in an environment. */
+  private readonly stopped = new Map<string, number>()
+  /** When someone last opened a connection to an environment. */
+  private readonly opened = new Map<string, number>()
   private stopping = false
   private idleTimer: ReturnType<typeof setInterval> | null = null
   private idleTick: Promise<void> | null = null
@@ -218,7 +223,7 @@ export class EnvironmentManager {
     }
     this.require(id)
     const controller = new AbortController()
-    this.idle.delete(id)
+    this.stopped.delete(id)
     this.update(id, { operation: { kind, startedAt: this.now(), process: null } })
     const promise = (async () => {
       try {
@@ -252,6 +257,11 @@ export class EnvironmentManager {
     this.acceptAddress(id, status.ssh)
     this.options.store.update(id, { lastCheck: { state: status.state, at: this.now() } }, this.now())
     return status.state
+  }
+
+  /** A command is about to change the state, so only an answer given after it says whether the machine is still up. */
+  private forgetProviderState(id: string): void {
+    this.options.store.update(id, { lastCheck: null }, this.now())
   }
 
   private async waitFor(id: string, wanted: EnvironmentProviderState, signal: AbortSignal): Promise<EnvironmentProviderState> {
@@ -373,8 +383,11 @@ export class EnvironmentManager {
     })
   }
 
-  suspend(id: string): Promise<EnvironmentInfo> {
-    if (this.require(id).state !== 'ready') return Promise.reject(new Error(t('environments.errors.notReady')))
+  async suspend(id: string): Promise<EnvironmentInfo> {
+    const record = this.require(id)
+    if (record.state !== 'ready') throw new Error(t('environments.errors.notReady'))
+    // Clients disconnect once the operation starts, so refuse before that.
+    await this.trustedRecipe(record)
     return this.operate(id, 'suspend', (signal) => this.changePower(id, 'suspend', signal))
   }
 
@@ -389,6 +402,7 @@ export class EnvironmentManager {
     try {
       await this.trustedRecipe(this.require(id))
       started = true
+      this.forgetProviderState(id)
       const result = await this.execOk(id, command, signal)
       if (command === 'resume' && result.output !== null) this.acceptAddress(id, parseOutput(resumeOutputSchema, result.output, 'resume').ssh)
       const state = await this.waitFor(id, wanted, signal)
@@ -440,9 +454,11 @@ export class EnvironmentManager {
     if (this.active.get(id)?.kind !== 'destroy') {
       const preview = await this.previewDestroy(id)
       if (preview.confirmation !== confirmation) return { status: 'changed', preview }
+      await this.trustedRecipe(this.require(id))
     }
     const environment = await this.operate(id, 'destroy', async (signal) => {
       await this.trustedRecipe(this.require(id))
+      this.forgetProviderState(id)
       let failure: unknown = null
       try {
         // Already verified as gone: only check again.
@@ -478,6 +494,7 @@ export class EnvironmentManager {
     const record = this.require(id)
     if (record.operation) throw new Error(t('environments.errors.busy'))
     if (record.state !== 'ready' || !record.ssh || !record.remoteCommand) throw new Error(t('environments.errors.notReady'))
+    this.opened.set(id, this.now())
     return { id, name: record.name, ssh: record.ssh, remoteCommand: record.remoteCommand }
   }
 
@@ -553,38 +570,50 @@ export class EnvironmentManager {
 
   // ─── Idle suspend ──────────────────────────────────────────────────────────
 
-  startIdleMonitor(intervalMs = 60_000): void {
+  startIdleMonitor(): void {
     this.idleTimer ??= setInterval(() => {
       this.idleTick ??= this.checkIdle()
         .catch((error: unknown) => console.warn('[environments] idle check failed:', error))
         .finally(() => { this.idleTick = null })
-    }, intervalMs)
+    }, this.options.minuteMs ?? 60_000)
     this.idleTimer.unref()
   }
 
   /**
-   * Idle means no client connected, no session working or waiting for an
-   * answer, and no runtime event since the last look. Anything we cannot
-   * read counts as busy.
+   * Idle is what the runtime inside says it is: no session working or waiting
+   * for an answer, and no use for the whole time. A connected client alone
+   * is not use. Anything we cannot read counts as busy.
    */
   async checkIdle(): Promise<void> {
     for (const record of this.options.store.list()) {
+      const { id } = record
       if (record.state !== 'ready' || record.operation || !record.ssh || !record.remoteCommand) continue
-      let minutes: number | null
-      try { minutes = (await this.trustedRecipe(record)).idleSuspendMinutes } catch { minutes = null }
-      if (minutes === null) { this.idle.delete(record.id); continue }
+      let recipe: ResolvedEnvironmentRecipe
+      try { recipe = await this.trustedRecipe(record) } catch { continue }
+      const minutes = recipe.idleSuspendMinutes
+      if (minutes === null || !recipe.commands.suspend) continue
       let activity: RemoteActivity
       try {
-        activity = await this.options.remote.activity(record.id, record.ssh, record.remoteCommand)
+        activity = await this.options.remote.activity(id, record.ssh, record.remoteCommand)
       } catch {
-        this.idle.delete(record.id)
+        this.stopped.delete(id)
         continue
       }
-      const last = this.idle.get(record.id)
-      if (activity.activeSessions || activity.clients) { this.idle.delete(record.id); continue }
-      if (!last || last.seq !== activity.seq) { this.idle.set(record.id, { seq: activity.seq, since: this.now() }); continue }
-      if (this.now() - last.since < minutes * 60_000) continue
-      await this.suspend(record.id).catch((error: unknown) => console.warn(`[environments] idle suspend of ${record.id} failed:`, error))
+      const now = this.now()
+      let since: number
+      if (activity.running) {
+        this.stopped.delete(id)
+        if (activity.activeSessions || activity.idleForMs === null) continue
+        since = now - activity.idleForMs
+      } else {
+        since = this.stopped.get(id) ?? now
+        this.stopped.set(id, since)
+      }
+      // A machine can come back from suspend with its old idle time, and
+      // someone who just connected has not done anything there yet.
+      since = Math.max(since, this.options.store.get(id)?.lastCheck?.at ?? 0, this.opened.get(id) ?? 0)
+      if (now - since < minutes * (this.options.minuteMs ?? 60_000)) continue
+      await this.suspend(id).catch((error: unknown) => console.warn(`[environments] idle suspend of ${id} failed:`, error))
     }
   }
 }

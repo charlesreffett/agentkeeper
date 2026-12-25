@@ -372,6 +372,7 @@
     "closed": "Closed or merged"
   },
   "runtime": {
+    "suspended": "{label} is suspended. Open it to resume.",
     "restarting": "AgentKeeper's background service stopped. Restarting it…",
     "reconnected": "Background service is running again",
     "resynced": "Reconnected to the background service. Views were reloaded to catch up.",
@@ -384,6 +385,7 @@
     "serverFailed": "Could not connect to {label}"
   },
   "machine": {
+    "suspended": "{machine} · suspended",
     "offline": "{machine} · disconnected",
     "disconnected": "Disconnected"
   }

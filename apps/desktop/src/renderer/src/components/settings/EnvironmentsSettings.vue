@@ -139,7 +139,8 @@ const dot = { creating: 'bg-amber-500', ready: 'bg-emerald-500', suspended: 'bg-
                   <Button v-else size="sm" data-testid="environment-connect" @click="run(environment, 'connect')">{{ t('environments.connect') }}</Button>
                 </template>
                 <Button v-if="environment.state === 'ready' && environment.canSuspend" size="sm" variant="outline" data-testid="environment-suspend" @click="run(environment, 'suspend')">{{ t('environments.suspend') }}</Button>
-                <Button v-if="environment.state === 'suspended'" size="sm" data-testid="environment-resume" @click="run(environment, 'resume')">{{ t('environments.resume') }}</Button>
+                <Button v-if="environment.state === 'suspended'" size="sm" data-testid="environment-open" @click="run(environment, 'connect')">{{ t('environments.connect') }}</Button>
+                <Button v-if="environment.state === 'suspended'" size="sm" variant="outline" data-testid="environment-resume" @click="run(environment, 'resume')">{{ t('environments.resume') }}</Button>
                 <Button v-if="environment.state !== 'destroyed'" size="sm" variant="outline" data-testid="environment-check" @click="run(environment, 'check')">{{ t('environments.check') }}</Button>
                 <Button v-if="environment.state !== 'destroyed'" size="sm" variant="outline" class="text-destructive" data-testid="environment-destroy" @click="destroying = environment">{{ t('environments.destroy') }}</Button>
                 <Button v-else size="sm" variant="outline" data-testid="environment-forget" @click="run(environment, 'forget')">{{ t('environments.forget') }}</Button>

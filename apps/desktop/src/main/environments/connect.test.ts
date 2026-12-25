@@ -8,7 +8,7 @@ import { internalMethod } from '../../shared/runtime-protocol'
 import { userPartition } from '../browser-host'
 import { RuntimeConnections, type HostCallbacks, type RuntimeHost } from '../runtime-connections'
 import { setRuntimeTransport } from '../runtime-link'
-import { connectEnvironment, createEnvironment, refreshEnvironments, retryRuntime, setRuntimeEnabled, syncEnvironments } from './connect'
+import { connectEnvironment, createEnvironment, refreshEnvironments, reportUse, retryRuntime, setRuntimeEnabled, syncEnvironments } from './connect'
 import { environmentsDir, pinnedHostKey } from './ssh'
 
 const data = vi.hoisted(() => ({ dir: '' }))
@@ -59,6 +59,13 @@ function manage(runtimeId: string) {
     async call(method, params) {
       calls.push({ runtimeId, method, params })
       if (method === IPC_CHANNELS.environmentsList) return listed
+      if (method === IPC_CHANNELS.environmentsResume) {
+        syncEnvironments(runtimes, runtimeId, [environment(ID, { state: 'suspended', operation: 'resume' })])
+        listed = [environment(ID)]
+        syncEnvironments(runtimes, runtimeId, listed)
+        return listed[0]
+      }
+      if (method === internalMethod('environmentService', 'used')) return undefined
       if (method === internalMethod('environmentService', 'create')) return environment(ID)
       const found = targets[params[0] as string]
       if (method !== internalMethod('environmentService', 'connectionTarget') || !found) throw new Error('not ready')
@@ -74,7 +81,14 @@ beforeEach(async () => {
   listed = []
   targets = { [ID]: target(ID) }
   store = [{ id: SERVER, target: 'server', enabled: true }]
-  runtimes = new RuntimeConnections({
+  runtimes = newRuntimes()
+  await runtimes.startLocal()
+  runtimes.startSaved()
+  await settle()
+  manage('local')
+  manage(SERVER)
+})
+const newRuntimes = () => new RuntimeConnections({
     createHost: (runtimeId, connection, callbacks) => {
       const host = new FakeHost(runtimeId, connection, callbacks)
       hosts.push(host)
@@ -86,12 +100,6 @@ beforeEach(async () => {
     appVersion: '1',
     onEvent: () => {}, onConnected: () => {}, onStatus: () => {}, onChanged: () => {}, onClosed: () => {}, onRemoved: () => {},
   })
-  await runtimes.startLocal()
-  runtimes.startSaved()
-  await settle()
-  manage('local')
-  manage(SERVER)
-})
 afterEach(() => { fs.rmSync(data.dir, { recursive: true, force: true }) })
 
 async function connect(ref = `local~${ID}`) {
@@ -114,7 +122,7 @@ describe('connecting to an environment', () => {
 
   it('asks the runtime that manages it', async () => {
     const { connection } = await connect(`${SERVER}~${ID}`)
-    expect(calls.map((call) => [call.runtimeId, call.params])).toEqual([[SERVER, [ID]]])
+    expect(calls.map((call) => [call.runtimeId, call.params])).toEqual([[SERVER, []], [SERVER, [ID]]])
     expect(connection?.environment?.managedBy).toBe(SERVER)
   })
 
@@ -168,6 +176,92 @@ describe('an environment that goes away', () => {
     expect(store[1]).toMatchObject({ id, enabled: false })
     expect(hosts.filter((other) => other.runtimeId === id)).toHaveLength(1)
     expect(runtimes.connectedIds()).toEqual(['local', SERVER])
+  })
+
+  it.each(['suspend', 'destroy'] as const)('comes back when the %s failed and the machine is up', async (operation) => {
+    const { id } = await connect()
+    syncEnvironments(runtimes, 'local', [environment(ID, { operation })])
+    expect(store[1]).toMatchObject({ enabled: false, paused: 'stopping' })
+    syncEnvironments(runtimes, 'local', [environment(ID, { operation, state: 'failed' })])
+    expect(runtimes.stateOf(id)).toBe('disabled')
+    syncEnvironments(runtimes, 'local', [environment(ID, { state: 'failed', lastCheck: null })])
+    expect(runtimes.stateOf(id)).toBe('disabled')
+    syncEnvironments(runtimes, 'local', [operation === 'suspend' ? environment(ID) : environment(ID, { state: 'failed', lastCheck: { state: 'running', at: 1 } })])
+    await settle()
+    expect(runtimes.stateOf(id)).toBe('connected')
+    expect(store[1]).toMatchObject({ enabled: true })
+    expect(store[1]).not.toHaveProperty('paused')
+  })
+
+  it('stays off after a failed suspend when the user had turned it off', async () => {
+    const { id } = await connect()
+    await setRuntimeEnabled(runtimes, id, false)
+    syncEnvironments(runtimes, 'local', [environment(ID, { operation: 'suspend' })])
+    syncEnvironments(runtimes, 'local', [environment(ID)])
+    await settle()
+    expect(runtimes.stateOf(id)).toBe('disabled')
+  })
+
+  it('shows as suspended and is resumed only when someone opens it', async () => {
+    const { id } = await connect()
+    syncEnvironments(runtimes, 'local', [environment(ID, { operation: 'suspend' })])
+    listed = [environment(ID, { state: 'suspended' })]
+    syncEnvironments(runtimes, 'local', listed)
+    await settle()
+    const dialed = hosts.length
+    calls = []
+    runtimes.wake()
+    await runtimes.reconnect(id)
+    await refreshEnvironments(runtimes, 'local')
+    await settle()
+    expect(hosts).toHaveLength(dialed)
+    expect(calls.map(({ method }) => method)).toEqual([IPC_CHANNELS.environmentsList])
+    expect(runtimes.list().find((runtime) => runtime.id === id)).toMatchObject({ state: 'disabled', connection: { paused: 'suspended' } })
+
+    await setRuntimeEnabled(runtimes, id, true)
+    await settle()
+    expect(calls.map(({ method }) => method)).toContain(IPC_CHANNELS.environmentsResume)
+    expect(runtimes.stateOf(id)).toBe('connected')
+    expect(store[1]).not.toHaveProperty('paused')
+  })
+
+  it('is just off once someone else resumed it', async () => {
+    const { id } = await connect()
+    syncEnvironments(runtimes, 'local', [environment(ID, { state: 'suspended' })])
+    syncEnvironments(runtimes, 'local', [environment(ID)])
+    await settle()
+    expect(runtimes.stateOf(id)).toBe('disabled')
+    expect(store[1]).not.toHaveProperty('paused')
+  })
+
+  it('is not dialed at startup before its manager was asked', async () => {
+    await connect()
+    const restarted = async (sync: () => void) => {
+      store = store.map(({ paused: _paused, ...connection }) => ({ ...connection, enabled: true }))
+      hosts = []
+      runtimes = newRuntimes()
+      await runtimes.startLocal()
+      runtimes.startSaved()
+      await settle()
+      expect(hosts.map((host) => host.runtimeId)).toEqual(['local', SERVER])
+      sync()
+      runtimes.startEnvironments('local')
+      await settle()
+      return hosts.length
+    }
+    expect(await restarted(() => syncEnvironments(runtimes, 'local', [environment(ID, { state: 'suspended' })]))).toBe(2)
+    expect(await restarted(() => syncEnvironments(runtimes, 'local', [environment(ID)]))).toBe(3)
+  })
+
+  it('is told about use only while connected, and servers never are', async () => {
+    const { id } = await connect()
+    manage(id)
+    calls = []
+    await reportUse(runtimes, SERVER)
+    await reportUse(runtimes, id)
+    await setRuntimeEnabled(runtimes, id, false)
+    await reportUse(runtimes, id)
+    expect(calls).toEqual([{ runtimeId: id, method: internalMethod('environmentService', 'used'), params: [] }])
   })
 
   it('comes back after resume with its id and name, at its new address', async () => {

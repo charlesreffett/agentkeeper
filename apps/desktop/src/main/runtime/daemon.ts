@@ -123,6 +123,7 @@ async function main(): Promise<void> {
   services.resumeSeq(log.lastSeq)
 
   const handlers = services.createRuntimeHandlers()
+  services.countUse(handlers)
   if (config.labMethods) for (const [method, handler] of services.labHandlers()) handlers.set(method, handler)
   services.setDeviceRuntimeHandlers(handlers)
   const modules = services.exposedModules()
@@ -155,9 +156,11 @@ async function main(): Promise<void> {
       throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`) // i18n-ignore: protocol error
     }),
     onShutdownRequest: () => { void shutdown(0) },
+    onForwardedTraffic: services.noteUse,
     onConnectionsChanged: () => services.notifyDesktopChanged(),
   })
   services.configureRemoteHost({ owner: instance.owner, host: instance.host, profile: instance.profile, plainHttpAllowed: config.localDesktop })
+  services.subscribe(services.noteUseOfEvent)
   services.subscribe((event) => { if (!services.INTERNAL_TOPICS.has(event.topic)) server.publish(event) })
   services.installClientPorts(server)
   await services.startRuntime(config.userData)

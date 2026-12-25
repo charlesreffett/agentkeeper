@@ -103,7 +103,9 @@ export function normalizeRuntimeConnections(value: unknown, legacy?: unknown): S
     const connection = normalizeSshConnection(entry)
     if (!connection || !isRuntimeId(entry?.id) || entry.id === LOCAL_RUNTIME_ID || seen.has(entry.id)) return []
     seen.add(entry.id)
-    return [{ id: entry.id, ...connection, enabled: entry.enabled !== false }]
+    const enabled = entry.enabled !== false
+    const paused = !enabled && connection.environment && (entry.paused === 'stopping' || entry.paused === 'suspended') ? entry.paused : undefined
+    return [{ id: entry.id, ...connection, enabled, ...(paused ? { paused } : {}) }]
   })
 }
 

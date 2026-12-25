@@ -162,11 +162,8 @@ commands the environment last ran with, if they are still trusted.
   and the dialog says so. Files outside Git are never checked.
 - **Leftovers.** **Find leftovers** runs `list` and adds machines that have no
   record here, so you can destroy them.
-- **Idle suspend.** Off unless the recipe sets `idleSuspendMinutes`. Then an
-  environment is suspended after that long with no connected client or paired
-  device, no session that is working or waiting for an answer, and no other
-  activity. If
-  AgentKeeper cannot tell, it does not suspend.
+- **Idle suspend.** Off unless the recipe sets `idleSuspendMinutes`. See
+  [Idle suspend](#idle-suspend).
 
 State is in `<data>/environments/state.json`, written atomically with a
 revision number. If that file is damaged, AgentKeeper refuses to change it.
@@ -178,17 +175,53 @@ see environments or suspend, resume, and destroy them. Destroy needs the
 confirmation from the preview there too. Creating one is left to the desktop
 and the CLI.
 
+## Idle suspend
+
+With `idleSuspendMinutes`, an environment is suspended after that long without
+use. The runtime inside the environment keeps track, and the machine that
+manages the environment asks it once a minute.
+
+Never idle while:
+
+- an agent works, waits for an approval or an answer, waits for a background
+  task, or continues by itself once a usage limit resets
+- a session is open in a harness terminal, which may be waiting for you without
+  printing anything
+- a project action of the `task` kind or a workflow runs
+
+Otherwise the time starts over with:
+
+- output or input in a terminal, and output of a project action
+- data through a forwarded port, including a browser tab that polls its server
+- something you ask for, such as a message, a commit, or a file search
+- reading, scrolling, or typing in one of its sessions on the desktop
+- connecting, **Check status**, and **Resume**
+
+These do not count: an open connection from a desktop or a phone, heartbeats,
+lists that refresh by themselves, reading on a phone, and a dev server that
+nobody uses. Work done in your own SSH login is not seen either, so turn idle
+suspend off if you work that way.
+
+If AgentKeeper cannot tell, for example because `agentkeeperd` there is too old
+to say, it does not suspend. After a suspend that failed, it waits the whole time
+again.
+
 ## Connecting
 
 **Connect** adds the environment to **Settings → General → Machines**, beside this
 computer and your servers. Nothing else is disconnected.
 
-- Suspending turns the connection off. After **Resume**, choose **Connect**
-  again: it uses the same entry, with the environment's current address.
+- Suspending turns the connection off, and the machine shows as **Suspended**.
+  Its sessions stay listed with their last known state. Nothing resumes or dials
+  it until you open it: choose **Connect** under **Environments**, **Resume** in
+  one of its sessions, or turn it on under **Machines**. That uses the same
+  entry, with the environment's current address.
+- **Resume** under **Environments** only starts the machine. Choose **Connect**
+  to use it.
+- If a suspend or destroy fails and the machine is still up, the connection comes
+  back by itself. If the provider cannot say whether it is up, the connection
+  stays off.
 - Destroying removes the connection.
-- A connected desktop counts as activity, so an environment does not suspend by
-  itself while its connection is on. Turn it off under **Machines** when you are
-  done.
 - You can rename the entry. Its address and host key come from the environment.
 - Browser sign-ins belong to the environment, not to its address, so another
   machine that gets the address later never receives them.
@@ -288,6 +321,6 @@ cd apps/desktop && node scripts/environments-e2e.cjs [--shots=/tmp/shots]
 ```
 
 This needs Docker. It drives the real desktop through trust, create, connect, a
-stub session, suspend, resume, a changed host key, a crash during create, a lost
+stub session, suspend, resume, idle suspend, a failed suspend, a changed host key, a crash during create, a lost
 record, the CLI, and destroy, then removes its containers and image. Expected:
-`12 checks passed`.
+`14 checks passed`.

@@ -44,6 +44,8 @@ export interface RuntimeServerOptions {
   /** Application methods: IPC channel names with their argument lists. */
   call: (method: string, params: unknown[], connection: RuntimeConnection, signal: AbortSignal) => unknown
   onShutdownRequest?: () => void
+  /** Data went through a port a client opened, in either direction. */
+  onForwardedTraffic?: () => void
   onConnectionsChanged?: (connections: readonly RuntimeConnection[]) => void
 }
 
@@ -146,7 +148,7 @@ export class RuntimeServer {
     })
     const connection = new Connection(this.nextId++, peer, socket)
     this.live.add(connection)
-    const forwarding = serveForwarding(peer, () => connection.client !== null)
+    const forwarding = serveForwarding(peer, () => connection.client !== null, this.options.onForwardedTraffic)
 
     const reject = (code: number, message: string, data?: Record<string, unknown>): never => {
       setImmediate(() => socket.destroy())
