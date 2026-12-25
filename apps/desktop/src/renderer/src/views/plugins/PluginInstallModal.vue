@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PluginManifest } from '@agentkeeper/sdk'
 import { t } from '@/i18n'
+import { usePluginPlacement } from '@/composables/usePluginPlacement'
 import { permissionLabel } from './plugin-permissions'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +17,8 @@ defineProps<{
   open: boolean
   manifest: PluginManifest
 }>()
+
+const { describePlacement } = usePluginPlacement()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
@@ -41,6 +44,8 @@ const emit = defineEmits<{
         <div v-if="manifest.description" class="text-sm text-muted-foreground">
           {{ manifest.description }}
         </div>
+
+        <p class="text-sm">{{ describePlacement(manifest) }}</p>
 
         <div v-if="manifest.permissions.length === 0" class="text-sm text-muted-foreground italic">
           {{ t('plugins.install.noPermissions') }}

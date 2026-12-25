@@ -66,7 +66,7 @@ To use your own key instead, run `scripts/runtime-lab/lab.sh add-key ~/.ssh/id_e
 and restart the lab.
 
 To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME=mine` and
-`AGENTKEEPER_LAB_PORT=2300` for `lab.sh`, `smoke.mjs`, and `runtime-ssh-e2e.cjs`. It uses
+`AGENTKEEPER_LAB_PORT=2300` for `lab.sh`, `smoke.mjs`, and the e2e scripts. It uses
 containers `mine` and `mine-systemd` on ports 2300 and 2301. For the
 systemd variant, pass `--container mine-systemd --prefix lab-sd` to `smoke.mjs`.
 
@@ -131,6 +131,20 @@ If you ran `smoke.mjs` on the plain lab first, run `agentkeeperd stop` as the
 target user before this script. The upgrade checks restart the runtime as root,
 which cannot read the user's environment in an unprivileged container, so the
 runtime comes back without the stub harness.
+
+Plugin placement has another one. It installs three small fixture plugins (`client`,
+`runtime`, and `both`), connects to the lab, and checks where each backend runs and where
+its secrets go. **It deletes the target account's AgentKeeper data first**, so point it
+only at a lab user:
+
+```sh
+cd apps/desktop && node scripts/plugin-placement-e2e.cjs [--target=lab-alice] [--shots=/tmp/shots]
+```
+
+Expected: `PASS` for local-placements, renderer-bundle, missing-on-server,
+install-on-server, server-data, server-secret, server-restart, and older-on-server. The
+last lines name the confinement the server's sandbox used. In Docker that is usually the
+Node lockdown only.
 
 Device pairing has its own run, which needs a desktop build but no Docker:
 

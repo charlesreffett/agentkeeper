@@ -1,21 +1,5 @@
 import { getRawSqlite } from './db/index'
-
-export interface PluginRegistryRow {
-  id: string
-  name: string
-  version: string
-  enabled: number
-  manifest: string
-  source: string
-  installed_at: number
-  dev_path: string | null
-  granted_authority: string
-  action_required: number
-}
-
-type RegistryColumn = Exclude<keyof PluginRegistryRow, 'id'>
-export type PluginRegistryPatch = Partial<Pick<PluginRegistryRow, RegistryColumn>>
-export type PluginRegistryFilter = Partial<Pick<PluginRegistryRow, 'enabled' | 'action_required' | 'source'>>
+import type { PluginRegistryFilter, PluginRegistryPatch, PluginRegistryRow, RegistryColumn } from './plugin-store-types'
 
 const COLUMNS: readonly RegistryColumn[] = ['name', 'version', 'enabled', 'manifest', 'source', 'installed_at', 'dev_path', 'granted_authority', 'action_required']
 const FILTER_COLUMNS: readonly (keyof PluginRegistryFilter)[] = ['enabled', 'action_required', 'source']
@@ -50,12 +34,6 @@ export function registryInsert(row: PluginRegistryRow): void {
 export function registryUpdate(id: string, patch: PluginRegistryPatch): void {
   const { clause, values } = assignments(patch)
   getRawSqlite().prepare(`UPDATE plugin_registry SET ${clause} WHERE id = ?`).run(...values, id)
-}
-
-export function registryUpdateWhere(filter: PluginRegistryFilter, patch: PluginRegistryPatch): void {
-  const set = assignments(patch)
-  const match = where(filter)
-  getRawSqlite().prepare(`UPDATE plugin_registry SET ${set.clause}${match.clause}`).run(...set.values, ...match.values)
 }
 
 export function registryDelete(id: string): void {

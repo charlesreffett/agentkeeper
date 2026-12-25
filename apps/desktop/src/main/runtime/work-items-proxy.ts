@@ -1,22 +1,36 @@
-import type { WorkItemRegistryFull } from '../plugins'
+import type { WorkItemRegistryFull, WorkItemRegistryImpl } from '../plugins'
 
 type Caller = (op: keyof WorkItemRegistryFull, args: unknown[]) => Promise<unknown>
 
 /**
- * Work-item providers are plugins, and plugins run in the desktop. The
- * runtime reaches them through the client that offers `workItems`.
+ * What agents and sessions in the runtime see: providers running here first,
+ * then those a connected desktop runs.
  */
-export function workItemRegistryProxy(call: Caller): WorkItemRegistryFull {
-  const forward = (op: keyof WorkItemRegistryFull) => (...args: unknown[]) => call(op, args)
+export function runtimeWorkItemRegistry(local: WorkItemRegistryImpl, client: { available(): boolean; call: Caller }): WorkItemRegistryFull {
+  const route = (op: keyof WorkItemRegistryFull) => (...args: unknown[]) => {
+    const target = args[0]
+    const source = typeof target === 'string' ? target : (target as { sourceId?: string } | undefined)?.sourceId
+    return source !== undefined && local.has(source)
+      ? (local[op] as (...values: unknown[]) => Promise<unknown>)(...args)
+      : client.call(op, args)
+  }
   return {
-    register: () => { throw new Error('Work-item sources register in the client') }, // i18n-ignore: programming error
-    unregister: () => { throw new Error('Work-item sources register in the client') }, // i18n-ignore: programming error
-    list: forward('list'),
-    get: forward('get'),
-    updateStatus: forward('updateStatus'),
-    getTransitions: forward('getTransitions'),
-    transition: forward('transition'),
-    addComment: forward('addComment'),
-    create: forward('create'),
+    register: (source) => local.register(source),
+    unregister: (id) => local.unregister(id),
+    async list(sourceId) {
+      if (sourceId !== undefined) return route('list')(sourceId) as ReturnType<WorkItemRegistryFull['list']>
+      const [here, there] = await Promise.all([
+        local.list(),
+        client.available() ? client.call('list', []) as ReturnType<WorkItemRegistryFull['list']> : [],
+      ])
+      // A plugin placed in both answers from here.
+      return [...here, ...there.filter((item) => !local.has(item.source))]
+    },
+    get: route('get'),
+    updateStatus: route('updateStatus'),
+    getTransitions: route('getTransitions'),
+    transition: route('transition'),
+    addComment: route('addComment'),
+    create: route('create'),
   } as WorkItemRegistryFull
 }
