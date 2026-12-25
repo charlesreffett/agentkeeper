@@ -390,7 +390,8 @@
     "tooManyTabs": "This session already has {count} browser tabs. Close one first.",
     "agentDevTools": "Developer tools are not available in an agent’s tab.",
     "tabNotFound": "This browser tab is closed.",
-    "crashed": "The page stopped working."
+    "crashed": "The page stopped working.",
+    "noRemoteRuntime": "This session’s project runs on this computer, so there is no port to forward."
   },
   "workflows": {
     "runUnavailable": "Workflow run is unavailable",

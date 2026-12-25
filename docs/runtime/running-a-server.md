@@ -172,8 +172,9 @@ folder asks for a path on the server instead of opening the Mac's folder picker:
 
 - **New session** → set **Run on** to the server → the project button under
   the message box (it reads **Choose project** in a new draft) → **New project…**. The prompt names
-  the server (`Folder on alice@box`). Enter `~/src/api` or
-  `/home/alice/src/api` and choose **Use folder**. The runtime checks that
+  the server (`Folder on alice@box`). Click
+  through its folders, or enter `~/src/api` or `/home/alice/src/api`, and choose
+  **Use folder**. The runtime checks that
   the folder exists and is a folder this account can open, and shows the
   reason if it is not. `~` is the home folder of the account you connected as.
 - The same menu has **Manage projects…**, which opens the project list. Choose

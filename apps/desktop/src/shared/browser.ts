@@ -1,4 +1,5 @@
 import type { RailShortcut } from './rail-shortcuts'
+import type { RuntimeId } from './runtime-identity'
 
 export type BrowserTabOwner = 'user' | 'agent'
 
@@ -15,8 +16,23 @@ export interface BrowserTab {
   canGoForward: boolean
   zoom: number
   error: string | null
+  /** The machine `localhost` means in this tab; null for this computer. */
+  machine: string | null
+  /** Ports on that machine the page tried to use but nobody opened. */
+  blockedPorts: number[]
   /** Last thing the agent did here; null on user tabs. */
   lastAction: BrowserAgentAction | null
+}
+
+/** A port on the runtime's machine, reachable here at `127.0.0.1:<localPort>`. */
+export interface ForwardedPort {
+  port: number
+  localPort: number
+}
+
+export interface ForwardsChanged {
+  runtimeId: RuntimeId
+  ports: ForwardedPort[]
 }
 
 export interface BrowserAgentAction {
@@ -105,6 +121,22 @@ export interface OpenLinkInput {
   invert: boolean
   /** False when no session is open to hold an in-app tab. */
   inAppAvailable: boolean
+  /** The machine the link came from, where its `localhost` is. */
+  runtimeId: RuntimeId
+}
+
+// As `URL` spells them; `::ffff:7f…` is 127.x.x.x inside an IPv6 address.
+const LOOPBACK_HOST = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|\[::ffff:(7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)\])\.?$/
+
+/** The port of an address on "this machine"; null for any other address. */
+export function loopbackPort(value: string): number | null {
+  try {
+    const url = new URL(value)
+    if (!/^https?:$/.test(url.protocol) || !LOOPBACK_HOST.test(url.hostname)) return null
+    return Number(url.port) || (url.protocol === 'https:' ? 443 : 80)
+  } catch {
+    return null
+  }
 }
 
 export type ConnectionKind = 'secure' | 'local' | 'insecure'

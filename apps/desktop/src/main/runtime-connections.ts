@@ -32,6 +32,8 @@ export interface RuntimeConnectionsOptions {
   onConnected(runtimeId: RuntimeId): void
   onStatus(status: RuntimeStatus): void
   onChanged(runtimes: RuntimeInfo[]): void
+  /** The connection was given up, not lost: it was edited, turned off, or removed. */
+  onClosed(runtimeId: RuntimeId): void
   onRemoved(runtimeId: RuntimeId): void
 }
 
@@ -242,6 +244,7 @@ export class RuntimeConnections implements RuntimeDirectory {
     setRuntimeTransport(entry.id, null)
     entry.state = entry.connection?.enabled === false ? 'disabled' : 'connecting'
     entry.error = undefined
+    if (host) this.options.onClosed(entry.id)
     await host?.stop().catch((error: unknown) => console.error(`[runtime] stopping ${entry.id} failed:`, error))
   }
 

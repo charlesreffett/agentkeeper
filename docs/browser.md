@@ -26,6 +26,25 @@ and private addresses default to `http`.
 Pages can ask for the microphone, the clipboard, and notifications. Everything else,
 including the camera and location, is denied. Downloads ask where to save.
 
+### Pages of a remote session
+
+When a session runs on a server, `localhost` in its tabs means that machine, for you
+and for its agents. Sessions on several machines can use the same port at the same time. A line under the address bar names it, such as
+`localhost:5173 on alice@box`. Hot reload, cookies, redirects, and absolute `localhost`
+URLs work as they do on the machine itself. A server on the same port of this computer
+is never used.
+
+- Opening an address opens its port. If a page needs another port, for example an API on
+  `localhost:8080`, the panel says so and offers to allow it. Ports close with the
+  project's last tab.
+- **Open in system browser** serves the port on a free port of this computer, and opens
+  that address. The menu beside a running server's address does the same, copies the
+  address, and stops it.
+- Each machine has its own cookies, even for the same project path.
+- Other sites load over this computer's network. A system proxy is not used in these tabs.
+
+[runtime/remote-previews.md](runtime/remote-previews.md) describes how it works.
+
 ### Showing an agent part of a page
 
 - **Pick an element**, then click something on the page. The element's selector, role,
@@ -51,7 +70,8 @@ browser, the system browser, or ask every time.
 Hold Command (Ctrl on Windows and Linux) while clicking to use the other destination.
 Opening the system browser always asks for confirmation, and so does any link a plugin
 opens. Outside the sessions view, links
-go to the system browser.
+go to the system browser. A `localhost` link means the machine of the session or plan it
+is in, and never opens in another machine's session.
 
 ## Agent tools
 
@@ -86,6 +106,9 @@ From `apps/desktop`:
 node scripts/browser-e2e/run.cjs --only=tools   # agent tools in real Electron
 pnpm build && node scripts/browser-e2e/run.cjs  # also the panel in the built app
 ```
+
+Remote pages need the [runtime lab](runtime/smoke-testing.md):
+`node scripts/previews-e2e/run.cjs` after `pnpm build`.
 
 `--live` adds a real Claude session, which uses your account. `--shots=<dir>` saves
 screenshots. macOS needs screen recording permission to include the page itself.

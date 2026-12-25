@@ -122,6 +122,7 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
   harnessUpdatesCheck: byRuntime<Api['harnessUpdates']['check']>([], raw),
   harnessUpdatesRun: byRuntime<Api['harnessUpdates']['update']>([raw], raw),
   projectsAdd: byRef<Api['projects']['add']>([ref], project),
+  projectsBrowseFolders: byRuntime<Api['projects']['browseFolders']>([raw, raw], raw),
   projectsCheckFolder: byRef<Api['projects']['checkFolder']>([ref], obj<ProjectFolderCheck>({ path: ref })),
   projectsRemove: byRef<Api['projects']['remove']>([ref], raw),
   projectsList: byRuntime<Api['projects']['list']>([], list(project)),

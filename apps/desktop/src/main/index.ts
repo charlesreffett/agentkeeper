@@ -33,7 +33,7 @@ import { buildAppMenu } from './app-menu'
 import { initialWindowAppearance } from './window-appearance'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 import { runBrowserTool } from './browser-tools'
-import { closeSessionTabs } from './browser'
+import { closeRuntimePorts, closeSessionTabs, openRuntimePorts } from './browser'
 import { handleVoiceRequest } from './voice/companion-port'
 import { handleWindowTool } from './window-tools'
 import { appWebContents } from './app-web-contents'
@@ -44,7 +44,7 @@ import type * as ClientFacade from './runtime/client-facade'
 import { migrateClientSettings } from './client-settings'
 import { resetRuntimeRevision } from './desktop-settings'
 import { RuntimeConnections, type HostCallbacks, type RuntimeHost } from './runtime-connections'
-import { setRuntimeDirectory } from './runtime-router'
+import { runtimeLabel, setRuntimeDirectory } from './runtime-router'
 import { flushRuntimeCaches, forgetRuntimeCache } from './runtime-cache'
 import { dispatchRuntimeEvent } from './runtime-link'
 import { LOCAL_RUNTIME_ID, runtimeRef, type RuntimeId } from '../shared/runtime-identity'
@@ -124,15 +124,9 @@ function createHost(runtimeId: RuntimeId, connection: SavedRuntimeConnection | n
       packaged: app.isPackaged,
       ...options,
     })
-  // Browser tabs are keyed by session, so requests carry the runtime they came from.
-  host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => {
-    const [request] = params as [BrowserToolRequest]
-    return runBrowserTool({
-      ...request,
-      sessionLocalId: runtimeRef(runtimeId, request.sessionLocalId),
-      projectPath: request.projectPath === null ? null : runtimeRef(runtimeId, request.projectPath),
-    }, signal)
-  })
+  // `localhost` in a session on a server is that machine, not this one.
+  if (host instanceof SshRuntime) openRuntimePorts({ id: runtimeId, label: () => runtimeLabel(runtimeId), connection: host.client })
+  host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => runBrowserTool(runtimeId, (params as [BrowserToolRequest])[0], signal))
   host.client.onNotification(CLIENT_METHODS.closeSessionTabs, (params) => {
     const [sessionLocalId, owner] = params as [string, 'user' | 'agent' | undefined]
     closeSessionTabs(runtimeRef(runtimeId, sessionLocalId), owner)
@@ -179,6 +173,7 @@ function createConnections(): RuntimeConnections {
     },
     onStatus: (status) => sendToRenderer(IPC_CHANNELS.runtimeStatus, status),
     onChanged: (runtimes) => sendToRenderer(IPC_CHANNELS.runtimesChanged, runtimes),
+    onClosed: closeRuntimePorts,
     onRemoved: (runtimeId) => {
       forgetRuntimeCache(runtimeId)
       forgetPluginsOn(runtimeId)
@@ -214,9 +209,10 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
 }
 
 // The renderer sends its own link clicks through `links.open`. What arrives
-// here has no click we can vouch for, such as a plugin calling window.open.
+// here has no click we can vouch for, such as a plugin calling window.open. It
+// names no machine either, so its `localhost` is this computer.
 async function routeUnattendedLink(win: BrowserWindow, url: string): Promise<void> {
-  const result = await openLink(win, url, { invert: false, inAppAvailable: true, trusted: false })
+  const result = await openLink(win, url, { invert: false, inAppAvailable: true, trusted: false, runtimeId: LOCAL_RUNTIME_ID })
   if (result === 'in-app' && !win.isDestroyed()) win.webContents.send(IPC_CHANNELS.linksOpenInApp, url)
 }
 

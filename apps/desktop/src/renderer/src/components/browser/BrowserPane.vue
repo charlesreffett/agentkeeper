@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { connectionKind, type BrowserCommand } from '@shared/browser'
+import { connectionKind, loopbackPort, type BrowserCommand, type BrowserTab } from '@shared/browser'
+import { runtimeOf } from '@shared/runtime-identity'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, RefreshCw, Search, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
+import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, RefreshCw, Search, ServerIcon, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
 import AnnotationDialog from '@/components/browser/AnnotationDialog.vue'
 import { useBrowserTabs } from '@/composables/useBrowserTabs'
 import { isLiveRun, useActionRuns } from '@/composables/useProjectActions'
@@ -47,8 +48,8 @@ function submitAddress() {
 function open(url: string) {
   run(go.mutateAsync(url))
 }
-function openExternal(url: string) {
-  run(window.agentkeeper.links.openExternal(url))
+function openExternal(tab: BrowserTab) {
+  run(window.agentkeeper.links.openExternal(runtimeOf(tab.sessionLocalId), tab.url))
 }
 // The bar must name the page on screen, not an address that was typed or refused.
 function onAddressBlur() {
@@ -57,6 +58,15 @@ function onAddressBlur() {
 }
 function resetAddress() {
   addressInput.value?.blur()
+}
+// Its own line: the address field has no room for both in a narrow panel.
+const machineAddress = computed(() => {
+  const tab = active.value
+  return tab?.machine && loopbackPort(tab.url) !== null ? t('shell.browser.machine', { address: new URL(tab.url).host, machine: tab.machine }) : ''
+})
+const blockedPort = computed(() => active.value?.blockedPorts[0] ?? null)
+function allowPort() {
+  if (active.value && blockedPort.value !== null) run(window.agentkeeper.browser.allowPort(active.value.id, blockedPort.value))
 }
 const connection = computed(() => (active.value ? connectionKind(active.value.url) : null))
 const connectionLabel = computed(() => (connection.value ? t(`shell.browser.${connection.value}`) : ''))
@@ -202,7 +212,7 @@ onBeforeUnmount(() => {
           <Button variant="ghost" size="icon" class="size-7" :disabled="!active" :title="t('shell.browser.more')" :aria-label="t('shell.browser.more')"><MoreHorizontal /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent v-if="active" align="end">
-          <DropdownMenuItem @select="openExternal(active.url)"><ExternalLink class="size-4" />{{ t('shell.browser.openExternal') }}</DropdownMenuItem>
+          <DropdownMenuItem @select="openExternal(active)"><ExternalLink class="size-4" />{{ t('shell.browser.openExternal') }}</DropdownMenuItem>
           <DropdownMenuItem @select="openFind"><Search class="size-4" />{{ t('shell.browser.find') }}</DropdownMenuItem>
           <DropdownMenuItem @select="act('devtools')"><Code2 class="size-4" />{{ t('shell.browser.devTools') }}</DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -213,6 +223,9 @@ onBeforeUnmount(() => {
       </DropdownMenu>
     </div>
 
+    <p v-if="machineAddress" class="flex items-center gap-1.5 border-b px-3 py-1 text-xs text-muted-foreground" data-testid="browser-machine" :title="t('shell.browser.machineHint', { machine: active!.machine! })">
+      <ServerIcon class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ machineAddress }}</span>
+    </p>
     <form v-if="finding" class="flex items-center gap-1 border-b px-2 py-1.5" @submit.prevent="find({ next: true })">
       <input
         ref="findInput"
@@ -231,6 +244,11 @@ onBeforeUnmount(() => {
     </form>
     <p v-if="picking" class="border-b bg-accent px-3 py-1.5 text-xs text-accent-foreground" role="status">{{ t('shell.browser.picking') }}</p>
     <p v-else-if="lastAction" class="flex items-center gap-1.5 truncate border-b px-3 py-1.5 text-xs text-muted-foreground" :title="lastAction"><Bot class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ lastAction }}</span></p>
+
+    <div v-if="active?.machine && blockedPort !== null" class="flex items-center gap-2 border-b bg-muted px-3 py-1.5 text-xs" role="status" data-testid="browser-blocked-port">
+      <span class="min-w-0 flex-1">{{ t('shell.browser.blockedPort', { address: `localhost:${blockedPort}`, machine: active.machine }) }}</span>
+      <Button variant="outline" size="sm" class="h-6 shrink-0 text-xs" @click="allowPort">{{ t('shell.browser.allowPort', { address: `localhost:${blockedPort}` }) }}</Button>
+    </div>
 
     <div data-browser-page class="min-h-0 flex-1" :style="{ anchorName: props.pageId ? `--browser-page-${props.pageId}` : '--browser-page' }">
       <div v-if="!active" class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">

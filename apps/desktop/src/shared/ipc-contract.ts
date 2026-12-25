@@ -1,4 +1,4 @@
-import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, OpenLinkInput, PickedElement } from './browser'
+import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, ForwardedPort, ForwardsChanged, OpenLinkInput, PickedElement } from './browser'
 import type { ReviewNote, NewReviewNote } from './diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 // Shared between main, preload, and renderer. Pure types/constants only — no
@@ -1846,6 +1846,19 @@ export type ProjectFolderCheck =
   | { ok: true; path: string }
   | { ok: false; path: string; error: string }
 
+export type FolderListing =
+  | {
+      ok: true
+      path: string
+      /** Null at the top of the file system. */
+      parent: string | null
+      home: string
+      folders: Array<{ name: string; path: string }>
+      /** The folder holds more than is listed; the rest can still be typed. */
+      truncated: boolean
+    }
+  | { ok: false; path: string; parent: string | null; error: string }
+
 export type RuntimeInfoState = 'connecting' | 'connected' | 'reconnecting' | 'restarting' | 'failed' | 'disabled'
 
 /** One connection of this desktop, for the UI. */
@@ -1900,6 +1913,9 @@ export interface AgentKeeperApi {
     pickFolder: () => Promise<string | null>
     /** Checks a typed path on the runtime's machine; `~` expands to the runtime account's home. */
     checkFolder: (path: string) => Promise<ProjectFolderCheck>
+    /** Subfolders of a folder on the runtime's machine; `filter` keeps names that contain it. */
+    /** Folders on one machine, for a dialog. `path` and the listing are spelled as on that machine; they are not refs. */
+    browseFolders: (runtimeId: RuntimeId, path: string, filter?: string) => Promise<FolderListing>
     create: (params: CreateProjectParams) => Promise<RecentProject>
     getPinnedBranches: (path: string) => Promise<string[]>
     setPinnedBranches: (path: string, branches: string[]) => Promise<void>
@@ -2212,6 +2228,13 @@ export interface AgentKeeperApi {
     close: (tabId: string) => Promise<void>
     command: (tabId: string, command: BrowserCommand) => Promise<void>
     find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) => Promise<void>
+    /** Opens a port the tab's page was refused (`blockedPorts`), then reloads. */
+    allowPort: (tabId: string, port: number) => Promise<void>
+    /** Ports of one server's machine that are reachable from this computer. Empty for the local runtime. */
+    forwards: (runtimeId: RuntimeId) => Promise<ForwardedPort[]>
+    forwardPort: (runtimeId: RuntimeId, port: number) => Promise<ForwardedPort>
+    stopForward: (runtimeId: RuntimeId, port: number) => Promise<void>
+    onForwardsChanged: (cb: (event: ForwardsChanged) => void) => () => void
     /** Tells main which page is on screen; only that one may ask for permissions. */
     show: (tabId: string | string[] | null) => Promise<void>
     /** Pages of every session, for the layer that mounts them. */
@@ -2231,8 +2254,9 @@ export interface AgentKeeperApi {
   links: {
     /** Applies the user's link rules. Main opens external targets itself. */
     open: (input: OpenLinkInput) => Promise<'in-app' | 'handled'>
-    openExternal: (url: string) => Promise<void>
-    /** Main routed a link in-app; the renderer knows which session to use. */
+    /** `runtimeId` is the machine the link came from, where its `localhost` is. */
+    openExternal: (runtimeId: RuntimeId, url: string) => Promise<void>
+    /** Main routed a link of no particular machine in-app; the renderer knows which session to use. */
     onOpenInApp: (cb: (url: string) => void) => () => void
   }
   runtime: {
@@ -2356,6 +2380,7 @@ export const IPC_CHANNELS = {
   projectsSetFocused: 'projects:setFocused',
   projectsPickFolder: 'projects:pickFolder',
   projectsCheckFolder: 'projects:check-folder',
+  projectsBrowseFolders: 'projects:browse-folders',
   projectsCreate: 'projects:create',
   projectsRename: 'projects:rename',
   projectsUpdate: 'projects:update',
@@ -2561,6 +2586,11 @@ export const IPC_CHANNELS = {
   browserNavigate: 'browser:navigate',
   browserClose: 'browser:close',
   browserCommand: 'browser:command',
+  browserAllowPort: 'browser:allow-port',
+  browserForwards: 'browser:forwards',
+  browserForwardPort: 'browser:forward-port',
+  browserStopForward: 'browser:stop-forward',
+  browserForwardsChanged: 'browser:forwards-changed',
   browserFind: 'browser:find',
   browserShow: 'browser:show',
   browserAgentClick: 'browser:agent-click',

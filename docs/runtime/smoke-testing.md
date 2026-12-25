@@ -36,6 +36,16 @@ reacts to keywords in the prompt:
 - `commit` asks to commit a file in the project and reports the author.
 - `slow` streams for several seconds, which is useful when testing reconnects.
 
+### Remote previews
+
+`node scripts/previews-e2e/run.cjs` (from `apps/desktop`, after `pnpm build`)
+needs the plain lab. It starts one dev server in the lab and one on this
+computer, on the same port, and connects alice, bob, and the local runtime to
+one window. It checks through the real app that each session reaches only its
+own machine: folder browsing, project actions, web sockets, cookies,
+redirects, agent tools, load, reconnects, and turning one server off. Set
+`AGENTKEEPER_LAB_NAME` to use a second lab.
+
 ### Bring up the lab
 
 ```sh

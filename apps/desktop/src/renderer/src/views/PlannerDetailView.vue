@@ -631,7 +631,7 @@ async function replan() {
 </script>
 
 <template>
-  <div class="h-full flex flex-col bg-background">
+  <div class="h-full flex flex-col bg-background" :data-runtime-id="runtimeId">
     <!-- Initial load spinner -->
     <div v-if="loading" class="flex-1 flex items-center justify-center text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin mr-2" /> {{ t('planner.detail.loading') }}

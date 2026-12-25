@@ -1,17 +1,41 @@
 import { dialog, shell, type BrowserWindow } from 'electron'
 import { isAllowedBrowserNavigation, normalizeExternalUrl, routeLink } from './navigation-policy'
+import { runtimePorts } from './runtime-ports'
+import { runtimeLabel } from './runtime-router'
+import { loopbackPort } from '../shared/browser'
 import { runtimeModule } from './runtime-link'
-import { LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
 import type * as ClientFacade from './runtime/client-facade'
 import { clientSettings } from './client-settings'
 import { t } from './translate'
 
-const clientFacade = runtimeModule<typeof ClientFacade>('clientFacade', LOCAL_RUNTIME_ID)
-
 // Dev servers started by project actions open in the app; when the runtime
 // cannot answer, links fall back to the user's rules alone.
-async function liveServerUrls(): Promise<string[]> {
-  return clientFacade.liveServerUrls().catch(() => [])
+async function liveServerUrls(runtimeId: RuntimeId): Promise<string[]> {
+  return runtimeModule<typeof ClientFacade>('clientFacade', runtimeId).liveServerUrls().catch(() => [])
+}
+
+/** Host as the user should read it: `localhost:3000 on alice@box` when that is another machine. */
+function describeHost(url: string, host: string, runtimeId: RuntimeId): string {
+  return runtimeId !== LOCAL_RUNTIME_ID && loopbackPort(url) !== null
+    ? t('native.dialog.openLink.hostOnMachine', { host, machine: runtimeLabel(runtimeId) })
+    : host
+}
+
+/**
+ * Opens a confirmed URL in the system browser. `localhost` in a remote
+ * session means that machine, so its port is brought here first.
+ */
+async function openInSystemBrowser(url: string, runtimeId: RuntimeId): Promise<void> {
+  const port = loopbackPort(url)
+  const ports = port === null ? null : runtimePorts(runtimeId)
+  if (!ports || port === null) return shell.openExternal(url)
+  const { localPort } = await ports.forward(port)
+  const target = new URL(url)
+  // Not `localhost`: that could reach another program listening on ::1.
+  target.hostname = '127.0.0.1'
+  target.port = String(localPort)
+  await shell.openExternal(target.href)
 }
 
 const prompting = new Set<number>()
@@ -42,7 +66,13 @@ async function prompt<T>(win: BrowserWindow, trusted: boolean, ask: () => Promis
   }
 }
 
-export async function openExternalConfirmed(win: BrowserWindow, requestedUrl: string, options: { trusted: boolean }): Promise<void> {
+export interface ExternalLinkOptions {
+  trusted: boolean
+  /** The machine the link came from, where its `localhost` is. */
+  runtimeId: RuntimeId
+}
+
+export async function openExternalConfirmed(win: BrowserWindow, requestedUrl: string, options: ExternalLinkOptions): Promise<void> {
   const target = normalizeExternalUrl(requestedUrl, { allowLocal: options.trusted })
   if (!target) return
   await prompt(win, options.trusted, async () => {
@@ -53,24 +83,24 @@ export async function openExternalConfirmed(win: BrowserWindow, requestedUrl: st
       cancelId: 0,
       noLink: true,
       title: t('native.dialog.openExternal.title'),
-      message: t('native.dialog.openExternal.message', { host: new URL(target).hostname }),
+      message: t('native.dialog.openExternal.message', { host: describeHost(target, loopbackPort(target) !== null ? new URL(target).host : new URL(target).hostname, options.runtimeId) }),
       detail: target,
     })
-    if (result.response === 1) await shell.openExternal(target)
+    if (result.response === 1) await openInSystemBrowser(target, options.runtimeId)
   })
 }
 
-export interface OpenLinkOptions {
+export interface OpenLinkOptions extends ExternalLinkOptions {
   invert: boolean
   inAppAvailable: boolean
-  trusted: boolean
 }
 
 /** Returns `in-app` when the caller should open a tab; everything else is done here. */
 export async function openLink(win: BrowserWindow, requestedUrl: string, options: OpenLinkOptions): Promise<'in-app' | 'handled'> {
   const url = normalizeExternalUrl(requestedUrl, { allowLocal: true })
   if (!url) return 'handled'
-  const target = routeLink(url, { ...options, rules: clientSettings.get().browser.links, devServerUrls: await liveServerUrls() })
+  const remote = options.runtimeId !== LOCAL_RUNTIME_ID
+  const target = routeLink(url, { ...options, rules: clientSettings.get().browser.links, devServerUrls: await liveServerUrls(options.runtimeId), remote })
   if (target === 'external') {
     await openExternalConfirmed(win, url, options)
     return 'handled'
@@ -83,9 +113,9 @@ export async function openLink(win: BrowserWindow, requestedUrl: string, options
     cancelId: 0,
     noLink: true,
     title: t('native.dialog.openLink.title'),
-    message: t('native.dialog.openLink.message', { host: new URL(url).host }),
+    message: t('native.dialog.openLink.message', { host: describeHost(url, new URL(url).host, options.runtimeId) }),
     detail: url,
   }))
-  if (choice?.response === 1) await shell.openExternal(url).catch((error) => console.warn('[navigation] failed to open external URL:', error))
-  return choice?.response === 2 && isAllowedBrowserNavigation(url) ? 'in-app' : 'handled'
+  if (choice?.response === 1) await openInSystemBrowser(url, options.runtimeId).catch((error) => console.warn('[navigation] failed to open external URL:', error))
+  return choice?.response === 2 && isAllowedBrowserNavigation(url, { remote }) ? 'in-app' : 'handled'
 }

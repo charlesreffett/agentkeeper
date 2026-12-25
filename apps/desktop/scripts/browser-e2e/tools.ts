@@ -30,7 +30,7 @@ function register(localId: string): void {
 
 function toolsFor(session: string) {
   // Requests and results take the same encoding they get on the runtime socket.
-  const overTheWire = async (request: BrowserToolRequest) => decodeFrame(encodeFrame(await runBrowserTool(decodeFrame(encodeFrame(request)) as BrowserToolRequest)))
+  const overTheWire = async (request: BrowserToolRequest) => decodeFrame(encodeFrame(await runBrowserTool('local', decodeFrame(encodeFrame(request)) as BrowserToolRequest)))
   const tools = new Map(buildBrowserAgentTools(session, overTheWire).map((entry) => [entry.name, entry]))
   return async (name: string, args: Record<string, unknown> = {}) => {
     const result = await tools.get(name)!.handler(args, {}) as { content: Array<{ type: string; text?: string; data?: string }>; isError?: boolean }
@@ -213,11 +213,11 @@ async function main(): Promise<void> {
     const result = await one('browser_click', { ref: refOf(snapshot, '"Pop up"') })
     assert.match(result.text, /Opened a new tab/)
     assert.equal(BrowserWindow.getAllWindows().length, 1)
-    assert.equal(browserHost.list('s1').length, 2)
-    assert.ok(browserHost.list('s1').every((tab) => tab.owner === 'agent'))
+    assert.equal(browserHost.list('local~s1').length, 2)
+    assert.ok(browserHost.list('local~s1').every((tab) => tab.owner === 'agent'))
   })
   await step('file inputs and alerts do not reach the user', async () => {
-    assert.equal((await one('browser_click', { ref: refOf(snapshot, '"Upload'), tabId: browserHost.list('s1')[0]!.id })).isError, false)
+    assert.equal((await one('browser_click', { ref: refOf(snapshot, '"Upload'), tabId: browserHost.list('local~s1')[0]!.id })).isError, false)
     await one('browser_navigate', { url: `${site}/alert` })
     const alert = (await one('browser_snapshot')).text
     assert.match((await one('browser_click', { ref: refOf(alert, 'button "Alert"') })).text, /after alert/)
@@ -237,17 +237,17 @@ async function main(): Promise<void> {
     await two('browser_open', { url: `${site}/cookie` })
     assert.match((await two('browser_snapshot')).text, /cookie:none/)
 
-    const stolen = browserHost.list('s1')[0]!.id
+    const stolen = browserHost.list('local~s1')[0]!.id
     for (const [name, args] of [['browser_snapshot', {}], ['browser_screenshot', {}], ['browser_navigate', { url: site }], ['browser_eval', { expression: '1' }], ['browser_close', {}]] as const) {
       assert.match((await two(name, { ...args, tabId: stolen })).text, /No such browser tab in this session/, name)
     }
-    const user = browserHost.create({ sessionLocalId: 's1', owner: 'user', projectPath: `local~${profile}`, url: `${site}/cookie` })
+    const user = browserHost.create({ sessionLocalId: 'local~s1', owner: 'user', projectPath: `local~${profile}`, url: `${site}/cookie` })
     assert.match((await one('browser_snapshot', { tabId: user.id })).text, /No such browser tab/)
-    assert.throws(() => browserHost.toggleDevTools(browserHost.list('s2')[0]!.id))
+    assert.throws(() => browserHost.toggleDevTools(browserHost.list('local~s2')[0]!.id))
   })
   await step('closing a session clears its tabs and cookies', async () => {
-    closeSessionTabs('s1', 'agent')
-    assert.equal(browserHost.list('s1').filter((tab) => tab.owner === 'agent').length, 0)
+    closeSessionTabs('local~s1', 'agent')
+    assert.equal(browserHost.list('local~s1').filter((tab) => tab.owner === 'agent').length, 0)
     await one('browser_open', { url: `${site}/cookie` })
     assert.match((await one('browser_snapshot')).text, /cookie:none/)
   })

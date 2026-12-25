@@ -1,11 +1,14 @@
 import { BrowserWindow, nativeImage, type IpcMainInvokeEvent, ipcMain } from 'electron'
 import { BROWSER_COMMANDS, type BrowserAgentClick, type BrowserCommand, type BrowserTab, type OpenLinkInput, type PickedElement } from '../shared/browser'
 import { IPC_CHANNELS } from '../shared/ipc-contract'
+import { LOCAL_RUNTIME_ID, runtimeOf, type RuntimeId } from '../shared/runtime-identity'
 import { appWebContents } from './app-web-contents'
 import { CdpPage, type Screenshot } from './browser-cdp'
 import { BrowserHost } from './browser-host'
 import { openExternalConfirmed, openLink } from './links'
 import { resolveAddress } from './navigation-policy'
+import { addRuntimePorts, findPorts, RuntimePorts, runtimePorts, takeRuntimePorts, type RuntimePortsOptions } from './runtime-ports'
+import { requireRuntimeId } from './runtime-router'
 import { t } from './translate'
 
 function send(channel: string, payload: unknown): void {
@@ -32,6 +35,23 @@ export const browserHost = new BrowserHost({
   agentClick: notifyAgentClick,
   shortcut: (event) => send(IPC_CHANNELS.browserShortcut, event),
 })
+
+/** Lets tabs and forwards use the machine behind a server's connection. */
+export function openRuntimePorts(options: RuntimePortsOptions): void {
+  closeRuntimePorts(options.id)
+  const ports = new RuntimePorts(options)
+  ports.onBlocked((partition) => browserHost.changedPartition(partition))
+  ports.onForwardsChanged(() => send(IPC_CHANNELS.browserForwardsChanged, { runtimeId: ports.id, ports: ports.listForwards() }))
+  addRuntimePorts(ports)
+}
+
+/** For a connection that was closed, not one that dropped: closes the tabs and forwards of that machine only. */
+export function closeRuntimePorts(runtimeId: RuntimeId): void {
+  const ports = takeRuntimePorts(runtimeId)
+  if (!ports) return
+  browserHost.closeRuntime(ports)
+  ports.dispose()
+}
 
 const pages = new Map<string, CdpPage>()
 const picking = new Set<string>()
@@ -74,7 +94,7 @@ export async function settle(tabId: string, timeoutMs = 15_000): Promise<Browser
 }
 
 export async function openAgentTab(sessionLocalId: string, projectPath: string | null, url: string): Promise<BrowserTab> {
-  const created = browserHost.create({ sessionLocalId, owner: 'agent', projectPath })
+  const created = browserHost.create({ sessionLocalId, owner: 'agent', projectPath, runtime: runtimePorts(runtimeOf(sessionLocalId)) })
   try {
     const contents = await browserHost.ready(created.id)
     // Attached before the real page loads, so its first errors are captured.
@@ -134,8 +154,8 @@ function runCommand(tabId: string, command: BrowserCommand): void {
   }
 }
 
-function address(input: unknown): string {
-  const url = resolveAddress(String(input))
+function address(input: unknown, sessionLocalId: string): string {
+  const url = resolveAddress(String(input), { remote: runtimeOf(sessionLocalId) !== LOCAL_RUNTIME_ID })
   if (!url) throw new Error(t('errors.browser.badAddress'))
   return url
 }
@@ -148,13 +168,26 @@ export function registerBrowserIpc(assertTrusted: (event: IpcMainInvokeEvent) =>
     })
   }
   handle(IPC_CHANNELS.browserList, (_e, sessionLocalId: string) => browserHost.list(sessionLocalId))
-  handle(IPC_CHANNELS.browserOpen, (_e, input: { sessionLocalId: string; projectPath: string | null; url: string; agent?: boolean }) =>
-    input.agent ? openAgentTab(input.sessionLocalId, input.projectPath, address(input.url)) : browserHost.create({ sessionLocalId: input.sessionLocalId, owner: 'user', projectPath: input.projectPath, url: address(input.url) }))
-  handle(IPC_CHANNELS.browserNavigate, (_e, tabId: string, url: string) => browserHost.navigate(tabId, address(url)))
+  handle(IPC_CHANNELS.browserOpen, (_e, input: { sessionLocalId: string; projectPath: string | null; url: string; agent?: boolean }) => {
+    const { sessionLocalId, projectPath } = input
+    const url = address(input.url, sessionLocalId)
+    return input.agent
+      ? openAgentTab(sessionLocalId, projectPath, url)
+      : browserHost.create({ sessionLocalId, owner: 'user', projectPath, runtime: runtimePorts(runtimeOf(sessionLocalId)), url })
+  })
+  handle(IPC_CHANNELS.browserNavigate, (_e, tabId: string, url: string) => browserHost.navigate(tabId, address(url, browserHost.get(tabId).sessionLocalId)))
   handle(IPC_CHANNELS.browserClose, (_e, tabId: string) => browserHost.close(tabId))
   handle(IPC_CHANNELS.browserCommand, (_e, tabId: string, command: BrowserCommand) => {
     if (BROWSER_COMMANDS.includes(command)) runCommand(tabId, command)
   })
+  handle(IPC_CHANNELS.browserAllowPort, (_e, tabId: string, port: number) => browserHost.allowPort(tabId, Number(port)))
+  handle(IPC_CHANNELS.browserForwards, (_e, runtimeId: RuntimeId) => findPorts(runtimeId)?.listForwards() ?? [])
+  handle(IPC_CHANNELS.browserForwardPort, (_e, runtimeId: RuntimeId, port: number) => {
+    const ports = runtimePorts(requireRuntimeId(runtimeId))
+    if (!ports) throw new Error(t('errors.browser.noRemoteRuntime'))
+    return ports.forward(Number(port))
+  })
+  handle(IPC_CHANNELS.browserStopForward, (_e, runtimeId: RuntimeId, port: number) => findPorts(runtimeId)?.stopForward(Number(port)))
   handle(IPC_CHANNELS.browserFind, (_e, tabId: string, text: string, options: { forward?: boolean; next?: boolean }) =>
     browserHost.find(tabId, String(text), options))
   handle(IPC_CHANNELS.browserShow, (_e, tabId: string | string[] | null) => browserHost.show(tabId))
@@ -166,10 +199,10 @@ export function registerBrowserIpc(assertTrusted: (event: IpcMainInvokeEvent) =>
   handle(IPC_CHANNELS.linksOpen, (event, input: OpenLinkInput) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (!win) return 'handled' as const
-    return openLink(win, String(input.url), { invert: input.invert === true, inAppAvailable: input.inAppAvailable === true, trusted: true })
+    return openLink(win, String(input.url), { invert: input.invert === true, inAppAvailable: input.inAppAvailable === true, trusted: true, runtimeId: requireRuntimeId(input.runtimeId) })
   })
-  handle(IPC_CHANNELS.linksOpenExternal, async (event, url: string) => {
+  handle(IPC_CHANNELS.linksOpenExternal, async (event, runtimeId: RuntimeId, url: string) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    if (win) await openExternalConfirmed(win, String(url), { trusted: true })
+    if (win) await openExternalConfirmed(win, String(url), { trusted: true, runtimeId: requireRuntimeId(runtimeId) })
   })
 }

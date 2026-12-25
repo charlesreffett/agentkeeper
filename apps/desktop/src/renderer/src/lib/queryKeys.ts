@@ -53,6 +53,7 @@ export const queryKeys = {
   },
   projects: {
     list: (runtimeId: RuntimeId) => [runtimeId, 'projects', 'list'] as const,
+    folders: (runtimeId: RuntimeId | null, path: string, filter: string) => [runtimeId, 'projects', 'folders', path, filter] as const,
     pinnedBranches: (projectPath: string) => of(projectPath, 'projects', 'pinnedBranches', projectPath),
   },
   files: {
@@ -126,6 +127,7 @@ export const queryKeys = {
   },
   browser: {
     tabs: (sessionLocalId: string) => [client, 'browser', 'tabs', sessionLocalId] as const,
+    forwards: (runtimeId: RuntimeId) => [client, 'browser', 'forwards', runtimeId] as const,
   },
   approvals: {
     pending: (runtimeId: RuntimeId) => [runtimeId, 'approvals', 'pending'] as const,

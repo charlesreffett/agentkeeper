@@ -150,10 +150,18 @@
       "description": "This project is on {label}, so its folder is on that machine, not on this computer.",
       "label": "Folder on {label}",
       "placeholder": "/home/you/src/project",
-      "hint": "Enter the full path of a clone on that machine. ~ means the home folder of the account you connected as.",
+      "hint": "Choose a folder below or enter its full path. ~ means the home folder of the account you connected as.",
       "confirm": "Use folder",
       "cancel": "Cancel",
-      "checking": "Checking…"
+      "checking": "Checking…",
+      "home": "Home folder",
+      "parent": "Parent folder",
+      "filter": "Filter folders",
+      "folders": "Folders",
+      "truncated": "Not every folder is shown. Filter by name, or type the path.",
+      "empty": "There are no folders here.",
+      "noMatches": "No folder matches “{filter}”.",
+      "loading": "Loading folders…"
     },
     "machine": "Add projects on"
   },
@@ -326,7 +334,11 @@
       "placeholder": "What should change here?",
       "attach": "Attach to message",
       "cancel": "Cancel"
-    }
+    },
+    "machine": "{address} on {machine}",
+    "machineHint": "localhost in this tab is {machine}, not this computer.",
+    "blockedPort": "This page tried to use {address} on {machine}. It stays closed until you allow it.",
+    "allowPort": "Allow {address}"
   },
   "pr": {
     "link": "Link a pull request",

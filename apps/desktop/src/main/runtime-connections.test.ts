@@ -67,6 +67,7 @@ function setup(connections: SavedRuntimeConnection[] = []) {
   const events: string[] = []
   const store = { value: connections }
   const removed: string[] = []
+  const closed: string[] = []
   const runtimes = new RuntimeConnections({
     createHost: (runtimeId, _connection, callbacks) => {
       const host = new FakeHost(runtimeId, callbacks)
@@ -80,9 +81,10 @@ function setup(connections: SavedRuntimeConnection[] = []) {
     onConnected: () => {},
     onStatus: (status) => statuses.push(status),
     onChanged: () => {},
+    onClosed: (runtimeId) => { closed.push(runtimeId) },
     onRemoved: (runtimeId) => removed.push(runtimeId),
   })
-  return { runtimes, hosts, statuses, events, store, removed }
+  return { runtimes, hosts, statuses, events, store, removed, closed }
 }
 
 async function started(connections: SavedRuntimeConnection[]) {
@@ -110,7 +112,7 @@ describe('RuntimeConnections', () => {
 
   it('does not touch the others when one is added, dropped, turned off or removed', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { runtimes, hosts, removed, store } = await started([saved(A, 'a')])
+    const { runtimes, hosts, removed, closed, store } = await started([saved(A, 'a')])
     const local = hosts.get('local')!
     const added = runtimes.add({ target: 'b' })
     hosts.get(added.id)!.connect()
@@ -118,10 +120,12 @@ describe('RuntimeConnections', () => {
     hosts.get(A)!.drop()
     expect(runtimes.stateOf(A)).toBe('reconnecting')
     expect(runtimes.connectedIds()).toEqual(['local', added.id])
+    expect(closed).toEqual([])
 
     await runtimes.setEnabled(added.id, false)
     expect(hosts.get(added.id)!.stopped).toBe(true)
     await runtimes.remove(added.id)
+    expect(closed).toEqual([added.id])
     expect(removed).toEqual([added.id])
     expect(store.value.map((connection) => connection.id)).toEqual([A])
     expect(local.stopped).toBe(false)
@@ -179,14 +183,16 @@ describe('RuntimeConnections', () => {
   })
 
   it('keeps the runtime id when a connection is renamed or edited, and reconnects only if it moved', async () => {
-    const { runtimes, hosts } = await started([saved(A, 'a')])
+    const { runtimes, hosts, closed } = await started([saved(A, 'a')])
     const before = hosts.get(A)
     await runtimes.update(A, { target: 'a', name: 'Build box' })
     expect(hosts.get(A)).toBe(before)
+    expect(closed).toEqual([])
     expect(runtimes.labelOf(A)).toBe('Build box')
     await runtimes.update(A, { target: 'a2' })
     expect(hosts.get(A)).not.toBe(before)
     expect(before!.stopped).toBe(true)
+    expect(closed).toEqual([A])
   })
 
   it('rejects when the local runtime cannot start, and reports a server that fails as failed', async () => {

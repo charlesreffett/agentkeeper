@@ -1,8 +1,8 @@
 # Headless runtime (`agentkeeperd`)
 
 Status: Phases 0 and 1 implemented, plus the server runtime (most of Phase 3:
-packaging, SSH stdio, services, secrets fallback), Phase 2, and Phase 4. Phases
-5 and 6 are design only. Operator guides: `docs/runtime/running-a-server.md` and
+packaging, SSH stdio, services, secrets fallback), Phase 2, Phase 4, and remote
+previews (Phase 5). Phase 6 is design only. Operator guides: `docs/runtime/running-a-server.md` and
 `docs/runtime/smoke-testing.md`.
 
 ## Goal
@@ -506,10 +506,7 @@ the desktop connects to it over SSH.
   path recorded in the lock file (verified in the systemd lab), but the
   socket is not on tmpfs. A user service and the admin template for the same
   profile conflict through the lock, by design.
-- **Remote previews, project actions UI, and browser tools against remote
-  ports** are Phase 5.
 - ~~Plugins run only in the desktop~~: done in the plugin placement work below.
-- **Project picker**: a remote path is typed, not browsed.
 - ~~Pairing and device keys~~: done in Phase 2 below. The desktop still
   reaches a server over SSH, not with a device key.
 
@@ -555,6 +552,33 @@ Threat model and known limits: `docs/security/runtime-access.md`.
 - `/device` pins the runtime's own certificate, so it does not work behind a
   proxy that terminates TLS.
 - Bearer tokens with the `control` scope keep their full session access.
+
+## Phase 5: remote previews, what landed
+
+Details: `docs/runtime/remote-previews.md`.
+
+- **Streams over the connection** (`apps/runtime/src/stream-mux.ts`,
+  `forward.ts`): `forward.allow`, `forward.revoke`, and `forward.connect`
+  requests, plus `forward.data|end|reset|credit|ack` notifications. They work on
+  any transport that carries the RPC peer. No protocol version change: an older
+  runtime answers "method not found" and the page fails to load.
+- **Desktop** (`main/runtime-ports.ts`, `main/socks-gateway.ts`):
+  one `RuntimePorts({ id, label, connection })` per server. `main/index.ts`
+  opens it with the server's connection and closes it when the connection is
+  edited, turned off, or removed. A dropped connection keeps its tabs and
+  forwards. A tab uses the runtime of its session, and `BrowserHost.create`
+  refuses any other. `runtimePorts(runtimeId)` throws for a server without a
+  connection, so its `localhost` never falls back to this computer.
+- **Links** carry the runtime they came from: the session on screen, or the
+  nearest `data-runtime-id`. A link that main receives without a click counts
+  as this computer's.
+- **Browser tabs** keep their original URLs. `BrowserTab` has `machine` and
+  `blockedPorts`.
+- **Folder dialog**: `projects.browseFolders(runtimeId, path, filter?)`. One
+  dialog browses whichever machine was chosen.
+
+Gaps: UDP is not forwarded, a server's port must be declared in its project
+action, and remote tabs do not use the system proxy for other sites.
 
 ## Plugin backend placement: what landed
 
