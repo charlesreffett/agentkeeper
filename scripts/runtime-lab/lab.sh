@@ -10,10 +10,15 @@
 #   lab.sh status                       show containers and per-user runtimes
 #
 # --real builds without the stub harness, for real Claude/Codex logins.
+# A second lab next to the default one: AGENTKEEPER_LAB_NAME=mine AGENTKEEPER_LAB_PORT=2300
+# names the containers and images mine / mine-systemd and uses ports 2300 and 2301.
 set -euo pipefail
 LAB_DIR=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$LAB_DIR/../.." && pwd)
+BASE_NAME=${AGENTKEEPER_LAB_NAME:-agentkeeper-lab}
+BASE_PORT=${AGENTKEEPER_LAB_PORT:-2222}
 STATE="$LAB_DIR/.state"
+if [ "$BASE_NAME" != agentkeeper-lab ]; then STATE="$LAB_DIR/.state-$BASE_NAME"; fi
 mkdir -p "$STATE"
 
 systemd=0; real=0; args=()
@@ -27,8 +32,8 @@ done
 set -- "${args[@]+"${args[@]}"}"
 command=${1:-help}; shift || true
 
-if [ "$systemd" = 1 ]; then NAME=agentkeeper-lab-systemd; PORT=2223; IMAGE=agentkeeper-lab:systemd; PREFIX=lab-sd
-else NAME=agentkeeper-lab; PORT=2222; IMAGE=agentkeeper-lab:plain; PREFIX=lab; fi
+if [ "$systemd" = 1 ]; then NAME=$BASE_NAME-systemd; PORT=$((BASE_PORT + 1)); IMAGE=$BASE_NAME:systemd; PREFIX=lab-sd
+else NAME=$BASE_NAME; PORT=$BASE_PORT; IMAGE=$BASE_NAME:plain; PREFIX=lab; fi
 
 ensure_key() {
   if [ ! -f "$STATE/id_ed25519" ]; then
@@ -49,10 +54,10 @@ Host lab-erin lab-sd-erin
   User erin
 # ssh takes the first value it finds, so the systemd lab's port comes first.
 Host lab-sd-*
-  Port 2223
+  Port $((BASE_PORT + 1))
 Host lab-*
   HostName 127.0.0.1
-  Port 2222
+  Port $BASE_PORT
   IdentityFile $STATE/id_ed25519
   IdentitiesOnly yes
   UserKnownHostsFile $STATE/known_hosts
@@ -113,12 +118,12 @@ case "$command" in
     exec ssh -F "$STATE/ssh_config" -o BatchMode=no "$PREFIX-$user" "$@"
     ;;
   status)
-    docker ps --filter name=agentkeeper-lab --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
+    docker ps --filter "name=$BASE_NAME" --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
     for user in alice bob carol erin; do
       echo "== $user"; ssh -F "$STATE/ssh_config" "$PREFIX-$user" 'agentkeeperd status' 2>&1 | sed 's/^/   /' || true
     done
     ;;
   *)
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 esac
