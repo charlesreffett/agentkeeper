@@ -788,8 +788,8 @@ its saved remotes. Changes go out as the event topic `projects.changed`
 
 ### Remaining gaps
 
-- **Project remotes** changed in a terminal show up the next time a window gets
-  focus or lists projects, not at once.
+- **Project remotes** changed in a terminal show up after a window gets focus or
+  lists projects, up to 30 seconds later, not at once.
 - **Daily usage** of machines in different time zones is put on the day it
   mostly covers.
 - **Desktop plugins** see this computer's projects only.

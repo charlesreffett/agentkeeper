@@ -9,6 +9,7 @@ const REFRESH_EVERY_MS = 30_000
 // Per project, so one folder on a share that hangs does not hold up the others.
 const reading = new Set<string>()
 let lastRefresh = -Infinity
+let next: NodeJS.Timeout | null = null
 
 async function refreshOne(path: string, saved: string, before: ProjectRemote[]): Promise<boolean> {
   const found = await detectProjectRemotes(path)
@@ -43,7 +44,11 @@ export async function refreshProjectRemotes(): Promise<void> {
 
 /** For a client that asks for the project list: it gets what is saved now, and an event if that turns out to be outdated. */
 export function refreshProjectRemotesSoon(): void {
-  if (performance.now() - lastRefresh < REFRESH_EVERY_MS) return
-  lastRefresh = performance.now()
-  setImmediate(() => { void refreshProjectRemotes().catch((error: unknown) => console.warn('[projects] refreshing remotes failed:', error)) })
+  if (next) return
+  next = setTimeout(() => {
+    next = null
+    lastRefresh = performance.now()
+    void refreshProjectRemotes().catch((error: unknown) => console.warn('[projects] refreshing remotes failed:', error))
+  }, Math.max(0, lastRefresh + REFRESH_EVERY_MS - performance.now()))
+  next.unref()
 }

@@ -127,13 +127,37 @@ describe('refreshing saved remotes', () => {
     expect(saved(folder).remotes).toHaveLength(1)
   })
 
-  it('runs after the caller got its list, and not on every call', async () => {
-    const { folder } = repository('app', { origin: EXAMPLE.url })
-    save(folder)
-    refreshProjectRemotesSoon()
-    refreshProjectRemotesSoon()
-    expect(saved(folder).remotes).toEqual([])
-    await vi.waitFor(() => expect(changes).toBe(1), 5_000)
-    expect(saved(folder).remotes).toEqual([EXAMPLE])
+  it('runs after the caller got its list, and at most every 30 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    try {
+      const { folder, git } = repository('app', { origin: EXAMPLE.url })
+      save(folder)
+      refreshProjectRemotesSoon()
+      expect(saved(folder).remotes).toEqual([])
+      vi.advanceTimersByTime(1)
+      await settled(() => changes === 1)
+      expect(saved(folder).remotes).toEqual([EXAMPLE])
+
+      // A change right after a refresh is picked up once the pause is over.
+      git('remote', 'remove', 'origin')
+      const reads = vi.spyOn(recentProjectsStore, 'savedRemotes')
+      refreshProjectRemotesSoon()
+      refreshProjectRemotesSoon()
+      vi.advanceTimersByTime(29_000)
+      expect(reads).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1_000)
+      expect(reads).toHaveBeenCalledTimes(1)
+      reads.mockRestore()
+      await settled(() => changes === 2)
+      expect(saved(folder).remotes).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
+
+/** Git runs for real while the clock is faked. */
+async function settled(done: () => boolean) {
+  for (const deadline = Date.now() + 5_000; !done() && Date.now() < deadline;) await new Promise((resolve) => setImmediate(resolve))
+  expect(done()).toBe(true)
+}
