@@ -30,6 +30,7 @@ export const queryKeys = {
   },
   projects: {
     list: () => ['projects', 'list'] as const,
+    folders: (path: string, filter: string) => ['projects', 'folders', path, filter] as const,
     focused: () => ['projects', 'focused'] as const,
     pinnedBranches: (projectPath: string) => ['projects', 'pinnedBranches', projectPath] as const,
   },
@@ -109,6 +110,7 @@ export const queryKeys = {
   },
   browser: {
     tabs: (sessionLocalId: string) => ['browser', 'tabs', sessionLocalId] as const,
+    forwards: () => ['browser', 'forwards'] as const,
   },
   approvals: {
     all: () => ['approvals'] as const,

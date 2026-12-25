@@ -81,6 +81,8 @@ export class RuntimeClient {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private readonly handlers = new Map<string, RpcHandler>()
   private readonly notificationHandlers = new Map<string, NotificationHandler>()
+  private readonly disconnectListeners = new Set<() => void>()
+  private connections = 0
   private failure: Error | null = null
   private readonly waiters = new Set<{ resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>()
 
@@ -132,6 +134,26 @@ export class RuntimeClient {
 
   notify(method: string, params: unknown[] = []): void {
     this.peer?.notify(method, params)
+  }
+
+  /** Counts connections, so state tied to one can be told apart from the next. */
+  get generation(): number {
+    return this.connections
+  }
+
+  /** One request on the current connection, with params as given; never waits for a reconnect. */
+  request(method: string, params: unknown, options: RequestOptions = {}): Promise<unknown> {
+    if (!this.peer) return Promise.reject(new RpcError(RPC_ERRORS.connectionClosed, 'The runtime is not connected'))
+    return this.peer.request(method, params, options)
+  }
+
+  notifyRaw(method: string, params: unknown): void {
+    this.peer?.notify(method, params)
+  }
+
+  onDisconnected(listener: () => void): () => void {
+    this.disconnectListeners.add(listener)
+    return () => { this.disconnectListeners.delete(listener) }
   }
 
   /** Drops the current connection and dials again at once. */
@@ -227,7 +249,11 @@ export class RuntimeClient {
     this.socket = stream
     let failure: Error | undefined
     const peer = attachPeer(stream, (error) => {
-      if (this.socket === stream) { this.socket = null; this.peer = null; this.hello = null }
+      if (this.socket === stream) {
+        const wasConnected = this.peer !== null
+        this.socket = null; this.peer = null; this.hello = null
+        if (wasConnected) for (const listener of this.disconnectListeners) listener()
+      }
       if (this.status === 'stopped' || this.status === 'failed') return
       if (failure instanceof RuntimeProtocolError) this.setState('failed', { error: failure })
       else this.scheduleRetry(failure ?? error ?? new Error('Runtime connection closed'))
@@ -272,6 +298,7 @@ export class RuntimeClient {
       this.seq = Math.max(this.seq, subscribed.seq)
     }
     this.peer = peer
+    this.connections++
     this.hello = hello
     for (const event of early.splice(0)) this.apply(event)
     this.attempt = 0

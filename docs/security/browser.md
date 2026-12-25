@@ -67,6 +67,29 @@ No browser tab ever uses the app's own default session. An agent starts with no
 cookies, and can't reach the user's. Agents in one agency share the session, so
 they share its agent tabs.
 
+A tab of a remote runtime adds the runtime's id to the hash, so two machines never share
+a profile, even for the same project path.
+
+### Tabs of a remote runtime
+
+`localhost` in these tabs is the runtime's machine. A page must reach neither this
+computer's services through it nor more of the remote machine than someone opened.
+
+- **One way out.** The partition's proxy is a SOCKS gateway on this computer's loopback
+  (`main/socks-gateway.ts`), with Chromium's loopback exception turned off. Every request
+  of the partition is canceled until that proxy is set.
+- **All spellings.** The gateway sends `localhost`, `*.localhost`, `127.0.0.0/8`, `::1`,
+  the unspecified addresses, and IPv4-mapped forms to the runtime. It resolves other names
+  itself and sends any that point at loopback there too, so DNS rebinding can't reach this
+  computer. It connects to the addresses it checked.
+- **Opened ports only.** The user or an agent opens a port by going to its address. A link,
+  redirect, pop-up, or script in a page doesn't. The refusal is the same whether or not
+  anything listens. The panel shows a few refused ports, and only the user can allow them.
+  The runtime checks again, and dials nothing but its own loopback.
+- **WebRTC** can't use UDP outside the proxy.
+- The rule that blocks AgentKeeper's own development ports doesn't apply here, because the
+  gateway can't reach them.
+
 ### Navigation
 
 `navigation-policy.ts` decides. A page may load `http:` and `https:` URLs and
@@ -147,6 +170,13 @@ existing confirmation.
 
 - Pages can send requests to local services, as in any browser. Chromium's CORS and
   local-network rules apply.
+- While a remote tab or forwarded port is open, other programs on this computer can connect
+  to its loopback listener and reach the opened ports, as with `ssh -L`. Chromium can't
+  authenticate to a SOCKS proxy. Web pages can't use the gateway, which drops anything
+  that isn't SOCKS.
+- A name such as `lvh.me` that resolves to 127.0.0.1 leads to the runtime in a tab, but to
+  this computer when opened in the system browser. Only literal loopback addresses are
+  forwarded there.
 - A page is drawn inside its element, with app menus, dialogs, and messages above it. The
   address bar sits outside it, so a page can't draw over the URL shown there.
 - A compromised app renderer can control the pages it embeds. It could already reach

@@ -176,5 +176,14 @@
     "start": "Iniciar",
     "approve": "Aprobar",
     "reject": "Rechazar"
+  },
+  "port": {
+    "openOn": "Abrir {address} en {machine}",
+    "more": "Más formas de abrir {address}",
+    "copy": "Copiar la dirección para este ordenador",
+    "copied": "Se copió {address}",
+    "forwarded": "También accesible en este ordenador en {address}",
+    "stop": "Dejar de reenviar a este ordenador",
+    "failed": "No se pudo reenviar el puerto"
   }
 }

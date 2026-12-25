@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings } from '../shared/browser'
+import { DEFAULT_BROWSER_SETTINGS, loopbackPort, normalizeBrowserSettings } from '../shared/browser'
 import {
   blockBrowserHost,
   classifyLink,
@@ -138,5 +138,28 @@ describe('link routing', () => {
     expect(normalizeBrowserSettings({ links: { docs: 'in-app', other: 'nope' }, agentTools: false })).toEqual({
       links: { ...rules, docs: 'in-app' }, agentTools: false,
     })
+  })
+})
+
+describe('remote runtimes', () => {
+  it('finds the port of an address on this machine, in any spelling', () => {
+    expect(loopbackPort('http://localhost:5173/a')).toBe(5173)
+    expect(loopbackPort('https://app.localhost/')).toBe(443)
+    for (const host of ['127.1', '0', '0.0.0.0', '2130706433', '[::1]', '[::]', '[::ffff:127.0.0.1]', '[::ffff:0.0.0.0]', 'LOCALHOST', 'localhost.']) {
+      expect(loopbackPort(`http://${host}:3000/`), host).toBe(3000)
+    }
+    for (const url of ['http://localhost.example.com:3000/', 'http://10.0.0.1:3000/', 'http://[::ffff:10.0.0.1]:3000/', 'ftp://localhost:3000/', 'nonsense']) {
+      expect(loopbackPort(url), url).toBeNull()
+    }
+  })
+
+  it("does not apply this computer's blocked ports to another machine's localhost", () => {
+    blockBrowserHost('http://localhost:45173/')
+    expect(isAllowedBrowserNavigation('http://localhost:45173/')).toBe(false)
+    expect(isAllowedBrowserNavigation('http://localhost:45173/', { remote: true })).toBe(true)
+    expect(isAllowedBrowserRequest('ws://localhost:45173/', { remote: true })).toBe(true)
+    expect(isAllowedBrowserNavigation('file:///etc/passwd', { remote: true })).toBe(false)
+    expect(resolveAddress('localhost:45173')).toBeNull()
+    expect(resolveAddress('localhost:45173', { remote: true })).toBe('http://localhost:45173/')
   })
 })

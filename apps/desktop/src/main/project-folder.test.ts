@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkProjectFolder, requireProjectFolder } from './project-folder'
+import { browseFolders, checkProjectFolder, requireProjectFolder } from './project-folder'
 
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }) })
@@ -54,5 +54,46 @@ describe('checkProjectFolder', () => {
 
   it('requireProjectFolder throws the check message', async () => {
     await expect(requireProjectFolder('relative/path')).rejects.toThrow(/relative\/path/)
+  })
+})
+
+describe('browseFolders', () => {
+  it('lists folders and links to folders, never files, hidden ones last', async () => {
+    const h = home()
+    for (const name of ['.config', 'b10', 'b2']) fs.mkdirSync(path.join(h, name))
+    fs.symlinkSync(path.join(h, 'src'), path.join(h, 'linked'))
+    fs.symlinkSync(path.join(h, 'notes.txt'), path.join(h, 'linked-file'))
+    fs.symlinkSync(path.join(h, 'gone'), path.join(h, 'broken'))
+    const listing = await browseFolders('~', '', h)
+    expect(listing).toMatchObject({ ok: true, path: h, parent: path.dirname(h), home: h, truncated: false })
+    expect(listing.ok && listing.folders.map((f) => f.name)).toEqual(['b2', 'b10', 'linked', 'src', '.config'])
+    expect(await browseFolders('', '', h)).toMatchObject({ ok: true, path: h })
+  })
+
+  it('stops at the limit and finds the rest by name', async () => {
+    const h = home()
+    for (let i = 0; i < 30; i++) fs.mkdirSync(path.join(h, `f${i}`))
+    const all = await browseFolders(h, '', h, 10)
+    expect(all.ok && [all.folders.length, all.truncated]).toEqual([10, true])
+    const some = await browseFolders(h, 'F29', h, 10)
+    expect(some.ok && some.folders).toEqual([{ name: 'f29', path: path.join(h, 'f29') }])
+  })
+
+  it('has no parent at the root, and keeps one to go back to after an error', async () => {
+    const h = home()
+    expect(await browseFolders('/', '', h)).toMatchObject({ ok: true, parent: null })
+    expect(await browseFolders(path.join(h, 'nope'), '', h)).toMatchObject({ ok: false, parent: h })
+    expect(await browseFolders(path.join(h, 'notes.txt'), '', h)).toMatchObject({ ok: false, parent: h })
+    expect(await browseFolders('src', '', h)).toMatchObject({ ok: false })
+  })
+
+  it.skipIf(process.getuid?.() === 0 || process.platform === 'win32')('explains a folder it may not read', async () => {
+    const h = home()
+    fs.chmodSync(path.join(h, 'src'), 0)
+    try {
+      expect(await browseFolders(path.join(h, 'src'), '', h)).toMatchObject({ ok: false, parent: h, path: path.join(h, 'src') })
+    } finally {
+      fs.chmodSync(path.join(h, 'src'), 0o700)
+    }
   })
 })

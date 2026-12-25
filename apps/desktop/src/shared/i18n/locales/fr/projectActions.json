@@ -176,5 +176,14 @@
     "start": "Démarrer",
     "approve": "Approuver",
     "reject": "Refuser"
+  },
+  "port": {
+    "openOn": "Ouvrir {address} sur {machine}",
+    "more": "Autres façons d’ouvrir {address}",
+    "copy": "Copier l’adresse pour cet ordinateur",
+    "copied": "{address} copié",
+    "forwarded": "Aussi accessible sur cet ordinateur à l’adresse {address}",
+    "stop": "Arrêter la redirection vers cet ordinateur",
+    "failed": "Impossible de rediriger le port"
   }
 }

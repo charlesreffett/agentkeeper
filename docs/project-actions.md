@@ -57,6 +57,11 @@ for editor autocomplete. The schema is [`schema/project.json`](schema/project.js
 | `copy` | Globs copied from the main checkout into a new worktree before `worktree.created` actions run, typically ignored files such as `.env`. Existing files are never overwritten, and copies never follow symlinks out of either tree. |
 | `timeoutSec` | Tasks are stopped after this many seconds (default 1800). For servers, this is how long to wait for the port (default 120). `worktree.removing` actions default to 120. |
 
+On a remote runtime, actions run on that machine and the button bar works the
+same. A server's address opens that machine's port in the in-app browser. The
+menu beside it opens the page in the system browser or copies an address that
+works on this computer. See [browser.md](browser.md#pages-of-a-remote-session).
+
 Reserved ids: `setup`, `dev`, `check`, `cleanup`. Other ids show in the
 overflow menu.
 

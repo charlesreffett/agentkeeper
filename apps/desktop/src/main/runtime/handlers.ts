@@ -57,7 +57,7 @@ import * as remoteTokens from '../remote/tokens'
 import { settingsStore } from '../settings'
 import { RUNTIME_SETTINGS_METHODS, type RuntimeSettingsUpdate } from '../../shared/settings-ownership'
 import { InternalError, t } from '../translate'
-import { checkProjectFolder, requireProjectFolder } from '../project-folder'
+import { browseFolders, checkProjectFolder, requireProjectFolder } from '../project-folder'
 import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from '../worktrees'
 import { dismissCleanupOffer, executeCleanup, listCleanupOffers, listCleanupRuns, listManagedWorktrees, previewCleanup } from '../task-cleanup'
 import type { CleanupOptions, CleanupScope } from '../../shared/ipc-contract'
@@ -182,6 +182,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.harnessUpdatesGetState, () => getHarnessUpdatesState())
   handle(IPC_CHANNELS.harnessUpdatesCheck, () => checkHarnessUpdates())
   handle(IPC_CHANNELS.harnessUpdatesRun, (harnessId: string) => { return updateHarness(String(harnessId)) })
+  handle(IPC_CHANNELS.projectsBrowseFolders, (folder: string, filter?: string) => browseFolders(folder, filter))
   handle(IPC_CHANNELS.projectsCheckFolder, (folder: string) => checkProjectFolder(folder))
   handle(IPC_CHANNELS.projectsAdd, async (requested: string) => {
     try {

@@ -277,6 +277,25 @@ describe('what a device may do', () => {
     for (const method of channels.filter((channel) => !desktopOnly.includes(channel))) expect(await call('runtime.call', { method })).toBe('reached')
   })
 
+  it('lets only admin devices browse folders, and forwards ports for none', async () => {
+    const browse = vi.fn(() => ({ ok: true, folders: [] }))
+    setDeviceRuntimeHandlers(new Map<string, (...args: never[]) => unknown>([['projects:browse-folders', browse]]))
+    const request = { method: 'projects:browse-folders', params: ['/', ''] }
+    for (const code of [createCode({ scopes: ['read'], maxAccess: 'read' }, 'owner').code, control()]) {
+      const { call } = await pairWith(code)
+      await expect(call('runtime.call', request)).rejects.toEqual(status(403))
+      await expect(call('projects:browse-folders', request.params)).rejects.toThrow('Method not found')
+    }
+    expect(browse).not.toHaveBeenCalled()
+    const { call } = await pairWith(admin())
+    expect(await call('runtime.call', request)).toEqual({ ok: true, folders: [] })
+    expect(browse).toHaveBeenCalledWith('/', '')
+    for (const method of ['forward.allow', 'forward.connect']) {
+      await expect(call(method, { port: 3000 })).rejects.toThrow('Method not found')
+      await expect(call('runtime.call', { method, params: [{ port: 3000 }] })).rejects.toThrow('Method not found')
+    }
+  })
+
   it('sends only the events a device may see', async () => {
     const listen = async (code: string) => {
       const connection = await pairWith(code)

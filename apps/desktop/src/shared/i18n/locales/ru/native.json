@@ -91,7 +91,8 @@
     "openLink": {
       "title": "Открыть ссылку",
       "message": "Где открыть {host}?",
-      "inApp": "Открыть в AgentKeeper"
+      "inApp": "Открыть в AgentKeeper",
+      "hostOnMachine": "{host} на {machine}"
     },
     "browserPermission": {
       "title": "Разрешение для страницы",

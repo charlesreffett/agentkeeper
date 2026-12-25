@@ -25,7 +25,7 @@ import { workflowEngine } from '../workflows/runtime'
 import { reconcileAllWorktrees } from '../worktrees'
 import { CLIENT_CAPABILITIES, CLIENT_METHODS, INTERNAL_METHOD_PREFIX, type RuntimeModuleName } from '../../shared/runtime-protocol'
 import type { BrowserToolRequest } from '../../shared/browser-tools'
-import { setBrowserPort } from './browser-port'
+import { browserAgentTools, setBrowserPort } from './browser-port'
 import { buildBrowserAgentTools } from './browser-agent-tools'
 import * as clientFacade from './client-facade'
 import { requestSignal } from './request-context'
@@ -87,6 +87,12 @@ export function labHandlers(): Map<string, (...args: never[]) => unknown> {
       })
     }],
     ['lab.stats', () => ({ ...labStats })],
+    // Runs a real agent tool for a session, since the stub harness takes no MCP servers.
+    ['lab.browserTool', async (sessionLocalId: string, name: string, args: Record<string, unknown>) => {
+      const found = browserAgentTools(sessionLocalId).find((entry) => entry.name === name)
+      if (!found) throw new Error(`No tool ${name}`) // i18n-ignore: test tooling
+      return found.handler(args, {})
+    }],
     ['lab.secrets', async (value?: string) => {
       const store = createPluginSecrets('lab-smoke')
       if (typeof value === 'string') await store.set('probe', value)
