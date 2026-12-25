@@ -1,6 +1,7 @@
 import net from 'node:net'
 import { clientProof, newNonce, sameSecret, serverProof } from './auth'
 import type { EventLog, LoggedEvent } from './event-log'
+import { serveForwarding } from './forward'
 import { attachPeer, RPC_ERRORS, RpcError, type RequestOptions, type RpcPeer } from './peer'
 import {
   PROTOCOL_VERSION,
@@ -139,11 +140,13 @@ export class RuntimeServer {
 
   private accept(socket: net.Socket): void {
     const peer = attachPeer(socket, () => {
+      forwarding.close()
       this.live.delete(connection)
       this.options.onConnectionsChanged?.(this.connections())
     })
     const connection = new Connection(this.nextId++, peer, socket)
     this.live.add(connection)
+    const forwarding = serveForwarding(peer, () => connection.client !== null)
 
     const reject = (code: number, message: string, data?: Record<string, unknown>): never => {
       setImmediate(() => socket.destroy())

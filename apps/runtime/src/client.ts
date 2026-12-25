@@ -108,6 +108,8 @@ export class RuntimeClient {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private readonly handlers = new Map<string, RpcHandler>()
   private readonly notificationHandlers = new Map<string, NotificationHandler>()
+  private readonly disconnectListeners = new Set<() => void>()
+  private connections = 0
   private failure: Error | null = null
   private readonly waiters = new Set<{ resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>()
 
@@ -164,6 +166,26 @@ export class RuntimeClient {
 
   notify(method: string, params: unknown[] = []): void {
     this.peer?.notify(method, params)
+  }
+
+  /** Counts connections, so state tied to one can be told apart from the next. */
+  get generation(): number {
+    return this.connections
+  }
+
+  /** One request on the current connection, with params as given; never waits for a reconnect. */
+  request(method: string, params: unknown, options: RequestOptions = {}): Promise<unknown> {
+    if (!this.peer) return Promise.reject(new RpcError(RPC_ERRORS.connectionClosed, 'The runtime is not connected'))
+    return this.peer.request(method, params, options)
+  }
+
+  notifyRaw(method: string, params: unknown): void {
+    this.peer?.notify(method, params)
+  }
+
+  onDisconnected(listener: () => void): () => void {
+    this.disconnectListeners.add(listener)
+    return () => { this.disconnectListeners.delete(listener) }
   }
 
   /** Drops the current connection or attempt and dials again at once. */
@@ -236,6 +258,15 @@ export class RuntimeClient {
     if (attempt.timer) clearTimeout(attempt.timer)
     peer?.close()
     attempt.stream?.destroy()
+    if (!peer) return
+    for (const listener of [...this.disconnectListeners]) {
+      try {
+        listener()
+      } catch (error) {
+        // As for state listeners: the caller still has to schedule the retry.
+        console.error('[runtime-client] disconnect listener failed:', error)
+      }
+    }
   }
 
   /** The single exit of every attempt: each one ends here once, and always leaves a retry, `failed`, or `stopped` behind. */
@@ -348,6 +379,7 @@ export class RuntimeClient {
       this.seq = Math.max(this.seq, subscribed.seq)
     }
     this.peer = peer
+    this.connections++
     this.hello = hello
     for (const event of early.splice(0)) this.apply(event)
     if (attempt.timer) clearTimeout(attempt.timer)

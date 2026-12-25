@@ -173,5 +173,14 @@
     "start": "Start",
     "approve": "Approve",
     "reject": "Reject"
+  },
+  "port": {
+    "openOn": "Open {address} on {machine}",
+    "more": "More ways to open {address}",
+    "copy": "Copy address for this computer",
+    "copied": "Copied {address}",
+    "forwarded": "Also reachable on this computer at {address}",
+    "stop": "Stop forwarding to this computer",
+    "failed": "Could not forward the port"
   }
 }

@@ -122,6 +122,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'project:recent:list',
   'project:recent:remove',
   'projects:add',
+  'projects:browse-folders',
   'projects:check-folder',
   'projects:create',
   'projects:getFocused',
