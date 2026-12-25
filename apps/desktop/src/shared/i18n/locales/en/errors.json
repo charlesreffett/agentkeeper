@@ -370,7 +370,11 @@
     "certificateMismatch": "The private key does not match the certificate.",
     "portInUse": "Port {port} is already in use. Choose another port.",
     "addressUnavailable": "The address {address} is not available on this computer.",
-    "invalidSettings": "These remote access settings are not valid."
+    "invalidSettings": "These remote access settings are not valid.",
+    "voiceUnavailable": "Speech needs the AgentKeeper desktop app, which is not connected to this runtime.",
+    "invalidDevice": "Choose what the device may do. Full access needs the admin scope.",
+    "pairingOff": "Turn on phone access before pairing a device.",
+    "pairingNeedsTls": "Paired devices need an encrypted connection. Choose a certificate for phone access, then try again."
   },
   "browser": {
     "noWindow": "The browser needs an open AgentKeeper window.",

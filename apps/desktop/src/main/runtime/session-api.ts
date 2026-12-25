@@ -8,6 +8,7 @@ import {
   terminateSession,
   type ExternalMcpConfig,
 } from '../agent'
+import { assertMayDecide } from '../approval-access'
 import { approvalBroker } from '../approvals'
 import { generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency } from '../orchestrator'
 import * as sessionRegistry from '../session-registry'
@@ -102,7 +103,7 @@ export async function steerQueuedMessage(id: string): Promise<void> {
 
 export async function sendSessionQueuedNow(sessionId: string): Promise<void> {
   const target = await resolveInputTarget(sessionId)
-  await sendQueuedNow(sessionId)
+  await sendQueuedNow(sessionId, { adopt: true })
   sessionRegistry.touchSessionUserMessage(target.touchId)
 }
 
@@ -120,5 +121,6 @@ export function listPendingApprovals(filter: { sessionLocalId?: string } | undef
 }
 
 export function decideApproval(input: ApprovalDecisionInput, decidedBy: ApprovalDecider): Approval | null {
+  assertMayDecide(input.id, input.optionId, input.message)
   return approvalBroker.decide(input.id, input.optionId, decidedBy, input.message)
 }

@@ -5,6 +5,7 @@ import { readSession as readNativeTranscript } from './sessions'
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { markAssignmentDelivery, getAssignment, listAssignments, queueAssignment, requeueUnstartedAssignment, updateAssignment } from './session-assignments'
+import { accessCeiling, assertAccess, modeAccess } from './access-ceiling'
 import { unrestrictedDelegation, permissionModeFor } from './permission-modes'
 import { createSdkMcpServer, tool, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
 import { getHarness } from './harness/index'
@@ -1307,7 +1308,9 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
         let worktreePath = parent.worktreePath ?? undefined
         if (isolation === 'worktree') {
           if (isGeneralProject(parent.projectPath)) throw new Error(t('errors.orchestrator.worktreeIsolationRequiresGit'))
-          const wt = await createWorktree(parent.projectPath, { baseRef: baseRef ?? await worktreeHead(parent.worktreePath ?? parent.projectPath), branchRequest: `agentkeeper/delegate-${workerId.slice(0, 8)}`, createdBySession: parent.localId })
+          const wt = await createWorktree(parent.projectPath, { baseRef: baseRef ?? await worktreeHead(parent.worktreePath ?? parent.projectPath), branchRequest: `agentkeeper/delegate-${workerId.slice(0, 8)}`, createdBySession: parent.localId,
+            // The agent names this ref, and setup runs whatever the ref contains.
+            skipSetup: !!baseRef && modeAccess(parent.harnessId ?? getHarness().id, parent.permissionMode) !== 'full' })
           worktreePath = wt.path
           setWorktreeOwner(wt.path, workerId)
         }
@@ -1542,6 +1545,8 @@ async function generateTitle(prompt: string, harnessId?: string): Promise<string
 }
 
 export async function generateAndPersistSessionTitle(localId: string, prompt: string): Promise<void> {
+  // The one-shot run has full access, so a limited caller's text must not reach it.
+  if (accessCeiling()) return
   try {
     const title = await generateTitle(stripSessionNote(prompt), registry.getSession(localId)?.harnessId)
     if (title) {
@@ -1630,6 +1635,7 @@ function handleAgentFailure(
 export async function startAgency(
   params: StartAgencyParams,
 ): Promise<AgencyInstance> {
+  assertAccess('full')
   const agencies = await listAgencies(params.projectPath)
   const agency = agencies.find(
     (a) => a.id === params.agencyId && a.scope === params.agencyScope,
@@ -1874,6 +1880,7 @@ export function roleRuntime(id: string) {
 }
 
 export async function resumeAgency(instanceId: string, metadataOnly = false): Promise<AgencyInstance> {
+  assertAccess('full')
   // Guard against concurrent resume calls for the same instance.
   if (instances.has(instanceId)) {
     const existing = listAgencyInstances().find((a) => a.instanceId === instanceId)

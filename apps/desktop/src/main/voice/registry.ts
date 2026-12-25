@@ -11,7 +11,9 @@ import type {
 import { InternalError, t } from '../translate'
 // Messages written for users. Only these may leave the process, e.g. to the
 // mobile companion; anything else can carry URLs or provider response text.
-export class VoiceError extends Error {}
+export class VoiceError extends Error {
+  override name = 'VoiceError'
+}
 // Built-ins only. A future SDK contributes.voiceEngines adapter can implement these contracts.
 interface Base<D extends Direction> {
   descriptor: EngineDescriptor & { direction: D }

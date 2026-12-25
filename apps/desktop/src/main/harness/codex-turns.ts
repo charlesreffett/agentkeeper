@@ -84,6 +84,22 @@ function codexOptions(): HarnessApprovalOption[] {
   ]
 }
 
+/** Every path a patch writes, moves included, or null if any is unclear. */
+function changedPaths(changes: Json[], cwd: string): string[] | null {
+  const paths: string[] = []
+  for (const change of changes) {
+    const target = str(change.path)
+    if (!target) return null
+    paths.push(target)
+    const kind = record(change.kind)
+    const moved = kind.move_path ?? kind.movePath
+    if (moved === null || moved === undefined) continue
+    if (typeof moved !== 'string' || !moved) return null
+    paths.push(moved)
+  }
+  return paths.length ? paths.map((entry) => path.isAbsolute(entry) ? entry : path.join(cwd, entry)) : null
+}
+
 /** The file change being approved arrives earlier as an `item/started`
  *  fileChange; `items` holds those by id so the card can show the diff. */
 export function codexApprovalRequest(method: string, params: Json, cwd: string, items: Map<string, Json>): HarnessApprovalRequest | null {
@@ -107,12 +123,14 @@ export function codexApprovalRequest(method: string, params: Json, cwd: string, 
     const item = items.get(str(params.itemId) ?? '')
     const changes = (Array.isArray(item?.changes) ? item.changes : []).map(record)
     const first = str(changes[0]?.path)
+    const filePaths = params.grantRoot ? null : changedPaths(changes, cwd)
     return {
       id,
       kind: 'file-edit',
       title: first ? path.relative(cwd, first) || first : (str(params.reason) ?? t('sessions.approval.kind.file-edit')),
       toolName: 'fileChange', // i18n-ignore: tool id
       ...(first ? { filePath: first } : {}),
+      ...(filePaths ? { filePaths } : {}),
       ...(changes.some(c => str(c.diff)) ? { diff: changes.map(c => str(c.diff) ?? '').filter(Boolean).join('\n') } : {}),
       input: params,
       options: codexOptions(),
