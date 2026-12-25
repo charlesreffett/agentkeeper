@@ -364,19 +364,25 @@ function classifyRemoteHost(host: string): RemoteSource['type'] | null {
   return null
 }
 
-export async function detectRemoteSources(projectPath: string): Promise<RemoteSource[]> {
+/** Every configured remote with its fetch URL, whichever host it is on. */
+export async function listRemotes(projectPath: string): Promise<Array<{ name: string; url: string }>> {
   try {
     const { stdout } = await execFileAsync('git', ['-C', projectPath, 'remote', '-v'])
+    return stdout.split('\n').flatMap((line) => {
+      const match = /^(\S+)\s+(\S+)\s+\(fetch\)/.exec(line)
+      return match ? [{ name: match[1]!, url: match[2]! }] : []
+    })
+  } catch {
+    return []
+  }
+}
+
+export async function detectRemoteSources(projectPath: string): Promise<RemoteSource[]> {
+  try {
     const seen = new Set<string>()
     const results: RemoteSource[] = []
 
-    for (const line of stdout.split('\n')) {
-      // Only process fetch lines to avoid duplicates from push entries
-      const match = /^(\S+)\s+(\S+)\s+\(fetch\)/.exec(line)
-      if (!match) continue
-      const remote = match[1] as string
-      const url = match[2] as string
-
+    for (const { name: remote, url } of await listRemotes(projectPath)) {
       const parsed = parseRemoteUrl(url)
       if (!parsed || !/^[^/]+\/[^/]+$/.test(parsed.slug)) continue
       const host = parsed.resolveSshAlias ? await resolveSshHostname(parsed.host) : parsed.host

@@ -24,6 +24,9 @@ export function remoteKey(url: string): string | null {
   return repository ? `${host}/${repository}`.toLowerCase() : null
 }
 
+// The runtime already resolved SSH host aliases for these, which differ per machine.
+const PROVIDER_HOSTS: Record<string, string> = { github: 'github.com', gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' }
+
 function primaryRemote(remotes: ProjectRemote[]): ProjectRemote | undefined {
   return remotes.find((remote) => remote.name === 'origin') ?? remotes[0]
 }
@@ -31,7 +34,9 @@ function primaryRemote(remotes: ProjectRemote[]): ProjectRemote | undefined {
 /** What links copies of a project on different machines; null when it has no remote another machine could share. */
 export function projectLinkKey(project: Pick<RecentProject, 'remotes'>): string | null {
   const remote = primaryRemote(project.remotes ?? [])
-  return remote ? remoteKey(remote.url) : null
+  if (!remote) return null
+  const host = remote.provider && PROVIDER_HOSTS[remote.provider]
+  return host && remote.repository ? `${host}/${remote.repository}`.toLowerCase() : remoteKey(remote.url)
 }
 
 /** The project and its copies on other runtimes. A second clone on the same runtime is not a copy of it. */
