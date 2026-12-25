@@ -164,8 +164,8 @@ export class RuntimeConnections implements RuntimeDirectory {
     this.changed()
   }
 
-  updateCapabilities(capabilities: string[]): void {
-    for (const { host } of this.entries.values()) void host?.client.updateClient({ name: 'desktop', capabilities }).catch(() => {})
+  updateCapabilities(capabilitiesFor: (runtimeId: RuntimeId) => string[]): void {
+    for (const { id, host } of this.entries.values()) void host?.client.updateClient({ name: 'desktop', capabilities: capabilitiesFor(id) }).catch(() => {})
   }
 
   /** Label text depends on the UI language. */

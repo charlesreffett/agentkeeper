@@ -11,9 +11,6 @@ import {
   type ResetResult,
   type WorkItemCreateParams,
   type WorkItemStatus,
-  type IssueRemoteTokenInput,
-  type RemoteClient,
-  type RemoteEndpointSettings,
 } from '../shared/ipc-contract'
 import { RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../shared/runtime-protocol'
 import { setAppZoom } from './ui-scale'
@@ -44,18 +41,13 @@ import { registerBrowserIpc } from './browser'
 import { clientSettings } from './client-settings'
 import { readRuntimeSettings, writeRuntimeSettings } from './desktop-settings'
 import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
-import { configureEndpoint, getRemoteAccessState, issueRemoteToken, regenerateCertificate, resetRemoteAccess, revokeRemoteToken } from './remote'
 import { startWatching, stopWatching } from './watcher.js'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
 import { InternalError } from './translate'
-import { runtimeModule } from './runtime-link'
 import { requireRuntimeId, routeRuntimeCall } from './runtime-router'
 import type { RuntimeConnections } from './runtime-connections'
 import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, runtimeRef, type RuntimeId } from '../shared/runtime-identity'
 import type { ClientSettings, RuntimeSettings } from '../shared/settings-ownership'
-import type * as RemoteTokens from './remote/tokens'
-
-const remoteTokens = runtimeModule<typeof RemoteTokens>('remoteTokens', LOCAL_RUNTIME_ID)
 
 async function pickProject(): Promise<RecentProject | null> {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -111,8 +103,8 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
   ipcMain.handle(IPC_CHANNELS.settingsSet, (event, partial: Partial<ClientSettings>) => {
     assertTrustedMainRenderer(event)
-    // Developer mode, language, remote access, and the runtime connections each have their own authority path.
-    const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, mobileServer: _mobile, mcpEndpoint: _mcp, runtimeConnections: _connections, ...safePartial } = partial ?? {}
+    // Developer mode, language, and the runtime connections each have their own authority path.
+    const { pluginDeveloperMode: _ignored, locale: _locale, localeChosen: _chosen, regionalFormat: _format, runtimeConnections: _connections, ...safePartial } = partial ?? {}
     const updated = clientSettings.set(safePartial)
     if (partial.uiFontSize !== undefined) setAppZoom(event.sender, updated.uiFontSize)
     if (partial.theme !== undefined || partial.themes !== undefined || partial.translucentSidebar !== undefined) applyWindowAppearance(updated)
@@ -123,7 +115,6 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     // Resetting a server leaves this desktop's own settings alone.
     if (result.appSettingsCleared && runtimeId === LOCAL_RUNTIME_ID) {
       clientSettings.reset()
-      await resetRemoteAccess()
       await runtimes.syncSaved()
     }
     return result
@@ -489,16 +480,6 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
       n.show()
     },
   )
-  ipcMain.handle(IPC_CHANNELS.remoteGetState, (event) => { assertTrustedMainRenderer(event); return getRemoteAccessState() })
-  ipcMain.handle(IPC_CHANNELS.remoteConfigure, (event, client: RemoteClient, settings: RemoteEndpointSettings) => {
-    assertTrustedMainRenderer(event)
-    return configureEndpoint(client, settings)
-  })
-  ipcMain.handle(IPC_CHANNELS.remoteRegenerateCertificate, (event) => { assertTrustedMainRenderer(event); return regenerateCertificate() })
-  ipcMain.handle(IPC_CHANNELS.remoteListTokens, (event) => { assertTrustedMainRenderer(event); return remoteTokens.listTokens() })
-  ipcMain.handle(IPC_CHANNELS.remoteIssueToken, (event, input: IssueRemoteTokenInput) => { assertTrustedMainRenderer(event); return issueRemoteToken(input) })
-  ipcMain.handle(IPC_CHANNELS.remoteRevokeToken, (event, id: string) => { assertTrustedMainRenderer(event); return revokeRemoteToken(String(id)) })
-  ipcMain.handle(IPC_CHANNELS.remoteListAudit, (event, limit?: number) => { assertTrustedMainRenderer(event); return remoteTokens.listAudit(limit) })
   ipcMain.handle(IPC_CHANNELS.remoteChoosePemFile, async (event) => {
     assertTrustedMainRenderer(event)
     const win = BrowserWindow.fromWebContents(event.sender)

@@ -17,6 +17,7 @@ export const queuePersistence: QueuePersistence = {
         attachments,
         createdAt: row.createdAt,
         position: row.position,
+        maxAccess: row.maxAccess ?? null,
       }
     })
   },
@@ -31,6 +32,9 @@ export const queuePersistence: QueuePersistence = {
   },
   updatePosition(id, position) {
     getDb().update(queuedMessages).set({ position }).where(eq(queuedMessages.id, id)).run()
+  },
+  updateMaxAccess(id, maxAccess) {
+    getDb().update(queuedMessages).set({ maxAccess }).where(eq(queuedMessages.id, id)).run()
   },
   delete(id) {
     getDb().delete(queuedMessages).where(eq(queuedMessages.id, id)).run()

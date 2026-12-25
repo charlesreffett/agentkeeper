@@ -119,10 +119,11 @@ export const queryKeys = {
     runs: (worktreePath: string | null) => of(worktreePath, 'projectActions', 'runs', worktreePath),
   },
   remote: {
-    all: () => [client, 'remote'] as const,
-    state: () => [client, 'remote', 'state'] as const,
-    tokens: () => [client, 'remote', 'tokens'] as const,
-    audit: () => [client, 'remote', 'audit'] as const,
+    all: (runtimeId: RuntimeId) => [runtimeId, 'remote'] as const,
+    state: (runtimeId: RuntimeId) => [runtimeId, 'remote', 'state'] as const,
+    tokens: (runtimeId: RuntimeId) => [runtimeId, 'remote', 'tokens'] as const,
+    devices: (runtimeId: RuntimeId) => [runtimeId, 'remote', 'devices'] as const,
+    audit: (runtimeId: RuntimeId) => [runtimeId, 'remote', 'audit'] as const,
   },
   browser: {
     tabs: (sessionLocalId: string) => [client, 'browser', 'tabs', sessionLocalId] as const,

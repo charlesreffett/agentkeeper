@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 20
+export const CURRENT_SCHEMA_REVISION = 21
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -367,7 +367,8 @@ CREATE TABLE queued_messages (
   text TEXT NOT NULL,
   attachments TEXT NOT NULL DEFAULT '[]',
   position INTEGER NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  max_access TEXT
 );
 CREATE INDEX queued_messages_agent_idx ON queued_messages(agent_local_id, position);
 
@@ -468,10 +469,23 @@ CREATE TABLE remote_audit (
   action TEXT NOT NULL,
   result TEXT NOT NULL,
   address TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  device_id TEXT
 );
 
 CREATE INDEX remote_audit_created_idx ON remote_audit(created_at);
+
+CREATE TABLE remote_devices (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  public_key TEXT NOT NULL UNIQUE,
+  scopes TEXT NOT NULL,
+  max_access TEXT NOT NULL,
+  paired_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  revoked_at INTEGER
+);
 
 CREATE TABLE runtime_events (
   seq INTEGER PRIMARY KEY NOT NULL,

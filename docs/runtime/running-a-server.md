@@ -15,7 +15,7 @@ connects to it over SSH and works the same way it does with a local runtime.
 - **The desktop connects over SSH.** It runs
   `ssh user@host agentkeeperd connect --stdio [--profile P]`. The command starts
   the runtime if it is not running, then forwards stdin and stdout to it.
-  Nothing listens on a TCP port.
+  Nothing listens on a TCP port unless you turn on phone or MCP access.
 - **Each user has their own clones.** Clone each project into your own home
   folder. Session worktrees are created from that clone, as they are on the
   desktop.
@@ -149,8 +149,10 @@ and running agents stay on the server.
   notifications, and voice belong to this computer.
 - **A disconnected server** keeps showing what was last known, marked as
   disconnected and read-only. Agents there can keep running.
-- **Plugins, phone access, and the MCP endpoint** work with this computer's
-  runtime only.
+- **Phone access and the MCP endpoint** belong to a machine too. **Sharing &
+  access** has the same **Settings for** menu, and a phone or outside agent
+  sees only the machine it is connected to.
+- **Plugins** work with this computer's runtime only.
 
 The desktop runs the system `ssh`, so your `~/.ssh/config`, agent, and
 `known_hosts` apply. Connect once in a terminal first to accept the host key.
@@ -183,6 +185,24 @@ folder asks for a path on the server instead of opening the Mac's folder picker:
 If a connection drops, the desktop reconnects with backoff (0.5 s, doubling
 to 30 s). It then replays every event it missed, so streaming transcripts and
 pending approvals pick up where they were.
+
+## Phones, other devices, and MCP clients
+
+The runtime serves these itself, over TLS only. SSH is not involved, so the port
+(57372 by default) has to be reachable from the device, for example through a VPN.
+
+```sh
+agentkeeperd pair --enable
+# This device will act as alice@box
+# scopes: read, control; sessions up to "ask" access
+# (QR code and link, valid once, for 5 minutes)
+agentkeeperd devices
+agentkeeperd devices revoke <id>
+```
+
+The desktop connected to this server shows the same controls in **Settings →
+Sharing & access**. See [Remote access](../remote-access.md) and its [security
+design](../security/runtime-access.md).
 
 ## Running it as a service
 

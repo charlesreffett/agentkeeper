@@ -11,26 +11,26 @@ const service = vi.hoisted(() => {
   return {
     listProjects: vi.fn(() => [{ path: '/repo', apiKey: 'plain-secret' }]),
     stopSession: vi.fn(async () => true),
+    publicSettings: () => ({}),
+    listRuntimes: () => [],
     findSession: vi.fn((id: string) => (id === 's1' ? { localId: 's1' } : null)),
   }
 })
 vi.mock('../runtime/environment', () => ({ runtimePaths: () => ({ userData: '/tmp', temp: '/tmp' }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 vi.mock('./tls-identity', () => ({ getTlsIdentity: vi.fn() }))
-vi.mock('./debug-tools', () => ({
-  getAppState: () => ({ version: '1.0.0' }),
-  getHarnessDiagnostics: vi.fn(),
-  queryDatabase: vi.fn(),
-  screenshotWindow: async () => 'aGk=',
-}))
+vi.mock('./debug-runtime', () => ({ getHarnessDiagnostics: vi.fn(), queryDatabase: vi.fn() }))
+vi.mock('./service', () => service)
 
 import { getRawSqlite, initDb } from '../db/index'
-import { dispatchRuntimeEvent, inProcessRuntime, setRuntimeTransport } from '../runtime-link'
+import { notifyDesktopChanged, setDesktopLookup } from './desktop-port'
 import { mcpEndpoint, TOOLS } from './mcp-server'
-import * as tokens from './tokens'
 import { issueToken, listAudit, revokeToken } from './tokens'
 
-setRuntimeTransport('local', inProcessRuntime({ remoteTokens: tokens, remoteService: service }))
-tokens.onTokenRevoked((tokenId) => dispatchRuntimeEvent({ seq: 0, at: 0, topic: 'remote.tokenRevoked', payload: { tokenId } }, 'local'))
+const windowTool = vi.fn(async (_method: string, [op]: unknown[]) => (op === 'screenshot' ? 'aGk=' : op === 'logs' ? [{ message: 'from the desktop' }] : { version: '1.0.0' }))
+function connectDesktop(connected: boolean) {
+  setDesktopLookup((capability) => (connected && capability === 'windowTools' ? { request: windowTool } : null))
+  notifyDesktopChanged()
+}
 
 let dir: string
 let port = 0
@@ -107,7 +107,24 @@ it('redacts secrets in results and reports service refusals as tool errors', asy
   expect(textOf(failed)).toContain('Unknown session')
 })
 
+it('offers window tools only while a desktop is connected', async () => {
+  const WINDOW_TOOLS = Object.entries(TOOLS).filter(([, t]) => t.needsWindow).map(([n]) => n).sort()
+  expect(WINDOW_TOOLS).toEqual(['get_app_state', 'screenshot_window'])
+  const client = await connect((await token('debug')).secret)
+  expect(await names(client)).toEqual(inScope('debug').filter((name) => !WINDOW_TOOLS.includes(name)))
+  expect((await client.callTool({ name: 'screenshot_window', arguments: {} })).isError).toBe(true)
+  const logs = await client.callTool({ name: 'get_logs', arguments: { process: 'desktop' } })
+  expect(textOf(logs)).toContain('No AgentKeeper window is connected')
+
+  connectDesktop(true)
+  expect(await names(client)).toEqual(inScope('debug'))
+  expect(textOf(await client.callTool({ name: 'get_logs', arguments: { process: 'desktop' } }))).toContain('from the desktop')
+  connectDesktop(false)
+  expect(await names(client)).not.toContain('screenshot_window')
+})
+
 it('runs debug tools only for direct loopback requests', async () => {
+  connectDesktop(true)
   const { secret } = await token('debug')
   const local = await connect(secret)
   expect(textOf(await local.callTool({ name: 'get_app_state', arguments: {} }))).toContain('1.0.0')

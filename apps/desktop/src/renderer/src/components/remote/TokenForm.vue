@@ -8,14 +8,15 @@ import QrCode from '@/components/remote/QrCode.vue'
 import { useRemoteEndpoint, useRemoteTokens } from '@/composables/useRemoteAccess'
 import { claudeSetupCommand, codexSetupCommand, pairingLink } from '@/lib/remoteSetup'
 import type { IssuedRemoteToken, RemoteClient, RemoteScope } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const props = defineProps<{ client: RemoteClient; submitLabel: string; defaultName: string }>()
+const props = defineProps<{ runtimeId: RuntimeId; client: RemoteClient; submitLabel: string; defaultName: string }>()
 const fieldId = (field: string) => [props.client, field].join('-')
 
 const DAY_MS = 86_400_000
-const { status, certificatePath } = useRemoteEndpoint(props.client)
-const { issue } = useRemoteTokens()
+const { status, certificatePath } = useRemoteEndpoint(props.runtimeId, props.client)
+const { issue } = useRemoteTokens(props.runtimeId)
 const availableScopes = computed<RemoteScope[]>(() => (props.client === 'mcp' ? ['read', 'control', 'debug'] : ['read', 'control']))
 const name = ref(props.defaultName)
 const scopes = ref<RemoteScope[]>(props.client === 'mcp' ? ['read'] : ['read', 'control'])

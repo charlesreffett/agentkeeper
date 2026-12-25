@@ -17,7 +17,6 @@ import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { registerIpcHandlers, wirePluginEventRelay } from './ipc'
-import { startRemoteAccess, stopRemoteAccess } from './remote'
 import { clientSettings } from './client-settings'
 import { activatePlugins, WorkItemRegistryImpl, type WorkItemRegistryFull } from './plugins'
 import { unloadDevPlugin } from './plugin-manager.js'
@@ -36,6 +35,8 @@ import { initialWindowAppearance } from './window-appearance'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 import { runBrowserTool } from './browser-tools'
 import { closeSessionTabs } from './browser'
+import { handleVoiceRequest } from './voice/companion-port'
+import { handleWindowTool } from './window-tools'
 import { appWebContents } from './app-web-contents'
 import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
 import { SshRuntime } from './runtime-ssh'
@@ -47,7 +48,7 @@ import { RuntimeConnections, type HostCallbacks, type RuntimeHost } from './runt
 import { setRuntimeDirectory } from './runtime-router'
 import { flushRuntimeCaches, forgetRuntimeCache } from './runtime-cache'
 import { dispatchRuntimeEvent } from './runtime-link'
-import { runtimeRef, type RuntimeId } from '../shared/runtime-identity'
+import { LOCAL_RUNTIME_ID, runtimeRef, type RuntimeId } from '../shared/runtime-identity'
 import type { RuntimeEvent } from './runtime/events'
 import type { BrowserToolRequest } from '../shared/browser-tools'
 import { CLIENT_CAPABILITIES, CLIENT_METHODS } from '../shared/runtime-protocol'
@@ -101,16 +102,18 @@ function sendToRenderer(channel: string, payload: unknown): void {
   }
 }
 
-function clientCapabilities(): string[] {
+function clientCapabilities(runtimeId: RuntimeId): string[] {
   return [
     CLIENT_CAPABILITIES.browser,
     CLIENT_CAPABILITIES.workItems,
     ...(clientSettings.get().browser.agentTools ? [CLIENT_CAPABILITIES.browserAgentTools] : []),
+    // Another computer's runtime gets neither this screen nor this computer's speech keys.
+    ...(runtimeId === LOCAL_RUNTIME_ID ? [CLIENT_CAPABILITIES.windowTools, CLIENT_CAPABILITIES.voice] : []),
   ]
 }
 
 function createHost(registry: WorkItemRegistryFull, runtimeId: RuntimeId, connection: SavedRuntimeConnection | null, callbacks: HostCallbacks): RuntimeHost {
-  const options = { capabilities: clientCapabilities(), topics: ['*'], ...callbacks }
+  const options = { capabilities: clientCapabilities(runtimeId), topics: ['*'], ...callbacks }
   const host = connection
     ? new SshRuntime({ connection, ...options })
     : new RuntimeSupervisor({
@@ -140,6 +143,10 @@ function createHost(registry: WorkItemRegistryFull, runtimeId: RuntimeId, connec
     if (op === 'register' || op === 'unregister') throw new Error(`Unsupported work-item operation: ${op}`) // i18n-ignore: programming error
     return (registry[op] as (...values: unknown[]) => unknown)(...args)
   })
+  if (!connection) {
+    host.client.handle(CLIENT_METHODS.windowTool, (params) => handleWindowTool(params))
+    host.client.handle(CLIENT_METHODS.voice, (params, _peer, signal) => handleVoiceRequest(params, signal))
+  }
   return host
 }
 
@@ -193,7 +200,7 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => runtimes.setEnabled(runtimeId, enabled === true))
   handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => runtimes.reconnect(runtimeId))
   clientSettings.onChanged((_settings, changed) => {
-    if (changed.browser) runtimes.updateCapabilities(clientCapabilities())
+    if (changed.browser) runtimes.updateCapabilities(clientCapabilities)
   })
   onLocaleChanged(() => {
     for (const runtimeId of runtimes.connectedIds()) announceLocale(runtimeId)
@@ -386,7 +393,6 @@ app.on('before-quit', (event) => {
   cliServer?.close()
   cliServer = null
   void (async () => {
-    await stopRemoteAccess().catch((error: unknown) => console.error('[quit] remote access:', error))
     await deactivateAll().catch((error: unknown) => console.error('[quit] plugins:', error))
     await connections?.stopAll()
     flushRuntimeCaches()
@@ -413,7 +419,6 @@ app.whenReady().then(async () => {
   registerRuntimeIpc(runtimes)
   await runtimes.startLocal()
   runtimes.startSaved()
-  void startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
   const win = createWindow()
   mainWindow = win
   const replaceMainRenderer = registerIpcHandlers(registry, win.webContents, runtimes)

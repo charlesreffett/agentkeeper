@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button'
 import { useRemoteTokens } from '@/composables/useRemoteAccess'
 import { formatRelativeTime } from '@/lib/format'
 import type { RemoteToken } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { formatters, t } from '@/i18n'
 
-const { tokens, revoke } = useRemoteTokens()
+const props = defineProps<{ runtimeId: RuntimeId }>()
+const { tokens, revoke } = useRemoteTokens(props.runtimeId)
 const confirming = ref<string | null>(null)
 
 async function run(token: RemoteToken) {

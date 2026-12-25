@@ -28,9 +28,8 @@ export const SETTINGS_OWNERS = {
   notificationSound: 'client',
   autoOpenDiff: 'client',
   midTurnDelivery: 'client',
-  // Phase 2 moves the phone and MCP servers into the runtime; until then the desktop hosts them.
-  mobileServer: 'client',
-  mcpEndpoint: 'client',
+  mobileServer: 'runtime',
+  mcpEndpoint: 'runtime',
   defaultSessionLanguage: 'runtime',
   defaultModel: 'runtime',
   defaultEffort: 'runtime',

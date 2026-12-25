@@ -14,6 +14,7 @@ import { getHarness } from './harness/index'
 import { getCapabilities } from './capabilities'
 import { effortForModel, validateCustomModel } from './models'
 import { permissionModeFor } from './permission-modes'
+import { accessAllows, accessCeiling, assertAccess, lowerAccess, sessionAccessLevel } from './access-ceiling'
 import { modelSelectionRejection } from './model-mutability'
 import { captureImages, imageBlocks, imageIds, readContext, recoveries, rememberLine, writeContext } from './context-store'
 import { fallbackPermission, sessionPreview, prepareChoice, saveSessionNotes } from './session-context'
@@ -36,6 +37,7 @@ import { truncateSessionJsonl, restoreSessionJsonl } from './sessions'
 import { calculateCost, calculateCostBreakdown } from './pricing'
 import { canSwitchTarget, isGeneralProject } from '../shared/ipc-contract'
 import type {
+  AccessLevel,
   Agent,
   AgencyScope,
   AgencyScalingUpdate,
@@ -343,7 +345,8 @@ export function setUsageLimitAutoContinue(agentLocalId: string, enabled: boolean
   return usageLimitHolds.setAutoContinue(agentLocalId, enabled)
 }
 
-export function continueAfterUsageLimit(agentLocalId: string): Promise<void> {
+export async function continueAfterUsageLimit(agentLocalId: string): Promise<void> {
+  assertAgentAccess(agentLocalId)
   return usageLimitHolds.continueNow(agentLocalId)
 }
 
@@ -1049,6 +1052,12 @@ async function startSessionInChat(
     ?? getHarness().id
   // Resolved up front so the stored session shows the mode the harness actually runs.
   const permissionMode = await permissionModeFor(harnessId, params.permissionMode)
+  if (accessCeiling()) {
+    assertAccess(params.agencyId || params.agencyName || storedSession?.agencyId
+      ? 'full'
+      : sessionAccessLevel(harnessId, permissionMode, params.worktreePath ?? params.projectPath))
+    if (storedSession) assertAgentAccess(agentLocalId)
+  }
 
   const controller = new AbortController()
   // Record a turn when the harness actually consumes it. Recording at push
@@ -1393,6 +1402,27 @@ function isBusy(s: ActiveSession): boolean {
   return (s.status === 'running' || s.status === 'starting') && !s.backgroundParked
 }
 
+/** What driving this agent amounts to. An agency's members share messages, and
+ *  a worker's report becomes its parent's next turn, so neither can count as
+ *  less than what it feeds. */
+export function agentAccess(agentLocalId: string): AccessLevel {
+  const live = openSession(agentLocalId)
+  const agent = registry.getAgent(agentLocalId)
+  const session = registry.getSession(live?.sessionLocalId ?? agent?.sessionLocalId ?? agentLocalId)
+  if (!session || session.agencyId || session.agencyName) return 'full'
+  const workspace = session.worktreePath ?? session.projectPath
+  const own = live
+    ? sessionAccessLevel(live.harnessId, live.permissionMode, workspace)
+    : sessionAccessLevel(agentRunConfig(agent, session).harnessId, session.permissionMode, workspace)
+  if (!session.parentSessionId || session.parentSessionId === session.localId || !registry.getSession(session.parentSessionId)) return own
+  const parent = agentAccess(session.parentSessionId)
+  return accessAllows(own, parent) ? own : parent
+}
+
+export function assertAgentAccess(agentLocalId: string): void {
+  if (accessCeiling()) assertAccess(agentAccess(agentLocalId))
+}
+
 function agentRunConfig(agent: Agent | null | undefined, session: Session): { harnessId: string; model: string | undefined } {
   return resolveAgentRun(agent, session, getHarness().id)
 }
@@ -1445,6 +1475,10 @@ async function ensureSessionStarted(sessionId: string, waiting: boolean): Promis
 /** Hand an entry to the harness. Returns false when the session closed while
  *  the message was being prepared; the entry is then held. */
 async function pushEntry(s: ActiveSession, entry: QueueEntry): Promise<boolean> {
+  if (exceedsEntry(s, entry)) {
+    inputQueue.hold(entry.id)
+    return false
+  }
   let text: string
   let message: UserInput
   // An edit can land while the message is being prepared; prepare again so
@@ -1471,11 +1505,17 @@ async function pushEntry(s: ActiveSession, entry: QueueEntry): Promise<boolean> 
   return true
 }
 
+function exceedsEntry(s: ActiveSession, entry: QueueEntry): boolean {
+  return !!entry.maxAccess && !accessAllows(entry.maxAccess, agentAccess(s.agentLocalId))
+}
+
 /** Push held entries (oldest first) ahead of anything sent after them. */
 async function pushHeld(s: ActiveSession): Promise<number> {
   let pushed = 0
   for (const entry of inputQueue.listForAgent(s.agentLocalId)) {
-    if (entry.state !== 'held') continue
+    // A device's message stays held once the session outgrows the device; it
+    // must not hold up what the owner wrote after it.
+    if (entry.state !== 'held' || exceedsEntry(s, entry)) continue
     if (!(await pushEntry(s, entry))) break
     pushed++
   }
@@ -1503,6 +1543,8 @@ async function sendInputInChat(
   attachments?: Attachment[],
   options: { flushHeld?: boolean; inputUuid?: string } = {},
 ): Promise<void> {
+  assertAgentAccess(sessionId)
+  const maxAccess = accessCeiling()
   if (usageLimitHolds.isRetrying(sessionId) && !openSession(sessionId)) throw new Error(t('errors.agent.thePausedTurnIsResumingTry'))
   leadResults.userActivity(sessionId)
   usageLimitHolds.release(sessionId)
@@ -1515,6 +1557,7 @@ async function sendInputInChat(
       text,
       attachments,
       state: 'pending',
+      maxAccess,
     })
     // The run ended while this was being prepared. If the user stopped it,
     // the message stays held like the rest; otherwise it starts the next run.
@@ -1528,13 +1571,14 @@ async function sendInputInChat(
   if (hasHeld) {
     // Held messages were written first; the new one joins the queue behind
     // them so the transcript shows all of them in the order they run.
-    inputQueue.add({ id: options.inputUuid, agentLocalId: s.agentLocalId, sessionLocalId: s.sessionLocalId, text, attachments, state: 'held' })
+    inputQueue.add({ id: options.inputUuid, agentLocalId: s.agentLocalId, sessionLocalId: s.sessionLocalId, text, attachments, state: 'held', maxAccess })
     await pushHeld(s)
     markRunning(s)
     return
   }
   const userMsg = await prepareEntry(s, text, attachments)
   if (s.interrupted || openSession(sessionId) !== s) throw new Error(t('errors.agent.theSessionChangedSendYourMessage'))
+  assertAgentAccess(sessionId)
   if (options.inputUuid) userMsg.uuid = options.inputUuid
   rememberLine(s.agentLocalId, 'user', stripSessionNote(text))
   broadcastEvent({ sessionId: s.sessionLocalId, agentLocalId: s.agentLocalId, message: withoutSessionNote(userMsg) })
@@ -1554,6 +1598,7 @@ export async function steerInput(
   text: string,
   attachments?: Attachment[],
 ): Promise<void> {
+  assertAgentAccess(sessionId)
   const current = openSession(sessionId)
   if (!current || !isBusy(current) || current.inputDelivery === 'next-step') {
     await sendInput(sessionId, text, attachments)
@@ -1569,11 +1614,18 @@ export function listQueued(sessionId: string): QueuedMessage[] {
   return inputQueue.listForSession(sessionId).map(toQueuedMessage)
 }
 
-export async function sendQueuedNow(sessionId: string): Promise<void> {
-  return withChatWriter([sessionId], () => sendQueuedNowInChat(sessionId))
+/** `adopt` marks the owner asking for the queue themselves, which makes any
+ *  message a limited device left there theirs. */
+export async function sendQueuedNow(sessionId: string, options: { adopt?: boolean } = {}): Promise<void> {
+  return withChatWriter([sessionId], () => sendQueuedNowInChat(sessionId, options))
 }
 
-async function sendQueuedNowInChat(sessionId: string): Promise<void> {
+async function sendQueuedNowInChat(sessionId: string, options: { adopt?: boolean }): Promise<void> {
+  if (accessCeiling()) {
+    for (const entry of inputQueue.listForSession(sessionId)) assertAgentAccess(entry.agentLocalId)
+  } else if (options.adopt) {
+    for (const entry of inputQueue.listForSession(sessionId)) inputQueue.setMaxAccess(entry.id, null)
+  }
   leadResults.userActivity(sessionId)
   usageLimitHolds.release(sessionId)
   const agentIds = [...new Set(
@@ -1598,6 +1650,7 @@ async function withdrawPending(s: ActiveSession, entry: QueueEntry): Promise<boo
 export async function removeQueued(id: string): Promise<void> {
   const entry = inputQueue.get(id)
   if (!entry) throw new Error(ALREADY_DELIVERED)
+  assertAgentAccess(entry.agentLocalId)
   const s = active.get(entry.agentLocalId)
   // No message yet means pushEntry is still preparing it; it re-checks the
   // entry before pushing, so dropping the entry is enough.
@@ -1612,6 +1665,7 @@ export async function removeQueued(id: string): Promise<void> {
 export async function steerQueued(id: string): Promise<string> {
   const target = inputQueue.get(id)
   if (!target) throw new Error(ALREADY_DELIVERED)
+  assertAgentAccess(target.agentLocalId)
   const sessionLocalId = target.sessionLocalId
   const s = active.get(target.agentLocalId)
 
@@ -1655,6 +1709,9 @@ export async function steerQueued(id: string): Promise<string> {
 export async function updateQueued(id: string, text: string): Promise<void> {
   const entry = inputQueue.get(id)
   if (!entry) throw new Error(ALREADY_DELIVERED)
+  assertAgentAccess(entry.agentLocalId)
+  const ceiling = accessCeiling()
+  if (ceiling) inputQueue.setMaxAccess(id, lowerAccess(entry.maxAccess ?? 'full', ceiling))
   const s = active.get(entry.agentLocalId)
   if (entry.state === 'held' || !s || !entry.message) {
     inputQueue.setText(id, text)
@@ -1800,6 +1857,7 @@ export function setAgentStatus(sessionId: string, status: LiveSessionStatus): vo
 
 export async function resumeSession(localId: string): Promise<string> {
   assertChatAvailable(localId)
+  assertAgentAccess(localId)
   usageLimitHolds.release(localId)
   const agent = registry.getAgent(localId)
   const persistedSession = registry.getSession(agent?.sessionLocalId ?? localId)
@@ -1924,6 +1982,12 @@ async function restartIdle(
     if (currentStatus === 'error' || currentStatus === 'completed') {
       throw new InternalError(`cannot change session params on a ${currentStatus} session`)
     }
+    if (accessCeiling()) {
+      assertAgentAccess(localId)
+      const { harnessId } = agentRunConfig(agent, persistedSession)
+      const mode = await permissionModeFor(harnessId, overrides.permissionMode ?? persistedSession.permissionMode)
+      assertAccess(sessionAccessLevel(harnessId, mode, persistedSession.worktreePath ?? persistedSession.projectPath))
+    }
 
     if (s) {
       try { s.input.close() } catch { /* ignore */ }
@@ -2023,6 +2087,10 @@ async function setModelInChat(localId: string, model: string, requestedHarness?:
   const permissionMode = switching || agency
     ? await permissionModeFor(harnessId, agency ? undefined : persisted.permissionMode) ?? null
     : persisted.permissionMode
+  if (accessCeiling()) {
+    assertAgentAccess(localId)
+    assertAccess(sessionAccessLevel(harnessId, permissionMode, persisted.worktreePath ?? persisted.projectPath))
+  }
 
   const preview = choice ? await previewContext(localId, harnessId, model) : undefined
   if (preview && (preview.permission !== (permissionMode ?? fallbackPermission(harnessId)) ||
@@ -2178,6 +2246,7 @@ async function editAndRerunInChat(
 ): Promise<void> {
   const agent = registry.getAgent(agentLocalId)
   if (!agent?.sdkSessionId) throw new InternalError(`agent ${agentLocalId} has no sdkSessionId`)
+  assertAgentAccess(agentLocalId)
   if (agent.transcriptHistory) throw new Error(t('errors.agent.editingAcrossHarnessSwitchesIsUnavailable'))
   const session = registry.getSession(agent.sessionLocalId)
   if (!session) throw new InternalError(`session not found for agent ${agentLocalId}`)
@@ -2237,6 +2306,7 @@ export async function undoEditAndRerun(agentLocalId: string): Promise<void> {
 async function undoEditAndRerunInChat(agentLocalId: string): Promise<void> {
   const buf = undoBuffers.get(agentLocalId)
   if (!buf) return
+  assertAgentAccess(agentLocalId)
   undoBuffers.delete(agentLocalId)
   await interruptSession(agentLocalId)
   active.delete(agentLocalId)

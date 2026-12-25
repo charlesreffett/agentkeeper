@@ -129,6 +129,15 @@ desktop script both read the name:
 export AGENTKEEPER_LAB_NAME=mine AGENTKEEPER_LAB_PORT=2300
 ```
 
+Device pairing has its own run, which needs a desktop build but no Docker:
+
+```sh
+cd apps/desktop && node scripts/device-e2e.cjs
+```
+
+It starts a headless runtime in a temporary folder, pairs devices through the
+CLI, and checks scopes, session limits, and revocation.
+
 ## 2. Connect the desktop to alice
 
 1. Start the desktop (`pnpm dev`, or a built app).

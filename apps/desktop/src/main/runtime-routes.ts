@@ -317,6 +317,18 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
     [obj<ResetRequest>({ projectDefinitions: obj<NonNullable<ResetRequest['projectDefinitions']>>({ projectPath: ref }) })],
     raw,
   ),
+  // Tokens, devices, and codes are only named next to the runtime that issued them.
+  remoteGetState: byRuntime<Api['remote']['getState']>([], raw),
+  remoteConfigure: byRuntime<Api['remote']['configure']>([raw, raw], raw),
+  remoteRegenerateCertificate: byRuntime<Api['remote']['regenerateCertificate']>([], raw),
+  remoteListTokens: byRuntime<Api['remote']['listTokens']>([], raw),
+  remoteIssueToken: byRuntime<Api['remote']['issueToken']>([raw], raw),
+  remoteRevokeToken: byRuntime<Api['remote']['revokeToken']>([raw], raw),
+  remoteCreatePairingCode: byRuntime<Api['remote']['createPairingCode']>([raw], raw),
+  remoteCancelPairingCode: byRuntime<Api['remote']['cancelPairingCode']>([raw], raw),
+  remoteListDevices: byRuntime<Api['remote']['listDevices']>([], raw),
+  remoteRevokeDevice: byRuntime<Api['remote']['revokeDevice']>([raw], raw),
+  remoteListAudit: byRuntime<Api['remote']['listAudit']>([raw], raw),
   devRunMigrations: byRuntime<NonNullable<Api['dev']>['runMigrations']>([], raw),
 }
 
@@ -351,6 +363,5 @@ export const RUNTIME_EVENT_SHAPES: { [K in keyof RuntimeTopics]: Shape<RuntimeTo
   'commands.changed': raw,
   'mobile.push': raw,
   'mobile.sessionsChanged': raw,
-  'remote.tokenRevoked': raw,
   'settings.changed': raw,
 }

@@ -267,6 +267,9 @@ export interface HarnessApprovalRequest {
   /** Unified diff for file edits, when the adapter can build one. */
   diff?: string
   filePath?: string
+  /** Absolute paths of every file a `file-edit` would touch. Left out when the
+   *  adapter cannot name them all, which stops limited devices approving it. */
+  filePaths?: string[]
   /** Markdown for `plan` approvals. */
   plan?: string
   input?: Record<string, unknown>

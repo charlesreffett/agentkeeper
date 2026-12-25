@@ -34,7 +34,6 @@ export function ipcMessageFor(event: RuntimeEvent, runtimeId: RuntimeId): [strin
     case 'commands.changed': return [IPC_CHANNELS.commandsChanged, runtimeId]
     case 'mobile.push':
     case 'mobile.sessionsChanged':
-    case 'remote.tokenRevoked':
       return null
     case 'settings.changed': return [IPC_CHANNELS.settingsChanged, runtimeId]
   }

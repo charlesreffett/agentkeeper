@@ -532,7 +532,7 @@
     "revokeNamed": "Révoquer {name}",
     "revoked": "{name} révoqué",
     "activityTitle": "Activité récente",
-    "activityDescription": "Toutes les requêtes faites avec un jeton, conservées jusqu’à 30 jours.",
+    "activityDescription": "Toutes les requêtes d’un appareil associé ou faites avec un jeton, conservées jusqu’à 30 jours.",
     "noActivity": "Aucune requête pour l’instant.",
     "unknownToken": "Inconnu",
     "columns": {
@@ -547,6 +547,39 @@
       "denied": "Refusée",
       "unauthorized": "Rejetée",
       "error": "Erreur"
+    },
+    "devicesTitle": "Appareils associés",
+    "noDevices": "Aucun appareil associé pour le moment.",
+    "pairDevice": "Associer un appareil avec sa propre clé",
+    "pairDeviceHint": "L’appareil garde sa propre clé et vous pouvez limiter ce que ses sessions peuvent faire. Il faut une version de l’app qui prend en charge l’association d’appareils ; en attendant, utilisez l’association d’un téléphone ci-dessus.",
+    "actsAs": "Cet appareil agira en tant que {identity}",
+    "createDeviceCode": "Créer un code à usage unique",
+    "deviceQrLabel": "Code d’appareil à usage unique",
+    "deviceQrHint": "Scannez-le sur l’appareil à associer. Il ne fonctionne qu’une fois et toute personne qui l’a peut l’utiliser : ne le partagez pas.",
+    "pairingLink": "Lien d’association",
+    "codeExpiresIn": "Expire dans {time}",
+    "codeExpired": "Ce code a expiré. Créez-en un nouveau.",
+    "devicePaired": "{name} est associé.",
+    "connected": "Connecté",
+    "pairedByDevice": "Associé par {name}",
+    "removedDevice": "un appareil supprimé",
+    "maxAccess": "Accès maximal de ses sessions",
+    "maxAccessHint": "Il ne peut ni démarrer, ni utiliser, ni élever une session au-delà de ce niveau, et ne peut jamais approuver de commandes.",
+    "accessLevels": {
+      "read": "Lecture seule",
+      "ask": "Demander avant les modifications et les commandes",
+      "edit": "Modifier les fichiers du projet, demander avant les commandes",
+      "full": "Accès complet"
+    },
+    "deviceRoles": {
+      "read": "Lecture",
+      "control": "Contrôle",
+      "admin": "Administration"
+    },
+    "deviceRoleHints": {
+      "read": "Voir les projets, sessions, transcriptions, plans et l’utilisation.",
+      "control": "Également démarrer, utiliser et arrêter des sessions, jusqu’au niveau d’accès choisi.",
+      "admin": "Tout ce que vous pouvez faire, y compris les sessions en accès complet, les réglages, les secrets et l’association d’autres appareils."
     }
   },
   "leavePrompt": "Enregistrer vos modifications avant de quitter ?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner.",

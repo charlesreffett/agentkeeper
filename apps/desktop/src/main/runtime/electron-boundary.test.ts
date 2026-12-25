@@ -11,11 +11,14 @@ const RUNTIME_MODULES = [
   'approval-broker.ts',
   'approvals.ts',
   'harness-updates.ts',
+  'mobile-server.ts',
   'models.ts',
   'orchestrator.ts',
   'plan-orchestration.ts',
   'plans.ts',
   'project-actions.ts',
+  'remote/index.ts',
+  'remote/mcp-server.ts',
   'remote/service.ts',
   'remote/tls-identity.ts',
   'reset.ts',
@@ -63,10 +66,8 @@ const runtimeOnly = (_specifier: string, resolved: string | null) =>
 // No direct Electron import, but they still reach Electron through a
 // dependency listed in docs/plans/headless-runtime.md.
 const DIRECT_ONLY_MODULES = [
-  'mobile-server.ts',
   'plugin-l10n.ts',
   'plugin-manager.ts',
-  'remote/mcp-server.ts',
 ]
 
 const ELECTRON_SPECIFIERS = new Set(['electron', './app-web-contents', '../app-web-contents'])

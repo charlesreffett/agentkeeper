@@ -7,13 +7,14 @@ import { Input } from '@/components/ui/input'
 import { useRegenerateCertificate, useRemoteEndpoint } from '@/composables/useRemoteAccess'
 import { formatFingerprint } from '@/lib/remoteSetup'
 import type { RemoteClient, RemoteEndpointSettings, RemoteTls } from '@shared/ipc-contract'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const props = defineProps<{ client: RemoteClient; enableLabel: string }>()
+const props = defineProps<{ runtimeId: RuntimeId; client: RemoteClient; enableLabel: string }>()
 const fieldId = (field: string) => [props.client, field].join('-')
 
-const { settings, status, interfaces, configure } = useRemoteEndpoint(props.client)
-const regenerate = useRegenerateCertificate()
+const { settings, status, interfaces, plainHttpAllowed, configure } = useRemoteEndpoint(props.runtimeId, props.client)
+const regenerate = useRegenerateCertificate(props.runtimeId)
 const draft = ref<RemoteEndpointSettings | null>(null)
 const allowedHosts = ref('')
 const trustedProxies = ref('')
@@ -68,7 +69,7 @@ async function runRegenerate() {
   }
 }
 
-const httpAllowed = computed(() => props.client === 'mobile' || draft.value?.mode !== 'lan')
+const httpAllowed = computed(() => plainHttpAllowed.value && (props.client === 'mobile' || draft.value?.mode !== 'lan'))
 const stateClass = computed(() => ({
   running: status.value?.insecure ? 'bg-warning' : 'bg-success',
   'needs-token': 'bg-warning',
@@ -128,7 +129,8 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-
           <label :for="fieldId(field)" class="text-xs font-medium">{{ t(`settings.remote.${field}`) }}</label>
           <div class="flex gap-2">
             <Input :id="fieldId(field)" v-model="draft.tls[field]" spellcheck="false" class="h-9 font-mono text-xs" @change="save()" />
-            <Button size="sm" variant="outline" @click="choose(field)">{{ t('settings.remote.browse') }}</Button>
+            <!-- The file picker shows this computer, and the runtime reads the file on its own. -->
+            <Button v-if="runtimeId === LOCAL_RUNTIME_ID" size="sm" variant="outline" @click="choose(field)">{{ t('settings.remote.browse') }}</Button>
           </div>
         </div>
       </template>
