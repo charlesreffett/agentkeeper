@@ -60,7 +60,8 @@
     "agentkeeperSessionsLinkedToAWorkItemWhole": "Sessions AgentKeeper liées à un élément de travail ; totaux de session complets pour les sessions actives pendant cette période.",
     "task": "Tâche",
     "sessions": "Sessions",
-    "projectRange": "{range} · {project}"
+    "projectRange": "{range} · {project}",
+    "offlineNote": "Déconnecté, l’utilisation récente peut manquer : {machines}."
   },
   "composition": {
     "cost": {

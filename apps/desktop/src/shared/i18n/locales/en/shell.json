@@ -147,14 +147,15 @@
       "titleProject": "Open a project on the server",
       "titleParent": "Choose a parent folder on the server",
       "titleSource": "Choose the source folder on the server",
-      "description": "This window drives the runtime on {label}. Folders on this computer are not available.",
+      "description": "This project is on {label}, so its folder is on that machine, not on this computer.",
       "label": "Folder on {label}",
       "placeholder": "/home/you/src/project",
       "hint": "Enter the full path of a clone on that machine. ~ means the home folder of the account you connected as.",
       "confirm": "Use folder",
       "cancel": "Cancel",
       "checking": "Checking…"
-    }
+    },
+    "machine": "Add projects on"
   },
   "updates": {
     "title": "Updates",
@@ -364,8 +365,14 @@
     "resynced": "Reconnected to the background service. Views were reloaded to catch up.",
     "failed": "AgentKeeper's background service keeps stopping. Quit and reopen AgentKeeper.",
     "local": "This computer",
-    "badge": "Runtime: {label}",
-    "connecting": "Connecting to {label}…",
-    "unreachable": "Cannot reach {label}. Retrying in the background."
+    "badge": "Connected to {label}",
+    "unreachable": "Cannot reach {label}. Retrying in the background.",
+    "servers": "{count} server | {count} servers",
+    "serverReconnected": "{label} is connected again",
+    "serverFailed": "Could not connect to {label}"
+  },
+  "machine": {
+    "offline": "{machine} · disconnected",
+    "disconnected": "Disconnected"
   }
 }

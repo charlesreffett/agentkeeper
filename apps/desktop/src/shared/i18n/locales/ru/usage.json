@@ -60,7 +60,8 @@
     "agentkeeperSessionsLinkedToAWorkItemWhole": "Сеансы AgentKeeper, связанные с рабочим элементом; итоговые данные за всю сессию для сессий, активных в этот период.",
     "task": "Задача",
     "sessions": "Сеансы",
-    "projectRange": "{range} · {project}"
+    "projectRange": "{range} · {project}",
+    "offlineNote": "Нет связи, недавние данные могут отсутствовать: {machines}."
   },
   "composition": {
     "cost": {

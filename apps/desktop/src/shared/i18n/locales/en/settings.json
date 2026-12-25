@@ -14,8 +14,7 @@
     "sessionLanguage": "Session language",
     "sessionLanguageHint": "The language agents reply in. Each session can change it.",
     "sessionLanguageApp": "Same as app language",
-    "sessionLanguageNone": "No instruction",
-    "sessionLanguageChanged": "Session language changed"
+    "sessionLanguageNone": "No instruction"
   },
   "appearance": {
     "scheme": {
@@ -650,10 +649,8 @@
     "updates": "upgrade; version; check for updates; automatic updates"
   },
   "runtime": {
-    "title": "Runtime connection",
-    "description": "Choose which AgentKeeper runtime this window drives. A remote runtime is reached over SSH and runs as the account you sign in as, with that account’s files, git identity, and harness logins.",
-    "local": "This computer",
-    "ssh": "Remote over SSH",
+    "title": "Machines",
+    "description": "This computer and any servers you add work side by side. A server is reached over SSH and runs as the account you sign in as, with that account’s files, git identity, and harness logins.",
     "target": "SSH destination",
     "targetPlaceholder": "alice{'@'}server, or a Host from ~/.ssh/config",
     "profile": "Profile",
@@ -661,15 +658,27 @@
     "remoteCommand": "agentkeeperd command on the server",
     "remoteCommandPlaceholder": "agentkeeperd",
     "connect": "Connect",
-    "useLocal": "Use this computer",
-    "current": "Connected to {label}",
     "details": "{owner} on {host} · profile {profile} · agentkeeperd {version}",
     "stateConnected": "Connected",
     "stateConnecting": "Connecting",
     "stateReconnecting": "Reconnecting",
     "stateFailed": "Not connected",
     "invalidTarget": "Enter an SSH destination such as alice{'@'}server.",
-    "switchNote": "Switching reloads this window. Sessions keep running on the runtime you leave.",
-    "duplicate": "This connection reaches the same runtime as {label}. Remove one of them."
+    "duplicate": "This connection reaches the same runtime as {label}. Remove one of them.",
+    "stateDisabled": "Off",
+    "name": "Name",
+    "namePlaceholder": "Optional, for example Build server",
+    "add": "Add server",
+    "addTitle": "Add a server",
+    "editTitle": "Edit server",
+    "addNote": "Other machines are not interrupted.",
+    "edit": "Edit {label}",
+    "remove": "Remove {label}",
+    "enabled": "Use {label}",
+    "reconnect": "Reconnect now",
+    "confirmRemove": "Remove {label} from this computer? Its sessions and projects stay on the server, and running agents continue.",
+    "scope": "Settings for",
+    "scopeHint": "Each machine keeps these settings for its own sessions.",
+    "scopeOffline": "{label} is disconnected. Its settings are available once it reconnects."
   }
 }

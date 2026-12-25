@@ -70,7 +70,8 @@
       "firstMessage": "Escribe el primer mensaje para iniciar la sesión…",
       "waiting": "Esperando a que comience la sesión…",
       "ended": "Sesión finalizada",
-      "interrupted": "Enviar un mensaje para continuar o finalizar la sesión"
+      "interrupted": "Enviar un mensaje para continuar o finalizar la sesión",
+      "offline": "Esperando a que la máquina se vuelva a conectar"
     },
     "agenciesUnsupported": "agencias no apoyadas en {harness}",
     "permissionPolicy": "Política de permisos",
@@ -78,7 +79,8 @@
     "notFound": "Sesión no encontrada.",
     "dismiss": "Desestimar",
     "messagesRemoved": "{count} mensaje eliminado. | {count} mensajes eliminados.",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "offline": "{machine} está sin conexión. Ves el último estado conocido de esta sesión; puede seguir ejecutándose allí."
   },
   "context": {
     "agent": "Agente",
@@ -296,7 +298,9 @@
     "worktreeTag": "árbol de trabajo",
     "worktreeHint": "Se ejecuta en un árbol de trabajo de Git aislado.",
     "worktree": "Árbol de trabajo",
-    "manageProjects": "Gestionar proyectos…"
+    "manageProjects": "Gestionar proyectos…",
+    "runOn": "Ejecutar en {machine}",
+    "runOnHint": "Elige la máquina en la que se ejecuta esta sesión"
   },
   "tool": {
     "running": "Corriendo…",

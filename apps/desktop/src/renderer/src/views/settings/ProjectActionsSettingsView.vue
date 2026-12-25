@@ -6,11 +6,14 @@ import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { actionLabel, requestTrust, useProjectActionMutations, useProjectActionsState } from '@/composables/useProjectActions'
 import { isGeneralProject, type ProjectConfigIssue } from '@shared/ipc-contract'
 import { PROJECT_CONFIG_SCHEMA_URL, parseProjectConfigText } from '@shared/project-config'
+import { displayPath } from '@shared/runtime-identity'
+import { useRuntimesStore } from '@/stores/runtimes'
 import { t } from '@/i18n'
 import type { MessageKey } from '@shared/i18n/messages'
 
+const runtimes = useRuntimesStore()
 const { projects } = useProjectsQuery()
-const realProjects = computed(() => projects.value.filter(p => !isGeneralProject(p.path)))
+const realProjects = computed(() => projects.value.filter(p => !isGeneralProject(p.path) && !runtimes.isRefOffline(p.path)))
 const projectPath = ref<string | null>(null)
 watch(realProjects, (list) => {
   if (!projectPath.value || !list.some(p => p.path === projectPath.value)) projectPath.value = list[0]?.path ?? null
@@ -121,7 +124,7 @@ const trustClass = {
       <label v-if="realProjects.length" class="text-xs">
         <span class="sr-only">{{ t('projectActions.settings.project') }}</span>
         <select v-model="projectPath" class="rounded-md border border-input bg-background px-2 py-1.5 text-sm focus:outline-none focus:border-ring">
-          <option v-for="p in realProjects" :key="p.path" :value="p.path">{{ p.name }}</option>
+          <option v-for="p in realProjects" :key="p.path" :value="p.path">{{ [p.name, runtimes.machineOf(p.path)].filter(Boolean).join(' · ') }}</option>
         </select>
       </label>
     </section>
@@ -183,7 +186,7 @@ const trustClass = {
         <div class="flex items-end gap-2">
           <div class="flex-1 min-w-0">
             <h2 class="text-sm font-semibold">{{ t(`projectActions.settings.${file}File`) }}</h2>
-            <p class="text-xs text-muted-foreground font-mono truncate">{{ state.files[file].path }}</p>
+            <p class="text-xs text-muted-foreground font-mono truncate">{{ displayPath(state.files[file].path) }}</p>
           </div>
           <button
             v-if="!drafts[file].trim()"

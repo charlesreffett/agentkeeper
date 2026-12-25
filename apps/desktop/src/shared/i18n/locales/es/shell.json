@@ -147,14 +147,15 @@
       "titleProject": "Abrir un proyecto en el servidor",
       "titleParent": "Elegir una carpeta principal en el servidor",
       "titleSource": "Elegir la carpeta de origen en el servidor",
-      "description": "Esta ventana controla el entorno de ejecución de {label}. Las carpetas de este ordenador no están disponibles.",
+      "description": "Este proyecto está en {label}, así que su carpeta está en esa máquina y no en este ordenador.",
       "label": "Carpeta en {label}",
       "placeholder": "/home/tu/src/proyecto",
       "hint": "Escribe la ruta completa de un clon en esa máquina. ~ es la carpeta personal de la cuenta con la que te conectaste.",
       "confirm": "Usar carpeta",
       "cancel": "Cancelar",
       "checking": "Comprobando…"
-    }
+    },
+    "machine": "Añadir proyectos en"
   },
   "updates": {
     "title": "Actualizaciones",
@@ -364,8 +365,14 @@
     "resynced": "Se restableció la conexión con el servicio en segundo plano. Las vistas se recargaron para ponerse al día.",
     "failed": "El servicio en segundo plano de AgentKeeper se detiene una y otra vez. Cierra y vuelve a abrir AgentKeeper.",
     "local": "Este equipo",
-    "badge": "Entorno: {label}",
-    "connecting": "Conectando con {label}…",
-    "unreachable": "No se puede contactar con {label}. Se reintentará en segundo plano."
+    "badge": "Conectado a {label}",
+    "unreachable": "No se puede contactar con {label}. Se reintentará en segundo plano.",
+    "servers": "{count} servidor | {count} servidores",
+    "serverReconnected": "{label} vuelve a estar conectado",
+    "serverFailed": "No se pudo conectar a {label}"
+  },
+  "machine": {
+    "offline": "{machine} · sin conexión",
+    "disconnected": "Sin conexión"
   }
 }

@@ -60,7 +60,8 @@
     "agentkeeperSessionsLinkedToAWorkItemWhole": "Заняття AgentKeeper, пов'язані з робочим пунктом; цільні сума для сеансів, що діють в цей період.",
     "task": "Завдання",
     "sessions": "Сеанси",
-    "projectRange": "{range} · {project}"
+    "projectRange": "{range} · {project}",
+    "offlineNote": "Немає зв’язку, нещодавніх даних може бракувати: {machines}."
   },
   "composition": {
     "cost": {
