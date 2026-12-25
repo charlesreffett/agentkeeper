@@ -157,6 +157,6 @@ export async function stopRuntime(): Promise<void> {
   stopUsageScanner()
   await plugins.stopPlugins()
   stopAllRuns()
-  await environmentModule.environments().stop()
+  await environmentModule.stopEnvironments()
   await Promise.allSettled(harnessRegistry.list().map((adapter) => adapter.dispose?.()))
 }

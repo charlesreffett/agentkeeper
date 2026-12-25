@@ -47,8 +47,18 @@ export function connectionTarget(id: string) {
   return environments().connectionTarget(id)
 }
 
+/** Never throws: a damaged or unwritable environments folder must not keep the runtime from starting. */
 export function startEnvironments(): void {
-  const service = environments()
-  service.startIdleMonitor()
-  void service.recover().catch((error: unknown) => console.error('[environments] startup recovery failed:', error))
+  const failed = (error: unknown) => console.error('[environments] startup recovery failed:', error)
+  try {
+    const service = environments()
+    service.startIdleMonitor()
+    void service.recover().catch(failed)
+  } catch (error) {
+    failed(error)
+  }
+}
+
+export async function stopEnvironments(): Promise<void> {
+  await manager?.stop()
 }
