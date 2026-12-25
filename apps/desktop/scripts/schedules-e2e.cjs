@@ -87,7 +87,8 @@ class Scenario {
         AGENTKEEPER_DEBUG_PORT: String(await freePort()), AGENTKEEPER_STUB_HARNESS: '1',
       },
     })
-    apps.add(this.app)
+    this.process = this.app.process()
+    apps.add(this.process)
     this.page = await this.app.firstWindow()
     pages.set(this.name, this.page)
     await this.page.waitForFunction(() => !!window.agentkeeper, null, { timeout: 30_000 })
@@ -99,7 +100,7 @@ class Scenario {
 
   async quit() {
     await this.app.close()
-    apps.delete(this.app)
+    apps.delete(this.process)
   }
 
   async openPanel(projectRef) {
@@ -308,7 +309,7 @@ async function main() {
 
 main().catch((error) => { console.error(error); process.exitCode = 1 }).finally(async () => {
   if (process.exitCode && shots) for (const [name, page] of pages) await page.screenshot({ path: path.join(shots, `${name}-failure.png`) }).catch(() => {})
-  for (const app of apps) app.process().kill('SIGKILL')
+  for (const child of apps) child.kill('SIGKILL')
   await sleep(300)
   for (const pid of spawned) if (alive(pid)) { try { process.kill(pid, 'SIGKILL') } catch { /* Already gone. */ } }
   await sleep(300)
