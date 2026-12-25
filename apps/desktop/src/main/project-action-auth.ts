@@ -5,8 +5,10 @@ import { sessionPolicyFor } from './agent'
 import { forbiddenMessage } from './approval-broker'
 import { approvalBroker } from './approvals'
 import { evaluateCommand, loadCommandPolicy } from './command-policy'
+import { modeAccess } from './access-ceiling'
 import { modeRequiresApproval } from './permission-modes'
 import type { McpCaller } from './plan-orchestration'
+import { getHarness } from './harness'
 import * as registry from './session-registry'
 import { t } from './translate'
 
@@ -32,7 +34,9 @@ export async function authorizeAgentAction(
   const verdict = evaluateCommand(action.command, policy)
   if (verdict.decision === 'forbidden') return forbiddenMessage(verdict)
   const session = registry.getSession(caller.sessionLocalId)
-  if (!(await modeRequiresApproval(caller.harnessId, session?.permissionMode))) return null
+  // Sandboxed modes such as Codex read-only never ask, but the action would run outside the sandbox.
+  const unrestricted = modeAccess(caller.harnessId ?? getHarness().id, session?.permissionMode) === 'full'
+  if (unrestricted && !(await modeRequiresApproval(caller.harnessId, session?.permissionMode))) return null
   const options = approvalOptions()
   const decision = await approvalBroker.request(
     { agentLocalId: caller.agentLocalId, sessionLocalId: caller.sessionLocalId, policy: () => policy },

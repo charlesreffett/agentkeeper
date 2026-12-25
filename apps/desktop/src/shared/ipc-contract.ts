@@ -1169,6 +1169,10 @@ export interface AppSettings {
 export type RemoteClient = 'mobile' | 'mcp'
 export const REMOTE_SCOPES = ['read', 'control', 'debug'] as const
 export type RemoteScope = (typeof REMOTE_SCOPES)[number]
+
+/** How much a session may do without the owner. Ordered from least to most. */
+export const ACCESS_LEVELS = ['read', 'ask', 'edit', 'full'] as const
+export type AccessLevel = (typeof ACCESS_LEVELS)[number]
 export type RemoteListenerMode = 'loopback' | 'lan' | 'proxy'
 export type RemoteTls =
   | { kind: 'none' }

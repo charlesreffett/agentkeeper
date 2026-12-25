@@ -28,6 +28,7 @@ import { buildBrowserAgentTools } from './browser-agent-tools'
 import * as clientFacade from './client-facade'
 import { requestSignal } from './request-context'
 import { createPluginSecrets, secretsBackendKind } from '../secrets'
+import { setRuntimeDataFolder } from '../access-ceiling'
 import { startRuntimeServices } from './handlers'
 import { workItemRegistryProxy } from './work-items-proxy'
 
@@ -110,6 +111,7 @@ export function installClientPorts(server: RuntimeServer): void {
 
 /** What the desktop's main process used to do at launch for runtime state. */
 export async function startRuntime(userData: string): Promise<void> {
+  setRuntimeDataFolder(userData)
   interruptRunningAssignments()
   // Legacy sessions are imported without their ambiguous provider references.
   runLegacyImport(userData)
