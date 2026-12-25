@@ -37,7 +37,7 @@ it('replaces "Method not found" from a runtime that lists nothing, and keeps oth
 
 it('keeps the error class that plugin placement falls back on', async () => {
   const client = { server: hello([]), supports: () => false, call: vi.fn() } as unknown as RuntimeClient
-  setRuntimeTransport({ call: (method, params) => callSupported(client, method, params, explain) })
-  await expect(callRuntime('internal:plugins.list')).rejects.toBeInstanceOf(RuntimeMethodMissingError)
-  setRuntimeTransport(null)
+  setRuntimeTransport('local', { call: (method, params) => callSupported(client, method, params, explain) })
+  await expect(callRuntime('local', 'internal:plugins.list')).rejects.toBeInstanceOf(RuntimeMethodMissingError)
+  setRuntimeTransport('local', null)
 })

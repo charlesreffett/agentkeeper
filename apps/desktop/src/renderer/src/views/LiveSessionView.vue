@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useTerminalSessions } from '@/stores/terminalSessions'
 import { exportConversation, forkPrompt } from '@/lib/conversationCopy'
 import { visibleText } from '@shared/transcript-history'
@@ -52,9 +52,15 @@ import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
 import ProjectActionsBar from '@/components/project/ProjectActionsBar.vue'
 import { useTaskCleanup } from '@/composables/useTaskCleanup'
 import { toast } from 'vue-sonner'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { defaultModelFor } from '@/composables/useModelMemory'
+import { openDraft, projectTarget, type DraftTarget } from '@/lib/newDraft'
+import { groupProjects, preferredCopy, projectCopies, rememberRunOn } from '@/lib/linkedProjects'
+import { useRuntimesStore } from '@/stores/runtimes'
+import { displayPath, runtimeOf, scopeRef, type RuntimeId } from '@shared/runtime-identity'
 import { projectColor } from '@/lib/projectColor'
 import { useModelsQuery } from '@/composables/useModelsQuery'
-import { defaultModelFor, rememberModel } from '@/composables/useModelMemory'
+import { rememberModel } from '@/composables/useModelMemory'
 import { resolveModelSelectionState, useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
 import { buildComposerPredictionRequest } from '@/lib/composerPrediction'
 import { useHarnessList } from '@/composables/useHarness'
@@ -85,6 +91,10 @@ const taskCleanup = useTaskCleanup()
 const store = useSessionStore()
 const rightPanel = useRightPanelStore()
 const { projects, pickAndAdd } = useProjectsQuery()
+const runtimes = useRuntimesStore()
+const runtimeId = computed(() => runtimeOf(props.liveId))
+/** The server is away: the last known state stays on screen and nothing can be sent. */
+const offline = computed(() => runtimes.isOffline(runtimeId.value))
 import { feedbackComposers } from '@/lib/prFeedback'
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
 
@@ -104,7 +114,7 @@ async function onDecideApproval(id: string, optionId: string, message?: string) 
 // Root session — fixed to props.liveId. Used for header title, project name, agent list.
 const rootSession = computed(() => store.getSession(props.liveId))
 
-const { data: harnesses } = useHarnessList()
+const { data: harnesses } = useHarnessList(runtimeId)
 // Assistant author label + model resolution follow the session's harness, so an
 // opencode session doesn't render as "Claude" or resolve to a Claude model.
 const soloRole = computed(() => rootSession.value?.agents.find(a => a.handoff?.solo))
@@ -133,7 +143,7 @@ const selectedAgentLocalId = ref(
 import VoiceConversationBar from '@/components/VoiceConversationBar.vue'
 import { useVoiceConversation } from '@/composables/useVoiceConversation'
 import { t } from '@/i18n'
-const { effectiveLanguage, speechLocaleFor } = useSessionLanguage()
+const { effectiveLanguage, speechLocaleFor } = useSessionLanguage(runtimeId)
 const sessionLanguage = computed(() => effectiveLanguage(rootSession.value?.responseLanguage))
 const speechLanguage = computed(() => speechLocaleFor(sessionLanguage.value))
 provide(SPEECH_LOCALE_KEY, speechLanguage)
@@ -239,7 +249,7 @@ const sessionProjectName = computed(() => {
   const path = rootSession.value?.projectPath ?? ''
   return (
     projects.value.find((p) => p.path === path)?.name ??
-    path.split('/').filter(Boolean).pop() ??
+    displayPath(path).split('/').filter(Boolean).pop() ??
     ''
   )
 })
@@ -249,7 +259,10 @@ const isNoProject = computed(() => !rootSession.value?.projectPath)
 
 // ─── Session context (per-session project choice) ────────────────────────────
 
-const contextPath = computed(() => rootSession.value?.projectPath ?? null)
+/** A choice that still waits for the other machine's defaults. A choice made meanwhile builds on it and replaces it. */
+const pendingTarget = shallowRef<DraftTarget | null>(null)
+const contextPath = computed(() => (pendingTarget.value ? pendingTarget.value.projectPath : rootSession.value?.projectPath ?? null))
+const contextRuntimeId = computed(() => pendingTarget.value?.runtimeId ?? runtimeId.value)
 
 const contextScopeLabel = computed(() => sessionProjectName.value || t('sessions.live.noRepository'))
 const contextScopeColor = computed(() =>
@@ -269,28 +282,79 @@ const contextOptions = computed<ScopeOption[]>(() =>
       kind: 'project' as const,
       color: projectColor(p.name),
       path: p.path,
+      machine: runtimes.machineOf(p.path) ?? undefined,
     })),
 )
 
-// Draft → re-target in place. Running/terminal session → the context is fixed
-// once started; changing it spawns a fresh draft in the chosen context (live
+const usable = (id: RuntimeId) => !runtimes.isOffline(id)
+const projectAt = (path: string | null) => projects.value.find((project) => project.path === path) ?? null
+
+const launchProjects = computed(() => groupProjects([...projects.value].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0)))
+  .map(({ name, members }) => ({
+    path: preferredCopy(members.find(({ path }) => runtimeOf(path) === contextRuntimeId.value) ?? members[0]!, projects.value, usable).path,
+    name,
+    locations: members.map(({ path }) => [displayPath(path), runtimes.machineOf(path)].filter(Boolean).join(' · ')),
+    members: members.map(({ path }) => path),
+  })))
+/** Without a project any machine will do; with one, those that have it. */
+const launchCopies = computed(() => {
+  const project = projectAt(contextPath.value)
+  return project ? projectCopies(project, projects.value) : []
+})
+const launchRuntimes = computed(() => (contextPath.value
+  ? [...new Set(launchCopies.value.map(({ path }) => runtimeOf(path)))]
+  : runtimes.listed.map(({ id }) => id)))
+
+// Draft → re-target. Running/terminal session → the context is fixed once
+// started; changing it spawns a fresh draft in the chosen context (live
 // rebinding of a running SDK session is deferred — a session's worktree/cwd is
 // bound at start and can't move mid-flight).
-async function changeContext(path: string): Promise<void> {
-  if (path === contextPath.value) return
-  if (rootIsDraft.value) {
-    store.retargetDraft(props.liveId, path)
-    return
+async function openContext(target: DraftTarget): Promise<void> {
+  if (promoting.value) return
+  const from = props.liveId
+  try {
+    if (!rootIsDraft.value) {
+      void router.push(`/sessions/${await openDraft(target)}`)
+      return
+    }
+    if (target.runtimeId === runtimeId.value) {
+      pendingTarget.value = null
+      store.setDraftProject(from, target.projectPath)
+      return
+    }
+    pendingTarget.value = target
+    const settings = await window.agentkeeper.settings.getRuntime(target.runtimeId)
+    if (props.liveId !== from || pendingTarget.value !== target) return
+    // What is still in the composer moves with the draft.
+    if (messageInputRef.value) store.setDraftMessage(from, messageInputRef.value.getText(), messageInputRef.value.getAttachments())
+    const localId = store.moveDraft(from, target, {
+      model: defaultModelFor(settings, settings.harnessId),
+      harnessId: settings.harnessId,
+      effort: settings.defaultEffort,
+      useWorktree: settings.defaultUseWorktree,
+    })
+    // A route whose session is gone redirects to a fresh draft, so the old one goes last.
+    await router.replace(`/sessions/${localId}`)
+    store.dismiss(from)
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  } finally {
+    if (pendingTarget.value === target) pendingTarget.value = null
   }
-  const settings = await window.agentkeeper.settings.get()
-  const localId = store.createOrFocusDraft({
-    projectPath: path,
-    defaultModel: defaultModelFor(settings, settings.harnessId),
-    defaultEffort: settings.defaultEffort,
-    defaultUseWorktree: settings.defaultUseWorktree,
-    defaultHarnessId: settings.harnessId,
-  })
-  void router.push(`/sessions/${localId}`)
+}
+
+async function changeContext(path: string): Promise<void> {
+  if (path !== contextPath.value) await openContext(projectTarget(path))
+}
+
+/** The project stays, on another machine. The next session of this project starts there too. */
+async function changeRuntime(next: RuntimeId): Promise<void> {
+  if (next === contextRuntimeId.value) return
+  const project = projectAt(contextPath.value)
+  const copy = launchCopies.value.find(({ path }) => runtimeOf(path) === next)
+  if (project && !copy) return
+  rememberRunOn(project, next)
+  await openContext({ runtimeId: next, projectPath: copy?.path ?? null })
 }
 
 const manageProjectsOpen = ref(false)
@@ -298,7 +362,7 @@ const manageProjectsOpen = ref(false)
 async function pickContextProject(): Promise<void> {
   let added: string | null
   try {
-    added = await pickAndAdd()
+    added = await pickAndAdd(runtimeId.value)
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error))
     return
@@ -445,6 +509,7 @@ const promoteError = ref<string | null>(null)
 watch(() => props.liveId, () => {
   promoteError.value = null
   rewriteError.value = null
+  pendingTarget.value = null
 })
 
 async function onSend(
@@ -452,7 +517,8 @@ async function onSend(
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
-  if (terminalBusy.value) { settle(false); return }
+  // Until the move is done the draft is still on the previous machine, and would start there.
+  if (terminalBusy.value || offline.value || pendingTarget.value) { settle(false); return }
   clearPrediction()
   if (isDraft.value) {
     if (promoting.value || (!text.trim() && attachments.length === 0)) {
@@ -463,8 +529,8 @@ async function onSend(
     promoteError.value = null
     try {
       const [roles, agencies] = await Promise.all([
-        window.agentkeeper.roles.list(session.value!.projectPath),
-        window.agentkeeper.agencies.list(session.value!.projectPath),
+        window.agentkeeper.roles.list(scopeRef(runtimeId.value, session.value!.projectPath)),
+        window.agentkeeper.agencies.list(scopeRef(runtimeId.value, session.value!.projectPath)),
       ])
       const focusedId = await store.promoteDraft(props.liveId, text, { roles, agencies }, attachments)
       store.setDraftMessage(props.liveId, '')
@@ -498,7 +564,7 @@ async function onSteer(
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
-  if (terminalBusy.value) { settle(false); return }
+  if (terminalBusy.value || offline.value) { settle(false); return }
   clearPrediction()
   if (isDraft.value) {
     settle(false)
@@ -632,6 +698,7 @@ const isTerminal = computed(
 // Short label shown in the header status badge — always reflects the root session.
 const statusBadgeLabel = computed(() => {
   if (rootSession.value?.isDraft) return promoting.value ? t('sessions.status.starting') : t('sessions.status.draft')
+  if (offline.value) return t('shell.machine.disconnected')
   switch (rootSession.value?.status) {
     case 'starting':  return t('sessions.status.starting')
     case 'running':   return t('sessions.status.running')
@@ -647,6 +714,7 @@ const statusBadgeLabel = computed(() => {
 
 const statusDotClass = computed(() => {
   if (rootSession.value?.isDraft) return 'bg-muted-foreground/60'
+  if (offline.value) return 'bg-warning'
   switch (rootSession.value?.status) {
     case 'running':
     case 'starting':
@@ -687,14 +755,10 @@ async function forkConversation() {
   if (!s || !prompt || !window.confirm(t('sessions.continuity.forkHint'))) return
   const harnessId = sessionHarnessId.value
   try {
-    const settings = await window.agentkeeper.settings.get()
-    if (session.value !== s) return
-    const id = store.createOrFocusDraft({
-      projectPath: s.projectPath,
-      defaultModel: s.model || defaultModelFor(settings, harnessId ?? settings.harnessId),
-      defaultHarnessId: harnessId ?? settings.harnessId,
-      defaultEffort: s.effort ?? settings.defaultEffort,
-      defaultUseWorktree: settings.defaultUseWorktree,
+    const id = await openDraft({ runtimeId: runtimeOf(s.localId), projectPath: s.projectPath }, {
+      model: s.model,
+      ...(harnessId ? { harnessId } : {}),
+      ...(s.effort ? { effort: s.effort } : {}),
       forkPrompt: prompt,
     })
     await router.push('/sessions/' + id)
@@ -755,12 +819,13 @@ function removeFromList() {
 // model against opencode's catalog, not the active harness's, or the reset
 // watcher below would clobber a valid cross-harness pick.
 const { models: availableModels, defaultValue: defaultModel, effortLevelsFor, defaultEffortFor } = useModelsQuery(
+  runtimeId,
   () => session.value?.harnessId,
 )
 
 
 const canEditParams = computed(() => {
-  if (terminalBusy.value) return false
+  if (terminalBusy.value || offline.value) return false
   if (isDraft.value) return true
   const s = session.value?.status
   return s === 'idle' || s === 'suspended'
@@ -773,7 +838,7 @@ const isAgencySession = computed(() => {
   return !!session.value?.agencyName
 })
 
-const { agenciesCapable, permissionModes } = useHarnessCapabilities()
+const { agenciesCapable, permissionModes } = useHarnessCapabilities(runtimeId)
 // Every choice below comes from the harness. Its plan mode, if any, is offered
 // as Build/Plan rather than as a permission policy.
 const harnessModes = computed(() => permissionModes(session.value?.harnessId))
@@ -798,9 +863,9 @@ const modelSelectionState = computed(() => resolveModelSelectionState(
 ))
 const switchingTarget = ref(false)
 const targetPickerCapabilities = computed(() => ({
-  canSwitchHarness: isDraft.value || (!terminalBusy.value && !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value),
+  canSwitchHarness: !offline.value && (isDraft.value || (!terminalBusy.value && !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value)),
   canSelectAgency: isDraft.value,
-  canSwitchModel: !terminalBusy.value && !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value,
+  canSwitchModel: !offline.value && !terminalBusy.value && !canReopen.value && modelSelectionState.value.enabled && !switchingTarget.value,
   disabledReason: modelSelectionState.value.reason,
 }))
 const supportsSessionPolicies = computed(() => permissionOptions.value.length > 0)
@@ -818,13 +883,13 @@ const draftAgencies = ref<Agency[]>([])
 
 async function loadDraftAgencies() {
   try {
-    draftAgencies.value = await window.agentkeeper.agencies.list(session.value?.projectPath ?? '')
+    draftAgencies.value = await window.agentkeeper.agencies.list(scopeRef(runtimeId.value, session.value?.projectPath))
   } catch {
     draftAgencies.value = []
   }
 }
 
-watch(() => session.value?.projectPath, () => {
+watch([() => session.value?.projectPath, runtimeId], () => {
   if (isDraft.value) void loadDraftAgencies()
 }, { immediate: true })
 
@@ -887,7 +952,7 @@ async function changeModel(model: string, harnessId?: string) {
   // Remember the pick per harness so future new drafts on this harness start
   // here — but never touch the global default, which would leak a model picked
   // on one harness into every other harness's next draft.
-  void rememberModel(model, harnessId ?? current.harnessId)
+  void rememberModel(runtimeId.value, model, harnessId ?? current.harnessId).catch(() => {})
 }
 
 // Live sessions commit both choices together through setModel.
@@ -896,7 +961,7 @@ async function changeModel(model: string, harnessId?: string) {
 function changeHarness(id: string) {
   if (!session.value || !isDraft.value) return
   session.value.harnessId = id
-  void window.agentkeeper.harness.setActive(id)
+  void window.agentkeeper.harness.setActive(runtimeId.value, id)
 }
 
 async function changeEffort(val: string) {
@@ -962,7 +1027,7 @@ const linkedPlan = useLinkedPlan(rootSession)
 
 const streamingEventUuid = computed((): string | undefined => {
   const s = session.value
-  if (!s || (s.status !== 'running' && s.status !== 'starting')) return undefined
+  if (!s || offline.value || (s.status !== 'running' && s.status !== 'starting')) return undefined
   const evts = agentEvents.value
   for (let i = evts.length - 1; i >= 0; i--) {
     const evt = evts[i]
@@ -1008,6 +1073,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             @pick-and-add="pickContextProject"
           />
 
+          <MachineLabel v-if="!floating && !isDraft" :of="props.liveId" class="max-w-40 shrink-0" />
+
           <!-- Ticket pill — always from root session -->
           <span
             v-if="rootSession?.workItem && !floating"
@@ -1035,14 +1102,14 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             <button class="rounded border px-2 py-1 text-xs" @click="continuity.show(terminalOwner)">{{ t('sessions.continuity.show') }}</button>
             <button class="rounded border px-2 py-1 text-xs" @click="resumeChat">{{ t('sessions.continuity.chat') }}</button>
           </template>
-          <button v-else-if="canReopen" class="shrink-0 rounded border px-2 py-1 text-xs" :disabled="switchingTarget" @click="reopen">
+          <button v-else-if="canReopen" class="shrink-0 rounded border px-2 py-1 text-xs" :disabled="offline || switchingTarget" @click="reopen">
             {{ session.historical && supportsNative ? t('sessions.continuity.chat') : t('sessions.live.continueConversation') }}
           </button>
           <template v-else-if="!isDraft">
             <button v-if="!floating" class="min-w-0 truncate rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
               @click="contextDialog?.show()">{{ t('sessions.live.sessionContext') }}</button>
             <SessionContextDialog ref="contextDialog" :key="selectedAgentLocalId" :id="selectedRole?.localId ?? session.localId"
-              @busy="switchingTarget = $event" @switched="(model, harness) => !isAgencySession && rememberModel(model, harness)" />
+              @busy="switchingTarget = $event" @switched="(model, harness) => !isAgencySession && rememberModel(runtimeId, model, harness)" />
           </template>
         </div>
 
@@ -1060,7 +1127,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             :plan="linkedPlan"
           />
 
-          <ResumeCliDialog v-if="isDraft" ref="importDialog" :project-path="session.projectPath" :harness="session.harnessId" />
+          <ResumeCliDialog v-if="isDraft" ref="importDialog" :runtime-id="runtimeId" :project-path="session.projectPath" :harness="session.harnessId" />
           <!-- Three-dot action menu -->
           <Popover v-model:open="actionsMenuOpen">
             <PopoverTrigger as-child>
@@ -1180,7 +1247,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
           <template v-if="!floating">
             <span class="font-medium text-foreground">{{ contextScopeLabel }}</span>
             <span v-if="rootSession?.branch" class="font-mono shrink-0 whitespace-nowrap">· {{ rootSession.branch }}</span>
-            <span class="font-mono truncate min-w-0">· {{ contextPath }}</span>
+            <span class="font-mono truncate min-w-0">· {{ contextPath && displayPath(contextPath) }}</span>
           </template>
           <ProjectActionsBar
             v-if="rootSession?.projectPath && !isGeneralProject(rootSession.projectPath)"
@@ -1190,6 +1257,10 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             :worktree-path="rootSession.worktreePath ?? rootSession.projectPath"
           />
         </template>
+      </div>
+
+      <div v-if="offline" role="status" class="shrink-0 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs" data-testid="session-offline">
+        {{ t('sessions.live.offline', { machine: runtimes.labelOf(runtimeId) }) }}
       </div>
 
       <!-- Transcript area -->
@@ -1209,7 +1280,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
               v-for="approval in pendingApprovals"
               :key="approval.id"
               :approval="approval"
-              :busy="decidingApproval === approval.id"
+              :busy="offline || decidingApproval === approval.id"
               :project-path="contextPath"
               @decide="(optionId, message) => onDecideApproval(approval.id, optionId, message)"
             />
@@ -1249,6 +1320,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             ref="transcriptRef"
             :search-container="searchPanelHost"
             :events="agentEvents"
+            :runtime-id="runtimeId"
             :add-quote="messageInputRef?.addQuote"
             :agent-local-id="selectedAgentLocalId"
             :worktree-path="rootSession?.worktreePath ?? rootSession?.projectPath ?? undefined"
@@ -1256,8 +1328,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             :harness-id="sessionHarnessId"
             :assistant-name="assistantName"
             :streaming-event-uuid="streamingEventUuid"
-            :can-rewrite="!terminalBusy && !isDraft && !session.agents.some(a => a.transcriptHistory)"
-            :active="session.status === 'running' || session.status === 'starting'"
+            :can-rewrite="!offline && !terminalBusy && !isDraft && !session.agents.some(a => a.transcriptHistory)"
+            :active="!offline && (session.status === 'running' || session.status === 'starting')"
             :turn-started-at="turnStartedAt"
             :turn-ended-at="turnEndedAt"
             class="flex-1 min-h-0"
@@ -1301,7 +1373,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
 
       <VoiceConversationBar
         v-if="!isDraft && selectedAgentLocalId===(rootSession?.agents.find(a=>a.isEntryPoint)?.localId??props.liveId)"
-        :enabled="!terminalBusy && (!isTerminal || conversation.active.value)"
+        :enabled="!offline && !terminalBusy && (!isTerminal || conversation.active.value)"
         :active="conversation.active.value"
         :label="conversation.label.value"
         v-model:auto="conversation.auto.value"
@@ -1314,8 +1386,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         :session-local-id="props.liveId"
         :voice-target="selectedAgentLocalId"
         :conversation="conversation.active.value"
-        :disabled="terminalBusy || switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
-        :is-running="!isDraft && session.status === 'running'"
+        :disabled="offline || terminalBusy || switchingTarget || pendingTarget !== null || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
+        :is-running="!isDraft && !offline && session.status === 'running'"
         :mid-turn-delivery="props.midTurnDelivery"
         :project-path="session.projectPath"
         :worktree-path="session.worktreePath"
@@ -1324,7 +1396,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         :agency-name="session.agencyName"
         :suggestion="composerSuggestion"
         :placeholder="
-          terminalBusy ? t('sessions.continuity.active') : isDraft
+          offline ? t('sessions.live.placeholder.offline') : terminalBusy ? t('sessions.continuity.active') : isDraft
             ? promoting
               ? t('sessions.live.placeholder.starting')
               : t('sessions.live.placeholder.firstMessage')
@@ -1348,11 +1420,14 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         </template>
         <template v-if="isDraft" #context>
           <SessionLaunchContext
-            :project-path="session.projectPath"
-            :projects="contextOptions"
+            :project-path="contextPath"
+            :projects="launchProjects"
+            :runtime-id="contextRuntimeId"
+            :runtimes="launchRuntimes"
             :branch="draftCfg?.branch ?? ''"
             :use-worktree="draftCfg?.useWorktree ?? false"
             @update:project-path="changeContext"
+            @update:runtime-id="changeRuntime"
             @initialize:branch="(value) => { if (draftCfg && !draftCfg.branchTouched) draftCfg.branch = value }"
             @update:branch="(value) => { if (draftCfg) { draftCfg.branch = value; draftCfg.branchTouched = true } }"
             @update:use-worktree="(value) => { if (draftCfg) draftCfg.useWorktree = value }"
@@ -1368,6 +1443,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         </template>
         <template #controls>
           <ExecutionTargetPicker ref="picker"
+            :runtime-id="runtimeId"
             :model-value="selectedRole?.model ?? session.model ?? ''"
             :harness-id="sessionHarnessId ?? undefined"
             :permission-mode="session.permissionMode"
@@ -1397,6 +1473,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
               </div>
               <EffortPicker
                 display="list"
+                :runtime-id="runtimeId"
                 :model-value="viewingSessionHarness ? session.effort ?? '' : ''"
                 :model="model"
                 :harness-id="harnessId"
@@ -1423,7 +1500,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
                   @click="changeInteractionMode(option.value)"
                 >{{ option.label }}</button>
               </div>
-              <SessionLanguagePicker :model-value="sessionLanguage" @update:model-value="changeResponseLanguage" />
+              <SessionLanguagePicker :runtime-id="runtimeId" :model-value="sessionLanguage" @update:model-value="changeResponseLanguage" />
               <div v-if="!isAgencySession && supportsSessionPolicies" class="ml-auto">
                 <SessionControlPicker
                   :model-value="selectedPermissionPolicy"

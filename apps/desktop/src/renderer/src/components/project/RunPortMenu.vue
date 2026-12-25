@@ -2,13 +2,14 @@
 import { computed } from 'vue'
 import { toast } from 'vue-sonner'
 import { loopbackPort } from '@shared/browser'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import { Copy, ExternalLink, MoreHorizontal, X } from '@/components/icons/app-icons'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useForwardedPorts } from '@/composables/useForwardedPorts'
 
-const props = defineProps<{ url: string }>()
-const { ports, forward, stop } = useForwardedPorts()
+const props = defineProps<{ url: string; runtimeId: RuntimeId }>()
+const { ports, forward, stop } = useForwardedPorts(() => props.runtimeId)
 
 const port = computed(() => loopbackPort(props.url))
 const label = computed(() => t('projectActions.port.more', { address: new URL(props.url).host }))
@@ -34,7 +35,7 @@ const copy = () => attempt(async () => {
   await navigator.clipboard.writeText(address)
   toast.success(t('projectActions.port.copied', { address }))
 })
-const openExternal = () => attempt(() => window.agentkeeper.links.openExternal(props.url))
+const openExternal = () => attempt(() => window.agentkeeper.links.openExternal(props.runtimeId, props.url))
 </script>
 
 <template>

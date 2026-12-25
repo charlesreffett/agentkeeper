@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPath } from '@shared/runtime-identity'
 import { ref, computed, watch, nextTick } from 'vue'
 import { GitBranch, ChevronDown, Star, Plus, Check, Loader2, Eye, EyeOff, ArrowDownToLine, ArrowUpFromLine, GitCommitHorizontal } from '@/components/icons/app-icons'
 import { toast } from 'vue-sonner'
@@ -252,7 +253,7 @@ async function onCreate(): Promise<void> {
               <span
                 v-if="branch.worktreePath"
                 class="shrink-0 text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground"
-                :title="t('shell.branches.checkedOutIn', { path: branch.worktreePath })"
+                :title="t('shell.branches.checkedOutIn', { path: displayPath(branch.worktreePath) })"
               >
                 {{ t('shell.branches.worktreeBadge') }}
               </span>

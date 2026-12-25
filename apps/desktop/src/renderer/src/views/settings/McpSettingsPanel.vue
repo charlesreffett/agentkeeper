@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useQueryClient } from '@tanstack/vue-query'
-import { useSettingsQuery } from '@/composables/useSettingsQuery'
-import { queryKeys } from '@/lib/queryKeys'
+import { useRuntimeSettings } from '@/composables/useSettingsQuery'
 import type { McpServerEntry, McpServerType } from '@shared/ipc-contract'
 import { useSettingsLeavePrompt } from '@/composables/useSettingsLeavePrompt'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const queryClient = useQueryClient()
-const { settings } = useSettingsQuery()
+const props = defineProps<{ runtimeId: RuntimeId }>()
+const { settings, saveSettings } = useRuntimeSettings(() => props.runtimeId)
 
 const mcpServers = computed<McpServerEntry[]>(() => settings.value?.mcpServers ?? [])
 
@@ -95,8 +94,7 @@ async function saveForm() {
     updated = [...current, newEntry]
   }
 
-  await window.agentkeeper.settings.set({ mcpServers: updated })
-  queryClient.setQueryData(queryKeys.settings.app(), { ...settings.value, mcpServers: updated })
+  await saveSettings({ mcpServers: updated })
   cancelForm()
 }
 
@@ -108,8 +106,7 @@ useSettingsLeavePrompt(hasUnsavedForm, async () => {
 
 async function removeServer(id: string) {
   const updated = (settings.value?.mcpServers ?? []).filter((e) => e.id !== id)
-  await window.agentkeeper.settings.set({ mcpServers: updated })
-  queryClient.setQueryData(queryKeys.settings.app(), { ...settings.value, mcpServers: updated })
+  await saveSettings({ mcpServers: updated })
 }
 
 const TYPE_OPTIONS: McpServerType[] = ['stdio', 'http', 'sse']

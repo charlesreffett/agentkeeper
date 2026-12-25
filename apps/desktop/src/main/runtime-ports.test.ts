@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventLog, RuntimeClient, RuntimeServer, runtimeSocketPath } from '@agentkeeper/runtime'
-import { RuntimePorts, runtimePortsId } from './runtime-ports'
+import { RuntimePorts } from './runtime-ports'
 import { loopbackHost, SocksGateway } from './socks-gateway'
 
 const cleanup: Array<() => unknown> = []
@@ -28,7 +28,7 @@ async function remote(): Promise<RuntimePorts> {
   const client = new RuntimeClient({ endpoint: () => ({ socketPath, token: 't' }), client: { name: 'test', capabilities: [] }, topics: [], onEvent: () => {}, onSnapshot: () => {} })
   await client.start()
   cleanup.push(() => client.stop())
-  const ports = new RuntimePorts({ id: 'ssh:box:', label: () => 'alice@box', connection: client })
+  const ports = new RuntimePorts({ id: 'rt-aaaaaaaa', label: () => 'alice@box', connection: client })
   cleanup.push(() => ports.dispose())
   return ports
 }
@@ -57,13 +57,6 @@ async function viaProxy(proxyPort: number, host: string, port: number, type = 3)
 }
 
 describe('RuntimePorts', () => {
-  it('ties browser profiles to an environment, not to the address it has now', () => {
-    const at = (port: number, id?: string) => runtimePortsId({ kind: 'ssh', target: `ssh://dev@127.0.0.1:${port}`, ...(id ? { environment: { id, identity: 'agentkeeper' as const } } : {}) })
-    expect(at(2200, 'ak-0123456789ab')).toBe(at(2201, 'ak-0123456789ab'))
-    expect(at(2200, 'ak-0123456789ab')).not.toBe(at(2200, 'ak-ba9876543210'))
-    expect(at(2200)).toBe('ssh:ssh://dev@127.0.0.1:2200:')
-  })
-
   it('leads localhost in a tab to the runtime, only on opened ports, per partition', async () => {
     const port = await site('from the runtime')
     const ports = await remote()

@@ -7,7 +7,7 @@ function session(localId: string, parentSessionId: string | null = null): Unifie
     localId, parentSessionId, title: localId, status: 'running', source: 'live',
     projectPath: '/project', projectName: 'project', projectColor: '',
     workItemKey: null, workItemTitle: null, initialPrompt: '', lastActivityAt: 0,
-    lastUserMessageAt: null, model: null, branch: null, agencyName: null, messageCount: null,
+    lastUserMessageAt: null, model: null, branch: null, agencyName: null, messageCount: null, offline: false,
   }
 }
 

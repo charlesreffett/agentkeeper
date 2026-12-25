@@ -4,9 +4,10 @@ import { useRouter } from 'vue-router'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useSessionStore } from '@/stores/sessions'
+import { displayPath, runtimeRef, scopeRef, type RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const props = defineProps<{ projectPath: string | null; harness?: string }>()
+const props = defineProps<{ runtimeId: RuntimeId; projectPath: string | null; harness?: string }>()
 const open = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -26,11 +27,11 @@ async function resume() {
   if (busy.value) return
   busy.value = true
   error.value = ''
-  const id = crypto.randomUUID()
+  const id = runtimeRef(props.runtimeId, crypto.randomUUID())
   try {
     await window.agentkeeper.sessions.reopen(id, {
-      sdkSessionId: nativeId.value.trim(), harnessId: harnessId.value,
-      projectPath: props.projectPath, native: true,
+      sdkSessionId: runtimeRef(props.runtimeId, nativeId.value.trim()), harnessId: harnessId.value,
+      projectPath: props.projectPath ?? scopeRef(props.runtimeId, null), native: true,
     })
     const session = await window.agentkeeper.sessions.getByLocalId(id)
     if (!session) throw new Error(t('sessions.continuity.missing'))
@@ -51,7 +52,7 @@ async function resume() {
         <DialogDescription>{{ t('sessions.continuity.importHint') }}</DialogDescription>
       </DialogHeader>
       <form class="flex flex-col gap-3" @submit.prevent="resume">
-        <span class="break-all text-xs text-muted-foreground">{{ projectPath }}</span>
+        <span class="break-all text-xs text-muted-foreground">{{ displayPath(projectPath) }}</span>
         <select v-model="harnessId" :aria-label="t('usage.dashboard.harness')" class="rounded border bg-background p-2">
           <option value="claude-code">Claude Code</option>
           <option value="codex">Codex</option>

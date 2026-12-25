@@ -121,16 +121,41 @@ and the runtime logs to `<data>/runtime/agentkeeperd.log`.
 
 ## Connecting the desktop
 
-Open **Settings → General → Runtime connection**, choose **Remote over SSH**, and fill in:
+Open **Settings → General → Machines**, choose **Add server**, and fill in:
 
 - **SSH destination**: `alice@box`, an alias from `~/.ssh/config`, or `ssh://alice@box:2200`.
+- **Name** (optional): what the app calls this machine. The default is
+  `alice@box`, plus the profile if there is one.
 - **Profile** (optional): for example `work`.
 - **agentkeeperd command on the server** (optional): the path to `agentkeeperd` when it is not on
   the remote `PATH`, for example `~/.agentkeeper/runtime/0.10.0/bin/agentkeeperd`.
 
-Choose **Connect**. The window reloads against the remote runtime, and the
-sidebar shows `alice@box` at the bottom. Choose **Use this computer** to go
-back. Only one runtime is open at a time.
+Choose **Connect**. This computer and every server you add stay connected side
+by side. Adding, editing, or removing one, or losing its connection, does not
+stop or reload the others, and agents on this computer keep running. The
+switch next to a server turns its connection off without forgetting it.
+Removing a server only removes it from this desktop: its sessions, projects,
+and running agents stay on the server.
+
+### Working with several machines
+
+- **Sessions, Inbox, and Usage** cover every machine, and each entry names the
+  one it belongs to. The label appears once there is a second machine.
+- **Projects** with the same git remote on several machines are one entry in
+  the project menu. In a new session, **Run on** chooses the machine, and
+  AgentKeeper remembers the choice per project. A session stays on the machine
+  it started on.
+- **Settings** that belong to a machine (models, command policy, worktrees,
+  MCP servers, and others) have a **Settings for** menu. Appearance, language,
+  notifications, and voice belong to this computer.
+- **A disconnected server** keeps showing what was last known, marked as
+  disconnected and read-only. Agents there can keep running.
+- **Phone access and the MCP endpoint** belong to a machine too. **Sharing &
+  access** has the same **Settings for** menu, and a phone or outside agent
+  sees only the machine it is connected to.
+- **Plugins** are installed on each machine that should run them. When several
+  machines have one, its page has a menu to pick the machine. See
+  [Plugins](#plugins).
 
 The desktop runs the system `ssh`, so your `~/.ssh/config`, agent, and
 `known_hosts` apply. Connect once in a terminal first to accept the host key.
@@ -143,28 +168,31 @@ Projects live on the server, so clone them there first:
 ssh alice@box 'git clone git@github.com:acme/api.git ~/src/api'
 ```
 
-While connected to a server, every place that adds or picks a project folder
-asks for a path on the server instead of opening the Mac's folder picker:
+When the machine in use is a server, every place that adds or picks a project
+folder asks for a path on the server instead of opening the Mac's folder picker:
 
-- **New session** → the project button under the message box (it reads
-  **Choose project** in a new draft) → **New project…**. The prompt names
-  the server (`Folder on alice@box`). Enter `~/src/api` or
-  `/home/alice/src/api` and choose **Use folder**. The runtime checks that
+- **New session** → set **Run on** to the server → the project button under
+  the message box (it reads **Choose project** in a new draft) → **New project…**. The prompt names
+  the server (`Folder on alice@box`). Click
+  through its folders, or enter `~/src/api` or `/home/alice/src/api`, and choose
+  **Use folder**. The runtime checks that
   the folder exists and is a folder this account can open, and shows the
   reason if it is not. `~` is the home folder of the account you connected as.
-- The same menu has **Manage projects…**, which opens the project list. Its
+- The same menu has **Manage projects…**, which opens the project list. Choose
+  the machine there first. Its
   **Open project on the server** button asks for a path the same way, as do
   **Browse…** for a new project's parent folder and the folder button in
   **Edit project**.
 - On pages with a **Working in** menu (Skills, Commands, Roles, and others),
   **New project…** and **Manage projects…** work the same way.
 
-If the connection drops, the desktop reconnects with backoff (0.5 s, doubling
+If a connection drops, the desktop reconnects with backoff (0.5 s, doubling
 to at most 30 s) for as long as it takes. It retries at once when the computer wakes
 from sleep. A connection that stays silent for a minute counts as dropped.
 Three failures need you, so the desktop stops and shows a **Retry now** button: the
 server refuses your SSH login, its host key is not trusted, or a first
-connection finds no `agentkeeperd`. After reconnecting, it replays every event it missed, so streaming transcripts and
+connection finds no `agentkeeperd`. Each server has its own state, so a failure on one
+does not affect the others. After reconnecting, the desktop replays every event it missed, so streaming transcripts and
 pending approvals pick up where they were.
 
 ## Phones, other devices, and MCP clients
@@ -314,8 +342,9 @@ ssh -t alice@box gh auth login
 ssh -t alice@box jira init
 ```
 
-A server starts with no plugins. Connect the desktop to it, open Settings > Plugins, and
-choose **Install on alice@box** beside each plugin you want there. The page also shows
+A server starts with no plugins. Connect the desktop to it, open Settings > Plugins, pick
+the server under **Settings for**, and choose **Install on alice@box** beside each plugin
+you want there. The page also shows
 when the server has an older version than the desktop. Packages, settings, and plugin
 data are in `<data>`; plugin credentials are in the secrets store described above.
 Plugins that run in the desktop, such as an email reader, need nothing on the server.
@@ -422,4 +451,4 @@ rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and
 | Secrets use the encrypted file even though a keychain exists | keytar could not reach the Secret Service (no D-Bus session over SSH). That is expected on servers. Set `AGENTKEEPER_SECRETS_BACKEND=keytar` only if a session bus is available. |
 | Nothing in the log after a crash | Look in the journal for systemd services, since stderr goes there. |
 | The first turn of a Claude session works, the second fails with "No conversation found with session ID" | Claude Code could not write its transcript because `~/.claude/projects` is mode `drw-------`. Runtimes built before this fix set a 0177 umask at startup, and Claude inherited it. Check with `stat -c '%A %n' ~/.claude/projects ~/.claude/plugins`, then fix it with `chmod 700 ~/.claude/projects ~/.claude/plugins`. A fixed runtime repairs these folders when it starts and logs `repaired …`, and `agentkeeperd status` prints a warning while any are broken. Sessions that failed this way cannot be resumed. Start a new one. |
-| "This window drives a remote runtime, so folders on this computer cannot be used" | Something asked for the Mac's folder picker while you were connected to a server. Enter a path on the server in the prompt instead. See [Adding a project on the server](#adding-a-project-on-the-server). |
+| "This connection reaches the same runtime as …" | Two saved servers lead to the same account and profile, for example through two host aliases. Remove one, or give one of them another profile. |

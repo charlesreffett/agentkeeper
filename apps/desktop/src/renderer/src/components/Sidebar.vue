@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
-import { queryKeys } from '@/lib/queryKeys'
+import { usePluginLists } from '@/composables/usePluginLists'
 import {
   LayoutDashboard,
   Grid,
@@ -42,18 +41,16 @@ import RuntimePill from '@/components/RuntimePill.vue'
 import { useUsageLimits } from '@/composables/useUsage'
 import { shortWindowLabel, tightestWindow } from '@/lib/usagePace'
 import { useSessionStore } from '@/stores/sessions'
-import { useSettingsQuery } from '@/composables/useSettingsQuery'
+import { useRuntimeSettings } from '@/composables/useSettingsQuery'
+import { useRuntimesStore } from '@/stores/runtimes'
+import { LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { formatters, t } from '@/i18n'
 
 const router = useRouter()
 const route = useRoute()
 const { isMobile, setOpenMobile } = useSidebar()
 
-const { data: pluginList } = useQuery({
-  queryKey: queryKeys.plugins.list(),
-  queryFn: () => window.agentkeeper.plugins.list(),
-  staleTime: 30_000,
-})
+const { merged: pluginList } = usePluginLists()
 
 const iconMap: Record<string, Component> = {
   IconSessions,
@@ -87,8 +84,7 @@ const workspaceItems = computed(() => [
 ])
 
 const pluginItems = computed(() => {
-  const fromManifests = (pluginList.value ?? [])
-    .filter((plugin) => plugin.enabled)
+  const fromManifests = pluginList.value
     .flatMap((plugin) => (plugin.manifest.contributes?.navigation ?? []).map((item) => ({
       ...item,
       id: `${plugin.id}:${item.id}`,
@@ -101,23 +97,26 @@ const pluginItems = computed(() => {
 
 const { limits } = useUsageLimits('cached')
 const sessionStore = useSessionStore()
-const { settings } = useSettingsQuery()
+const runtimes = useRuntimesStore()
 
 // Limits are per plan, so the glance follows the harness you're working in:
-// the open session's harness, otherwise the default harness.
-const activeHarnessId = computed(() => {
+// the open session's harness, otherwise the default harness of its machine.
+const activeSession = computed(() => {
   const id = route.path.startsWith('/sessions/') ? String(route.params['id'] ?? '') : ''
-  return (id && sessionStore.sessions[id]?.harnessId) || settings.value?.harnessId || null
+  return id ? sessionStore.sessions[id] : undefined
 })
+const activeRuntimeId = computed(() => (activeSession.value ? runtimeOf(activeSession.value.localId) : LOCAL_RUNTIME_ID))
+const { settings } = useRuntimeSettings(activeRuntimeId)
+const activeHarnessId = computed(() => activeSession.value?.harnessId || settings.value?.harnessId || null)
 
 // Readings older than the main-process threshold refresh in the background;
 // the pushed update lands in the shared limits query.
-watch(activeHarnessId, (id) => {
-  if (id) void window.agentkeeper.usage.getLimits('ifStale')
+watch([activeRuntimeId, activeHarnessId], ([runtimeId, id]) => {
+  if (id && !runtimes.isOffline(runtimeId)) void window.agentkeeper.usage.getLimits(runtimeId, 'ifStale').catch(() => {})
 }, { immediate: true })
 
 const activeLimit = computed(() => {
-  const entry = (limits.value ?? []).find((e) => e.harnessId === activeHarnessId.value)
+  const entry = limits.value.find((e) => e.runtimeId === activeRuntimeId.value && e.harnessId === activeHarnessId.value)
   const name = entry?.harnessName ?? activeHarnessId.value ?? t('shell.usage.thisHarness')
   if (!entry?.snapshot?.available) return { name, tightest: null }
   return { name, tightest: tightestWindow(entry.snapshot.windows) }

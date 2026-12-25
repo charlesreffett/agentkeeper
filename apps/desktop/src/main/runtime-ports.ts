@@ -2,8 +2,10 @@ import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { PortForwarder, splice, type ForwardConnection } from '@agentkeeper/runtime'
 import type { ForwardedPort } from '../shared/browser'
-import type { RuntimeConnectionSetting } from '../shared/ipc-contract'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
+import { requireRuntimeId, runtimeLabel, RuntimeOfflineError } from './runtime-router'
 import { PortBlockedError, SocksGateway } from './socks-gateway'
+import { t } from './translate'
 
 /** Enough to explain a broken page; a port scan must not fill the panel. */
 const MAX_BLOCKED = 5
@@ -15,14 +17,8 @@ interface Preview {
   blocked: Set<number>
 }
 
-/** An environment's address can change, and later belong to another machine, which must not get its cookies. */
-export function runtimePortsId(connection: Extract<RuntimeConnectionSetting, { kind: 'ssh' }>): string {
-  return `${connection.environment ? `environment:${connection.environment.id}` : `ssh:${connection.target}`}:${connection.profile ?? ''}`
-}
-
 export interface RuntimePortsOptions {
-  /** Identifies the runtime across restarts; browser profiles are keyed by it. */
-  id: string
+  id: RuntimeId
   label: () => string
   connection: ForwardConnection
 }
@@ -33,7 +29,7 @@ export interface RuntimePortsOptions {
  * else on this computer. A port is reachable only while something here opened it.
  */
 export class RuntimePorts {
-  readonly id: string
+  readonly id: RuntimeId
   private readonly forwarder: PortForwarder
   private readonly previews = new Map<string, Preview>()
   private readonly forwards = new Map<number, { server: net.Server; sockets: Set<net.Socket>; ready: Promise<number>; localPort: number | null }>()
@@ -179,19 +175,31 @@ export class RuntimePorts {
   }
 }
 
-let current: RuntimePorts | null = null
-const currentListeners = new Set<(ports: RuntimePorts | null) => void>()
+const byRuntime = new Map<RuntimeId, RuntimePorts>()
 
-/** Ports of the runtime this window drives; null when it runs on this computer. */
-export function currentRuntimePorts(): RuntimePorts | null {
-  return current
+export function addRuntimePorts(ports: RuntimePorts): void {
+  byRuntime.set(ports.id, ports)
 }
 
-export function setCurrentRuntimePorts(next: RuntimePorts | null): void {
-  current = next
-  for (const listener of currentListeners) listener(next)
+export function takeRuntimePorts(runtimeId: RuntimeId): RuntimePorts | null {
+  const ports = byRuntime.get(runtimeId) ?? null
+  byRuntime.delete(runtimeId)
+  return ports
 }
 
-export function onRuntimePortsChanged(listener: (ports: RuntimePorts | null) => void): void {
-  currentListeners.add(listener)
+/** Null when nothing is or can be forwarded: this computer, or a server without a connection. */
+export function findPorts(runtimeId: RuntimeId): RuntimePorts | null {
+  return byRuntime.get(runtimeId) ?? null
+}
+
+/**
+ * Where `localhost` of a runtime leads; null when that is this computer.
+ * Throws for a server without a connection, so that its addresses can never
+ * fall back to this computer.
+ */
+export function runtimePorts(runtimeId: RuntimeId): RuntimePorts | null {
+  if (runtimeId === LOCAL_RUNTIME_ID) return null
+  const ports = byRuntime.get(requireRuntimeId(runtimeId))
+  if (!ports) throw new RuntimeOfflineError(t('errors.runtime.offline', { label: runtimeLabel(runtimeId) }))
+  return ports
 }

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { EnvironmentDestroyPreview, EnvironmentInfo } from '@shared/environments'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useEnvironments } from '@/composables/useEnvironments'
 
-const props = defineProps<{ environment: EnvironmentInfo | null }>()
+const props = defineProps<{ environment: EnvironmentInfo | null; runtimeId: RuntimeId }>()
 const emit = defineEmits<{ close: [] }>()
-const { previewDestroy, destroy } = useEnvironments()
+const { previewDestroy, destroy } = useEnvironments(() => props.runtimeId)
 
 const preview = ref<EnvironmentDestroyPreview | null>(null)
 const changed = ref(false)

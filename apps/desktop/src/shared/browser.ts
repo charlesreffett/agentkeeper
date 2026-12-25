@@ -1,4 +1,5 @@
 import type { RailShortcut } from './rail-shortcuts'
+import type { RuntimeId } from './runtime-identity'
 
 export type BrowserTabOwner = 'user' | 'agent'
 
@@ -27,6 +28,11 @@ export interface BrowserTab {
 export interface ForwardedPort {
   port: number
   localPort: number
+}
+
+export interface ForwardsChanged {
+  runtimeId: RuntimeId
+  ports: ForwardedPort[]
 }
 
 export interface BrowserAgentAction {
@@ -115,6 +121,8 @@ export interface OpenLinkInput {
   invert: boolean
   /** False when no session is open to hold an in-app tab. */
   inAppAvailable: boolean
+  /** The machine the link came from, where its `localhost` is. */
+  runtimeId: RuntimeId
 }
 
 // As `URL` spells them; `::ffff:7f…` is 127.x.x.x inside an IPv6 address.

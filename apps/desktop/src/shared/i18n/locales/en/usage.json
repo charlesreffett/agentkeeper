@@ -60,7 +60,8 @@
     "agentkeeperSessionsLinkedToAWorkItemWhole": "AgentKeeper sessions linked to a work item; whole-session totals for sessions active in this period.",
     "task": "Task",
     "sessions": "Sessions",
-    "projectRange": "{range} · {project}"
+    "projectRange": "{range} · {project}",
+    "offlineNote": "Disconnected, so recent usage may be missing: {machines}."
   },
   "composition": {
     "cost": {

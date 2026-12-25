@@ -14,8 +14,7 @@
     "sessionLanguage": "Idioma de las sesiones",
     "sessionLanguageHint": "El idioma en el que responden los agentes. Cada sesión puede cambiarlo.",
     "sessionLanguageApp": "Igual que el idioma de la aplicación",
-    "sessionLanguageNone": "Sin indicación",
-    "sessionLanguageChanged": "Idioma de las sesiones cambiado"
+    "sessionLanguageNone": "Sin indicación"
   },
   "appearance": {
     "scheme": {
@@ -684,10 +683,8 @@
     "updates": "upgrade; version; check for updates; automatic updates; actualizar; versión; actualizaciones automáticas"
   },
   "runtime": {
-    "title": "Conexión del entorno",
-    "description": "Elige qué entorno de AgentKeeper controla esta ventana. A un entorno remoto se llega por SSH y se ejecuta con la cuenta con la que inicias sesión, con sus archivos, su identidad de git y sus inicios de sesión de los agentes.",
-    "local": "Este equipo",
-    "ssh": "Remoto por SSH",
+    "title": "Máquinas",
+    "description": "Este ordenador y los servidores que añadas funcionan a la vez. A un servidor se accede por SSH y funciona con la cuenta con la que inicias sesión, con sus archivos, su identidad de git y sus inicios de sesión.",
     "target": "Destino SSH",
     "targetPlaceholder": "alice{'@'}servidor, o un Host de ~/.ssh/config",
     "profile": "Perfil",
@@ -695,27 +692,39 @@
     "remoteCommand": "Comando agentkeeperd en el servidor",
     "remoteCommandPlaceholder": "agentkeeperd",
     "connect": "Conectar",
-    "useLocal": "Usar este equipo",
-    "current": "Conectado a {label}",
     "details": "{owner} en {host} · perfil {profile} · agentkeeperd {version}",
     "stateConnected": "Conectado",
     "stateConnecting": "Conectando",
     "stateReconnecting": "Reconectando",
     "stateFailed": "Sin conexión",
     "invalidTarget": "Escribe un destino SSH como alice{'@'}servidor.",
-    "switchNote": "Al cambiar se recarga esta ventana. Las sesiones siguen ejecutándose en el entorno que dejas.",
+    "duplicate": "Esta conexión llega al mismo entorno de ejecución que {label}. Elimina una de las dos.",
+    "stateDisabled": "Desactivado",
+    "name": "Nombre",
+    "namePlaceholder": "Opcional, por ejemplo Servidor de compilación",
+    "add": "Añadir servidor",
+    "addTitle": "Añadir un servidor",
+    "editTitle": "Editar servidor",
+    "addNote": "Las demás máquinas no se interrumpen.",
+    "edit": "Editar {label}",
+    "remove": "Quitar {label}",
+    "enabled": "Usar {label}",
+    "confirmRemove": "¿Quitar {label} de este ordenador? Sus sesiones y proyectos permanecen en el servidor y los agentes en ejecución continúan.",
+    "scope": "Ajustes de",
+    "scopeHint": "Cada máquina guarda estos ajustes para sus propias sesiones.",
+    "scopeOffline": "{label} está sin conexión. Sus ajustes estarán disponibles cuando se vuelva a conectar.",
     "retry": "Reintentar ahora",
     "failures": {
       "auth": "El servidor rechazó tu inicio de sesión SSH. Carga tu clave en el agente SSH o revisa el nombre de usuario y vuelve a intentarlo.",
       "hostKey": "La clave de host SSH del servidor no es de confianza. Conéctate una vez desde una terminal para comprobarla y aceptarla, y vuelve a intentarlo.",
-      "notInstalled": "No se encontró agentkeeperd en el servidor. Instálalo o escribe su ruta completa abajo y vuelve a intentarlo.",
+      "notInstalled": "No se encontró agentkeeperd en el servidor. Instálalo, o edita este servidor y escribe su ruta completa, y vuelve a intentarlo.",
       "environmentStopped": "El entorno dejó de responder. Puede estar suspendido o destruido. Reanúdalo y vuelve a intentarlo, o conéctate de nuevo desde Entornos.",
       "runtimeOlder": "Este entorno es más antiguo que la aplicación y no se puede usar. Actualiza agentkeeperd en el servidor y vuelve a intentarlo.",
       "runtimeNewer": "Este entorno es más reciente que la aplicación. Actualiza AgentKeeper y vuelve a intentarlo."
     },
-    "outdatedTitle": "Este entorno es más antiguo que la aplicación. Actualízalo.",
+    "outdatedTitle": "{label} ejecuta una versión más antigua que esta aplicación. Actualízala.",
     "outdatedDetail": "Ejecuta agentkeeperd {version}; esta aplicación es la {app}. Las funciones que le faltan mostrarán un error hasta que ejecutes «agentkeeperd upgrade» en el servidor.",
     "outdatedMissing": "Funciones que faltan: {count}",
-    "outdatedFeature": "Este entorno (agentkeeperd {version}) es más antiguo que la aplicación y aún no admite esto. Actualízalo y vuelve a intentarlo."
+    "outdatedFeature": "{label} (agentkeeperd {version}) es más antiguo que la aplicación y aún no admite esto. Actualízalo y vuelve a intentarlo."
   }
 }

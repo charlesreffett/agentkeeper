@@ -9,10 +9,10 @@ import {
 } from '@agentkeeper/runtime'
 import { environmentsDir, environmentSshOptions } from './environments/ssh'
 import { runtimePaths } from './runtime/environment'
-import type { RuntimeConnectionSetting } from '../shared/ipc-contract'
-import type { RuntimeSnapshot, RuntimeStatus } from '../shared/runtime-protocol'
+import type { SshConnectionInput } from '../shared/ipc-contract'
+import type { HostStatus, RuntimeSnapshot } from '../shared/runtime-protocol'
 
-export type SshConnection = Extract<RuntimeConnectionSetting, { kind: 'ssh' }>
+export type SshConnection = SshConnectionInput
 
 export interface SshRuntimeOptions {
   connection: SshConnection
@@ -20,7 +20,7 @@ export interface SshRuntimeOptions {
   topics: string[]
   onEvent: (event: LoggedEvent) => void
   onSnapshot: (snapshot: RuntimeSnapshot, seq: number, initial: boolean) => void
-  onStatus: (status: RuntimeStatus) => void
+  onStatus: (status: HostStatus) => void
   /** Test seam: the program to run instead of the system `ssh`. */
   sshCommand?: string
   /** Test seam. */

@@ -37,7 +37,8 @@ disconnected, new connections fail at once.
 
 ## Desktop
 
-`RuntimePorts` (`main/runtime-ports.ts`) holds everything for one remote runtime:
+`RuntimePorts` (`main/runtime-ports.ts`) holds everything for one server. There is
+one per server connection, and `runtimePorts(runtimeId)` finds it:
 
 - `proxyFor(partition)`: the port of that browser partition's SOCKS gateway. The page
   keeps its own URL, so nothing needs rewriting.
@@ -47,4 +48,8 @@ disconnected, new connections fail at once.
   `127.0.0.1` and a free port, for programs outside AgentKeeper.
 
 All listeners bind to `127.0.0.1` only. `BrowserHost.create({ runtime })` ties a tab
-to a runtime. `null` means this computer, and those tabs use no gateway.
+to a runtime. `null` means this computer, and those tabs use no gateway. The runtime
+must be the one in the session's ref, or `create` throws.
+
+Tabs and forwards survive a dropped connection. They close when that server is edited,
+turned off, or removed. Other servers are not affected.

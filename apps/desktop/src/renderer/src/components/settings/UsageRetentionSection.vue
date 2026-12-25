@@ -3,12 +3,14 @@ import { computed } from 'vue'
 import { toast } from 'vue-sonner'
 import PillSelect from '@/components/PillSelect.vue'
 import { useUsageRetention } from '@/composables/useUsage'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { formatters, t } from '@/i18n'
 
 const DAY_MS = 86_400_000
 const OPTIONS = computed(() => (['30', '90', '365', 'forever'] as const).map((value) => ({ value, label: t(`settings.retention.option.${value}`) })))
 
-const { retention, update } = useUsageRetention()
+const props = defineProps<{ runtimeId: RuntimeId }>()
+const { retention, update } = useUsageRetention(() => props.runtimeId)
 
 const formatDate = (ms: number) => formatters.value.date(ms, { month: 'short', day: 'numeric', year: 'numeric' })
 

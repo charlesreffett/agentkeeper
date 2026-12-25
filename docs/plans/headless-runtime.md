@@ -1,8 +1,8 @@
 # Headless runtime (`agentkeeperd`)
 
 Status: Phases 0 and 1 implemented, plus the server runtime (most of Phase 3:
-packaging, SSH stdio, services, secrets fallback), remote previews (Phase 5),
-and disposable environments (Phase 6). Phases 2 and 4 are design only.
+packaging, SSH stdio, services, secrets fallback), Phase 2, Phase 4, remote
+previews (Phase 5), and disposable environments (Phase 6).
 Operator guides: `docs/runtime/running-a-server.md` and
 `docs/runtime/smoke-testing.md`.
 
@@ -130,7 +130,7 @@ Lead's proposal:
 3. **Headless distribution.** Node-ABI native builds of better-sqlite3,
    keytar, and node-pty. `agentkeeperd pair`. launchd and systemd units.
    Secrets fallback chain. SSH stdio transport.
-4. **Multiple runtimes in one desktop.** Ids qualified as `(runtimeId, id)`.
+4. **Multiple runtimes in one desktop** (done, see below). Ids qualified as `(runtimeId, id)`.
    `runtimeId` is the first segment of every Vue Query key. Merged lists with a
    machine badge. Projects are per runtime and linked across runtimes by git
    remote.
@@ -142,7 +142,7 @@ Lead's proposal:
 
 Operator and recipe guide: `docs/runtime/environments.md`. Bring your own
 infrastructure: a project declares recipes, the runtime runs them, and the
-desktop connects to the result as an ordinary SSH runtime.
+desktop connects to the result over SSH, beside its other machines.
 
 - **Where it runs.** `main/environments/` runs in the runtime that holds the
   project checkout, because trust and project config live there. The desktop
@@ -150,13 +150,19 @@ desktop connects to the result as an ordinary SSH runtime.
   (`environments/connect.ts`), so it connects directly.
 - **Contracts.** Types and zod schemas are in `shared/environments.ts`. IPC is
   `window.agentkeeper.environments.*` and the event topic
-  `environments.changed`. `RuntimeConnectionSetting` (ssh) gained
-  `environment: { id, identity }`, which makes `sshArgs()` use the pinned
-  `known_hosts` only. Dropping that field would lose the pin, so
-  `normalizeRuntimeConnection` falls back to Local when it is damaged.
-- **Seam for parallel connections.** `prepareEnvironmentConnection(id)` returns
-  a `RuntimeConnectionSetting`; `connectTo()` in `main/index.ts` decides what
-  to do with it. Phase 4 changes only the second.
+  `environments.changed`. Environment ids carry the `RuntimeId` of the runtime
+  that manages them, so every call goes there. `SshConnectionInput` gained
+  `environment: { id, identity, managedBy }`, which makes `sshArgs()` use the
+  pinned `known_hosts` only. Dropping that field would lose the pin, so
+  `normalizeSshConnection` drops the whole connection when it is damaged.
+- **Connections.** `RuntimeConnections.connectEnvironment()` adds a saved
+  connection, or turns the existing one on at the address the environment has
+  now. An environment is the same one by id and manager, never by address, and
+  its `RuntimeId` is derived from those too, so browser profiles, tabs, and
+  drafts follow the environment and not whichever machine has its address.
+  `syncEnvironments()` turns the connection off when a suspend or destroy
+  starts and removes it once the environment is destroyed, both on
+  `environments.changed` and when the managing runtime connects.
 - **Trust.** Recipes are part of the project trust hash. Configs without
   environments keep their old hash.
 - **State.** `<data>/environments/state.json`, atomic, with a revision. No
@@ -165,9 +171,9 @@ desktop connects to the result as an ordinary SSH runtime.
 Gaps:
 
 - The server package is not shipped with the app or downloaded.
-- While the window is connected elsewhere the local runtime is stopped, so
-  idle suspend does not run (Phase 4 fixes this).
-- The desktop does not list environments created by another runtime.
+- An environment does not suspend by itself while a desktop is connected to it,
+  because a connected client counts as activity.
+- A suspend or destroy that fails leaves the connection off until **Connect**.
 - Providers other than local Docker are untested sketches. Windows is untested.
 
 ## Phase 0: what landed
@@ -482,9 +488,8 @@ the desktop connects to it over SSH.
   logind deletes the other folder after logout. macOS data stays in
   `~/Library/Application Support/AgentKeeper`, shared with the app.
   `apps/runtime/src/instance.ts` resolves both.
-- The desktop drives one runtime at a time: Local or `ssh user@host [profile]
-  [remote command]`. Switching reloads the window. Merging runtimes is
-  Phase 4.
+- The desktop drives the local runtime and any number of servers, each
+  `ssh user@host [profile] [remote command]`, all at once (Phase 4).
 
 ### Pieces
 
@@ -522,8 +527,8 @@ the desktop connects to it over SSH.
 - **Degradation**: browser agent tools exist only while a connected client
   advertises `browserAgentTools`. Other Electron-only features stay on the
   desktop.
-- **Desktop**: Settings → General → Runtime connection, a footer pill when
-  remote, typed remote paths in Add Project, backoff reconnect (0.5–30 s)
+- **Desktop**: Settings → General → Machines, a footer pill when there are
+  servers, typed remote paths in Add Project, backoff reconnect (0.5–30 s)
   with seq replay (`main/runtime-ssh.ts`).
 - **Lab** (`scripts/runtime-lab/`): Docker lab with alice, bob, carol, an
   `/opt` install and a per-user install, a systemd variant, a stub harness,
@@ -544,7 +549,10 @@ the desktop connects to it over SSH.
   loop until `reconnectNow()`. `runtime-ssh.ts` classifies ssh's exit code and
   stderr. Everything else is retried without limit, at most 30 s apart.
 - **Dead connections**: `heartbeat` probes an idle SSH connection, and `wake()`,
-  called on Electron's `resume`, probes or redials at once.
+  called on Electron's `resume` for every connection, probes or redials at once.
+- **Per runtime**: `RuntimeConnections` keeps the state, failure, and `outdated`
+  of each connection. **Retry now** acts on one; for an environment it first asks
+  the managing runtime for the current address.
 - **Compatibility**: `ServerHello.methods` lists what the runtime serves.
   `shared/runtime-contract.ts` is the checked-in list the desktop compares it
   with (`checkCompatibility`), and `runtime/contract.test.ts` fails when the two
@@ -561,8 +569,6 @@ the desktop connects to it over SSH.
 - **launchd and macOS servers** are written but not verified on a real
   second account. Neither is a Linux VM outside Docker.
 - **Windows** has no server story (no service, no SSH bridge testing).
-- **One runtime per window.** Merged lists across runtimes, runtime-qualified
-  ids, and a machine badge are Phase 4.
 - **Admin template profiles.** `admin enable` runs only the default profile.
 - **Admin template and user service.** A user service and the admin template for the same
   profile conflict through the lock, by design.
@@ -624,13 +630,19 @@ Details: `docs/runtime/remote-previews.md`.
   any transport that carries the RPC peer. No protocol version change: an older
   runtime answers "method not found" and the page fails to load.
 - **Desktop** (`main/runtime-ports.ts`, `main/socks-gateway.ts`):
-  `RuntimePorts({ id, label, connection })` takes the connection as a parameter.
-  Phase 4 creates one per runtime, passes its `runtimeId` as `id`, and picks
-  the session's runtime where `browser.ts` and `links.ts` now call
-  `currentRuntimePorts()`.
+  one `RuntimePorts({ id, label, connection })` per server. `main/index.ts`
+  opens it with the server's connection and closes it when the connection is
+  edited, turned off, or removed. A dropped connection keeps its tabs and
+  forwards. A tab uses the runtime of its session, and `BrowserHost.create`
+  refuses any other. `runtimePorts(runtimeId)` throws for a server without a
+  connection, so its `localhost` never falls back to this computer.
+- **Links** carry the runtime they came from: the session on screen, or the
+  nearest `data-runtime-id`. A link that main receives without a click counts
+  as this computer's.
 - **Browser tabs** keep their original URLs. `BrowserTab` has `machine` and
   `blockedPorts`.
-- **Folder dialog**: `projects.browseFolders(path, filter?)`.
+- **Folder dialog**: `projects.browseFolders(runtimeId, path, filter?)`. One
+  dialog browses whichever machine was chosen.
 
 Gaps: UDP is not forwarded, a server's port must be declared in its project
 action, and remote tabs do not use the system proxy for other sites.
@@ -647,8 +659,9 @@ action, and remote tabs do not use the system proxy for other sites.
   (`runtime/plugin-service.ts`, `plugin-node-sandbox.ts`). Manifest, archive, broker,
   and network checks are the same code.
 - **Routing.** `plugin-manager.ts` on the desktop decides which side gets a package and
-  which side answers. It talks to the runtime through the `plugins` module. A runtime's
-  copy replaces a client-only copy of the same plugin while connected.
+  which side answers. It talks to the runtime through the `plugins` module. There is one
+  manager per runtime over a shared desktop engine (`pluginsOn(runtimeId)`). The local
+  runtime's copy replaces a client-only copy of the same plugin; a server's does not.
 - **Transfer.** The desktop keeps reviewed packages in `<userData>/plugins/library`. It
   sends them in 4 MiB chunks, and the runtime checks size and SHA-256 before it opens
   the package. `PluginRecord.runtimeState` reports `missing`, `older`, `unsupported`,
@@ -671,3 +684,105 @@ action, and remote tabs do not use the system proxy for other sites.
 - Phone clients do not show plugin views. Paired devices cannot call plugin methods:
   the `plugins` module is internal to the desktop's connection, and plugin events reach
   only devices with the `admin` scope.
+
+## Phase 4: identity and routing contract
+
+The desktop holds one connection per runtime: the local one plus every saved
+SSH connection, all in parallel. This section is the contract later work
+builds on.
+
+### Identity
+
+- **`RuntimeId`** names a connection on this desktop. The local runtime is
+  always `local`. A saved SSH connection has an id of the form `rt-xxxxxxxx`
+  that never changes while the connection exists, even when its target is
+  edited.
+- An entity is `(runtimeId, id)`. In the renderer that pair is one opaque
+  string, a **runtime ref**: `<runtimeId>~<raw id or path>`, for example
+  `rt-1a2b3c4d~/home/alice/app`. Sessions, agents, harness session ids,
+  projects, worktrees, plans, approvals, queued messages, terminals, action
+  runs, and cleanup runs are all refs. A Vue Query key, store key, draft, tab,
+  event, notification, or route param made from one can therefore never
+  collide with another runtime's.
+- Names that only mean something inside a scope stay raw: harness, model,
+  role, agency, skill, and MCP server ids, transcript message uuids, and paths
+  relative to a worktree.
+- `apps/desktop/src/shared/runtime-identity.ts` has the only functions that
+  build or take apart a ref: `runtimeRef`, `runtimeOf`, `rawOf`,
+  `displayPath`, and `scopeRef`. `scopeRef(runtimeId, null)` is the "no
+  project" scope of one runtime.
+- The runtime never sees a ref. Its RPC surface, database, and events are
+  unchanged.
+
+### Routing
+
+- `apps/desktop/src/main/runtime-routes.ts` has one entry per runtime channel
+  and one per event topic. An entry says which strings in the arguments,
+  result, or payload are refs. The types require every field whose name looks
+  like an id or a path to be declared as `ref` or `raw`, and a new channel
+  without an entry does not compile.
+- `apps/desktop/src/main/runtime-router.ts` finds the runtime from the refs in
+  the arguments, removes the prefix, calls that runtime, and adds the prefix
+  to the result. A raw id, an unknown runtime, or refs from two runtimes in
+  one call is an error. There is no default runtime and no fallback.
+- Calls that name no entity (harnesses, models, usage, runtime settings) take
+  a `RuntimeId` as their first argument.
+- Runtime events reach the renderer with refs in the payload and the
+  `RuntimeId` as an extra callback argument.
+- Main-process code uses `callRuntime(runtimeId, method, params)` and
+  `runtimeModule(name, runtimeId)`. `pluginsOn(runtimeId)` is the
+  same for plugins, whose calls take a `RuntimeId` first. The phone
+  and MCP servers run inside each runtime and see only that one.
+- Only the local runtime is offered this desktop's window tools and speech
+  engines.
+
+### Query keys
+
+The first segment of a runtime-owned query key is the `RuntimeId`; keys for
+this desktop's own data start with `client`. `[runtimeId]` therefore
+invalidates everything from one runtime and nothing else.
+
+## Phase 4: what landed
+
+- **Connections** (`main/runtime-connections.ts`): one entry per runtime with
+  its own client, event sequence, last known results, and state. Adding,
+  editing, disabling, or losing one does not touch the others. Two connections
+  that reach the same runtime are refused.
+- **Replay and snapshots** are per runtime. A snapshot refreshes the views of
+  that runtime instead of reloading the window.
+- **Disconnected servers** answer list calls (projects, sessions, agents,
+  approvals) from the last results, which are also kept on disk per server
+  (`main/runtime-cache.ts`). Every other call fails with
+  `RuntimeOfflineError`. The
+  renderer marks their entries and turns off actions.
+- **Merged views**: sessions, Inbox, and usage read every listed runtime.
+  `MachineLabel` names the machine once there is more than one. Usage adds up
+  the same model or work item across machines and keeps projects apart.
+- **Linked projects** (`renderer/lib/linkedProjects.ts`): copies are linked by
+  the normalized `origin` URL, on any git host. When one runtime has two clones
+  of a repository, its projects are not merged into one entry, because there
+  is no telling which clone a copy elsewhere belongs to.
+- **New sessions**: the project decides the runtime, and **Run on** picks among
+  its copies. The last choice is remembered per linked project. Moving a draft
+  to another machine makes a new draft there with that runtime's defaults and
+  carries the text over.
+- **Plugins**: every machine runs its own copies at once. Plugin and work-item calls
+  name the machine. Views get it from a `machine` query parameter, the session, or the
+  last choice, and offer a menu when several machines have the plugin
+  (`renderer/lib/pluginMachines.ts`). UI contributions and plugin events carry the
+  `RuntimeId`, or `null` for plugins the desktop runs itself.
+- **Migration**: the saved single connection becomes the first server and
+  keeps its data. Drafts live in each runtime's database and need no change.
+  Tabs, dismissed Inbox entries, and scopes in local storage did not say which
+  runtime they meant, so each is kept for the local runtime and for the saved
+  server (`renderer/lib/runtimeStorage.ts`).
+
+### Remaining gaps
+
+- **Existing projects on other git hosts.** The runtime now records remotes on
+  any host, but a project added earlier has none until it is added again.
+- **Daily usage** of machines in different time zones is put on the day it
+  mostly covers.
+- **Desktop plugins** see this computer's projects only.
+- **Certificate files** for a server's phone or MCP endpoint are typed as paths
+  on that server; the file picker works for this computer only.

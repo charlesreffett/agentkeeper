@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { chooseFolder as chooseRuntimeFolder } from '@/composables/useFolderChooser'
 import type { RecentProject } from '@shared/ipc-contract'
+import { displayPath, runtimeOf } from '@shared/runtime-identity'
 
 const props = defineProps<{ open: boolean; project: RecentProject | null }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [project: RecentProject] }>()
@@ -26,7 +27,8 @@ watch(() => [props.open, props.project] as const, ([open, project]) => {
 }, { immediate: true })
 
 async function chooseFolder() {
-  const picked = await chooseRuntimeFolder('source', sourcePath.value)
+  if (!props.project) return
+  const picked = await chooseRuntimeFolder(runtimeOf(props.project.path), 'source', sourcePath.value)
   if (picked) sourcePath.value = picked
 }
 
@@ -64,7 +66,7 @@ async function save() {
           <label class="text-sm font-medium">{{ t('shell.projects.edit.sourceFolder') }}</label>
           <button type="button" class="flex w-full items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-left text-sm hover:bg-accent" @click="chooseFolder">
             <FolderOpen class="size-4 shrink-0 text-muted-foreground" />
-            <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ sourcePath }}</span>
+            <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ displayPath(sourcePath) }}</span>
             <span class="shrink-0 text-xs text-muted-foreground">{{ t('shell.projects.edit.choose') }}</span>
           </button>
           <p class="text-xs text-muted-foreground">{{ t('shell.projects.edit.sourceHint') }}</p>

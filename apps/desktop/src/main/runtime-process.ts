@@ -12,7 +12,7 @@ import {
   type RuntimeEndpoint,
 } from '@agentkeeper/runtime'
 import { RUNTIME_ENV, RUNTIME_STDOUT, type RuntimeFatal } from './runtime/daemon-env'
-import type { RuntimeSnapshot, RuntimeStatus } from '../shared/runtime-protocol'
+import type { HostStatus, RuntimeSnapshot } from '../shared/runtime-protocol'
 
 export class RuntimeStartupError extends Error {
   override name = 'RuntimeStartupError'
@@ -33,7 +33,7 @@ export interface RuntimeSupervisorOptions {
   topics: string[]
   onEvent: (event: LoggedEvent) => void
   onSnapshot: (snapshot: RuntimeSnapshot, seq: number, initial: boolean) => void
-  onStatus: (status: RuntimeStatus) => void
+  onStatus: (status: HostStatus) => void
 }
 
 const READY_TIMEOUT_MS = 120_000

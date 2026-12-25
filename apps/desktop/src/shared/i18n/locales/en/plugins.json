@@ -112,7 +112,8 @@
     "noUiPermission": "Provider does not have UI permission",
     "viewNotAvailable": "Provider view not available",
     "loadTimeout": "Provider view did not finish loading. Retry to load it again.",
-    "frameTitle": "Plugin view"
+    "frameTitle": "Plugin view",
+    "machine": "Machine"
   },
   "settings": {
     "title": "{plugin} Settings",

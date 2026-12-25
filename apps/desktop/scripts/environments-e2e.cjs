@@ -6,7 +6,7 @@ const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 // Drives the real desktop through the reference Docker recipe: create,
-// connect, stub session, suspend, resume, destroy, plus a crash mid-create, a
+// connect beside the local runtime, stub session, suspend, resume, destroy, plus a crash mid-create, a
 // wrong host key, and a lost state file. Run from apps/desktop with
 // Docker up, after `pnpm build` and `node scripts/runtime/package-server.mjs`
 // in the repo root. Keep the computer awake: sleep makes the timeouts fire.
@@ -41,16 +41,8 @@ async function ready(app) {
   await page.waitForFunction(() => !!window.agentkeeper, null, { timeout: 30_000 })
   return page
 }
-// Switching reloads the window; `__old` marks the page that is about to go away.
-async function runtimeIs(app, kind) {
-  const page = await ready(app)
-  await waitFor(page, async (wanted) => {
-    if (window.__old) return null
-    const info = await window.agentkeeper.runtime.info()
-    return info.state === 'connected' && info.connection.kind === wanted && info.runtime ? info : null
-  }, kind, 60_000)
-  return page
-}
+const connected = (page, id, timeout = 60_000) => waitFor(page, async (wanted) =>
+  (await window.agentkeeper.runtime.list()).find((r) => r.id === wanted && r.state === 'connected' && r.runtime) ?? null, id, timeout)
 
 async function main() {
   fs.mkdirSync(path.join(project, '.agentkeeper/environments'), { recursive: true })
@@ -62,34 +54,47 @@ async function main() {
 
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ELECTRON_') && !k.startsWith('npm_')))
   const electron = require('electron')
+  // An ssh in front of the real one, to count how often the environment is dialed.
+  const bin = path.join(temp, 'bin')
+  const dialLog = path.join(temp, 'dials')
+  const realSsh = execFileSync('/bin/sh', ['-c', 'command -v ssh'], { encoding: 'utf8' }).trim()
+  fs.mkdirSync(bin)
+  fs.writeFileSync(dialLog, '')
+  fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\necho dial >> '${dialLog}'\nexec '${realSsh}' "$@"\n`, { mode: 0o755 })
+  const sshDials = () => fs.readFileSync(dialLog, 'utf8').length
   const ids = new Set()
   const app = await _electron.launch({
     executablePath: electron,
-    args: [path.resolve(__dirname, '..')],
-    env: { ...env, AGENTKEEPER_USER_DATA_DIR: userData, AGENTKEEPER_DEBUG_PORT: String(await freePort()) },
+    // A window covered by others stops rendering, and clicks wait for a frame.
+    args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', path.resolve(__dirname, '..')],
+    env: { ...env, PATH: `${bin}:${env.PATH}`, AGENTKEEPER_USER_DATA_DIR: userData, AGENTKEEPER_DEBUG_PORT: String(await freePort()) },
     timeout: 60_000,
   })
   let passed = 0
   const pass = (name, detail) => { passed++; console.log(`PASS ${name} — ${detail}`) }
   const shot = async (page, name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, `${name}.png`) }) } }
-  const get = (page, id) => page.evaluate(async (wanted) => (await window.agentkeeper.environments.list()).find((e) => e.id === wanted), id)
   const settled = (page, id, timeout = 300_000) => waitFor(page, async (wanted) => {
-    const found = (await window.agentkeeper.environments.list()).find((e) => e.id === wanted)
+    const found = (await window.agentkeeper.environments.list('local')).find((e) => e.id === `local~${wanted}`)
     return found && !found.operation ? found : null
   }, id, timeout)
   const row = (page, id) => page.getByTestId(`environment-${id}`)
   const openSettings = async (page) => {
-    await page.evaluate(() => { location.hash = '#/settings/environments' })
-    await page.getByTestId('environment-create-docker').waitFor({ timeout: 15_000 })
+    // Right after a load, the router's own first navigation can still replace this one.
+    await waitFor(page, () => {
+      if (!location.hash.startsWith('#/settings/environments')) location.hash = '#/settings/environments'
+      return !!document.querySelector('[data-testid="environment-create-docker"]')
+    })
   }
   try {
-    let page = await runtimeIs(app, 'local')
-    await page.evaluate((p) => window.agentkeeper.projects.add(p), project)
-    await page.evaluate(() => { window.__old = true })
+    const page = await ready(app)
+    const localPid = (await connected(page, 'local')).runtime.pid
+    const projectRef = `local~${project}`
+    await page.evaluate((p) => window.agentkeeper.projects.add(p), projectRef)
     await page.reload()
-    page = await runtimeIs(app, 'local')
+    await ready(app)
+    await connected(page, 'local')
 
-    const refused = await page.evaluate((projectPath) => window.agentkeeper.environments.create({ projectPath, recipeId: 'docker' }).then(() => 'created', (e) => e.message), project)
+    const refused = await page.evaluate((projectPath) => window.agentkeeper.environments.create({ projectPath, recipeId: 'docker' }).then(() => 'created', (e) => e.message), projectRef)
     assert.match(refused, /never approved/)
     await openSettings(page)
     await page.getByTestId('environment-review').click()
@@ -99,7 +104,10 @@ async function main() {
     pass('trust', 'create refused until the commands were reviewed; the dialog lists them')
 
     await page.getByTestId('environment-create-docker').click()
-    const { id } = await waitFor(page, async () => (await window.agentkeeper.environments.list())[0] ?? null)
+    const first = await waitFor(page, async () => (await window.agentkeeper.environments.list('local'))[0] ?? null)
+    assert.equal(first.projectPath, projectRef)
+    const id = first.id.replace(/^local~/, '')
+    const ref = first.id
     ids.add(id)
     const created = await settled(page, id)
     assert.equal(created.state, 'ready', created.error ?? created.outputTail)
@@ -112,76 +120,86 @@ async function main() {
 
     // The stub harness replaces a real login; the recipe itself knows nothing about it.
     docker('exec', id, 'sh', '-c', 'printf "AGENTKEEPER_STUB_HARNESS=1\\nAGENTKEEPER_STUB_DELAY_MS=20\\n" >> /etc/environment; su - dev -c "git init -q ~/work && git -C ~/work config user.name dev && git -C ~/work config user.email dev@example.invalid && git -C ~/work commit -q --allow-empty -m start"')
-    const connect = async (from) => {
-      await from.evaluate(() => { window.__old = true })
-      await row(from, id).getByTestId('environment-connect').click()
-      return runtimeIs(app, 'ssh')
+    const connection = () => page.evaluate(async (wanted) => (await window.agentkeeper.runtime.list()).find((r) => r.connection?.environment?.id === wanted) ?? null, id)
+    const connect = async () => {
+      await row(page, id).getByTestId('environment-connect').click()
+      await row(page, id).getByTestId('environment-connected').waitFor({ timeout: 60_000 })
+      return connection()
     }
-    page = await connect(page)
-    const remote = await page.evaluate(() => window.agentkeeper.runtime.info())
-    assert.equal(remote.connection.environment.id, id)
+    const off = async () => {
+      await page.evaluate((r) => window.agentkeeper.runtime.setEnabled(r, false), rid)
+      assert.equal((await connection()).state, 'disabled')
+    }
+    const remote = await connect()
+    const rid = remote.id
+    const work = `${rid}~/home/dev/work`
+    assert.deepEqual(remote.connection.environment, { id, identity: 'agentkeeper', managedBy: 'local' })
     assert.equal(remote.runtime.owner, 'dev')
-    const session = await page.evaluate(async () => {
+    assert.equal((await connected(page, 'local')).runtime.pid, localPid)
+    assert.deepEqual(await page.evaluate(async () => (await window.agentkeeper.runtime.list()).map((r) => r.state)), ['connected', 'connected'])
+    await shot(page, 'connected')
+    pass('connect-beside-local', `${remote.label} is ${rid}; the local runtime kept running as pid ${localPid}`)
+
+    const session = await page.evaluate(async (projectPath) => {
       window.__events = []
       window.agentkeeper.sessions.onEvent((e) => window.__events.push(e))
-      await window.agentkeeper.projects.add('/home/dev/work')
-      return window.agentkeeper.sessions.start({ projectPath: '/home/dev/work', initialPrompt: 'please run approval', harnessId: 'stub', model: 'stub', permissionMode: 'ask' })
-    })
-    const pending = await waitFor(page, async (sessionLocalId) => (await window.agentkeeper.approvals.list({ sessionLocalId })).find((a) => a.status === 'pending') ?? null, session)
+      await window.agentkeeper.projects.add(projectPath)
+      return window.agentkeeper.sessions.start({ projectPath, initialPrompt: 'please run approval', harnessId: 'stub', model: 'stub', permissionMode: 'ask' })
+    }, work)
+    const pending = await waitFor(page, async ({ r, sessionLocalId }) => (await window.agentkeeper.approvals.list(r, { sessionLocalId })).find((a) => a.status === 'pending') ?? null, { r: rid, sessionLocalId: session })
     await page.evaluate((approval) => window.agentkeeper.approvals.decide({ id: approval, optionId: 'allow' }), pending.id)
     await waitFor(page, (s) => window.__events.some((e) => e.sessionId === s && JSON.stringify(e).includes('whoami: dev')), session)
-    pass('connect-and-session', `${remote.label}: stub session ran whoami as dev after an approval`)
-
-    const local = async () => {
-      const current = await ready(app)
-      void current.evaluate(() => { window.__old = true; window.agentkeeper.runtime.setConnection({ kind: 'local' }).catch(() => {}) }).catch(() => {})
-      const next = await runtimeIs(app, 'local')
-      await openSettings(next)
-      return next
-    }
-    page = await local()
-    assert.equal((await get(page, id)).state, 'ready')
-    pass('state-survives-restart', 'the local runtime stopped and started again with the environment still listed')
+    pass('session', 'a stub session ran whoami as dev after an approval')
 
     await row(page, id).getByTestId('environment-suspend').click()
     await page.locator(`[data-testid="environment-${id}"][data-state="suspended"]`).waitFor({ timeout: 60_000 })
     assert.equal(docker('inspect', '-f', '{{.State.Status}}', id), 'exited')
-    const suspendedPreview = await page.evaluate((e) => window.agentkeeper.environments.previewDestroy(e), id)
+    assert.deepEqual([(await connection()).state, (await connection()).connection.enabled], ['disabled', false])
+    const refusedOn = await page.evaluate((r) => window.agentkeeper.runtime.setEnabled(r, true).then(() => 'on', (e) => e.message), rid)
+    assert.match(refusedOn, /not ready/)
+    // Longer than the first retries would wait: nothing may dial the stopped machine.
+    const dials = sshDials()
+    assert(dials > 0, 'the counting ssh was not used')
+    await new Promise((r) => setTimeout(r, 5_000))
+    assert.equal(sshDials(), dials)
+    assert.equal((await connection()).state, 'disabled')
+    const suspendedPreview = await page.evaluate((e) => window.agentkeeper.environments.previewDestroy(e), ref)
     assert.equal(suspendedPreview.notInspected, 'suspended')
     await row(page, id).getByTestId('environment-resume').click()
     await page.locator(`[data-testid="environment-${id}"][data-state="ready"]`).waitFor({ timeout: 90_000 })
     const resumed = await settled(page, id)
     assert.equal(String(resumed.destination.port), docker('port', id, '22/tcp').split(':').pop())
-    page = await connect(page)
+    const again = await connect()
+    assert.equal(again.id, rid)
+    assert.equal(again.connection.target, `ssh://dev@127.0.0.1:${resumed.destination.port}`)
     const kept = await page.evaluate((s) => window.agentkeeper.sessions.getByLocalId(s), session)
     assert(kept, 'the session is gone after suspend and resume')
-    page = await local()
-    pass('suspend-resume', `stopped and started; port ${created.destination.port} → ${resumed.destination.port}; the session is still there`)
+    await off()
+    pass('suspend-resume', `suspending turned the connection off without a retry; port ${created.destination.port} → ${resumed.destination.port}; the same connection came back with its session`)
 
     // Someone else answering on that address: a new host key must be refused.
     docker('exec', id, 'sh', '-c', 'cp -p /etc/ssh/ssh_host_ed25519_key /root/k; cp -p /etc/ssh/ssh_host_ed25519_key.pub /root/k.pub; rm /etc/ssh/ssh_host_*; ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key; kill -HUP 1')
     await new Promise((r) => setTimeout(r, 1_000))
-    const tampered = await page.evaluate((e) => window.agentkeeper.environments.check(e).then(() => 'accepted', (x) => x.message), id)
+    const tampered = await page.evaluate((e) => window.agentkeeper.environments.check(e).then(() => 'accepted', (x) => x.message), ref)
     assert.match(tampered, /different host key/)
-    const unreachable = await page.evaluate((e) => window.agentkeeper.environments.previewDestroy(e), id)
+    const unreachable = await page.evaluate((e) => window.agentkeeper.environments.previewDestroy(e), ref)
     assert.equal(unreachable.notInspected, 'unreachable')
     docker('exec', id, 'sh', '-c', 'mv /root/k /etc/ssh/ssh_host_ed25519_key; mv /root/k.pub /etc/ssh/ssh_host_ed25519_key.pub; kill -HUP 1')
     await new Promise((r) => setTimeout(r, 1_000))
-    assert.equal((await page.evaluate((e) => window.agentkeeper.environments.check(e), id)).state, 'ready')
+    assert.equal((await page.evaluate((e) => window.agentkeeper.environments.check(e), ref)).state, 'ready')
     pass('host-key-pin', 'a different host key was refused by the recipe check and by ssh; the original one works again')
 
     // Crash the local runtime while a second create is running.
     fs.writeFileSync(path.join(project, '.agentkeeper/environments/docker/docker.sh'), fs.readFileSync(path.join(recipe, 'docker.sh'), 'utf8').replace('    wait_for_key\n    docker exec --interactive', '    wait_for_key\n    [ ! -e "$AGENTKEEPER_PROJECT_PATH/slow" ] || { touch "$AGENTKEEPER_PROJECT_PATH/sleeping"; sleep 60; }\n    docker exec --interactive'))
     fs.writeFileSync(path.join(project, 'slow'), '')
-    const second = (await page.evaluate((projectPath) => window.agentkeeper.environments.create({ projectPath, recipeId: 'docker' }), project)).id
+    const second = (await page.evaluate((projectPath) => window.agentkeeper.environments.create({ projectPath, recipeId: 'docker' }), projectRef)).id.replace(/^local~/, '')
     ids.add(second)
     const deadline = Date.now() + 60_000
     while (!fs.existsSync(path.join(project, 'sleeping'))) { assert(Date.now() < deadline, 'the second create never got to its pause'); await new Promise((r) => setTimeout(r, 200)) }
     const lock = JSON.parse(fs.readFileSync(path.join(userData, 'runtime/agentkeeperd.lock'), 'utf8'))
     process.kill(lock.pid, 'SIGKILL')
-    page = await runtimeIs(app, 'local')
     const interrupted = await waitFor(page, async ({ wanted }) => {
-      const found = (await window.agentkeeper.environments.list()).find((e) => e.id === wanted)
+      const found = (await window.agentkeeper.environments.list('local')).find((e) => e.id === `local~${wanted}`)
       return found && !found.operation && found.state === 'failed' && found.lastCheck ? found : null
     }, { wanted: second }, 60_000)
     assert.equal(interrupted.lastCheck.state, 'running')
@@ -190,13 +208,13 @@ async function main() {
     const destroyById = (e) => page.evaluate(async (wanted) => {
       const preview = await window.agentkeeper.environments.previewDestroy(wanted)
       return window.agentkeeper.environments.destroy(wanted, preview.confirmation)
-    }, e)
+    }, `local~${e}`)
     // Lose the records: only the provider still knows about the second one.
     const stateFile = path.join(userData, 'environments/state.json')
     const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
     fs.writeFileSync(stateFile, JSON.stringify({ ...state, environments: state.environments.filter((e) => e.id !== second) }))
-    const orphans = await page.evaluate((p) => window.agentkeeper.environments.findOrphans(p, 'docker'), project)
-    assert.deepEqual(orphans.map((e) => [e.id, e.orphan]), [[second, true]])
+    const orphans = await page.evaluate((p) => window.agentkeeper.environments.findOrphans(p, 'docker'), projectRef)
+    assert.deepEqual(orphans.map((e) => [e.id, e.orphan]), [[`local~${second}`, true]])
     assert.equal((await destroyById(second)).environment.state, 'destroyed')
     assert.equal(docker('ps', '-aq', '--filter', `name=${second}`), '')
     pass('orphan', `${second} found through the recipe's list command and destroyed`)
@@ -210,28 +228,30 @@ async function main() {
 
     // Idle suspend relies on this probe, so probing must not count as activity.
     const remoteStatus = () => JSON.parse(docker('exec', '--user', 'dev', id, 'sh', '-c', '~/.agentkeeper/runtime/*/bin/agentkeeperd status --json').split('\n').pop())
-    const probe = () => page.evaluate((e) => window.agentkeeper.environments.previewDestroy(e), id)
+    const probe = () => page.evaluate((e) => window.agentkeeper.environments.previewDestroy(e), ref)
     assert.equal((await probe()).activeSessions, 0)
     const before = remoteStatus()
     await probe()
     const after = remoteStatus()
     assert(before.running && after.running)
     assert.equal(after.seq, before.seq)
-    // A session waiting for an answer keeps counting after the window left.
-    page = await connect(page)
-    await page.evaluate(() => window.agentkeeper.sessions.start({ projectPath: '/home/dev/work', initialPrompt: 'please run approval', harnessId: 'stub', model: 'stub', permissionMode: 'ask' }))
-    const waiting = await waitFor(page, async () => (await window.agentkeeper.approvals.list({})).find((a) => a.status === 'pending') ?? null)
-    page = await local()
+    // A session waiting for an answer keeps counting after this desktop left.
+    await openSettings(page)
+    await connect()
+    await page.evaluate((projectPath) => window.agentkeeper.sessions.start({ projectPath, initialPrompt: 'please run approval', harnessId: 'stub', model: 'stub', permissionMode: 'ask' }), work)
+    const waiting = await waitFor(page, async (r) => (await window.agentkeeper.approvals.list(r, {})).find((a) => a.status === 'pending') ?? null, rid)
+    await off()
     assert.equal((await probe()).activeSessions, 1)
-    page = await connect(page)
+    await connect()
     await page.evaluate((approval) => window.agentkeeper.approvals.decide({ id: approval, optionId: 'allow' }), waiting.id)
-    await waitFor(page, async () => (await window.agentkeeper.sessions.listPersisted('/home/dev/work')).every((s) => !['starting', 'running', 'blocked'].includes(s.status)))
-    page = await local()
+    await waitFor(page, async (p) => (await window.agentkeeper.sessions.listPersisted(p)).every((s) => !['starting', 'running', 'blocked'].includes(s.status)), work)
+    await off()
     assert.equal((await probe()).activeSessions, 0)
     pass('activity-probe', `counted 0, then 1 waiting session, then 0 after it was answered; probing left the event seq at ${after.seq}`)
 
     docker('exec', '--user', 'dev', id, 'sh', '-c', 'echo x > ~/work/unsaved.txt')
     await openSettings(page)
+    await connect()
     await row(page, id).getByTestId('environment-destroy').click()
     const findings = page.getByTestId('environment-destroy-findings')
     await findings.waitFor({ timeout: 60_000 })
@@ -247,11 +267,14 @@ async function main() {
     await page.getByTestId('environment-destroy-confirm').click()
     await page.locator(`[data-testid="environment-${id}"][data-state="destroyed"]`).waitFor({ timeout: 60_000 })
     assert.equal(docker('ps', '-aq', '--filter', `name=${id}`), '')
+    await waitFor(page, async () => (await window.agentkeeper.runtime.list()).length === 1)
+    const savedConnections = JSON.parse(fs.readFileSync(path.join(userData, 'client-settings.json'), 'utf8')).runtimeConnections
+    assert.deepEqual(savedConnections, [])
     assert.equal((await destroyById(id)).environment.state, 'destroyed')
     await shot(page, 'destroyed')
     await row(page, id).getByTestId('environment-forget').click()
     await row(page, id).waitFor({ state: 'detached' })
-    pass('destroy', `warned "${text}"; asked again after a new file; container gone; a second destroy is harmless`)
+    pass('destroy', `warned "${text}"; asked again after a new file; container and saved connection gone; a second destroy is harmless`)
 
     const knownHostsAfter = fs.existsSync(userKnownHosts) ? fs.readFileSync(userKnownHosts, 'utf8') : null
     assert.equal(knownHostsAfter, knownHostsBefore)
@@ -259,7 +282,7 @@ async function main() {
     console.log(`\n${passed} checks passed`)
   } catch (error) {
     const page = await app.firstWindow().catch(() => null)
-    if (page) { await shot(page, 'failure'); console.error(JSON.stringify(await page.evaluate(() => window.agentkeeper.environments.list()).catch(() => null), null, 1)) }
+    if (page) { await shot(page, 'failure'); console.error(JSON.stringify(await page.evaluate(() => window.agentkeeper.environments.list('local')).catch(() => null), null, 1)) }
     throw error
   } finally {
     await app.close().catch(() => {})

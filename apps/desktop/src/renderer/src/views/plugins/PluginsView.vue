@@ -6,6 +6,8 @@ import { formatters, t } from '@/i18n'
 import { permissionLabel } from './plugin-permissions'
 import { toast } from 'vue-sonner'
 import type { PluginRecord, UpdateAvailable } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
+import { invalidatePlugins } from '@/lib/pluginMachines'
 import type { PluginManifest } from '@agentkeeper/sdk'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -42,10 +44,10 @@ import {
 import { usePluginPlacement } from '@/composables/usePluginPlacement'
 import PluginSettingsForm from './PluginSettingsForm.vue'
 
-withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+const props = defineProps<{ runtimeId: RuntimeId }>()
 
 const queryClient = useQueryClient()
-const { runtime, isRemote, describePlacement, runtimeNotice } = usePluginPlacement()
+const { runtime, isRemote, describePlacement, runtimeNotice } = usePluginPlacement(() => props.runtimeId)
 const developerMode = ref(false)
 const changingDeveloperMode = ref(false)
 const searchQuery = ref('')
@@ -67,13 +69,14 @@ async function setDeveloperMode(enabled: boolean) {
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 const { data: plugins, isLoading } = useQuery({
-  queryKey: queryKeys.plugins.list(),
-  queryFn: () => window.agentkeeper.plugins.list(),
+  queryKey: queryKeys.plugins.list(props.runtimeId),
+  queryFn: () => window.agentkeeper.plugins.list(props.runtimeId),
+  staleTime: 0,
 })
 
 const { data: pendingUpdatesRaw } = useQuery({
-  queryKey: queryKeys.plugins.updates(),
-  queryFn: () => window.agentkeeper.plugins.checkUpdates(),
+  queryKey: queryKeys.plugins.updates(props.runtimeId),
+  queryFn: () => window.agentkeeper.plugins.checkUpdates(props.runtimeId),
   staleTime: 5 * 60 * 1000,
 })
 
@@ -86,7 +89,7 @@ const pendingUpdates = computed<Map<string, UpdateAvailable>>(() => {
 })
 
 function invalidate() {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all })
+  void invalidatePlugins(queryClient)
 }
 
 // ── Mutations ─────────────────────────────────────────────────────────────────
@@ -97,11 +100,11 @@ function onMutationError(err: unknown) {
   mutationError.value = err instanceof Error ? err.message : String(err)
 }
 
-const { mutate: doEnable }    = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.enable(id),    onSuccess: invalidate, onError: onMutationError })
-const { mutate: doDisable }   = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.disable(id),   onSuccess: invalidate, onError: onMutationError })
-const { mutate: doUninstall } = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.uninstall(id), onSuccess: invalidate, onError: onMutationError })
+const { mutate: doEnable }    = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.enable(props.runtimeId, id),    onSuccess: invalidate, onError: onMutationError })
+const { mutate: doDisable }   = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.disable(props.runtimeId, id),   onSuccess: invalidate, onError: onMutationError })
+const { mutate: doUninstall } = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.uninstall(props.runtimeId, id), onSuccess: invalidate, onError: onMutationError })
 const { mutate: doUpdate }    = useMutation({
-  mutationFn: (id: string) => window.agentkeeper.plugins.update(id),
+  mutationFn: (id: string) => window.agentkeeper.plugins.update(props.runtimeId, id),
   onSuccess: (result) => {
     invalidate()
     if (result.actionRequired) {
@@ -111,7 +114,7 @@ const { mutate: doUpdate }    = useMutation({
   onError: onMutationError,
 })
 const { mutate: doApprovePermissions } = useMutation({
-  mutationFn: (id: string) => window.agentkeeper.plugins.approvePermissions(id),
+  mutationFn: (id: string) => window.agentkeeper.plugins.approvePermissions(props.runtimeId, id),
   onSuccess: () => {
     reviewPermissionsPlugin.value = null
     toast.success(t('plugins.toast.permissionsApproved'))
@@ -196,7 +199,7 @@ async function browseForFile() {
   try {
     const filePath = await window.agentkeeper.plugins.pickAkpFile()
     if (!filePath) return
-    const result = await window.agentkeeper.plugins.prepareAkpInstall({ filePath })
+    const result = await window.agentkeeper.plugins.prepareAkpInstall(props.runtimeId, { filePath })
     pendingManifest.value = result.manifest
     installToken.value = result.token
     installStep.value = 'review'
@@ -210,7 +213,7 @@ async function browseForFile() {
 async function installOnRuntime(plugin: PluginRecord) {
   mutationError.value = null
   try {
-    const result = await window.agentkeeper.plugins.prepareRuntimeInstall(plugin.id)
+    const result = await window.agentkeeper.plugins.prepareRuntimeInstall(props.runtimeId, plugin.id)
     resetInstallDialog()
     pendingManifest.value = result.manifest
     installToken.value = result.token
@@ -226,7 +229,7 @@ async function prepareFromUrl() {
   preparing.value = true
   installError.value = null
   try {
-    const result = await window.agentkeeper.plugins.prepareAkpInstall({ manifestUrl: installUrl.value.trim() })
+    const result = await window.agentkeeper.plugins.prepareAkpInstall(props.runtimeId, { manifestUrl: installUrl.value.trim() })
     pendingManifest.value = result.manifest
     installToken.value = result.token
     installStep.value = 'review'
@@ -329,7 +332,7 @@ const addedAuthority = computed(() => {
   }
 })
 
-/** Listed only so it can be installed on the connected runtime; there is nothing to switch on yet. */
+/** Listed only so it can be installed on this machine's runtime; there is nothing to switch on yet. */
 function notInstalled(plugin: PluginRecord): boolean {
   return plugin.placement === 'runtime' && plugin.runtimeState !== 'installed' && plugin.runtimeState !== 'older'
 }
@@ -789,6 +792,7 @@ function openExternal(url: string) {
     <Sheet :open="settingsPlugin !== null" @update:open="(v) => { if (!v) settingsPlugin = null }">
       <SheetContent side="right" class="w-96 p-0 flex flex-col">
         <PluginSettingsForm
+          :runtime-id="runtimeId"
           v-if="settingsPlugin"
           :plugin-id="settingsPlugin.id"
           :manifest="settingsPlugin.manifest"

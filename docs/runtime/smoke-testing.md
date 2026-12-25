@@ -40,9 +40,11 @@ reacts to keywords in the prompt:
 
 `node scripts/previews-e2e/run.cjs` (from `apps/desktop`, after `pnpm build`)
 needs the plain lab. It starts one dev server in the lab and one on this
-computer, on the same port, and checks through the real app that remote
-sessions reach only the lab's: folder browsing, project actions, web sockets,
-cookies, redirects, agent tools, load, reconnects, and isolation.
+computer, on the same port, and connects alice, bob, and the local runtime to
+one window. It checks through the real app that each session reaches only its
+own machine: folder browsing, project actions, web sockets, cookies,
+redirects, agent tools, load, reconnects, and turning one server off. Set
+`AGENTKEEPER_LAB_NAME` to use a second lab.
 
 ### Bring up the lab
 
@@ -68,7 +70,8 @@ Include /absolute/path/to/agentkeeper/scripts/runtime-lab/.state/ssh_config
 ```
 
 Then `ssh lab-alice whoami` prints `alice`. `lab.sh ssh alice` works without
-the Include line.
+the Include line. A lab started with `AGENTKEEPER_LAB_NAME=mine` keeps its state in
+`.state-mine` instead, and the desktop scripts follow the same variable.
 
 To use your own key instead, run `scripts/runtime-lab/lab.sh add-key ~/.ssh/id_ed25519.pub`
 and restart the lab.
@@ -130,10 +133,32 @@ with the plain lab running:
 cd apps/desktop && node scripts/runtime-ssh-e2e.cjs [--target=lab-bob] [--shots=/tmp/shots]
 ```
 
-Expected: `PASS` for local-runtime, second-instance-names-owner,
-connect-over-ssh, remote-project-from-draft, manage-projects-from-draft,
-session-streams, approval-round-trip, reconnects-after-runtime-kill,
-auth-failure-retry, and switch-back-to-local.
+It uses the local runtime and two servers at once: the account's default
+profile (Alpha) and its `work` profile (Beta). Expected: 14 `PASS` lines.
+
+| Check | What it proves |
+| --- | --- |
+| local-runtime | the app starts with this computer only |
+| second-instance-names-owner | a second copy of the app says which process has the data folder |
+| add-two-servers | adding servers neither restarts the local runtime nor reloads the window, and a local session keeps streaming |
+| duplicate-refused | a second connection to the same runtime is refused |
+| same-path-on-two-servers | one path on two servers is two projects |
+| run-on | copies with one git remote are one entry, and **Run on** moves the draft with its project |
+| same-raw-id-three-times | three sessions with the same id wait for approval at once, and each decision runs on its own machine |
+| raw-id-refused | an id without a machine is an error, not a guess |
+| drop-one-mid-session | a server that drops is shown as disconnected and refuses changes, while the others keep working |
+| reconnect-catches-up | the missed events and the open approval are there after a reconnect |
+| reconnects-after-runtime-kill | a killed server runtime comes back by itself, and waking the computer is harmless |
+| auth-failure-retry | a refused login stops and explains one server while the other keeps working, and **Retry now** connects it |
+| restart | saved servers reconnect by themselves |
+| remove-one | removing a server takes its entries away and leaves the rest connected |
+
+To run beside another lab, give yours a name and port. `lab.sh` and the
+desktop script both read the name:
+
+```sh
+export AGENTKEEPER_LAB_NAME=mine AGENTKEEPER_LAB_PORT=2300
+```
 
 If you ran `smoke.mjs` on the plain lab first, run `agentkeeperd stop` as the
 target user before this script. The upgrade checks restart the runtime as root,
@@ -149,8 +174,12 @@ only at a lab user:
 cd apps/desktop && node scripts/plugin-placement-e2e.cjs [--target=lab-alice] [--shots=/tmp/shots]
 ```
 
+Both runtimes stay connected throughout, so every check on the server also shows that this
+computer's copy is left alone.
+
 Expected: `PASS` for local-placements, renderer-bundle, missing-on-server,
-install-on-server, server-data, server-secret, server-restart, and older-on-server. The
+install-on-server, side-by-side, view-machine, server-data, server-secret, server-restart,
+and older-on-server. The
 last lines name the confinement the server's sandbox used. In Docker that is usually the
 Node lockdown only.
 
@@ -178,23 +207,24 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
 ## 2. Connect the desktop to alice
 
 1. Start the desktop (`pnpm dev`, or a built app).
-2. **Settings → General → Runtime connection**. It shows **This computer** as
-   connected.
-3. Choose **Remote over SSH**. Set **SSH destination** to `lab-alice` and leave
-   the profile empty. Choose **Connect**.
-4. Expected: the window reloads. The sidebar footer shows a server icon with
-   a green dot and `alice@agentkeeper-lab`, and the settings section shows
-   `alice on agentkeeper-lab · profile default · agentkeeperd <version>`.
-5. On the server: `ssh lab-alice agentkeeperd status` lists
+2. **Settings → General → Machines**. It lists **This computer** as connected.
+3. Start a long local session first, so you can see that it keeps running.
+4. Choose **Add server**. Set **SSH destination** to `lab-alice`, leave the
+   rest empty, and choose **Connect**.
+5. Expected: the window does not reload, and the local session keeps
+   streaming. The new row shows
+   `alice on agentkeeper-lab · profile default · agentkeeperd <version>`, and
+   the sidebar footer shows a server icon with a green dot.
+6. On the server: `ssh lab-alice agentkeeperd status` lists
    `clients:   desktop`.
-6. Bad target: enter `lab-nobody` and connect. Expected: the state shows
-   **Not connected** with the ssh error, and the app still works. Choose
-   **Use this computer** to recover.
+7. Bad target: add `lab-nobody`. Expected: its row shows the ssh error, and
+   the other machines still work. Remove it.
 
 ## 3. Session and approval
 
-1. Choose **New session**. In the draft, click the project button under the
-   message box (**Choose project**), then **New project…**. Expected: a
+1. Choose **New session**. In the draft, set **Run on** to alice's server, click
+   the project button under the message box (**Choose project**), then **New
+   project…**. Expected: a
    prompt titled **Open a project on the server** that names
    `alice@agentkeeper-lab`, not the Mac's folder picker.
    - Enter `/home/alice/nope` → **Use folder**. Expected: "/home/alice/nope
@@ -203,7 +233,8 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
      folder".
    - Enter `~/src/demo` → **Use folder**. Expected: the prompt closes, and the
      draft's project button reads **demo**.
-   - Open the same menu → **Manage projects…**. Expected: `demo` is listed
+   - Open the same menu → **Manage projects…** and choose alice's server.
+     Expected: `demo` is listed
      with `/home/alice/src/demo`, and **Open project on the server** opens the
      same prompt.
 2. Start a session in `demo`, set the permission mode to **Ask**, and send
@@ -217,10 +248,11 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
 6. Deny an approval (prompt `please run approval` again, then **Deny**).
    Expected: the reply ends with `approval denied`, and nothing runs.
 
-## 4. Switch to bob and check isolation
+## 4. Add bob and check isolation
 
-1. Settings → SSH destination `lab-bob` → **Connect**. Expected: footer shows
-   `bob@agentkeeper-lab`. Alice's project and sessions are **not** listed.
+1. Settings → **Add server** → `lab-bob` → **Connect**. Expected: both servers
+   are connected and alice's sessions stay listed under her machine's name.
+   Bob's server has no projects or sessions of its own yet.
 2. Add `~/src/demo` the same way (expected path `/home/bob/src/demo`), then
    run `please commit`. Expected: `bob (lab)
    <bob@lab.invalid>`.
@@ -241,18 +273,19 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
 5. Worktrees: in bob's `demo`, start a session with **New worktree**.
    Expected: `ssh lab-bob 'git -C src/demo worktree list'` shows a worktree
    under `/home/bob/src/demo--worktrees/` and nothing under alice's clone.
-6. Switch back to alice. Expected: alice's sessions are back, including the
-   transcript from step 3.
+6. Choose **New session** and open the project menu. Expected: `demo` is one
+   entry that lists both servers, and **Run on** offers both.
 
 ## 5. Per-user install (carol)
 
-1. Settings → SSH destination `lab-carol`, leave the command empty →
+1. Settings → **Add server** → `lab-carol`, leave the command empty →
    **Connect**. Expected: **Not connected**, and the error mentions
    `agentkeeperd: command not found`.
-2. Set **agentkeeperd command on the server** to
+2. Edit the server and set **agentkeeperd command on the server** to
    `~/.agentkeeper/runtime/<version>/bin/agentkeeperd` → **Connect**.
    Expected: `carol@agentkeeper-lab`.
-3. Settings → any API-key field → save a value. Expected on the server:
+3. Settings → Models & Harnesses → **Settings for** carol's server → any
+   API-key field → save a value. Expected on the server:
 
    ```sh
    ssh lab-carol 'ls -l ~/.local/share/agentkeeper/runtime/secrets.*'
@@ -269,8 +302,9 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
    sent from B streams in A, and an approval allowed in A disappears in B.
 3. Desktop C (`AGENTKEEPER_USER_DATA_DIR=/tmp/ak-c`) connects to `lab-bob`.
    Expected: it sees only bob's data, while A and B keep streaming.
-4. Profiles: in desktop B set the profile to `work` → **Connect**. Expected:
-   label `alice@agentkeeper-lab (work)` and an empty project list. On the
+4. Profiles: in desktop B add `lab-alice` again with the profile `work`.
+   Expected: a second machine with no projects, while the first stays
+   connected. On the
    server, `ssh lab-alice 'agentkeeperd status --profile work'` shows
    `/home/alice/.local/share/agentkeeper/profiles/work`.
 5. `ssh lab-alice 'pgrep -u alice -fa "agentkeeperd-cli.js run"'` lists two
@@ -319,8 +353,9 @@ ssh lab-sd-alice 'agentkeeperd status | grep socket'
 
 1. Desktop on `lab-alice`. Start a session with `slow`.
 2. While it streams, cut the network: `docker pause agentkeeper-lab`. After
-   about 45 seconds (ssh keepalive), the footer dot turns amber and the
-   settings state shows **Reconnecting**.
+   about 45 seconds (ssh keepalive), the footer dot turns amber, the session
+   shows **Disconnected** and cannot be changed, and the settings row shows
+   **Reconnecting**. A session on this computer keeps running.
 3. `docker unpause agentkeeper-lab`. Expected: **Connected** again. The
    transcript contains everything the stub sent, with no gaps or duplicates.
 4. `ssh lab-alice 'pkill -9 -u alice -f "agentkeeperd-cli.js run"'`.

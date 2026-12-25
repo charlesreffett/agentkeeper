@@ -32,15 +32,18 @@ import { openGlobalSearch } from '@/composables/useGlobalSearch'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
 import { usePendingApprovals } from '@/composables/useApprovals'
+import { groupProjects } from '@/lib/linkedProjects'
+import { useRuntimesStore } from '@/stores/runtimes'
 import { t } from '@/i18n'
 import type { RecentProject } from '@shared/ipc-contract'
+import { displayPath, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 
 const props = defineProps<{ collapsed: boolean; activeId: string; sessionOrchestrationEnabled?: boolean }>()
 defineEmits<{ collapse: []; expand: [] }>()
 
 type ShowMoreNode = { type: 'show-more'; key: string; projectPath: string }
 type EmptyNode = { type: 'empty'; key: string }
-type ProjectNode = { type: 'project'; key: string; path: string; name: string; registered: boolean; sessionCount: number; sessions: UnifiedSession[]; children: (SessionNode | GroupNode | ShowMoreNode)[] }
+type ProjectNode = { type: 'project'; key: string; path: string; name: string; members: RecentProject[]; sessionCount: number; sessions: UnifiedSession[]; children: (SessionNode | GroupNode | ShowMoreNode)[] }
 type SectionNode = { type: 'section'; key: string; name: string; children: ProjectNode[] }
 type TreeNode = SectionNode | ProjectNode | SessionNode | GroupNode | ShowMoreNode | EmptyNode
 
@@ -62,6 +65,7 @@ const searchShortcut = isMacPlatform ? '⌘K' : 'Ctrl+K'
 const router = useRouter()
 const { countBySession: approvalCounts } = usePendingApprovals()
 const { projects, reorder, remove: removeProject } = useProjectsQuery()
+const runtimes = useRuntimesStore()
 const { unifiedSessions, open, remove, createNewSession } = useUnifiedSessions()
 const sessionToDelete = ref<UnifiedSession | null>(null)
 const projectToEdit = ref<RecentProject | null>(null)
@@ -92,7 +96,7 @@ const projectNodes = computed<ProjectNode[]>(() => {
   }
 
   const knownPaths = new Set(projects.value.map((project) => project.path))
-  const toProjectNode = (path: string, name: string, registered: boolean, sessions: UnifiedSession[]): ProjectNode => {
+  const toProjectNode = (path: string, name: string, members: RecentProject[], sessions: UnifiedSession[]): ProjectNode => {
     const visibleCount = visibleProjectSessionCounts.value[path] ?? PROJECT_SESSION_BATCH_SIZE
     const rows = groupSidebarSessions(sessions, props.sessionOrchestrationEnabled === true)
     const visibleSessions = rows.slice(0, visibleCount)
@@ -101,7 +105,7 @@ const projectNodes = computed<ProjectNode[]>(() => {
       key: `project:${path}`,
       path,
       name,
-      registered,
+      members,
       sessionCount: sessions.length,
       sessions,
       children: rows.length > visibleCount
@@ -110,16 +114,18 @@ const projectNodes = computed<ProjectNode[]>(() => {
     }
   }
 
-  const nodes = projects.value.map((project) =>
-    toProjectNode(project.path, project.name, true, sessionsByPath.get(project.path) ?? []),
+  const nodes = groupProjects(projects.value).map(({ path, name, members }) =>
+    toProjectNode(path, name, members, members
+      .flatMap((member) => sessionsByPath.get(member.path) ?? [])
+      .sort((a, b) => b.lastActivityAt - a.lastActivityAt)),
   )
 
   for (const [path, sessions] of sessionsByPath) {
     if (knownPaths.has(path)) continue
     nodes.push(toProjectNode(
       path,
-      sessions[0]?.projectName || path.split('/').at(-1) || path,
-      false,
+      sessions[0]?.projectName || displayPath(path).split('/').at(-1) || displayPath(path),
+      [],
       sessions,
     ))
   }
@@ -133,7 +139,7 @@ const projectTree = computed<SectionNode[]>(() => [{
   children: projectNodes.value,
 }])
 const lastRegisteredProject = computed(() =>
-  projectNodes.value.slice().reverse().find((project) => project.registered) ?? null,
+  projectNodes.value.slice().reverse().find((project) => project.members.length > 0) ?? null,
 )
 
 watch(projectNodes, (nodes, previous) => {
@@ -204,16 +210,9 @@ async function confirmDeleteSession() {
   }
 }
 
-function registeredProject(path: string): RecentProject | null {
-  return projects.value.find((project) => project.path === path) ?? null
-}
-
-function editProject(path: string) {
-  projectToEdit.value = registeredProject(path)
-}
-
-function askToRemoveProject(path: string) {
-  projectToRemove.value = registeredProject(path)
+/** `Edit project` for a project on one machine, `Edit project · server` for one of several copies. */
+function memberAction(label: string, node: ProjectNode, member: RecentProject): string {
+  return node.members.length > 1 ? `${label} · ${runtimes.labelOf(runtimeOf(member.path))}` : label
 }
 
 async function confirmRemoveProject() {
@@ -264,7 +263,7 @@ const projectDndCleanups = new WeakMap<HTMLElement, { cleanup: () => void; isExp
 
 function registerProjectDnd(element: HTMLElement, binding: ProjectDndBinding) {
   const { project, isExpanded } = binding
-  if (!project.registered) return
+  if (!project.members.length) return
   const cleanup = combine(
     draggable({
       element,
@@ -367,11 +366,14 @@ const vProjectDndEnd: Directive<HTMLElement, string> = {
 
 async function persistProjectDrop(sourcePath: string, targetPath: string, position: 'before' | 'after') {
   if (sourcePath === targetPath) return
-  const paths = projects.value.map((entry) => entry.path).filter((path) => path !== sourcePath)
-  const targetIndex = paths.indexOf(targetPath)
-  if (targetIndex < 0) return
-  paths.splice(targetIndex + (position === 'after' ? 1 : 0), 0, sourcePath)
-  await reorder(paths)
+  // Copies of a project on other machines move with it.
+  const groups = groupProjects(projects.value)
+  const source = groups.find((group) => group.path === sourcePath)
+  const rest = groups.filter((group) => group !== source)
+  const targetIndex = rest.findIndex((group) => group.path === targetPath)
+  if (!source || targetIndex < 0) return
+  rest.splice(targetIndex + (position === 'after' ? 1 : 0), 0, source)
+  await reorder(rest.flatMap((group) => group.members.map((member) => member.path)))
 }
 
 onMounted(() => {
@@ -467,7 +469,7 @@ function handleProjectDragEnd() {
                   data-project-row
                   class="group relative flex h-[30px] items-center gap-1 rounded-md px-1.5 text-sm text-foreground hover:bg-accent"
                   :class="[
-                    item.value.registered ? 'cursor-grab active:cursor-grabbing' : '',
+                    item.value.members.length ? 'cursor-grab active:cursor-grabbing' : '',
                     draggedProjectPath === item.value.path ? 'opacity-40' : '',
                   ]"
                   v-project-dnd="{ project: item.value, isExpanded }"
@@ -488,7 +490,7 @@ function handleProjectDragEnd() {
                 @click.stop
               >
                 <DropdownMenu
-                  v-if="item.value.registered"
+                  v-if="item.value.members.length"
                   @update:open="(open) => setActionMenuOpen(open, item.value)"
                 >
                   <DropdownMenuTrigger as-child>
@@ -497,18 +499,20 @@ function handleProjectDragEnd() {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="bottom" align="start" :side-offset="4" class="w-56">
-                    <DropdownMenuItem @click="revealProject(item.value.path)">
-                      <FolderOpen class="mr-2 size-4" />
-                      {{ t('sessions.sidebar.revealInFinder') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem @click="editProject(item.value.path)">
-                      <Settings class="mr-2 size-4" />
-                      {{ t('sessions.sidebar.editProject') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem class="text-destructive focus:text-destructive" @click="askToRemoveProject(item.value.path)">
-                      <Trash2 class="mr-2 size-4" />
-                      {{ t('sessions.sidebar.removeProject') }}
-                    </DropdownMenuItem>
+                    <template v-for="member in item.value.members" :key="member.path">
+                      <DropdownMenuItem v-if="runtimeOf(member.path) === LOCAL_RUNTIME_ID" @click="revealProject(member.path)">
+                        <FolderOpen class="mr-2 size-4" />
+                        {{ t('sessions.sidebar.revealInFinder') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem :disabled="runtimes.isRefOffline(member.path)" @click="projectToEdit = member">
+                        <Settings class="mr-2 size-4" />
+                        {{ memberAction(t('sessions.sidebar.editProject'), item.value, member) }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem class="text-destructive focus:text-destructive" :disabled="runtimes.isRefOffline(member.path)" @click="projectToRemove = member">
+                        <Trash2 class="mr-2 size-4" />
+                        {{ memberAction(t('sessions.sidebar.removeProject'), item.value, member) }}
+                      </DropdownMenuItem>
+                    </template>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <button

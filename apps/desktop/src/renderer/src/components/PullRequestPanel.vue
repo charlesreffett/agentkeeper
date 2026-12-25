@@ -2,8 +2,10 @@
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { GitPullRequest, RefreshCw, Unlink } from 'lucide-vue-next'
-import { links, usePullRequestTargets } from '@/composables/usePullRequests'
+import { linkOf, links, usePullRequestTargets } from '@/composables/usePullRequests'
 import { feedbackQuery, listPRs } from '@/lib/prFeedback'
+import { queryKeys } from '@/lib/queryKeys'
+import { runtimeOf } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import type { LiveSession } from '@/stores/sessions'
 import PullRequestReview from './PullRequestReview.vue'
@@ -14,25 +16,25 @@ const repos = computed(() => targets(props.session.projectPath))
 const selected = ref(0)
 const target = computed(() => repos.value[selected.value] ?? repos.value[0])
 const link = computed(() => {
-  const saved = links.value[props.session.localId]
+  const saved = linkOf(props.session.localId)
   return saved && repos.value.some(t => t.provider === saved.provider && t.repo === saved.repo) ? saved : undefined
 })
 const picking = ref(false)
 const list = useQuery(computed(() => {
   const repo = target.value
   return {
-    queryKey: ['openPullRequests', repo?.provider, repo?.repo],
+    queryKey: queryKeys.pullRequests.open(runtimeOf(props.session.localId), repo?.provider, repo?.repo),
     queryFn: () => listPRs(repo!),
     enabled: picking.value && !!repo && !link.value,
     retry: false,
   }
 }))
 function connect(number: number) {
-  if (target.value) links.value[props.session.localId] = { ...target.value, number }
+  if (target.value) links.value[props.session.localId] = { provider: target.value.provider, repo: target.value.repo, number }
   picking.value = false
 }
 const detail = useQuery(computed(() => ({
-  ...feedbackQuery(link.value ?? { provider: '', repo: '', number: 0 }),
+  ...feedbackQuery(link.value ?? { runtimeId: runtimeOf(props.session.localId), provider: '', repo: '', number: 0 }),
   enabled: !!link.value,
 })))
 function unlink() {

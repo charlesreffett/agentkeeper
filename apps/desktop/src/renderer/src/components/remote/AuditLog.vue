@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { useRemoteAudit } from '@/composables/useRemoteAccess'
 import { formatRelativeTime } from '@/lib/format'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const { entries } = useRemoteAudit()
+const props = defineProps<{ runtimeId: RuntimeId }>()
+const { entries } = useRemoteAudit(props.runtimeId)
 </script>
 
 <template>

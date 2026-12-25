@@ -1,3 +1,4 @@
+import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, scopeRef, type RuntimeId } from '../shared/runtime-identity'
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { app, dialog, session, systemPreferences, type BrowserWindow, type WebContents, type WebPreferences } from 'electron'
@@ -71,9 +72,11 @@ export interface CreateTabOptions {
   fromPage?: boolean
 }
 
-export function userPartition(projectPath: string | null, runtimeId?: string): string {
-  // The same path on two machines is two projects, with separate cookies.
-  const hash = createHash('sha256').update(`${runtimeId ? `${runtimeId}\n` : ''}${projectPath ?? 'general'}`).digest('hex').slice(0, 16)
+/** Cookies and logins of one project, or of a machine's sessions without one, on one machine. */
+export function userPartition(projectPath: string | null, runtimeId: RuntimeId): string {
+  const project = rawOf(scopeRef(runtimeId, projectPath)) || 'general'
+  // Projects of this computer keep the partition, and so the logins, they always had.
+  const hash = createHash('sha256').update(runtimeId === LOCAL_RUNTIME_ID ? project : `${runtimeId}\n${project}`).digest('hex').slice(0, 16)
   return `persist:ak-browser-${hash}`
 }
 
@@ -133,12 +136,15 @@ export class BrowserHost {
   create(options: CreateTabOptions): BrowserTab {
     if (!this.window) throw new Error(t('errors.browser.noWindow'))
     const runtime = options.runtime ?? null
+    const runtimeId = runtimeOf(options.sessionLocalId)
+    // `localhost` in a tab must be the machine its session runs on.
+    if ((runtime?.id ?? LOCAL_RUNTIME_ID) !== runtimeId) throw new Error(`Tab of ${options.sessionLocalId} was given the ports of ${runtime?.id ?? LOCAL_RUNTIME_ID}`) // i18n-ignore: programming error
     if (options.url !== undefined && !isAllowedBrowserNavigation(options.url, { remote: !!runtime })) throw new Error(t('errors.browser.blocked', { url: options.url }))
     const siblings = this.tabsOf(options.sessionLocalId).filter((tab) => tab.owner === options.owner)
     if (siblings.length >= MAX_TABS[options.owner]) throw new Error(t('errors.browser.tooManyTabs', { count: MAX_TABS[options.owner] }))
 
     const agent = options.owner === 'agent'
-    const partition = agent ? this.agentPartition(options.sessionLocalId) : userPartition(options.projectPath, runtime?.id)
+    const partition = agent ? this.agentPartition(options.sessionLocalId) : userPartition(options.projectPath, runtimeId)
     this.configure(partition, !!runtime)
     if (runtime) this.proxy(partition, runtime)
     const tab: Tab = {
@@ -236,7 +242,7 @@ export class BrowserHost {
     this.changedPartition(tab.partition)
   }
 
-  /** Tabs of a runtime this window no longer drives have nothing behind them. */
+  /** Tabs of a runtime whose connection was closed for good have nothing behind them. */
   closeRuntime(runtime: RuntimePorts): void {
     for (const tab of [...this.tabs.values()]) if (tab.runtime === runtime) this.destroy(tab)
     for (const partition of [...this.proxied.keys()]) {

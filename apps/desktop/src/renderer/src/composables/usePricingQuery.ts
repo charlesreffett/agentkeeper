@@ -1,6 +1,8 @@
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
 import type { ModelPricing } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 
 export type { ModelPricing }
 
@@ -16,19 +18,19 @@ function normalizeId(id: string): string {
   return id.toLowerCase().replace(/-\d{8}$/, '')
 }
 
-export function usePricingQuery() {
+export function usePricingQuery(runtimeId: MaybeRefOrGetter<RuntimeId>) {
   const queryClient = useQueryClient()
 
   const { data: table, isLoading } = useQuery({
-    queryKey: queryKeys.pricing.table(),
-    queryFn: () => window.agentkeeper.pricing.getTable(),
+    queryKey: computed(() => queryKeys.pricing.table(toValue(runtimeId))),
+    queryFn: () => window.agentkeeper.pricing.getTable(toValue(runtimeId)),
     staleTime: Infinity,
   })
 
   const { mutate: refresh, isPending: isRefreshing } = useMutation({
-    mutationFn: () => window.agentkeeper.pricing.refresh(),
+    mutationFn: () => window.agentkeeper.pricing.refresh(toValue(runtimeId)),
     onSuccess: (data) => {
-      queryClient.setQueryData(queryKeys.pricing.table(), data)
+      queryClient.setQueryData(queryKeys.pricing.table(toValue(runtimeId)), data)
     },
   })
 

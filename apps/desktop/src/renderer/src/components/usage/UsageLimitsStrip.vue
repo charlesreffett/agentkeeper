@@ -4,9 +4,10 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { TriangleAlert, RefreshCw } from '@/components/icons/app-icons'
 import { formatRelativeTime } from '@/lib/format'
 import { formatClock, paceOf, type WindowPace } from '@/lib/usagePace'
-import type { HarnessLimitWindow, UsageLimitsEntry } from '../../../../shared/ipc-contract'
+import type { RuntimeLimitsEntry } from '@/composables/useUsage'
+import type { HarnessLimitWindow } from '@shared/ipc-contract'
 
-const props = defineProps<{ entries: UsageLimitsEntry[]; refreshing: boolean }>()
+const props = defineProps<{ entries: RuntimeLimitsEntry[]; refreshing: boolean }>()
 defineEmits<{ refresh: [] }>()
 
 // Pace and "updated" labels drift with time even when data doesn't change.
@@ -53,10 +54,10 @@ const barClass = (p: WindowPace) =>
       </button>
     </div>
     <div class="grid gap-3 md:grid-cols-2">
-      <article v-for="c in cards" :key="c.harnessId" class="flex flex-col gap-3 rounded-lg border border-border p-4" :class="c.stale ? 'opacity-70' : ''">
+      <article v-for="c in cards" :key="`${c.runtimeId}:${c.harnessId}`" class="flex flex-col gap-3 rounded-lg border border-border p-4" :class="c.stale ? 'opacity-70' : ''">
         <header class="flex items-baseline justify-between gap-2">
           <h3 class="text-sm font-medium">
-            {{ c.harnessName }}<span v-if="c.snapshot?.plan" class="font-normal text-muted-foreground"> · {{ c.snapshot.plan }}</span>
+            {{ c.harnessName }}<span v-if="c.snapshot?.plan" class="font-normal text-muted-foreground"> · {{ c.snapshot.plan }}</span><span v-if="c.machine" class="font-normal text-muted-foreground"> · {{ c.machine }}</span>
           </h3>
           <span class="text-xs text-muted-foreground" aria-live="polite">
             <template v-if="c.refreshing">{{ t('usage.limits.reading') }}</template>

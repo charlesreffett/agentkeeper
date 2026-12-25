@@ -37,12 +37,12 @@ const { scope, options, label, color, setScope, pickAndAdd, isAll, currentProjec
 const projectPath = computed(() => (isAll.value ? null : currentProject.value?.path ?? null))
 
 const request = computed(() => ({ rangeDays: prefs.value.rangeDays, groupBy: prefs.value.groupBy, projectPath: projectPath.value }))
-const { data: summary, isPending, isFetching } = useUsageSummary(request)
+const { data: summary, isPending, isFetching, offline } = useUsageSummary(request)
 const { status: scan, rescan } = useUsageScan()
 const { limits, refresh: refreshLimits } = useUsageLimits('ifStale')
 // Only harnesses that can report plan limits for this login get a card.
-const limitCards = computed(() => (limits.value ?? []).filter((e) => e.snapshot?.available))
-const limitsRefreshing = computed(() => refreshLimits.isPending.value || (limits.value ?? []).some((e) => e.refreshing))
+const limitCards = computed(() => limits.value.filter((e) => e.snapshot?.available))
+const limitsRefreshing = computed(() => refreshLimits.isPending.value || limits.value.some((e) => e.refreshing))
 
 const RANGES: UsageRangeDays[] = [1, 7, 30, 90, 365]
 function rangeTitle(days: UsageRangeDays): string {
@@ -180,6 +180,7 @@ const notes = computed(() => {
   const s = summary.value
   if (!s) return []
   const out: string[] = []
+  if (offline.value.length) out.push(t('usage.dashboard.offlineNote', { machines: formatters.value.list(offline.value) }))
   if (s.totals.unpricedTokens > 0) {
     out.push(t('usage.dashboard.unpricedNote', { count: formatTokens(s.totals.unpricedTokens) }, s.totals.unpricedTokens))
   }

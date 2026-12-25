@@ -19,7 +19,7 @@
   "lastCheck": "El proveedor indicó {state} {when}",
   "output": "Salida del comando",
   "connect": "Conectar",
-  "connectNote": "Al conectar, esta ventana cambia al entorno. Mientras tanto, el runtime de este equipo se detiene, así que la suspensión por inactividad queda en pausa hasta que vuelvas.",
+  "connectNote": "Un entorno conectado funciona junto a tus otras máquinas. Mientras está conectado cuenta como en uso; desactívalo en Ajustes → General para que pueda suspenderse por inactividad.",
   "check": "Comprobar estado",
   "suspend": "Suspender",
   "resume": "Reanudar",
@@ -93,5 +93,6 @@
     "interrupted": "AgentKeeper se detuvo durante esta operación: {operation}.",
     "untrusted": "Los comandos del entorno cambiaron o nunca se aprobaron. Revísalos y confía en ellos en AgentKeeper antes de poder ejecutarlos.",
     "unknownProject": "{path} no es un proyecto de AgentKeeper."
-  }
+  },
+  "connected": "Conectado"
 }

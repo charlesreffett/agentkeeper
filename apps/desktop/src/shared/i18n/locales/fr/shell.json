@@ -147,7 +147,7 @@
       "titleProject": "Ouvrir un projet sur le serveur",
       "titleParent": "Choisir un dossier parent sur le serveur",
       "titleSource": "Choisir le dossier source sur le serveur",
-      "description": "Cette fenêtre pilote le runtime de {label}. Les dossiers de cet ordinateur ne sont pas disponibles.",
+      "description": "Ce projet se trouve sur {label} : son dossier est sur cette machine, pas sur cet ordinateur.",
       "label": "Dossier sur {label}",
       "placeholder": "/home/vous/src/projet",
       "hint": "Choisissez un dossier ci-dessous ou saisissez son chemin complet. ~ désigne le dossier personnel du compte utilisé pour la connexion.",
@@ -162,7 +162,8 @@
       "empty": "Il n’y a aucun dossier ici.",
       "noMatches": "Aucun dossier ne correspond à « {filter} ».",
       "loading": "Chargement des dossiers…"
-    }
+    },
+    "machine": "Ajouter les projets sur"
   },
   "updates": {
     "title": "Mises à jour",
@@ -376,8 +377,14 @@
     "resynced": "Reconnecté au service d'arrière-plan. Les vues ont été rechargées pour se mettre à jour.",
     "failed": "Le service d'arrière-plan d'AgentKeeper s'arrête sans cesse. Quittez et rouvrez AgentKeeper.",
     "local": "Cet ordinateur",
-    "badge": "Environnement : {label}",
-    "connecting": "Connexion à {label}…",
-    "unreachable": "{label} est injoignable. Nouvelle tentative en arrière-plan."
+    "badge": "Connecté à {label}",
+    "unreachable": "{label} est injoignable. Nouvelle tentative en arrière-plan.",
+    "servers": "{count} serveur | {count} serveurs",
+    "serverReconnected": "{label} est de nouveau connecté",
+    "serverFailed": "Connexion à {label} impossible"
+  },
+  "machine": {
+    "offline": "{machine} · déconnecté",
+    "disconnected": "Déconnecté"
   }
 }

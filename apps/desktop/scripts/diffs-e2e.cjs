@@ -12,6 +12,8 @@ const harnesses = option('harness') ? [option('harness')] : ['claude-code', 'cod
 const shots = option('shots')
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-diff-profile-'))
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-diff-repo-'))
+// The renderer names a path together with the runtime it is on.
+const repoRef = `local~${repo}`
 const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
 git('init', '-b', 'main'); git('config', 'user.name', 'Diff test'); git('config', 'user.email', 'diff@example.com')
 fs.writeFileSync(path.join(repo, 'example.ts'), 'export const value = 1\n')
@@ -29,19 +31,19 @@ const index = fs.readFileSync(path.join(repo, '.git/index'))
     const errors = []
     window.on('pageerror', error => errors.push(error.message))
     await window.waitForFunction(() => document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia)
-    const diff = await window.evaluate(repo => window.agentkeeper.diffs.get(repo, { kind: 'uncommitted' }), repo)
+    const diff = await window.evaluate(repo => window.agentkeeper.diffs.get(repo, { kind: 'uncommitted' }), repoRef)
     assert.equal(diff.files[0].file, 'staged.txt')
     assert.deepEqual(fs.readFileSync(path.join(repo, '.git/index')), index)
     console.log('IPC uncommitted diff and index preservation passed')
     if (live) {
       for (const harnessId of harnesses) {
         const target = harnessId === 'codex' ? 3 : 2
-        const id = await window.evaluate(async ({ repo, harnessId, target }) => window.agentkeeper.sessions.start({ projectPath: repo, harnessId, initialPrompt: `This is an isolated feature verification repository. Change only example.ts so its content is exactly "export const value = ${target}" followed by a newline. Do not commit, stage, use other agents, or change any other file. Reply done.`, permissionMode: 'bypassPermissions' }), { repo, harnessId, target })
+        const id = await window.evaluate(async ({ repo, harnessId, target }) => window.agentkeeper.sessions.start({ projectPath: repo, harnessId, initialPrompt: `This is an isolated feature verification repository. Change only example.ts so its content is exactly "export const value = ${target}" followed by a newline. Do not commit, stage, use other agents, or change any other file. Reply done.`, permissionMode: 'bypassPermissions' }), { repo: repoRef, harnessId, target })
         try {
           const deadline = Date.now() + 180000
           let row
           while (Date.now() < deadline) {
-            row = (await window.evaluate(repo => window.agentkeeper.diffs.turns(repo), repo)).find(row => row.agentLocalId === id && row.endRef)
+            row = (await window.evaluate(repo => window.agentkeeper.diffs.turns(repo), repoRef)).find(row => row.agentLocalId === id && row.endRef)
             if (row) break
             const state = await window.evaluate(id => window.agentkeeper.sessions.getByLocalId(id), id)
             if (state?.status === 'error') throw new Error(`${harnessId} session failed`)
@@ -51,12 +53,12 @@ const index = fs.readFileSync(path.join(repo, '.git/index'))
           const { lastError } = await window.evaluate(id => window.agentkeeper.sessions.getByLocalId(id), id)
           if (lastError) throw new Error(`${harnessId}: ${lastError}`)
           assert.equal(fs.readFileSync(path.join(repo, 'example.ts'), 'utf8'), `export const value = ${target}\n`)
-          const turnDiff = await window.evaluate(({ repo, id, turn }) => window.agentkeeper.diffs.get(repo, { kind: 'turn', agent: id, turn }), { repo, id, turn: row.turn })
+          const turnDiff = await window.evaluate(({ repo, id, turn }) => window.agentkeeper.diffs.get(repo, { kind: 'turn', agent: id, turn }), { repo: repoRef, id, turn: row.turn })
           assert.equal(turnDiff.files.length, 1)
           assert.equal(turnDiff.files[0].file, 'example.ts')
           assert.deepEqual(fs.readFileSync(path.join(repo, '.git/index')), index)
-          const reverted = await window.evaluate(({ repo, id, turn }) => window.agentkeeper.diffs.revert(repo, id, turn), { repo, id, turn: row.turn })
-          await window.evaluate(({ repo, id, turn }) => window.agentkeeper.diffs.revert(repo, id, turn), { repo, id, turn: reverted.undoTurn })
+          const reverted = await window.evaluate(({ repo, id, turn }) => window.agentkeeper.diffs.revert(repo, id, turn), { repo: repoRef, id, turn: row.turn })
+          await window.evaluate(({ repo, id, turn }) => window.agentkeeper.diffs.revert(repo, id, turn), { repo: repoRef, id, turn: reverted.undoTurn })
           assert.equal(fs.readFileSync(path.join(repo, 'example.ts'), 'utf8'), `export const value = ${target}\n`)
           const shot = name => shots && window.screenshot({ path: path.join(shots, `${harnessId}-${name}.png`) })
           await window.evaluate(id => { location.hash = `#/sessions/${id}` }, id)

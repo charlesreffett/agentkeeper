@@ -5,7 +5,11 @@ import { useSessionStore } from '@/stores/sessions'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionsListQuery } from '@/composables/useSessionsListQuery'
 import { projectColor } from '@/lib/projectColor'
-import { defaultModelFor } from '@/composables/useModelMemory'
+import { generalTarget, openDraft, projectTarget } from '@/lib/newDraft'
+import { preferredCopy } from '@/lib/linkedProjects'
+import { useRuntimesStore } from '@/stores/runtimes'
+import { displayPath, runtimeOf, scopeRef } from '@shared/runtime-identity'
+import { toast } from 'vue-sonner'
 import { liveSessionTitle } from '@/lib/sessionTitle'
 import type { LiveSessionStatus } from '@shared/ipc-contract'
 
@@ -20,6 +24,8 @@ export interface UnifiedSession {
   harnessId?: string
   parentSessionId?: string | null
   title: string
+  /** Its server is disconnected: what shows is the last known state, and nothing can be sent. */
+  offline: boolean
   status: LiveSessionStatus | 'inactive'
   source: UnifiedSessionSource
   /** null = no-project (general) session. */
@@ -42,16 +48,18 @@ export interface UnifiedSession {
 export function useUnifiedSessions() {
   const router = useRouter()
   const sessionStore = useSessionStore()
+  const runtimes = useRuntimesStore()
   const { projects } = useProjectsQuery()
-  const { persistedSessions, historicalSessions, isLoading, invalidateAll, invalidateForProject } =
+  const { persistedSessions, historicalSessions, isLoading, invalidateAll, invalidateScope } =
     useSessionsListQuery(projects)
 
   // Persisted rows that are already live (e.g. started before the store
   // subscribed) need an in-memory entry so the chat can stream into them.
   watch(
-    persistedSessions,
-    (sessions) => {
+    () => [persistedSessions.value, runtimes.connected] as const,
+    ([sessions]) => {
       for (const s of sessions) {
+        if (runtimes.isRefOffline(s.localId)) continue
         if ((s.status === 'running' || s.status === 'starting') && !sessionStore.getSession(s.localId)) {
           sessionStore.trackRunning(s)
         }
@@ -64,7 +72,13 @@ export function useUnifiedSessions() {
     if (!projectPath) return ''
     const found = projects.value.find((p) => p.path === projectPath)
     if (found) return found.name
-    return projectPath.split('/').pop() ?? projectPath
+    return displayPath(projectPath).split('/').pop() ?? ''
+  }
+
+  /** Nobody can tell whether a session on a disconnected server still runs. */
+  function shown<S extends UnifiedSession['status']>(ref: string, status: S): { status: S | 'inactive'; offline: boolean } {
+    const offline = runtimes.isRefOffline(ref)
+    return { offline, status: offline && (status === 'running' || status === 'starting') ? 'inactive' : status }
   }
 
   const unifiedSessions = computed<UnifiedSession[]>(() => {
@@ -84,7 +98,7 @@ export function useUnifiedSessions() {
         parentSessionId: s.parentSessionId,
         title:
           liveSessionTitle(s) ?? '(no messages)',
-        status: s.status,
+        ...shown(s.localId, s.status),
         source: 'live' as const,
         attentionRoles: s.agents.filter(a => a.status === 'blocked' || a.status === 'error').map(a => a.roleName ?? a.localId),
         projectPath: s.projectPath,
@@ -112,7 +126,7 @@ export function useUnifiedSessions() {
           localId: s.localId,
           parentSessionId: s.parentSessionId,
           title: s.workItem?.title ?? s.title ?? (s.initialPrompt.trim() || '(no messages)'),
-          status: s.status,
+          ...shown(s.localId, s.status),
           source: 'persisted' as const,
           projectPath: s.projectPath,
           projectName,
@@ -137,7 +151,7 @@ export function useUnifiedSessions() {
           harnessId: s.harnessId,
           localId: s.id,
           title: s.firstUserMessage ?? t('sessions.list.noUserMessage'),
-          status: 'inactive' as const,
+          ...shown(s.id, 'inactive' as const),
           source: 'historical' as const,
           projectPath,
           projectName,
@@ -188,6 +202,8 @@ export function useUnifiedSessions() {
     }
   }
 
+  const scopeOf = (entry: UnifiedSession) => scopeRef(runtimeOf(entry.localId), entry.projectPath)
+
   /** Delete an entry regardless of its backing store. */
   async function remove(entry: UnifiedSession): Promise<void> {
     switch (entry.source) {
@@ -197,11 +213,11 @@ export function useUnifiedSessions() {
         break
       case 'persisted':
         await window.agentkeeper.sessions.deletePersisted(entry.localId)
-        invalidateForProject(entry.projectPath)
+        invalidateScope(scopeOf(entry))
         break
       case 'historical':
-        await window.agentkeeper.sessions.deleteHistorical(entry.projectPath, entry.localId)
-        invalidateForProject(entry.projectPath)
+        await window.agentkeeper.sessions.deleteHistorical(scopeOf(entry), entry.localId)
+        invalidateScope(scopeOf(entry))
         break
     }
   }
@@ -210,16 +226,18 @@ export function useUnifiedSessions() {
    *  now a per-session choice made in the compose header, not inherited from
    *  an app-wide focus. */
   async function createNewSession(projectPath: string | null = null): Promise<string | null> {
-    const settings = await window.agentkeeper.settings.get()
-    const localId = sessionStore.createOrFocusDraft({
-      projectPath,
-      defaultModel: defaultModelFor(settings, settings.harnessId),
-      defaultEffort: settings.defaultEffort,
-      defaultUseWorktree: settings.defaultUseWorktree,
-      defaultHarnessId: settings.harnessId,
-    })
-    void router.push(`/sessions/${localId}`)
-    return localId
+    const project = projects.value.find((p) => p.path === projectPath)
+    const target = project
+      ? projectTarget(preferredCopy(project, projects.value, (id) => !runtimes.isOffline(id)).path)
+      : projectPath ? projectTarget(projectPath) : generalTarget()
+    try {
+      const localId = await openDraft(target)
+      void router.push(`/sessions/${localId}`)
+      return localId
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+      return null
+    }
   }
 
   return {

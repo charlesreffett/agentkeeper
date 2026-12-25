@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pendingFeedback, readPR, threadExcerpt } from './prFeedback'
 
-const link = { provider: 'fixture', repo: 'test/demo', number: 4 }
+const link = { runtimeId: 'rt-aaaaaaaa', provider: 'fixture', repo: 'test/demo', number: 4 }
 const thread = { id: 't', path: 'foo.ts', line: 7, resolved: false, outdated: false, comments: [] }
 const pr = {
   ...link, title: 'Test', url: '', headBranch: 'fix', baseBranch: 'main', headSha: 'abc',
@@ -15,7 +15,7 @@ describe('PR feedback', () => {
     const invoke = vi.fn().mockResolvedValueOnce(pr).mockResolvedValueOnce({ ...pr, number: 7 })
     vi.stubGlobal('window', { agentkeeper: { plugins: { invoke } } })
     expect((await readPR(link)).number).toBe(4)
-    expect(invoke).toHaveBeenCalledWith('fixture', 'fixture.pullRequestProvider.get', { repo: link.repo, number: 4 })
+    expect(invoke).toHaveBeenCalledWith('rt-aaaaaaaa', 'fixture', 'fixture.pullRequestProvider.get', { repo: link.repo, number: 4 })
     await expect(readPR(link)).rejects.toThrow(/Mismatched/)
   })
   it('counts only failed checks and current unresolved threads', () => {

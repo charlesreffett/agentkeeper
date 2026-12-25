@@ -5,6 +5,7 @@ import { ArrowUp, Folder, Home, ServerIcon } from '@/components/icons/app-icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { displayPath, runtimeRef } from '@shared/runtime-identity'
 import { useRemoteFolderRequest } from '@/composables/useFolderChooser'
 import { useRemoteFolders } from '@/composables/useRemoteFolders'
 
@@ -12,7 +13,7 @@ const request = useRemoteFolderRequest()
 const value = ref('')
 const error = ref<string | null>(null)
 const checking = ref(false)
-const { folder, filter, listing, loading, failure, go } = useRemoteFolders(() => request.value !== null)
+const { folder, filter, listing, loading, failure, go } = useRemoteFolders(() => request.value?.runtimeId ?? null)
 let typing: ReturnType<typeof setTimeout> | undefined
 
 const titles = {
@@ -24,7 +25,7 @@ const title = computed(() => (request.value ? titles[request.value.purpose]() : 
 
 watch(request, (next) => {
   clearTimeout(typing)
-  value.value = next?.initial ?? ''
+  value.value = displayPath(next?.initial)
   go(value.value)
   error.value = null
   checking.value = false
@@ -53,7 +54,7 @@ async function submit() {
   checking.value = true
   error.value = null
   try {
-    const check = await window.agentkeeper.projects.checkFolder(value.value)
+    const check = await window.agentkeeper.projects.checkFolder(runtimeRef(current.runtimeId, value.value))
     if (request.value !== current) return
     if (check.ok) current.resolve(check.path)
     else error.value = check.error

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { connectionKind, loopbackPort, type BrowserCommand } from '@shared/browser'
+import { connectionKind, loopbackPort, type BrowserCommand, type BrowserTab } from '@shared/browser'
+import { runtimeOf } from '@shared/runtime-identity'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, RefreshCw, Search, ServerIcon, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
@@ -47,8 +48,8 @@ function submitAddress() {
 function open(url: string) {
   run(go.mutateAsync(url))
 }
-function openExternal(url: string) {
-  run(window.agentkeeper.links.openExternal(url))
+function openExternal(tab: BrowserTab) {
+  run(window.agentkeeper.links.openExternal(runtimeOf(tab.sessionLocalId), tab.url))
 }
 // The bar must name the page on screen, not an address that was typed or refused.
 function onAddressBlur() {
@@ -211,7 +212,7 @@ onBeforeUnmount(() => {
           <Button variant="ghost" size="icon" class="size-7" :disabled="!active" :title="t('shell.browser.more')" :aria-label="t('shell.browser.more')"><MoreHorizontal /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent v-if="active" align="end">
-          <DropdownMenuItem @select="openExternal(active.url)"><ExternalLink class="size-4" />{{ t('shell.browser.openExternal') }}</DropdownMenuItem>
+          <DropdownMenuItem @select="openExternal(active)"><ExternalLink class="size-4" />{{ t('shell.browser.openExternal') }}</DropdownMenuItem>
           <DropdownMenuItem @select="openFind"><Search class="size-4" />{{ t('shell.browser.find') }}</DropdownMenuItem>
           <DropdownMenuItem @select="act('devtools')"><Code2 class="size-4" />{{ t('shell.browser.devTools') }}</DropdownMenuItem>
           <DropdownMenuSeparator />

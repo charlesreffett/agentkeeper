@@ -68,13 +68,17 @@ cookies, and can't reach the user's. Agents in one agency share the session, so
 they share its agent tabs.
 
 A tab of a remote runtime adds the runtime's id to the hash, so two machines never share
-a profile, even for the same project path.
+a profile, even for the same project path. The id of a disposable environment comes from
+the environment and not from its address, which a provider may give to another machine later.
 
 ### Tabs of a remote runtime
 
 `localhost` in these tabs is the runtime's machine. A page must reach neither this
 computer's services through it nor more of the remote machine than someone opened.
 
+- **The session decides.** A tab gets the connection of the machine in its session's ref.
+  Main refuses any other pairing, and refuses to open a tab for a server without a
+  connection instead of using this computer.
 - **One way out.** The partition's proxy is a SOCKS gateway on this computer's loopback
   (`main/socks-gateway.ts`), with Chromium's loopback exception turned off. Every request
   of the partition is canceled until that proxy is set.
@@ -156,7 +160,9 @@ Links in the app are routed by the user's rules in Settings → Links & browser.
 that main receives without a trusted click (a plugin view calling `openExternal`) never
 opens silently, whatever the rules say. Plugins have no network access, and a URL could
 carry data out or reach a local service. Opening the system browser always shows the
-existing confirmation.
+existing confirmation. The app sends the machine a link came from along with it. A link
+without a trusted click counts as this computer's, so a plugin can't reach a server's
+ports.
 
 ## Review against existing boundaries
 

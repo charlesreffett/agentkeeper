@@ -1,6 +1,5 @@
 {
   "description": "Machines jetables créées par les recettes de votre projet, par exemple dans Docker ou chez votre fournisseur cloud. AgentKeeper exécute vos commandes; il n’héberge et ne paie rien.",
-  "connectNote": "La connexion fait passer cette fenêtre à l’environnement. Le runtime de cet ordinateur s’arrête pendant ce temps; la mise en veille automatique est donc suspendue jusqu’à votre retour.",
   "confirm": {
     "title": "Détruire {name}?",
     "incomplete": "La recherche n’est pas allée au bout; il peut y en avoir d’autres.",

@@ -4,6 +4,7 @@ import { useNow } from '@vueuse/core'
 import { Check, ChevronRight, Inbox } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
+import MachineLabel from '@/components/MachineLabel.vue'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar'
@@ -81,6 +82,7 @@ function onDecision(id: string, optionId: string, message?: string) {
                   <span class="min-w-0 flex-1 space-y-1">
                     <span class="flex items-baseline gap-2 text-xs text-muted-foreground">
                       <span class="truncate" :title="item.project">{{ item.project }}</span>
+                      <MachineLabel :of="item.sessionId" />
                       <span class="ml-auto shrink-0">{{ formatRelativeTime(item.updatedAt, now.getTime()) }}</span>
                     </span>
                     <span class="block break-words text-sm font-medium">{{ item.title }}</span>
@@ -108,7 +110,7 @@ function onDecision(id: string, optionId: string, message?: string) {
                 :key="approval.id"
                 class="m-2 [overflow-wrap:anywhere]"
                 :approval="approval"
-                :busy="decide.isPending.value"
+                :busy="decide.isPending.value || item.offline"
                 @decide="(optionId, message) => onDecision(approval.id, optionId, message)"
               />
             </li>

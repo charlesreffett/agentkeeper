@@ -6,14 +6,16 @@ import CopyBlock from '@/components/remote/CopyBlock.vue'
 import QrCode from '@/components/remote/QrCode.vue'
 import { useRemoteDevices, useRemoteState } from '@/composables/useRemoteAccess'
 import type { AccessLevel, DeviceScope, PairingCode } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
+const props = defineProps<{ runtimeId: RuntimeId }>()
 type Role = 'read' | 'control' | 'admin'
 const ROLES: Record<Role, DeviceScope[]> = { read: ['read'], control: ['read', 'control'], admin: ['read', 'control', 'admin'] }
 const ACCESS = ['read', 'ask', 'edit'] as const satisfies readonly AccessLevel[]
 
-const { state } = useRemoteState()
-const { devices, pair, cancel } = useRemoteDevices()
+const { state } = useRemoteState(props.runtimeId)
+const { devices, pair, cancel } = useRemoteDevices(props.runtimeId)
 const role = ref<Role>('control')
 const access = ref<(typeof ACCESS)[number]>('ask')
 const code = ref<PairingCode | null>(null)

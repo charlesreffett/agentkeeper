@@ -1,18 +1,19 @@
-import { computed, onScopeDispose } from 'vue'
+import { computed, onScopeDispose, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { CreateEnvironmentInput, EnvironmentInfo } from '@shared/environments'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { queryKeys } from '@/lib/queryKeys'
 
-export function useEnvironments() {
+export function useEnvironments(runtimeId: MaybeRefOrGetter<RuntimeId>) {
   const queryClient = useQueryClient()
   const { data } = useQuery({
-    queryKey: queryKeys.environments.list(),
-    queryFn: () => window.agentkeeper.environments.list(),
+    queryKey: computed(() => queryKeys.environments.list(toValue(runtimeId))),
+    queryFn: () => window.agentkeeper.environments.list(toValue(runtimeId)),
   })
-  onScopeDispose(window.agentkeeper.environments.onChanged((list) => {
-    queryClient.setQueryData<EnvironmentInfo[]>(queryKeys.environments.list(), list)
+  onScopeDispose(window.agentkeeper.environments.onChanged((list, from) => {
+    queryClient.setQueryData<EnvironmentInfo[]>(queryKeys.environments.list(from), list)
   }))
-  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.environments.list() })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.environments.list(toValue(runtimeId)) })
 
   const api = window.agentkeeper.environments
   const create = useMutation({ mutationFn: (input: CreateEnvironmentInput) => api.create({ ...input }), onSettled: refresh })

@@ -70,7 +70,8 @@
       "firstMessage": "Type the first message to start the session…",
       "waiting": "Waiting for session to start…",
       "ended": "Session ended",
-      "interrupted": "Send a message to continue, or end the session"
+      "interrupted": "Send a message to continue, or end the session",
+      "offline": "Waiting for the machine to reconnect"
     },
     "agenciesUnsupported": "agencies unsupported on {harness}",
     "permissionPolicy": "Permission policy",
@@ -78,7 +79,8 @@
     "notFound": "Session not found.",
     "dismiss": "Dismiss",
     "messagesRemoved": "{count} message removed. | {count} messages removed.",
-    "undo": "Undo"
+    "undo": "Undo",
+    "offline": "{machine} is disconnected. You see the last known state of this session; it can keep running there."
   },
   "context": {
     "agent": "Agent",
@@ -296,7 +298,9 @@
     "worktreeTag": "worktree",
     "worktreeHint": "Run in an isolated git worktree",
     "worktree": "Worktree",
-    "manageProjects": "Manage projects…"
+    "manageProjects": "Manage projects…",
+    "runOn": "Run on {machine}",
+    "runOnHint": "Choose the machine this session runs on"
   },
   "tool": {
     "running": "Running…",

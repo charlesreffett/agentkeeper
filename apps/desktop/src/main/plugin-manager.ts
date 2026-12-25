@@ -35,6 +35,8 @@ export interface PluginManagerDeps {
   /** Where the runtime on this machine unpacks packages. */
   localRuntimePackagesDir(): string
   connection(): { local: boolean; connected: boolean; label: string }
+  /** Resolves once the desktop's own plugins had their start. */
+  engineReady?(): Promise<void>
   language(): string
   appVersion(): string
   developerMode(): boolean
@@ -59,8 +61,8 @@ async function fetchJson(url: URL, timeoutMs: number): Promise<{ ok: boolean; st
 }
 
 /**
- * The desktop's view of all plugins: those it runs itself and those the
- * connected runtime runs. It decides where a package goes and which side
+ * One machine's plugins as the desktop sees them: those the desktop runs
+ * itself and those that machine's runtime runs. It decides where a package goes and which side
  * answers; installing and running are the engines' job.
  */
 export class PluginManager {
@@ -100,17 +102,16 @@ export class PluginManager {
       if (epoch !== this.epoch) return
       if (this.deps.connection().local) await this.adoptClientPlugins().catch((error) => console.error('[plugins] moving desktop plugins out of the runtime failed:', error))
       await this.refresh()
-      for (const { pluginId, registrationId } of this.runtimeUi.values()) this.deps.sendUi({ action: 'remove', pluginId, registrationId })
-      this.runtimeUi.clear()
+      this.dropRuntimeUi()
       if (!this.runtimeUnsupported) await this.deps.runtime.replayUi()
     }).catch((error) => console.error('[plugins] could not read the runtime\'s plugins:', error))
   }
 
-  /** The desktop is about to talk to another runtime. */
+  /** What is known about the runtime no longer applies: another one takes its place, or none. */
   async runtimeChanged(): Promise<void> {
     this.epoch++
     this.runtimePlugins.clear()
-    this.runtimeUi.clear()
+    this.dropRuntimeUi()
     this.runtimeVersion = null
     this.runtimeUnsupported = false
     await this.shadow()
@@ -125,6 +126,11 @@ export class PluginManager {
   noteRuntimeUi(message: PluginUiMessage): void {
     if (message.action === 'add') this.runtimeUi.set(message.registrationId, message)
     else this.runtimeUi.delete(message.registrationId)
+  }
+
+  private dropRuntimeUi(): void {
+    for (const { pluginId, registrationId } of this.runtimeUi.values()) this.deps.sendUi({ action: 'remove', pluginId, registrationId })
+    this.runtimeUi.clear()
   }
 
   private async refresh(): Promise<void> {
@@ -145,8 +151,13 @@ export class PluginManager {
     await this.shadow()
   }
 
-  /** The runtime's copy of a plugin replaces a desktop-only one while connected, so work is not done twice. */
+  /**
+   * The local runtime's copy of a plugin replaces a desktop-only one, so work
+   * is not done twice. A server's copy works on other projects and replaces
+   * nothing here.
+   */
   private async shadow(moving?: string): Promise<void> {
+    if (!this.deps.connection().local) return
     const suspended = new Set<string>(moving ? [moving] : [])
     for (const row of await this.deps.store.registryList()) {
       if (this.runtimePlugins.has(row.id) && this.placementOf(row) !== 'both') suspended.add(row.id)
@@ -195,7 +206,7 @@ export class PluginManager {
 
   async list(): Promise<PluginRecord[]> {
     // Right after launch the list would show every plugin as inactive.
-    await Promise.race([this.started, new Promise((resolve) => setTimeout(resolve, LIST_START_WAIT_MS))])
+    await Promise.race([Promise.all([this.started, this.deps.engineReady?.()]), new Promise((resolve) => setTimeout(resolve, LIST_START_WAIT_MS))])
     const { connected } = this.deps.connection()
     const language = this.deps.language()
     await this.refresh().catch((error) => console.warn('[plugins] refresh failed:', error))
@@ -600,8 +611,7 @@ export class PluginManager {
     return this.onEach(pluginId, { runtime: () => this.deps.runtime.setConfig(pluginId, config), client: () => this.deps.engine.setConfig(pluginId, config) })
   }
 
-  async replayUi(): Promise<void> {
-    this.deps.engine.replayUi()
+  async replayRuntimeUi(): Promise<void> {
     if (this.deps.connection().connected && !this.runtimeUnsupported) await this.deps.runtime.replayUi()
   }
 

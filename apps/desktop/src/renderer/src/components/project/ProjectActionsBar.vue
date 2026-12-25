@@ -15,7 +15,8 @@ import {
   useProjectActionsState,
 } from '@/composables/useProjectActions'
 import { openBrowserTab } from '@/composables/useBrowserTabs'
-import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
+import { useRuntimesStore } from '@/stores/runtimes'
+import { LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import WorkflowsPanel from './WorkflowsPanel.vue'
 import ActionRunHistory from './ActionRunHistory.vue'
 import RunPortMenu from './RunPortMenu.vue'
@@ -26,7 +27,9 @@ const { data: state } = useProjectActionsState(() => props.projectPath)
 const { latestByAction, runs } = useActionRuns(() => props.worktreePath)
 const { run, cancel } = useProjectActionMutations()
 const terminalStore = useTerminalStore()
-const { info: runtime, isRemote } = useRuntimeConnection()
+const runtimes = useRuntimesStore()
+const runtimeId = computed(() => runtimeOf(props.sessionLocalId))
+const isRemote = computed(() => runtimeId.value !== LOCAL_RUNTIME_ID)
 const overflowOpen = ref(false)
 const historyOpen = ref(false)
 
@@ -68,7 +71,7 @@ function openTerminal(runItem: ActionRun, action?: ResolvedProjectAction) {
 }
 
 function urlTitle(url: string): string {
-  return isRemote.value ? t('projectActions.port.openOn', { address: new URL(url).host, machine: runtime.value?.label ?? '' }) : t('projectActions.bar.openUrl')
+  return isRemote.value ? t('projectActions.port.openOn', { address: new URL(url).host, machine: runtimes.labelOf(runtimeId.value) }) : t('projectActions.bar.openUrl')
 }
 
 function statusTitle(action: ResolvedProjectAction): string {
@@ -126,7 +129,7 @@ const runningCount = computed(() => runs.value.filter(isLiveRun).length)
           {{ live(action.id)!.url!.replace(/^https?:\/\//, '') }}
           <ExternalLink class="size-3" />
         </a>
-        <RunPortMenu v-if="live(action.id)?.url && isRemote" :url="live(action.id)!.url!" />
+        <RunPortMenu v-if="live(action.id)?.url && isRemote" :url="live(action.id)!.url!" :runtime-id="runtimeId" />
         <button
           v-if="live(action.id)?.terminalId"
           class="rounded p-0.5 hover:bg-muted hover:text-foreground"

@@ -2,34 +2,32 @@ import type { Router } from 'vue-router'
 import { usePlansStore } from '@/stores/plans'
 import { useCommandsDataStore } from '@/stores/commandsData'
 import { useSkillsDataStore } from '@/stores/skillsData'
-import { SCOPE_ALL, SCOPE_GLOBAL } from '@/composables/usePageScope'
+import { isRuntimeRef, LOCAL_RUNTIME_ID, scopeProject, scopeRef, type ProjectScope } from '@shared/runtime-identity'
 
-// A concrete project path when the page's persisted scope is a project; '' for
-// All/Global (the data stores treat '' as the global/no-project load).
-function scopedPath(pageId: string): string {
+/** What the page will load first. All has no list of its own, so it warms up this computer's. */
+function storedScope(pageId: string): ProjectScope {
   let scope: string | null = null
   try {
     scope = localStorage.getItem(`scope.${pageId}`)
   } catch {
     scope = null
   }
-  if (!scope || scope === SCOPE_ALL || scope === SCOPE_GLOBAL) return ''
-  return scope
+  return isRuntimeRef(scope) ? scope : scopeRef(LOCAL_RUNTIME_ID, null)
 }
 
 export function installPrefetchGuard(router: Router): void {
   router.beforeEach((to) => {
     switch (to.path) {
       case '/planner': {
-        const path = scopedPath('planner')
-        if (path) void usePlansStore().load(path)
+        const path = scopeProject(storedScope('planner'))
+        if (path) usePlansStore().load(path).catch(() => {})
         break
       }
       case '/commands':
-        void useCommandsDataStore().load(scopedPath('commands'))
+        useCommandsDataStore().load(storedScope('commands')).catch(() => {})
         break
       case '/skills':
-        void useSkillsDataStore().load(scopedPath('skills'))
+        useSkillsDataStore().load(storedScope('skills')).catch(() => {})
         break
     }
   })

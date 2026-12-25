@@ -97,7 +97,7 @@ async function checkCliSetup(url, secret, certificatePath) {
     const errors = []
     window.on('pageerror', (error) => errors.push(error.message))
     await window.waitForFunction(() => !!window.agentkeeper && document.querySelector('#app')?.__vue_app__)
-    const remote = (method, ...args) => window.evaluate(({ method, args }) => window.agentkeeper.remote[method](...args), { method, args })
+    const remote = (method, ...args) => window.evaluate(({ method, args }) => window.agentkeeper.remote[method]('local', ...args), { method, args })
     const connect = async (secret, headers = {}) => {
       const client = new Client({ name: 'e2e', version: '1' })
       await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl), { requestInit: { headers: { ...bearer(secret), ...headers } } }))
@@ -151,7 +151,7 @@ async function checkCliSetup(url, secret, certificatePath) {
     assert.equal((await post({})).status, 200)
     console.log('mcp: foreign Host, foreign Origin, and wrong tokens refused')
 
-    await window.evaluate((repo) => window.agentkeeper.projects.add(repo), repo).catch(() => {})
+    await window.evaluate((repo) => window.agentkeeper.projects.add(repo), `local~${repo}`).catch(() => {})
     const read = await connect(tokens.read.secret)
     await call(read, 'list_projects')
     await call(read, 'list_sessions')

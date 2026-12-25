@@ -1,9 +1,10 @@
 import { computed, ref, watch } from 'vue'
-import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { useQuery } from '@tanstack/vue-query'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { queryKeys } from '@/lib/queryKeys'
 
-/** Folders on the runtime's machine, one level at a time. */
-export function useRemoteFolders(enabled: () => boolean) {
+/** Folders on one runtime's machine, one level at a time. Idle while there is no runtime. */
+export function useRemoteFolders(runtimeId: () => RuntimeId | null) {
   const folder = ref('')
   const filter = ref('')
   const search = ref('')
@@ -14,10 +15,11 @@ export function useRemoteFolders(enabled: () => boolean) {
   })
 
   const query = useQuery({
-    queryKey: computed(() => queryKeys.projects.folders(folder.value, search.value)),
-    queryFn: () => window.agentkeeper.projects.browseFolders(folder.value, search.value),
-    enabled: computed(enabled),
-    placeholderData: keepPreviousData,
+    queryKey: computed(() => queryKeys.projects.folders(runtimeId(), folder.value, search.value)),
+    queryFn: () => window.agentkeeper.projects.browseFolders(runtimeId()!, folder.value, search.value),
+    enabled: computed(() => runtimeId() !== null),
+    // Never the folders of another machine.
+    placeholderData: (previous, query) => (query?.queryKey[0] === runtimeId() ? previous : undefined),
     staleTime: 0,
     retry: false,
   })

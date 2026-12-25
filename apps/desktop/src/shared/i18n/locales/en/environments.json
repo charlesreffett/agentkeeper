@@ -19,7 +19,7 @@
   "lastCheck": "Provider said {state} {when}",
   "output": "Command output",
   "connect": "Connect",
-  "connectNote": "Connecting switches this window to the environment. The runtime on this computer stops meanwhile, so idle suspend pauses until you switch back.",
+  "connectNote": "A connected environment works beside your other machines. It counts as in use while connected, so turn it off in Settings → General to let idle suspend run.",
   "check": "Check status",
   "suspend": "Suspend",
   "resume": "Resume",
@@ -93,5 +93,6 @@
     "interrupted": "AgentKeeper stopped during this operation: {operation}.",
     "untrusted": "The environment commands have changed or were never approved. Review and trust them in AgentKeeper before they can run.",
     "unknownProject": "{path} is not a project in AgentKeeper."
-  }
+  },
+  "connected": "Connected"
 }

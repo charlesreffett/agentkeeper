@@ -180,13 +180,26 @@ and the CLI.
 
 ## Connecting
 
-**Connect** adds an ordinary SSH runtime connection and switches the window to
-it. The local runtime stops while the window is connected elsewhere, so running
-operations are interrupted and idle suspend pauses until you switch back.
+**Connect** adds the environment to **Settings → General → Machines**, beside this
+computer and your servers. Nothing else is disconnected.
 
-A lost connection is redialed for 10 to 20 minutes, which covers a resume. After
-that the window says the environment may be suspended or destroyed and waits for
-**Retry now**. Resuming can change the address, and then **Connect** is needed.
+- Suspending turns the connection off. After **Resume**, choose **Connect**
+  again: it uses the same entry, with the environment's current address.
+- Destroying removes the connection.
+- A connected desktop counts as activity, so an environment does not suspend by
+  itself while its connection is on. Turn it off under **Machines** when you are
+  done.
+- You can rename the entry. Its address and host key come from the environment.
+- Browser sign-ins belong to the environment, not to its address, so another
+  machine that gets the address later never receives them.
+
+Environments are managed by the machine that has the project. With several
+machines connected, choose one at the top of **Settings → Environments**.
+
+When a machine stops without AgentKeeper being asked to stop it, its connection
+is redialed for 10 to 20 minutes. After that the window says the environment may
+be suspended or destroyed and waits for **Retry now**, which also picks up a new
+address.
 
 SSH trusts only the host key from `create`. It is pinned in
 `<data>/environments/<id>/known_hosts`; your `~/.ssh/known_hosts` is neither

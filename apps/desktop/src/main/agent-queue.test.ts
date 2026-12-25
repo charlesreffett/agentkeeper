@@ -94,7 +94,7 @@ import { subscribe as subscribeRuntimeEvents } from './runtime/events'
 import { withAccessCeiling } from './access-ceiling'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 
-subscribeRuntimeEvents(forwardRuntimeEvent)
+subscribeRuntimeEvents((event) => forwardRuntimeEvent(event, 'local'))
 
 /** A harness whose turns the test ends by hand. `next-turn` reads one queued
  *  message per turn (Codex/ACP/OpenCode); `next-step` drains the queue eagerly

@@ -21,6 +21,9 @@ async function until(check, what, ms = 10_000) {
   throw new Error(`timed out: ${what} (${last instanceof Error ? last.message : JSON.stringify(last)})`)
 }
 
+// The renderer names sessions and paths together with the runtime they belong to.
+const ref = (path) => `local~${path}`
+
 async function launch(profile) {
   delete process.env.ELECTRON_RENDERER_URL
   const app = await _electron.launch({ executablePath: require('electron'), args: ['.'], env: { ...process.env, AGENTKEEPER_USER_DATA_DIR: profile, AGENTKEEPER_DEBUG_PORT: '0' } })
@@ -35,7 +38,7 @@ async function launch(profile) {
   }
   const go = (hash) => window.evaluate((hash) => { location.hash = hash }, hash)
   const draft = (projectPath) => window.evaluate((projectPath) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
-    .createOrFocusDraft({ projectPath, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' }), projectPath)
+    .createOrFocusDraft({ runtimeId: 'local', projectPath, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' }), projectPath)
   return { app, window, errors, resize, go, draft }
 }
 
@@ -71,10 +74,10 @@ async function launch(profile) {
   try {
     if (shots) fs.mkdirSync(shots, { recursive: true })
     await resize(1500)
-    const [one, two] = [await draft(repos[0]), await draft(repos[1])]
+    const [one, two] = [await draft(ref(repos[0])), await draft(ref(repos[1]))]
 
     await check('the first main-agent edit opens Diff and plugin tabs follow their lifecycle', async () => {
-      const id = await draft(repos[2])
+      const id = await draft(ref(repos[2]))
       await go(`#/sessions/${id}`)
       await window.waitForFunction((id) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel')?.sessionId === id, id)
       const finishTool = async (tool, failed = false, parent) => {
@@ -254,7 +257,7 @@ async function launch(profile) {
 
     await check('a new terminal starts where the session works', async () => {
       const worktree = fs.realpathSync(temp('worktree'))
-      await window.evaluate(({ id, worktree }) => { document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions').getSession(id).worktreePath = worktree }, { id: one, worktree })
+      await window.evaluate(({ id, worktree }) => { document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions').getSession(id).worktreePath = worktree }, { id: one, worktree: ref(worktree) })
       await go(`#/sessions/${one}`)
       await window.getByRole('button', { name: 'Toggle terminal' }).click()
       const pty = await until(() => window.evaluate(() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('terminal').tabs[0]?.ptyId), 'terminal started')
@@ -271,7 +274,7 @@ async function launch(profile) {
       fs.writeFileSync(path.join(repo, 'src', 'long.ts'), body('"first"'))
       fs.writeFileSync(path.join(repo, 'src', 'image.bin'), Buffer.from([1, 0, 2]))
       fs.symlinkSync(path.join(repos[1], 'two.txt'), path.join(repo, 'src', 'outside.txt'))
-      await window.evaluate((repo) => window.agentkeeper.projects.add(repo), repo)
+      await window.evaluate((repo) => window.agentkeeper.projects.add(repo), ref(repo))
       const text = [
         'See `src/long.ts:200`, [the bundle](src/image.bin), `event.key`, `/etc/hosts.txt`, `src/gone.ts`, `src/outside.txt`,',
         'and [`src/long.ts`](https://example.com/x).',

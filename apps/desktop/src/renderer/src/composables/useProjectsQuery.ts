@@ -1,75 +1,101 @@
-import { computed } from 'vue'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
+import { useQueries, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
 import { chooseFolder } from '@/composables/useFolderChooser'
+import { useRuntimesStore } from '@/stores/runtimes'
+import type { CreateProjectParams, RecentProject } from '@shared/ipc-contract'
+import { LOCAL_RUNTIME_ID, runtimeOf, type RuntimeId } from '@shared/runtime-identity'
 
+const ORDER_KEY = 'agentkeeper:project-order'
+
+function readOrder(): string[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]') as unknown
+    return Array.isArray(stored) ? stored.filter((path): path is string => typeof path === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+// Each runtime keeps the order of its own projects; only this desktop sees them side by side.
+const order = ref(readOrder())
+
+export function orderProjects(projects: RecentProject[], saved: string[]): RecentProject[] {
+  const rank = new Map(saved.map((path, index) => [path, index]))
+  return projects
+    .map((project, index) => ({ project, index, rank: rank.get(project.path) ?? Infinity }))
+    .sort((a, b) => (a.rank === b.rank ? a.index - b.index : a.rank - b.rank))
+    .map(({ project }) => project)
+}
+
+/** Projects of every runtime in one list. */
 export function useProjectsQuery() {
   const queryClient = useQueryClient()
+  const runtimes = useRuntimesStore()
 
-  const { data: projectsData, isLoading: isLoadingProjects } = useQuery({
-    queryKey: queryKeys.projects.list(),
-    queryFn: () => window.agentkeeper.projects.list(),
+  const results = useQueries({
+    queries: computed(() => runtimes.listed.map(({ id }) => ({
+      queryKey: queryKeys.projects.list(id),
+      queryFn: () => window.agentkeeper.projects.list(id),
+    }))),
   })
 
-  const { data: focusedData, isLoading: isLoadingFocused } = useQuery({
-    queryKey: queryKeys.projects.focused(),
-    queryFn: () => window.agentkeeper.projects.getFocused(),
+  const projects = computed(() => {
+    const all = results.value.flatMap((result) => result.data ?? [])
+    // With one machine its own order is the order.
+    return runtimes.several ? orderProjects(all, order.value) : all
   })
 
-  const projects = computed(() => projectsData.value ?? [])
-
-  // Legacy app-wide "focused project" knob. Pages no longer read it — context
-  // is a per-page scope (usePageScope) and a per-session choice. Kept for the
-  // transition: the main process still stores it for the iOS companion and a
-  // few legacy consumers.
-  const focusedProject = computed(() => focusedData.value ?? null)
-
-  function invalidateAll() {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.projects.list() })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.projects.focused() })
-  }
+  const invalidate = (runtimeId: RuntimeId) => queryClient.invalidateQueries({ queryKey: queryKeys.projects.list(runtimeId) })
+  const invalidateFor = (path: string) => { void invalidate(runtimeOf(path)) }
 
   const { mutateAsync: add } = useMutation({
     mutationFn: (path: string) => window.agentkeeper.projects.add(path),
-    onSuccess: invalidateAll,
+    onSuccess: (_project, path) => invalidateFor(path),
   })
 
   const { mutateAsync: remove } = useMutation({
     mutationFn: (path: string) => window.agentkeeper.projects.remove(path),
-    onSuccess: invalidateAll,
-  })
-
-  const { mutateAsync: setFocused } = useMutation({
-    mutationFn: (path: string | null) => window.agentkeeper.projects.setFocused(path),
-    onSuccess: invalidateAll,
+    onSuccess: (_result, path) => invalidateFor(path),
   })
 
   const { mutateAsync: rename } = useMutation({
     mutationFn: ({ oldPath, newName, renameDir }: { oldPath: string; newName: string; renameDir: boolean }) =>
       window.agentkeeper.projects.rename(oldPath, newName, renameDir),
-    onSuccess: invalidateAll,
+    onSuccess: (_result, { oldPath }) => invalidateFor(oldPath),
   })
 
   const { mutateAsync: update, isPending: isUpdating } = useMutation({
     mutationFn: ({ oldPath, name, sourcePath }: { oldPath: string; name: string; sourcePath: string }) =>
       window.agentkeeper.projects.update(oldPath, name, sourcePath),
-    onSuccess: invalidateAll,
+    onSuccess: (_result, { oldPath }) => invalidateFor(oldPath),
   })
 
   const { mutateAsync: reorder } = useMutation({
-    mutationFn: (paths: string[]) => window.agentkeeper.projects.reorder(paths),
-    onSuccess: invalidateAll,
+    mutationFn: async (paths: string[]) => {
+      order.value = paths
+      try { localStorage.setItem(ORDER_KEY, JSON.stringify(paths)) } catch { /* Kept for this window only. */ }
+      const connected = new Set(runtimes.connected.map(({ id }) => id))
+      const byRuntime = new Map<RuntimeId, string[]>()
+      for (const path of paths) {
+        const id = runtimeOf(path)
+        if (connected.has(id)) byRuntime.set(id, [...(byRuntime.get(id) ?? []), path])
+      }
+      await Promise.all([...byRuntime].map(async ([id, own]) => {
+        await window.agentkeeper.projects.reorder(id, own)
+        await invalidate(id)
+      }))
+    },
   })
 
   const { mutateAsync: create, isPending: isCreating } = useMutation({
-    mutationFn: (params: import('@shared/ipc-contract').CreateProjectParams) =>
-      window.agentkeeper.projects.create(params),
-    onSuccess: invalidateAll,
+    mutationFn: (params: CreateProjectParams) => window.agentkeeper.projects.create(params),
+    onSuccess: (_project, { parentDir }) => invalidateFor(parentDir),
   })
 
   /** Resolves with the registered path, or null when the user cancelled. */
-  async function pickAndAdd(): Promise<string | null> {
-    const path = await chooseFolder('project')
+  async function pickAndAdd(runtimeId: RuntimeId = LOCAL_RUNTIME_ID): Promise<string | null> {
+    const path = await chooseFolder(runtimeId, 'project')
     if (!path) return null
     const project = await add(path) as { path: string }
     return project.path
@@ -77,11 +103,9 @@ export function useProjectsQuery() {
 
   return {
     projects,
-    focusedProject,
-    isLoading: computed(() => isLoadingProjects.value || isLoadingFocused.value),
+    isLoading: computed(() => results.value.some((result) => result.isLoading)),
     add,
     remove,
-    setFocused,
     rename,
     update,
     isUpdating,

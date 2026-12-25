@@ -28,8 +28,8 @@ including the camera and location, is denied. Downloads ask where to save.
 
 ### Pages of a remote session
 
-When the window drives a runtime on another machine, `localhost` in its tabs means
-that machine, for you and for its agents. A line under the address bar names it, such as
+When a session runs on a server, `localhost` in its tabs means that machine, for you
+and for its agents. Sessions on several machines can use the same port at the same time. A line under the address bar names it, such as
 `localhost:5173 on alice@box`. Hot reload, cookies, redirects, and absolute `localhost`
 URLs work as they do on the machine itself. A server on the same port of this computer
 is never used.
@@ -70,7 +70,8 @@ browser, the system browser, or ask every time.
 Hold Command (Ctrl on Windows and Linux) while clicking to use the other destination.
 Opening the system browser always asks for confirmation, and so does any link a plugin
 opens. Outside the sessions view, links
-go to the system browser.
+go to the system browser. A `localhost` link means the machine of the session or plan it
+is in, and never opens in another machine's session.
 
 ## Agent tools
 

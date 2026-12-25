@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CLI_CLIENT, dialStdioBridge, PROTOCOL_VERSION, RuntimeClient } from '@agentkeeper/runtime'
 import { t } from '../translate'
+import { LOCAL_RUNTIME_ID } from '../../shared/runtime-identity'
 import { internalMethod } from '../../shared/runtime-protocol'
 import type { EnvironmentRepository, EnvironmentSsh } from '../../shared/environments'
 import { sshArgs } from '../runtime-ssh'
@@ -199,7 +200,7 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
   }
 
   private async runtimeActivity(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<RuntimeActivity> {
-    const connection = environmentConnection({ id, ssh, remoteCommand })
+    const connection = environmentConnection({ id, name: id, ssh, remoteCommand }, LOCAL_RUNTIME_ID)
     const client = new RuntimeClient({
       dial: () => dialStdioBridge({ command: 'ssh', args: sshArgs(connection, this.options.root), timeoutMs: 30_000 }),
       client: { name: 'environments', capabilities: [] },

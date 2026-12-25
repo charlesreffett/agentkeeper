@@ -1,4 +1,4 @@
-import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, ForwardedPort, OpenLinkInput, PickedElement } from '../shared/browser'
+import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, ForwardedPort, ForwardsChanged, OpenLinkInput, PickedElement } from '../shared/browser'
 import type { CreateEnvironmentInput, EnvironmentDestroyPreview, EnvironmentDestroyResult, EnvironmentInfo } from '../shared/environments'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared/diffs'
@@ -7,9 +7,10 @@ import {
   IPC_CHANNELS,
   type RuntimeStatus,
   type ProjectFolderCheck,
+  type RuntimeId,
+  type RuntimeInfo,
+  type ProjectScope,
   type FolderListing,
-  type RuntimeConnectionInfo,
-  type RuntimeConnectionSetting,
   type SessionTerminal,
   type SessionTerminalOwner,
   type AddAgentParams,
@@ -18,7 +19,6 @@ import {
   type AgencyScalingUpdate,
   type GitDiffStatFile,
   type AgencyScope,
-  type AppSettings,
   type I18nState,
   type Attachment,
   type HarnessInfo,
@@ -162,9 +162,9 @@ function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
 
 function onChannel<P>(
   channel: string,
-  callback: (payload: P) => void,
+  callback: (payload: P, runtimeId: RuntimeId) => void,
 ): () => void {
-  const listener = (_event: IpcRendererEvent, payload: P) => callback(payload)
+  const listener = (_event: IpcRendererEvent, payload: P, runtimeId: RuntimeId) => callback(payload, runtimeId)
   ipcRenderer.on(channel, listener)
   return () => {
     ipcRenderer.off(channel, listener)
@@ -202,9 +202,9 @@ const api: AgentKeeperApi = {
       onChannel<AppUpdateState>(IPC_CHANNELS.appUpdatesStateChanged, callback),
   },
   harnessUpdates: {
-    getState: () => invoke(IPC_CHANNELS.harnessUpdatesGetState) as Promise<HarnessUpdatesSnapshot>,
-    check: () => invoke(IPC_CHANNELS.harnessUpdatesCheck) as Promise<HarnessUpdatesSnapshot>,
-    update: (harnessId: string) => invoke(IPC_CHANNELS.harnessUpdatesRun, harnessId) as Promise<HarnessVersionState>,
+    getState: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.harnessUpdatesGetState, runtimeId) as Promise<HarnessUpdatesSnapshot>,
+    check: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.harnessUpdatesCheck, runtimeId) as Promise<HarnessUpdatesSnapshot>,
+    update: (runtimeId: RuntimeId, harnessId: string) => invoke(IPC_CHANNELS.harnessUpdatesRun, runtimeId, harnessId) as Promise<HarnessVersionState>,
     onStateChanged: (callback) =>
       onChannel<HarnessUpdatesSnapshot>(IPC_CHANNELS.harnessUpdatesStateChanged, callback),
   },
@@ -219,14 +219,14 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.projectsUpdate, oldPath, name, sourcePath) as Promise<RecentProject>,
     reveal: (projectPath: string) =>
       invoke(IPC_CHANNELS.projectsReveal, projectPath) as Promise<void>,
-    reorder: (paths: string[]) =>
-      invoke(IPC_CHANNELS.projectsReorder, paths) as Promise<void>,
-    list: () => invoke(IPC_CHANNELS.projectsList) as Promise<never>,
-    getFocused: () => invoke(IPC_CHANNELS.projectsGetFocused) as Promise<never>,
-    setFocused: (projectPath: string | null) =>
-      invoke(IPC_CHANNELS.projectsSetFocused, projectPath) as Promise<void>,
+    reorder: (runtimeId: RuntimeId, paths: string[]) =>
+      invoke(IPC_CHANNELS.projectsReorder, runtimeId, paths) as Promise<void>,
+    list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.projectsList, runtimeId) as Promise<never>,
+    getFocused: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.projectsGetFocused, runtimeId) as Promise<never>,
+    setFocused: (scope: ProjectScope) =>
+      invoke(IPC_CHANNELS.projectsSetFocused, scope) as Promise<void>,
     pickFolder: () => invoke(IPC_CHANNELS.projectsPickFolder) as Promise<string | null>,
-    browseFolders: (folder: string, filter?: string) => invoke(IPC_CHANNELS.projectsBrowseFolders, folder, filter ?? '') as Promise<FolderListing>,
+    browseFolders: (runtimeId: RuntimeId, folder: string, filter?: string) => invoke(IPC_CHANNELS.projectsBrowseFolders, runtimeId, folder, filter ?? '') as Promise<FolderListing>,
     checkFolder: (folder: string) => invoke(IPC_CHANNELS.projectsCheckFolder, folder) as Promise<ProjectFolderCheck>,
     create: (params: CreateProjectParams) =>
       invoke(IPC_CHANNELS.projectsCreate, params) as Promise<RecentProject>,
@@ -238,7 +238,7 @@ const api: AgentKeeperApi = {
   project: {
     pick: () => invoke(IPC_CHANNELS.projectPick) as Promise<never>,
     recent: {
-      list: () => invoke(IPC_CHANNELS.projectRecentList) as Promise<never>,
+      list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.projectRecentList, runtimeId) as Promise<never>,
       remove: (path: string) =>
         invoke(IPC_CHANNELS.projectRecentRemove, path) as Promise<void>,
     },
@@ -288,8 +288,8 @@ const api: AgentKeeperApi = {
     exportMarkdown: (text: string) => invoke(IPC_CHANNELS.sessionsExportMarkdown, text) as Promise<void>,
     resumeInTerminal: (sessionId: string) =>
       invoke(IPC_CHANNELS.sessionsResumeInTerminal, sessionId) as Promise<SessionTerminal>,
-    terminalOwners: () =>
-      invoke(IPC_CHANNELS.sessionsTerminalOwners) as Promise<SessionTerminalOwner[]>,
+    terminalOwners: (runtimeId: RuntimeId) =>
+      invoke(IPC_CHANNELS.sessionsTerminalOwners, runtimeId) as Promise<SessionTerminalOwner[]>,
     resumeInChat: (sessionId: string) =>
       invoke(IPC_CHANNELS.sessionsResumeInChat, sessionId) as Promise<void>,
     resume: (localId: string) =>
@@ -311,8 +311,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsSetResponseLanguage, sessionLocalId, language) as Promise<void>,
     setPermissionMode: (localId: string, mode: PermissionMode) =>
       invoke(IPC_CHANNELS.sessionsSetPermissionMode, localId, mode) as Promise<void>,
-    listUsageLimitHolds: () =>
-      invoke(IPC_CHANNELS.sessionsListUsageLimitHolds) as Promise<UsageLimitHold[]>,
+    listUsageLimitHolds: (runtimeId: RuntimeId) =>
+      invoke(IPC_CHANNELS.sessionsListUsageLimitHolds, runtimeId) as Promise<UsageLimitHold[]>,
     setUsageLimitAutoContinue: (agentLocalId: string, enabled: boolean) =>
       invoke(IPC_CHANNELS.sessionsSetUsageLimitAutoContinue, agentLocalId, enabled) as Promise<UsageLimitHold | null>,
     continueAfterUsageLimit: (agentLocalId: string) =>
@@ -353,10 +353,10 @@ const api: AgentKeeperApi = {
   taskCleanup: {
     preview: (scope: CleanupScope) => invoke(IPC_CHANNELS.taskCleanupPreview, scope) as ReturnType<AgentKeeperApi['taskCleanup']['preview']>,
     execute: (scope: CleanupScope, options?: CleanupOptions) => invoke(IPC_CHANNELS.taskCleanupExecute, scope, options ?? {}) as ReturnType<AgentKeeperApi['taskCleanup']['execute']>,
-    runs: () => invoke(IPC_CHANNELS.taskCleanupRuns) as ReturnType<AgentKeeperApi['taskCleanup']['runs']>,
+    runs: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.taskCleanupRuns, runtimeId) as ReturnType<AgentKeeperApi['taskCleanup']['runs']>,
     worktrees: (projectPath: string) => invoke(IPC_CHANNELS.taskCleanupWorktrees, projectPath) as ReturnType<AgentKeeperApi['taskCleanup']['worktrees']>,
     onProgress: (cb: (event: CleanupProgressEvent) => void) => onChannel<CleanupProgressEvent>(IPC_CHANNELS.taskCleanupProgress, cb),
-    offers: () => invoke(IPC_CHANNELS.taskCleanupOffers) as Promise<CleanupOffer[]>,
+    offers: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.taskCleanupOffers, runtimeId) as Promise<CleanupOffer[]>,
     dismissOffer: (id: string) => invoke(IPC_CHANNELS.taskCleanupDismissOffer, id) as Promise<void>,
     onOffer: (cb: (offer: CleanupOffer) => void) => onChannel<CleanupOffer>(IPC_CHANNELS.taskCleanupOffer, cb),
   },
@@ -367,8 +367,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.rolesSave, scope, projectPath, role) as Promise<never>,
     remove: (scope: RoleScope, projectPath: string | null, id: string) =>
       invoke(IPC_CHANNELS.rolesRemove, scope, projectPath, id) as Promise<void>,
-    generate: (prompt: string): Promise<RolesGenerateResult> =>
-      invoke(IPC_CHANNELS.rolesGenerate, prompt) as Promise<RolesGenerateResult>,
+    generate: (runtimeId: RuntimeId, prompt: string): Promise<RolesGenerateResult> =>
+      invoke(IPC_CHANNELS.rolesGenerate, runtimeId, prompt) as Promise<RolesGenerateResult>,
   },
   agencies: {
     list: (projectPath: string | null) =>
@@ -411,8 +411,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.skillsPreview, projectPath, source) as Promise<
         SkillPreview[]
       >,
-    generate: (prompt: string): Promise<string> =>
-      invoke(IPC_CHANNELS.skillsGenerate, prompt) as Promise<string>,
+    generate: (runtimeId: RuntimeId, prompt: string): Promise<string> =>
+      invoke(IPC_CHANNELS.skillsGenerate, runtimeId, prompt) as Promise<string>,
     save: (
       projectPath: string,
       id: string,
@@ -422,8 +422,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.skillsSave, projectPath, id, scope, content) as Promise<Skill>,
   },
   commands: {
-    generate: (prompt: string) =>
-      invoke(IPC_CHANNELS.commandsGenerate, prompt) as Promise<string>,
+    generate: (runtimeId: RuntimeId, prompt: string) =>
+      invoke(IPC_CHANNELS.commandsGenerate, runtimeId, prompt) as Promise<string>,
     list: (projectPath: string) =>
       invoke(IPC_CHANNELS.commandsList, projectPath) as Promise<never>,
     listInvocables: (projectPath: string | null, harnessId: string) =>
@@ -447,8 +447,7 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.commandsRemove, projectPath, cmd) as Promise<void>,
     adopt: (projectPath: string, cmd: SlashCommand) =>
       invoke(IPC_CHANNELS.commandsAdopt, projectPath, cmd) as Promise<void>,
-    onChanged: (callback: () => void) =>
-      onChannel<void>(IPC_CHANNELS.commandsChanged, callback),
+    onChanged: (callback) => onChannel<RuntimeId>(IPC_CHANNELS.commandsChanged, callback),
   },
   i18n: {
     getState: () => invoke(IPC_CHANNELS.i18nGetState) as Promise<never>,
@@ -460,11 +459,12 @@ const api: AgentKeeperApi = {
   },
   settings: {
     get: () => invoke(IPC_CHANNELS.settingsGet) as Promise<never>,
-    set: (partial: Partial<AppSettings>) =>
-      invoke(IPC_CHANNELS.settingsSet, partial) as Promise<never>,
+    set: (partial) => invoke(IPC_CHANNELS.settingsSet, partial) as Promise<never>,
+    getRuntime: (runtimeId) => invoke(IPC_CHANNELS.settingsGetRuntime, runtimeId) as Promise<never>,
+    setRuntime: (runtimeId, partial) => invoke(IPC_CHANNELS.settingsSetRuntime, runtimeId, partial) as Promise<never>,
     onUiFontSizeChanged: (callback: (size: number) => void) =>
       onChannel<number>(IPC_CHANNELS.settingsUiFontSizeChanged, callback),
-    onChanged: (callback: () => void) => onChannel<void>(IPC_CHANNELS.settingsChanged, callback),
+    onChanged: (callback) => onChannel<RuntimeId>(IPC_CHANNELS.settingsChanged, callback),
   },
   notifications: {
     trigger: (sessionLocalId: string, sessionTitle: string, silent: boolean) =>
@@ -476,17 +476,17 @@ const api: AgentKeeperApi = {
     },
   },
   reset: {
-    execute: (request: ResetRequest) =>
-      invoke(IPC_CHANNELS.resetExecute, request) as Promise<never>,
+    execute: (runtimeId: RuntimeId, request: ResetRequest) =>
+      invoke(IPC_CHANNELS.resetExecute, runtimeId, request) as Promise<never>,
   },
   plugins: {
-    getConfig: (pluginId: string) =>
-      invoke(IPC_CHANNELS.pluginsConfigGet, pluginId) as Promise<unknown>,
-    setConfig: (pluginId: string, config: unknown) =>
-      invoke(IPC_CHANNELS.pluginsConfigSet, pluginId, config) as Promise<void>,
-    onEvent: (handler: (event: string, payload: unknown) => void): () => void => {
-      const listener = (_: IpcRendererEvent, event: string, payload: unknown) =>
-        handler(event, payload)
+    getConfig: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsConfigGet, runtimeId, pluginId) as Promise<unknown>,
+    setConfig: (runtimeId: RuntimeId, pluginId: string, config: unknown) =>
+      invoke(IPC_CHANNELS.pluginsConfigSet, runtimeId, pluginId, config) as Promise<void>,
+    onEvent: (handler: (event: string, payload: unknown, runtimeId: RuntimeId | null) => void): () => void => {
+      const listener = (_: IpcRendererEvent, event: string, payload: unknown, runtimeId: RuntimeId | null) =>
+        handler(event, payload, runtimeId)
       ipcRenderer.on(IPC_CHANNELS.pluginEvent, listener)
       return () => ipcRenderer.off(IPC_CHANNELS.pluginEvent, listener)
     },
@@ -494,19 +494,20 @@ const api: AgentKeeperApi = {
       onChannel<string>('plugin:open-file', handler),
     replayUiContributions: () => invoke(IPC_CHANNELS.pluginsReplayUi) as Promise<void>,
     onUiContribution: (
-      handler: (data: { pluginId: string; slot: string; contribution: unknown }) => void
-    ): (() => void) =>
-      onChannel<{ pluginId: string; slot: string; contribution: unknown }>(
-        'plugin:ui-contribution',
-        handler
-      ),
-    list: () => invoke(IPC_CHANNELS.pluginsList) as Promise<PluginRecord[]>,
+      handler: (data: { pluginId: string; slot: string; contribution: unknown }, runtimeId: RuntimeId | null) => void
+    ): (() => void) => {
+      const listener = (_: IpcRendererEvent, data: { pluginId: string; slot: string; contribution: unknown }, runtimeId: RuntimeId | null) =>
+        handler(data, runtimeId)
+      ipcRenderer.on('plugin:ui-contribution', listener)
+      return () => ipcRenderer.off('plugin:ui-contribution', listener)
+    },
+    list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.pluginsList, runtimeId) as Promise<PluginRecord[]>,
     pickAkpFile: () =>
       invoke(IPC_CHANNELS.pluginsPickAkpFile) as Promise<string | null>,
-    prepareAkpInstall: (opts: { filePath?: string; manifestUrl?: string }) =>
-      invoke(IPC_CHANNELS.pluginsPrepareAkpInstall, opts) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
-    prepareRuntimeInstall: (pluginId: string) =>
-      invoke(IPC_CHANNELS.pluginsPrepareRuntimeInstall, pluginId) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
+    prepareAkpInstall: (runtimeId: RuntimeId, opts: { filePath?: string; manifestUrl?: string }) =>
+      invoke(IPC_CHANNELS.pluginsPrepareAkpInstall, runtimeId, opts) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
+    prepareRuntimeInstall: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsPrepareRuntimeInstall, runtimeId, pluginId) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
     confirmAkpInstall: (token: string) =>
       invoke(IPC_CHANNELS.pluginsConfirmAkpInstall, token) as Promise<void>,
     cancelAkpInstall: (token: string) =>
@@ -517,34 +518,34 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.pluginsLoadDev, dirPath) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string } | null>,
     unloadDev: (pluginId: string) =>
       invoke(IPC_CHANNELS.pluginsUnloadDev, pluginId) as Promise<void>,
-    uninstall: (pluginId: string) =>
-      invoke(IPC_CHANNELS.pluginsUninstall, pluginId) as Promise<void>,
-    enable: (pluginId: string) =>
-      invoke(IPC_CHANNELS.pluginsEnable, pluginId) as Promise<void>,
-    approvePermissions: (pluginId: string) =>
-      invoke(IPC_CHANNELS.pluginsApprovePermissions, pluginId) as Promise<void>,
-    disable: (pluginId: string) =>
-      invoke(IPC_CHANNELS.pluginsDisable, pluginId) as Promise<void>,
-    checkUpdates: () =>
-      invoke(IPC_CHANNELS.pluginsCheckUpdates) as Promise<UpdateAvailable[]>,
-    update: (pluginId: string) =>
-      invoke(IPC_CHANNELS.pluginsUpdate, pluginId) as Promise<import('../shared/ipc-contract').PluginUpdateResult>,
-    invoke: (pluginId: string, commandId: string, args?: unknown) =>
-      invoke(IPC_CHANNELS.pluginsInvoke, pluginId, commandId, args) as Promise<unknown>,
-    getRendererBundle: (pluginId: string, viewId: string) =>
-      invoke(IPC_CHANNELS.pluginsGetRendererBundle, pluginId, viewId) as Promise<{ script: string }>,
+    uninstall: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsUninstall, runtimeId, pluginId) as Promise<void>,
+    enable: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsEnable, runtimeId, pluginId) as Promise<void>,
+    approvePermissions: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsApprovePermissions, runtimeId, pluginId) as Promise<void>,
+    disable: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsDisable, runtimeId, pluginId) as Promise<void>,
+    checkUpdates: (runtimeId: RuntimeId) =>
+      invoke(IPC_CHANNELS.pluginsCheckUpdates, runtimeId) as Promise<UpdateAvailable[]>,
+    update: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsUpdate, runtimeId, pluginId) as Promise<import('../shared/ipc-contract').PluginUpdateResult>,
+    invoke: (runtimeId: RuntimeId, pluginId: string, commandId: string, args?: unknown) =>
+      invoke(IPC_CHANNELS.pluginsInvoke, runtimeId, pluginId, commandId, args) as Promise<unknown>,
+    getRendererBundle: (runtimeId: RuntimeId, pluginId: string, viewId: string) =>
+      invoke(IPC_CHANNELS.pluginsGetRendererBundle, runtimeId, pluginId, viewId) as Promise<{ script: string }>,
   },
   workItems: {
-    list: (sourceId?: string) => invoke(IPC_CHANNELS.workItemsList, sourceId) as Promise<never>,
-    get: (reference: { sourceId: string; itemId: string }) => invoke(IPC_CHANNELS.workItemsGet, reference) as Promise<never>,
-    updateStatus: (reference: { sourceId: string; itemId: string }, status: WorkItemStatus) =>
-      invoke(IPC_CHANNELS.workItemsUpdateStatus, reference, status) as Promise<void>,
-    getTransitions: (reference: { sourceId: string; itemId: string }) =>
-      invoke(IPC_CHANNELS.workItemsGetTransitions, reference) as Promise<IssueTransition[]>,
-    transition: (reference: { sourceId: string; itemId: string }, name: string) =>
-      invoke(IPC_CHANNELS.workItemsTransition, reference, name) as Promise<void>,
-    create: (sourceId: string, params: WorkItemCreateParams) =>
-      invoke(IPC_CHANNELS.workItemsCreate, sourceId, params) as Promise<never>,
+    list: (runtimeId: RuntimeId, sourceId?: string) => invoke(IPC_CHANNELS.workItemsList, runtimeId, sourceId) as Promise<never>,
+    get: (runtimeId: RuntimeId, reference: { sourceId: string; itemId: string }) => invoke(IPC_CHANNELS.workItemsGet, runtimeId, reference) as Promise<never>,
+    updateStatus: (runtimeId: RuntimeId, reference: { sourceId: string; itemId: string }, status: WorkItemStatus) =>
+      invoke(IPC_CHANNELS.workItemsUpdateStatus, runtimeId, reference, status) as Promise<void>,
+    getTransitions: (runtimeId: RuntimeId, reference: { sourceId: string; itemId: string }) =>
+      invoke(IPC_CHANNELS.workItemsGetTransitions, runtimeId, reference) as Promise<IssueTransition[]>,
+    transition: (runtimeId: RuntimeId, reference: { sourceId: string; itemId: string }, name: string) =>
+      invoke(IPC_CHANNELS.workItemsTransition, runtimeId, reference, name) as Promise<void>,
+    create: (runtimeId: RuntimeId, sourceId: string, params: WorkItemCreateParams) =>
+      invoke(IPC_CHANNELS.workItemsCreate, runtimeId, sourceId, params) as Promise<never>,
   },
   remotes: {
     detect: (projectPath: string) =>
@@ -630,14 +631,14 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.plansLinkSession, projectPath, planId, sessionLocalId, stepId ?? null) as Promise<void>,
   },
   policy: {
-    get: (scope: 'global' | 'project', projectPath?: string | null) =>
-      invoke(IPC_CHANNELS.policyGet, scope, projectPath ?? null) as Promise<PolicyFileState>,
+    get: (scope: 'global' | 'project', project: ProjectScope) =>
+      invoke(IPC_CHANNELS.policyGet, scope, project) as Promise<PolicyFileState>,
     save: (scope: 'global' | 'project', projectPath: string | null, rules: PolicyRule[]) =>
       invoke(IPC_CHANNELS.policySave, scope, projectPath, rules) as Promise<PolicyFileState>,
     addRule: (scope: 'global' | 'project', projectPath: string | null, rule: PolicyRule) =>
       invoke(IPC_CHANNELS.policyAddRule, scope, projectPath, rule) as Promise<PolicyFileState>,
-    test: (command: string, projectPath?: string | null, roleId?: string | null) =>
-      invoke(IPC_CHANNELS.policyTest, command, projectPath ?? null, roleId ?? null) as Promise<PolicyTestResult>,
+    test: (command: string, project: ProjectScope, roleId?: string | null) =>
+      invoke(IPC_CHANNELS.policyTest, command, project, roleId ?? null) as Promise<PolicyTestResult>,
   },
   workflows: {
     inspect: (projectPath: string) => invoke(IPC_CHANNELS.workflowsInspect, projectPath) as Promise<import('../shared/ipc-contract').WorkflowOverview>,
@@ -669,19 +670,19 @@ const api: AgentKeeperApi = {
       onChannel<ProjectActionNotice>(IPC_CHANNELS.projectActionsNotice, cb),
   },
   environments: {
-    list: () => invoke(IPC_CHANNELS.environmentsList) as Promise<EnvironmentInfo[]>,
+    list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.environmentsList, runtimeId) as Promise<EnvironmentInfo[]>,
     create: (input: CreateEnvironmentInput) => invoke(IPC_CHANNELS.environmentsCreate, input) as Promise<EnvironmentInfo>,
     check: (id: string) => invoke(IPC_CHANNELS.environmentsCheck, id) as Promise<EnvironmentInfo>,
     cancel: (id: string) => invoke(IPC_CHANNELS.environmentsCancel, id) as Promise<boolean>,
     suspend: (id: string) => invoke(IPC_CHANNELS.environmentsSuspend, id) as Promise<EnvironmentInfo>,
     resume: (id: string) => invoke(IPC_CHANNELS.environmentsResume, id) as Promise<EnvironmentInfo>,
-    connect: (id: string) => invoke(IPC_CHANNELS.environmentsConnect, id) as Promise<RuntimeConnectionInfo>,
+    connect: (id: string) => invoke(IPC_CHANNELS.environmentsConnect, id) as Promise<RuntimeInfo>,
     previewDestroy: (id: string) => invoke(IPC_CHANNELS.environmentsPreviewDestroy, id) as Promise<EnvironmentDestroyPreview>,
     destroy: (id: string, confirmation: string) => invoke(IPC_CHANNELS.environmentsDestroy, id, confirmation) as Promise<EnvironmentDestroyResult>,
     forget: (id: string) => invoke(IPC_CHANNELS.environmentsForget, id) as Promise<void>,
     findOrphans: (projectPath: string, recipeId: string) =>
       invoke(IPC_CHANNELS.environmentsFindOrphans, projectPath, recipeId) as Promise<EnvironmentInfo[]>,
-    onChanged: (cb: (environments: EnvironmentInfo[]) => void) => onChannel<EnvironmentInfo[]>(IPC_CHANNELS.environmentsChanged, cb),
+    onChanged: (cb: (environments: EnvironmentInfo[], runtimeId: RuntimeId) => void) => onChannel<EnvironmentInfo[]>(IPC_CHANNELS.environmentsChanged, cb),
   },
   browser: {
     list: (sessionLocalId: string) => invoke(IPC_CHANNELS.browserList, sessionLocalId) as Promise<BrowserTab[]>,
@@ -693,10 +694,10 @@ const api: AgentKeeperApi = {
     find: (tabId: string, text: string, options?: { forward?: boolean; next?: boolean }) =>
       invoke(IPC_CHANNELS.browserFind, tabId, text, options ?? {}) as Promise<void>,
     allowPort: (tabId: string, port: number) => invoke(IPC_CHANNELS.browserAllowPort, tabId, port) as Promise<void>,
-    forwards: () => invoke(IPC_CHANNELS.browserForwards) as Promise<ForwardedPort[]>,
-    forwardPort: (port: number) => invoke(IPC_CHANNELS.browserForwardPort, port) as Promise<ForwardedPort>,
-    stopForward: (port: number) => invoke(IPC_CHANNELS.browserStopForward, port) as Promise<void>,
-    onForwardsChanged: (cb: (ports: ForwardedPort[]) => void) => onChannel<ForwardedPort[]>(IPC_CHANNELS.browserForwardsChanged, cb),
+    forwards: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.browserForwards, runtimeId) as Promise<ForwardedPort[]>,
+    forwardPort: (runtimeId: RuntimeId, port: number) => invoke(IPC_CHANNELS.browserForwardPort, runtimeId, port) as Promise<ForwardedPort>,
+    stopForward: (runtimeId: RuntimeId, port: number) => invoke(IPC_CHANNELS.browserStopForward, runtimeId, port) as Promise<void>,
+    onForwardsChanged: (cb: (event: ForwardsChanged) => void) => onChannel<ForwardsChanged>(IPC_CHANNELS.browserForwardsChanged, cb),
     show: (tabId: string | string[] | null) => invoke(IPC_CHANNELS.browserShow, tabId) as Promise<void>,
     pages: () => invoke(IPC_CHANNELS.browserPages) as Promise<BrowserPage[]>,
     onAgentClick: (cb: (event: BrowserAgentClick) => void) => onChannel<BrowserAgentClick>(IPC_CHANNELS.browserAgentClick, cb),
@@ -711,20 +712,23 @@ const api: AgentKeeperApi = {
   },
   links: {
     open: (input: OpenLinkInput) => invoke(IPC_CHANNELS.linksOpen, input) as Promise<'in-app' | 'handled'>,
-    openExternal: (url: string) => invoke(IPC_CHANNELS.linksOpenExternal, url) as Promise<void>,
+    openExternal: (runtimeId: RuntimeId, url: string) => invoke(IPC_CHANNELS.linksOpenExternal, runtimeId, url) as Promise<void>,
     onOpenInApp: (cb: (url: string) => void) => onChannel<string>(IPC_CHANNELS.linksOpenInApp, cb),
   },
   runtime: {
     onStatus: (cb: (status: RuntimeStatus) => void) =>
       onChannel<RuntimeStatus>(IPC_CHANNELS.runtimeStatus, cb),
-    info: () => invoke(IPC_CHANNELS.runtimeInfo) as Promise<RuntimeConnectionInfo>,
-    setConnection: (connection: RuntimeConnectionSetting) =>
-      invoke(IPC_CHANNELS.runtimeSetConnection, connection) as Promise<RuntimeConnectionInfo>,
-    retry: () => invoke(IPC_CHANNELS.runtimeRetry) as Promise<void>,
+    list: () => invoke(IPC_CHANNELS.runtimesList) as Promise<RuntimeInfo[]>,
+    onChanged: (cb) => onChannel<RuntimeInfo[]>(IPC_CHANNELS.runtimesChanged, cb),
+    add: (input) => invoke(IPC_CHANNELS.runtimesAdd, input) as Promise<RuntimeInfo>,
+    update: (runtimeId, input) => invoke(IPC_CHANNELS.runtimesUpdate, runtimeId, input) as Promise<RuntimeInfo>,
+    remove: (runtimeId) => invoke(IPC_CHANNELS.runtimesRemove, runtimeId) as Promise<void>,
+    setEnabled: (runtimeId, enabled) => invoke(IPC_CHANNELS.runtimesSetEnabled, runtimeId, enabled) as Promise<RuntimeInfo>,
+    reconnect: (runtimeId) => invoke(IPC_CHANNELS.runtimesReconnect, runtimeId) as Promise<void>,
   },
   approvals: {
-    list: (filter?: { sessionLocalId?: string }) =>
-      invoke(IPC_CHANNELS.approvalsList, filter ?? {}) as Promise<Approval[]>,
+    list: (runtimeId: RuntimeId, filter?: { sessionLocalId?: string }) =>
+      invoke(IPC_CHANNELS.approvalsList, runtimeId, filter ?? {}) as Promise<Approval[]>,
     decide: (input: ApprovalDecisionInput) =>
       invoke(IPC_CHANNELS.approvalsDecide, input) as Promise<Approval | null>,
     onChanged: (cb: (event: ApprovalsChangedEvent) => void) =>
@@ -737,32 +741,32 @@ const api: AgentKeeperApi = {
       onChannel<ProgressUpdatedEvent>(IPC_CHANNELS.progressUpdated, cb),
   },
   usage: {
-    getSummary: (request: UsageSummaryRequest) =>
-      invoke(IPC_CHANNELS.usageGetSummary, request) as Promise<UsageSummary>,
-    getScanStatus: () =>
-      invoke(IPC_CHANNELS.usageGetScanStatus) as Promise<UsageScanStatus>,
-    rescan: () =>
-      invoke(IPC_CHANNELS.usageRescan) as Promise<UsageScanStatus>,
-    onScanProgress: (cb: (status: UsageScanStatus) => void) =>
+    getSummary: (runtimeId: RuntimeId, request: UsageSummaryRequest) =>
+      invoke(IPC_CHANNELS.usageGetSummary, runtimeId, request) as Promise<UsageSummary>,
+    getScanStatus: (runtimeId: RuntimeId) =>
+      invoke(IPC_CHANNELS.usageGetScanStatus, runtimeId) as Promise<UsageScanStatus>,
+    rescan: (runtimeId: RuntimeId) =>
+      invoke(IPC_CHANNELS.usageRescan, runtimeId) as Promise<UsageScanStatus>,
+    onScanProgress: (cb) =>
       onChannel<UsageScanStatus>(IPC_CHANNELS.usageScanProgress, cb),
-    getLimits: (refresh: UsageLimitsRefresh) =>
-      invoke(IPC_CHANNELS.usageGetLimits, refresh) as Promise<UsageLimitsEntry[]>,
-    onLimitsChanged: (cb: (entries: UsageLimitsEntry[]) => void) =>
+    getLimits: (runtimeId: RuntimeId, refresh: UsageLimitsRefresh) =>
+      invoke(IPC_CHANNELS.usageGetLimits, runtimeId, refresh) as Promise<UsageLimitsEntry[]>,
+    onLimitsChanged: (cb) =>
       onChannel<UsageLimitsEntry[]>(IPC_CHANNELS.usageLimitsChanged, cb),
-    getModelDetail: (request: UsageModelDetailRequest) =>
-      invoke(IPC_CHANNELS.usageGetModelDetail, request) as Promise<UsageModelDetail>,
-    getRetention: () =>
-      invoke(IPC_CHANNELS.usageGetRetention) as Promise<UsageRetentionInfo>,
-    setRetention: (days: number | null) =>
-      invoke(IPC_CHANNELS.usageSetRetention, days) as Promise<UsageRetentionInfo>,
+    getModelDetail: (runtimeId: RuntimeId, request: UsageModelDetailRequest) =>
+      invoke(IPC_CHANNELS.usageGetModelDetail, runtimeId, request) as Promise<UsageModelDetail>,
+    getRetention: (runtimeId: RuntimeId) =>
+      invoke(IPC_CHANNELS.usageGetRetention, runtimeId) as Promise<UsageRetentionInfo>,
+    setRetention: (runtimeId: RuntimeId, days: number | null) =>
+      invoke(IPC_CHANNELS.usageSetRetention, runtimeId, days) as Promise<UsageRetentionInfo>,
   },
   pricing: {
-    getTable: () => invoke(IPC_CHANNELS.pricingGetTable) as Promise<Record<string, ModelPricing>>,
-    refresh: () => invoke(IPC_CHANNELS.pricingRefresh) as Promise<Record<string, ModelPricing>>,
+    getTable: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.pricingGetTable, runtimeId) as Promise<Record<string, ModelPricing>>,
+    refresh: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.pricingRefresh, runtimeId) as Promise<Record<string, ModelPricing>>,
   },
   models: {
-    list: (harnessId?: string) => invoke(IPC_CHANNELS.modelsList, harnessId) as Promise<ModelsListResult>,
-    refresh: (harnessId?: string) => invoke(IPC_CHANNELS.modelsRefresh, harnessId) as Promise<ModelsListResult>,
+    list: (runtimeId: RuntimeId, harnessId?: string) => invoke(IPC_CHANNELS.modelsList, runtimeId, harnessId) as Promise<ModelsListResult>,
+    refresh: (runtimeId: RuntimeId, harnessId?: string) => invoke(IPC_CHANNELS.modelsRefresh, runtimeId, harnessId) as Promise<ModelsListResult>,
     onChanged: (callback) => onChannel<HarnessModelSnapshot>(IPC_CHANNELS.modelsChanged, callback),
   },
   drafts: {
@@ -774,12 +778,12 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.draftsClear, sessionLocalId) as Promise<void>,
   },
   stats: {
-    getAll: () =>
-      invoke(IPC_CHANNELS.statsGetAll) as Promise<SessionStatRow[]>,
+    getAll: (runtimeId: RuntimeId) =>
+      invoke(IPC_CHANNELS.statsGetAll, runtimeId) as Promise<SessionStatRow[]>,
     upsert: (sessionLocalId: string, totalTokens: number, totalCostUsd: number, turnCount: number, inProgressTokens: number) =>
       invoke(IPC_CHANNELS.statsUpsert, sessionLocalId, totalTokens, totalCostUsd, turnCount, inProgressTokens) as Promise<void>,
-    importLegacy: (entries: SessionStatRow[]) =>
-      invoke(IPC_CHANNELS.statsImportLegacy, entries) as Promise<void>,
+    importLegacy: (runtimeId: RuntimeId, entries: SessionStatRow[]) =>
+      invoke(IPC_CHANNELS.statsImportLegacy, runtimeId, entries) as Promise<void>,
   },
   terminal: {
     create: (cwd: string) =>
@@ -801,39 +805,39 @@ const api: AgentKeeperApi = {
     },
   },
   harness: {
-    list: () => invoke(IPC_CHANNELS.harnessListAdapters) as Promise<HarnessInfo[]>,
-    getActive: () => invoke(IPC_CHANNELS.harnessGetActive) as Promise<HarnessInfo>,
-    setActive: (id: string) => invoke(IPC_CHANNELS.harnessSetActive, id) as Promise<void>,
-    auth: () => invoke(IPC_CHANNELS.harnessAuth) as Promise<HarnessAuthInfo[]>,
-    getConfiguration: (id: string) => invoke(IPC_CHANNELS.harnessConfigGet, id) as Promise<never>,
-    setConfiguration: (id: string, values: Record<string, string | boolean>) =>
-      invoke(IPC_CHANNELS.harnessConfigSet, id, values) as Promise<void>,
-    setSecret: (id: string, fieldId: string, value: string) =>
-      invoke(IPC_CHANNELS.harnessConfigSecretSet, id, fieldId, value) as Promise<void>,
-    deleteSecret: (id: string, fieldId: string) =>
-      invoke(IPC_CHANNELS.harnessConfigSecretDelete, id, fieldId) as Promise<void>,
-    authenticate: (id: string) =>
-      invoke(IPC_CHANNELS.harnessAuthAction, id) as Promise<string>,
+    list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.harnessListAdapters, runtimeId) as Promise<HarnessInfo[]>,
+    getActive: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.harnessGetActive, runtimeId) as Promise<HarnessInfo>,
+    setActive: (runtimeId: RuntimeId, id: string) => invoke(IPC_CHANNELS.harnessSetActive, runtimeId, id) as Promise<void>,
+    auth: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.harnessAuth, runtimeId) as Promise<HarnessAuthInfo[]>,
+    getConfiguration: (runtimeId: RuntimeId, id: string) => invoke(IPC_CHANNELS.harnessConfigGet, runtimeId, id) as Promise<never>,
+    setConfiguration: (runtimeId: RuntimeId, id: string, values: Record<string, string | boolean>) =>
+      invoke(IPC_CHANNELS.harnessConfigSet, runtimeId, id, values) as Promise<void>,
+    setSecret: (runtimeId: RuntimeId, id: string, fieldId: string, value: string) =>
+      invoke(IPC_CHANNELS.harnessConfigSecretSet, runtimeId, id, fieldId, value) as Promise<void>,
+    deleteSecret: (runtimeId: RuntimeId, id: string, fieldId: string) =>
+      invoke(IPC_CHANNELS.harnessConfigSecretDelete, runtimeId, id, fieldId) as Promise<void>,
+    authenticate: (runtimeId: RuntimeId, id: string) =>
+      invoke(IPC_CHANNELS.harnessAuthAction, runtimeId, id) as Promise<string>,
   },
   remote: {
-    getState: () => invoke(IPC_CHANNELS.remoteGetState) as Promise<RemoteAccessState>,
-    configure: (client: RemoteClient, settings: RemoteEndpointSettings) =>
-      invoke(IPC_CHANNELS.remoteConfigure, client, settings) as Promise<RemoteAccessState>,
-    regenerateCertificate: () => invoke(IPC_CHANNELS.remoteRegenerateCertificate) as Promise<RemoteAccessState>,
-    listTokens: () => invoke(IPC_CHANNELS.remoteListTokens) as Promise<RemoteToken[]>,
-    issueToken: (input: IssueRemoteTokenInput) => invoke(IPC_CHANNELS.remoteIssueToken, input) as Promise<IssuedRemoteToken>,
-    revokeToken: (id: string) => invoke(IPC_CHANNELS.remoteRevokeToken, id) as Promise<void>,
-    createPairingCode: (input: CreatePairingCodeInput) => invoke(IPC_CHANNELS.remoteCreatePairingCode, input) as Promise<PairingCode>,
-    cancelPairingCode: (id: string) => invoke(IPC_CHANNELS.remoteCancelPairingCode, id) as Promise<void>,
-    listDevices: () => invoke(IPC_CHANNELS.remoteListDevices) as Promise<RemoteDevice[]>,
-    revokeDevice: (id: string) => invoke(IPC_CHANNELS.remoteRevokeDevice, id) as Promise<boolean>,
-    listAudit: (limit?: number) => invoke(IPC_CHANNELS.remoteListAudit, limit) as Promise<RemoteAuditEntry[]>,
+    getState: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteGetState, runtimeId) as Promise<RemoteAccessState>,
+    configure: (runtimeId: RuntimeId, client: RemoteClient, settings: RemoteEndpointSettings) =>
+      invoke(IPC_CHANNELS.remoteConfigure, runtimeId, client, settings) as Promise<RemoteAccessState>,
+    regenerateCertificate: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteRegenerateCertificate, runtimeId) as Promise<RemoteAccessState>,
+    listTokens: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteListTokens, runtimeId) as Promise<RemoteToken[]>,
+    issueToken: (runtimeId: RuntimeId, input: IssueRemoteTokenInput) => invoke(IPC_CHANNELS.remoteIssueToken, runtimeId, input) as Promise<IssuedRemoteToken>,
+    revokeToken: (runtimeId: RuntimeId, id: string) => invoke(IPC_CHANNELS.remoteRevokeToken, runtimeId, id) as Promise<void>,
+    createPairingCode: (runtimeId: RuntimeId, input: CreatePairingCodeInput) => invoke(IPC_CHANNELS.remoteCreatePairingCode, runtimeId, input) as Promise<PairingCode>,
+    cancelPairingCode: (runtimeId: RuntimeId, id: string) => invoke(IPC_CHANNELS.remoteCancelPairingCode, runtimeId, id) as Promise<void>,
+    listDevices: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteListDevices, runtimeId) as Promise<RemoteDevice[]>,
+    revokeDevice: (runtimeId: RuntimeId, id: string) => invoke(IPC_CHANNELS.remoteRevokeDevice, runtimeId, id) as Promise<boolean>,
+    listAudit: (runtimeId: RuntimeId, limit?: number) => invoke(IPC_CHANNELS.remoteListAudit, runtimeId, limit) as Promise<RemoteAuditEntry[]>,
     choosePemFile: () => invoke(IPC_CHANNELS.remoteChoosePemFile) as Promise<string | null>,
   },
   ...(process.env.NODE_ENV === 'development' ? {
     dev: {
-      runMigrations: () =>
-        invoke(IPC_CHANNELS.devRunMigrations) as Promise<{ applied: number }>,
+      runMigrations: (runtimeId: RuntimeId) =>
+        invoke(IPC_CHANNELS.devRunMigrations, runtimeId) as Promise<{ applied: number }>,
     },
   } : {}),
 }

@@ -8,8 +8,8 @@ const os = require('node:os')
 const path = require('node:path')
 // Run after pnpm build from apps/desktop, with the runtime lab up
 // (scripts/runtime-lab/lab.sh start). Installs one fixture plugin per backend
-// placement and checks where each runs, first on this computer, then with the
-// desktop connected to the lab. --target=<host> picks another lab host;
+// placement and checks where each runs, first on this computer, then on this
+// computer and the lab at once. --target=<host> picks another lab host;
 // --shots=<dir> keeps screenshots.
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const target = arg('target') ?? 'lab-alice'
@@ -37,9 +37,11 @@ function pack(id, version, placement) {
     permissions: ['commands', 'nativeProcess', 'network', 'projects', 'secrets', 'ui', 'workItems'],
     network: { hosts: ['https://api.github.com'] },
     renderer: { entry: 'renderer.js', views: ['main'] },
+    contributes: { routes: [{ id: 'main', path: 'main', view: 'main' }], navigation: [{ id: 'main', label: id, route: 'main' }] },
   })))
   zip.addFile('index.js', Buffer.from(SOURCE.replaceAll('%ID%', id)))
-  zip.addFile('renderer.js', Buffer.from(`/* ${id} ${version} */`))
+  zip.addFile('renderer.js', Buffer.from(`/* ${id} ${version} */
+agentkeeperPlugin.invoke('${id}.report', {}).then((seen) => { document.getElementById('app').textContent = 'answered by ' + seen.user + ' in the ' + seen.placement })`))
   const file = path.join(temp, `${id}-${version}.akp`)
   zip.writeZip(file)
   return file
@@ -77,31 +79,22 @@ async function freshPage(app) {
   throw new Error('the app window did not appear')
 }
 
-async function connect(app, page, connection) {
-  void page.evaluate((next) => { window.agentkeeper.runtime.setConnection(next).catch(() => {}) }, connection).catch(() => {})
-  await page.waitForEvent('load', { timeout: 60_000 })
-  const next = await freshPage(app)
-  await waitFor(next, async (kind) => {
-    const info = await window.agentkeeper.runtime.info()
-    return info.state === 'connected' && info.connection.kind === kind
-  }, connection.kind, 60_000)
-  return next
-}
-
-const install = (page, filePath) => page.evaluate(async (file) => {
-  const { token } = await window.agentkeeper.plugins.prepareAkpInstall({ filePath: file })
+const LOCAL = 'local'
+const install = (page, machine, filePath) => page.evaluate(async ([runtimeId, file]) => {
+  const { token } = await window.agentkeeper.plugins.prepareAkpInstall(runtimeId, { filePath: file })
   await window.agentkeeper.plugins.confirmAkpInstall(token)
-}, filePath)
-const installOnRuntime = (page, id) => page.evaluate(async (plugin) => {
-  const { token } = await window.agentkeeper.plugins.prepareRuntimeInstall(plugin)
+}, [machine, filePath])
+const installOnRuntime = (page, machine, id) => page.evaluate(async ([runtimeId, plugin]) => {
+  const { token } = await window.agentkeeper.plugins.prepareRuntimeInstall(runtimeId, plugin)
   await window.agentkeeper.plugins.confirmAkpInstall(token)
-}, id)
-const report = (page, id) => page.evaluate((plugin) => window.agentkeeper.plugins.invoke(plugin, `${plugin}.report`, {}), id)
-const failure = (page, id) => page.evaluate((plugin) => window.agentkeeper.plugins.invoke(plugin, `${plugin}.report`, {}).then(() => 'answered', (error) => error.message), id)
-const record = (page, id) => page.evaluate(async (plugin) => {
-  const found = (await window.agentkeeper.plugins.list()).find((candidate) => candidate.id === plugin)
+}, [machine, id])
+const report = (page, machine, id) => page.evaluate(([runtimeId, plugin]) => window.agentkeeper.plugins.invoke(runtimeId, plugin, `${plugin}.report`, {}), [machine, id])
+const failure = (page, machine, id) => page.evaluate(([runtimeId, plugin]) => window.agentkeeper.plugins.invoke(runtimeId, plugin, `${plugin}.report`, {}).then(() => 'answered', (error) => error.message), [machine, id])
+const remember = (page, machine, id, token) => page.evaluate(([runtimeId, plugin, value]) => window.agentkeeper.plugins.invoke(runtimeId, plugin, `${plugin}.remember`, { token: value }), [machine, id, token])
+const record = (page, machine, id) => page.evaluate(async ([runtimeId, plugin]) => {
+  const found = (await window.agentkeeper.plugins.list(runtimeId)).find((candidate) => candidate.id === plugin)
   return found ? { version: found.version, placement: found.placement, status: found.status, enabled: found.enabled, runtimeState: found.runtimeState, availableVersion: found.availableVersion } : null
-}, id)
+}, [machine, id])
 
 async function main() {
   ssh('agentkeeperd stop >/dev/null 2>&1; rm -rf ~/.agentkeeper/runtime-data ~/.local/share/agentkeeper; true')
@@ -120,41 +113,43 @@ async function main() {
   const pass = (name, detail) => { checks++; console.log(`PASS ${name} — ${detail}`) }
   const shot = async (page, name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, `${name}.png`) }) } }
   try {
-    let page = await freshPage(app)
-    await waitFor(page, async () => (await window.agentkeeper.runtime.info()).state === 'connected')
+    const page = await freshPage(app)
+    await waitFor(page, async () => (await window.agentkeeper.runtime.list()).some((r) => r.kind === 'local' && r.state === 'connected'))
     // The native confirmation is the one step a script cannot click; keep what it said.
     await app.evaluate(({ dialog }) => {
       globalThis.__confirmations = []
       dialog.showMessageBox = async (...args) => { globalThis.__confirmations.push(args.at(-1).detail); return { response: 1, checkboxChecked: false } }
     })
 
-    await install(page, pack('fixture-client', '1.0.0'))
-    await install(page, pack('fixture-runtime', '1.0.0', 'runtime'))
-    await install(page, pack('fixture-both', '1.0.0', 'both'))
+    await install(page, LOCAL, pack('fixture-client', '1.0.0'))
+    await install(page, LOCAL, pack('fixture-runtime', '1.0.0', 'runtime'))
+    await install(page, LOCAL, pack('fixture-both', '1.0.0', 'both'))
     const me = os.userInfo().username
-    for (const [id, placement] of [['fixture-client', 'client'], ['fixture-runtime', 'runtime'], ['fixture-both', 'runtime']]) {
-      const seen = await report(page, id)
-      assert.equal(seen.placement, placement, id)
-      assert.equal(seen.user, me)
-      assert.match(seen.undeclaredNetwork, /^refused/)
-      assert.equal(seen.nodeAccess, 'none')
-      await page.evaluate((plugin) => window.agentkeeper.plugins.invoke(plugin, `${plugin}.remember`, { token: `local ${plugin}` }), id)
-      assert.equal((await report(page, id)).secret, `local ${id}`)
+    const here = async () => {
+      for (const [id, placement] of [['fixture-client', 'client'], ['fixture-runtime', 'runtime'], ['fixture-both', 'runtime']]) {
+        const seen = await report(page, LOCAL, id)
+        assert.deepEqual({ placement: seen.placement, user: seen.user, host: seen.host, projects: seen.projects, secret: seen.secret }, { placement, user: me, host: os.hostname(), projects: [], secret: `local ${id}` }, id)
+        assert.match(seen.undeclaredNetwork, /^refused/)
+        assert.equal(seen.nodeAccess, 'none')
+      }
     }
+    for (const id of ['fixture-client', 'fixture-runtime', 'fixture-both']) await remember(page, LOCAL, id, `local ${id}`)
+    await here()
     pass('local-placements', `client in the desktop, runtime and both in the local runtime, all as ${me}`)
-    const bundle = await page.evaluate(() => window.agentkeeper.plugins.getRendererBundle('fixture-runtime', 'main'))
+    const bundle = await page.evaluate((id) => window.agentkeeper.plugins.getRendererBundle(id, 'fixture-runtime', 'main'), LOCAL)
     assert.match(bundle.script, /fixture-runtime 1\.0\.0/)
     pass('renderer-bundle', 'the view of a runtime plugin loads in the desktop')
 
-    page = await connect(app, page, { kind: 'ssh', target })
-    const missing = await record(page, 'fixture-runtime')
+    const server = (await page.evaluate((host) => window.agentkeeper.runtime.add({ target: host }), target)).id
+    const { label } = await waitFor(page, async (id) => (await window.agentkeeper.runtime.list()).find((r) => r.id === id && r.state === 'connected'), server, 60_000)
+    const missing = await record(page, server, 'fixture-runtime')
     assert.deepEqual({ state: missing.runtimeState, enabled: missing.enabled }, { state: 'missing', enabled: false })
-    const label = await page.evaluate(async () => (await window.agentkeeper.runtime.info()).label)
-    assert.match(await failure(page, 'fixture-runtime'), new RegExp(`fixture-runtime is not installed on ${user}@`))
-    assert.equal((await report(page, 'fixture-client')).user, me)
-    assert.equal((await report(page, 'fixture-both')).placement, 'client')
-    pass('missing-on-server', `reported as not installed on ${label}; client plugin still runs here`)
+    assert.match(await failure(page, server, 'fixture-runtime'), new RegExp(`fixture-runtime is not installed on ${user}@`))
+    assert.equal((await report(page, server, 'fixture-both')).placement, 'client')
+    await here()
+    pass('missing-on-server', `reported as not installed on ${label}; this computer's copies still run`)
     await page.evaluate(() => { location.hash = '#/settings/plugins' })
+    await page.getByTestId('settings-runtime').selectOption(server)
     await page.getByText(`Not installed on ${label}`).first().waitFor({ timeout: 15_000 })
     await shot(page, 'missing')
 
@@ -163,29 +158,44 @@ async function main() {
     await shot(page, 'review')
     await page.getByRole('dialog').getByRole('button', { name: 'Install', exact: true }).click()
     await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 60_000 })
-    for (const id of ['fixture-runtime', 'fixture-both']) if ((await record(page, id)).runtimeState === 'missing') await installOnRuntime(page, id)
+    for (const id of ['fixture-runtime', 'fixture-both']) if ((await record(page, server, id)).runtimeState === 'missing') await installOnRuntime(page, server, id)
     const said = await app.evaluate(() => globalThis.__confirmations.at(-1))
     assert(said.includes(label), said)
     const serverHost = ssh('hostname')
     for (const id of ['fixture-runtime', 'fixture-both']) {
-      const seen = await report(page, id)
+      const seen = await report(page, server, id)
       assert.deepEqual({ placement: seen.placement, user: seen.user, host: seen.host, secret: seen.secret }, { placement: 'runtime', user, host: serverHost, secret: undefined }, id)
       assert.match(seen.undeclaredNetwork, /^refused/)
       assert.equal(seen.nodeAccess, 'none')
     }
-    const client = await report(page, 'fixture-client')
-    assert.equal(client.placement, 'client')
-    assert.equal(client.secret, 'local fixture-client')
-    pass('install-on-server', `both run as ${user} on ${serverHost} with none of the desktop's secrets; the client plugin kept its own`)
+    pass('install-on-server', `both run as ${user} on ${serverHost} with none of the desktop's secrets`)
     await shot(page, 'installed')
 
-    await page.evaluate((p) => window.agentkeeper.projects.add(p), `/home/${user}/src/demo`)
-    assert.deepEqual((await report(page, 'fixture-runtime')).projects, [`/home/${user}/src/demo`])
-    const items = await page.evaluate(() => window.agentkeeper.workItems.list())
+    const [mine, theirs] = await Promise.all([report(page, LOCAL, 'fixture-runtime'), report(page, server, 'fixture-runtime')])
+    assert.deepEqual([mine.user, theirs.user], [me, user])
+    await here()
+    assert.match(await page.evaluate(() => window.agentkeeper.plugins.invoke('rt-zzzzzzzz', 'fixture-runtime', 'fixture-runtime.report', {}).then(() => 'answered', (error) => error.message)), /not in your list|no longer|unknown/i)
+    pass('side-by-side', 'the same plugin id answers from each machine at once; an unknown machine is refused')
+
+    await page.evaluate(() => { location.hash = '#/plugin/fixture-runtime/main' })
+    const view = page.frameLocator('iframe[title="Plugin view"]')
+    await view.getByText(`answered by ${me} in the runtime`).waitFor({ timeout: 15_000 })
+    await page.getByTestId('plugin-machine').selectOption(server)
+    await view.getByText(`answered by ${user} in the runtime`).waitFor({ timeout: 15_000 })
+    await shot(page, 'view-machine')
+    await page.evaluate(() => { location.hash = '#/plugin/fixture-client/main' })
+    await view.getByText(`answered by ${me} in the client`).waitFor({ timeout: 15_000 })
+    assert.equal(await page.getByTestId('plugin-machine').count(), 0)
+    pass('view-machine', 'the menu above a view switches machines; a desktop plugin has no menu')
+
+    await page.evaluate((p) => window.agentkeeper.projects.add(p), `${server}~/home/${user}/src/demo`)
+    assert.deepEqual((await report(page, server, 'fixture-runtime')).projects, [`/home/${user}/src/demo`])
+    const items = await page.evaluate((id) => window.agentkeeper.workItems.list(id), server)
     assert.deepEqual(items.map((item) => `${item.source}: ${item.title}`).sort(), ['fixture-both: From the runtime', 'fixture-client: From the client', 'fixture-runtime: From the runtime'])
+    await here()
     pass('server-data', 'projects and work items come from the server, with the client plugin\'s own beside them')
 
-    await page.evaluate(() => window.agentkeeper.plugins.invoke('fixture-runtime', 'fixture-runtime.remember', { token: 'server value' }))
+    await remember(page, server, 'fixture-runtime', 'server value')
     const found = ssh('grep -rl "server value" ~ 2>/dev/null || true')
     assert.equal(found, '', `secret stored in the clear: ${found}`)
     const desktopFiles = fs.readdirSync(profile, { recursive: true, withFileTypes: true })
@@ -196,23 +206,21 @@ async function main() {
     pass('server-secret', 'encrypted on the server, absent from the desktop\'s data folder')
 
     ssh('agentkeeperd stop')
-    await waitFor(page, async () => (await window.agentkeeper.plugins.invoke('fixture-runtime', 'fixture-runtime.report', {})).secret === 'server value', null, 60_000)
-    pass('server-restart', 'the plugin and its secret come back with the runtime')
+    await here()
+    await waitFor(page, async (id) => (await window.agentkeeper.plugins.invoke(id, 'fixture-runtime', 'fixture-runtime.report', {})).secret === 'server value', server, 60_000)
+    pass('server-restart', 'the plugin and its secret come back with the runtime, and this computer never noticed')
 
-    page = await connect(app, page, { kind: 'local' })
-    assert.deepEqual({ ...(await report(page, 'fixture-runtime')), language: undefined }, { placement: 'runtime', language: undefined, user: me, host: os.hostname(), projects: [], secret: 'local fixture-runtime', undeclaredNetwork: (await report(page, 'fixture-runtime')).undeclaredNetwork, nodeAccess: 'none' })
-    await page.evaluate(() => window.agentkeeper.plugins.uninstall('fixture-runtime'))
-    await install(page, pack('fixture-runtime', '1.1.0', 'runtime'))
-    page = await connect(app, page, { kind: 'ssh', target })
-    const older = await record(page, 'fixture-runtime')
+    await page.evaluate((id) => window.agentkeeper.plugins.uninstall(id, 'fixture-runtime'), LOCAL)
+    await install(page, LOCAL, pack('fixture-runtime', '1.1.0', 'runtime'))
+    const older = await record(page, server, 'fixture-runtime')
     assert.deepEqual({ state: older.runtimeState, version: older.version, available: older.availableVersion }, { state: 'older', version: '1.0.0', available: '1.1.0' })
     await page.evaluate(() => { location.hash = '#/settings/plugins' })
     await page.getByText(`${label} has an older version`).waitFor({ timeout: 15_000 })
     await shot(page, 'older')
-    await installOnRuntime(page, 'fixture-runtime')
-    const updated = await record(page, 'fixture-runtime')
+    await installOnRuntime(page, server, 'fixture-runtime')
+    const updated = await record(page, server, 'fixture-runtime')
     assert.deepEqual({ state: updated.runtimeState, version: updated.version, status: updated.status }, { state: 'installed', version: '1.1.0', status: 'active' })
-    assert.equal((await report(page, 'fixture-runtime')).secret, 'server value')
+    assert.equal((await report(page, server, 'fixture-runtime')).secret, 'server value')
     pass('older-on-server', 'reported, then updated from the desktop\'s package with its secret kept')
 
     const isolation = ssh('grep -h "plugin-sandbox" -r ~/.local ~/.agentkeeper 2>/dev/null | tail -1 || true')

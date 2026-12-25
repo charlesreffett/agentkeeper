@@ -112,7 +112,8 @@
     "noUiPermission": "Le fournisseur n’a pas l’autorisation d’interface",
     "viewNotAvailable": "Vue du fournisseur indisponible",
     "loadTimeout": "La vue du fournisseur n’a pas fini de se charger. Réessayez pour la recharger.",
-    "frameTitle": "Vue du plugin"
+    "frameTitle": "Vue du plugin",
+    "machine": "Machine"
   },
   "settings": {
     "title": "Réglages de {plugin}",

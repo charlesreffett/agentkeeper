@@ -20,7 +20,7 @@ const updating = computed(() => busy.value.length > 0 || app.value?.status === '
 const visible = computed(() => count.value > 0 || updating.value)
 
 const label = computed(() => {
-  if (busy.value.length) return t('shell.updates.updatingHarness', { harness: busy.value[0]!.harnessName })
+  if (busy.value.length) return t('shell.updates.updatingHarness', { harness: busy.value[0]!.displayName })
   if (app.value?.status === 'downloading') return t('shell.updates.downloading', { percent: formatters.value.percent((app.value.progressPercent ?? 0) / 100) })
   if (app.value?.status === 'downloaded' && count.value === 1) return t('shell.updates.restartToUpdate')
   return t('shell.updates.count', { count: formatters.value.number(count.value) }, count.value)
@@ -61,24 +61,24 @@ function reviewInSettings() {
               <Button v-else-if="app.status === 'downloaded'" size="sm" @click="install">{{ t('common.action.restart') }}</Button>
               <span v-else class="text-xs tabular-nums text-muted-foreground">{{ formatters.percent((app.progressPercent ?? 0) / 100) }}</span>
             </li>
-            <li v-for="h in outdated" :key="h.harnessId" class="flex items-center gap-3 px-3 py-2.5">
+            <li v-for="h in outdated" :key="h.key" class="flex items-center gap-3 px-3 py-2.5">
               <div class="min-w-0 flex-1">
-                <p class="text-sm">{{ h.harnessName }}</p>
+                <p class="text-sm">{{ h.displayName }}</p>
                 <p class="text-xs tabular-nums text-muted-foreground">{{ h.currentVersion }} → {{ h.latestVersion }}</p>
               </div>
-              <Button v-if="h.canUpdate" size="sm" variant="outline" :disabled="h.activity !== 'idle'" @click="update([h.harnessId])">
+              <Button v-if="h.canUpdate" size="sm" variant="outline" :disabled="h.activity !== 'idle'" @click="update([h])">
                 {{ h.activity === 'updating' ? t('shell.updates.updating') : t('shell.updates.update') }}
               </Button>
               <Button v-else size="sm" variant="ghost" @click="reviewInSettings">{{ t('shell.updates.howTo') }}</Button>
             </li>
-            <li v-for="h in busy.filter((b) => b.status !== 'outdated')" :key="`busy-${h.harnessId}`" class="flex items-center gap-3 px-3 py-2.5">
-              <p class="min-w-0 flex-1 text-sm">{{ h.harnessName }}</p>
+            <li v-for="h in busy.filter((b) => b.status !== 'outdated')" :key="`busy-${h.key}`" class="flex items-center gap-3 px-3 py-2.5">
+              <p class="min-w-0 flex-1 text-sm">{{ h.displayName }}</p>
               <span class="text-xs text-muted-foreground">{{ t('shell.updates.updating') }}</span>
             </li>
           </ul>
           <div class="flex items-center justify-between gap-2 border-t px-3 py-2">
             <Button size="sm" variant="ghost" @click="reviewInSettings">{{ t('shell.nav.settings') }}</Button>
-            <Button v-if="updatable.length > 1" size="sm" :disabled="busy.length > 0" @click="update(updatable.map((h) => h.harnessId))">{{ t('shell.updates.updateAll') }}</Button>
+            <Button v-if="updatable.length > 1" size="sm" :disabled="busy.length > 0" @click="update(updatable)">{{ t('shell.updates.updateAll') }}</Button>
           </div>
         </PopoverContent>
       </PopoverPortal>

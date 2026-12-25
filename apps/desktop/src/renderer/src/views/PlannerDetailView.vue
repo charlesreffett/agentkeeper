@@ -33,7 +33,11 @@ import { useAgenciesQuery } from '@/composables/useAgenciesQuery'
 import { useSessionStore } from '@/stores/sessions'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
+import { pluginWorkItemPath } from '@/lib/pluginMachines'
 import { useProviderWorkItems } from '@/composables/useProviderWorkItems'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { agentPlan } from '@/lib/agentPlan'
+import { displayPath, rawOf, runtimeOf } from '@shared/runtime-identity'
 import { projectColor } from '@/lib/projectColor'
 import PlanBriefPanel from '@/components/planner/PlanBriefPanel.vue'
 import PlanJobsPanel from '@/components/planner/PlanJobsPanel.vue'
@@ -54,24 +58,23 @@ const route = useRoute()
 const router = useRouter()
 const { projects } = useProjectsQuery()
 const sessionStore = useSessionStore()
-const { resolvedLabelFor } = useModelsQuery()
-const { agenciesCapable } = useHarnessCapabilities()
-
 const planId = computed(() => route.params.id as string)
+const runtimeId = computed(() => runtimeOf(planId.value))
+const { resolvedLabelFor } = useModelsQuery(runtimeId)
+const { agenciesCapable } = useHarnessCapabilities(runtimeId)
 const taskCleanup = useTaskCleanup()
 const plan = ref<Plan | null>(null)
 const { stateFor: providerStateFor } = useProviderWorkItems(computed(() =>
-  plan.value?.workItem ? [plan.value.workItem] : [],
+  plan.value?.workItem ? [{ runtimeId: runtimeId.value, reference: plan.value.workItem }] : [],
 ))
-const providerWorkItemState = computed(() => providerStateFor(plan.value?.workItem))
+const providerWorkItemState = computed(() => providerStateFor(runtimeId.value, plan.value?.workItem))
 const planProjectPath = ref<string | null>(null)
-const agencyProjectPath = computed(() => planProjectPath.value ?? '')
-const { agencies } = useAgenciesQuery(agencyProjectPath)
+const { agencies } = useAgenciesQuery(planProjectPath)
 const planProjectName = computed(() => {
   const p = projects.value.find((pr) => pr.path === planProjectPath.value)
   if (p) return p.name
   const path = planProjectPath.value
-  return path ? path.split('/').pop() ?? path : ''
+  return path ? displayPath(path).split('/').pop() ?? '' : ''
 })
 const loading = ref(false)
 const generating = ref(false)
@@ -120,7 +123,7 @@ watch(plan, async (p) => {
   if (!p || runTargetSeededFor === p.id) return
   runTargetSeededFor = p.id
   runAgencyKey.value = p.agencyId && p.agencyScope ? `${p.agencyScope}:${p.agencyId}` : ''
-  const settings = await window.agentkeeper.settings.get()
+  const settings = await window.agentkeeper.settings.getRuntime(runtimeOf(p.id))
   if (runTargetSeededFor !== p.id) return
   runHarnessId.value = settings.harnessId
   runModel.value = defaultModelFor(settings, settings.harnessId)
@@ -147,16 +150,17 @@ async function loadLastSession() {
 }
 
 // The route carries only the plan id; the plan's own project is discovered by
-// scanning registered projects (the previously-resolved path is tried first).
+// scanning the projects of its runtime (the previously-resolved path is tried first).
 async function loadPlan() {
   const id = planId.value
   if (!id) return
   loading.value = true
   try {
-    const known = planProjectPath.value
+    const known = planProjectPath.value && runtimeOf(planProjectPath.value) === runtimeOf(id) ? planProjectPath.value : null
+    const paths = projects.value.map((p) => p.path).filter((path) => runtimeOf(path) === runtimeOf(id))
     const searchPaths = known
-      ? [known, ...projects.value.map((p) => p.path).filter((p) => p !== known)]
-      : projects.value.map((p) => p.path)
+      ? [known, ...paths.filter((p) => p !== known)]
+      : paths
     for (const path of searchPaths) {
       const result = await window.agentkeeper.plans.get(path, id)
       if (result) {
@@ -231,11 +235,11 @@ onUnmounted(() => {
 
 // ── Computed helpers ─────────────────────────────────────────────────────────
 
-const planRef = computed(() => plan.value?.planRef ?? planId.value.slice(0, 8).toUpperCase())
+const planRef = computed(() => plan.value?.planRef ?? rawOf(planId.value).slice(0, 8).toUpperCase())
 const workItemPath = computed(() => {
   const reference = plan.value?.workItem
   if (!reference) return null
-  return `/plugin/${encodeURIComponent(reference.sourceId)}/work-items/${encodeURIComponent(reference.itemId)}`
+  return pluginWorkItemPath(runtimeId.value, reference.sourceId, reference.itemId)
 })
 
 const totalMinutes = computed(() =>
@@ -496,7 +500,7 @@ async function saveBrief(brief: string) {
 // ── Actions ──────────────────────────────────────────────────────────────────
 
 function startAllSteps() {
-  if (plan.value) void launchPlanRun(buildPlanExecutionPrompt(plan.value))
+  if (plan.value) void launchPlanRun(buildPlanExecutionPrompt(agentPlan(plan.value)))
 }
 
 async function launchPlanRun(prompt: string) {
@@ -508,9 +512,9 @@ async function launchPlanRun(prompt: string) {
   const harnessId = runHarnessId.value
   // The orchestrator only creates an agency worktree when given a branch name.
   const branchRequest = runUseWorktree.value
-    ? `plan/${cur.planRef ?? cur.id.slice(0, 8)}`
+    ? `plan/${cur.planRef ?? rawOf(cur.id).slice(0, 8)}`
     : null
-  if (!agency && model) void rememberModel(model, harnessId)
+  if (!agency && model) void rememberModel(runtimeId.value, model, harnessId)
   starting.value = true
   startError.value = null
   try {
@@ -599,7 +603,7 @@ async function resumePlanSession() {
 }
 
 function startNewPlanSession() {
-  if (plan.value) void launchPlanRun(buildRemainingStepsPrompt(plan.value))
+  if (plan.value) void launchPlanRun(buildRemainingStepsPrompt(agentPlan(plan.value)))
 }
 
 async function replan() {
@@ -610,7 +614,7 @@ async function replan() {
   replanning.value = true
   generating.value = true
   const cur = plan.value
-  const prompt = buildPlanRevisionPrompt(cur)
+  const prompt = buildPlanRevisionPrompt(agentPlan(cur))
   try {
     await sessionStore.start({
       projectPath: project.path,
@@ -627,7 +631,7 @@ async function replan() {
 </script>
 
 <template>
-  <div class="h-full flex flex-col bg-background">
+  <div class="h-full flex flex-col bg-background" :data-runtime-id="runtimeId">
     <!-- Initial load spinner -->
     <div v-if="loading" class="flex-1 flex items-center justify-center text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin mr-2" /> {{ t('planner.detail.loading') }}
@@ -668,6 +672,7 @@ async function replan() {
               <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: projectColor(planProjectName) }" />
               {{ planProjectName }}
             </span>
+            <MachineLabel :of="planId" />
           </div>
 
           <!-- Context-sensitive action buttons -->
@@ -683,6 +688,7 @@ async function replan() {
                 {{ t('planner.detail.agenciesUnsupportedOnThisHarness') }}
               </span>
               <ExecutionTargetPicker
+              :runtime-id="runtimeId"
                 v-model="runModel"
                 v-model:harness-id="runHarnessId"
                 v-model:agency-key="runAgencyKey"

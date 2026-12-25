@@ -72,15 +72,15 @@ const server = http
       window.store = document
         .querySelector('#app')
         .__vue_app__.config.globalProperties.$pinia._s.get('sessions')
-      for (const key of ['entry', 'peer'])
+      for (const key of ['local~entry', 'local~peer'])
         store.registerExternal({
           localId: key,
-          sessionLocalId: 'fixture',
-          isEntryPoint: key === 'entry',
+          sessionLocalId: 'local~fixture',
+          isEntryPoint: key === 'local~entry',
           initialPrompt: 'Test',
           projectPath: null,
         })
-      window.s = store.sessions.fixture
+      window.s = store.sessions['local~fixture']
       s.status = 'idle'
       s.agents.forEach((a) => (a.status = 'idle'))
       window.sent = []
@@ -107,7 +107,7 @@ const server = http
         tracks.push(dest.stream.getTracks()[0])
         return dest.stream
       }
-      location.hash = '/sessions/fixture'
+      location.hash = '/sessions/local~fixture'
     }, wav.toString('base64'))
     const toggle = async (label) => w.getByText(label, { exact: true }).click()
     await toggle('Start voice')
@@ -136,9 +136,9 @@ const server = http
       await app.evaluate(({ BrowserWindow }) => {
         const wc = BrowserWindow.getAllWindows()[0].webContents
         for (const [sessionId, agentLocalId] of [
-          ['else', 'entry'],
-          ['fixture', 'peer'],
-          ['fixture', 'entry'],
+          ['local~else', 'local~entry'],
+          ['local~fixture', 'local~peer'],
+          ['local~fixture', 'local~entry'],
         ])
           wc.send('session:event', {
             sessionId,

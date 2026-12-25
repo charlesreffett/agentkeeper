@@ -32,6 +32,15 @@ export function pinHostKey(root: string, id: string, hostKey: string): void {
   writeFileAtomic(knownHostsFile(root, id), `${hostKeyAlias(id)} ${hostKey}\n`)
 }
 
+export function pinnedHostKey(root: string, id: string): string | null {
+  try {
+    return fs.readFileSync(knownHostsFile(root, id), 'utf8').trim().slice(hostKeyAlias(id).length + 1) || null
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
 const keyFile = (root: string) => path.join(root, 'id_ed25519')
 
 /** The key this AgentKeeper logs in to environments with. Returns its public half. */

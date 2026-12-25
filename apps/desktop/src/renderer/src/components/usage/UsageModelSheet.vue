@@ -10,6 +10,8 @@ import UsageShareBar, { type ShareSegment } from '@/components/usage/UsageShareB
 import { useUsageModelDetail } from '@/composables/useUsage'
 import { formatPercent, formatTokens, formatUsd } from '@/lib/usageFormat'
 import { formatRelativeTime } from '@/lib/format'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { displayPath, rawOf } from '@shared/runtime-identity'
 import type { UsageModelDetailRequest, UsageSessionRow, UsageTotals } from '../../../../shared/ipc-contract'
 
 const props = defineProps<{
@@ -63,13 +65,14 @@ const typeSegments = computed<ShareSegment[]>(() => {
 
 function sessionName(s: UsageSessionRow): string {
   if (s.title) return s.title
-  const path = s.cwd ?? s.projectKey
-  return path ? path.split('/').filter(Boolean).pop() ?? path : s.sessionId.slice(0, 8)
+  const path = displayPath(s.cwd ?? s.projectKey)
+  return path ? path.split('/').filter(Boolean).pop() ?? path : rawOf(s.sessionId).slice(0, 8)
 }
 
 function resumeCommand(s: UsageSessionRow): string {
-  const cli = s.harnessId === 'codex' ? `codex resume ${s.sessionId}` : `claude --resume ${s.sessionId}` // i18n-ignore: command line
-  return s.cwd ? `cd ${JSON.stringify(s.cwd)} && ${cli}` : cli // i18n-ignore: command line
+  const id = rawOf(s.sessionId)
+  const cli = s.harnessId === 'codex' ? `codex resume ${id}` : `claude --resume ${id}` // i18n-ignore: command line
+  return s.cwd ? `cd ${JSON.stringify(displayPath(s.cwd))} && ${cli}` : cli // i18n-ignore: command line
 }
 
 async function copyResume(s: UsageSessionRow) {
@@ -117,7 +120,7 @@ function open(s: UsageSessionRow) {
             <h3 id="usage-detail-projects" class="text-xs font-medium text-muted-foreground">{{ t('usage.model.topProjects') }}</h3>
             <ul class="divide-y divide-border rounded-md border border-border text-sm">
               <li v-for="p in detail.topProjects" :key="p.key" class="flex items-center justify-between gap-3 px-3 py-2">
-                <span class="min-w-0 truncate" :title="p.key">{{ p.label }}</span>
+                <span class="min-w-0 truncate" :title="displayPath(p.key)">{{ p.label }}</span>
                 <span class="shrink-0 tabular-nums text-muted-foreground">
                   <span class="text-foreground">{{ formatUsd(p.totals.costUsd) }}</span> · {{ formatTokens(p.totals.processedTokens) }}
                 </span>
@@ -134,7 +137,8 @@ function open(s: UsageSessionRow) {
               <li v-for="s in detail.sessions" :key="`${s.harnessId}:${s.sessionId}`" class="flex items-center gap-3 px-3 py-2">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
-                    <span class="truncate text-sm" :title="s.cwd ?? undefined">{{ sessionName(s) }}</span>
+                    <span class="truncate text-sm" :title="displayPath(s.cwd) || undefined">{{ sessionName(s) }}</span>
+                    <MachineLabel :of="s.sessionId" class="shrink-0" />
                     <span v-if="s.source === 'external'" class="shrink-0 rounded border border-border px-1 text-[10px] text-muted-foreground">{{ t('usage.model.outside') }}</span>
                   </div>
                   <div class="text-xs tabular-nums text-muted-foreground">

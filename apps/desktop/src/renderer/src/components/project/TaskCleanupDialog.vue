@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPath, rawOf } from '@shared/runtime-identity'
 import { ref, watch } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useTaskCleanup } from '@/composables/useTaskCleanup'
@@ -41,10 +42,10 @@ function toggleForce(path: string) {
           <h3 class="font-semibold">{{ t('projectActions.cleanupEvidence.feedback') }}</h3>
           <p v-for="note in cleanup.plan.value.evidence.feedback.filter(n => !['addressed', 'resolved'].includes(n.status ?? ''))" :key="note.id">{{ note.status }} · {{ note.file }} · {{ note.body || note.id }}</p>
           <h3 class="font-semibold">{{ t('projectActions.cleanupEvidence.workers') }}</h3>
-          <p v-for="worker in cleanup.plan.value.evidence.workers.filter(w => ['pending', 'suppressed'].includes(w.delivery))" :key="worker.id">{{ worker.workerSessionId }} · {{ worker.status }} · {{ worker.delivery }} · {{ worker.result }}</p>
+          <p v-for="worker in cleanup.plan.value.evidence.workers.filter(w => ['pending', 'suppressed'].includes(w.delivery))" :key="worker.id">{{ rawOf(worker.workerSessionId) }} · {{ worker.status }} · {{ worker.delivery }} · {{ worker.result }}</p>
           <h3 class="font-semibold">{{ t('projectActions.cleanupEvidence.artifacts') }}</h3>
           <div v-for="artifact in cleanup.plan.value.evidence.artifacts" :key="artifact.path">
-            <p class="break-all">{{ artifact.path }}</p>
+            <p class="break-all">{{ displayPath(artifact.path) }}</p>
             <p v-if="artifact.error" role="alert" class="text-destructive">{{ artifact.error }}</p>
             <p>{{ t('projectActions.cleanupEvidence.inventory', { count: artifact.fileCount ?? artifact.files.length, shown: artifact.files.length }) }}</p>
             <p v-for="item in [...artifact.turnRefs, ...artifact.files]" :key="item" class="break-all text-muted-foreground">{{ item }}</p>
@@ -58,7 +59,7 @@ function toggleForce(path: string) {
           <h3 class="font-semibold">{{ t('projectActions.cleanup.worktrees') }}</h3>
           <p v-if="!cleanup.plan.value.worktrees.length" class="text-muted-foreground">{{ t('projectActions.cleanup.noWorktrees') }}</p>
           <div v-for="wt in cleanup.plan.value.worktrees" :key="wt.path" class="rounded border p-3 space-y-1">
-            <p class="font-medium break-all">{{ wt.path }}</p>
+            <p class="font-medium break-all">{{ displayPath(wt.path) }}</p>
             <p>{{ wt.branch || 'HEAD' }} · {{ wt.safe ? t('projectActions.cleanup.safe') : t('projectActions.cleanup.kept') }}</p>
             <p v-if="wt.archiveTag" class="text-muted-foreground">{{ t('projectActions.cleanup.archiveTag', { tag: wt.archiveTag }) }}</p>
             <ul v-if="wt.reasons.length" class="list-disc pl-5 text-destructive">

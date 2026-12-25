@@ -44,7 +44,7 @@ describe('Settings navigation structure', () => {
 
   it('reuses the session effort picker in Models & Harnesses settings', () => {
     const session = source('views/LiveSessionView.vue')
-    const settings = source('views/settings/ModelsSettingsView.vue')
+    const settings = source('components/settings/ModelsSettings.vue')
     expect(session).toContain("import EffortPicker from '@/components/EffortPicker.vue'")
     expect(settings).toContain("import EffortPicker from '@/components/EffortPicker.vue'")
     expect(session).toContain('<EffortPicker')
@@ -52,7 +52,7 @@ describe('Settings navigation structure', () => {
   })
 
   it('exposes a per-harness binary path override', () => {
-    const settings = source('views/settings/ModelsSettingsView.vue')
+    const settings = source('components/settings/ModelsSettings.vue')
     expect(settings).toContain('binaryPathFor(harness.id)')
     expect(settings).toContain('setBinaryPath(harness.id')
     expect(settings).toContain("t('settings.models.binary')")

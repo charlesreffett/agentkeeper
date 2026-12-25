@@ -2,37 +2,39 @@ import { computed } from 'vue'
 import type { Ref } from 'vue'
 import { useQueries, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
+import { useRuntimesStore } from '@/stores/runtimes'
+import { runtimeOf, scopeProject, scopeRef, type ProjectScope } from '@shared/runtime-identity'
 import type { RecentProject, Session, SessionSummary } from '@shared/ipc-contract'
 
 export function useSessionsListQuery(projects: Ref<RecentProject[]>) {
   const queryClient = useQueryClient()
 
-  // Buckets to fan out over: every registered project plus the null
-  // (no-project) bucket, so general chats show up in the home list even
-  // though they're not backed by a registered project.
-  const bucketPaths = computed<(string | null)[]>(() => {
-    const paths: (string | null)[] = projects.value.map((p) => p.path)
-    if (!paths.includes(null)) paths.push(null)
-    return paths
-  })
+  const runtimes = useRuntimesStore()
+
+  // Every registered project plus each runtime's sessions without a project,
+  // so general chats show up in the home list too.
+  const buckets = computed(() => runtimes.listed.flatMap(({ id }) => [
+    ...projects.value.filter((p) => runtimeOf(p.path) === id).map((p) => p.path),
+    scopeRef(id, null),
+  ]))
 
   const persistedResults = useQueries({
     queries: computed(() =>
-      bucketPaths.value.map((projectPath) => ({
-        queryKey: queryKeys.sessions.persisted(projectPath),
+      buckets.value.map((scope) => ({
+        queryKey: queryKeys.sessions.persisted(scope),
         queryFn: (): Promise<Session[]> =>
-          window.agentkeeper.sessions.listPersisted(projectPath).catch(() => []),
+          window.agentkeeper.sessions.listPersisted(scope).catch(() => []),
       })),
     ),
   })
 
   const historicalResults = useQueries({
     queries: computed(() =>
-      bucketPaths.value.map((projectPath) => ({
-        queryKey: queryKeys.sessions.historical(projectPath),
+      buckets.value.map((scope) => ({
+        queryKey: queryKeys.sessions.historical(scope),
         queryFn: (): Promise<{ projectPath: string | null; summary: SessionSummary }[]> =>
-          window.agentkeeper.sessions.list(projectPath)
-            .then((items) => items.map((s) => ({ projectPath, summary: s })))
+          window.agentkeeper.sessions.list(scope)
+            .then((items) => items.map((s) => ({ projectPath: scopeProject(scope), summary: s })))
             .catch(() => []),
       })),
     ),
@@ -40,10 +42,10 @@ export function useSessionsListQuery(projects: Ref<RecentProject[]>) {
 
   const trackedSdkIdResults = useQueries({
     queries: computed(() =>
-      bucketPaths.value.map((projectPath) => ({
-        queryKey: queryKeys.sessions.trackedSdkIds(projectPath),
+      buckets.value.map((scope) => ({
+        queryKey: queryKeys.sessions.trackedSdkIds(scope),
         queryFn: (): Promise<string[]> =>
-          window.agentkeeper.sessions.listTrackedSdkIds(projectPath).catch(() => []),
+          window.agentkeeper.sessions.listTrackedSdkIds(scope).catch(() => []),
       })),
     ),
   })
@@ -85,21 +87,21 @@ export function useSessionsListQuery(projects: Ref<RecentProject[]>) {
       trackedSdkIdResults.value.some((r) => r.isLoading),
   )
 
-  function invalidateForProject(projectPath: string | null) {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.persisted(projectPath) })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.historical(projectPath) })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.trackedSdkIds(projectPath) })
+  function invalidateScope(scope: ProjectScope) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.persisted(scope) })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.historical(scope) })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.trackedSdkIds(scope) })
   }
 
   function invalidateAll() {
-    for (const projectPath of bucketPaths.value) invalidateForProject(projectPath)
+    for (const scope of buckets.value) invalidateScope(scope)
   }
 
   return {
     persistedSessions,
     historicalSessions,
     isLoading,
-    invalidateForProject,
+    invalidateScope,
     invalidateAll,
   }
 }

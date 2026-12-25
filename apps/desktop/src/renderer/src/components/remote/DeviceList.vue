@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button'
 import { useRemoteDevices } from '@/composables/useRemoteAccess'
 import { formatRelativeTime } from '@/lib/format'
 import type { RemoteDevice } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const { devices, revoke } = useRemoteDevices()
+const props = defineProps<{ runtimeId: RuntimeId }>()
+const { devices, revoke } = useRemoteDevices(props.runtimeId)
 const confirming = ref<string | null>(null)
 
 const role = (device: RemoteDevice) => (device.scopes.includes('admin') ? 'admin' : device.scopes.includes('control') ? 'control' : 'read')

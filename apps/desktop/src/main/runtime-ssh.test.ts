@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BridgeFailedError, RuntimePermanentError } from '@agentkeeper/runtime'
-import type { RuntimeStatus } from '../shared/runtime-protocol'
+import type { HostStatus } from '../shared/runtime-protocol'
 import { configureRuntimeEnvironment } from './runtime/environment'
 import { classifySshFailure, sshArgs, SshRuntime } from './runtime-ssh'
 
@@ -34,7 +34,7 @@ describe('ssh failures', () => {
   })
 
   it('bounds the time ssh spends on a host that does not answer', () => {
-    expect(sshArgs({ kind: 'ssh', target: 'alice@box' }).join(' ')).toContain('ConnectTimeout=')
+    expect(sshArgs({ target: 'alice@box' }).join(' ')).toContain('ConnectTimeout=')
   })
 })
 
@@ -48,8 +48,8 @@ describe.skipIf(process.platform === 'win32')('SshRuntime', () => {
     const calls = path.join(dir, 'calls')
     const ssh = path.join(dir, 'ssh')
     fs.writeFileSync(ssh, `#!/bin/sh\necho x >> '${calls}'\necho 'alice@box: Permission denied (publickey).' >&2\nexit 255\n`, { mode: 0o755 })
-    const statuses: RuntimeStatus[] = []
-    const runtime = new SshRuntime({ connection: { kind: 'ssh', target: 'alice@box' }, capabilities: [], topics: ['*'], onEvent: () => {}, onSnapshot: () => {}, onStatus: (status) => statuses.push(status), sshCommand: ssh })
+    const statuses: HostStatus[] = []
+    const runtime = new SshRuntime({ connection: { target: 'alice@box' }, capabilities: [], topics: ['*'], onEvent: () => {}, onSnapshot: () => {}, onStatus: (status) => statuses.push(status), sshCommand: ssh })
     cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }), () => { void runtime.stop() })
     expect(await runtime.start()).toBe(false)
     expect(statuses).toMatchObject([{ state: 'failed', failure: 'auth' }])
@@ -71,9 +71,9 @@ describe.skipIf(process.platform === 'win32')('SshRuntime', () => {
       const ssh = path.join(dir, 'ssh')
       const cases = messages.map((message, i) => `${i === messages.length - 1 ? '*' : i + 1}) echo '${message}' >&2;;`)
       fs.writeFileSync(ssh, `#!/bin/sh\necho x >> '${calls}'\ncase $(wc -l < '${calls}' | tr -d ' ') in\n${cases.join('\n')}\nesac\nexit 255\n`, { mode: 0o755 })
-      const statuses: RuntimeStatus[] = []
+      const statuses: HostStatus[] = []
       const runtime = new SshRuntime({
-        connection: { kind: 'ssh', target: 'ssh://dev@127.0.0.1:1', environment: { id: 'ak-0123456789ab', identity: 'agentkeeper' } },
+        connection: { target: 'ssh://dev@127.0.0.1:1', environment: { id: 'ak-0123456789ab', identity: 'agentkeeper', managedBy: 'local' } },
         capabilities: [], topics: ['*'], onEvent: () => {}, onSnapshot: () => {}, onStatus: (status) => statuses.push(status), sshCommand: ssh, backoff: { initialMs: 1, maxMs: 2 },
       })
       cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }), () => { void runtime.stop() })

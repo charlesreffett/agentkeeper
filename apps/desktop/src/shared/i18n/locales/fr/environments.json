@@ -19,7 +19,7 @@
   "lastCheck": "Le fournisseur a indiqué {state} {when}",
   "output": "Sortie de la commande",
   "connect": "Se connecter",
-  "connectNote": "La connexion fait passer cette fenêtre à l’environnement. Le runtime de cet ordinateur s’arrête pendant ce temps ; la mise en veille automatique est donc suspendue jusqu’à votre retour.",
+  "connectNote": "Un environnement connecté fonctionne à côté de vos autres machines. Tant qu’il est connecté, il est considéré comme utilisé. Désactivez-le dans Réglages → Général pour permettre la mise en veille automatique.",
   "check": "Vérifier l’état",
   "suspend": "Mettre en veille",
   "resume": "Reprendre",
@@ -93,5 +93,6 @@
     "interrupted": "AgentKeeper s’est arrêté pendant cette opération : {operation}.",
     "untrusted": "Les commandes de l’environnement ont changé ou n’ont jamais été approuvées. Vérifiez-les et approuvez-les dans AgentKeeper avant de pouvoir les exécuter.",
     "unknownProject": "{path} n’est pas un projet AgentKeeper."
-  }
+  },
+  "connected": "Connecté"
 }

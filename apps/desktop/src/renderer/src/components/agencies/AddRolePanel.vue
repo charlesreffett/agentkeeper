@@ -164,6 +164,7 @@ import {
   FileText, Activity, Shield, Zap, Brain,
 } from '@/components/icons/app-icons'
 import type { Agency, Role } from '../../../../shared/ipc-contract'
+import { runtimeOf, scopeProject, type ProjectScope } from '@shared/runtime-identity'
 import { queryKeys } from '@/lib/queryKeys'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { ACCENT_HEX, ACCENT_NAMES, accentColor, accentBg } from '../graph/colors'
@@ -171,7 +172,7 @@ import { ACCENT_HEX, ACCENT_NAMES, accentColor, accentBg } from '../graph/colors
 const props = defineProps<{
   roles: Role[]
   agency: Agency
-  projectPath: string
+  scope: ProjectScope
 }>()
 
 const emit = defineEmits<{
@@ -202,7 +203,7 @@ const ICON_MAP: Record<string, ReturnType<typeof markRaw>> = Object.fromEntries(
   ICONS.map(i => [i.name, i.component])
 )
 
-const { models: MODELS } = useModelsQuery()
+const { models: MODELS } = useModelsQuery(() => runtimeOf(props.scope))
 
 function iconComponent(icon: string | undefined) {
   return ICON_MAP[icon ?? 'Layers'] ?? Layers
@@ -245,7 +246,7 @@ async function createAndAdd() {
   creating.value = true
   createError.value = null
   try {
-    await window.agentkeeper.roles.save('project', props.projectPath, {
+    await window.agentkeeper.roles.save(scopeProject(props.scope) ? 'project' : 'global', props.scope, {
       id,
       name,
       description: form.value.description.trim(),
@@ -256,7 +257,7 @@ async function createAndAdd() {
       icon: form.value.icon,
       accent: form.value.accent,
     })
-    await queryClient.invalidateQueries({ queryKey: queryKeys.roles.list(props.projectPath) })
+    await queryClient.invalidateQueries({ queryKey: queryKeys.roles.list(props.scope) })
     emit('add-role', id)
     cancelCreate()
   } catch (e) {

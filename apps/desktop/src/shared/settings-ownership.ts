@@ -10,7 +10,7 @@ export type SettingsOwner = 'runtime' | 'client'
  * runtime's harness configuration behind its back.
  */
 export const SETTINGS_OWNERS = {
-  runtimeConnection: 'client',
+  runtimeConnections: 'client',
   browser: 'client',
   voice: 'client',
   locale: 'client',

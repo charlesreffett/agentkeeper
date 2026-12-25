@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { asc, desc, eq, max } from 'drizzle-orm'
 import type { ProjectRemote, RecentProject } from '../shared/ipc-contract'
-import { detectRemoteSources } from './git'
+import { detectRemoteSources, listRemotes } from './git'
 import { getDb } from './db/index'
 import { appState, projects } from './db/schema'
 import { t } from './translate'
@@ -10,13 +10,24 @@ import { t } from './translate'
 const MAX_RECENT = 20
 
 export async function detectProjectRemotes(projectPath: string): Promise<ProjectRemote[]> {
-  const sources = await detectRemoteSources(projectPath)
-  return sources.map((source) => ({
-    name: source.remote,
-    url: source.url,
-    provider: source.type,
-    repository: source.repo,
-  }))
+  const [remotes, sources] = await Promise.all([listRemotes(projectPath), detectRemoteSources(projectPath)])
+  // Remotes on other hosts have no provider, but still say which copies of a project belong together.
+  return remotes.map(({ name, url }) => {
+    const source = sources.find((candidate) => candidate.remote === name)
+    return { name, url: withoutCredentials(url), ...(source ? { provider: source.type, repository: source.repo } : {}) }
+  })
+}
+
+/** Project lists go to every client, and a token in a remote URL must stay on the machine that uses it. */
+export function withoutCredentials(url: string): string {
+  try {
+    const parsed = new URL(url)
+    if (!/^https?:$/.test(parsed.protocol) || (!parsed.username && !parsed.password)) return url
+    parsed.username = parsed.password = ''
+    return parsed.toString()
+  } catch {
+    return url
+  }
 }
 
 function parseRemotes(value: string): ProjectRemote[] {
@@ -27,7 +38,7 @@ function parseRemotes(value: string): ProjectRemote[] {
       remote && typeof remote === 'object'
       && typeof (remote as ProjectRemote).name === 'string'
       && typeof (remote as ProjectRemote).url === 'string',
-    ))
+    )).map((remote) => ({ ...remote, url: withoutCredentials(remote.url) }))
   } catch {
     return []
   }

@@ -134,6 +134,7 @@
     "plugins.list.title",
     "plugins.source.local",
     "plugins.version",
+    "plugins.view.machine",
     "plugins.workItem.effort",
     "sessions.blocks.image",
     "sessions.composer.message",

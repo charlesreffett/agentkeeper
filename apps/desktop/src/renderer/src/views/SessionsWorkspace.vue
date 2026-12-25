@@ -12,9 +12,10 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 import { useRailShortcuts } from '@/composables/useRailShortcuts'
 import { useSessionStore } from '@/stores/sessions'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
-import { defaultModelFor } from '@/composables/useModelMemory'
+import { generalTarget, openDraft } from '@/lib/newDraft'
+import { isRuntimeRef, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { isGeneralProject } from '@shared/ipc-contract'
-import { useSettingsQuery } from '@/composables/useSettingsQuery'
+import { useRuntimeSettings, useSettingsQuery } from '@/composables/useSettingsQuery'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
 
@@ -71,6 +72,7 @@ function setLeftCollapsed(v: boolean) {
 // ── Session loading ──────────────────────────────────────────────────────────
 
 const { settings } = useSettingsQuery()
+const { settings: runtimeSettings } = useRuntimeSettings(() => (isRuntimeRef(id.value) ? runtimeOf(id.value) : LOCAL_RUNTIME_ID))
 const queryClient = useQueryClient()
 const railSpace = ref<HTMLElement | null>(null)
 
@@ -80,18 +82,18 @@ function roomForSplit() {
 }
 
 watch(() => sessionStore.latestSubagentLaunch, (launch) => {
-  if (settings.value?.sessionOrchestrationEnabled !== true || launch?.sessionId !== id.value) return
+  if (runtimeSettings.value?.sessionOrchestrationEnabled !== true || launch?.sessionId !== id.value) return
   rightPanel.showAutomaticSubagents(launch.sessionId, { canSplit: roomForSplit(), hasRepository: !!repositoryPath.value })
 }, { flush: 'sync' })
 
 watch(() => unifiedSessions.value.filter(child => child.parentSessionId === id.value).map(child => child.localId), (children, previous) => {
-  if (settings.value?.sessionOrchestrationEnabled !== true || !id.value || !previous?.length && !children.length) return
+  if (runtimeSettings.value?.sessionOrchestrationEnabled !== true || !id.value || !previous?.length && !children.length) return
   if (children.some(child => !previous?.includes(child))) {
     rightPanel.showAutomaticSubagents(id.value, { canSplit: roomForSplit(), hasRepository: !!repositoryPath.value })
   }
 })
 
-watch([() => settings.value?.sessionOrchestrationEnabled, () => rightPanel.sessionId], ([enabled]) => {
+watch([() => runtimeSettings.value?.sessionOrchestrationEnabled, () => rightPanel.sessionId], ([enabled]) => {
   if (enabled === false && rightPanel.opened.some((tab) => tab.kind === 'subagents')) rightPanel.closeTab('subagents')
 }, { immediate: true })
 
@@ -102,7 +104,7 @@ watch([() => rightPanel.autoDiffCandidate, id, repositoryPath], async ([candidat
   const source = { kind: 'uncommitted' } as const
   try {
     const options = settings.value ?? await queryClient.fetchQuery({
-      queryKey: queryKeys.settings.app(),
+      queryKey: queryKeys.settings.client(),
       queryFn: () => window.agentkeeper.settings.get(),
     })
     if (stale || options?.autoOpenDiff !== true) return
@@ -125,11 +127,14 @@ const sessionExists = computed(() => !!id.value && !!sessionStore.getSession(id.
 const floating = computed(() => sessionExists.value && rightPanel.focused)
 
 async function ensureSession(localId: string) {
-  if (!localId || sessionStore.getSession(localId)) return
+  if (!isRuntimeRef(localId) || sessionStore.getSession(localId)) return
   loading.value = true
   try {
     const result = await window.agentkeeper.sessions.getByLocalId(localId)
     if (result) sessionStore.openPersisted(result)
+  } catch (error) {
+    // Its server is away and never sent this session, so there is nothing to show yet.
+    console.warn(error)
   } finally {
     loading.value = false
   }
@@ -145,14 +150,7 @@ async function focusDraftForCurrentProject() {
   try {
     // Context is a per-session choice made in the compose header — default a
     // fresh draft to no project (it gets one from the picker when started).
-    const settingsNow = await window.agentkeeper.settings.get()
-    const localId = sessionStore.createOrFocusDraft({
-      projectPath: null,
-      defaultModel: defaultModelFor(settingsNow, settingsNow.harnessId),
-      defaultEffort: settingsNow.defaultEffort,
-      defaultUseWorktree: settingsNow.defaultUseWorktree,
-      defaultHarnessId: settingsNow.harnessId,
-    })
+    const localId = await openDraft(generalTarget())
     void router.replace(`/sessions/${localId}`)
   } finally {
     preparingDraft.value = false
@@ -163,10 +161,6 @@ watch(id, (v) => {
   if (v) void ensureSession(v)
   else void focusDraftForCurrentProject()
 }, { immediate: true })
-
-onMounted(async () => {
-  settings.value = await window.agentkeeper.settings.get()
-})
 
 // When the active session disappears (deleted/terminated elsewhere), fall back
 // to the no-selection welcome state instead of a dead "not found" screen.
@@ -198,7 +192,7 @@ onUnmounted(() => {
     <SessionsSidebar
       :collapsed="leftCollapsed"
       :active-id="id"
-      :session-orchestration-enabled="settings?.sessionOrchestrationEnabled"
+      :session-orchestration-enabled="runtimeSettings?.sessionOrchestrationEnabled"
       @collapse="setLeftCollapsed(true)"
       @expand="setLeftCollapsed(false)"
     />
@@ -211,8 +205,8 @@ onUnmounted(() => {
           v-if="sessionExists"
           :live-id="id"
           :floating="floating"
-          :session-orchestration-enabled="settings?.sessionOrchestrationEnabled"
-          :composer-predictions-enabled="settings?.composerPredictionsEnabled"
+          :session-orchestration-enabled="runtimeSettings?.sessionOrchestrationEnabled"
+          :composer-predictions-enabled="runtimeSettings?.composerPredictionsEnabled"
           :mid-turn-delivery="settings?.midTurnDelivery"
         />
         <div

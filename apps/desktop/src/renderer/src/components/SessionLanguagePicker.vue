@@ -5,9 +5,9 @@ import SessionControlPicker from '@/components/SessionControlPicker.vue'
 import { useSessionLanguage } from '@/composables/useSessionLanguage'
 import { t } from '@/i18n'
 
-defineProps<{ modelValue: ResponseLanguage; disabled?: boolean }>()
+const props = defineProps<{ runtimeId: string; modelValue: ResponseLanguage; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: ResponseLanguage] }>()
-const { languageOptions } = useSessionLanguage()
+const { languageOptions } = useSessionLanguage(() => props.runtimeId)
 </script>
 
 <template>

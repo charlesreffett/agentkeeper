@@ -2,6 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search, Trash2 } from '@/components/icons/app-icons'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { useRuntimesStore } from '@/stores/runtimes'
+import { runtimeOf, scopeRef } from '@shared/runtime-identity'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -26,6 +29,10 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
 const router = useRouter()
 const { unifiedSessions, remove } = useUnifiedSessions()
+const runtimes = useRuntimesStore()
+const scopeOf = (session: UnifiedSession) => scopeRef(runtimeOf(session.localId), session.projectPath)
+// Nothing on a disconnected server can be deleted, so those are not offered.
+const manageable = computed(() => unifiedSessions.value.filter((session) => !session.offline))
 const query = ref('')
 const projectFilter = ref('all')
 const selectedIds = ref(new Set<string>())
@@ -38,9 +45,9 @@ const deleteTargets = ref<UnifiedSession[]>([])
 
 const projects = computed(() => {
   const values = new Map<string, string>()
-  for (const session of unifiedSessions.value) {
-    const key = session.projectPath ?? 'general'
-    values.set(key, session.projectName || t('sessions.general'))
+  for (const session of manageable.value) {
+    const key = scopeOf(session)
+    values.set(key, [session.projectName || t('sessions.general'), runtimes.machineOf(key)].filter(Boolean).join(' · '))
   }
   return [...values.entries()]
     .map(([value, label]) => ({ value, label }))
@@ -49,8 +56,8 @@ const projects = computed(() => {
 
 const visibleSessions = computed(() => {
   const needle = query.value.trim().toLocaleLowerCase()
-  return unifiedSessions.value.filter((session) => {
-    const projectKey = session.projectPath ?? 'general'
+  return manageable.value.filter((session) => {
+    const projectKey = scopeOf(session)
     if (projectFilter.value !== 'all' && projectKey !== projectFilter.value) return false
     if (!needle) return true
     return [session.title, session.projectName, session.branch, session.agencyName]
@@ -59,7 +66,7 @@ const visibleSessions = computed(() => {
 })
 
 const selectedSessions = computed(() =>
-  unifiedSessions.value.filter(session => selectedIds.value.has(session.localId)),
+  manageable.value.filter(session => selectedIds.value.has(session.localId)),
 )
 const allVisibleSelected = computed(() =>
   visibleSessions.value.length > 0
@@ -79,7 +86,7 @@ watch(() => props.open, (open) => {
   deleteTargets.value = []
 })
 
-watch(unifiedSessions, (sessions) => {
+watch(manageable, (sessions) => {
   const validIds = new Set(sessions.map(session => session.localId))
   selectedIds.value = new Set([...selectedIds.value].filter(id => validIds.has(id)))
 })
@@ -219,6 +226,7 @@ async function deleteSelected() {
               <div class="min-w-0 flex-1">
                 <div class="line-clamp-2 text-sm font-medium leading-snug">{{ session.title }}</div>
                 <div class="mt-1 truncate text-xs text-muted-foreground">{{ session.projectName || t('sessions.general') }}</div>
+                <MachineLabel :of="session.localId" />
               </div>
             </div>
             <div class="mt-auto flex items-center gap-2 pt-4 text-xs text-muted-foreground">

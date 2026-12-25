@@ -95,8 +95,8 @@ async function runApp(site, { shots, live }) {
     await window.waitForFunction(() => /^#\/sessions\/.+/.test(location.hash))
     const sessionId = await pinia((repo) => {
       const store = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
-      return store.createOrFocusDraft({ projectPath: repo, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' })
-    }, repo)
+      return store.createOrFocusDraft({ runtimeId: 'local', projectPath: repo, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' })
+    }, `local~${repo}`)
     await window.evaluate((id) => { location.hash = `#/sessions/${id}` }, sessionId)
     const tabs = () => window.evaluate((id) => window.agentkeeper.browser.list(id), sessionId)
     const follow = (url, modifiers = []) => window.evaluate(({ url }) => {
@@ -289,14 +289,14 @@ async function runApp(site, { shots, live }) {
       await address.press('Enter')
       await until(async () => (await tabs())[0].url.includes('set-cookie') && !(await tabs())[0].loading, 'cookie set')
       const seen = await window.evaluate(async (url) => {
-        const same = await window.agentkeeper.browser.open({ sessionLocalId: 'other-a', projectPath: null, url })
+        const same = await window.agentkeeper.browser.open({ sessionLocalId: 'local~other-a', projectPath: null, url })
         return same.id
       }, `${site.url}/cookie`)
       assert.ok(seen)
       await until(() => inPage('/cookie', 'document.body.innerText').then((text) => text.includes('cookie:none')), 'no cookie in another profile')
       assert.deepEqual(await app.evaluate(async ({ session }) => (await session.defaultSession.cookies.get({ name: 'who' })).length), 0)
       assert.equal((await tabs()).length, 1, 'another session\'s tab is not listed here')
-      await window.evaluate(async () => { for (const tab of await window.agentkeeper.browser.list('other-a')) await window.agentkeeper.browser.close(tab.id) })
+      await window.evaluate(async () => { for (const tab of await window.agentkeeper.browser.list('local~other-a')) await window.agentkeeper.browser.close(tab.id) })
     })
 
     await check('a failed load is explained, and leaving the panel hides the page', async () => {
@@ -343,7 +343,7 @@ async function runApp(site, { shots, live }) {
       const id = await window.evaluate(({ repo, url }) => window.agentkeeper.sessions.start({
         projectPath: repo, harnessId: 'claude-code', permissionMode: 'bypassPermissions',
         initialPrompt: `This is an isolated feature check. Use only the browser_* tools from the agentkeeper MCP server. Open ${url}/ , take a snapshot, click the Save button, read the console error it causes, and take a screenshot. Change no files. Finish with the exact console error text.`,
-      }), { repo, url: site.url })
+      }), { repo: `local~${repo}`, url: site.url })
       try {
         await window.evaluate((id) => { location.hash = `#/sessions/${id}` }, id)
         const used = new Set()

@@ -112,7 +112,8 @@
     "noUiPermission": "El proveedor no tiene permiso de interfaz de usuario",
     "viewNotAvailable": "Vista del proveedor no disponible",
     "loadTimeout": "La vista del proveedor no terminó de cargar. Intenta volver a cargarla.",
-    "frameTitle": "Vista del complemento"
+    "frameTitle": "Vista del complemento",
+    "machine": "Equipo"
   },
   "settings": {
     "title": "Configuración de {plugin}",

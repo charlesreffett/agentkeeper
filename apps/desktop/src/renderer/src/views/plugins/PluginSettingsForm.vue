@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import type { PluginManifest } from '@agentkeeper/sdk'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 
-const props = defineProps<{ pluginId: string; manifest: PluginManifest }>()
+const props = defineProps<{ runtimeId: RuntimeId; pluginId: string; manifest: PluginManifest }>()
 const emit = defineEmits<{ close: [] }>()
 
 const schema = computed(() => props.manifest.settings_schema)
@@ -14,7 +15,7 @@ const error = ref<string | null>(null)
 
 onMounted(async () => {
   try {
-    const config = await window.agentkeeper.plugins.getConfig(props.pluginId)
+    const config = await window.agentkeeper.plugins.getConfig(props.runtimeId, props.pluginId)
     if (config && typeof config === 'object') {
       values.value = config as Record<string, unknown>
     }
@@ -28,7 +29,7 @@ async function save() {
   saving.value = true
   error.value = null
   try {
-    await window.agentkeeper.plugins.setConfig(props.pluginId, { ...values.value })
+    await window.agentkeeper.plugins.setConfig(props.runtimeId, props.pluginId, { ...values.value })
     emit('close')
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)

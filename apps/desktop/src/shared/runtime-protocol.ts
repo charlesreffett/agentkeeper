@@ -1,4 +1,4 @@
-import type { Agent, Approval, IPC_CHANNELS, QueuedMessage, Session } from './ipc-contract'
+import type { Agent, Approval, IPC_CHANNELS, QueuedMessage, RuntimeStatus, Session } from './ipc-contract'
 
 type ChannelKey = keyof typeof IPC_CHANNELS
 
@@ -6,7 +6,7 @@ type ChannelKey = keyof typeof IPC_CHANNELS
  * IPC channels the runtime process owns. The desktop main process forwards
  * each one to the runtime as a JSON-RPC request named after the channel, with
  * the renderer's argument list as params, so `AgentKeeperApi` stays the only
- * request contract.
+ * request contract. `main/runtime-routes.ts` says which runtime a call goes to.
  */
 export const RUNTIME_CHANNEL_KEYS = [
   'workflowsInspect',
@@ -295,3 +295,6 @@ export interface RuntimeSnapshot {
 }
 
 export type { RuntimeStatus, RuntimeStatusState } from './ipc-contract'
+
+/** What one connection reports about itself; the connection manager adds the runtime id. */
+export type HostStatus = Omit<RuntimeStatus, 'runtimeId'>

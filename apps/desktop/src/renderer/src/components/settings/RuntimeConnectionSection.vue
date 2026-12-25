@@ -1,103 +1,142 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
+import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
-import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
+import { Switch } from '@/components/ui/switch'
+import { Pencil, Plus, RefreshCw, X } from '@/components/icons/app-icons'
+import { useRuntimeConnections } from '@/composables/useRuntimes'
+import { ipcErrorMessage } from '@/lib/ipcError'
 import { runtimeFailureText } from '@/lib/runtimeFailure'
+import { useRuntimesStore } from '@/stores/runtimes'
+import type { RuntimeInfo } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const { info, retry, retrying, setConnection, switching, error } = useRuntimeConnection()
+const runtimes = useRuntimesStore()
+const { save, remove, setEnabled, reconnect } = useRuntimeConnections()
 
-const mode = ref<'local' | 'ssh'>('local')
-const target = ref('')
-const profile = ref('')
-const remoteCommand = ref('')
+interface Form { id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string; environment: boolean }
+const form = ref<Form | null>(null)
+const formError = ref<string | null>(null)
+const FIELDS = ['name', 'target', 'profile', 'remoteCommand'] as const
+// The rest of an environment's connection comes from the runtime that manages it.
+const fields = computed(() => (form.value?.environment ? (['name'] as const) : FIELDS))
+const saving = save.isPending
+const canSave = computed(() => !!form.value?.target.trim() && !saving.value)
 
-watch(info, (value) => {
-  if (!value) return
-  const connection = value.connection
-  mode.value = connection.kind
-  if (connection.kind === 'ssh') {
-    target.value = connection.target
-    profile.value = connection.profile ?? ''
-    remoteCommand.value = connection.remoteCommand ?? ''
+function edit(runtime: RuntimeInfo | null) {
+  const connection = runtime?.connection
+  form.value = {
+    id: runtime?.id ?? null,
+    name: connection?.name ?? '',
+    target: connection?.target ?? '',
+    profile: connection?.profile ?? '',
+    remoteCommand: connection?.remoteCommand ?? '',
+    environment: !!connection?.environment,
   }
-}, { immediate: true })
+  formError.value = null
+}
 
-const stateLabel = computed(() => {
-  switch (info.value?.state) {
-    case 'connected': case 'resynced': return t('settings.runtime.stateConnected')
+async function submit() {
+  if (!form.value || !canSave.value) return
+  const { id, target, ...optional } = form.value
+  const input = { target: target.trim() } as { target: string; name?: string; profile?: string; remoteCommand?: string }
+  for (const key of ['name', 'profile', 'remoteCommand'] as const) if (optional[key].trim()) input[key] = optional[key].trim()
+  formError.value = null
+  try {
+    await save.mutateAsync({ id, input })
+    form.value = null
+  } catch (error) {
+    formError.value = ipcErrorMessage(error)
+  }
+}
+
+async function run(action: Promise<unknown>) {
+  try { await action } catch (error) { toast.error(ipcErrorMessage(error)) }
+}
+
+function removeRuntime(runtime: RuntimeInfo) {
+  if (!window.confirm(t('settings.runtime.confirmRemove', { label: runtime.label }))) return
+  if (form.value?.id === runtime.id) form.value = null
+  void run(remove.mutateAsync(runtime.id))
+}
+
+function stateLabel(runtime: RuntimeInfo): string {
+  switch (runtime.state) {
+    case 'connected': return t('settings.runtime.stateConnected')
     case 'reconnecting': case 'restarting': return t('settings.runtime.stateReconnecting')
     case 'failed': return t('settings.runtime.stateFailed')
+    case 'disabled': return t('settings.runtime.stateDisabled')
     default: return t('settings.runtime.stateConnecting')
   }
-})
-
-const connected = computed(() => info.value?.state === 'connected' || info.value?.state === 'resynced')
-const errorText = computed(() => (error.value instanceof Error ? error.value.message : null) ?? info.value?.error ?? null)
-
-async function connect(): Promise<void> {
-  if (mode.value === 'local') {
-    await setConnection({ kind: 'local' }).catch(() => {})
-    return
-  }
-  await setConnection({
-    kind: 'ssh',
-    target: target.value.trim(),
-    ...(profile.value.trim() ? { profile: profile.value.trim() } : {}),
-    ...(remoteCommand.value.trim() ? { remoteCommand: remoteCommand.value.trim() } : {}),
-  }).catch(() => {})
 }
+
+const dotClass = (runtime: RuntimeInfo) =>
+  ({ connected: 'bg-emerald-500', failed: 'bg-destructive', disabled: 'bg-muted-foreground/40' } as Record<string, string>)[runtime.state] ?? 'bg-amber-500'
 </script>
 
 <template>
   <section class="space-y-3" aria-labelledby="runtime-connection-heading" data-testid="runtime-connection">
-    <h2 id="runtime-connection-heading" class="text-sm font-semibold" :data-setting-key="'settings.runtime.title'">{{ t('settings.runtime.title') }}</h2>
-    <p class="text-xs text-muted-foreground">{{ t('settings.runtime.description') }}</p>
-    <div class="divide-y rounded-lg border">
-      <div v-if="info" class="flex items-start gap-3 px-4 py-3">
-        <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="connected ? 'bg-emerald-500' : info.state === 'failed' ? 'bg-destructive' : 'bg-amber-500'" aria-hidden="true" />
-        <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium" data-testid="runtime-connection-label">{{ info.state === 'connected' || info.state === 'resynced' ? t('settings.runtime.current', { label: info.label }) : info.label }}</span>
-          <span class="mt-0.5 block text-xs text-muted-foreground">
-            {{ stateLabel }}<template v-if="info.runtime"> · {{ t('settings.runtime.details', { owner: info.runtime.owner, host: info.runtime.host, profile: info.runtime.profile, version: info.runtime.version }) }}</template>
-          </span>
-          <span v-if="info.failure" class="mt-1 block text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(info.failure) }}</span>
-          <span v-if="errorText && !connected" class="mt-1 block break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ errorText }}</span>
-          <span v-if="info.outdated" class="mt-1 block text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
-            <span class="block font-medium">{{ t('settings.runtime.outdatedTitle') }}</span>
-            {{ t('settings.runtime.outdatedDetail', { version: info.runtime?.version ?? '?', app: info.outdated.appVersion }) }}
-            <template v-if="info.outdated.missing">{{ t('settings.runtime.outdatedMissing', { count: info.outdated.missing.length }) }}</template>
-          </span>
-        </span>
-        <Button v-if="info.state === 'failed' || info.state === 'reconnecting'" size="sm" variant="outline" :disabled="retrying" data-testid="runtime-retry" @click="retry()">
-          {{ t('settings.runtime.retry') }}
-        </Button>
+    <div class="flex items-end justify-between gap-4">
+      <div>
+        <h2 id="runtime-connection-heading" class="text-sm font-semibold" :data-setting-key="'settings.runtime.title'">{{ t('settings.runtime.title') }}</h2>
+        <p class="mt-1 text-xs text-muted-foreground">{{ t('settings.runtime.description') }}</p>
       </div>
-      <fieldset class="space-y-3 px-4 py-3">
-        <legend class="sr-only">{{ t('settings.runtime.title') }}</legend>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="mode" type="radio" value="local" name="runtime-mode" data-testid="runtime-mode-local" />
-          {{ t('settings.runtime.local') }}
-        </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="mode" type="radio" value="ssh" name="runtime-mode" data-testid="runtime-mode-ssh" />
-          {{ t('settings.runtime.ssh') }}
-        </label>
-        <div v-if="mode === 'ssh'" class="grid gap-2 sm:grid-cols-[10rem_1fr] sm:items-center">
-          <label for="runtime-target" class="text-xs font-medium">{{ t('settings.runtime.target') }}</label>
-          <input id="runtime-target" v-model="target" data-testid="runtime-target" type="text" spellcheck="false" autocomplete="off" :placeholder="t('settings.runtime.targetPlaceholder')" class="rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-          <label for="runtime-profile" class="text-xs font-medium">{{ t('settings.runtime.profile') }}</label>
-          <input id="runtime-profile" v-model="profile" data-testid="runtime-profile" type="text" spellcheck="false" autocomplete="off" :placeholder="t('settings.runtime.profilePlaceholder')" class="rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-          <label for="runtime-command" class="text-xs font-medium">{{ t('settings.runtime.remoteCommand') }}</label>
-          <input id="runtime-command" v-model="remoteCommand" data-testid="runtime-command" type="text" spellcheck="false" autocomplete="off" :placeholder="t('settings.runtime.remoteCommandPlaceholder')" class="rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-        </div>
-        <div class="flex items-center gap-3">
-          <Button size="sm" :disabled="switching || (mode === 'ssh' && !target.trim())" data-testid="runtime-connect" @click="connect">
-            {{ mode === 'ssh' ? t('settings.runtime.connect') : t('settings.runtime.useLocal') }}
-          </Button>
-          <span class="text-xs text-muted-foreground">{{ t('settings.runtime.switchNote') }}</span>
-        </div>
-      </fieldset>
+      <Button v-if="!form" size="sm" variant="outline" class="shrink-0 gap-1.5" data-testid="runtime-add" @click="edit(null)"><Plus class="size-3.5" />{{ t('settings.runtime.add') }}</Button>
     </div>
+
+    <ul class="divide-y rounded-lg border">
+      <li v-for="runtime in runtimes.list" :key="runtime.id" class="flex items-start gap-3 px-4 py-3" data-testid="runtime-row" :data-runtime-id="runtime.id" :data-state="runtime.state">
+        <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="dotClass(runtime)" aria-hidden="true" />
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-medium" data-testid="runtime-label">{{ runtime.label }}</p>
+          <p class="mt-0.5 text-xs text-muted-foreground" role="status">
+            {{ stateLabel(runtime) }}<template v-if="runtime.runtime"> · {{ t('settings.runtime.details', { owner: runtime.runtime.owner, host: runtime.runtime.host, profile: runtime.runtime.profile, version: runtime.runtime.version }) }}</template>
+          </p>
+          <p v-if="runtime.failure" class="mt-1 text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(runtime.failure) }}</p>
+          <p v-if="runtime.error && runtime.state !== 'connected'" class="mt-1 break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ runtime.error }}</p>
+          <div v-if="runtime.outdated" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
+            <p class="font-medium">{{ t('settings.runtime.outdatedTitle', { label: runtime.label }) }}</p>
+            <p>
+              {{ t('settings.runtime.outdatedDetail', { version: runtime.runtime?.version ?? '?', app: runtime.outdated.appVersion }) }}
+              <template v-if="runtime.outdated.missing">{{ t('settings.runtime.outdatedMissing', { count: runtime.outdated.missing.length }) }}</template>
+            </p>
+          </div>
+        </div>
+        <div v-if="runtime.connection" class="flex shrink-0 items-center gap-1">
+          <Button v-if="runtime.state === 'failed' || runtime.state === 'reconnecting'" size="icon" variant="ghost" class="size-7" data-testid="runtime-retry" :title="t('settings.runtime.retry')" :aria-label="t('settings.runtime.retry')" @click="run(reconnect.mutateAsync(runtime.id))"><RefreshCw class="size-3.5" /></Button>
+          <Button size="icon" variant="ghost" class="size-7" data-testid="runtime-edit" :title="t('settings.runtime.edit', { label: runtime.label })" :aria-label="t('settings.runtime.edit', { label: runtime.label })" @click="edit(runtime)"><Pencil class="size-3.5" /></Button>
+          <Button size="icon" variant="ghost" class="size-7 hover:text-destructive" data-testid="runtime-remove" :title="t('settings.runtime.remove', { label: runtime.label })" :aria-label="t('settings.runtime.remove', { label: runtime.label })" @click="removeRuntime(runtime)"><X class="size-3.5" /></Button>
+          <Switch class="ml-1" data-testid="runtime-enabled" :model-value="runtime.connection.enabled" :aria-label="t('settings.runtime.enabled', { label: runtime.label })" @update:model-value="(enabled: boolean) => run(setEnabled.mutateAsync({ id: runtime.id, enabled }))" />
+        </div>
+      </li>
+    </ul>
+
+    <form v-if="form" class="space-y-3 rounded-lg border p-4" data-testid="runtime-form" @submit.prevent="submit">
+      <h3 class="text-sm font-medium">{{ form.id ? t('settings.runtime.editTitle') : t('settings.runtime.addTitle') }}</h3>
+      <div class="grid gap-2 sm:grid-cols-[10rem_1fr] sm:items-center">
+        <template v-for="field in fields" :key="field">
+          <label :for="`runtime-${field}`" class="text-xs font-medium">{{ t(`settings.runtime.${field}`) }}</label>
+          <input
+            :id="`runtime-${field}`"
+            v-model="form[field]"
+            :data-testid="`runtime-${field}`"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            :required="field === 'target'"
+            :placeholder="t(`settings.runtime.${field}Placeholder`)"
+            class="rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            :class="field !== 'name' && 'font-mono'"
+          />
+        </template>
+      </div>
+      <p v-if="formError" class="text-xs text-destructive" role="alert" data-testid="runtime-form-error">{{ formError }}</p>
+      <div class="flex items-center gap-2">
+        <Button type="submit" size="sm" :disabled="!canSave" data-testid="runtime-save">{{ form.id ? t('common.action.save') : t('settings.runtime.connect') }}</Button>
+        <Button type="button" size="sm" variant="ghost" @click="form = null">{{ t('common.action.cancel') }}</Button>
+        <span v-if="!form.environment" class="text-xs text-muted-foreground">{{ t('settings.runtime.addNote') }}</span>
+      </div>
+    </form>
   </section>
 </template>

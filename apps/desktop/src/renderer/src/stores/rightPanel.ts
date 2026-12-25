@@ -5,6 +5,7 @@ import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
 import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, openSubagentsTab, parseRails, serializeRails, paneDropTargets, type PaneRegion, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
 import { parsePlacement, type ChatPlacement } from '@/lib/floatingChat'
+import { isRuntimeRef, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { useSessionStore } from './sessions'
 import { useUIContributionsStore } from './uiContributions'
 
@@ -18,6 +19,8 @@ function read(key: string): string | null {
 function write(key: string, value: string): void {
   try { localStorage.setItem(key, value) } catch { /* The panel still works, it just won't be remembered. */ }
 }
+
+const runtimeOfSession = (id: string | null) => (isRuntimeRef(id) ? runtimeOf(id) : LOCAL_RUNTIME_ID)
 
 type FileDiffSource = 'branch' | 'uncommitted'
 
@@ -79,8 +82,9 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   }
 
   const open = computed({ get: () => rail.value.open, set: (value) => manual({ open: value }) })
-  const closedPluginTabs = computed(() => contributions.sessionTabs.filter(entry => rail.value.closedPluginTabs?.includes(entry.tabId)))
-  const pluginTabs = computed(() => contributions.sessionTabs.filter(entry => !rail.value.closedPluginTabs?.includes(entry.tabId)))
+  const sessionTabs = computed(() => contributions.sessionTabs(runtimeOfSession(sessionId.value)))
+  const closedPluginTabs = computed(() => sessionTabs.value.filter(entry => rail.value.closedPluginTabs?.includes(entry.tabId)))
+  const pluginTabs = computed(() => sessionTabs.value.filter(entry => !rail.value.closedPluginTabs?.includes(entry.tabId)))
 
   const activeTab = computed({
     get: () => {
@@ -92,7 +96,7 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   const paneIds = computed(() => (rail.value.panes ?? []).filter(id => !isPluginTabId(id) || pluginTabs.value.some(tab => tab.tabId === id)))
   function regionPanesOf(state: SessionRail, region: PaneRegion) {
     return (state.panes ?? []).filter(id => (state.paneRegions?.[id] ?? 'side-top') === region
-      && (!isPluginTabId(id) || (!state.closedPluginTabs?.includes(id) && contributions.sessionTabs.some(tab => tab.tabId === id))))
+      && (!isPluginTabId(id) || (!state.closedPluginTabs?.includes(id) && sessionTabs.value.some(tab => tab.tabId === id))))
   }
   function selectionOf(state: SessionRail, region: PaneRegion) {
     const ids = regionPanesOf(state, region)

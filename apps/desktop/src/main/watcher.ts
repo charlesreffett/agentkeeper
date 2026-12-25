@@ -1,3 +1,4 @@
+import { LOCAL_RUNTIME_ID, runtimeRef } from '../shared/runtime-identity'
 import chokidar, { type FSWatcher } from 'chokidar'
 import { webContents } from 'electron'
 import path from 'node:path'
@@ -113,7 +114,7 @@ function scheduleGitEmit(projectPath: string): void {
   if (entry.gitDebounceTimer !== null) clearTimeout(entry.gitDebounceTimer)
   entry.gitDebounceTimer = setTimeout(() => {
     entry.gitDebounceTimer = null
-    emitToSubscribers(entry, IPC_CHANNELS.gitStatusChanged, { projectPath } as GitStatusChangedEvent)
+    emitToSubscribers(entry, IPC_CHANNELS.gitStatusChanged, { projectPath: runtimeRef(LOCAL_RUNTIME_ID, projectPath) } as GitStatusChangedEvent)
   }, 250)
 }
 
@@ -123,7 +124,7 @@ function scheduleBranchEmit(projectPath: string): void {
   if (entry.branchDebounceTimer !== null) clearTimeout(entry.branchDebounceTimer)
   entry.branchDebounceTimer = setTimeout(() => {
     entry.branchDebounceTimer = null
-    emitToSubscribers(entry, IPC_CHANNELS.gitBranchChanged, { projectPath } as GitBranchChangedEvent)
+    emitToSubscribers(entry, IPC_CHANNELS.gitBranchChanged, { projectPath: runtimeRef(LOCAL_RUNTIME_ID, projectPath) } as GitBranchChangedEvent)
   }, 250)
 }
 
@@ -134,7 +135,7 @@ function scheduleFsEmit(projectPath: string): void {
   entry.fsDebounceTimer = setTimeout(() => {
     entry.fsDebounceTimer = null
     invalidateFileList(projectPath)
-    emitToSubscribers(entry, IPC_CHANNELS.fsChanged, { projectPath } as FsChangedEvent)
+    emitToSubscribers(entry, IPC_CHANNELS.fsChanged, { projectPath: runtimeRef(LOCAL_RUNTIME_ID, projectPath) } as FsChangedEvent)
   }, 400)
 }
 

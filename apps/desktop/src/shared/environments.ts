@@ -225,6 +225,7 @@ export interface CreateEnvironmentInput {
 /** What a client needs to open an ordinary SSH runtime connection to an environment. */
 export interface EnvironmentConnectionTarget {
   id: string
+  name: string
   ssh: EnvironmentSsh
   remoteCommand: string
 }

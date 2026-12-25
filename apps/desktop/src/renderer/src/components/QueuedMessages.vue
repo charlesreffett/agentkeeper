@@ -5,6 +5,7 @@ import { useSessionStore } from '@/stores/sessions'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
 import { useHarnessList } from '@/composables/useHarness'
 import type { QueuedMessage } from '@shared/ipc-contract'
+import { runtimeOf } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
 const props = defineProps<{
@@ -13,13 +14,13 @@ const props = defineProps<{
 }>()
 
 const store = useSessionStore()
-const { capabilities } = useHarnessCapabilities()
-const { data: harnesses } = useHarnessList()
+const { capabilities } = useHarnessCapabilities(() => runtimeOf(props.sessionId))
+const { data: harnesses } = useHarnessList(() => runtimeOf(props.sessionId))
 
 const messages = computed(() => store.queuedFor(props.sessionId))
 const hasHeld = computed(() => messages.value.some((m) => m.state === 'held'))
 
-watch(() => props.sessionId, (id) => { void store.loadQueued(id) }, { immediate: true })
+watch(() => props.sessionId, (id) => { void store.loadQueued(id).catch(() => {}) }, { immediate: true })
 
 const pendingLabel = computed(() => {
   if (capabilities(props.harnessId ?? undefined)?.inputDelivery !== 'next-step') return t('sessions.queue.afterTurn')

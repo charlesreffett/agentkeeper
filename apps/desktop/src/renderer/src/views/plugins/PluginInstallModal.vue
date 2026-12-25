@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PluginManifest } from '@agentkeeper/sdk'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import { usePluginPlacement } from '@/composables/usePluginPlacement'
 import { permissionLabel } from './plugin-permissions'
@@ -13,12 +14,13 @@ import {
   SheetFooter,
 } from '@/components/ui/sheet'
 
-defineProps<{
+const props = defineProps<{
+  runtimeId: RuntimeId
   open: boolean
   manifest: PluginManifest
 }>()
 
-const { describePlacement } = usePluginPlacement()
+const { describePlacement } = usePluginPlacement(() => props.runtimeId)
 
 const emit = defineEmits<{
   'update:open': [value: boolean]

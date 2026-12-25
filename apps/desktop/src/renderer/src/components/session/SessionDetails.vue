@@ -9,6 +9,7 @@ import TokenBreakdownPopover from './TokenBreakdownPopover.vue'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { jobDisplayState, useSessionActivity } from '@/composables/usePlanJobs'
 import { useChangedFiles, useSessionWorkItem } from '@/composables/useSessionDetails'
+import { runtimeOf } from '@shared/runtime-identity'
 import { agentName } from '@/lib/agentName'
 import { formatCost, formatRelativeTime } from '@/lib/format'
 import { isPlanInterrupted, numstatPath, reconnectableAgents } from '@/lib/sessionDetails'
@@ -26,7 +27,7 @@ const router = useRouter()
 const agent = computed(() =>
   props.session.agents.find(a => a.localId === props.agentId) ?? props.session.agents.find(a => a.isEntryPoint) ?? null)
 // Scope labels to the harness, or another harness's model resolves to the Claude default.
-const { resolvedLabelFor } = useModelsQuery(() => props.session.harnessId)
+const { resolvedLabelFor } = useModelsQuery(() => runtimeOf(props.session.localId), () => props.session.harnessId)
 
 const turnCount = computed(() => store.sessionTurns[props.session.localId] ?? 0)
 const totals = computed(() => store.sessionTokens[props.session.localId])

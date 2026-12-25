@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { runtimeOf } from '@shared/runtime-identity'
 import { toast } from 'vue-sonner'
 import { readAgentEvents } from '@shared/transcript-history'
 import { t } from '@/i18n'
+import { useRuntimesStore } from './runtimes'
 import { useSessionStore } from './sessions'
 import { useTerminalStore } from './terminalStore'
 import { useRightPanelStore } from './rightPanel'
@@ -13,6 +15,7 @@ export const useTerminalSessions = defineStore('terminalSessions', () => {
   const owners = ref<Owner[]>([])
   const pending = ref(new Set<string>())
   const sessions = useSessionStore()
+  const runtimes = useRuntimesStore()
   const tabs = useTerminalStore()
   const rail = useRightPanelStore()
   let revision = 0
@@ -50,8 +53,15 @@ export const useTerminalSessions = defineStore('terminalSessions', () => {
   // Main owns the PTY. Reconcile after a reload and when the CLI exits on its own.
   async function sync() {
     const ticket = ++revision
-    const current = await window.agentkeeper.sessions.terminalOwners()
+    const answers = await Promise.all(runtimes.connected.map(async ({ id }) =>
+      ({ id, owners: await window.agentkeeper.sessions.terminalOwners(id).catch(() => null) })))
     if (ticket !== revision) return
+    // A runtime that did not answer still owns the terminals it had.
+    const answered = new Set(answers.filter(a => a.owners).map(a => a.id))
+    const current = [
+      ...owners.value.filter(o => !answered.has(runtimeOf(o.sessionId)) && runtimes.byId.has(runtimeOf(o.sessionId))),
+      ...answers.flatMap(a => a.owners ?? []),
+    ]
     const ended = owners.value.filter(o => !current.some(c => c.id === o.id))
     owners.value = current
     await Promise.all(ended.map(async o => {

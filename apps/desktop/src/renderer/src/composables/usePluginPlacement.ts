@@ -1,13 +1,15 @@
-import { computed } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { pluginBackendPlacement, type PluginManifest } from '@agentkeeper/sdk'
 import type { PluginRecord } from '@shared/ipc-contract'
 import { t } from '@/i18n'
-import { useRuntimeConnection } from './useRuntimeConnection'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
+import { useRuntimesStore } from '@/stores/runtimes'
 
 /** Says where a plugin's backend runs, in terms of the machines the user knows. */
-export function usePluginPlacement() {
-  const { info, isRemote } = useRuntimeConnection()
-  const runtime = computed(() => info.value?.label ?? '')
+export function usePluginPlacement(runtimeId: MaybeRefOrGetter<RuntimeId>) {
+  const runtimes = useRuntimesStore()
+  const isRemote = computed(() => toValue(runtimeId) !== LOCAL_RUNTIME_ID)
+  const runtime = computed(() => runtimes.labelOf(toValue(runtimeId)))
 
   function describePlacement(manifest: Pick<PluginManifest, 'backend_placement'>): string {
     const placement = pluginBackendPlacement(manifest)

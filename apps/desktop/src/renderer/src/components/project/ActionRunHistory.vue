@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { formatters, t } from '@/i18n'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useTerminalStore } from '@/stores/terminalStore'
 import type { ActionRun } from '@shared/ipc-contract'
 import { stripAnsi } from '@shared/project-config'
+import { displayPath, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { openBrowserTab } from '@/composables/useBrowserTabs'
 import RunPortMenu from './RunPortMenu.vue'
-import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
 import { isLiveRun, useActionRuns, useProjectActionMutations } from '@/composables/useProjectActions'
 
 const props = defineProps<{ projectPath: string; worktreePath: string; sessionLocalId: string }>()
@@ -16,7 +16,7 @@ const open = defineModel<boolean>('open', { required: true })
 const { runs, isLoading } = useActionRuns(() => props.worktreePath)
 const { cancel, run: retry } = useProjectActionMutations()
 const terminalStore = useTerminalStore()
-const { isRemote } = useRuntimeConnection()
+const runtimeId = computed(() => runtimeOf(props.sessionLocalId))
 const expanded = ref<string | null>(null)
 
 // Task output streams here between run-changed events, which carry the tail only at the end.
@@ -54,7 +54,7 @@ const statusClass: Record<ActionRun['status'], string> = {
     <SheetContent side="right" class="flex w-[36rem] max-w-full flex-col gap-0 p-0 sm:max-w-[36rem]">
       <SheetHeader class="border-b border-border p-4">
         <SheetTitle>{{ t('projectActions.history.title') }}</SheetTitle>
-        <SheetDescription class="font-mono text-xs truncate">{{ worktreePath }}</SheetDescription>
+        <SheetDescription class="font-mono text-xs truncate">{{ displayPath(worktreePath) }}</SheetDescription>
       </SheetHeader>
       <div class="flex-1 overflow-y-auto p-3">
         <p v-if="!isLoading && !runs.length" class="p-3 text-sm text-muted-foreground">{{ t('projectActions.history.empty') }}</p>
@@ -79,7 +79,7 @@ const statusClass: Record<ActionRun['status'], string> = {
               <div class="flex flex-wrap gap-2">
                 <button v-if="!isLiveRun(run)" class="rounded border border-border px-2 py-0.5 hover:bg-muted" :disabled="retry.isPending.value" @click="retry.mutate({ projectPath, worktreePath, actionId: run.actionId })">{{ t('projectActions.history.retry') }}</button>
                 <a v-if="run.url && isLiveRun(run)" :href="run.url" @click.prevent="openBrowserTab({ localId: sessionLocalId, projectPath }, run.url!, true)" class="font-mono text-primary hover:underline">{{ run.url }}</a>
-                <RunPortMenu v-if="run.url && isLiveRun(run) && isRemote" :url="run.url" />
+                <RunPortMenu v-if="run.url && isLiveRun(run) && runtimeId !== LOCAL_RUNTIME_ID" :url="run.url" :runtime-id="runtimeId" />
                 <button
                   v-if="run.terminalId"
                   class="rounded border border-border px-2 py-0.5 hover:bg-muted"

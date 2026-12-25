@@ -478,7 +478,7 @@ export class EnvironmentManager {
     const record = this.require(id)
     if (record.operation) throw new Error(t('environments.errors.busy'))
     if (record.state !== 'ready' || !record.ssh || !record.remoteCommand) throw new Error(t('environments.errors.notReady'))
-    return { id, ssh: record.ssh, remoteCommand: record.remoteCommand }
+    return { id, name: record.name, ssh: record.ssh, remoteCommand: record.remoteCommand }
   }
 
   // ─── Orphans ───────────────────────────────────────────────────────────────

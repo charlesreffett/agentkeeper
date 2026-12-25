@@ -1,9 +1,9 @@
 import { checkCompatibility, RPC_ERRORS, RpcError, type RuntimeClient } from '@agentkeeper/runtime'
 import { RUNTIME_METHOD_CONTRACT } from '../shared/runtime-contract'
-import type { RuntimeConnectionInfo } from '../shared/ipc-contract'
+import type { RuntimeInfo } from '../shared/ipc-contract'
 import { RuntimeMethodMissingError } from './runtime-link'
 
-export function outdatedRuntime(client: Pick<RuntimeClient, 'server'>, appVersion: string): RuntimeConnectionInfo['outdated'] {
+export function outdatedRuntime(client: Pick<RuntimeClient, 'server'>, appVersion: string): RuntimeInfo['outdated'] {
   if (!client.server) return undefined
   const { outdated, missing } = checkCompatibility(client.server, RUNTIME_METHOD_CONTRACT)
   return outdated ? { appVersion, missing } : undefined

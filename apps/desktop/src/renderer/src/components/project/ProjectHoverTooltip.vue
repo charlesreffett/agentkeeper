@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Folder, MessageCircle } from '@/components/icons/app-icons'
+import MachineLabel from '@/components/MachineLabel.vue'
 import { formatters, t } from '@/i18n'
+import { displayPath } from '@shared/runtime-identity'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 defineProps<{
-  project: { name: string; path: string }
+  project: { name: string; path: string; members: { path: string }[] }
   sessionCount: number
   disabled?: boolean
 }>()
@@ -28,7 +30,10 @@ defineProps<{
           </div>
         </div>
         <div class="border-t border-border px-3 py-2 text-xs font-mono text-muted-foreground break-all">
-          {{ project.path }}
+          <div v-for="path in project.members.length ? project.members.map((member) => member.path) : [project.path]" :key="path">
+            {{ displayPath(path) }}
+            <MachineLabel :of="path" class="font-sans" />
+          </div>
         </div>
       </TooltipContent>
     </Tooltip>

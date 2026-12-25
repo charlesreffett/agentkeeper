@@ -15,7 +15,7 @@ import {
 import type { DeviceScope } from '../../shared/ipc-contract'
 import { parseProjectConfigText } from '../../shared/project-config'
 import { buildProjectConfig } from '../project-config'
-import { normalizeRuntimeConnection } from '../settings-normalize'
+import { normalizeSshConnection } from '../settings-normalize'
 import { sshArgs } from '../runtime-ssh'
 import { callDeviceMethod, setDeviceRuntimeHandlers } from '../remote/device-methods'
 import { environmentConnection } from './connection'
@@ -158,18 +158,21 @@ describe('pinned ssh access', () => {
     expect(fs.statSync(path.join(dir, 'id_ed25519')).mode & 0o777).toBe(0o600)
   })
 
-  it('becomes an ordinary connection that survives the settings check', () => {
-    const connection = environmentConnection({ id: ID, ssh: { ...SSH, identity: 'agentkeeper', profile: 'work' }, remoteCommand: '~/x/agentkeeperd' })
-    expect(normalizeRuntimeConnection(connection)).toEqual(connection)
+  it('becomes a saved connection that survives the settings check', () => {
+    const connection = environmentConnection({ id: ID, name: 'box', ssh: { ...SSH, identity: 'agentkeeper', profile: 'work' }, remoteCommand: '~/x/agentkeeperd' }, 'local')
+    expect(normalizeSshConnection(connection)).toEqual(connection)
     const args = sshArgs(connection, dir)
     expect(args.join(' ')).toContain('StrictHostKeyChecking=yes')
     expect(args.slice(args.indexOf('--'))).toEqual(['--', 'ssh://dev@127.0.0.1:2200', '~/x/agentkeeperd', 'connect', '--stdio', '--profile', 'work'])
-    expect(sshArgs({ kind: 'ssh', target: 'a@b' }).join(' ')).not.toContain('KnownHosts')
+    expect(sshArgs({ target: 'a@b' }).join(' ')).not.toContain('KnownHosts')
   })
 
   it('never drops the pin from a damaged setting', () => {
-    expect(normalizeRuntimeConnection({ kind: 'ssh', target: 'a@b', environment: { id: 'x', identity: 'user' } })).toEqual({ kind: 'local' })
-    expect(normalizeRuntimeConnection({ kind: 'ssh', target: 'a@b', environment: null })).toEqual({ kind: 'local' })
+    const environment = { id: ID, identity: 'user', managedBy: 'local' }
+    expect(normalizeSshConnection({ target: 'a@b', environment })).toEqual({ target: 'a@b', environment })
+    for (const damaged of [null, { ...environment, id: 'x' }, { ...environment, identity: 'x' }, { ...environment, managedBy: 'x' }]) {
+      expect(normalizeSshConnection({ target: 'a@b', environment: damaged })).toBeNull()
+    }
   })
 })
 

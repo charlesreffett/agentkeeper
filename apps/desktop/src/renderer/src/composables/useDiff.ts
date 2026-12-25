@@ -14,5 +14,5 @@ export function useDiffCommits(worktree: MaybeRefOrGetter<string>) {
 
 export function useRevertTurn(worktree: MaybeRefOrGetter<string>) {
   const client = useQueryClient()
-  return useMutation({ mutationFn: ({ agent, turn }: { agent: string; turn: number }) => window.agentkeeper.diffs.revert(toValue(worktree), agent, turn), onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.diffs.all() }) })
+  return useMutation({ mutationFn: ({ agent, turn }: { agent: string; turn: number }) => window.agentkeeper.diffs.revert(toValue(worktree), agent, turn), onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.diffs.all(toValue(worktree)) }) })
 }

@@ -5,6 +5,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { useSessionStore } from '@/stores/sessions'
 import { usePricingQuery } from '@/composables/usePricingQuery'
 import { useModelsQuery } from '@/composables/useModelsQuery'
+import { runtimeOf } from '@shared/runtime-identity'
 import { formatCost } from '@/lib/format'
 import { formatters, t } from '@/i18n'
 
@@ -14,8 +15,8 @@ const props = defineProps<{
 }>()
 
 const store = useSessionStore()
-const { estimateBreakdown } = usePricingQuery()
-const { resolvedLabelFor } = useModelsQuery(() => store.getSession(props.sessionId)?.harnessId)
+const { estimateBreakdown } = usePricingQuery(() => runtimeOf(props.sessionId))
+const { resolvedLabelFor } = useModelsQuery(() => runtimeOf(props.sessionId), () => store.getSession(props.sessionId)?.harnessId)
 
 const tokenData = computed(() => store.sessionTokens[props.sessionId])
 const session = computed(() => store.getSession(props.sessionId))

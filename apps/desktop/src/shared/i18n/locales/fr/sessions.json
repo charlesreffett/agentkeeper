@@ -70,7 +70,8 @@
       "firstMessage": "Saisissez le premier message pour démarrer la session…",
       "waiting": "En attente du démarrage de la session…",
       "ended": "Session terminée",
-      "interrupted": "Envoyez un message pour continuer, ou terminez la session"
+      "interrupted": "Envoyez un message pour continuer, ou terminez la session",
+      "offline": "En attente de la reconnexion de la machine"
     },
     "agenciesUnsupported": "agences non prises en charge par {harness}",
     "permissionPolicy": "Politique d’autorisation",
@@ -78,7 +79,8 @@
     "notFound": "Session introuvable.",
     "dismiss": "Ignorer",
     "messagesRemoved": "{count} message supprimé. | {count} messages supprimés.",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "offline": "{machine} est déconnecté. Vous voyez le dernier état connu de cette session ; elle peut continuer à s’exécuter là-bas."
   },
   "context": {
     "agent": "Agent",
@@ -296,7 +298,9 @@
     "worktreeTag": "arbre de travail",
     "worktreeHint": "Exécuter dans un arbre de travail git isolé",
     "worktree": "Arbre de travail",
-    "manageProjects": "Gérer les projets…"
+    "manageProjects": "Gérer les projets…",
+    "runOn": "Exécuter sur {machine}",
+    "runOnHint": "Choisissez la machine sur laquelle cette session s’exécute"
   },
   "tool": {
     "running": "Exécution…",
