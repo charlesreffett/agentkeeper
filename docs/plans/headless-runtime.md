@@ -1,8 +1,8 @@
 # Headless runtime (`agentkeeperd`)
 
 Status: Phases 0 and 1 implemented, plus the server runtime (most of Phase 3:
-packaging, SSH stdio, services, secrets fallback). Phases 2 and 4–6 are design
-only. Operator guides: `docs/runtime/running-a-server.md` and
+packaging, SSH stdio, services, secrets fallback) and Phase 4. Phases 2, 5, and
+6 are design only. Operator guides: `docs/runtime/running-a-server.md` and
 `docs/runtime/smoke-testing.md`.
 
 ## Goal
@@ -127,7 +127,7 @@ Lead's proposal:
 3. **Headless distribution.** Node-ABI native builds of better-sqlite3,
    keytar, and node-pty. `agentkeeperd pair`. launchd and systemd units.
    Secrets fallback chain. SSH stdio transport.
-4. **Multiple runtimes in one desktop.** Ids qualified as `(runtimeId, id)`.
+4. **Multiple runtimes in one desktop** (done, see below). Ids qualified as `(runtimeId, id)`.
    `runtimeId` is the first segment of every Vue Query key. Merged lists with a
    machine badge. Projects are per runtime and linked across runtimes by git
    remote.
@@ -446,9 +446,8 @@ the desktop connects to it over SSH.
   `<data>/runtime/` when unset). macOS data stays in
   `~/Library/Application Support/AgentKeeper`, shared with the app.
   `apps/runtime/src/instance.ts` resolves both.
-- The desktop drives one runtime at a time: Local or `ssh user@host [profile]
-  [remote command]`. Switching reloads the window. Merging runtimes is
-  Phase 4.
+- The desktop drives the local runtime and any number of servers, each
+  `ssh user@host [profile] [remote command]`, all at once (Phase 4).
 
 ### Pieces
 
@@ -486,8 +485,8 @@ the desktop connects to it over SSH.
 - **Degradation**: browser agent tools exist only while a connected client
   advertises `browserAgentTools`. Other Electron-only features stay on the
   desktop.
-- **Desktop**: Settings → General → Runtime connection, a footer pill when
-  remote, typed remote paths in Add Project, backoff reconnect (0.5–30 s)
+- **Desktop**: Settings → General → Machines, a footer pill when there are
+  servers, typed remote paths in Add Project, backoff reconnect (0.5–30 s)
   with seq replay (`main/runtime-ssh.ts`).
 - **Lab** (`scripts/runtime-lab/`): Docker lab with alice, bob, carol, an
   `/opt` install and a per-user install, a systemd variant, a stub harness,
@@ -499,8 +498,6 @@ the desktop connects to it over SSH.
 - **launchd and macOS servers** are written but not verified on a real
   second account. Neither is a Linux VM outside Docker.
 - **Windows** has no server story (no service, no SSH bridge testing).
-- **One runtime per window.** Merged lists across runtimes, runtime-qualified
-  ids, and a machine badge are Phase 4.
 - **Phone and MCP servers** still run in the desktop process (Phase 2), so the
   phone cannot reach a server runtime.
 - **Admin template profiles.** `admin enable` runs only the default profile.
@@ -570,3 +567,41 @@ builds on.
 The first segment of a runtime-owned query key is the `RuntimeId`; keys for
 this desktop's own data start with `client`. `[runtimeId]` therefore
 invalidates everything from one runtime and nothing else.
+
+## Phase 4: what landed
+
+- **Connections** (`main/runtime-connections.ts`): one entry per runtime with
+  its own client, event sequence, last known results, and state. Adding,
+  editing, disabling, or losing one does not touch the others. Two connections
+  that reach the same runtime are refused.
+- **Replay and snapshots** are per runtime. A snapshot refreshes the views of
+  that runtime instead of reloading the window.
+- **Disconnected servers** answer list calls (projects, sessions, agents,
+  approvals) from the last results, which are also kept on disk per server
+  (`main/runtime-cache.ts`). Every other call fails with
+  `RuntimeOfflineError`. The
+  renderer marks their entries and turns off actions.
+- **Merged views**: sessions, Inbox, and usage read every listed runtime.
+  `MachineLabel` names the machine once there is more than one. Usage adds up
+  the same model or work item across machines and keeps projects apart.
+- **Linked projects** (`renderer/lib/linkedProjects.ts`): copies are linked by
+  the normalized `origin` URL, on any git host. When one runtime has two clones
+  of a repository, its projects are not merged into one entry, because there
+  is no telling which clone a copy elsewhere belongs to.
+- **New sessions**: the project decides the runtime, and **Run on** picks among
+  its copies. The last choice is remembered per linked project. Moving a draft
+  to another machine makes a new draft there with that runtime's defaults and
+  carries the text over.
+- **Migration**: the saved single connection becomes the first server and
+  keeps its data. Drafts live in each runtime's database and need no change.
+  Tabs, dismissed Inbox entries, and scopes in local storage did not say which
+  runtime they meant, so each is kept for the local runtime and for the saved
+  server (`renderer/lib/runtimeStorage.ts`).
+
+### Remaining gaps
+
+- **Existing projects on other git hosts.** The runtime now records remotes on
+  any host, but a project added earlier has none until it is added again.
+- **Daily usage** of machines in different time zones is put on the day it
+  mostly covers.
+- **Plugins, the phone server, and the MCP server** use the local runtime.
