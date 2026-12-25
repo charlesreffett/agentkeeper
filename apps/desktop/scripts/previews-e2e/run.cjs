@@ -219,7 +219,7 @@ async function main() {
     // Other sites go through the same gateway, dialed from this computer.
     if (await fetch('https://example.com/').then((r) => r.ok, () => false)) {
       await page.evaluate((id) => window.agentkeeper.browser.navigate(id, 'https://example.com/'), tab.id)
-      await until('example.com', async () => /Example Domain/.test(await text(session, tab.id)))
+      await until('example.com', async () => { const { title, error } = await tabOf(session, tab.id); return title === 'Example Domain' && !error })
       pass('other-sites', 'https://example.com loads in the remote tab')
     } else console.log('SKIP other-sites — no internet access')
 
