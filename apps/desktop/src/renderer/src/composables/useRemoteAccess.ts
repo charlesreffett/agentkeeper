@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { IssueRemoteTokenInput, RemoteClient, RemoteEndpointSettings } from '@shared/ipc-contract'
+import type { CreatePairingCodeInput, IssueRemoteTokenInput, RemoteClient, RemoteEndpointSettings } from '@shared/ipc-contract'
 import { queryKeys } from '@/lib/queryKeys'
 
 // Listener state changes outside this view too, for example when a token expires.
@@ -63,6 +63,26 @@ export function useRemoteTokens() {
   })
   const revoke = useMutation({ mutationFn: (id: string) => window.agentkeeper.remote.revokeToken(id), onSuccess: refresh })
   return { tokens: query.data, issue, revoke }
+}
+
+export function useRemoteDevices() {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.remote.all() })
+  const query = useQuery({
+    queryKey: queryKeys.remote.devices(),
+    queryFn: () => window.agentkeeper.remote.listDevices(),
+    refetchInterval: POLL_MS,
+  })
+  const pair = useMutation({
+    mutationFn: (input: CreatePairingCodeInput) =>
+      window.agentkeeper.remote.createPairingCode(JSON.parse(JSON.stringify(input)) as CreatePairingCodeInput),
+    onSuccess: refresh,
+    // The link is a secret until it is used.
+    gcTime: 0,
+  })
+  const cancel = useMutation({ mutationFn: (id: string) => window.agentkeeper.remote.cancelPairingCode(id), onSuccess: refresh })
+  const revoke = useMutation({ mutationFn: (id: string) => window.agentkeeper.remote.revokeDevice(id), onSuccess: refresh })
+  return { devices: query.data, pair, cancel, revoke }
 }
 
 export function useRemoteAudit() {

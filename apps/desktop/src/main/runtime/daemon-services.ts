@@ -37,6 +37,7 @@ export { sqliteEventStore } from './event-store'
 export { buildRuntimeSnapshot } from './snapshot'
 export { INTERNAL_TOPICS, resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
 export { configureRemoteHost } from '../remote/host'
+export { setDeviceRuntimeHandlers } from '../remote/device-methods'
 export { notifyDesktopChanged } from '../remote/desktop-port'
 
 type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>

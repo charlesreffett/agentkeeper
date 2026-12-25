@@ -377,7 +377,7 @@ export const remoteDevices = sqliteTable('remote_devices', {
   name: text('name').notNull(),
   /** P-256 public key, base64url of its SPKI encoding. */
   publicKey: text('public_key').notNull().unique(),
-  scopes: text('scopes', { mode: 'json' }).$type<import('../../shared/ipc-contract').RemoteScope[]>().notNull(),
+  scopes: text('scopes', { mode: 'json' }).$type<import('../../shared/ipc-contract').DeviceScope[]>().notNull(),
   maxAccess: text('max_access').$type<import('../../shared/ipc-contract').AccessLevel>().notNull(),
   /** `desktop`, `cli`, or the id of the device whose code was used. */
   pairedBy: text('paired_by').notNull(),

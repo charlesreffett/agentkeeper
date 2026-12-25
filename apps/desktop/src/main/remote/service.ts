@@ -313,6 +313,7 @@ export async function deleteSession(id: string): Promise<void> {
   if (getActiveSessionsBySessionLocalId(session.localId).length > 0) {
     throw new RemoteError(409, 'session is running — stop it before deleting') // i18n-ignore: wire protocol
   }
+  for (const agent of sessionRegistry.listAgentsBySession(session.localId)) assertAgentAccess(agent.localId)
   await removeSessionFromPlans(session.projectPath, session.localId).catch(() => {})
   await sessionRegistry.deleteSession(session.localId)
 }

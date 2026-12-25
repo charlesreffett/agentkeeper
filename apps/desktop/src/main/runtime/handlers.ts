@@ -80,6 +80,7 @@ import { checkHarnessUpdates, getHarnessUpdatesState, onHarnessUpdateSettingsCha
 import { cancelComposerPrediction, generateComposerPrediction } from '../composer-predictions'
 import type {
   IssueRemoteTokenInput,
+  CreatePairingCodeInput,
   RemoteClient,
   RemoteEndpointSettings,
   AgencyDraft,
@@ -339,6 +340,10 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.remoteListTokens, () => remoteTokens.listTokens())
   handle(IPC_CHANNELS.remoteIssueToken, (input: IssueRemoteTokenInput) => remoteAccess.issueRemoteToken(input))
   handle(IPC_CHANNELS.remoteRevokeToken, (id: string) => remoteAccess.revokeRemoteToken(String(id)))
+  handle(IPC_CHANNELS.remoteCreatePairingCode, (input: CreatePairingCodeInput) => remoteAccess.createPairingCode(input))
+  handle(IPC_CHANNELS.remoteCancelPairingCode, (id: string) => remoteAccess.cancelPairingCode(String(id)))
+  handle(IPC_CHANNELS.remoteListDevices, () => remoteAccess.listRemoteDevices())
+  handle(IPC_CHANNELS.remoteRevokeDevice, (id: string) => remoteAccess.revokeRemoteDevice(String(id)))
   handle(IPC_CHANNELS.remoteListAudit, (limit?: number) => remoteTokens.listAudit(limit))
 
   // Worktrees

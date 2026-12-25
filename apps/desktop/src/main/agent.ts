@@ -1650,6 +1650,7 @@ async function withdrawPending(s: ActiveSession, entry: QueueEntry): Promise<boo
 export async function removeQueued(id: string): Promise<void> {
   const entry = inputQueue.get(id)
   if (!entry) throw new Error(ALREADY_DELIVERED)
+  assertAgentAccess(entry.agentLocalId)
   const s = active.get(entry.agentLocalId)
   // No message yet means pushEntry is still preparing it; it re-checks the
   // entry before pushing, so dropping the entry is enough.

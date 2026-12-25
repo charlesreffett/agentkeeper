@@ -195,6 +195,10 @@ export const RUNTIME_CHANNEL_KEYS = [
   'remoteListTokens',
   'remoteIssueToken',
   'remoteRevokeToken',
+  'remoteCreatePairingCode',
+  'remoteCancelPairingCode',
+  'remoteListDevices',
+  'remoteRevokeDevice',
   'remoteListAudit',
 ] as const satisfies readonly ChannelKey[]
 
@@ -222,6 +226,10 @@ export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
   'remoteListTokens',
   'remoteIssueToken',
   'remoteRevokeToken',
+  'remoteCreatePairingCode',
+  'remoteCancelPairingCode',
+  'remoteListDevices',
+  'remoteRevokeDevice',
   'remoteListAudit',
 ] as const satisfies readonly (typeof RUNTIME_CHANNEL_KEYS)[number][]
 

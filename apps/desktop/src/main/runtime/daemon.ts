@@ -124,6 +124,7 @@ async function main(): Promise<void> {
 
   const handlers = services.createRuntimeHandlers()
   if (config.labMethods) for (const [method, handler] of services.labHandlers()) handlers.set(method, handler)
+  services.setDeviceRuntimeHandlers(handlers)
   const modules = services.exposedModules()
   const token = writeTokenFile(dir)
   let stopping: Promise<void> | null = null

@@ -7,9 +7,13 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import type { PermissionMode, RemoteAuditResult, RemoteScope, RemoteToken, RoleEffort } from '../shared/ipc-contract'
 import { speakable } from '../shared/speakable'
 import { isSubagentProse, liveActivityLabel } from './mobile-timeline'
+import { DEVICE_PATH } from './remote/device-protocol'
+import { closeDeviceConnections, startDevicePushes, upgradeDevice } from './remote/device-server'
+import { listDevices } from './remote/devices'
 import { RemoteEndpoint } from './remote/endpoint'
 import { RemoteError } from './remote/errors'
 import type { ListenerHandlers, RequestContext } from './remote/listener'
+import { hasLiveCode } from './remote/pairing'
 import { acceptsProtocol, connectionCapabilities, parseAttachments } from './remote/protocol'
 import * as service from './remote/service'
 import * as remoteTokens from './remote/tokens'
@@ -356,7 +360,9 @@ const handlers: ListenerHandlers = {
   },
   upgrade(req, socket, head, context) {
     // Not parsed with URL, which throws on paths like `//`.
-    if (req.url?.split('?')[0] !== '/ws') { socket.destroy(); return }
+    const target = req.url?.split('?')[0]
+    if (target === DEVICE_PATH) { upgradeDevice(req, socket, head, context, mobileEndpoint.status.fingerprint); return }
+    if (target !== '/ws') { socket.destroy(); return }
     void upgradeSocket(req, socket, head, context).catch((error: unknown) => {
       console.error('[mobile-server] ws upgrade failed:', error)
       socket.destroy()
@@ -394,12 +400,13 @@ let heartbeat: ReturnType<typeof setInterval> | null = null
 export const mobileEndpoint = new RemoteEndpoint({
   client: 'mobile',
   handlers,
-  hasCredential: () => remoteTokens.hasUsableToken('mobile'),
+  hasCredential: () => remoteTokens.hasUsableToken('mobile') || listDevices().length > 0 || hasLiveCode(),
   // Plain HTTP stays available until every paired phone runs a build that can
   // pin certificates; settings show a warning while it is in use.
   listenerOptions: { allowInsecureLan: true, allowAnyHost: true },
   onStop: () => {
     for (const ws of wss.clients) ws.terminate()
+    closeDeviceConnections()
   },
 })
 
@@ -442,6 +449,7 @@ export function notifyMobileSubscribers(sessionId: string, event: unknown): void
 /** Connects session events to the sockets; call once at startup. */
 export function startMobilePushes(): void {
   if (heartbeat) return
+  startDevicePushes()
   onRuntimeEvent((event) => {
     if (event.topic === 'mobile.push') notifyMobileSubscribers(event.payload.sessionId, event.payload.event)
     else if (event.topic === 'mobile.sessionsChanged') scheduleSessionsChanged()
