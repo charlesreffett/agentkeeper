@@ -94,6 +94,25 @@ import SwiftUI
   func cancel() { upload?.cancel() }
 }
 
+enum VoiceAudioSession {
+  static func activate(recording: Bool) throws {
+    let session = AVAudioSession.sharedInstance()
+    guard recording else {
+      // The voice-chat mode plays at call volume and can pick the earpiece.
+      try session.setCategory(.playback, mode: .spokenAudio)
+      try session.setActive(true)
+      return
+    }
+    try session.setCategory(
+      .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+    try session.setActive(true)
+    // Override only the earpiece so headphones and Bluetooth keep their route.
+    if session.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) {
+      try session.overrideOutputAudioPort(.speaker)
+    }
+  }
+}
+
 @MainActor final class Dictation: ObservableObject {
   @Published var listening = false
   @Published var busy = false
@@ -129,10 +148,7 @@ import SwiftUI
         input.cancel()
         return
       }
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(
-        .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
-      try session.setActive(true)
+      try VoiceAudioSession.activate(recording: true)
       let node = audio.inputNode
       guard node.outputFormat(forBus: 0).sampleRate > 0 else {
         throw APIError.rejected("No microphone.")
@@ -234,17 +250,17 @@ import SwiftUI
   var output: TextToSpeechEngine?
   var playback: Task<Void, Never>?
   @Published var speaking = false
-  func play(_ engine: TextToSpeechEngine, chunks: [String], done: @escaping (String?) -> Void) {
+  func play(
+    _ engine: TextToSpeechEngine, chunks: [String], recording: Bool,
+    done: @escaping (String?) -> Void
+  ) {
     stop()
     output = engine
     speaking = true
     playback = Task {
       do {
         try Task.checkCancellation()
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(
-          .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
-        try session.setActive(true)
+        try VoiceAudioSession.activate(recording: recording)
         try await engine.speak(chunks)
         guard !Task.isCancelled else { return }
         speaking = false
