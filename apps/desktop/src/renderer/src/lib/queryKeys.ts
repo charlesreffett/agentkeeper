@@ -101,6 +101,7 @@ export const queryKeys = {
     all: () => ['remote'] as const,
     state: () => ['remote', 'state'] as const,
     tokens: () => ['remote', 'tokens'] as const,
+    devices: () => ['remote', 'devices'] as const,
     audit: () => ['remote', 'audit'] as const,
   },
   browser: {

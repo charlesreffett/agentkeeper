@@ -100,9 +100,13 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `main/remote/`: `service.ts` holds the logic, `mobile-server.ts` and
   `remote/mcp-server.ts` are thin adapters, `listener.ts` owns binding, TLS, and
   Host/Origin checks, `tokens.ts` owns scoped tokens and the audit log. Add
-  behavior to the service, not to an adapter. See `docs/remote-access.md`. After
-  building, run `node scripts/remote-e2e.cjs` from `apps/desktop` to exercise it
-  against the real app.
+  behavior to the service, not to an adapter. Both servers run in the runtime
+  process. Paired devices use `remote/device-server.ts`: every method needs an entry
+  in `remote/device-methods.ts`, and session access is capped by
+  `main/access-ceiling.ts`. See `docs/remote-access.md` and
+  `docs/security/runtime-access.md`. After building, run
+  `node scripts/remote-e2e.cjs` and `node scripts/device-e2e.cjs` from
+  `apps/desktop` to exercise it against the real app and a headless runtime.
 - In-app browser — right-panel tabs (`main/browser-host.ts`), agent `browser_*` tools
   (`main/browser-tools.ts` over CDP), and link rules (`main/links.ts`). Pages are
   hostile: send broadcasts through `appWebContents()`, never `getAllWebContents()`.

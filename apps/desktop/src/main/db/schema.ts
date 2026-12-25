@@ -149,6 +149,8 @@ export const queuedMessages = sqliteTable('queued_messages', {
   attachments: text('attachments').notNull().default('[]'),
   position: integer('position').notNull(),
   createdAt: integer('created_at').notNull(),
+  /** Set when a device limited to less than full access queued it. */
+  maxAccess: text('max_access').$type<import('../../shared/ipc-contract').AccessLevel>(),
 })
 
 export const approvals = sqliteTable('approvals', {
@@ -367,6 +369,21 @@ export const remoteAudit = sqliteTable('remote_audit', {
   result: text('result').$type<import('../../shared/ipc-contract').RemoteAuditResult>().notNull(),
   address: text('address'),
   createdAt: integer('created_at').notNull(),
+  deviceId: text('device_id'),
+})
+
+export const remoteDevices = sqliteTable('remote_devices', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** P-256 public key, base64url of its SPKI encoding. */
+  publicKey: text('public_key').notNull().unique(),
+  scopes: text('scopes', { mode: 'json' }).$type<import('../../shared/ipc-contract').DeviceScope[]>().notNull(),
+  maxAccess: text('max_access').$type<import('../../shared/ipc-contract').AccessLevel>().notNull(),
+  /** `desktop`, `cli`, or the id of the device whose code was used. */
+  pairedBy: text('paired_by').notNull(),
+  createdAt: integer('created_at').notNull(),
+  lastUsedAt: integer('last_used_at'),
+  revokedAt: integer('revoked_at'),
 })
 
 export const runtimeEvents = sqliteTable('runtime_events', {

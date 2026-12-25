@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Approval, Session } from '../../shared/ipc-contract'
+import type { AccessLevel, Agent, Approval, Session } from '../../shared/ipc-contract'
 
 const dir = vi.hoisted(() => `${process.env.TMPDIR ?? '/tmp'}/ak-service-${process.pid}`)
 const agent = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ const agent = vi.hoisted(() => ({
   updateQueued: vi.fn(async () => {}),
   sendQueuedNow: vi.fn(async () => {}),
   running: new Set<string>(),
+  access: 'full' as AccessLevel,
 }))
 const broker = vi.hoisted(() => ({ pending: [] as unknown[], decide: vi.fn() }))
 const transcript = vi.hoisted(() => ({ events: [] as unknown[] }))
@@ -22,6 +23,8 @@ vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
 vi.mock('../runtime/environment', () => ({ runtimePaths: () => ({ userData: dir, temp: dir }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
 vi.mock('../agent', () => ({
   ...agent,
+  agentAccess: () => agent.access,
+  assertAgentAccess: () => {},
   getActiveSessionsBySessionLocalId: (id: string) => (agent.running.has(id) ? [{}] : []),
   listActiveSessions: () => [],
   listQueued: () => [],
@@ -48,7 +51,9 @@ vi.mock('../usage/summary', () => ({ getUsageSummary: () => ({ series: [1], tota
 vi.mock('../worktrees', () => ({ createWorktree: vi.fn(async () => ({ path: '/repo--worktrees/x' })) }))
 vi.mock('../models', () => ({}))
 vi.mock('../capabilities', () => ({}))
-vi.mock('../permission-modes', () => ({}))
+vi.mock('../permission-modes', () => ({
+  getPermissionModes: async () => ['bypassPermissions', 'acceptEdits', 'dontAsk', 'manual', 'plan'].map((value) => ({ value, label: value, ...(value === 'bypassPermissions' ? { isDefault: true } : {}) })),
+}))
 vi.mock('../invocables', () => ({}))
 vi.mock('../commands', () => ({}))
 vi.mock('../agencies', () => ({}))
@@ -62,6 +67,8 @@ import { getRawSqlite, initDb } from '../db/index'
 import * as registry from '../session-registry'
 import { settingsStore } from '../settings'
 import { recentProjectsStore } from '../store'
+import { withAccessCeiling } from '../access-ceiling'
+import { decideApproval as decideFromRuntime } from '../runtime/session-api'
 import * as service from './service'
 
 const session = (localId: string, extra: Partial<Session> = {}): Session => ({
@@ -182,4 +189,73 @@ it('advertises application compatibility and never promises control replay', asy
   expect(acceptsProtocol(undefined)).toBe(true)
   expect(acceptsProtocol('2')).toBe(false)
   expect(acceptsProtocol('')).toBe(false)
+})
+
+describe('limited devices', () => {
+  const base = { projectPath: '/repo', prompt: 'go' }
+  const startedMode = () => (agent.startSession.mock.calls.at(-1)![0] as { permissionMode?: string }).permissionMode
+
+  it('starts in the most useful mode the device may use', async () => {
+    for (const [ceiling, mode] of [['edit', 'acceptEdits'], ['ask', 'manual'], ['read', 'plan']] as const) {
+      await withAccessCeiling(ceiling, () => service.createSession(base))
+      expect(startedMode()).toBe(mode)
+    }
+  })
+
+  it('refuses more access, agencies, and projects the owner did not add', async () => {
+    for (const input of [
+      { ...base, permissionMode: 'bypassPermissions' as const }, { ...base, permissionMode: 'acceptEdits' as const },
+      { ...base, permissionMode: 'made-up' as never }, { ...base, agencyKey: 'project:team' },
+    ]) await expect(withAccessCeiling('ask', () => service.createSession(input))).rejects.toEqual(status(403))
+    await expect(withAccessCeiling('ask', () => service.createSession({ ...base, projectPath: '/elsewhere' }))).rejects.toEqual(status(404))
+    expect(agent.startSession).not.toHaveBeenCalled()
+  })
+
+  describe('approvals', () => {
+    const workspace = path.join(dir, 'approvals')
+    const approval = (request: object) => {
+      broker.pending = [{ id: 'p', agentLocalId: 'ap', sessionLocalId: 'ap', request: {
+        kind: 'file-edit', filePaths: [path.join(workspace, 'a.ts')],
+        options: [{ id: 'once', decision: 'allow', scope: 'once' }, { id: 'session', decision: 'allow', scope: 'session' }, { id: 'deny', decision: 'deny', scope: 'once' }],
+        ...request,
+      } }]
+    }
+    const decide = (optionId: string, level: AccessLevel = 'ask', message?: string) =>
+      withAccessCeiling(level, () => service.decideApproval('p', { optionId, message }, 'mobile'))
+
+    beforeAll(() => {
+      fs.mkdirSync(workspace, { recursive: true })
+      registry.registerSession(session('ap', { projectPath: workspace }))
+    })
+    beforeEach(() => { agent.access = 'ask'; broker.decide.mockReturnValue({ id: 'p' }) })
+
+    it('allows one edit to a workspace file', () => {
+      approval({})
+      expect(decide('once')).toEqual({ id: 'p' })
+    })
+
+    it('refuses everything that would act as more than an edit', () => {
+      const attempts: Array<[object, string, AccessLevel?]> = [
+        [{}, 'session'], [{}, 'once', 'read'],
+        [{ kind: 'command', command: 'ls' }, 'once'], [{ kind: 'network' }, 'once'], [{ kind: 'plan' }, 'once'], [{ kind: 'tool' }, 'once'],
+        [{ filePaths: undefined }, 'once'], [{ filePaths: ['/etc/hosts'] }, 'once'], [{ filePaths: [path.join(workspace, '.git/config')] }, 'once'],
+      ]
+      for (const [request, option, level] of attempts) {
+        approval(request)
+        expect(() => decide(option, level)).toThrow(status(403))
+        expect(() => withAccessCeiling(level ?? 'ask', () => decideFromRuntime({ id: 'p', optionId: option }, 'desktop'))).toThrow(status(403))
+      }
+      agent.access = 'full'
+      approval({})
+      expect(() => decide('once')).toThrow(status(403))
+      expect(broker.decide).not.toHaveBeenCalled()
+    })
+
+    it('always lets a device refuse, but not slip text to an agent it may not drive', () => {
+      agent.access = 'full'
+      approval({ kind: 'command', command: 'ls' })
+      expect(decide('deny')).toEqual({ id: 'p' })
+      expect(() => decide('deny', 'ask', 'run this instead')).toThrow(status(403))
+    })
+  })
 })

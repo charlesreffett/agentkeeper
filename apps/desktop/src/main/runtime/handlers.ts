@@ -50,6 +50,8 @@ import { findMessageMatch } from '../../shared/session-search'
 import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from '../sessions'
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from '../agent'
 import { harnessSecrets } from '../secrets'
+import * as remoteAccess from '../remote'
+import * as remoteTokens from '../remote/tokens'
 import { settingsStore } from '../settings'
 import { RUNTIME_SETTINGS_METHODS, type RuntimeSettingsUpdate } from '../../shared/settings-ownership'
 import { InternalError, t } from '../translate'
@@ -78,6 +80,7 @@ import { checkHarnessUpdates, getHarnessUpdatesState, onHarnessUpdateSettingsCha
 import { cancelComposerPrediction, generateComposerPrediction } from '../composer-predictions'
 import type {
   IssueRemoteTokenInput,
+  CreatePairingCodeInput,
   RemoteClient,
   RemoteEndpointSettings,
   AgencyDraft,
@@ -311,8 +314,8 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     withPlainError('session:terminate', () => terminateChatSession(sessionId)))
   handle(RUNTIME_SETTINGS_METHODS.get, () => settingsStore.state())
   handle(RUNTIME_SETTINGS_METHODS.update, (request: RuntimeSettingsUpdate) => {
-    // Developer mode, language, and remote access are client-owned and never reach this store.
-    const patch = request?.patch ?? {}
+    // Remote access changes only through `remote:configure`, which also applies it.
+    const { mobileServer: _mobile, mcpEndpoint: _mcp, ...patch } = (request?.patch ?? {}) as Partial<AppSettings>
     const updated = settingsStore.update(patch, request?.baseRevision)
     if (patch.harnessBins || patch.customModels) {
       for (const id of new Set([
@@ -326,7 +329,22 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     if (patch.harnessBins || patch.harnessUpdateChecks !== undefined) onHarnessUpdateSettingsChanged()
     return updated
   })
-  handle(IPC_CHANNELS.resetExecute, (request: ResetRequest) => withPlainError('reset:execute', () => executeReset(request)))
+  handle(IPC_CHANNELS.resetExecute, (request: ResetRequest) => withPlainError('reset:execute', async () => {
+    const result = await executeReset(request)
+    if (result.appSettingsCleared) await remoteAccess.resetRemoteAccess()
+    return result
+  }))
+  handle(IPC_CHANNELS.remoteGetState, () => remoteAccess.getRemoteAccessState())
+  handle(IPC_CHANNELS.remoteConfigure, (client: RemoteClient, settings: RemoteEndpointSettings) => remoteAccess.configureEndpoint(client, settings))
+  handle(IPC_CHANNELS.remoteRegenerateCertificate, () => remoteAccess.regenerateCertificate())
+  handle(IPC_CHANNELS.remoteListTokens, () => remoteTokens.listTokens())
+  handle(IPC_CHANNELS.remoteIssueToken, (input: IssueRemoteTokenInput) => remoteAccess.issueRemoteToken(input))
+  handle(IPC_CHANNELS.remoteRevokeToken, (id: string) => remoteAccess.revokeRemoteToken(String(id)))
+  handle(IPC_CHANNELS.remoteCreatePairingCode, (input: CreatePairingCodeInput) => remoteAccess.createPairingCode(input))
+  handle(IPC_CHANNELS.remoteCancelPairingCode, (id: string) => remoteAccess.cancelPairingCode(String(id)))
+  handle(IPC_CHANNELS.remoteListDevices, () => remoteAccess.listRemoteDevices())
+  handle(IPC_CHANNELS.remoteRevokeDevice, (id: string) => remoteAccess.revokeRemoteDevice(String(id)))
+  handle(IPC_CHANNELS.remoteListAudit, (limit?: number) => remoteTokens.listAudit(limit))
 
   // Worktrees
   handle(IPC_CHANNELS.taskCleanupPreview, (scope: CleanupScope) => previewCleanup(scope))

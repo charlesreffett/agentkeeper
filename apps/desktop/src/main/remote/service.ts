@@ -2,6 +2,7 @@ import { contextText } from '../../shared/session-context'
 import { composeHistory, readAgentEvents } from '../../shared/transcript-history'
 import { isOfferedPermissionMode } from '../../shared/ipc-contract'
 import type {
+  AccessLevel,
   AgencyScope,
   AppSettings,
   Approval,
@@ -19,7 +20,10 @@ import type {
   UsageRangeDays,
 } from '../../shared/ipc-contract'
 import { listAgencies } from '../agencies'
+import { accessAllows, accessCeiling, assertAccess, sessionAccessLevel } from '../access-ceiling'
+import { assertMayDecide } from '../approval-access'
 import {
+  assertAgentAccess,
   continueAfterUsageLimit,
   getActiveSessionsBySessionLocalId,
   interruptSession,
@@ -214,8 +218,33 @@ export interface CreateSessionInput {
   attachments?: Attachment[]
 }
 
+// Access levels from most to least, so a device that asks for nothing gets
+// the most useful mode it may have.
+const LIMITED_LEVELS: AccessLevel[] = ['edit', 'ask', 'read']
+
+async function limitedMode(
+  ceiling: AccessLevel,
+  harnessId: string,
+  requested: PermissionMode | undefined,
+  projectPath: string,
+): Promise<PermissionMode> {
+  const levelOf = (mode: string) => sessionAccessLevel(harnessId, mode, projectPath)
+  if (requested) {
+    assertAccess(levelOf(requested))
+    return requested
+  }
+  const offered = (await getPermissionModes(harnessId)).filter(isOfferedPermissionMode).map((mode) => mode.value)
+  for (const level of LIMITED_LEVELS.filter((entry) => accessAllows(ceiling, entry))) {
+    const matches = offered.filter((mode) => levelOf(mode) === level)
+    // `dontAsk` refuses instead of asking, which reads as a broken session.
+    const mode = matches.find((value) => value !== 'dontAsk') ?? matches[0]
+    if (mode) return mode
+  }
+  throw new RemoteError(403, `${getHarness(harnessId).name} has no permission mode this device may use. Choose another harness.`) // i18n-ignore: wire protocol
+}
+
 export async function createSession(input: CreateSessionInput): Promise<{ sessionId: string }> {
-  const { projectPath, model, harnessId, effort, permissionMode } = input
+  const { projectPath, model, harnessId, effort } = input
   // Slash commands and skills are resolved for the session's harness when
   // the prompt reaches the agent, exactly as on desktop.
   const prompt = input.prompt.trim()
@@ -231,6 +260,15 @@ export async function createSession(input: CreateSessionInput): Promise<{ sessio
       throw new RemoteError(400, availability.reason ?? `${adapter.name} is not available on this computer.`) // i18n-ignore: wire protocol
     }
   }
+
+  const ceiling = accessCeiling()
+  if (ceiling) {
+    requireProject(projectPath)
+    if (input.agencyKey) assertAccess('full')
+  }
+  const permissionMode = ceiling
+    ? await limitedMode(ceiling, harnessId ?? getHarness().id, input.permissionMode, projectPath)
+    : input.permissionMode
 
   if (input.agencyKey) {
     const separator = input.agencyKey.indexOf(':')
@@ -275,6 +313,7 @@ export async function deleteSession(id: string): Promise<void> {
   if (getActiveSessionsBySessionLocalId(session.localId).length > 0) {
     throw new RemoteError(409, 'session is running — stop it before deleting') // i18n-ignore: wire protocol
   }
+  for (const agent of sessionRegistry.listAgentsBySession(session.localId)) assertAgentAccess(agent.localId)
   await removeSessionFromPlans(session.projectPath, session.localId).catch(() => {})
   await sessionRegistry.deleteSession(session.localId)
 }
@@ -371,7 +410,7 @@ export function listSessionQueue(id: string) {
 
 export async function sendSessionQueueNow(id: string): Promise<void> {
   const session = requireSession(id)
-  await sendQueuedNow(session.localId)
+  await sendQueuedNow(session.localId, { adopt: true })
   sessionRegistry.touchSessionUserMessage(session.localId)
 }
 
@@ -392,6 +431,7 @@ export function continueUsageLimit(agentLocalId: string): Promise<void> {
 
 export function setAutoContinue(agentLocalId: string, enabled: unknown): UsageLimitHold {
   if (typeof enabled !== 'boolean') throw new RemoteError(400, 'enabled required') // i18n-ignore: wire protocol
+  assertAgentAccess(agentLocalId)
   const hold = setUsageLimitAutoContinue(agentLocalId, enabled)
   if (!hold) throw new RemoteError(409, 'The session is no longer waiting on a usage limit.') // i18n-ignore: wire protocol
   return hold
@@ -410,6 +450,7 @@ export function decideApproval(
 ): Approval {
   if (typeof input.optionId !== 'string') throw new RemoteError(400, 'optionId required') // i18n-ignore: wire protocol
   const message = typeof input.message === 'string' && input.message.trim() ? input.message.trim() : undefined
+  assertMayDecide(id, input.optionId, message)
   let decided: Approval | null
   try {
     decided = approvalBroker.decide(id, input.optionId, decidedBy, message)
