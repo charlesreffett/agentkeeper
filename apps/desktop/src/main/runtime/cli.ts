@@ -35,6 +35,7 @@ import {
   type InstancePaths,
   type Launcher,
 } from '@agentkeeper/runtime'
+import { runEnvironmentCommand } from './cli-environments'
 import { DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
 import { RUNTIME_ENV } from './daemon-env'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
@@ -72,6 +73,11 @@ ${DEVICE_USAGE}
   admin list                            As root: run a user's runtime from the system template agentkeeperd@.service
   upgrade TARBALL [--yes] [--sha256 HEX] [--root DIR]
                                         Replace this install, restart the runtimes that use it, and roll back on failure
+  env list [--json]                     Disposable environments of the running runtime
+  env create <recipe> --project DIR [--name N]
+  env check|suspend|resume|connect|forget <id>
+  env destroy <id> [--yes]              Shows unsaved work first; --yes confirms what was shown
+  env orphans <recipe> --project DIR    Find provider resources without a record
   version                               Print the version and protocol
 
 Profiles give one account several runtimes (for example work and personal),
@@ -80,7 +86,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access', 'project', 'name'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []
@@ -287,6 +293,22 @@ async function main(argv: string[]): Promise<void> {
       control.close()
       for (let i = 0; i < 150 && runningRuntime(paths); i++) await new Promise((resolve) => setTimeout(resolve, 100))
       process.stdout.write(runningRuntime(paths) ? `runtime (pid ${lock.pid}) is still stopping\n` : 'stopped\n') // i18n-ignore: operator CLI output
+      return
+    }
+    case 'env': {
+      const text = (name: string) => { const value = args.flags.get(name); return typeof value === 'string' ? value : undefined }
+      const control = await openControl(paths)
+      if (!control) fail('no runtime is running for this profile', 3) // i18n-ignore: operator CLI output
+      try {
+        const code = await runEnvironmentCommand({
+          call: (method, ...params) => control.peer.request(method, params),
+          print: (line) => process.stdout.write(`${line}\n`),
+          options: { json: args.flags.has('json'), yes: args.flags.has('yes'), project: text('project'), name: text('name') },
+        }, sub, target)
+        process.exitCode = code
+      } finally {
+        control.close()
+      }
       return
     }
     case 'service': {

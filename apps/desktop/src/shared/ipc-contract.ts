@@ -9,6 +9,14 @@ export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 import type { PluginBackendPlacement, PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
 import type { ActionKind, ActionLifecycleEvent, ActionPlatform, ProjectConfigIssue, ResolvedProjectAction } from './project-config'
+import type {
+  CreateEnvironmentInput,
+  EnvironmentDestroyPreview,
+  EnvironmentDestroyResult,
+  EnvironmentInfo,
+  EnvironmentSsh,
+  ResolvedEnvironmentRecipe,
+} from './environments'
 import type { HarnessApprovalRequest, HarnessCapabilities, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, HarnessLimitSnapshot, HarnessPermissionMode, SessionControlDescriptor } from '@agentkeeper/core'
 export type { HarnessLimitSnapshot, HarnessLimitWindow } from '@agentkeeper/core'
 export type { HarnessCapabilities, HarnessPermissionMode, HarnessConfigurationDescriptor, HarnessAuthenticationDescriptor, SessionControlDescriptor, SessionControlSelection, SessionControlValue } from '@agentkeeper/core'
@@ -688,6 +696,7 @@ export interface ProjectActionsState {
   projectPath: string
   platform: ActionPlatform
   actions: ResolvedProjectAction[]
+  environments: ResolvedEnvironmentRecipe[]
   issues: ProjectConfigIssue[]
   hash: string | null
   trust: ProjectTrustState
@@ -1085,7 +1094,14 @@ export interface McpServerEntry {
 /** Which runtime this desktop drives. `ssh` runs `ssh -T <target> agentkeeperd connect --stdio`. */
 export type RuntimeConnectionSetting =
   | { kind: 'local' }
-  | { kind: 'ssh'; target: string; profile?: string; remoteCommand?: string }
+  | {
+      kind: 'ssh'
+      target: string
+      profile?: string
+      remoteCommand?: string
+      /** Set for a disposable environment: ssh trusts only its pinned host key. */
+      environment?: { id: string; identity: EnvironmentSsh['identity'] }
+    }
 
 export interface AppSettings {
   /** Runtime this desktop is a client of. Client-owned. */
@@ -2200,6 +2216,25 @@ export interface AgentKeeperApi {
     onOutput: (cb: (event: ActionRunOutputEvent) => void) => () => void
     onNotice: (cb: (notice: ProjectActionNotice) => void) => () => void
   }
+  environments: {
+    list: () => Promise<EnvironmentInfo[]>
+    /** Resolves once the record exists; creation continues and is reported through `onChanged`. */
+    create: (input: CreateEnvironmentInput) => Promise<EnvironmentInfo>
+    /** Asks the provider for the state, and finishes setup that an interruption left undone. */
+    check: (id: string) => Promise<EnvironmentInfo>
+    cancel: (id: string) => Promise<boolean>
+    suspend: (id: string) => Promise<EnvironmentInfo>
+    resume: (id: string) => Promise<EnvironmentInfo>
+    /** Adds an ordinary SSH runtime connection to the environment and switches to it. */
+    connect: (id: string) => Promise<RuntimeConnectionInfo>
+    previewDestroy: (id: string) => Promise<EnvironmentDestroyPreview>
+    destroy: (id: string, confirmation: string) => Promise<EnvironmentDestroyResult>
+    /** Drops the record of an environment whose destruction was verified. */
+    forget: (id: string) => Promise<void>
+    /** Resources the recipe's provider still has that this runtime has no record of. */
+    findOrphans: (projectPath: string, recipeId: string) => Promise<EnvironmentInfo[]>
+    onChanged: (cb: (environments: EnvironmentInfo[]) => void) => () => void
+  }
   browser: {
     list: (sessionLocalId: string) => Promise<BrowserTab[]>
     /** `url` is address-bar text; main applies the navigation policy. */
@@ -2551,6 +2586,18 @@ export const IPC_CHANNELS = {
   projectActionsRunChanged: 'project-actions:run-changed',
   projectActionsOutput: 'project-actions:output',
   projectActionsNotice: 'project-actions:notice',
+  environmentsList: 'environments:list',
+  environmentsCreate: 'environments:create',
+  environmentsCheck: 'environments:check',
+  environmentsCancel: 'environments:cancel',
+  environmentsSuspend: 'environments:suspend',
+  environmentsResume: 'environments:resume',
+  environmentsConnect: 'environments:connect',
+  environmentsPreviewDestroy: 'environments:preview-destroy',
+  environmentsDestroy: 'environments:destroy',
+  environmentsForget: 'environments:forget',
+  environmentsFindOrphans: 'environments:find-orphans',
+  environmentsChanged: 'environments:changed',
   browserList: 'browser:list',
   browserOpen: 'browser:open',
   browserNavigate: 'browser:navigate',

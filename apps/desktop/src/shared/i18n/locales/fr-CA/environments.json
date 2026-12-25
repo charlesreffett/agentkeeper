@@ -1,0 +1,15 @@
+{
+  "description": "Machines jetables créées par les recettes de votre projet, par exemple dans Docker ou chez votre fournisseur cloud. AgentKeeper exécute vos commandes; il n’héberge et ne paie rien.",
+  "connectNote": "La connexion fait passer cette fenêtre à l’environnement. Le runtime de cet ordinateur s’arrête pendant ce temps; la mise en veille automatique est donc suspendue jusqu’à votre retour.",
+  "confirm": {
+    "title": "Détruire {name}?",
+    "incomplete": "La recherche n’est pas allée au bout; il peut y en avoir d’autres.",
+    "suspended": "L’environnement est en veille; le travail non enregistré n’a pas été recherché. Reprenez-le d’abord pour vérifier.",
+    "unreachable": "L’environnement n’a pas répondu; le travail non enregistré n’a pas été recherché.",
+    "noConnection": "La configuration de l’environnement n’a jamais abouti; le travail non enregistré n’a pas été recherché."
+  },
+  "errors": {
+    "stateUnreadable": "Impossible de lire les enregistrements d’environnements dans {file}. Corrigez ou restaurez le fichier; AgentKeeper ne l’écrasera pas.",
+    "destroyUnverified": "La commande de destruction a été exécutée, mais son résultat n’a pas pu être vérifié; l’environnement existe peut-être encore : {detail}"
+  }
+}

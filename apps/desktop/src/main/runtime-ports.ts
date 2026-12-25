@@ -2,6 +2,7 @@ import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { PortForwarder, splice, type ForwardConnection } from '@agentkeeper/runtime'
 import type { ForwardedPort } from '../shared/browser'
+import type { RuntimeConnectionSetting } from '../shared/ipc-contract'
 import { PortBlockedError, SocksGateway } from './socks-gateway'
 
 /** Enough to explain a broken page; a port scan must not fill the panel. */
@@ -12,6 +13,11 @@ interface Preview {
   proxyPort: Promise<number>
   ports: Set<number>
   blocked: Set<number>
+}
+
+/** An environment's address can change, and later belong to another machine, which must not get its cookies. */
+export function runtimePortsId(connection: Extract<RuntimeConnectionSetting, { kind: 'ssh' }>): string {
+  return `${connection.environment ? `environment:${connection.environment.id}` : `ssh:${connection.target}`}:${connection.profile ?? ''}`
 }
 
 export interface RuntimePortsOptions {

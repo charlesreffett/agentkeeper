@@ -85,6 +85,29 @@ async function confirm() {
             </template>
           </dl>
         </li>
+        <li v-for="recipe in state.environments" :key="`environment:${recipe.id}`" class="rounded-md border border-border p-2.5 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-medium text-sm">{{ recipe.label ?? recipe.id }}</span>
+            <code class="text-muted-foreground">{{ recipe.id }}</code>
+            <span class="rounded bg-muted px-1.5 py-0.5">{{ t('projectActions.trust.environmentRecipe') }}</span>
+            <span v-if="recipe.source === 'local'" class="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">
+              {{ t('projectActions.trust.localOverride') }}
+            </span>
+            <span v-if="recipe.idleSuspendMinutes" class="rounded bg-primary/10 px-1.5 py-0.5 text-primary">
+              {{ t('environments.idleSuspend', { minutes: recipe.idleSuspendMinutes }) }}
+            </span>
+          </div>
+          <dl class="mt-1.5 space-y-1.5">
+            <div v-for="(command, name) in recipe.commands" :key="name">
+              <dt class="font-mono text-muted-foreground">{{ name }}</dt>
+              <dd><pre class="whitespace-pre-wrap break-all rounded bg-code px-2 py-1.5 font-mono text-code-foreground">{{ command?.command }}</pre></dd>
+            </div>
+          </dl>
+          <dl v-if="Object.keys(recipe.env).length" class="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 text-muted-foreground">
+            <dt>{{ t('projectActions.field.env') }}</dt>
+            <dd class="font-mono break-all"><div v-for="(value, key) in recipe.env" :key="key">{{ key }}={{ value }}</div></dd>
+          </dl>
+        </li>
       </ul>
 
       <p v-if="state?.issues.length" class="text-xs text-destructive">{{ t('projectActions.trust.hasIssues') }}</p>

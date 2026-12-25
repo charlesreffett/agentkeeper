@@ -93,6 +93,9 @@ export const queryKeys = {
     all: () => ['policy'] as const,
     file: (scope: 'global' | 'project', projectPath: string | null) => ['policy', 'file', scope, projectPath] as const,
   },
+  environments: {
+    list: () => ['environments', 'list'] as const,
+  },
   projectActions: {
     all: () => ['projectActions'] as const,
     state: (projectPath: string | null) => ['projectActions', 'state', projectPath] as const,
