@@ -1,8 +1,9 @@
 # Headless runtime (`agentkeeperd`)
 
 Status: Phases 0 and 1 implemented, plus the server runtime (most of Phase 3:
-packaging, SSH stdio, services, secrets fallback), Phase 2, Phase 4, and remote
-previews (Phase 5). Phase 6 is design only. Operator guides: `docs/runtime/running-a-server.md` and
+packaging, SSH stdio, services, secrets fallback), Phase 2, Phase 4, remote
+previews (Phase 5), and disposable environments (Phase 6).
+Operator guides: `docs/runtime/running-a-server.md` and
 `docs/runtime/smoke-testing.md`.
 
 ## Goal
@@ -135,7 +136,45 @@ Lead's proposal:
    remote.
 5. **Remote dev ergonomics.** Port-forwarded previews, remote project actions,
    remote browser tools.
-6. **Disposable cloud runtimes.**
+6. **Disposable environments** (done, see below).
+
+## Phase 6: disposable environments, what landed
+
+Operator and recipe guide: `docs/runtime/environments.md`. Bring your own
+infrastructure: a project declares recipes, the runtime runs them, and the
+desktop connects to the result over SSH, beside its other machines.
+
+- **Where it runs.** `main/environments/` runs in the runtime that holds the
+  project checkout, because trust and project config live there. The desktop
+  contributes its own login key at creation and keeps its own host key pin
+  (`environments/connect.ts`), so it connects directly.
+- **Contracts.** Types and zod schemas are in `shared/environments.ts`. IPC is
+  `window.agentkeeper.environments.*` and the event topic
+  `environments.changed`. Environment ids carry the `RuntimeId` of the runtime
+  that manages them, so every call goes there. `SshConnectionInput` gained
+  `environment: { id, identity, managedBy }`, which makes `sshArgs()` use the
+  pinned `known_hosts` only. Dropping that field would lose the pin, so
+  `normalizeSshConnection` drops the whole connection when it is damaged.
+- **Connections.** `RuntimeConnections.connectEnvironment()` adds a saved
+  connection, or turns the existing one on at the address the environment has
+  now. An environment is the same one by id and manager, never by address, and
+  its `RuntimeId` is derived from those too, so browser profiles, tabs, and
+  drafts follow the environment and not whichever machine has its address.
+  `syncEnvironments()` turns the connection off when a suspend or destroy
+  starts and removes it once the environment is destroyed, both on
+  `environments.changed` and when the managing runtime connects.
+- **Trust.** Recipes are part of the project trust hash. Configs without
+  environments keep their old hash.
+- **State.** `<data>/environments/state.json`, atomic, with a revision. No
+  migration.
+
+Gaps:
+
+- The server package is not shipped with the app or downloaded.
+- An environment does not suspend by itself while a desktop is connected to it,
+  because a connected client counts as activity.
+- A suspend or destroy that fails leaves the connection off until **Connect**.
+- Providers other than local Docker are untested sketches. Windows is untested.
 
 ## Phase 0: what landed
 
@@ -317,8 +356,8 @@ renderer contract did not change, apart from one new push channel
 - **Methods.** A method name is the IPC channel string, and the params are
   the renderer's argument list (181 channels in `RUNTIME_CHANNEL_KEYS`).
   Calls the desktop makes outside the renderer contract are
-  `internal:<module>.<fn>`, for the modules `pluginStore`, `remoteService`,
-  `remoteTokens`, and `clientFacade`. Calls the runtime makes to the client
+  `internal:<module>.<fn>`, for the modules `pluginStore`, `plugins`,
+  `clientFacade`, and `environmentService`. Calls the runtime makes to the client
   are `client.browserTool`, `client.workItems`, and the notification
   `client.closeSessionTabs`. A client advertises the capabilities it
   serves (`browser`, `workItems`) in `hello`.

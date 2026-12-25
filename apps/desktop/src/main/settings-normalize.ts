@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { normalizeVoice } from '../shared/voice-settings'
 import { normalizeBrowserSettings, DEFAULT_BROWSER_SETTINGS } from '../shared/browser'
+import { ENVIRONMENT_ID } from '../shared/environments'
 import { isEffortId, type AppSettings, type SavedRuntimeConnection, type SshConnectionInput } from '../shared/ipc-contract'
 import { isRuntimeId, LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
 import { DEFAULT_LOCALE, MATCH_SYSTEM_FORMAT, isValidFormatTag } from '../shared/i18n/locales'
@@ -60,7 +61,7 @@ const NOTIFICATION_SOUND_VALUES: AppSettings['notificationSound'][] = ['chime', 
 const SSH_TARGET = /^(?!-)[A-Za-z0-9._@:%/\[\]-]{1,255}$/
 const PROFILE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
-/** Null when the target could become an ssh option; other unsafe parts are dropped. */
+/** Null when the target could become an ssh option or its environment is damaged; other unsafe parts are dropped. */
 export function normalizeSshConnection(value: unknown): SshConnectionInput | null {
   const raw = value as Partial<SshConnectionInput> | null | undefined
   if (typeof raw?.target !== 'string' || !SSH_TARGET.test(raw.target.trim())) return null
@@ -68,13 +69,24 @@ export function normalizeSshConnection(value: unknown): SshConnectionInput | nul
   if (typeof raw.profile === 'string' && PROFILE.test(raw.profile)) out.profile = raw.profile
   if (typeof raw.remoteCommand === 'string' && /^[A-Za-z0-9._/~-]{1,512}$/.test(raw.remoteCommand.trim())) out.remoteCommand = raw.remoteCommand.trim()
   if (typeof raw.name === 'string' && raw.name.trim()) out.name = raw.name.trim().slice(0, 60)
+  if (raw.environment !== undefined) {
+    const { id, identity, managedBy } = raw.environment ?? {}
+    // Without its environment the target would fall back to the user's known_hosts and keys.
+    if (typeof id !== 'string' || !ENVIRONMENT_ID.test(id) || (identity !== 'agentkeeper' && identity !== 'user') || !isRuntimeId(managedBy)) return null
+    out.environment = { id, identity, managedBy }
+  }
   return out
 }
 
 /** The same connection gets the same id when it is removed and added again, so its tabs and drafts are found. */
 export function runtimeIdFor(connection: SshConnectionInput, taken: ReadonlySet<string> = new Set()): string {
+  const { environment } = connection
+  // An environment's address can change, and later belong to another machine, which must not get its cookies.
+  const identity = environment
+    ? ['', 'environment', environment.managedBy, environment.id]
+    : [connection.target, connection.profile ?? '', connection.remoteCommand ?? '']
   for (let salt = 0; ; salt++) {
-    const key = [connection.target, connection.profile ?? '', connection.remoteCommand ?? '', ...(salt ? [salt] : [])].join('\0')
+    const key = [...identity, ...(salt ? [salt] : [])].join('\0')
     const id = `rt-${createHash('sha256').update(key).digest('hex').slice(0, 8)}`
     if (!taken.has(id)) return id
   }

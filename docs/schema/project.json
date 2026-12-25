@@ -12,10 +12,54 @@
       "type": "object",
       "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
       "additionalProperties": { "$ref": "#/definitions/action" }
+    },
+    "environments": {
+      "description": "Recipes for disposable environments by id. See docs/runtime/environments.md. In project.local.json an entry replaces the project recipe with the same id.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+      "additionalProperties": { "$ref": "#/definitions/environment" }
     }
   },
   "required": ["actions"],
   "definitions": {
+    "environmentCommand": {
+      "anyOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["run"],
+          "properties": {
+            "run": { "type": "string", "minLength": 1 },
+            "windows": { "type": "string", "minLength": 1, "description": "Replaces run on Windows." },
+            "macos": { "type": "string", "minLength": 1, "description": "Replaces run on macOS." },
+            "linux": { "type": "string", "minLength": 1, "description": "Replaces run on Linux." },
+            "timeoutSec": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
+          }
+        }
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["create", "status", "destroy"],
+      "dependencies": { "suspend": ["resume"], "resume": ["suspend"] },
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "create": { "$ref": "#/definitions/environmentCommand", "description": "Creates the machine and writes its SSH destination as JSON to $AGENTKEEPER_ENV_OUTPUT." },
+        "status": { "$ref": "#/definitions/environmentCommand", "description": "Writes {\"state\": \"pending\" | \"running\" | \"suspended\" | \"destroyed\"} to $AGENTKEEPER_ENV_OUTPUT." },
+        "suspend": { "$ref": "#/definitions/environmentCommand" },
+        "resume": { "$ref": "#/definitions/environmentCommand" },
+        "destroy": { "$ref": "#/definitions/environmentCommand", "description": "Deletes the machine. Must succeed when it is already gone." },
+        "list": { "$ref": "#/definitions/environmentCommand", "description": "Writes {\"environments\": [{\"id\": \"ak-...\"}]} for machines labelled with $AGENTKEEPER_ENV_OWNER." },
+        "env": {
+          "type": "object",
+          "propertyNames": { "pattern": "^(?!AGENTKEEPER_)[A-Za-z_][A-Za-z0-9_]*$" },
+          "additionalProperties": { "type": "string" }
+        },
+        "idleSuspendMinutes": { "type": "integer", "minimum": 5, "maximum": 10080, "description": "Suspend after this long without clients, working sessions, or events. Off when absent." }
+      }
+    },
     "relativePath": {
       "type": "string",
       "minLength": 1,

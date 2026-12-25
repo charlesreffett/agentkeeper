@@ -432,6 +432,7 @@
     "data": "Data & Reset",
     "policy": "Command policy",
     "projectActions": "Project actions",
+    "environments": "Environments",
     "worktrees": "Worktrees",
     "links": "Links & browser"
   },

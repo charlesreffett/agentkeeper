@@ -23,6 +23,7 @@ export function ipcMessageFor(event: RuntimeEvent, runtimeId: RuntimeId): [strin
     case 'projectActions.run': return [IPC_CHANNELS.projectActionsRunChanged, event.payload]
     case 'projectActions.notice': return [IPC_CHANNELS.projectActionsNotice, event.payload]
     case 'projectActions.output': return [IPC_CHANNELS.projectActionsOutput, event.payload]
+    case 'environments.changed': return [IPC_CHANNELS.environmentsChanged, event.payload, runtimeId]
     case 'cleanup.offer': return [IPC_CHANNELS.taskCleanupOffer, event.payload]
     case 'cleanup.attention': return null
     case 'cleanup.progress': return [IPC_CHANNELS.taskCleanupProgress, event.payload]

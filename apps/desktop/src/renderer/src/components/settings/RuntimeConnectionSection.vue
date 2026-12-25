@@ -13,10 +13,12 @@ import { t } from '@/i18n'
 const runtimes = useRuntimesStore()
 const { save, remove, setEnabled, reconnect } = useRuntimeConnections()
 
-interface Form { id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string }
+interface Form { id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string; environment: boolean }
 const form = ref<Form | null>(null)
 const formError = ref<string | null>(null)
 const FIELDS = ['name', 'target', 'profile', 'remoteCommand'] as const
+// The rest of an environment's connection comes from the runtime that manages it.
+const fields = computed(() => (form.value?.environment ? (['name'] as const) : FIELDS))
 const saving = save.isPending
 const canSave = computed(() => !!form.value?.target.trim() && !saving.value)
 
@@ -28,6 +30,7 @@ function edit(runtime: RuntimeInfo | null) {
     target: connection?.target ?? '',
     profile: connection?.profile ?? '',
     remoteCommand: connection?.remoteCommand ?? '',
+    environment: !!connection?.environment,
   }
   formError.value = null
 }
@@ -106,7 +109,7 @@ const dotClass = (runtime: RuntimeInfo) =>
     <form v-if="form" class="space-y-3 rounded-lg border p-4" data-testid="runtime-form" @submit.prevent="submit">
       <h3 class="text-sm font-medium">{{ form.id ? t('settings.runtime.editTitle') : t('settings.runtime.addTitle') }}</h3>
       <div class="grid gap-2 sm:grid-cols-[10rem_1fr] sm:items-center">
-        <template v-for="field in FIELDS" :key="field">
+        <template v-for="field in fields" :key="field">
           <label :for="`runtime-${field}`" class="text-xs font-medium">{{ t(`settings.runtime.${field}`) }}</label>
           <input
             :id="`runtime-${field}`"
@@ -126,7 +129,7 @@ const dotClass = (runtime: RuntimeInfo) =>
       <div class="flex items-center gap-2">
         <Button type="submit" size="sm" :disabled="!canSave" data-testid="runtime-save">{{ form.id ? t('common.action.save') : t('settings.runtime.connect') }}</Button>
         <Button type="button" size="sm" variant="ghost" @click="form = null">{{ t('common.action.cancel') }}</Button>
-        <span class="text-xs text-muted-foreground">{{ t('settings.runtime.addNote') }}</span>
+        <span v-if="!form.environment" class="text-xs text-muted-foreground">{{ t('settings.runtime.addNote') }}</span>
       </div>
     </form>
   </section>

@@ -1,4 +1,5 @@
 import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, ForwardedPort, ForwardsChanged, OpenLinkInput, PickedElement } from '../shared/browser'
+import type { CreateEnvironmentInput, EnvironmentDestroyPreview, EnvironmentDestroyResult, EnvironmentInfo } from '../shared/environments'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared/diffs'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
@@ -667,6 +668,21 @@ const api: AgentKeeperApi = {
       onChannel<ActionRunOutputEvent>(IPC_CHANNELS.projectActionsOutput, cb),
     onNotice: (cb: (notice: ProjectActionNotice) => void) =>
       onChannel<ProjectActionNotice>(IPC_CHANNELS.projectActionsNotice, cb),
+  },
+  environments: {
+    list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.environmentsList, runtimeId) as Promise<EnvironmentInfo[]>,
+    create: (input: CreateEnvironmentInput) => invoke(IPC_CHANNELS.environmentsCreate, input) as Promise<EnvironmentInfo>,
+    check: (id: string) => invoke(IPC_CHANNELS.environmentsCheck, id) as Promise<EnvironmentInfo>,
+    cancel: (id: string) => invoke(IPC_CHANNELS.environmentsCancel, id) as Promise<boolean>,
+    suspend: (id: string) => invoke(IPC_CHANNELS.environmentsSuspend, id) as Promise<EnvironmentInfo>,
+    resume: (id: string) => invoke(IPC_CHANNELS.environmentsResume, id) as Promise<EnvironmentInfo>,
+    connect: (id: string) => invoke(IPC_CHANNELS.environmentsConnect, id) as Promise<RuntimeInfo>,
+    previewDestroy: (id: string) => invoke(IPC_CHANNELS.environmentsPreviewDestroy, id) as Promise<EnvironmentDestroyPreview>,
+    destroy: (id: string, confirmation: string) => invoke(IPC_CHANNELS.environmentsDestroy, id, confirmation) as Promise<EnvironmentDestroyResult>,
+    forget: (id: string) => invoke(IPC_CHANNELS.environmentsForget, id) as Promise<void>,
+    findOrphans: (projectPath: string, recipeId: string) =>
+      invoke(IPC_CHANNELS.environmentsFindOrphans, projectPath, recipeId) as Promise<EnvironmentInfo[]>,
+    onChanged: (cb: (environments: EnvironmentInfo[], runtimeId: RuntimeId) => void) => onChannel<EnvironmentInfo[]>(IPC_CHANNELS.environmentsChanged, cb),
   },
   browser: {
     list: (sessionLocalId: string) => invoke(IPC_CHANNELS.browserList, sessionLocalId) as Promise<BrowserTab[]>,

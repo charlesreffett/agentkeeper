@@ -68,7 +68,8 @@ cookies, and can't reach the user's. Agents in one agency share the session, so
 they share its agent tabs.
 
 A tab of a remote runtime adds the runtime's id to the hash, so two machines never share
-a profile, even for the same project path.
+a profile, even for the same project path. The id of a disposable environment comes from
+the environment and not from its address, which a provider may give to another machine later.
 
 ### Tabs of a remote runtime
 

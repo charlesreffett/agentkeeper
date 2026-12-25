@@ -52,6 +52,8 @@ import type { RuntimeEvent } from './runtime/events'
 import type { BrowserToolRequest } from '../shared/browser-tools'
 import { CLIENT_CAPABILITIES, CLIENT_METHODS } from '../shared/runtime-protocol'
 import type { SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
+import { connectEnvironment, createEnvironment, refreshEnvironments, setRuntimeEnabled, syncEnvironments } from './environments/connect'
+import type { CreateEnvironmentInput, EnvironmentInfo } from '../shared/environments'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // Before anything reads client settings: the first start after the settings split.
@@ -166,10 +168,12 @@ function createConnections(): RuntimeConnections {
     onEvent: (event, runtimeId) => {
       forwardRuntimeEvent(event as unknown as RuntimeEvent, runtimeId)
       dispatchRuntimeEvent(event, runtimeId)
+      if (event.topic === 'environments.changed') syncEnvironments(created, runtimeId, event.payload as EnvironmentInfo[])
     },
     onConnected: (runtimeId) => {
       announceLocale(runtimeId)
       void pluginsOn(runtimeId).runtimeConnected()
+      void refreshEnvironments(created, runtimeId).catch((error: unknown) => console.warn(`[environments] listing those of ${runtimeId} failed:`, error))
     },
     onStatus: (status) => sendToRenderer(IPC_CHANNELS.runtimeStatus, status),
     onChanged: (runtimes) => sendToRenderer(IPC_CHANNELS.runtimesChanged, runtimes),
@@ -197,8 +201,10 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.runtimesAdd, (input: SshConnectionInput) => runtimes.add(input))
   handle(IPC_CHANNELS.runtimesUpdate, (runtimeId: RuntimeId, input: SshConnectionInput) => runtimes.update(runtimeId, input))
   handle(IPC_CHANNELS.runtimesRemove, (runtimeId: RuntimeId) => runtimes.remove(runtimeId))
-  handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => runtimes.setEnabled(runtimeId, enabled === true))
+  handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => setRuntimeEnabled(runtimes, runtimeId, enabled === true))
   handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => runtimes.reconnect(runtimeId))
+  handle(IPC_CHANNELS.environmentsCreate, (input: CreateEnvironmentInput) => createEnvironment(input))
+  handle(IPC_CHANNELS.environmentsConnect, (ref: string) => connectEnvironment(runtimes, ref))
   clientSettings.onChanged((_settings, changed) => {
     if (changed.browser) runtimes.updateCapabilities(clientCapabilities)
   })

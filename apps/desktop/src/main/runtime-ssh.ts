@@ -5,6 +5,8 @@ import {
   type LoggedEvent,
   type RuntimeConnectionState,
 } from '@agentkeeper/runtime'
+import { environmentsDir, environmentSshOptions } from './environments/ssh'
+import { runtimePaths } from './runtime/environment'
 import type { SshConnectionInput } from '../shared/ipc-contract'
 import type { HostStatus, RuntimeSnapshot } from '../shared/runtime-protocol'
 
@@ -27,12 +29,15 @@ export interface SshRuntimeOptions {
  * were validated when the setting was saved, and ssh joins the remote
  * command with spaces for the remote shell.
  */
-export function sshArgs(connection: SshConnection): string[] {
+export function sshArgs(connection: SshConnection, environmentsRoot?: string): string[] {
+  const { environment } = connection
   return [
     '-T',
     '-o', 'BatchMode=yes',
     '-o', 'ServerAliveInterval=15',
     '-o', 'ServerAliveCountMax=3',
+    // A disposable environment trusts its pinned key only, never the user's known_hosts.
+    ...(environment ? environmentSshOptions(environmentsRoot ?? environmentsDir(runtimePaths().userData), environment.id, environment.identity) : []),
     '--',
     connection.target,
     connection.remoteCommand || 'agentkeeperd',

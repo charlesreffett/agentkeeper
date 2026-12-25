@@ -114,6 +114,9 @@ export const queryKeys = {
     all: (runtimeId: RuntimeId) => [runtimeId, 'policy'] as const,
     file: (scope: 'global' | 'project', target: string) => of(target, 'policy', 'file', scope, target),
   },
+  environments: {
+    list: (runtimeId: RuntimeId) => [runtimeId, 'environments', 'list'] as const,
+  },
   projectActions: {
     state: (projectPath: string | null) => of(projectPath, 'projectActions', 'state', projectPath),
     runs: (worktreePath: string | null) => of(worktreePath, 'projectActions', 'runs', worktreePath),

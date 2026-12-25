@@ -37,6 +37,11 @@ export interface RuntimeConnectionsOptions {
   onRemoved(runtimeId: RuntimeId): void
 }
 
+/** Addresses do not count: a provider may give one environment's address to the next. */
+function sameEnvironment({ environment: a }: SshConnectionInput, { environment: b }: SshConnectionInput): boolean {
+  return !!a && !!b && a.id === b.id && a.managedBy === b.managedBy
+}
+
 // The longest delay a Node timer accepts.
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
@@ -105,11 +110,29 @@ export class RuntimeConnections implements RuntimeDirectory {
 
   async update(runtimeId: RuntimeId, input: SshConnectionInput): Promise<RuntimeInfo> {
     const entry = this.savedEntry(runtimeId)
-    const connection = this.validate(input)
+    const { environment } = entry.connection!
+    // The address and host key of an environment come from the runtime that manages it.
+    const connection = this.validate(environment ? { ...entry.connection!, name: input.name } : input)
     this.assertNotSaved(connection, runtimeId)
+    return this.replace(entry, connection)
+  }
+
+  /** Adds an environment, or turns its saved connection on at the address it has now. */
+  async connectEnvironment(input: SshConnectionInput): Promise<RuntimeInfo> {
+    const connection = this.validate(input)
+    const entry = [...this.entries.values()].find((other) => other.connection && sameEnvironment(other.connection, connection))
+    if (!entry) return this.add(input)
+    const { host } = entry
+    await this.replace(entry, { ...connection, name: entry.connection!.name ?? connection.name })
+    if (host && entry.host === host) await this.reconnect(entry.id)
+    return this.setEnabled(entry.id, true)
+  }
+
+  private async replace(entry: Entry, connection: SshConnectionInput): Promise<RuntimeInfo> {
     const previous = entry.connection!
-    const moved = previous.target !== connection.target || previous.profile !== connection.profile || previous.remoteCommand !== connection.remoteCommand
-    entry.connection = { id: runtimeId, ...connection, enabled: previous.enabled }
+    const moved = previous.target !== connection.target || previous.profile !== connection.profile
+      || previous.remoteCommand !== connection.remoteCommand || previous.environment?.identity !== connection.environment?.identity
+    entry.connection = { id: entry.id, ...connection, enabled: previous.enabled }
     this.save()
     if (moved) {
       await this.close(entry)
@@ -191,7 +214,9 @@ export class RuntimeConnections implements RuntimeDirectory {
 
   private assertNotSaved(connection: SshConnectionInput, except?: RuntimeId): void {
     const same = [...this.entries.values()].find(({ id, connection: other }) =>
-      id !== except && other?.target === connection.target && other.profile === connection.profile)
+      id !== except && other && (connection.environment || other.environment
+        ? sameEnvironment(other, connection)
+        : other.target === connection.target && other.profile === connection.profile))
     if (same) throw new Error(this.options.text.duplicate(this.label(same)))
   }
 

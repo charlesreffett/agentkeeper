@@ -1,3 +1,5 @@
+import { environments } from '../environments'
+import { environmentHandlers } from '../environments/handlers'
 import { terminalWorkspaces, withChatWriter } from '../session-ownership'
 import { listAssignments } from '../session-assignments'
 import { startManualWorkflow, inspectWorkflows, workflowEngine } from '../workflows/runtime'
@@ -1064,6 +1066,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.projectActionsListRuns, (filter: { projectPath?: string; worktreePath?: string; limit?: number }) =>
     listActionRuns(filter ?? {}),
   )
+  for (const [channel, handler] of environmentHandlers(environments)) handle(channel, handler)
   handle(IPC_CHANNELS.approvalsList, (filter: { sessionLocalId?: string }) => listPendingApprovals(filter))
   handle(IPC_CHANNELS.approvalsDecide, (input: ApprovalDecisionInput) => decideApproval(input, 'desktop'))
   handle(IPC_CHANNELS.progressForSession, (sessionLocalId: string) =>

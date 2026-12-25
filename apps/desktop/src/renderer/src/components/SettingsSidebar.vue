@@ -4,7 +4,7 @@ import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, Bot, Download, GitBranch, GitPullRequest, Globe, Layers, Palette, Plug,
-  Puzzle, Radio, RotateCcw, Settings2, ShieldCheck, Wrench,
+  Puzzle, Radio, RotateCcw, ServerIcon, Settings2, ShieldCheck, Wrench,
 } from '@/components/icons/app-icons'
 import { leaveSettings, readSettingsOrigin, replaceSettingsRoute } from '@/lib/settingsNavigation'
 import { settingsGroups, settingsSections } from '@/lib/settingsSections'
@@ -23,7 +23,7 @@ const route = useRoute()
 const { isMobile, setOpenMobile } = useSidebar()
 const { merged: plugins } = usePluginLists()
 const iconMap: Record<string, Component> = {
-  Settings2, Bot, Palette, Puzzle, Radio, GitBranch, GitPullRequest, Globe, Layers, Plug, Download, RotateCcw, ShieldCheck, Wrench,
+  ServerIcon, Settings2, Bot, Palette, Puzzle, Radio, GitBranch, GitPullRequest, Globe, Layers, Plug, Download, RotateCcw, ShieldCheck, Wrench,
 }
 
 const NAV_PAGES = ['sessions', 'planner', 'agencies', 'roles', 'skills', 'commands', 'usage'] as const

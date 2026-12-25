@@ -11,6 +11,7 @@ import type {
   UsageModelDetail, UsageModelDetailRequest, UsageSessionRow, UsageSummaryRequest, WorkflowOverview, WorktreeEvaluation, WorktreeInfo,
   WorktreeSafetyReason,
 } from '../shared/ipc-contract'
+import type { EnvironmentDestroyPreview, EnvironmentDestroyResult, EnvironmentInfo } from '../shared/environments'
 import type { DiffSource, NewReviewNote, ReviewNote, TurnSnapshot } from '../shared/diffs'
 import type { RUNTIME_CHANNEL_KEYS } from '../shared/runtime-protocol'
 import type { RuntimeTopics } from './runtime/events'
@@ -105,7 +106,9 @@ const plan = obj<Plan>({ id: ref, ...planFields })
 const progress = obj<ProgressReport>({ planId: ref, sessionLocalId: ref, agentLocalId: ref, stepId: raw })
 const review = obj<PushReview>({ id: ref, sessionLocalId: ref, agentLocalId: ref, planId: ref, findings: raw })
 const planJob = obj<PlanJob>({ sessionLocalId: ref, stepId: raw, latestProgress: progress, latestReview: review })
-const actionsState = obj<ProjectActionsState>({ projectPath: ref, actions: raw, issues: raw, files: raw })
+const actionsState = obj<ProjectActionsState>({ projectPath: ref, actions: raw, environments: raw, issues: raw, files: raw })
+export const ENVIRONMENT = obj<EnvironmentInfo>({ id: ref, projectPath: ref, recipeId: raw, destination: raw, lastCheck: raw })
+const destroyPreview = obj<EnvironmentDestroyPreview>({ id: ref, repositories: raw })
 const approval = obj<Approval>({ id: ref, agentLocalId: ref, sessionLocalId: ref, request: raw, optionId: raw })
 const usageSession = obj<UsageSessionRow>({ harnessId: raw, sessionId: ref, cwd: ref, totals: raw, localSessionId: ref })
 
@@ -274,6 +277,15 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
     [obj<{ projectPath?: string; worktreePath?: string; limit?: number }>({ projectPath: ref, worktreePath: ref })],
     list(actionRun),
   ),
+  environmentsList: byRuntime<Api['environments']['list']>([], list(ENVIRONMENT)),
+  environmentsCheck: byRef<Api['environments']['check']>([ref], ENVIRONMENT),
+  environmentsCancel: byRef<Api['environments']['cancel']>([ref], raw),
+  environmentsSuspend: byRef<Api['environments']['suspend']>([ref], ENVIRONMENT),
+  environmentsResume: byRef<Api['environments']['resume']>([ref], ENVIRONMENT),
+  environmentsPreviewDestroy: byRef<Api['environments']['previewDestroy']>([ref], destroyPreview),
+  environmentsDestroy: byRef<Api['environments']['destroy']>([ref, raw], obj<EnvironmentDestroyResult>({ preview: destroyPreview, environment: ENVIRONMENT })),
+  environmentsForget: byRef<Api['environments']['forget']>([ref], raw),
+  environmentsFindOrphans: byRef<Api['environments']['findOrphans']>([ref, raw], list(ENVIRONMENT)),
   approvalsList: byRuntime<Api['approvals']['list']>([obj<{ sessionLocalId?: string }>({ sessionLocalId: ref })], list(approval)),
   approvalsDecide: byRef<Api['approvals']['decide']>([obj<ApprovalDecisionInput>({ id: ref, optionId: raw })], approval),
   progressForSession: byRef<Api['progress']['forSession']>([ref], obj<SessionActivity>({
@@ -353,6 +365,7 @@ export const RUNTIME_EVENT_SHAPES: { [K in keyof RuntimeTopics]: Shape<RuntimeTo
   'projectActions.run': actionRun,
   'projectActions.notice': obj<ProjectActionNotice>({ projectPath: ref, worktreePath: ref, actionId: raw, run: actionRun }),
   'projectActions.output': obj<{ runId: string; chunk: string }>({ runId: ref }),
+  'environments.changed': list(ENVIRONMENT),
   'cleanup.offer': cleanupOffer,
   'cleanup.attention': cleanupOffer,
   'cleanup.progress': obj<CleanupProgressEvent>({ runId: ref, path: ref }),
