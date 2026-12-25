@@ -9,7 +9,9 @@
     "pathEscapes": "Must be a relative path that stays inside the worktree.",
     "envName": "Environment variable names may only use letters, digits, and underscores, and cannot start with a digit.",
     "actionId": "Action ids may only use letters, digits, \".\", \"_\", and \"-\".",
-    "invalidJson": "This is not valid JSON."
+    "invalidJson": "This is not valid JSON.",
+    "suspendPair": "Declare suspend and resume together, or neither.",
+    "reservedEnv": "Names starting with AGENTKEEPER_ are reserved."
   },
   "kind": {
     "task": "Task",
@@ -30,6 +32,7 @@
     "description": "These commands run on your computer with your permissions when you, a lifecycle event, or an agent starts them. Review every command before trusting. Any change to the files asks again.",
     "changedWhileOpen": "The configuration changed while this dialog was open. Review the updated commands.",
     "listLabel": "Commands to trust",
+    "environmentRecipe": "Environment recipe",
     "localOverride": "Local override",
     "runsOn": "Runs on {event}",
     "portWithOffset": "{port} plus the worktree's offset",

@@ -9,7 +9,9 @@
     "pathEscapes": "Doit être un chemin relatif qui reste dans le worktree.",
     "envName": "Les noms de variables d'environnement ne peuvent contenir que des lettres, des chiffres et des tirets bas, et ne peuvent pas commencer par un chiffre.",
     "actionId": "Les identifiants d'action ne peuvent contenir que des lettres, des chiffres, « . », « _ » et « - ».",
-    "invalidJson": "Ce n'est pas du JSON valide."
+    "invalidJson": "Ce n'est pas du JSON valide.",
+    "suspendPair": "Déclarez suspend et resume ensemble, ou aucun des deux.",
+    "reservedEnv": "Les noms commençant par AGENTKEEPER_ sont réservés."
   },
   "kind": {
     "task": "Tâche",
@@ -30,6 +32,7 @@
     "description": "Ces commandes s'exécutent sur votre ordinateur avec vos autorisations quand vous, un événement du cycle de vie ou un agent les lancez. Vérifiez chaque commande avant d'accorder votre confiance. Toute modification des fichiers redemande une validation.",
     "changedWhileOpen": "La configuration a changé pendant que cette fenêtre était ouverte. Vérifiez les commandes mises à jour.",
     "listLabel": "Commandes à approuver",
+    "environmentRecipe": "Recette d’environnement",
     "localOverride": "Surcharge locale",
     "runsOn": "S'exécute sur {event}",
     "portWithOffset": "{port} plus le décalage du worktree",

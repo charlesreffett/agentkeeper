@@ -5,6 +5,8 @@ import { warmCapabilities } from '../capabilities'
 import { flush as flushCostLedger, init as initCostLedger } from '../cost-ledger'
 import { runLegacyImport } from '../db/legacy-import'
 import { pruneOrphanedDrafts } from '../drafts'
+import * as environmentModule from '../environments'
+import { runtimeActivity } from '../environments/runtime-activity'
 import { harnessRegistry, initHarnessDefault } from '../harness'
 import { initializeHarnessUpdates } from '../harness-updates'
 import { warmAvailableModels } from '../models'
@@ -44,7 +46,12 @@ export { notifyDesktopChanged } from '../remote/desktop-port'
 type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>
 
 export function exposedModules(): ModuleTable {
-  return { pluginStore, plugins, clientFacade }
+  return {
+    pluginStore,
+    plugins,
+    clientFacade,
+    environmentService: { create: environmentModule.create, connectionTarget: environmentModule.connectionTarget, activity: runtimeActivity },
+  }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -145,6 +152,7 @@ export async function startRuntime(userData: string): Promise<void> {
   restoreUsageHolds()
   void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeHarnessUpdates()
+  environmentModule.startEnvironments()
   await startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
 }
 
@@ -155,5 +163,6 @@ export async function stopRuntime(): Promise<void> {
   stopUsageScanner()
   await plugins.stopPlugins()
   stopAllRuns()
+  await environmentModule.stopEnvironments()
   await Promise.allSettled(harnessRegistry.list().map((adapter) => adapter.dispose?.()))
 }

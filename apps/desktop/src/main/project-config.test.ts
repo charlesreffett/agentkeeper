@@ -17,6 +17,7 @@ import {
   projectActionSchema,
   type ActionPlatform,
 } from '../shared/project-config'
+import { environmentRecipeSchema } from '../shared/environments'
 
 function state(text: string | null): ProjectConfigFileState {
   return { path: 'x', exists: text !== null, text, mtimeMs: text === null ? null : 1 }
@@ -141,7 +142,7 @@ describe('project config schema', () => {
 
   it('requires actions in project.json but not in the local override', () => {
     expect(parseProjectConfigText('{}', 'project').ok).toBe(false)
-    expect(parseProjectConfigText('{}', 'local')).toEqual({ ok: true, actions: {} })
+    expect(parseProjectConfigText('{}', 'local')).toEqual({ ok: true, actions: {}, environments: {} })
   })
 })
 
@@ -196,6 +197,13 @@ describe('config hash', () => {
   })
 })
 
+describe('the reference Docker recipe', () => {
+  it('is a valid project.json', () => {
+    const text = readFileSync(path.resolve(__dirname, '../../../../docs/runtime/environment-recipes/docker/project.json'), 'utf8')
+    expect(parseProjectConfigText(text, 'project')).toMatchObject({ ok: true })
+  })
+})
+
 describe('this repository', () => {
   it('ships a valid .agentkeeper/project.json', () => {
     const text = readFileSync(path.resolve(__dirname, '../../../../.agentkeeper/project.json'), 'utf8')
@@ -207,6 +215,7 @@ describe('JSON schema file', () => {
   it('lists the same action fields as the zod schema', () => {
     const file = JSON.parse(readFileSync(path.resolve(__dirname, '../../../../docs/schema/project.json'), 'utf8'))
     expect(Object.keys(file.definitions.action.properties).sort()).toEqual(Object.keys(projectActionSchema.shape).sort())
+    expect(Object.keys(file.definitions.environment.properties).sort()).toEqual(Object.keys(environmentRecipeSchema.shape).sort())
   })
 })
 

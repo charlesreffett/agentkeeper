@@ -153,6 +153,15 @@ export const RUNTIME_CHANNEL_KEYS = [
   'projectActionsRun',
   'projectActionsCancel',
   'projectActionsListRuns',
+  'environmentsList',
+  'environmentsCheck',
+  'environmentsCancel',
+  'environmentsSuspend',
+  'environmentsResume',
+  'environmentsPreviewDestroy',
+  'environmentsDestroy',
+  'environmentsForget',
+  'environmentsFindOrphans',
   'approvalsList',
   'approvalsDecide',
   'progressForSession',
@@ -221,6 +230,14 @@ export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
   'sessionsSetResponseLanguage',
   'sessionsGeneratePrediction',
   'sessionsCancelPrediction',
+  'environmentsCheck',
+  'environmentsCancel',
+  'environmentsSuspend',
+  'environmentsResume',
+  'environmentsPreviewDestroy',
+  'environmentsDestroy',
+  'environmentsForget',
+  'environmentsFindOrphans',
   'remoteGetState',
   'remoteConfigure',
   'remoteRegenerateCertificate',
@@ -236,10 +253,10 @@ export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
 
 /**
  * Runtime modules the desktop calls directly, outside the renderer contract:
- * plugins and client callbacks. Each function is
+ * plugins, client callbacks, and environments. Each function is
  * exposed as `internal:<module>.<function>` with its argument list.
  */
-export const RUNTIME_MODULES = ['pluginStore', 'plugins', 'clientFacade'] as const
+export const RUNTIME_MODULES = ['pluginStore', 'plugins', 'clientFacade', 'environmentService'] as const
 export type RuntimeModuleName = (typeof RUNTIME_MODULES)[number]
 
 export const INTERNAL_METHOD_PREFIX = 'internal:'

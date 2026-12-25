@@ -1,5 +1,6 @@
 import { normalizeVoice } from '../shared/voice-settings'
 import { normalizeBrowserSettings, DEFAULT_BROWSER_SETTINGS } from '../shared/browser'
+import { ENVIRONMENT_ID } from '../shared/environments'
 import { isEffortId, type AppSettings, type RuntimeConnectionSetting } from '../shared/ipc-contract'
 import { DEFAULT_LOCALE, MATCH_SYSTEM_FORMAT, isValidFormatTag } from '../shared/i18n/locales'
 import { isUiLocale } from '../shared/i18n/messages'
@@ -65,6 +66,12 @@ export function normalizeRuntimeConnection(value: unknown): RuntimeConnectionSet
   const out: RuntimeConnectionSetting = { kind: 'ssh', target: raw.target.trim() }
   if (typeof raw.profile === 'string' && PROFILE.test(raw.profile)) out.profile = raw.profile
   if (typeof raw.remoteCommand === 'string' && /^[A-Za-z0-9._/~-]{1,512}$/.test(raw.remoteCommand.trim())) out.remoteCommand = raw.remoteCommand.trim()
+  if (raw.environment !== undefined) {
+    const { id, identity } = raw.environment ?? {}
+    // Without its environment the target would fall back to the user's known_hosts and keys.
+    if (typeof id !== 'string' || !ENVIRONMENT_ID.test(id) || (identity !== 'agentkeeper' && identity !== 'user')) return { kind: 'local' }
+    out.environment = { id, identity }
+  }
   return out
 }
 
