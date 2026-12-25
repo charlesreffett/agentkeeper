@@ -33,6 +33,7 @@ export function ipcMessageFor(event: RuntimeEvent, runtimeId: RuntimeId): [strin
     case 'plans.updated': return [IPC_CHANNELS.planUpdated, event.payload]
     case 'plans.progress': return [IPC_CHANNELS.progressUpdated, event.payload]
     case 'commands.changed': return [IPC_CHANNELS.commandsChanged, runtimeId]
+    case 'projects.changed': return [IPC_CHANNELS.projectsChanged, runtimeId]
     case 'mobile.push':
     case 'mobile.sessionsChanged':
       return null

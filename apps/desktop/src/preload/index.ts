@@ -222,6 +222,7 @@ const api: AgentKeeperApi = {
     reorder: (runtimeId: RuntimeId, paths: string[]) =>
       invoke(IPC_CHANNELS.projectsReorder, runtimeId, paths) as Promise<void>,
     list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.projectsList, runtimeId) as Promise<never>,
+    onChanged: (callback) => onChannel<RuntimeId>(IPC_CHANNELS.projectsChanged, callback),
     getFocused: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.projectsGetFocused, runtimeId) as Promise<never>,
     setFocused: (scope: ProjectScope) =>
       invoke(IPC_CHANNELS.projectsSetFocused, scope) as Promise<void>,

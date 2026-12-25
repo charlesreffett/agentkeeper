@@ -47,13 +47,14 @@ function cut(name) {
   signal(name, 'SIGKILL')
 }
 
-// Clones of one repository on both machines. The remote is never contacted.
+// Copies of one repository on both machines. The servers' copy gets its remote
+// after it was added as a project. The remote is never contacted.
 const REMOTE = 'https://git.invalid/lab/linked.git'
 const serverRoot = `agentkeeper-e2e-${path.basename(data).slice(-6)}`
 const serverProject = `/home/${user}/${serverRoot}/linked`
 const localProject = path.join(data, 'linked')
 const onServer = (command) => execFileSync('/usr/bin/ssh', ['-F', sshConfig, target, command], { encoding: 'utf8' })
-const makeRepo = (dir) => `git init -q "${dir}" && cd "${dir}" && git remote add origin ${REMOTE} && git -c user.name=e2e -c user.email=e2e@lab.invalid commit -q --allow-empty -m init`
+const makeRepo = (dir) => `git init -q "${dir}" && cd "${dir}" && git -c user.name=e2e -c user.email=e2e@lab.invalid commit -q --allow-empty -m init`
 
 const freePort = () => new Promise((resolve) => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
@@ -104,7 +105,7 @@ async function showAllSessions(page) {
 }
 
 async function main() {
-  execFileSync('/bin/sh', ['-c', makeRepo(localProject)])
+  execFileSync('/bin/sh', ['-c', `${makeRepo(localProject)} && git remote add origin ${REMOTE}`])
   onServer(makeRepo(serverProject))
   let { app, page } = await launch()
   let count = 0
@@ -190,8 +191,19 @@ async function main() {
     // Opening Sessions already gives an empty draft.
     await page.getByTestId('launch-project').click()
     const entry = page.getByRole('dialog').getByRole('button').filter({ hasText: 'linked' })
-    await entry.first().waitFor({ timeout: 10_000 })
-    assert.equal(await entry.count(), 1, 'copies of one repository are separate projects')
+    const entries = (n) => page.waitForFunction((want) => [...document.querySelectorAll('[role=dialog] button')].filter((b) => b.textContent.includes('linked')).length === want, n, { timeout: 10_000 })
+    await entries(3)
+    // The window hears about a remote that was added later, and links the copies without a reload.
+    await page.evaluate(() => { window.__changed = []; window.agentkeeper.projects.onChanged((id) => window.__changed.push(id)) })
+    onServer(`git -C "${serverProject}" remote add origin https://bot:secret@${REMOTE.slice('https://'.length)}`)
+    await waitFor(page, 'both servers to report the new remote', async (ids) => {
+      await Promise.all(ids.map((id) => window.agentkeeper.projects.list(id)))
+      return ids.every((id) => window.__changed.includes(id))
+    }, [alpha.id, beta.id], 45_000)
+    await entries(1)
+    const remotes = await page.evaluate(async (ref) => (await window.agentkeeper.projects.list(ref.split('~')[0])).find((p) => p.path === ref).remotes, alphaRef)
+    assert.deepEqual(remotes, [{ name: 'origin', url: REMOTE }])
+    pass('remote-added-later', `the copies on ${ALPHA} and ${BETA} joined the local one in the open window; no credentials in ${remotes[0].url}`)
     await entry.click()
     await page.getByTestId('launch-run-on').click()
     assert.equal(await page.locator('[data-run-on]').count(), 3)

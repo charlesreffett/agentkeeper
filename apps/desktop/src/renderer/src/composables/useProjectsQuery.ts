@@ -37,6 +37,8 @@ export function useProjectsQuery() {
     queries: computed(() => runtimes.listed.map(({ id }) => ({
       queryKey: queryKeys.projects.list(id),
       queryFn: () => window.agentkeeper.projects.list(id),
+      // Asking also makes the runtime look for remotes that changed in a terminal.
+      refetchOnWindowFocus: true,
     }))),
   })
 

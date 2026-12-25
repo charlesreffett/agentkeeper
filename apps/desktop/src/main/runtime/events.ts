@@ -44,6 +44,8 @@ export interface RuntimeTopics {
   'plans.updated': { projectPath: string; id: string }
   'plans.progress': { sessionLocalId: string; planId: string | null }
   'commands.changed': Record<string, never>
+  /** Something about the listed projects changed that no client asked for. */
+  'projects.changed': Record<string, never>
   // Consumed by the phone server in this process and never sent to clients.
   'mobile.push': { sessionId: string; event: unknown }
   'mobile.sessionsChanged': Record<string, never>

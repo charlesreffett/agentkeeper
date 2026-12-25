@@ -44,6 +44,7 @@ import { getAvailableModels, refreshAvailableModels, getDefaultModel, invalidate
 import { getCapabilities } from '../capabilities'
 import { getPermissionModes } from '../permission-modes'
 import { imageBlocks } from '../context-store'
+import { refreshProjectRemotesSoon } from '../project-remotes'
 import { detectProjectRemotes, recentProjectsStore } from '../store'
 import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitRepo, listBranches, pull, push, stageFiles, switchBranch, switchBranchCreate, unstageFiles } from '../git'
 import { liveSessionBlocksBranchSwitch } from '../session-branch-policy'
@@ -192,7 +193,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
       const project: RecentProject = {
         path: projectPath,
         name: path.basename(projectPath),
-        remotes: existing?.remotes.length ? existing.remotes : remotes,
+        remotes: remotes ?? existing?.remotes ?? [],
         lastOpenedAt: Date.now(),
       }
       recentProjectsStore.add(project)
@@ -205,7 +206,10 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.projectsRemove, (projectPath: string) => {
     recentProjectsStore.remove(projectPath)
   })
-  handle(IPC_CHANNELS.projectsList, () => recentProjectsStore.list())
+  handle(IPC_CHANNELS.projectsList, () => {
+    refreshProjectRemotesSoon()
+    return recentProjectsStore.list()
+  })
   handle(IPC_CHANNELS.projectsReorder, (paths: string[]) => {
     recentProjectsStore.reorder(paths)
   })
@@ -240,7 +244,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
       return recentProjectsStore.update(oldPath, {
         path: sourcePath,
         name: trimmedName,
-        remotes,
+        remotes: remotes ?? recentProjectsStore.list().find((p) => p.path === sourcePath)?.remotes ?? [],
         lastOpenedAt: Date.now(),
       })
     } catch (err) {
@@ -262,7 +266,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     const project: RecentProject = {
       path: projectPath,
       name: params.name,
-      remotes,
+      remotes: remotes ?? [],
       lastOpenedAt: Date.now(),
     }
     recentProjectsStore.add(project)
@@ -1240,6 +1244,7 @@ export function startRuntimeServices(): void {
   flushInProgressTokens()
   sessionRegistry.pruneExpiredIfEnabled()
   startHarnessPluginWatcher()
+  refreshProjectRemotesSoon()
 }
 
 function broadcastCommandsChanged(): void {
