@@ -81,7 +81,7 @@ export class RuntimeSupervisor {
     await this.client.start()
   }
 
-  /** Starts over after too many crashes, or skips the rest of a backoff. */
+  /** Starts over after too many crashes. A restart already scheduled keeps its delay. */
   retry(): void {
     this.crashes = []
     if (this.child || this.restartTimer || readRuntimeLock(this.lockFile)) this.client.reconnectNow()
