@@ -7,7 +7,8 @@
       "hide": "Masquer {app}",
       "hideOthers": "Masquer les autres",
       "showAll": "Tout afficher",
-      "quit": "Quitter {app}"
+      "quit": "Quitter {app}",
+      "quitAndStop": "Quitter et arrêter les agents"
     },
     "file": {
       "title": "Fichier",
@@ -106,6 +107,27 @@
     },
     "browserDownload": {
       "title": "Enregistrer le téléchargement"
+    },
+    "runtimeWork": {
+      "known": "Sessions en cours : {sessions}. Autres tâches en cours : {tasks}.",
+      "unknown": "Impossible de savoir si des agents travaillent."
+    },
+    "runtimeConflict": {
+      "quit": "Quitter",
+      "replace": "Arrêter et redémarrer",
+      "use": "Continuer à l’utiliser",
+      "wait": "Continuer à attendre",
+      "incompatible": "Des agents s’exécutent encore avec AgentKeeper {version}, auquel cette version ({app}) ne peut pas se connecter.",
+      "incompatibleDetail": "Quittez pour les laisser s’exécuter, ou arrêtez-les pour continuer. L’arrêt interrompt leurs tours en cours ; les sessions sont conservées.",
+      "outdated": "Des agents s’exécutent encore avec AgentKeeper {version}, auquel il manque des fonctions utilisées par cette version ({app}).",
+      "outdatedDetail": "Si vous continuez à l’utiliser, certaines fonctions afficheront des erreurs jusqu’à son redémarrage. L’arrêt interrompt les tours en cours ; les sessions sont conservées.",
+      "unresponsive": "L’environnement AgentKeeper de cet ordinateur (processus {pid}) ne répond pas.",
+      "unresponsiveDetail": "Il est peut-être encore en cours de démarrage. L’arrêter interrompt les agents qu’il exécute ; les sessions sont conservées."
+    },
+    "updateStopsAgents": {
+      "message": "L’installation de la mise à jour arrête les agents de cet ordinateur.",
+      "cancel": "Pas maintenant",
+      "install": "Arrêter les agents et installer"
     }
   },
   "notification": {

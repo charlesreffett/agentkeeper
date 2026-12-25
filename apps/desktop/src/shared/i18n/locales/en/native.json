@@ -7,7 +7,8 @@
       "hide": "Hide {app}",
       "hideOthers": "Hide Others",
       "showAll": "Show All",
-      "quit": "Quit {app}"
+      "quit": "Quit {app}",
+      "quitAndStop": "Quit and Stop Agents"
     },
     "file": {
       "title": "File",
@@ -106,6 +107,27 @@
     },
     "browserDownload": {
       "title": "Save download"
+    },
+    "runtimeWork": {
+      "known": "Sessions at work: {sessions}. Other running tasks: {tasks}.",
+      "unknown": "It could not say whether agents are working."
+    },
+    "runtimeConflict": {
+      "quit": "Quit",
+      "replace": "Stop it and restart",
+      "use": "Keep using it",
+      "wait": "Keep waiting",
+      "incompatible": "Agents are still running under AgentKeeper {version}, which this version ({app}) cannot connect to.",
+      "incompatibleDetail": "Quit to leave them running, or stop them to continue. Stopping interrupts their current turns; the sessions are kept.",
+      "outdated": "Agents are still running under AgentKeeper {version}, which lacks features this version ({app}) uses.",
+      "outdatedDetail": "If you keep using it, some features show errors until it restarts. Stopping interrupts current turns; the sessions are kept.",
+      "unresponsive": "The AgentKeeper runtime on this computer (process {pid}) does not answer.",
+      "unresponsiveDetail": "It may still be starting. Stopping it interrupts any agents it runs; the sessions are kept."
+    },
+    "updateStopsAgents": {
+      "message": "Installing the update stops the agents on this computer.",
+      "cancel": "Not now",
+      "install": "Stop agents and install"
     }
   },
   "notification": {

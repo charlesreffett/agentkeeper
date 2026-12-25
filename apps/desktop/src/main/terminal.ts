@@ -65,6 +65,10 @@ export function killPty(id: string): void {
   terminals.delete(id)
 }
 
+export function terminalCount(): number {
+  return terminals.size
+}
+
 export function createTerminal(cwd: string): string {
   const shell = process.env['SHELL'] ?? (process.platform === 'win32' ? 'cmd.exe' : '/bin/bash')
   const safeCwd = existsSync(cwd) ? cwd : homedir()

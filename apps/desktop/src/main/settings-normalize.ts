@@ -23,6 +23,7 @@ export const DEFAULTS: AppSettings = {
   defaultEffort: 'medium',
   defaultUseWorktree: false,
   autoOpenDiff: true,
+  keepRuntimeRunning: false,
   composerPredictionsEnabled: false,
   sessionOrchestrationEnabled: false,
   midTurnDelivery: 'queue' as const,
@@ -149,6 +150,7 @@ export function normalizeSettings(parsed: Partial<AppSettings>, packaged: boolea
   merged.translucentSidebar = merged.translucentSidebar === true
   merged.pointerCursors = merged.pointerCursors !== false
   merged.autoOpenDiff = parsed.autoOpenDiff !== false
+  merged.keepRuntimeRunning = parsed.keepRuntimeRunning === true
   merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
   merged.sessionOrchestrationEnabled = parsed.sessionOrchestrationEnabled === true
   merged.notificationAttentionOnly = parsed.notificationAttentionOnly === true

@@ -27,6 +27,7 @@ export const SETTINGS_OWNERS = {
   notificationAttentionOnly: 'client',
   notificationSound: 'client',
   autoOpenDiff: 'client',
+  keepRuntimeRunning: 'client',
   midTurnDelivery: 'client',
   mobileServer: 'runtime',
   mcpEndpoint: 'runtime',

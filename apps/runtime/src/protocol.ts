@@ -13,6 +13,8 @@ export const RUNTIME_METHODS = {
   subscribe: 'runtime.subscribe',
   shutdown: 'runtime.shutdown',
   status: 'runtime.status',
+  /** The desktop on this computer says whether the runtime it started should outlive it. */
+  lifetime: 'runtime.lifetime',
   /** Server → client notification carrying one LoggedEvent. */
   event: 'runtime.event',
   /** First frame `agentkeeperd connect --stdio` writes once it reached the runtime. */
@@ -63,6 +65,13 @@ export interface RuntimeInstanceInfo {
   socketPath: string
 }
 
+export interface RuntimeWork {
+  /** Sessions with an agent at work or waiting for an answer. */
+  sessions: number
+  /** Project actions, workflow runs, environment operations, and terminals. */
+  tasks: number
+}
+
 export interface RuntimeStatusInfo extends RuntimeInstanceInfo {
   pid: number
   version: string
@@ -72,6 +81,10 @@ export interface RuntimeStatusInfo extends RuntimeInstanceInfo {
   /** The packaged install the process was started from; absent for a source checkout. */
   install?: string
   clients: Array<{ id: number; name: string }>
+  /** Set when a desktop started this runtime. */
+  desktop?: { keepRunning: boolean }
+  /** What stopping the runtime now would cut off. */
+  work?: RuntimeWork
 }
 
 export interface BridgeReady {

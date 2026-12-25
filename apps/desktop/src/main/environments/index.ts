@@ -59,6 +59,10 @@ export function startEnvironments(): void {
   }
 }
 
+export function activeOperations(): number {
+  return manager?.activeOperations ?? 0
+}
+
 export async function stopEnvironments(): Promise<void> {
   await manager?.stop()
 }

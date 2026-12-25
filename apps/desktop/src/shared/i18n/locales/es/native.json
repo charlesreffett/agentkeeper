@@ -7,7 +7,8 @@
       "hide": "Ocultar {app}",
       "hideOthers": "Ocultar otros",
       "showAll": "Mostrar todo",
-      "quit": "Salir de {app}"
+      "quit": "Salir de {app}",
+      "quitAndStop": "Salir y detener los agentes"
     },
     "file": {
       "title": "Archivo",
@@ -106,6 +107,27 @@
     },
     "browserDownload": {
       "title": "Guardar descarga"
+    },
+    "runtimeWork": {
+      "known": "Sesiones en curso: {sessions}. Otras tareas en ejecución: {tasks}.",
+      "unknown": "No se pudo saber si hay agentes trabajando."
+    },
+    "runtimeConflict": {
+      "quit": "Salir",
+      "replace": "Detener y reiniciar",
+      "use": "Seguir usándolo",
+      "wait": "Seguir esperando",
+      "incompatible": "Hay agentes en ejecución con AgentKeeper {version}, al que esta versión ({app}) no puede conectarse.",
+      "incompatibleDetail": "Sal para dejarlos en ejecución o detenlos para continuar. Al detenerlos se interrumpen sus turnos actuales; las sesiones se conservan.",
+      "outdated": "Hay agentes en ejecución con AgentKeeper {version}, que no tiene funciones que usa esta versión ({app}).",
+      "outdatedDetail": "Si sigues usándolo, algunas funciones mostrarán errores hasta que se reinicie. Al detenerlo se interrumpen los turnos actuales; las sesiones se conservan.",
+      "unresponsive": "El entorno de AgentKeeper en este ordenador (proceso {pid}) no responde.",
+      "unresponsiveDetail": "Puede que aún se esté iniciando. Al detenerlo se interrumpen los agentes que ejecuta; las sesiones se conservan."
+    },
+    "updateStopsAgents": {
+      "message": "Instalar la actualización detiene los agentes de este ordenador.",
+      "cancel": "Ahora no",
+      "install": "Detener los agentes e instalar"
     }
   },
   "notification": {

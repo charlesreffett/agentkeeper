@@ -1,4 +1,4 @@
-import type { LoggedEvent, RuntimeClient } from '@agentkeeper/runtime'
+import type { DesktopLifetimeResult, LoggedEvent, RuntimeClient, RuntimeWork } from '@agentkeeper/runtime'
 import type { RuntimeInfo, RuntimeInfoState, SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
 import type { HostStatus, RuntimeSnapshot, RuntimeStatus } from '../shared/runtime-protocol'
@@ -17,9 +17,15 @@ export interface RuntimeHost {
   /** Tries again now, also after a failure that stopped the retries. */
   retry(): void
   stop(): Promise<void>
+  /** Local runtime only: what quitting this app does to it. */
+  readonly background?: DesktopLifetimeResult | null
+  updateLifetime?(): Promise<void>
+  work?(): Promise<RuntimeWork | null>
 }
 
 export interface HostCallbacks {
+  /** Something `background` reports changed. */
+  onChanged(): void
   onEvent(event: LoggedEvent): void
   onSnapshot(snapshot: RuntimeSnapshot, seq: number, initial: boolean): void
   onStatus(status: HostStatus): void
@@ -197,6 +203,15 @@ export class RuntimeConnections implements RuntimeDirectory {
     for (const { id, host } of this.entries.values()) void host?.client.updateClient({ name: 'desktop', capabilities: capabilitiesFor(id) }).catch(() => {})
   }
 
+  /** The setting that keeps the local runtime running changed. */
+  async updateLifetime(): Promise<void> {
+    await this.entries.get(LOCAL_RUNTIME_ID)!.host?.updateLifetime?.()
+  }
+
+  async localWork(): Promise<RuntimeWork | null> {
+    return await this.entries.get(LOCAL_RUNTIME_ID)!.host?.work?.() ?? null
+  }
+
   /** Label text depends on the UI language. */
   refresh(): void {
     this.changed()
@@ -243,6 +258,7 @@ export class RuntimeConnections implements RuntimeDirectory {
         if (!initial && current()) entry.lostEvents = true
       },
       onStatus: (status) => { if (current()) this.hostStatus(entry, status) },
+      onChanged: () => { if (current()) this.changed() },
     })
     entry.host = host
     setRuntimeTransport(entry.id, {
@@ -341,6 +357,7 @@ export class RuntimeConnections implements RuntimeDirectory {
       ...(outdated ? { outdated } : {}),
       ...(entry.connection ? { connection: entry.connection } : {}),
       ...(entry.hello ? { runtime: entry.hello } : {}),
+      ...(entry.host?.background ? { background: { ...entry.host.background } } : {}),
     }
   }
 }

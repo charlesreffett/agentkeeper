@@ -76,6 +76,10 @@ export class WorkflowEngine {
 
   constructor(private readonly execute: Executor) {}
 
+  get activeCount(): number {
+    return this.active.size
+  }
+
   get(id: string): Run | undefined {
     return getDb().select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
   }

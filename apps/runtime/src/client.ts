@@ -48,21 +48,26 @@ export class RuntimeProtocolError extends RuntimePermanentError {
   }
 }
 
+/** Like proveRuntime, for the few control methods a runtime of any protocol version answers. */
+export async function identifyRuntime(peer: RpcPeer, token: string, timeoutMs = 10_000): Promise<{ proof: string; challenge: ChallengeResult }> {
+  const nonce = newNonce()
+  const challenge = await peer.request(RUNTIME_METHODS.challenge, { nonce }, { timeoutMs }) as ChallengeResult
+  if (typeof challenge?.nonce !== 'string' || typeof challenge.proof !== 'string' || !sameSecret(challenge.proof, serverProof(token, nonce, challenge.nonce))) {
+    throw new RuntimeIdentityError('The process on the runtime socket could not prove it is this account\'s AgentKeeper runtime')
+  }
+  return { proof: clientProof(token, nonce, challenge.nonce), challenge }
+}
+
 /**
  * Runs the challenge on a fresh connection and checks that the other end
  * knows the token before anything else is sent. Returns the client's proof
  * for `runtime.hello` or `runtime.authenticate`.
  */
 export async function proveRuntime(peer: RpcPeer, token: string, timeoutMs = 10_000): Promise<{ proof: string; challenge: ChallengeResult }> {
-  const nonce = newNonce()
-  const challenge = await peer.request(RUNTIME_METHODS.challenge, { nonce }, { timeoutMs }) as ChallengeResult
-  if (typeof challenge?.nonce !== 'string' || typeof challenge.proof !== 'string' || !sameSecret(challenge.proof, serverProof(token, nonce, challenge.nonce))) {
-    throw new RuntimeIdentityError('The process on the runtime socket could not prove it is this account\'s AgentKeeper runtime')
-  }
-  if (challenge.protocol !== PROTOCOL_VERSION) {
-    throw new RuntimeProtocolError(protocolMismatchMessage(PROTOCOL_VERSION, challenge.protocol, challenge.version), challenge.protocol)
-  }
-  return { proof: clientProof(token, nonce, challenge.nonce), challenge }
+  const proven = await identifyRuntime(peer, token, timeoutMs)
+  const { protocol, version } = proven.challenge
+  if (protocol !== PROTOCOL_VERSION) throw new RuntimeProtocolError(protocolMismatchMessage(PROTOCOL_VERSION, protocol, version), protocol)
+  return proven
 }
 
 export interface RuntimeClientOptions {
@@ -72,6 +77,8 @@ export interface RuntimeClientOptions {
   dial?: () => Promise<DialedRuntime>
   client: ClientHello['client']
   topics: string[]
+  /** Last seq an earlier run of this client applied; the events after it are replayed. */
+  since?: number
   onEvent: (event: LoggedEvent) => void
   /** The client fell too far behind to replay and must reload its state. */
   onSnapshot: (snapshot: unknown, seq: number) => void
@@ -113,7 +120,9 @@ export class RuntimeClient {
   private failure: Error | null = null
   private readonly waiters = new Set<{ resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>()
 
-  constructor(private readonly options: RuntimeClientOptions) {}
+  constructor(private readonly options: RuntimeClientOptions) {
+    this.seq = options.since ?? 0
+  }
 
   get state(): RuntimeConnectionState {
     return this.status
@@ -121,6 +130,11 @@ export class RuntimeClient {
 
   get lastSeq(): number {
     return this.seq
+  }
+
+  /** Why the client is in the `failed` state. */
+  get failureReason(): Error | null {
+    return this.failure
   }
 
   /** What the runtime said about itself on the current connection. */

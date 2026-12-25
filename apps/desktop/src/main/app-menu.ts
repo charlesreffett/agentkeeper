@@ -1,6 +1,8 @@
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { checkForAppUpdate } from './app-updater'
 import { t } from './i18n'
+import { clientSettings } from './client-settings'
+import { quitAndStopRuntime } from './runtime-background'
 import { stepUiFontSize } from './ui-scale'
 
 const VOICE_STOP_ID = 'voice-stop'
@@ -91,6 +93,10 @@ export function buildAppMenu(): void {
       click: () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('voice:stop')),
     }],
   }
+  // Plain Quit leaves the agents running then.
+  const quitAndStop: MenuItemConstructorOptions[] = clientSettings.get().keepRuntimeRunning
+    ? [{ label: t('native.menu.app.quitAndStop'), click: quitAndStopRuntime }]
+    : []
   const template: MenuItemConstructorOptions[] = isMac
     ? [
         {
@@ -106,6 +112,7 @@ export function buildAppMenu(): void {
             { role: 'unhide', label: t('native.menu.app.showAll') },
             { type: 'separator' },
             { role: 'quit', label: t('native.menu.app.quit', { app: appName }) },
+            ...quitAndStop,
           ],
         },
         editMenu(true),
@@ -118,6 +125,7 @@ export function buildAppMenu(): void {
           label: t('native.menu.file.title'),
           submenu: [
             { role: 'quit', label: process.platform === 'win32' ? t('native.menu.file.exit') : t('native.menu.file.quit') },
+            ...quitAndStop,
           ],
         },
         editMenu(false),

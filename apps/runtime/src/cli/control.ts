@@ -1,6 +1,6 @@
 import net from 'node:net'
 import path from 'node:path'
-import { proveRuntime } from '../client'
+import { identifyRuntime, proveRuntime, type RuntimeEndpoint } from '../client'
 import type { InstancePaths } from '../instance'
 import { readRuntimeLock, type RuntimeLockInfo } from '../lock'
 import { attachPeer, type RpcPeer } from '../peer'
@@ -54,6 +54,23 @@ export async function openControl(paths: InstancePaths, clientName = CLI_CLIENT,
   try {
     const { proof } = await proveRuntime(peer, token)
     await peer.request(RUNTIME_METHODS.hello, { proof, protocol: PROTOCOL_VERSION, client: { name: clientName, capabilities: [] } }, { timeoutMs: 10_000 })
+  } catch (error) {
+    socket.destroy()
+    throw error
+  }
+  return { peer, close: () => socket.destroy() }
+}
+
+/**
+ * A connection for `runtime.status` and `runtime.shutdown` only, which a
+ * runtime answers whatever protocol it speaks.
+ */
+export async function openRawControl({ socketPath, token }: RuntimeEndpoint, timeoutMs = 5_000): Promise<{ peer: RpcPeer; close(): void }> {
+  const socket = net.connect(socketPath)
+  const peer = attachPeer(socket)
+  try {
+    const { proof } = await identifyRuntime(peer, token, timeoutMs)
+    await peer.request(RUNTIME_METHODS.authenticate, { proof }, { timeoutMs })
   } catch (error) {
     socket.destroy()
     throw error

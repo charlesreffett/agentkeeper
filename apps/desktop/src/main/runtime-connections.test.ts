@@ -293,3 +293,16 @@ describe('RuntimeConnections', () => {
     expect(runtimes.list().find((runtime) => runtime.id === A)).toMatchObject({ state: 'failed', error: 'bad host key' })
   })
 })
+
+it('shows what quitting does to the local runtime, and passes the setting on', async () => {
+  const { runtimes, hosts } = await started([saved(A, 'a@one')])
+  const host = hosts.get('local')! as FakeHost & Partial<RuntimeHost>
+  expect(runtimes.list()[0]!.background).toBeUndefined()
+  const updateLifetime = vi.fn(async () => { Object.assign(host, { background: { managed: true, keepRunning: true, startedAt: 5 } }) })
+  Object.assign(host, { updateLifetime, work: async () => ({ sessions: 1, tasks: 0 }) })
+  await runtimes.updateLifetime()
+  expect(updateLifetime).toHaveBeenCalledOnce()
+  expect(runtimes.list()[0]!.background).toEqual({ managed: true, keepRunning: true, startedAt: 5 })
+  expect(runtimes.list()[1]!.background).toBeUndefined()
+  expect(await runtimes.localWork()).toEqual({ sessions: 1, tasks: 0 })
+})

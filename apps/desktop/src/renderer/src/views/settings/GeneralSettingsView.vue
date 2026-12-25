@@ -7,6 +7,7 @@ import SettingsPage from '@/components/settings/SettingsPage.vue'
 import RuntimeSettings from '@/components/settings/RuntimeSettings.vue'
 import SessionDefaultsSection from '@/components/settings/SessionDefaultsSection.vue'
 import LanguageSettingsSection from '@/components/settings/LanguageSettingsSection.vue'
+import BackgroundRuntimeSection from '@/components/settings/BackgroundRuntimeSection.vue'
 import RuntimeConnectionSection from '@/components/settings/RuntimeConnectionSection.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { useSettingsAutosave } from '@/composables/useSettingsAutosave'
@@ -45,6 +46,7 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
 <template>
   <SettingsPage :title="t('settings.sections.general')" :description="t('settings.general.description')">
     <RuntimeConnectionSection />
+    <BackgroundRuntimeSection />
     <LanguageSettingsSection />
     <template v-if="draft">
       <section class="space-y-3" aria-labelledby="notifications-heading">
