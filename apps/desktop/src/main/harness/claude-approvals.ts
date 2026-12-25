@@ -95,7 +95,7 @@ export function toApprovalRequest(
       ...base,
       kind: 'file-edit',
       title: `${toolName} ${shown}`,
-      ...(filePath ? { filePath } : {}),
+      ...(filePath ? { filePath, filePaths: [filePath] } : {}),
       ...(diff ? { diff } : {}),
       options: standardOptions(),
     }

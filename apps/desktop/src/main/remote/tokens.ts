@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { and, desc, eq, isNull, lt } from 'drizzle-orm'
 import { getDb } from '../db/index'
-import { remoteAudit, remoteTokens } from '../db/schema'
+import { remoteAudit, remoteDevices, remoteTokens } from '../db/schema'
 import {
   REMOTE_SCOPES,
   type IssuedRemoteToken,
@@ -151,6 +151,7 @@ let unauthorizedWindow = { start: 0, count: 0 }
 
 export function recordAudit(entry: {
   tokenId: string | null
+  deviceId?: string | null
   client: RemoteClient
   action: string
   result: RemoteAuditResult
@@ -186,11 +187,14 @@ export function listAudit(limit = 200): RemoteAuditEntry[] {
     id: remoteAudit.id,
     tokenId: remoteAudit.tokenId,
     tokenName: remoteTokens.name,
+    deviceId: remoteAudit.deviceId,
+    deviceName: remoteDevices.name,
     client: remoteAudit.client,
     action: remoteAudit.action,
     result: remoteAudit.result,
     address: remoteAudit.address,
     createdAt: remoteAudit.createdAt,
   }).from(remoteAudit).leftJoin(remoteTokens, eq(remoteAudit.tokenId, remoteTokens.id))
+    .leftJoin(remoteDevices, eq(remoteAudit.deviceId, remoteDevices.id))
     .orderBy(desc(remoteAudit.id)).limit(Math.min(Math.max(1, Math.trunc(limit) || 200), 1_000)).all()
 }

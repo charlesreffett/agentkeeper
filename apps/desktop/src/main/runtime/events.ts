@@ -41,10 +41,9 @@ export interface RuntimeTopics {
   'plans.updated': { projectPath: string; id: string }
   'plans.progress': { sessionLocalId: string; planId: string | null }
   'commands.changed': Record<string, never>
-  // Phone pushes, consumed by the mobile server while it lives in the desktop.
+  // Consumed by the phone server in this process and never sent to clients.
   'mobile.push': { sessionId: string; event: unknown }
   'mobile.sessionsChanged': Record<string, never>
-  'remote.tokenRevoked': { tokenId: string }
   'settings.changed': RuntimeSettingsState & { keys: string[] }
 }
 
@@ -87,5 +86,8 @@ export function resumeSeq(seq: number): void {
   if (seq > lastSeq) lastSeq = seq
 }
 
+/** Topics that stay inside the runtime process. */
+export const INTERNAL_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['mobile.push', 'mobile.sessionsChanged'])
+
 /** High-volume topics a client sees live but never replays. */
-export const TRANSIENT_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['terminal.data', 'mobile.push', 'mobile.sessionsChanged'])
+export const TRANSIENT_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['terminal.data'])

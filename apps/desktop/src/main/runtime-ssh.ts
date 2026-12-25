@@ -46,7 +46,7 @@ export function sshArgs(connection: SshConnection): string[] {
 }
 
 const HOST_KEY = /Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED/i
-const AUTH = /Permission denied \((?:[\w-]+,?)+\)|Too many authentication failures|No supported authentication methods/i
+const AUTH = /Permission denied \([\w,-]+\)|Too many authentication failures|No supported authentication methods/i
 const NOT_INSTALLED = /command not found|not found$|No such file or directory/im
 
 /**

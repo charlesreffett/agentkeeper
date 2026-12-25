@@ -122,8 +122,8 @@ Lead's proposal:
 1. **Process split.** Runtime in its own process over a local socket. Desktop
    main becomes the router between renderer IPC and runtime RPC. Persisted
    event log and replay.
-2. **Remote servers move into the runtime.** Phone and MCP servers run inside
-   the runtime. Device pairing. `admin` scope.
+2. **Remote servers move into the runtime** (done, see below). Phone
+   and MCP servers run inside the runtime. Device pairing. `admin` scope.
 3. **Headless distribution.** Node-ABI native builds of better-sqlite3,
    keytar, and node-pty. `agentkeeperd pair`. launchd and systemd units.
    Secrets fallback chain. SSH stdio transport.
@@ -166,9 +166,9 @@ Send sites moved to `emit`:
 | `ipc.ts` (harness command watcher) | `commands.changed` |
 
 `orchestrator.ts` had only an unused `BrowserWindow` import, which is gone.
-Mobile pushes (`pushToMobile`, `notifyMobileSessionsChanged`) still go
-straight to `mobile-push.ts`. They move behind the bus in Phase 2, when the
-phone server moves into the runtime.
+Mobile pushes (`pushToMobile`, `notifyMobileSessionsChanged`) still went
+straight to `mobile-push.ts` in this phase. Phase 2 moved them behind the bus
+along with the phone server.
 
 Send sites that stay Electron-coupled because they are client-side:
 
@@ -386,8 +386,7 @@ diagnostics, and the event log.
 | App updater | electron-updater |
 | Plugin host, sandbox, loader, native broker, `fs.watch` | Plugin iframes are renderer-hosted. Plugin rows and KV live in the runtime (`pluginStore`) |
 | i18n for menus and dialogs | Native strings. The runtime keeps its own locale and is told about changes |
-| Phone server and MCP server (`mobile-server.ts`, `remote/mcp-server.ts`, `remote/index.ts`, `listener.ts`, TLS identity) | Phase 2 moves them. For now they call the runtime through `remoteService` and `remoteTokens` proxies, the same client the router uses |
-| `remote/debug-tools.ts` (app state, window screenshot) | Window access. DB query and diagnostics go to the runtime |
+| Screenshots and app state (`window-tools.ts`), speech for the phone (`voice/companion-port.ts`) | Window and desktop engines. The runtime asks for them through `client.windowTool` and `client.voice` |
 | Dev CLI socket (`agentkeeper-cli.sock`) | Plugin dev loop |
 
 **Runtime → client callbacks**:
@@ -397,6 +396,8 @@ diagnostics, and the event log.
 | `client.browserTool(request)` | Agent `browser_*` tools. The tool schemas, URL validation, caller resolution, eval approval, and evidence attach stay in the runtime (`runtime/browser-agent-tools.ts`). Page operations run in the desktop |
 | `client.closeSessionTabs` (notification) | Session close or termination |
 | `client.workItems(op, ...args)` | Work-item providers, which are plugins and run in the desktop |
+| `client.windowTool(request)` | MCP debug tools that need a window (screenshot, app state) |
+| `client.voice(request)` | Phone voice routes that need a desktop speech engine |
 
 `main/index.ts` never imports `db/`, `agent.ts`, or the runtime handlers.
 `runtime/electron-boundary.test.ts` asserts this, and the live check also
@@ -422,8 +423,7 @@ confirmed it: only the runtime pid has the database file open.
 - ~~Settings file~~ and ~~cancelling browser tools~~: done in the server
   runtime work below.
 - **Plugin secrets.** Plugins still use keytar directly from the desktop.
-- **Remote servers in the runtime.** Phone and MCP servers, pairing, and the
-  `admin` scope are Phase 2.
+- ~~Remote servers in the runtime~~: done in Phase 2 below.
 - **Named-pipe permissions on Windows.** No ACL is set beyond the defaults,
   and the token is the only gate.
 - **Peer credentials.** There is no `SO_PEERCRED` check (no Node API). This
@@ -528,8 +528,6 @@ the desktop connects to it over SSH.
 - **Windows** has no server story (no service, no SSH bridge testing).
 - **One runtime per window.** Merged lists across runtimes, runtime-qualified
   ids, and a machine badge are Phase 4.
-- **Phone and MCP servers** still run in the desktop process (Phase 2), so the
-  phone cannot reach a server runtime.
 - **Admin template profiles.** `admin enable` runs only the default profile.
 - **Admin template and user service.** A user service and the admin template for the same
   profile conflict through the lock, by design.
@@ -538,5 +536,48 @@ the desktop connects to it over SSH.
 - **Plugins** still run their backends in the desktop, so GitHub and Jira
   views look at the desktop machine, not the server.
 - **Project picker**: a remote path is typed, not browsed.
-- **Pairing** (`agentkeeperd pair`) and device keys are not built. SSH
-  provides the authentication for remote use.
+- ~~Pairing and device keys~~: done in Phase 2 below. The desktop still
+  reaches a server over SSH, not with a device key.
+
+## Phase 2: what landed
+
+The phone and MCP servers run inside the runtime, so they work on a headless
+server and with no desktop window open. Devices pair with their own key.
+
+- **Servers** (`main/remote/index.ts`, started by `runtime/daemon-services.ts`).
+  Debug tools that read logs, diagnostics, or the database run in the runtime.
+  Screenshot and app-state tools are listed only while a connected desktop
+  offers them. Voice routes that need a desktop engine answer "unavailable"
+  when there is none. Pushes go through the event bus.
+- **Transport.** A runtime on a server never serves plain HTTP. The
+  opt-in for old phone builds exists only on a local desktop
+  runtime.
+- **Pairing** (`remote/pairing.ts`, `remote/devices.ts`). `agentkeeperd pair`
+  or Settings → Sharing & access creates a one-time code. The device registers
+  a P-256 public key and signs a challenge on every later connection to
+  `/device` (`remote/device-server.ts`). `agentkeeperd devices` lists and
+  revokes. Wire protocol: `docs/runtime/device-protocol.md`.
+- **Scopes** (`remote/device-methods.ts`). Every device method is listed with
+  the scope it needs, and an unlisted method is refused. `admin` covers
+  devices, secrets, runtime settings, project-action trust, automation
+  approval, and plugin installs. Bearer tokens never get it.
+- **Maximum session access** (`main/access-ceiling.ts`,
+  `main/approval-access.ts`). A device without `admin` carries a ceiling
+  (`read`, `ask`, `edit`) through every call it causes, and it is stored with
+  queued messages. Checks sit in `agent.ts`, the orchestrator, project
+  actions, and the approval broker, not in the device adapter, so a new entry
+  point inherits them.
+- **Schema**: core migration 021 (devices, audit device columns, the ceiling
+  on queued messages).
+
+Threat model and known limits: `docs/security/runtime-access.md`.
+
+### Remaining gaps
+
+- The iOS app still uses bearer tokens. It has to implement the device
+  protocol before phones can use keys.
+- The device protocol has no event replay. A device refetches after it
+  reconnects.
+- `/device` pins the runtime's own certificate, so it does not work behind a
+  proxy that terminates TLS.
+- Bearer tokens with the `control` scope keep their full session access.

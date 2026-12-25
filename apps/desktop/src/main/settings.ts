@@ -49,6 +49,13 @@ function runtimeView(values: Partial<AppSettings>): RuntimeSettings {
   return pickSettings(normalizeSettings(values, packaged()), RUNTIME_SETTING_KEYS) as RuntimeSettings
 }
 
+// A phone secret from before tokens existed stays out of everything a client
+// can read until startup moves it into the token store.
+function clientView(settings: RuntimeSettings): RuntimeSettings {
+  const { secretKey: _secret, ...mobileServer } = settings.mobileServer ?? {}
+  return { ...settings, ...(settings.mobileServer ? { mobileServer: mobileServer as RuntimeSettings['mobileServer'] } : {}) }
+}
+
 /**
  * Runtime-owned settings. Only the runtime process writes this file; clients
  * change it through `settings.update`. Client-owned keys an older version
@@ -61,15 +68,16 @@ export const settingsStore = {
   },
   state(): RuntimeSettingsState {
     const stored = load()
-    return { revision: stored.revision, settings: runtimeView(stored.values) }
+    return { revision: stored.revision, settings: clientView(runtimeView(stored.values)) }
   },
   update(patch: Partial<AppSettings>, baseRevision?: number): RuntimeSettingsState {
     const stored = load()
     if (baseRevision !== undefined && baseRevision !== stored.revision) throw new SettingsConflictError(stored.revision)
     const changes = pickSettings(patch, RUNTIME_SETTING_KEYS)
-    const settings = runtimeView({ ...runtimeView(stored.values), ...changes })
+    const next = runtimeView({ ...runtimeView(stored.values), ...changes })
     const revision = stored.revision + 1
-    writeFileAtomic(filePath(), JSON.stringify({ [REVISION_KEY]: revision, ...settings }, null, 2))
+    writeFileAtomic(filePath(), JSON.stringify({ [REVISION_KEY]: revision, ...next }, null, 2))
+    const settings = clientView(next)
     emit('settings.changed', { revision, settings, keys: Object.keys(changes) })
     return { revision, settings }
   },

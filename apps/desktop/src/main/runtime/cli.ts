@@ -35,6 +35,7 @@ import {
   type InstancePaths,
   type Launcher,
 } from '@agentkeeper/runtime'
+import { DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
 import { RUNTIME_ENV } from './daemon-env'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
 
@@ -63,6 +64,7 @@ Commands:
   status [--profile P] [--json]         Show owner, profile, data folder, socket, pid, and protocol
   start [--profile P]                   Start the runtime in the background (through its service if installed)
   stop [--profile P]                    Ask the running runtime to shut down
+${DEVICE_USAGE}
   service install|uninstall|status [--profile P]
   service print --out DIR [--bin PATH]  Write the unit files without installing them
                                         Manage the per-user systemd units (Linux) or LaunchAgent (macOS)
@@ -78,7 +80,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []
@@ -130,6 +132,8 @@ async function run(paths: InstancePaths): Promise<void> {
   process.env[RUNTIME_ENV.profile] = paths.profile
   process.env[RUNTIME_ENV.version] = version()
   process.env[RUNTIME_ENV.temp] ||= os.tmpdir()
+  // A terminal inside the desktop app inherits its runtime's environment.
+  delete process.env[RUNTIME_ENV.localDesktop]
   await import('./daemon')
 }
 
@@ -266,6 +270,10 @@ async function main(argv: string[]): Promise<void> {
       process.stdout.write(`running (pid ${lock.pid})\n`) // i18n-ignore: operator CLI output
       return
     }
+    case 'pair':
+      return pairCommand(paths, args, (text) => process.stdout.write(text))
+    case 'devices':
+      return devicesCommand(paths, args, (text) => process.stdout.write(text))
     case 'stop': {
       const lock = runningRuntime(paths)
       // A runtime whose socket is gone can still be asked to stop with a signal.

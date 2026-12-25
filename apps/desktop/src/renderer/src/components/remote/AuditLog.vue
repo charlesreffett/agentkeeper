@@ -18,7 +18,7 @@ const { entries } = useRemoteAudit()
       <tbody>
         <tr v-for="entry in entries" :key="entry.id" class="border-b border-border/50 last:border-0">
           <td class="whitespace-nowrap px-3 py-1.5 text-muted-foreground">{{ formatRelativeTime(entry.createdAt) }}</td>
-          <td class="max-w-40 truncate px-3 py-1.5">{{ entry.tokenName ?? t('settings.remote.unknownToken') }}</td>
+          <td class="max-w-40 truncate px-3 py-1.5">{{ entry.deviceName ?? entry.tokenName ?? t('settings.remote.unknownToken') }}</td>
           <td class="max-w-64 truncate px-3 py-1.5 font-mono" :title="entry.action">{{ entry.action }}</td>
           <td class="px-3 py-1.5" :class="entry.result === 'ok' ? '' : 'text-destructive'">{{ t(`settings.remote.results.${entry.result}`) }}</td>
           <td class="px-3 py-1.5 font-mono text-muted-foreground">{{ entry.address }}</td>

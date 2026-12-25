@@ -137,6 +137,7 @@ export class RuntimeSupervisor {
         [RUNTIME_ENV.version]: options.version,
         [RUNTIME_ENV.packaged]: options.packaged ? '1' : '0',
         [RUNTIME_ENV.exitWithParent]: '1',
+        [RUNTIME_ENV.localDesktop]: '1',
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     })

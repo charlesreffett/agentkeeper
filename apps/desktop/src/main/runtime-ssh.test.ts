@@ -15,6 +15,8 @@ describe('ssh failures', () => {
   it('stops for failures a person has to fix', () => {
     expect(kind('alice@box: Permission denied (publickey).', 255)).toBe('auth')
     expect(kind('alice@box: Permission denied (publickey,password,keyboard-interactive).', 255)).toBe('auth')
+    // Must stay linear: this text comes from the server.
+    expect(kind(`Permission denied (${'a'.repeat(50_000)}`, 255)).toBe('transient')
     expect(kind('Host key verification failed.', 255)).toBe('host-key')
     expect(kind('bash: line 1: agentkeeperd: command not found', 127)).toBe('not-installed')
   })

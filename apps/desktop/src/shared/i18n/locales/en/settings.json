@@ -533,7 +533,7 @@
     "revokeNamed": "Revoke {name}",
     "revoked": "Revoked {name}",
     "activityTitle": "Recent activity",
-    "activityDescription": "Every request made with a token, kept for up to 30 days.",
+    "activityDescription": "Every request made by a paired device or with a token, kept for up to 30 days.",
     "noActivity": "No requests yet.",
     "unknownToken": "Unknown",
     "columns": {
@@ -548,6 +548,39 @@
       "denied": "Denied",
       "unauthorized": "Rejected",
       "error": "Error"
+    },
+    "devicesTitle": "Paired devices",
+    "noDevices": "No paired devices yet.",
+    "pairDevice": "Pair a device with its own key",
+    "pairDeviceHint": "The device keeps its own key, and you can limit how much its sessions may do. It needs an app version that supports device pairing; until then, use “Pair a phone” above.",
+    "actsAs": "This device will act as {identity}",
+    "createDeviceCode": "Create one-time code",
+    "deviceQrLabel": "One-time device code",
+    "deviceQrHint": "Scan this on the device you want to pair. It works once, and anyone who has it can use it, so don't share it.",
+    "pairingLink": "Pairing link",
+    "codeExpiresIn": "Expires in {time}",
+    "codeExpired": "This code has expired. Create a new one.",
+    "devicePaired": "Paired {name}.",
+    "connected": "Connected",
+    "pairedByDevice": "Paired by {name}",
+    "removedDevice": "a removed device",
+    "maxAccess": "Most access its sessions may have",
+    "maxAccessHint": "It cannot start, message, or raise a session beyond this, and it can never approve commands.",
+    "accessLevels": {
+      "read": "Read only",
+      "ask": "Ask before edits and commands",
+      "edit": "Edit project files, ask before commands",
+      "full": "Full access"
+    },
+    "deviceRoles": {
+      "read": "Read",
+      "control": "Control",
+      "admin": "Admin"
+    },
+    "deviceRoleHints": {
+      "read": "See projects, sessions, transcripts, plans, and usage.",
+      "control": "Also start, message, and stop sessions, up to the access you choose.",
+      "admin": "Everything you can do, including full-access sessions, settings, secrets, and pairing other devices."
     }
   },
   "leavePrompt": "Save your changes before leaving?\n\nChoose OK to save or Cancel to discard.",

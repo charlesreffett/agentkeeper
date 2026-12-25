@@ -31,7 +31,6 @@ export function ipcMessageFor(event: RuntimeEvent): [string, ...unknown[]] | nul
     case 'commands.changed': return [IPC_CHANNELS.commandsChanged]
     case 'mobile.push':
     case 'mobile.sessionsChanged':
-    case 'remote.tokenRevoked':
       return null
     case 'settings.changed': return [IPC_CHANNELS.settingsChanged]
   }
