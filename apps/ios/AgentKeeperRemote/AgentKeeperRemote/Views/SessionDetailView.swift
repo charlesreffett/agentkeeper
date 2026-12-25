@@ -467,7 +467,7 @@ struct SessionDetailView: View {
     private func speak(_ chunks:[String]){
         dictation.cancel()
         let output:TextToSpeechEngine = desktopOutput ? DesktopOutput(client) : SystemOutput()
-        playback.play(output,chunks:chunks){ failure in
+        playback.play(output,chunks:chunks,recording:conversation){ failure in
             if let failure {error = failure;endVoice()}
             else if conversation {dictation.cancel();listen()}
             else {try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)}
