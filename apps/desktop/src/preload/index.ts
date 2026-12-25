@@ -484,6 +484,12 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.pluginsConfigGet, runtimeId, pluginId) as Promise<unknown>,
     setConfig: (runtimeId: RuntimeId, pluginId: string, config: unknown) =>
       invoke(IPC_CHANNELS.pluginsConfigSet, runtimeId, pluginId, config) as Promise<void>,
+    setSecret: (runtimeId: RuntimeId, pluginId: string, key: string, value: string | null) =>
+      invoke(IPC_CHANNELS.pluginsSecretSet, runtimeId, pluginId, key, value) as Promise<void>,
+    getSettingsOffer: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsSettingsOffer, runtimeId, pluginId) as Promise<never>,
+    copySettings: (runtimeId: RuntimeId, pluginId: string, keys: string[]) =>
+      invoke(IPC_CHANNELS.pluginsSettingsCopy, runtimeId, pluginId, keys) as Promise<void>,
     onEvent: (handler: (event: string, payload: unknown, runtimeId: RuntimeId | null) => void): () => void => {
       const listener = (_: IpcRendererEvent, event: string, payload: unknown, runtimeId: RuntimeId | null) =>
         handler(event, payload, runtimeId)

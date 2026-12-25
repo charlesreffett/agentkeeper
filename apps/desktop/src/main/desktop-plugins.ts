@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { IPC_CHANNELS, type RecentProject, type RemoteSource } from '../shared/ipc-contract'
-import { RELAYED_PLUGIN_EVENTS, type PluginUiMessage } from '../shared/plugin-messages'
+import { IPC_CHANNELS, type PluginSettingsOffer, type RecentProject, type RemoteSource } from '../shared/ipc-contract'
+import { RELAYED_PLUGIN_EVENTS, relayedPluginPayload, type PluginUiMessage } from '../shared/plugin-messages'
 import { appWebContents } from './app-web-contents'
 import { clientSettings } from './client-settings'
 import { getI18nState, onLocaleChanged } from './i18n'
@@ -9,6 +9,7 @@ import { filePluginStore } from './plugin-file-store'
 import { PluginLibrary } from './plugin-library'
 import { PluginManager } from './plugin-manager'
 import { SandboxedPluginProcess } from './plugin-sandbox'
+import { copySettings, offerSettings } from './plugin-settings-copy'
 import type { PluginStore } from './plugin-store-types'
 import { createPluginEventBus, WorkItemRegistryImpl } from './plugins'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
@@ -103,6 +104,14 @@ export function forgetPluginsOn(runtimeId: RuntimeId): void {
   managers.delete(runtimeId)
 }
 
+export function offerPluginSettings(runtimeId: RuntimeId, pluginId: string): Promise<PluginSettingsOffer> {
+  return offerSettings(pluginsOn(LOCAL_RUNTIME_ID), pluginsOn(runtimeId), pluginId)
+}
+
+export function copyPluginSettings(runtimeId: RuntimeId, pluginId: string, keys: string[]): Promise<void> {
+  return copySettings(pluginsOn(LOCAL_RUNTIME_ID), pluginsOn(runtimeId), pluginId, keys)
+}
+
 /** A review belongs to the machine it was started for. */
 export function pluginInstallTarget(token: string): { runtimeId: RuntimeId; manager: PluginManager } | null {
   for (const [runtimeId, manager] of managers) if (manager.pendingInstall(token)) return { runtimeId, manager }
@@ -127,7 +136,7 @@ function tellRuntimes(event: 'pullRequest.merged' | 'workItem.statusChanged', pa
   }
 }
 
-for (const event of RELAYED_PLUGIN_EVENTS) events.on(event, (payload) => send(IPC_CHANNELS.pluginEvent, event, payload, null))
+for (const event of RELAYED_PLUGIN_EVENTS) events.on(event, (payload) => send(IPC_CHANNELS.pluginEvent, event, relayedPluginPayload(event, payload), null))
 // Task cleanup runs in the runtime, which owns worktrees and sessions.
 events.on('pullRequest.merged', (event) => tellRuntimes('pullRequest.merged', event))
 events.on('workItem.statusChanged', (event) => tellRuntimes('workItem.statusChanged', event))

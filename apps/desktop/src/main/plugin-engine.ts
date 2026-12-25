@@ -1,9 +1,9 @@
 import * as fs from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
-import { pluginBackendPlacement, PluginManifestSchema, satisfiesMinimumAppVersion } from '@agentkeeper/sdk'
+import { pluginBackendPlacement, PluginManifestSchema, pluginSettingKind, satisfiesMinimumAppVersion } from '@agentkeeper/sdk'
 import type { EventBus, PluginLocale, PluginManifest } from '@agentkeeper/sdk'
-import type { PluginRecord, PluginSource, PluginUpdateResult } from '../shared/ipc-contract'
+import type { PluginRecord, PluginSetupStatus, PluginSource, PluginUpdateResult } from '../shared/ipc-contract'
 import type { PluginProject, PluginUiMessage } from '../shared/plugin-messages'
 import { extractPluginArchive } from './plugin-archive.js'
 import { authoritiesEqual, authorityFromManifest, parseAuthority as parseHostAuthority } from './plugin-authority.js'
@@ -20,6 +20,9 @@ import { InternalError, t } from './translate'
 
 const RENDERER_BYTES = 5 * 1024 * 1024
 const RELOAD_DEBOUNCE_MS = 300
+const MAX_SECRET_BYTES = 64 * 1024
+/** The `plugin.unhealthy` reason that means the plugin could not sign in. */
+const SIGN_IN_FAILED = 'auth'
 
 /** The process an engine runs backends in. */
 export type PluginSide = 'client' | 'runtime'
@@ -54,6 +57,10 @@ function invalidManifest(error: { flatten(): unknown }): Error {
   return new Error(t('errors.pluginManager.invalidManifest', { detail: JSON.stringify(error.flatten()) }))
 }
 
+function secretSettings(manifest: PluginManifest | null): string[] {
+  return Object.entries(manifest?.settings_schema?.properties ?? {}).filter(([, property]) => pluginSettingKind(property) === 'secret').map(([key]) => key)
+}
+
 /**
  * Installs and runs plugin backends in one process. The desktop and the
  * runtime each have an engine and differ only in what `deps` provides, so
@@ -63,9 +70,13 @@ export class PluginEngine {
   private readonly hosts = new Map<string, PluginHost>()
   private readonly watchers = new Map<string, fs.FSWatcher>()
   private readonly suspended = new Set<string>()
+  private readonly signInFailed = new Set<string>()
   private queue: Promise<unknown> = Promise.resolve()
 
-  constructor(private readonly deps: PluginEngineDeps) {}
+  constructor(private readonly deps: PluginEngineDeps) {
+    deps.events.on('plugin.unhealthy', ({ pluginId, reason }) => { if (reason === SIGN_IN_FAILED) this.signInFailed.add(pluginId) })
+    for (const event of ['plugin.healthy', 'plugin.uninstalled'] as const) deps.events.on(event, ({ pluginId }) => { this.signInFailed.delete(pluginId) })
+  }
 
   /** Several clients can manage one runtime; changes to installed plugins run one at a time. */
   private exclusive<T>(operation: () => Promise<T>): Promise<T> {
@@ -163,7 +174,11 @@ export class PluginEngine {
     }
     const source = await fsp.readFile(entryPath, 'utf8')
     const secrets = this.deps.secrets(manifest.id)
-    if (authority.permissions.includes('secrets')) await secrets.adoptLegacy()
+    if (authority.permissions.includes('secrets')) {
+      await secrets.adoptLegacy()
+      await this.adoptPlainSecrets(manifest, secrets)
+    }
+    this.signInFailed.delete(manifest.id)
 
     const host = new PluginHost(manifest, source, authority, {
       store,
@@ -179,6 +194,17 @@ export class PluginEngine {
     // Sent before activate so `ctx.locale` is already right inside activate().
     host.setLocale(this.deps.locale())
     this.hosts.set(manifest.id, host)
+  }
+
+  /** A release can declare a setting secret that earlier ones kept in storage. */
+  private async adoptPlainSecrets(manifest: PluginManifest, secrets: PluginSecrets): Promise<void> {
+    for (const key of secretSettings(manifest)) {
+      const stored = await this.deps.store.storageGet(manifest.id, key)
+      if (stored === undefined) continue
+      const value = JSON.parse(stored) as unknown
+      if (typeof value === 'string' && value && !await secrets.get(key)) await secrets.set(key, value)
+      await this.deps.store.storageDelete(manifest.id, key)
+    }
   }
 
   private async activate(pluginId: string): Promise<void> {
@@ -555,6 +581,7 @@ export class PluginEngine {
         actionRequired: row.action_required === 1,
         grantedAuthority: parseAuthority(row.granted_authority),
         ...(row.dev_path ? { devPath: row.dev_path } : {}),
+        setup: await this.setup(manifest),
       }
     }))
     return records.filter((record): record is EnginePluginRecord => record !== null)
@@ -572,17 +599,67 @@ export class PluginEngine {
     return { script: await fsp.readFile(entry, 'utf8') }
   }
 
-  async config(pluginId: string): Promise<Record<string, unknown>> {
+  private async manifestOf(pluginId: string): Promise<PluginManifest | null> {
+    const row = await this.deps.store.registryGet(pluginId)
+    return row ? PluginManifestSchema.safeParse(JSON.parse(row.manifest) as unknown).data ?? null : null
+  }
+
+  private async setup(manifest: PluginManifest): Promise<PluginSetupStatus> {
+    const schema = manifest.settings_schema
+    const values = schema?.required?.length ? await this.settings(manifest.id) : {}
+    const secrets: Record<string, boolean> = {}
+    for (const key of secretSettings(manifest)) {
+      try { secrets[key] = Boolean(await this.deps.secrets(manifest.id).get(key)) } catch (error) {
+        console.warn(`[plugins] ${manifest.id}: could not check a secret setting:`, error)
+      }
+    }
+    const missingSettings = (schema?.required ?? []).filter((key) => {
+      const property = schema?.properties[key]
+      if (!property || pluginSettingKind(property) === 'secret') return false
+      return (values[key] ?? property.default ?? '') === ''
+    })
+    return { missingSettings, secrets, signInFailed: this.signInFailed.has(manifest.id) }
+  }
+
+  /** What the plugin gets as `ctx.config`: everything it stored, apart from secrets. */
+  private async config(pluginId: string): Promise<Record<string, unknown>> {
+    const secret = new Set(secretSettings(await this.manifestOf(pluginId)))
     const rows = await this.deps.store.storageEntries(pluginId)
-    return Object.fromEntries(rows.map((row) => [row.key, JSON.parse(row.value) as unknown]))
+    return Object.fromEntries(rows.filter((row) => !secret.has(row.key)).map((row) => [row.key, JSON.parse(row.value) as unknown]))
+  }
+
+  /** What a client may read: declared settings, without secrets or the plugin's other stored data. */
+  async settings(pluginId: string): Promise<Record<string, unknown>> {
+    const declared = (await this.manifestOf(pluginId))?.settings_schema?.properties ?? {}
+    return Object.fromEntries(Object.entries(await this.config(pluginId)).filter(([key]) => Object.hasOwn(declared, key)))
   }
 
   async setConfig(pluginId: string, config: unknown): Promise<void> {
     await this.requireRow(pluginId)
     if (config !== null && typeof config === 'object') {
+      const secret = secretSettings(await this.manifestOf(pluginId))
+      if (secret.some((key) => Object.hasOwn(config, key))) throw new InternalError('A secret setting cannot be stored with the other settings')
       await this.deps.store.storageSetMany(pluginId, Object.entries(config).map(([key, value]) => [key, JSON.stringify(value)]))
     }
-    this.deps.events.emit('settings.changed', { pluginId, config })
+    await this.settingsChanged(pluginId)
+  }
+
+  /** Stores a secret where this engine runs. Nothing here returns one to a client. */
+  async setSecret(pluginId: string, key: string, value: string | null): Promise<void> {
+    await this.requireRow(pluginId)
+    if (!secretSettings(await this.manifestOf(pluginId)).includes(key)) throw new InternalError(`Plugin ${pluginId} has no secret setting with this name`)
+    if (value !== null && (typeof value !== 'string' || !value || Buffer.byteLength(value) > MAX_SECRET_BYTES)) throw new InternalError('Invalid secret value')
+    const secrets = this.deps.secrets(pluginId)
+    if (value === null) await secrets.delete(key)
+    else await secrets.set(key, value)
+    // An earlier release may have left a copy in storage that would come back at the next start.
+    await this.deps.store.storageDelete(pluginId, key)
+    await this.settingsChanged(pluginId)
+  }
+
+  /** Plugins read `config` as the whole of their settings, and look up secrets again themselves. */
+  private async settingsChanged(pluginId: string): Promise<void> {
+    this.deps.events.emit('settings.changed', { pluginId, config: await this.config(pluginId) })
   }
 
   canInvoke(pluginId: string, commandId: string): boolean {

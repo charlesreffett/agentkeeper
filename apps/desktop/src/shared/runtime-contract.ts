@@ -99,6 +99,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'internal:plugins.rendererBundle',
   'internal:plugins.replayUi',
   'internal:plugins.setConfig',
+  'internal:plugins.setSecret',
   'internal:plugins.startPlugins',
   'internal:plugins.stopAllDev',
   'internal:plugins.stopPlugins',

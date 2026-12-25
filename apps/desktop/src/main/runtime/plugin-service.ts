@@ -3,7 +3,7 @@ import * as fsp from 'node:fs/promises'
 import path from 'node:path'
 import type { WorkItemReference } from '@agentkeeper/sdk'
 import type { PluginRecord, PluginUpdateResult } from '../../shared/ipc-contract'
-import { RELAYED_PLUGIN_EVENTS } from '../../shared/plugin-messages'
+import { RELAYED_PLUGIN_EVENTS, relayedPluginPayload } from '../../shared/plugin-messages'
 import { detectRemoteSources } from '../git'
 import { PluginEngine, type PluginInstallOptions } from '../plugin-engine'
 import { NodePluginSandbox } from '../plugin-node-sandbox'
@@ -45,7 +45,7 @@ const engine = new PluginEngine({
 const logFailure = (error: unknown) => console.error('[plugins] event handling failed:', error)
 events.on('pullRequest.merged', (event) => { void onPullRequestMerged(event).catch(logFailure) })
 events.on('workItem.statusChanged', (event) => { void onWorkItemStatusChanged(event).catch(logFailure) })
-for (const event of RELAYED_PLUGIN_EVENTS) events.on(event, (payload) => { emit('plugin.event', { event, payload }) })
+for (const event of RELAYED_PLUGIN_EVENTS) events.on(event, (payload) => { emit('plugin.event', { event, payload: relayedPluginPayload(event, payload) }) })
 
 let started: Promise<void> = Promise.resolve()
 
@@ -158,8 +158,10 @@ export function release(pluginId: string): Promise<void> { return engine.release
 export function unloadDev(pluginId: string): Promise<void> { return engine.unloadDev(pluginId) }
 export function stopAllDev(): Promise<void> { return engine.stopAllDev() }
 export function rendererBundle(pluginId: string, viewId: string): Promise<{ script: string }> { return engine.rendererBundle(pluginId, viewId) }
-export function getConfig(pluginId: string): Promise<Record<string, unknown>> { return engine.config(pluginId) }
+export function getConfig(pluginId: string): Promise<Record<string, unknown>> { return engine.settings(pluginId) }
 export function setConfig(pluginId: string, config: unknown): Promise<void> { return engine.setConfig(pluginId, config) }
+/** There is no counterpart that reads a secret back; `list` says which are set. */
+export function setSecret(pluginId: string, key: string, value: string | null): Promise<void> { return engine.setSecret(pluginId, key, value) }
 export function replayUi(): void { engine.replayUi() }
 
 /** `handled` is false when no backend here has the command, so a plugin placed in both can answer from the desktop. */

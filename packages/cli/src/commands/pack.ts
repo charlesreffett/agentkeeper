@@ -60,10 +60,15 @@ export function requireManifestStrings(root: string, manifest: PluginManifest): 
   if (missing.length) throw new Error(`l10n/en.json is missing manifest strings: ${missing.join(', ')}`)
 }
 
-/** Apps from before `backend_placement` reject the whole manifest, so the version floor has to travel with it. */
-export function placementWarning(manifest: PluginManifest): string | null {
-  return manifest.backend_placement !== undefined && manifest.min_app_version === undefined
-    ? 'backend_placement is not understood by older versions of AgentKeeper. Set min_app_version so they are not offered this release.'
+/** Apps from before these fields reject the whole manifest, so the version floor has to travel with them. */
+export function versionFloorWarning(manifest: PluginManifest): string | null {
+  if (manifest.min_app_version !== undefined) return null
+  const fields = [
+    ...(manifest.backend_placement !== undefined ? ['backend_placement'] : []),
+    ...(Object.values(manifest.settings_schema?.properties ?? {}).some(property => property.kind !== undefined) ? ['the kind of a setting'] : []),
+  ]
+  return fields.length
+    ? `Older versions of AgentKeeper do not understand ${fields.join(' or ')}. Set min_app_version so they are not offered this release.`
     : null
 }
 
@@ -120,7 +125,7 @@ export const packCommand = new Command('pack')
       process.exit(1)
     }
 
-    const warning = placementWarning(manifest)
+    const warning = versionFloorWarning(manifest)
     if (warning) console.warn(`Warning: ${warning}`)
 
     // 2. Build ignore rules
