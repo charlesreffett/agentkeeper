@@ -24,15 +24,15 @@ export function formatEnvironment(environment: EnvironmentInfo): string {
 
 function describePreview(preview: EnvironmentDestroyPreview): string[] {
   const lines: string[] = []
-  if (preview.notInspected) lines.push(`Not checked for unsaved work (${preview.notInspected}).`)
+  if (preview.notInspected) lines.push(`Not checked for unsaved work (${preview.notInspected}).`) // i18n-ignore: operator CLI output
   for (const repository of preview.repositories) {
     lines.push(repository.unreadable
-      ? `${repository.path}: could not be read`
-      : `${repository.path}: ${repository.uncommitted} uncommitted, ${repository.unpushed} unpushed, ${repository.stashes} stashed`)
+      ? `${repository.path}: could not be read` // i18n-ignore: operator CLI output
+      : `${repository.path}: ${repository.uncommitted} uncommitted, ${repository.unpushed} unpushed, ${repository.stashes} stashed`) // i18n-ignore: operator CLI output
   }
-  if (preview.incomplete) lines.push('The search was incomplete; there may be more.')
-  if (preview.activeSessions) lines.push(`${preview.activeSessions} active sessions.`)
-  return lines.length ? lines : ['No uncommitted or unpushed work found.']
+  if (preview.incomplete) lines.push('The search was incomplete; there may be more.') // i18n-ignore: operator CLI output
+  if (preview.activeSessions) lines.push(`${preview.activeSessions} active sessions.`) // i18n-ignore: operator CLI output
+  return lines.length ? lines : ['No uncommitted or unpushed work found.'] // i18n-ignore: operator CLI output
 }
 
 /** `agentkeeperd env …`; returns the exit code. */
@@ -55,7 +55,7 @@ export async function runEnvironmentCommand(context: EnvironmentCliContext, comm
       return 0
     }
     case 'create': {
-      const recipeId = needed(target, 'a recipe id')
+      const recipeId = needed(target, 'a recipe id') // i18n-ignore: operator CLI output
       const projectPath = path.resolve(needed(options.project, '--project DIR'))
       let environment = await call(internalMethod('environmentService', 'create'), { projectPath, recipeId, ...(options.name ? { name: options.name } : {}) }) as EnvironmentInfo
       while (environment.operation) {
@@ -69,23 +69,23 @@ export async function runEnvironmentCommand(context: EnvironmentCliContext, comm
     case 'suspend':
     case 'resume': {
       const channel = { check: IPC_CHANNELS.environmentsCheck, suspend: IPC_CHANNELS.environmentsSuspend, resume: IPC_CHANNELS.environmentsResume }[command]
-      show(await call(channel, needed(target, 'an environment id')) as EnvironmentInfo)
+      show(await call(channel, needed(target, 'an environment id')) as EnvironmentInfo) // i18n-ignore: operator CLI output
       return 0
     }
     case 'connect': {
       // The desktop owns its connections; this prints what to connect to.
-      const connection = await call(internalMethod('environmentService', 'connectionTarget'), needed(target, 'an environment id')) as EnvironmentConnectionTarget
+      const connection = await call(internalMethod('environmentService', 'connectionTarget'), needed(target, 'an environment id')) as EnvironmentConnectionTarget // i18n-ignore: operator CLI output
       if (options.json) { print(JSON.stringify(connection)); return 0 }
       const { ssh } = connection
-      print(`ssh destination: ${ssh.user}@${ssh.host} port ${ssh.port}`)
-      print(`host key:        ${ssh.hostKey}`)
+      print(`ssh destination: ${ssh.user}@${ssh.host} port ${ssh.port}`) // i18n-ignore: operator CLI output
+      print(`host key:        ${ssh.hostKey}`) // i18n-ignore: operator CLI output
       print(`command:         ${connection.remoteCommand}`)
       if (ssh.profile) print(`profile:         ${ssh.profile}`)
       print('Open it from Settings → Environments → Connect in the desktop app.') // i18n-ignore: operator CLI output
       return 0
     }
     case 'destroy': {
-      const id = needed(target, 'an environment id')
+      const id = needed(target, 'an environment id') // i18n-ignore: operator CLI output
       const preview = await call(IPC_CHANNELS.environmentsPreviewDestroy, id) as EnvironmentDestroyPreview
       for (const line of describePreview(preview)) print(line)
       if (!options.yes) {
@@ -102,10 +102,10 @@ export async function runEnvironmentCommand(context: EnvironmentCliContext, comm
       return result.environment.state === 'destroyed' ? 0 : 1
     }
     case 'forget':
-      await call(IPC_CHANNELS.environmentsForget, needed(target, 'an environment id'))
+      await call(IPC_CHANNELS.environmentsForget, needed(target, 'an environment id')) // i18n-ignore: operator CLI output
       return 0
     case 'orphans': {
-      const found = await call(IPC_CHANNELS.environmentsFindOrphans, path.resolve(needed(options.project, '--project DIR')), needed(target, 'a recipe id')) as EnvironmentInfo[]
+      const found = await call(IPC_CHANNELS.environmentsFindOrphans, path.resolve(needed(options.project, '--project DIR')), needed(target, 'a recipe id')) as EnvironmentInfo[] // i18n-ignore: operator CLI output
       if (!found.length && !options.json) print('No orphans found.') // i18n-ignore: operator CLI output
       else show(found)
       return 0

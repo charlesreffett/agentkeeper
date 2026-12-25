@@ -141,7 +141,7 @@ describe('project config schema', () => {
 
   it('requires actions in project.json but not in the local override', () => {
     expect(parseProjectConfigText('{}', 'project').ok).toBe(false)
-    expect(parseProjectConfigText('{}', 'local')).toEqual({ ok: true, actions: {} })
+    expect(parseProjectConfigText('{}', 'local')).toEqual({ ok: true, actions: {}, environments: {} })
   })
 })
 

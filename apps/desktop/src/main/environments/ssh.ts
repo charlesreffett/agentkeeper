@@ -50,7 +50,7 @@ export function ensureLoginKey(root: string): string {
     }
   }
   const [type, blob] = execFileSync('ssh-keygen', ['-y', '-f', key], { encoding: 'utf8' }).trim().split(/\s+/)
-  return `${type} ${blob} agentkeeper`
+  return `${type} ${blob} agentkeeper` // i18n-ignore: not user-facing
 }
 
 // ssh_config values: quoted because data folders contain spaces, and % starts a token.
@@ -126,7 +126,7 @@ export function runSsh(root: string, id: string, ssh: EnvironmentSsh, run: SshRu
     run.remoteCommand,
   ]
   return new Promise((resolve, reject) => {
-    if (run.signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'))
+    if (run.signal?.aborted) return reject(new DOMException('Aborted', 'AbortError')) // i18n-ignore: not user-facing
     const child = spawn('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     let stdout = ''
     let stderr = ''
@@ -143,7 +143,7 @@ export function runSsh(root: string, id: string, ssh: EnvironmentSsh, run: SshRu
     child.once('error', (error) => { done(); reject(error) })
     child.once('close', (code) => {
       done()
-      if (run.signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'))
+      if (run.signal?.aborted) return reject(new DOMException('Aborted', 'AbortError')) // i18n-ignore: not user-facing
       if (code === 255 && /host key verification failed/i.test(stderr)) return reject(new HostKeyMismatchError(stderr.trim()))
       resolve({ code: timedOut ? null : code, stdout, stderr: timedOut ? `${stderr}\ntimed out after ${Math.round(run.timeoutMs / 1000)} s`.trim() : stderr.trim() })
     })

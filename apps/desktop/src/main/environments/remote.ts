@@ -41,7 +41,7 @@ const REPOSITORY_LIMIT = 200
 
 // Runs as `sh -s -- [folder...]` with this on stdin, so nothing is interpolated.
 // A linked worktree shares its branches with the main checkout; only its own
-// HEAD is counted there.
+// HEAD is counted there. i18n-ignore: shell script
 const INSPECT_SCRIPT = `
 command -v git >/dev/null 2>&1 || { echo nogit; exit 0; }
 GIT_OPTIONAL_LOCKS=0; export GIT_OPTIONAL_LOCKS
@@ -119,7 +119,8 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
   }
 
   async waitForSsh(id: string, ssh: EnvironmentSsh, signal: AbortSignal): Promise<void> {
-    const deadline = Date.now() + (this.options.sshWaitMs ?? 90_000)
+    const started = Date.now()
+    const wait = this.options.sshWaitMs ?? 90_000
     for (;;) {
       // A wrong host key throws and is never retried.
       const result = await this.run(id, ssh, { remoteCommand: 'true', timeoutMs: 20_000, signal }).catch((error: unknown) => {
@@ -127,7 +128,9 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
         throw error
       })
       if (result.code === 0) return
-      if (Date.now() >= deadline) throw new Error(t('environments.errors.sshUnreachable', { host: ssh.host, detail: result.stderr }))
+      // Cloud machines may accept connections shortly before they install the key, but not for long.
+      const limit = /permission denied/i.test(result.stderr) ? Math.min(wait, 25_000) : wait
+      if (Date.now() - started >= limit) throw new Error(t('environments.errors.sshUnreachable', { host: ssh.host, detail: result.stderr }))
       await new Promise((resolve) => setTimeout(resolve, 1_000))
     }
   }
@@ -141,7 +144,7 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
   async ensureRuntime(id: string, ssh: EnvironmentSsh, signal: AbortSignal): Promise<InstalledRuntime> {
     const { version } = this.options
     if (!/^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(version)) throw new Error(`Unusable version ${version}`) // i18n-ignore: build error
-    const own = `~/.agentkeeper/runtime/${version}/bin/agentkeeperd`
+    const own = `~/.agentkeeper/runtime/${version}/bin/agentkeeperd` // i18n-ignore: not user-facing
     for (const command of [ssh.command ?? 'agentkeeperd', own]) {
       const found = await this.answers(id, ssh, command, signal)
       if (found) return found
@@ -158,12 +161,12 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
     const install = [
       'set -e',
       `dir="$HOME/.agentkeeper/runtime/${version}"`,
-      'mkdir -p "$HOME/.agentkeeper/runtime"',
-      'temp=$(mktemp -d "$HOME/.agentkeeper/runtime/.install.XXXXXX")',
-      'trap "rm -rf \\"$temp\\"" EXIT',
-      'tar -xzf - -C "$temp" --strip-components=1',
+      'mkdir -p "$HOME/.agentkeeper/runtime"', // i18n-ignore: not user-facing
+      'temp=$(mktemp -d "$HOME/.agentkeeper/runtime/.install.XXXXXX")', // i18n-ignore: not user-facing
+      'trap "rm -rf \\"$temp\\"" EXIT', // i18n-ignore: not user-facing
+      'tar -xzf - -C "$temp" --strip-components=1', // i18n-ignore: not user-facing
       '"$temp/bin/agentkeeperd" version >/dev/null',
-      'chmod 755 "$temp"',
+      'chmod 755 "$temp"', // i18n-ignore: not user-facing
       'rm -rf "$dir"',
       'mv "$temp" "$dir"',
     ].join('; ')
@@ -183,7 +186,7 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
     const profile = ssh.profile ? ` --profile ${ssh.profile}` : ''
     const result = await this.run(id, ssh, { remoteCommand: `${remoteCommand} status --json${profile}`, timeoutMs: 30_000 })
     const status = lastJson<{ running?: boolean; seq?: number; clients?: unknown[] }>(result.stdout)
-    if (!status || typeof status.running !== 'boolean') throw new Error(result.stderr || `exit ${result.code}`)
+    if (!status || typeof status.running !== 'boolean') throw new Error(result.stderr || `exit ${result.code}`) // i18n-ignore: not user-facing
     if (!status.running) return { running: false, activeSessions: 0, clients: 0, seq: 0 }
     const sessions = await this.sessions(id, ssh, remoteCommand)
     return {
