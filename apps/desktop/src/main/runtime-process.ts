@@ -81,6 +81,13 @@ export class RuntimeSupervisor {
     await this.client.start()
   }
 
+  /** Starts over after too many crashes, or skips the rest of a backoff. */
+  retry(): void {
+    this.crashes = []
+    if (this.child || this.restartTimer || readRuntimeLock(this.lockFile)) this.client.reconnectNow()
+    else this.scheduleRestart('Restart requested.') // i18n-ignore: log detail
+  }
+
   async stop(): Promise<void> {
     if (this.stopping) return
     this.stopping = true

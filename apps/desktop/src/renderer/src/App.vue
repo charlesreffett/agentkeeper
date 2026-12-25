@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import GlobalSearchDialog from '@/components/session/GlobalSearchDialog.vue'
 import { i18nState, t } from '@/i18n'
+import { runtimeFailureText } from '@/lib/runtimeFailure'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
@@ -27,6 +28,16 @@ let cleanupOfferListener: (() => void) | null = null
 let cleanupRuntimeStatus: (() => void) | null = null
 let cleanupSettingsChanged: (() => void) | null = null
 const RUNTIME_TOAST_ID = 'runtime-status'
+
+async function warnIfRuntimeOutdated(): Promise<void> {
+  const info = await window.agentkeeper.runtime.info()
+  if (!info.outdated) return
+  toast.warning(t('settings.runtime.outdatedTitle'), {
+    id: 'runtime-outdated',
+    description: t('settings.runtime.outdatedDetail', { version: info.runtime?.version ?? '?', app: info.outdated.appVersion }),
+    duration: 15_000,
+  })
+}
 
 let cleanupOpenFile: (() => void) | null = null
 let cleanupUiContribution: (() => void) | null = null
@@ -101,10 +112,19 @@ onMounted(async () => {
   cleanupSettingsChanged = window.agentkeeper.settings.onChanged(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all() })
   })
+  void warnIfRuntimeOutdated()
   cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus((status) => {
     if (status.state === 'reconnecting') return
+    if (status.state === 'connected' || status.state === 'resynced') void warnIfRuntimeOutdated()
     if (status.state === 'restarting') toast.loading(t('shell.runtime.restarting'), { id: RUNTIME_TOAST_ID })
-    else if (status.state === 'failed') toast.error(t('shell.runtime.failed'), { id: RUNTIME_TOAST_ID, description: status.error, duration: Infinity })
+    else if (status.state === 'failed') {
+      toast.error(status.failure ? runtimeFailureText(status.failure) : t('shell.runtime.failed'), {
+        id: RUNTIME_TOAST_ID,
+        description: status.error,
+        duration: Infinity,
+        action: { label: t('settings.runtime.retry'), onClick: () => void window.agentkeeper.runtime.retry() },
+      })
+    }
     else if (status.state === 'resynced') toast.success(t('shell.runtime.resynced'), { id: RUNTIME_TOAST_ID })
     else {
       toast.success(t('shell.runtime.reconnected'), { id: RUNTIME_TOAST_ID })

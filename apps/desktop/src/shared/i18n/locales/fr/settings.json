@@ -669,6 +669,18 @@
     "stateReconnecting": "Reconnexion",
     "stateFailed": "Non connecté",
     "invalidTarget": "Saisissez une destination SSH comme alice{'@'}serveur.",
-    "switchNote": "Changer recharge cette fenêtre. Les sessions continuent sur l’environnement que vous quittez."
+    "switchNote": "Changer recharge cette fenêtre. Les sessions continuent sur l’environnement que vous quittez.",
+    "retry": "Réessayer maintenant",
+    "failures": {
+      "auth": "Le serveur a refusé votre connexion SSH. Chargez votre clé dans l’agent SSH ou vérifiez le nom d’utilisateur, puis réessayez.",
+      "hostKey": "La clé d’hôte SSH du serveur n’est pas approuvée. Connectez-vous une fois depuis un terminal pour la vérifier et l’accepter, puis réessayez.",
+      "notInstalled": "agentkeeperd est introuvable sur le serveur. Installez-le ou saisissez son chemin complet ci-dessous, puis réessayez.",
+      "runtimeOlder": "Cet environnement est plus ancien que l’application et ne peut pas être utilisé. Mettez à niveau agentkeeperd sur le serveur, puis réessayez.",
+      "runtimeNewer": "Cet environnement est plus récent que l’application. Mettez à jour AgentKeeper, puis réessayez."
+    },
+    "outdatedTitle": "Cet environnement est plus ancien que l’application. Mettez-le à niveau.",
+    "outdatedDetail": "Il exécute agentkeeperd {version} ; cette application est en version {app}. Les fonctions absentes affichent une erreur tant que vous n’avez pas exécuté « agentkeeperd upgrade » sur le serveur.",
+    "outdatedMissing": "Fonctions manquantes : {count}",
+    "outdatedFeature": "Cet environnement (agentkeeperd {version}) est plus ancien que l’application et ne prend pas encore cela en charge. Mettez-le à niveau, puis réessayez."
   }
 }

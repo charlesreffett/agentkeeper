@@ -669,6 +669,18 @@
     "stateReconnecting": "Reconectando",
     "stateFailed": "Sin conexión",
     "invalidTarget": "Escribe un destino SSH como alice{'@'}servidor.",
-    "switchNote": "Al cambiar se recarga esta ventana. Las sesiones siguen ejecutándose en el entorno que dejas."
+    "switchNote": "Al cambiar se recarga esta ventana. Las sesiones siguen ejecutándose en el entorno que dejas.",
+    "retry": "Reintentar ahora",
+    "failures": {
+      "auth": "El servidor rechazó tu inicio de sesión SSH. Carga tu clave en el agente SSH o revisa el nombre de usuario y vuelve a intentarlo.",
+      "hostKey": "La clave de host SSH del servidor no es de confianza. Conéctate una vez desde una terminal para comprobarla y aceptarla, y vuelve a intentarlo.",
+      "notInstalled": "No se encontró agentkeeperd en el servidor. Instálalo o escribe su ruta completa abajo y vuelve a intentarlo.",
+      "runtimeOlder": "Este entorno es más antiguo que la aplicación y no se puede usar. Actualiza agentkeeperd en el servidor y vuelve a intentarlo.",
+      "runtimeNewer": "Este entorno es más reciente que la aplicación. Actualiza AgentKeeper y vuelve a intentarlo."
+    },
+    "outdatedTitle": "Este entorno es más antiguo que la aplicación. Actualízalo.",
+    "outdatedDetail": "Ejecuta agentkeeperd {version}; esta aplicación es la {app}. Las funciones que le faltan mostrarán un error hasta que ejecutes «agentkeeperd upgrade» en el servidor.",
+    "outdatedMissing": "Funciones que faltan: {count}",
+    "outdatedFeature": "Este entorno (agentkeeperd {version}) es más antiguo que la aplicación y aún no admite esto. Actualízalo y vuelve a intentarlo."
   }
 }

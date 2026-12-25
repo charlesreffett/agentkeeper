@@ -11,18 +11,49 @@ export function runningRuntime(paths: InstancePaths): RuntimeLockInfo | null {
   return readRuntimeLock(path.join(paths.runtimeDir, LOCK_FILE))
 }
 
+/** The token appears a moment after the lock, once a starting runtime is ready to listen. */
+async function tokenOfStartingRuntime(paths: InstancePaths, timeoutMs: number): Promise<string | null> {
+  const deadline = Date.now() + timeoutMs
+  while (runningRuntime(paths)) {
+    try { return readTokenFile(paths.runtimeDir) } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      if (Date.now() > deadline) throw new Error('the runtime is still starting')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return null
+}
+
+async function connectWhenListening(paths: InstancePaths, timeoutMs: number): Promise<net.Socket | null> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const lock = runningRuntime(paths)
+    if (!lock) return null
+    const socket = net.connect(lock.socketPath)
+    const error = await new Promise<Error | null>((resolve) => {
+      socket.once('connect', () => resolve(null))
+      socket.once('error', resolve)
+    })
+    if (!error) return socket
+    if (Date.now() > deadline || (error as NodeJS.ErrnoException).code === 'EACCES') throw error
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
+
 /** An authenticated control connection to this account's runtime, or null when none is running. */
-export async function openControl(paths: InstancePaths, clientName = 'agentkeeperd-cli'): Promise<{ peer: RpcPeer; close(): void } | null> {
-  const lock = runningRuntime(paths)
-  if (!lock) return null
-  const socket = net.connect(lock.socketPath)
-  await new Promise<void>((resolve, reject) => {
-    socket.once('connect', () => resolve())
-    socket.once('error', reject)
-  })
+export async function openControl(paths: InstancePaths, clientName = 'agentkeeperd-cli', startTimeoutMs = 20_000): Promise<{ peer: RpcPeer; close(): void } | null> {
+  const token = await tokenOfStartingRuntime(paths, startTimeoutMs)
+  if (!token) return null
+  const socket = await connectWhenListening(paths, startTimeoutMs)
+  if (!socket) return null
   const peer = attachPeer(socket)
-  const { proof } = await proveRuntime(peer, readTokenFile(paths.runtimeDir))
-  await peer.request(RUNTIME_METHODS.hello, { proof, protocol: PROTOCOL_VERSION, client: { name: clientName, capabilities: [] } }, { timeoutMs: 10_000 })
+  try {
+    const { proof } = await proveRuntime(peer, token)
+    await peer.request(RUNTIME_METHODS.hello, { proof, protocol: PROTOCOL_VERSION, client: { name: clientName, capabilities: [] } }, { timeoutMs: 10_000 })
+  } catch (error) {
+    socket.destroy()
+    throw error
+  }
   return { peer, close: () => socket.destroy() }
 }
 

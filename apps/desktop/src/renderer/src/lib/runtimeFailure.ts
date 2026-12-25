@@ -1,0 +1,12 @@
+import type { RuntimeFailureKind } from '@shared/ipc-contract'
+import { t } from '@/i18n'
+
+export function runtimeFailureText(kind: RuntimeFailureKind): string {
+  switch (kind) {
+    case 'auth': return t('settings.runtime.failures.auth')
+    case 'host-key': return t('settings.runtime.failures.hostKey')
+    case 'not-installed': return t('settings.runtime.failures.notInstalled')
+    case 'runtime-older': return t('settings.runtime.failures.runtimeOlder')
+    case 'runtime-newer': return t('settings.runtime.failures.runtimeNewer')
+  }
+}

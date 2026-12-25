@@ -123,6 +123,7 @@ async function main(): Promise<void> {
   const handlers = services.createRuntimeHandlers()
   if (config.labMethods) for (const [method, handler] of services.labHandlers()) handlers.set(method, handler)
   const modules = services.exposedModules()
+  const advertised = [...handlers.keys(), ...services.internalMethods(modules)]
   const token = writeTokenFile(dir)
   let stopping: Promise<void> | null = null
   const user = os.userInfo()
@@ -139,6 +140,8 @@ async function main(): Promise<void> {
     log,
     version: config.version,
     instance,
+    methods: () => advertised,
+    ...(config.install ? { install: config.install } : {}),
     ...(config.protocolOverride ? { protocol: config.protocolOverride } : {}),
     snapshot: services.buildRuntimeSnapshot,
     call: (method, params, _connection, signal) => withRequestSignal(signal, () => {

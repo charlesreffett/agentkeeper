@@ -1,7 +1,7 @@
 import './electron-runtime-environment'
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
-import { systemPreferences, app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { systemPreferences, app, powerMonitor, BrowserWindow, dialog, ipcMain } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
 // The port remains overridable so concurrent development instances can run.
@@ -39,6 +39,8 @@ import { closeSessionTabs } from './browser'
 import { appWebContents } from './app-web-contents'
 import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
 import { SshRuntime } from './runtime-ssh'
+import { callSupported, outdatedRuntime } from './runtime-compatibility'
+import { describeInstanceOwner } from './instance-owner'
 import { runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
 import { migrateClientSettings } from './client-settings'
@@ -56,7 +58,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 if (migrateClientSettings()) console.log('[settings] moved client settings to client-settings.json')
 initLocale()
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
-if (!hasSingleInstanceLock) app.quit()
+if (!hasSingleInstanceLock) {
+  console.error(describeInstanceOwner(app.getPath('userData')))
+  app.quit()
+}
 
 // Interrupting a session tears down the claude subprocess mid-flight; the Agent
 // SDK and node's child_process abort plumbing can surface a stray "operation
@@ -95,10 +100,12 @@ let quitting = false
 type RuntimeHost = RuntimeSupervisor | SshRuntime
 let runtimeState: RuntimeConnectionInfo['state'] = 'connecting'
 let runtimeError: string | undefined
+let runtimeFailure: RuntimeStatus['failure']
 
 function sendRuntimeStatus(status: RuntimeStatus): void {
   runtimeState = status.state
   runtimeError = status.error
+  runtimeFailure = status.failure
   for (const wc of appWebContents()) {
     if (!wc.isDestroyed()) wc.send(IPC_CHANNELS.runtimeStatus, status)
   }
@@ -122,12 +129,15 @@ function runtimeInfo(): RuntimeConnectionInfo {
       ? `${instance.owner}@${instance.host}${instance.profile !== 'default' ? ` (${instance.profile})` : ''}`
       : `${connection.target}${connection.profile ? ` (${connection.profile})` : ''}`
   }
+  const outdated = runtime ? outdatedRuntime(runtime.client, app.getVersion()) : undefined
   const error = runtimeError ?? (runtime instanceof SshRuntime ? runtime.error ?? undefined : undefined)
   return {
     connection,
     label,
     state: runtime?.client.state === 'connected' ? 'connected' : runtime?.client.state === 'failed' ? 'failed' : runtimeState,
     ...(error && runtime?.client.state !== 'connected' ? { error } : {}),
+    ...(runtimeFailure && runtime?.client.state === 'failed' ? { failure: runtimeFailure } : {}),
+    ...(outdated ? { outdated } : {}),
     ...(instance && hello ? { runtime: { owner: instance.owner, host: instance.host, profile: instance.profile, dataDir: instance.dataDir, version: hello.version, pid: hello.pid, protocol: hello.protocol } } : {}),
   }
 }
@@ -144,7 +154,7 @@ function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnec
       if (initial) return
       // Events were lost while disconnected. The renderer rebuilds every view
       // from fresh queries after a reload, which is the snapshot it needs.
-      const wc = mainWindow?.webContents
+      const wc = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null
       if (wc && !wc.isDestroyed()) {
         wc.once('did-finish-load', () => sendRuntimeStatus({ state: 'resynced' }))
         wc.reload()
@@ -177,7 +187,7 @@ function createRuntime(registry: WorkItemRegistryFull, connection: RuntimeConnec
     if (op === 'register' || op === 'unregister') throw new Error(`Unsupported work-item operation: ${op}`) // i18n-ignore: programming error
     return (registry[op] as (...values: unknown[]) => unknown)(...args)
   })
-  setRuntimeTransport({ call: (method, params) => host.client.call(method, params) })
+  setRuntimeTransport({ call: (method, params) => callSupported(host.client, method, params, (version) => t('settings.runtime.outdatedFeature', { version })) })
   return host
 }
 
@@ -193,6 +203,7 @@ async function startRuntime(registry: WorkItemRegistryFull): Promise<void> {
   const connection = clientSettings.get().runtimeConnection
   runtimeState = 'connecting'
   runtimeError = undefined
+  runtimeFailure = undefined
   runtime = createRuntime(registry, connection)
   if (runtime instanceof SshRuntime) {
     const connected = await runtime.start()
@@ -242,6 +253,9 @@ function registerRuntimeIpc(registry: WorkItemRegistryFull): void {
     switching = (switching ?? Promise.resolve(runtimeInfo())).catch(() => runtimeInfo()).then(() => switchRuntime(registry, connection))
     return switching
   })
+  ipcMain.handle(IPC_CHANNELS.runtimeRetry, (event) => { trusted(event); runtime?.retry() })
+  // Sleep freezes backoff timers and can leave a dead connection that looks open.
+  powerMonitor.on('resume', () => runtime?.client.wake())
   clientSettings.onChanged((_settings, changed) => {
     if (changed.browser && runtime) void runtime.client.updateClient({ name: 'desktop', capabilities: clientCapabilities() }).catch(() => {})
   })

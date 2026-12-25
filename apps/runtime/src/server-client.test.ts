@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Duplex, PassThrough } from 'node:stream'
 import { clientProof } from './auth'
 import { runStdioBridge } from './bridge'
-import { proveRuntime, RuntimeClient, RuntimeIdentityError, RuntimeProtocolError, type RuntimeConnectionState } from './client'
+import { proveRuntime, RuntimeClient, RuntimeIdentityError, RuntimePermanentError, RuntimeProtocolError, type RuntimeClientOptions, type RuntimeConnectionState } from './client'
 import { EventLog, type LoggedEvent } from './event-log'
 import { resolveInstance } from './instance'
 import { attachPeer, RPC_ERRORS, type RpcError } from './peer'
-import { PROTOCOL_VERSION, RUNTIME_METHODS } from './protocol'
+import { checkCompatibility, PROTOCOL_VERSION, RUNTIME_METHODS } from './protocol'
 import { RuntimeServer } from './server'
 import { runtimeSocketPath } from './socket'
 
@@ -70,6 +70,156 @@ function startClient(socketPath: string, topics = ['*'], token = 'secret') {
   cleanup.push(() => client.stop())
   return { client, events, snapshots, states }
 }
+
+/** Dials the test server; `sabotage` replaces the first connection with a broken one. */
+function startDialing(socketPath: string, sabotage: (socket: net.Socket) => Promise<Duplex> | Duplex, options: Partial<RuntimeClientOptions> = {}) {
+  const states: RuntimeConnectionState[] = []
+  const dials: number[] = []
+  const client = new RuntimeClient({
+    dial: async () => {
+      dials.push(Date.now())
+      const socket = net.connect(socketPath)
+      await new Promise<void>((resolve, reject) => { socket.once('connect', () => resolve()); socket.once('error', reject) })
+      const stream = dials.length === 1 ? await sabotage(socket) : socket
+      return { stream, close: () => stream.destroy() }
+    },
+    client: { name: 'test', capabilities: [] },
+    topics: ['*'],
+    onEvent: () => {},
+    onSnapshot: () => {},
+    backoff: { initialMs: 5, maxMs: 20 },
+    ...options,
+    onStateChange: (state, detail) => { states.push(state); options.onStateChange?.(state, detail) },
+  })
+  cleanup.push(() => client.stop())
+  return { client, states, dials }
+}
+
+describe('reconnecting', () => {
+  // A connection the bridge already authenticated, as `connect --stdio` hands over.
+  async function startOpenServer(overrides: Partial<ConstructorParameters<typeof RuntimeServer>[0]> = {}) {
+    const started = await startServer(undefined, undefined, overrides)
+    const accept = (started.server as unknown as { accept(socket: net.Socket): void }).accept.bind(started.server)
+    ;(started.server as unknown as { accept(socket: net.Socket): void }).accept = (socket) => {
+      accept(socket)
+      for (const connection of (started.server as unknown as { live: Set<{ authenticated: boolean }> }).live) connection.authenticated = true
+    }
+    return started
+  }
+
+  it('dials again when the stream closed before the client listened to it', async () => {
+    const { socketPath } = await startOpenServer()
+    const { client, dials } = startDialing(socketPath, async (socket) => {
+      socket.destroy()
+      await new Promise((resolve) => socket.once('close', resolve))
+      return socket
+    })
+    await client.start()
+    expect(dials).toHaveLength(2)
+  })
+
+  it('treats the end of the readable side as a lost connection', async () => {
+    const { socketPath } = await startOpenServer()
+    let output: PassThrough | null = null
+    const { client, states } = startDialing(socketPath, (socket) => {
+      output = new PassThrough()
+      socket.on('data', (chunk) => output!.write(chunk))
+      return Duplex.from({ readable: output, writable: socket })
+    })
+    await client.start()
+    output!.end()
+    await until(() => states.filter((state) => state === 'connected').length === 2)
+  })
+
+  it('survives a state listener that throws', async () => {
+    const { socketPath } = await startOpenServer()
+    const { client, states } = startDialing(socketPath, (socket) => { setTimeout(() => socket.destroy(), 50); return socket }, {
+      onStateChange: (state) => { if (state === 'disconnected') throw new Error('Object has been destroyed') },
+    })
+    await client.start()
+    await until(() => states.filter((state) => state === 'connected').length === 2)
+  })
+
+  it('abandons a dial that never settles', async () => {
+    const { socketPath } = await startOpenServer()
+    const { client, dials } = startDialing(socketPath, () => new Promise<Duplex>(() => {}), { attemptTimeoutMs: 60 })
+    await client.start()
+    expect(dials).toHaveLength(2)
+  })
+
+  it('drops a silent connection after a missed heartbeat, and at once on wake()', async () => {
+    const { socketPath } = await startOpenServer()
+    const mute = (after: { muted: boolean }) => (socket: net.Socket) => {
+      const output = new PassThrough()
+      socket.on('data', (chunk) => { if (!after.muted) output.write(chunk) })
+      return Duplex.from({ readable: output, writable: socket })
+    }
+    const beat = { muted: false }
+    const first = startDialing(socketPath, mute(beat), { heartbeat: { intervalMs: 30, timeoutMs: 30 } })
+    await first.client.start()
+    beat.muted = true
+    await until(() => first.dials.length === 2)
+
+    const slept = { muted: false }
+    const second = startDialing(socketPath, mute(slept))
+    await second.client.start()
+    slept.muted = true
+    second.client.wake(30)
+    await until(() => second.states.filter((state) => state === 'connected').length === 2)
+  })
+
+  it('wake() skips the rest of a backoff', async () => {
+    const { socketPath } = await startOpenServer()
+    const { client, dials } = startDialing(socketPath, () => { throw new Error('host unreachable') }, { backoff: { initialMs: 60_000, maxMs: 60_000 } })
+    const started = client.start()
+    await until(() => client.state === 'disconnected')
+    client.wake()
+    await started
+    expect(dials).toHaveLength(2)
+  })
+
+  it('stops on a permanent failure until reconnectNow()', async () => {
+    const { socketPath } = await startOpenServer()
+    const { client, dials } = startDialing(socketPath, () => { throw new RuntimePermanentError('denied', 'auth') })
+    await expect(client.start()).rejects.toThrow('denied')
+    client.wake()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(dials).toHaveLength(1)
+    client.reconnectNow()
+    await client.start()
+    expect(dials).toHaveLength(2)
+  })
+
+  it('never waits longer than the backoff cap, however often it failed', async () => {
+    const delays: number[] = []
+    let last = 0
+    const client = new RuntimeClient({
+      dial: async () => { if (last) delays.push(Date.now() - last); last = Date.now(); throw new Error('down') },
+      client: { name: 'test', capabilities: [] }, topics: [], onEvent: () => {}, onSnapshot: () => {},
+      backoff: { initialMs: 1, maxMs: 20 },
+    })
+    cleanup.push(() => client.stop())
+    ;(client as unknown as { failures: number }).failures = 5_000
+    void client.start().catch(() => {})
+    await until(() => delays.length >= 5)
+    expect(Math.min(...delays)).toBeGreaterThanOrEqual(10)
+    expect(client.state).not.toBe('failed')
+  })
+
+  it('tells the client which methods the runtime serves', async () => {
+    const { socketPath } = await startServer(undefined, undefined, { methods: () => ['echo'] })
+    const { client } = startClient(socketPath)
+    await client.start()
+    expect(client.supports('echo')).toBe(true)
+    expect(client.supports('projects:check-folder')).toBe(false)
+    expect(checkCompatibility(client.server!, ['echo', 'new'])).toEqual({ outdated: true, missing: ['new'] })
+    expect(checkCompatibility(client.server!, ['echo'])).toEqual({ outdated: false, missing: [] })
+    const old = startClient((await startServer()).socketPath)
+    await old.client.start()
+    expect(old.client.supports('anything')).toBe(true)
+    expect(checkCompatibility(old.client.server!, ['echo'])).toEqual({ outdated: true, missing: null })
+  })
+})
 
 describe('runtime server and client', () => {
   it('serves calls mirroring IPC channels with their argument lists', async () => {

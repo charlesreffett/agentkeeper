@@ -102,7 +102,7 @@ export class RuntimeClient {
   private status: RuntimeConnectionState = 'idle'
   private seq = 0
   private failures = 0
-  private lastInbound = 0
+  private reads = 0
   private probing = false
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -261,11 +261,11 @@ export class RuntimeClient {
     const { peer, attempt } = this
     if (!peer || !attempt || this.probing) return
     this.probing = true
-    const sentAt = Date.now()
+    const readsBefore = this.reads
     try {
       await peer.request(RUNTIME_METHODS.status, undefined, { timeoutMs })
     } catch (error) {
-      if (this.lastInbound < sentAt) this.end(attempt, error as Error)
+      if (this.reads === readsBefore) this.end(attempt, error as Error)
     } finally {
       this.probing = false
     }
@@ -305,7 +305,7 @@ export class RuntimeClient {
       return
     }
     attempt.stream = stream
-    const peer = attachPeer(stream, (error) => this.end(attempt, error ?? new Error('Runtime connection closed')), () => { this.lastInbound = Date.now() })
+    const peer = attachPeer(stream, (error) => this.end(attempt, error ?? new Error('Runtime connection closed')), () => { this.reads++ })
     for (const [method, handler] of this.handlers) peer.handle(method, handler)
     for (const [method, handler] of this.notificationHandlers) peer.onNotification(method, handler)
     // Live events can share a read with the subscribe response and be parsed
