@@ -2,6 +2,8 @@
   "manifest.description": "GitHub працює елементи через GitHub REST API",
   "manifest.navigation": "GitHub",
   "manifest.settings": "GitHub",
+  "manifest.setting.accessToken.title": "Токен доступу GitHub",
+  "manifest.setting.accessToken.description": "Використовується для репозиторіїв без окремого облікового запису. Не потрібен, якщо обліковий запис вибирає GitHub CLI.",
   "feedback.repository": "Неприпустимий репозиторій GitHub",
   "feedback.request": "Помилка запиту до GitHub ({status})",
   "feedback.graphql": "Помилка запиту GraphQL до GitHub. Перевірте права доступу до репозиторію.",

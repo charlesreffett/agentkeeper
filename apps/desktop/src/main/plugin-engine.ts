@@ -615,7 +615,8 @@ export class PluginEngine {
     }
     const missingSettings = (schema?.required ?? []).filter((key) => {
       const property = schema?.properties[key]
-      if (!property || pluginSettingKind(property) === 'secret') return false
+      // An untouched switch is off, which is a value.
+      if (!property || property.type === 'boolean' || pluginSettingKind(property) === 'secret') return false
       return (values[key] ?? property.default ?? '') === ''
     })
     return { missingSettings, secrets, signInFailed: this.signInFailed.has(manifest.id) }

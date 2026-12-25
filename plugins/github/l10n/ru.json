@@ -2,6 +2,8 @@
   "manifest.description": "Рабочие элементы GitHub через GitHub REST API",
   "manifest.navigation": "GitHub",
   "manifest.settings": "GitHub",
+  "manifest.setting.accessToken.title": "Токен доступа GitHub",
+  "manifest.setting.accessToken.description": "Используется для репозиториев без отдельного аккаунта. Не нужен, если аккаунт выбирает GitHub CLI.",
   "feedback.repository": "Недопустимый репозиторий GitHub",
   "feedback.request": "Ошибка запроса к GitHub ({status})",
   "feedback.graphql": "Ошибка запроса GraphQL к GitHub. Проверьте права доступа к репозиторию.",

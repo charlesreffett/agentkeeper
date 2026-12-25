@@ -77,19 +77,33 @@
     "properties": {
       "projectKey": {
         "type": "string",
+        "kind": "plain",
         "title": "%manifest.setting.projectKey.title%",
         "description": "%manifest.setting.projectKey.description%"
       },
       "email": {
         "type": "string",
+        "kind": "plain",
         "title": "%manifest.setting.email.title%",
         "description": "%manifest.setting.email.description%"
       },
       "instanceUrl": {
         "type": "string",
+        "kind": "plain",
         "title": "%manifest.setting.instanceUrl.title%",
         "description": "%manifest.setting.instanceUrl.description%"
+      },
+      "apiToken": {
+        "type": "string",
+        "kind": "secret",
+        "title": "%manifest.setting.apiToken.title%",
+        "description": "%manifest.setting.apiToken.description%"
       }
-    }
+    },
+    "required": [
+      "instanceUrl",
+      "email",
+      "apiToken"
+    ]
   }
 }

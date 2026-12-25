@@ -217,23 +217,33 @@ const jiraPlugin: Plugin<JiraSettings> = {
         return Object.fromEntries(entries.filter((entry): entry is [string, number] => entry[1] != null))
       },
     })
-    if (!jiraCredentialsPresent() || !await checkConnection()) {
-      ctx.logger.warn('Jira credentials are missing or invalid')
-      ctx.events.emit('plugin.unhealthy', { pluginId: 'jira', reason: 'auth' })
-      return
+    let attempt = 0
+    const connect = async () => {
+      // Settings can change again while the connection is being checked; only the latest attempt counts.
+      const current = ++attempt
+      const connected = jiraCredentialsPresent() && await checkConnection()
+      if (current !== attempt) return
+      if (!connected) {
+        ctx.logger.warn('Jira credentials are missing or invalid')
+        ctx.events.emit('plugin.unhealthy', { pluginId: 'jira', reason: 'auth' })
+        return
+      }
+      ctx.events.emit('plugin.healthy', { pluginId: 'jira' })
+      await startJira(ctx)
     }
 
-    await startJira(ctx)
-
+    // Registered before the first attempt: a new installation has no credentials until these arrive.
     ctx.events.on('settings.changed', async ({ pluginId, config }) => {
       if (pluginId !== 'jira') return
-      const next = config as JiraSettings
-      configureJiraApi({ fetch: ctx.fetch, email: next.email, instanceUrl: next.instanceUrl, apiToken: await ctx.secrets.get('apiToken') })
+      Object.assign(ctx.config, config)
+      configureJiraApi({ fetch: ctx.fetch, email: ctx.config.email, instanceUrl: ctx.config.instanceUrl, apiToken: await ctx.secrets.get('apiToken') })
       cancelPolling?.()
       cancelPolling = null
       ctx.workItems.unregister('jira')
-      await startJira({ ...ctx, config: config as JiraSettings })
+      activeSource = null
+      await connect()
     })
+    await connect()
   },
 
   async deactivate() {

@@ -8,6 +8,8 @@
   "manifest.setting.email.description": "Adresse e-mail associée au jeton d’API Atlassian",
   "manifest.setting.instanceUrl.title": "URL du site Jira",
   "manifest.setting.instanceUrl.description": "Par exemple https://your-company.atlassian.net",
+  "manifest.setting.apiToken.title": "Jeton d’API Jira",
+  "manifest.setting.apiToken.description": "Créez-en un sur id.atlassian.net/manage/api-tokens",
   "error.providerUnavailable": "Fournisseur indisponible",
   "error.missingCredentials": "Ajoutez l’URL de votre site Jira, votre adresse e-mail et votre jeton d’API dans les réglages Jira.",
   "error.api": "API Jira {status} : {detail}",

@@ -72,5 +72,16 @@
         "view": "github-settings"
       }
     ]
+  },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "accessToken": {
+        "type": "string",
+        "kind": "secret",
+        "title": "%manifest.setting.accessToken.title%",
+        "description": "%manifest.setting.accessToken.description%"
+      }
+    }
   }
 }
