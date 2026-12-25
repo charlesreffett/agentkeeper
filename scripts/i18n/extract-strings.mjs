@@ -352,7 +352,7 @@ entries = entries.filter((e) => {
   seen.add(k)
   return true
 })
-const PLUGIN_RUNTIME = /src\/(main\/(plugin-work-item-policy|plugin-host|plugin-native-process-broker|plugin-network-broker|plugin-sandbox|plugin-sandbox-runtime|plugin-paths|plugin-loader|plugin-authority|plugins|plugin-\w+-policy)|preload\/plugin-sandbox)\.ts$/
+const PLUGIN_RUNTIME = /src\/(main\/(plugin-work-item-policy|plugin-host|plugin-native-process-broker|plugin-network-broker|plugin-sandbox|plugin-sandbox-runtime|plugin-node-sandbox|plugin-node-sandbox-source|plugin-paths|plugin-authority|plugins|plugin-\w+-policy)|preload\/plugin-sandbox)\.ts$/
 // Agent-facing text is model input, not UI copy; the plan keeps it in English.
 const AGENT_TEXT = /^(You are|You generate|Analyze this task|Execute the following|Revise the steps|Generate an agent|Create an agent skill|Use the "|Your previous turn was interrupted|Check what you already completed)|\b(update_plan|create_plan|get_plan|report_progress|send_messages?|review_push|MCP tool)\b/
 for (const e of entries) {
