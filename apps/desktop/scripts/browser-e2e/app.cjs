@@ -91,6 +91,8 @@ async function runApp(site, { shots, live }) {
     const button = (name) => window.getByRole('button', { name, exact: true })
     const address = window.getByLabel('Address', { exact: true })
 
+    // The app opens a draft of its own at launch, which would replace the one made here.
+    await window.waitForFunction(() => /^#\/sessions\/.+/.test(location.hash))
     const sessionId = await pinia((repo) => {
       const store = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
       return store.createOrFocusDraft({ projectPath: repo, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' })
