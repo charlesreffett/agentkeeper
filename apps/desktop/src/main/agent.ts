@@ -27,6 +27,7 @@ import { withSessionModel } from './session-event-model'
 import { agentRunConfig as resolveAgentRun } from './agent-run-config'
 import { classifyHarnessFailure, continuationPrompt, harnessResultFailure, type HarnessFailure, MAX_RECONNECT_ATTEMPTS, reconnectDelayMs } from './harness-failure'
 import type { HarnessEvent, HarnessInputControl } from '@agentkeeper/core'
+import { recordUnattendedTurn } from './stats'
 import * as costLedger from './cost-ledger'
 import type { SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { getStoredLimitSnapshot, recordClaudeRateLimitEvent } from './usage/limits'
@@ -452,7 +453,10 @@ export function broadcastAgencyScaling(update: AgencyScalingUpdate): void {
 }
 
 function broadcastStats(stats: LiveSessionStats): void {
-  if (stats.turnUsage) scheduleUsageScan()
+  if (stats.turnUsage) {
+    scheduleUsageScan()
+    recordUnattendedTurn(stats.turnUsage)
+  }
   const payload = toPlain(stats)
   emit('session.stats', payload)
 }
@@ -2237,6 +2241,12 @@ export function listActiveSessions(): Array<{
     model: s.model,
     workItem: s.workItem,
   }))
+}
+
+/** Sessions with an agent at work, waiting for an answer, or parked until its background task ends. */
+export function workingSessionCount(): number {
+  const working = [...active.values()].filter((s) => s.backgroundParked || ['starting', 'running', 'blocked'].includes(s.status))
+  return new Set(working.map((s) => s.sessionLocalId)).size
 }
 
 export async function editAndRerun(

@@ -18,6 +18,7 @@ import { copyPluginSettings, offerPluginSettings, pluginInstallTarget, pluginsOn
 import { registerVoice } from './voice'
 import { registerBrowserIpc } from './browser'
 import { clientSettings } from './client-settings'
+import { installUpdate } from './runtime-background'
 import { readRuntimeSettings, writeRuntimeSettings } from './desktop-settings'
 import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { startWatching, stopWatching } from './watcher.js'
@@ -52,7 +53,7 @@ async function withPlainError<T>(label: string, run: () => Promise<T>): Promise<
   }
 }
 
-export function registerIpcHandlers(mainWebContents: Electron.WebContents, runtimes: Pick<RuntimeConnections, 'syncSaved'>) {
+export function registerIpcHandlers(mainWebContents: Electron.WebContents, runtimes: Pick<RuntimeConnections, 'syncSaved' | 'updateLifetime' | 'localWork'>) {
   const assertTrustedMainRenderer = (event: Electron.IpcMainInvokeEvent): void => {
     if (event.sender !== mainWebContents || event.senderFrame !== mainWebContents.mainFrame) {
       throw new InternalError('Unauthorized plugin IPC sender')
@@ -104,6 +105,7 @@ export function registerIpcHandlers(mainWebContents: Electron.WebContents, runti
     if (result.appSettingsCleared && runtimeId === LOCAL_RUNTIME_ID) {
       clientSettings.reset()
       await runtimes.syncSaved()
+      await runtimes.updateLifetime()
     }
     return result
   })
@@ -111,7 +113,7 @@ export function registerIpcHandlers(mainWebContents: Electron.WebContents, runti
   ipcMain.handle(IPC_CHANNELS.appUpdatesGetState, () => getAppUpdateState())
   ipcMain.handle(IPC_CHANNELS.appUpdatesCheck, () => checkForAppUpdate())
   ipcMain.handle(IPC_CHANNELS.appUpdatesDownload, () => downloadAppUpdate())
-  ipcMain.handle(IPC_CHANNELS.appUpdatesInstall, () => installAppUpdate())
+  ipcMain.handle(IPC_CHANNELS.appUpdatesInstall, () => installUpdate(() => runtimes.localWork(), installAppUpdate))
   ipcMain.handle(IPC_CHANNELS.projectsReveal, (_event, projectPath: string) => {
     if (runtimeOf(projectPath) === LOCAL_RUNTIME_ID) shell.showItemInFolder(rawOf(projectPath))
   })

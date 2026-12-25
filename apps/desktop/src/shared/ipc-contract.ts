@@ -1139,6 +1139,8 @@ export interface AppSettings {
   defaultUseWorktree: boolean
   /** Generate an optional next-message draft through the selected harness. */
   autoOpenDiff: boolean
+  /** Quitting the app leaves this computer's runtime, and the agents in it, running. Default false. */
+  keepRuntimeRunning: boolean
   composerPredictionsEnabled: boolean
   sessionOrchestrationEnabled: boolean
   /** Delivery used by the primary send action while an agent is running. */
@@ -1924,6 +1926,8 @@ export interface RuntimeInfo {
     pid: number
     protocol: number
   }
+  /** Local runtime only. `managed` is false when something other than this app started it, so quitting never stops it. */
+  background?: { managed: boolean; keepRunning: boolean; startedAt: number }
 }
 
 export interface AgentKeeperApi {
@@ -2347,6 +2351,8 @@ export interface AgentKeeperApi {
     reportUse: (runtimeId: RuntimeId) => Promise<void>
     /** Connects one runtime again now, after a failure or instead of waiting for its next automatic attempt. */
     reconnect: (runtimeId: RuntimeId) => Promise<void>
+    /** Quits the app and stops this computer's runtime even when it is set to keep running. */
+    quitAndStop: () => Promise<void>
   }
   approvals: {
     list: (runtimeId: RuntimeId, filter?: { sessionLocalId?: string }) => Promise<Approval[]>
@@ -2707,6 +2713,7 @@ export const IPC_CHANNELS = {
   runtimesRemove: 'runtime:remove',
   runtimesSetEnabled: 'runtime:set-enabled',
   runtimesReconnect: 'runtime:reconnect',
+  runtimesQuitAndStop: 'runtime:quit-and-stop',
   runtimesReportUse: 'runtime:report-use',
   settingsChanged: 'settings:changed',
   progressUpdated: 'progress:updated',

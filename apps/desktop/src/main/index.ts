@@ -12,6 +12,7 @@ if (!app.isPackaged) {
   )
 }
 app.name = 'AgentKeeper'
+import fs from 'node:fs'
 import path from 'node:path'
 import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
@@ -37,7 +38,8 @@ import { closeRuntimePorts, closeSessionTabs, openRuntimePorts } from './browser
 import { handleVoiceRequest } from './voice/companion-port'
 import { handleWindowTool } from './window-tools'
 import { appWebContents } from './app-web-contents'
-import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
+import { RuntimeKeptError, RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
+import { askAboutRunningRuntime, keepRuntimeRunning, quitAndStopRuntime } from './runtime-background'
 import { SshRuntime } from './runtime-ssh'
 import { describeInstanceOwner } from './instance-owner'
 import { runtimeModule } from './runtime-link'
@@ -57,6 +59,7 @@ import { connectEnvironment, createEnvironment, refreshEnvironments, reportUse, 
 import type { CreateEnvironmentInput, EnvironmentInfo } from '../shared/environments'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const runtimeScript = path.join(__dirname, 'agentkeeperd.js')
 // Before anything reads client settings: the first start after the settings split.
 if (migrateClientSettings()) console.log('[settings] moved client settings to client-settings.json')
 initLocale()
@@ -122,12 +125,15 @@ function createHost(runtimeId: RuntimeId, connection: SavedRuntimeConnection | n
   const host = connection
     ? new SshRuntime({ connection, ...options })
     : new RuntimeSupervisor({
-      script: path.join(__dirname, 'agentkeeperd.js'),
+      script: runtimeScript,
       electronBinary: process.execPath,
       userData: app.getPath('userData'),
       temp: app.getPath('temp'),
       version: app.getVersion(),
       packaged: app.isPackaged,
+      ...(app.isPackaged ? {} : { builtAt: fs.statSync(runtimeScript).mtimeMs }),
+      keepRunning: keepRuntimeRunning,
+      onConflict: askAboutRunningRuntime,
       ...options,
     })
   // `localhost` in a session on a server is that machine, not this one.
@@ -210,12 +216,17 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.runtimesRemove, (runtimeId: RuntimeId) => runtimes.remove(runtimeId))
   handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => setRuntimeEnabled(runtimes, runtimeId, enabled === true))
   handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => retryRuntime(runtimes, runtimeId))
+  handle(IPC_CHANNELS.runtimesQuitAndStop, () => quitAndStopRuntime())
   handle(IPC_CHANNELS.runtimesReportUse, (runtimeId: RuntimeId) => reportUse(runtimes, runtimeId))
   powerMonitor.on('resume', () => runtimes.wake())
   handle(IPC_CHANNELS.environmentsCreate, (input: CreateEnvironmentInput) => createEnvironment(input))
   handle(IPC_CHANNELS.environmentsConnect, (ref: string) => connectEnvironment(runtimes, ref))
   clientSettings.onChanged((_settings, changed) => {
     if (changed.browser) runtimes.updateCapabilities(clientCapabilities)
+    if (changed.keepRuntimeRunning !== undefined) {
+      buildAppMenu()
+      void runtimes.updateLifetime()
+    }
   })
   onLocaleChanged(() => {
     for (const runtimeId of runtimes.connectedIds()) announceLocale(runtimeId)
@@ -404,8 +415,8 @@ app.on('second-instance', (_event, argv) => {
   }
 })
 
-// The runtime must finish its own shutdown (cost flush, run teardown) before
-// this process exits, or it would be orphaned mid-write.
+// Unless it is kept running, the runtime must finish its own shutdown (cost
+// flush, run teardown) before this process exits, or it would be orphaned mid-write.
 app.on('before-quit', (event) => {
   if (quitting) return
   quitting = true
@@ -471,6 +482,11 @@ app.whenReady().then(async () => {
     }
   })
 }).catch((error: unknown) => {
+  if (error instanceof RuntimeKeptError) {
+    quitting = true
+    void Promise.resolve(connections?.stopAll()).finally(() => app.exit(0))
+    return
+  }
   const message = error instanceof Error ? error.stack ?? error.message : String(error)
   console.error('[startup] Failed to initialize AgentKeeper:', error)
   const fatal = error instanceof RuntimeStartupError ? error.fatal : null

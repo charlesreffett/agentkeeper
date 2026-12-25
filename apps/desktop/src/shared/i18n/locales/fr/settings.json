@@ -725,6 +725,17 @@
     "outdatedTitle": "{label} utilise une version plus ancienne que cette application. Mettez-la à niveau.",
     "outdatedDetail": "Il exécute agentkeeperd {version} ; cette application est en version {app}. Les fonctions absentes affichent une erreur tant que vous n’avez pas exécuté « agentkeeperd upgrade » sur le serveur.",
     "outdatedMissing": "Fonctions manquantes : {count}",
-    "outdatedFeature": "{label} (agentkeeperd {version}) est plus ancien que l’application et ne prend pas encore cela en charge. Mettez-le à niveau, puis réessayez."
+    "outdatedFeature": "{label} (agentkeeperd {version}) est plus ancien que l’application et ne prend pas encore cela en charge. Mettez-le à niveau, puis réessayez.",
+    "outdatedLocal": "L’environnement de cet ordinateur est encore en version {version}, antérieure à la mise à jour de cette application ({app}). Les fonctions manquantes affichent une erreur jusqu’à ce que vous quittiez en arrêtant les agents, puis rouvriez AgentKeeper."
+  },
+  "background": {
+    "title": "Quand AgentKeeper est fermé",
+    "keepRunning": "Laisser les agents s’exécuter quand AgentKeeper est fermé",
+    "keepRunningHint": "Après la fermeture, les sessions, les workflows et l’accès par téléphone continuent sur cet ordinateur. Le navigateur intégré, les plugins de bureau et les notifications nécessitent que l’application soit ouverte. Les agents ne continuent pas après une fermeture de session ou un redémarrage de l’ordinateur.",
+    "stateKeeps": "Les agents continuent après la fermeture. En cours d’exécution depuis {since} (processus {pid}).",
+    "stateStops": "Les agents s’arrêtent à la fermeture. En cours d’exécution depuis {since} (processus {pid}).",
+    "stateUnmanaged": "L’environnement a été démarré en dehors de cette application ; la quitter ne l’arrête donc jamais. En cours d’exécution depuis {since} (processus {pid}).",
+    "stateUnknown": "L’environnement de cet ordinateur n’est pas connecté.",
+    "quitAndStop": "Quitter et arrêter les agents"
   }
 }

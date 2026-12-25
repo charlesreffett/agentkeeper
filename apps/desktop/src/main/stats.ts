@@ -2,6 +2,7 @@ import { eq, gt, sql } from 'drizzle-orm'
 import { getDb } from './db/index'
 import { sessionStats, appState } from './db/schema'
 import { getSessionTokenBreakdowns } from './cost-ledger'
+import type { LiveSessionStats } from '../shared/ipc-contract'
 
 export interface SessionStatRow {
   sessionLocalId: string
@@ -59,6 +60,21 @@ export function upsertStats(
     target: sessionStats.sessionLocalId,
     set: { totalTokens, totalCostUsd, turnCount, inProgressTokens, updatedAt: Date.now() },
   }).run()
+}
+
+let desktopConnected = () => false
+
+/** The runtime says whether a desktop is connected. */
+export function setDesktopPresence(check: () => boolean): void {
+  desktopConnected = check
+}
+
+/** An open desktop window keeps each session's totals. With none, nobody else would count this turn. */
+export function recordUnattendedTurn(turn: LiveSessionStats['turnUsage']): void {
+  const tokens = turn.inputTokens + turn.outputTokens + turn.cacheReadInputTokens + turn.cacheCreationInputTokens
+  if (desktopConnected() || (!tokens && !turn.totalCostUsd)) return
+  const row = getDb().select().from(sessionStats).where(eq(sessionStats.sessionLocalId, turn.sessionId)).get()
+  upsertStats(turn.sessionId, (row?.totalTokens ?? 0) + tokens, (row?.totalCostUsd ?? 0) + turn.totalCostUsd, (row?.turnCount ?? 0) + 1, 0)
 }
 
 export function getPersistedTurnCount(sessionLocalId: string): number {

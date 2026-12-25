@@ -21,6 +21,7 @@ import { pruneExpiredIfEnabled } from '../session-registry'
 import { settingsStore } from '../settings'
 import { recentProjectsStore } from '../store'
 import { resumeInterruptedCleanups } from '../task-cleanup'
+import { setDesktopPresence } from '../stats'
 import { startUsageScanner, stopUsageScanner } from '../usage/scanner'
 import { workflowEngine } from '../workflows/runtime'
 import { reconcileAllWorktrees } from '../worktrees'
@@ -40,6 +41,7 @@ export { countUse, noteUse, noteUseOfEvent } from '../environments/last-use'
 export { createRuntimeHandlers } from './handlers'
 export { sqliteEventStore } from './event-store'
 export { buildRuntimeSnapshot } from './snapshot'
+export { runtimeWork } from './work'
 export { INTERNAL_TOPICS, resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
 export { configureRemoteHost } from '../remote/host'
 export { setDeviceRuntimeHandlers } from '../remote/device-methods'
@@ -129,11 +131,12 @@ export function installClientPorts(server: RuntimeServer): void {
     available: () => server.clientWith(CLIENT_CAPABILITIES.workItems) !== null,
     call(op, args) {
       const client = server.clientWith(CLIENT_CAPABILITIES.workItems)
-      if (!client) return Promise.reject(new Error('Provider not available')) // i18n-ignore: matches the plugin registry's own error
+      if (!client) return Promise.reject(new Error('Provider not available: its plugin runs in the AgentKeeper desktop app, which is not connected.')) // i18n-ignore: agent-facing
       return client.request(CLIENT_METHODS.workItems, [op, ...args])
     },
   }))
   setDesktopLookup((capability) => server.clientWith(capability))
+  setDesktopPresence(() => server.connections().some(({ client }) => client?.name === 'desktop'))
 }
 
 /** What the desktop's main process used to do at launch for runtime state. */

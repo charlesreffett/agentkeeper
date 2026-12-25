@@ -1,5 +1,6 @@
 import net from 'node:net'
 import { clientProof, newNonce, sameSecret, serverProof } from './auth'
+import type { DesktopLease, DesktopLifetimeParams, DesktopLifetimeResult } from './desktop-lease'
 import type { EventLog, LoggedEvent } from './event-log'
 import { serveForwarding } from './forward'
 import { attachPeer, RPC_ERRORS, RpcError, type RequestOptions, type RpcPeer } from './peer'
@@ -12,6 +13,7 @@ import {
   type ClientHello,
   type RuntimeInstanceInfo,
   type RuntimeStatusInfo,
+  type RuntimeWork,
   type ServerHello,
   type SubscribeParams,
   type SubscribeResult,
@@ -44,6 +46,9 @@ export interface RuntimeServerOptions {
   /** Application methods: IPC channel names with their argument lists. */
   call: (method: string, params: unknown[], connection: RuntimeConnection, signal: AbortSignal) => unknown
   onShutdownRequest?: () => void
+  /** Present when a desktop started this runtime. */
+  desktop?: DesktopLease
+  work?: () => RuntimeWork
   /** Data went through a port a client opened, in either direction. */
   onForwardedTraffic?: () => void
   onConnectionsChanged?: (connections: readonly RuntimeConnection[]) => void
@@ -102,6 +107,8 @@ export class RuntimeServer {
       seq: this.options.log.lastSeq,
       ...(this.options.install ? { install: this.options.install } : {}),
       clients: [...this.live].filter((c) => c.client).map((c) => ({ id: c.id, name: c.client!.name })),
+      ...(this.options.desktop ? { desktop: { keepRunning: this.options.desktop.keepRunning } } : {}),
+      ...(this.options.work ? { work: this.options.work() } : {}),
     }
   }
 
@@ -144,6 +151,7 @@ export class RuntimeServer {
     const peer = attachPeer(socket, () => {
       forwarding.close()
       this.live.delete(connection)
+      this.options.desktop?.connectionClosed(connection)
       this.options.onConnectionsChanged?.(this.connections())
     })
     const connection = new Connection(this.nextId++, peer, socket)
@@ -201,16 +209,25 @@ export class RuntimeServer {
     peer.handleAny((method, params, _peer, signal) => {
       if (!connection.authenticated) return reject(RPC_ERRORS.unauthenticated, 'Authenticate first')
       if (method === RUNTIME_METHODS.status) return this.status()
-      if (!connection.client) throw new RpcError(RPC_ERRORS.unauthenticated, 'Send runtime.hello first')
-      if (method === RUNTIME_METHODS.subscribe) return this.subscribe(connection, params as SubscribeParams)
+      // Before the hello, so an app that speaks another protocol can still stop this runtime cleanly.
       if (method === RUNTIME_METHODS.shutdown) {
         setImmediate(() => this.options.onShutdownRequest?.())
         return undefined
       }
+      if (!connection.client) throw new RpcError(RPC_ERRORS.unauthenticated, 'Send runtime.hello first')
+      if (method === RUNTIME_METHODS.subscribe) return this.subscribe(connection, params as SubscribeParams)
+      if (method === RUNTIME_METHODS.lifetime) return this.lifetime(connection, params as DesktopLifetimeParams)
       if (method.startsWith('runtime.')) throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`)
       if (params !== undefined && !Array.isArray(params)) throw new RpcError(RPC_ERRORS.invalidParams, 'Params must be an argument list')
       return this.options.call(method, (params ?? []) as unknown[], connection, signal)
     })
+  }
+
+  private lifetime(connection: Connection, params: DesktopLifetimeParams): DesktopLifetimeResult {
+    if (typeof params?.keepRunning !== 'boolean' || !Number.isInteger(params.pid)) throw new RpcError(RPC_ERRORS.invalidParams, 'Lifetime needs keepRunning and pid')
+    const { desktop } = this.options
+    desktop?.renew(connection, params)
+    return { managed: !!desktop, keepRunning: !desktop || desktop.keepRunning, startedAt: this.startedAt }
   }
 
   private serverHello(): ServerHello {

@@ -725,6 +725,17 @@
     "outdatedTitle": "{label} runs an older version than this app. Upgrade it.",
     "outdatedDetail": "It runs agentkeeperd {version}; this app is {app}. Features it lacks show an error until you run “agentkeeperd upgrade” on the server.",
     "outdatedMissing": "Missing features: {count}",
-    "outdatedFeature": "{label} (agentkeeperd {version}) is older than the app and does not support this yet. Upgrade it, then try again."
+    "outdatedFeature": "{label} (agentkeeperd {version}) is older than the app and does not support this yet. Upgrade it, then try again.",
+    "outdatedLocal": "The runtime on this computer is still {version}, from before this app ({app}) was updated. Features it lacks show an error until you quit and stop agents, then open AgentKeeper again."
+  },
+  "background": {
+    "title": "When AgentKeeper is closed",
+    "keepRunning": "Keep agents running when AgentKeeper is closed",
+    "keepRunningHint": "After you quit, sessions, workflows, and phone access on this computer continue. The in-app browser, desktop plugins, and notifications need the app to be open. Agents do not continue after you log out or restart the computer.",
+    "stateKeeps": "Agents keep running after you quit. Running since {since} (process {pid}).",
+    "stateStops": "Agents stop when you quit. Running since {since} (process {pid}).",
+    "stateUnmanaged": "The runtime was started outside this app, so quitting never stops it. Running since {since} (process {pid}).",
+    "stateUnknown": "The runtime on this computer is not connected.",
+    "quitAndStop": "Quit and stop agents"
   }
 }

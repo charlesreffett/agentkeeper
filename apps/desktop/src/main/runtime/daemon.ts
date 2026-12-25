@@ -6,6 +6,7 @@ import path from 'node:path'
 import {
   acquireRuntimeLock,
   DEFAULT_EVENT_LOG_CAPACITY,
+  DesktopLease,
   ensurePrivateDirectory,
   EventLog,
   LOCK_FILE,
@@ -21,6 +22,7 @@ import {
   type RuntimeLock,
 } from '@agentkeeper/runtime'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
+import { outliveOutputPipes } from './detached-output'
 import { withRequestSignal } from './request-context'
 import { readDaemonConfig, RUNTIME_ENV, RUNTIME_STDOUT, type RuntimeFatal } from './daemon-env'
 import { configureRuntimeEnvironment } from './environment'
@@ -36,7 +38,10 @@ configureRuntimeEnvironment({
 })
 const execPath = process.execPath
 setWorkerLauncher((modulePath) => {
-  const child = fork(modulePath, [], { execPath, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', [FORKED_WORKER_ENV]: '1' }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
+  const child = fork(modulePath, [], { execPath, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', [FORKED_WORKER_ENV]: '1' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
+  // Not inherited: these streams move to a log file when the desktop quits.
+  child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(chunk))
+  child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk))
   return {
     postMessage: (message) => { child.send(message as never) },
     on: (event, listener) => child.on(event, listener),
@@ -48,6 +53,8 @@ setWorkerLauncher((modulePath) => {
 // they start must not inherit Node mode, Electron apps included.
 delete process.env['ELECTRON_RUN_AS_NODE']
 delete process.env[RUNTIME_ENV.localDesktop]
+delete process.env[RUNTIME_ENV.keepRunning]
+const redirectOutput = config.exitWithParent ? outliveOutputPipes(path.join(runtimeDirectory(config.userData), 'agentkeeperd.log')) : () => {}
 
 function report(prefix: string, value: unknown): void {
   process.stdout.write(`${prefix}${JSON.stringify(value)}\n`)
@@ -139,6 +146,9 @@ async function main(): Promise<void> {
     dataDir: config.userData,
     socketPath,
   }
+  const desktop = config.localDesktop
+    ? new DesktopLease({ keepRunning: config.keepRunning, onExpired: () => { void shutdown(0) } })
+    : null
   const server = new RuntimeServer({
     token,
     log,
@@ -155,6 +165,8 @@ async function main(): Promise<void> {
       if (fn) return fn(...params)
       throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`) // i18n-ignore: protocol error
     }),
+    ...(desktop ? { desktop } : {}),
+    work: services.runtimeWork,
     onShutdownRequest: () => { void shutdown(0) },
     onForwardedTraffic: services.noteUse,
     onConnectionsChanged: () => services.notifyDesktopChanged(),
@@ -187,8 +199,13 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => { void shutdown(0) })
   process.on('SIGINT', () => { void shutdown(0) })
   if (config.exitWithParent) {
-    process.stdin.on('end', () => { void shutdown(0) })
-    process.stdin.on('error', () => { void shutdown(0) })
+    const parentGone = () => {
+      redirectOutput()
+      if (desktop) desktop.parentGone()
+      else void shutdown(0)
+    }
+    process.stdin.on('end', parentGone)
+    process.stdin.on('error', parentGone)
     process.stdin.resume()
   }
 

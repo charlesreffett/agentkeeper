@@ -733,6 +733,7 @@ const api: AgentKeeperApi = {
     setEnabled: (runtimeId, enabled) => invoke(IPC_CHANNELS.runtimesSetEnabled, runtimeId, enabled) as Promise<RuntimeInfo>,
     reportUse: (runtimeId) => invoke(IPC_CHANNELS.runtimesReportUse, runtimeId) as Promise<void>,
     reconnect: (runtimeId) => invoke(IPC_CHANNELS.runtimesReconnect, runtimeId) as Promise<void>,
+    quitAndStop: () => invoke(IPC_CHANNELS.runtimesQuitAndStop) as Promise<void>,
   },
   approvals: {
     list: (runtimeId: RuntimeId, filter?: { sessionLocalId?: string }) =>

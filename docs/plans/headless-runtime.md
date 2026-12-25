@@ -82,8 +82,12 @@ pairing, token, and scope.
 
 ### Background agents
 
-"Keep agents running when AgentKeeper is closed" defaults to **off**. The
-first time a user enables a scheduled workflow, the app offers to turn it on.
+"Keep agents running when AgentKeeper is closed" defaults to **off**.
+Implemented; see `docs/runtime/keep-running.md`.
+
+Still to do, as part of the scheduling work: offer to turn it on the first time
+a user enables a scheduled workflow. Schedules have no dispatcher yet
+(`docs/workflows.md`), so there is nothing to attach the offer to.
 
 ### Local runtime binary
 
@@ -402,9 +406,9 @@ renderer contract did not change, apart from one new push channel
   on quit. Quit sends `runtime.shutdown`, falls back to SIGTERM, and sends
   SIGKILL after 8 seconds. Quit waits for the runtime's own shutdown (prune,
   cost-ledger flush, run teardown) to finish.
-- The runtime exits when its stdin closes (`exitWithParent`), so killing the
-  desktop does not leave it orphaned. Keep-running-when-closed is not
-  implemented.
+- Unless it is set to keep running, the runtime exits when its stdin closes
+  (`exitWithParent`) or when a desktop that attached later is gone, so killing
+  the desktop does not leave it orphaned. See `docs/runtime/keep-running.md`.
 - On a crash, the supervisor restarts the runtime with backoff (250 ms,
   doubling, capped at 10 s) and reconnects. The client catches up from its
   last seq. More than 5 crashes in 60 s reports `failed`. The renderer shows
@@ -483,8 +487,10 @@ confirmed it: only the runtime pid has the database file open.
 - **Peer credentials.** There is no `SO_PEERCRED` check (no Node API). This
   is covered by the directory and socket modes plus the token, as described
   above.
-- **Attach is not exposed in the UI.** The lock and socket support it, but
-  the desktop always stops the runtime on quit.
+- ~~Attach is not exposed in the UI~~: done with the setting that keeps agents
+  running (`docs/runtime/keep-running.md`). Gaps: no login item, so it ends with
+  the login session; nothing restarts it after a crash while the app is closed;
+  and Windows is untested.
 
 ## Server runtime: what landed
 

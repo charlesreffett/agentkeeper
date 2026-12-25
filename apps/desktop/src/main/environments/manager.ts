@@ -556,6 +556,10 @@ export class EnvironmentManager {
     }))
   }
 
+  get activeOperations(): number {
+    return this.active.size
+  }
+
   /** Stops running commands but keeps their records marked, so the next start checks them. */
   async stop(): Promise<void> {
     this.stopping = true

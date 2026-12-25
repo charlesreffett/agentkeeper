@@ -145,6 +145,14 @@
   },
   {
     "path": "/settings/general",
+    "key": "settings.background.title"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.background.keepRunning"
+  },
+  {
+    "path": "/settings/general",
     "key": "settings.general.notifications"
   },
   {

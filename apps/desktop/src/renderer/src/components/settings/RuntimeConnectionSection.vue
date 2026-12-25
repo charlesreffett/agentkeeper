@@ -97,7 +97,8 @@ const dotClass = (runtime: RuntimeInfo) =>
           <p v-if="runtime.error && runtime.state !== 'connected'" class="mt-1 break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ runtime.error }}</p>
           <div v-if="runtime.outdated" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
             <p class="font-medium">{{ t('settings.runtime.outdatedTitle', { label: runtime.label }) }}</p>
-            <p>
+            <p v-if="!runtime.connection">{{ t('settings.runtime.outdatedLocal', { version: runtime.runtime?.version ?? '?', app: runtime.outdated.appVersion }) }}</p>
+            <p v-else>
               {{ t('settings.runtime.outdatedDetail', { version: runtime.runtime?.version ?? '?', app: runtime.outdated.appVersion }) }}
               <template v-if="runtime.outdated.missing">{{ t('settings.runtime.outdatedMissing', { count: runtime.outdated.missing.length }) }}</template>
             </p>

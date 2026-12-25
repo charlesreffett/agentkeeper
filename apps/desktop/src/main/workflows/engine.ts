@@ -76,6 +76,10 @@ export class WorkflowEngine {
 
   constructor(private readonly execute: Executor) {}
 
+  get activeCount(): number {
+    return this.active.size
+  }
+
   isRunning(): boolean {
     return this.active.size > 0
   }

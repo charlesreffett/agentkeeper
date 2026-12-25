@@ -7,6 +7,8 @@ import { Duplex, PassThrough } from 'node:stream'
 import { clientProof } from './auth'
 import { runStdioBridge } from './bridge'
 import { proveRuntime, RuntimeClient, RuntimeIdentityError, RuntimePermanentError, RuntimeProtocolError, type RuntimeClientOptions, type RuntimeConnectionState } from './client'
+import { openRawControl } from './cli/control'
+import { DesktopLease } from './desktop-lease'
 import { EventLog, type LoggedEvent } from './event-log'
 import { resolveInstance } from './instance'
 import { attachPeer, RPC_ERRORS, type RpcError } from './peer'
@@ -442,5 +444,62 @@ describe('runtime server and client', () => {
     await startServer(undefined, socketPath)
     await started
     expect(await call).toEqual(['late'])
+  })
+})
+
+describe('a runtime a desktop started', () => {
+  it('replays only what an earlier run of the client missed', async () => {
+    const { socketPath, emit } = await startServer()
+    for (const topic of ['a', 'b', 'c']) emit(topic)
+    const topics: string[] = []
+    const client = new RuntimeClient({
+      endpoint: () => ({ socketPath, token: 'secret' }), client: { name: 'desktop', capabilities: [] }, topics: ['*'], since: 2,
+      onEvent: (event) => topics.push(event.topic), onSnapshot: () => topics.push('snapshot'),
+    })
+    cleanup.push(() => client.stop())
+    await client.start()
+    expect(topics).toEqual(['c'])
+  })
+
+  it('takes its lifetime from the desktop and reports it', async () => {
+    const expired: string[] = []
+    const desktop = new DesktopLease({ keepRunning: false, onExpired: () => expired.push('expired') })
+    const { socketPath } = await startServer(undefined, undefined, { desktop, work: () => ({ sessions: 2, tasks: 1 }) })
+    const { client } = startClient(socketPath)
+    await client.start()
+    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: true, pid: process.pid })).resolves.toMatchObject({ managed: true, keepRunning: true })
+    await expect(client.request(RUNTIME_METHODS.status, undefined)).resolves.toMatchObject({ desktop: { keepRunning: true }, work: { sessions: 2, tasks: 1 } })
+    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: 'yes' })).rejects.toThrow('keepRunning')
+    desktop.parentGone()
+    expect(expired).toEqual([])
+  })
+
+  it('does not hand its lifetime to a desktop that did not start it', async () => {
+    const { socketPath } = await startServer()
+    const { client } = startClient(socketPath)
+    await client.start()
+    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: false, pid: process.pid })).resolves.toMatchObject({ managed: false, keepRunning: true })
+  })
+
+  it('answers status and shutdown across protocol versions, but only to someone with the token', async () => {
+    let stopped = 0
+    const { socketPath } = await startServer(undefined, undefined, { protocol: PROTOCOL_VERSION + 1, onShutdownRequest: () => { stopped++ } })
+    await expect(openRawControl({ socketPath, token: 'wrong' })).rejects.toThrow()
+    const control = await openRawControl({ socketPath, token: 'secret' })
+    cleanup.push(() => control.close())
+    await expect(control.peer.request(RUNTIME_METHODS.status)).resolves.toMatchObject({ protocol: PROTOCOL_VERSION + 1 })
+    await expect(control.peer.request('echo', [])).rejects.toThrow('hello')
+    await control.peer.request(RUNTIME_METHODS.shutdown)
+    await until(() => stopped === 1)
+  })
+
+  it('fails a request to a desktop that quits instead of leaving it waiting', async () => {
+    const { server, socketPath } = await startServer()
+    const { client } = startClient(socketPath)
+    client.handle('client.browserTool', () => new Promise(() => {}))
+    await client.start()
+    const pending = server.connections()[0]!.request('client.browserTool', [])
+    client.stop()
+    await expect(pending).rejects.toMatchObject({ code: RPC_ERRORS.connectionClosed })
   })
 })

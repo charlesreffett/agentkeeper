@@ -19,7 +19,7 @@ export interface RuntimeLock {
   release(): void
 }
 
-function alive(pid: number): boolean {
+export function processAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false
   try {
     process.kill(pid, 0)
@@ -49,7 +49,7 @@ export function readRuntimeLock(file: string): RuntimeLockInfo | null {
     return null
   }
   const info = parse(text)
-  return info && alive(info.pid) ? info : null
+  return info && processAlive(info.pid) ? info : null
 }
 
 /**

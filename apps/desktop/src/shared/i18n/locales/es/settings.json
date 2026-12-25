@@ -725,6 +725,17 @@
     "outdatedTitle": "{label} ejecuta una versión más antigua que esta aplicación. Actualízala.",
     "outdatedDetail": "Ejecuta agentkeeperd {version}; esta aplicación es la {app}. Las funciones que le faltan mostrarán un error hasta que ejecutes «agentkeeperd upgrade» en el servidor.",
     "outdatedMissing": "Funciones que faltan: {count}",
-    "outdatedFeature": "{label} (agentkeeperd {version}) es más antiguo que la aplicación y aún no admite esto. Actualízalo y vuelve a intentarlo."
+    "outdatedFeature": "{label} (agentkeeperd {version}) es más antiguo que la aplicación y aún no admite esto. Actualízalo y vuelve a intentarlo.",
+    "outdatedLocal": "El entorno de este ordenador sigue en la versión {version}, anterior a la actualización de esta aplicación ({app}). Las funciones que le faltan muestran un error hasta que salgas deteniendo los agentes y vuelvas a abrir AgentKeeper."
+  },
+  "background": {
+    "title": "Cuando AgentKeeper está cerrado",
+    "keepRunning": "Mantener los agentes en ejecución al cerrar AgentKeeper",
+    "keepRunningHint": "Después de salir, continúan las sesiones, los flujos de trabajo y el acceso desde el teléfono en este ordenador. El navegador integrado, los complementos de escritorio y las notificaciones necesitan la aplicación abierta. Los agentes no continúan después de cerrar la sesión del sistema o reiniciar el ordenador.",
+    "stateKeeps": "Los agentes siguen en ejecución al salir. En ejecución desde {since} (proceso {pid}).",
+    "stateStops": "Los agentes se detienen al salir. En ejecución desde {since} (proceso {pid}).",
+    "stateUnmanaged": "El entorno se inició fuera de esta aplicación, así que salir nunca lo detiene. En ejecución desde {since} (proceso {pid}).",
+    "stateUnknown": "El entorno de este ordenador no está conectado.",
+    "quitAndStop": "Salir y detener los agentes"
   }
 }
