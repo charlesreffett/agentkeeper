@@ -93,6 +93,13 @@ async function launch() {
 const connected = (page, label, timeout = 60_000) => waitFor(page, `${label} to connect`, async (name) =>
   (await window.agentkeeper.runtime.list()).find((r) => (name ? r.label === name : r.kind === 'local') && r.state === 'connected') ?? null, label, timeout)
 
+// A project starts with its five most recent sessions. Both profiles belong to
+// one account, so each also lists the other's transcripts.
+async function showAllSessions(page) {
+  const more = page.getByRole('button', { name: 'Show more' })
+  while (await more.count()) await more.first().click()
+}
+
 async function main() {
   execFileSync('/bin/sh', ['-c', makeRepo(localProject)])
   onServer(makeRepo(serverProject))
@@ -237,6 +244,7 @@ async function main() {
     cut(ALPHA)
     await waitFor(page, 'Alpha to be reported down', async (id) => (await window.agentkeeper.runtime.list()).find((r) => r.id === id)?.state !== 'connected', alpha.id)
     await page.getByTestId('session-offline').waitFor({ timeout: 10_000 })
+    await showAllSessions(page)
     await page.locator(`[data-testid=session-row][data-session-id="${alpha.id}~${raw}"][data-offline]`).waitFor({ timeout: 10_000 })
     assert.equal(await page.locator(`[data-testid=session-row][data-session-id="${beta.id}~${raw}"][data-offline]`).count(), 0)
     assert.equal(await page.locator(`[data-testid=session-row][data-session-id="local~${raw}"][data-offline]`).count(), 0)
@@ -300,8 +308,8 @@ async function main() {
     ;({ app, page } = await launch())
     await Promise.all([connected(page, null), connected(page, ALPHA), connected(page, BETA)])
     await page.evaluate(() => { location.hash = '#/sessions' })
-    // A project starts with its five most recent sessions.
-    await page.getByRole('button', { name: 'Show more' }).click()
+    await page.locator('[data-testid=session-row]').first().waitFor({ timeout: 15_000 })
+    await showAllSessions(page)
     for (const m of machines) await page.locator(`[data-testid=session-row][data-session-id="${m.id}~${raw}"]`).waitFor({ timeout: 15_000 })
     pass('restart', 'both servers reconnected and all three sessions with the same id are listed')
 
@@ -312,19 +320,26 @@ async function main() {
     await page.locator(`[data-runtime-id="${alpha.id}"]`).waitFor({ state: 'detached', timeout: 15_000 })
     await connected(page, BETA, 5_000)
     await page.evaluate(() => { location.hash = '#/sessions' })
+    await page.locator('[data-testid=session-row]').first().waitFor({ timeout: 15_000 })
+    await showAllSessions(page)
     await page.locator(`[data-testid=session-row][data-session-id="${beta.id}~${raw}"]`).waitFor({ timeout: 15_000 })
     assert.equal(await page.locator(`[data-testid=session-row][data-session-id^="${alpha.id}~"]`).count(), 0, 'sessions of the removed server are still listed')
     pass('remove-one', `${ALPHA} and its sessions are gone; ${BETA} stayed connected`)
     console.log(`\n${count} checks passed`)
   } catch (error) {
     await shot('failure')
+    console.error('session rows:', await page.locator('[data-testid=session-row]').evaluateAll((rows) => rows.map((row) => `${row.dataset.sessionId} ${row.innerText.replace(/\s+/g, ' ')}`)).catch(() => []))
     throw error
   } finally {
     await page.evaluate(async (project) => {
       for (const r of await window.agentkeeper.runtime.list()) if (r.kind === 'ssh') await window.agentkeeper.projects.remove(`${r.id}~${project}`).catch(() => {})
     }, serverProject).catch(() => {})
     await app.close().catch(() => {})
-    onServer(`rm -rf ~/${serverRoot}`)
+    onServer(`rm -rf ~/${serverRoot} ~/.agentkeeper-stub/sessions/*${serverRoot}*`)
+    const transcripts = path.join(os.homedir(), '.agentkeeper-stub/sessions')
+    for (const name of fs.existsSync(transcripts) ? fs.readdirSync(transcripts) : []) {
+      if (name.includes(path.basename(data))) fs.rmSync(path.join(transcripts, name), { recursive: true, force: true })
+    }
     fs.rmSync(data, { recursive: true, force: true })
   }
 }
