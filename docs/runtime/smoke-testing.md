@@ -163,6 +163,18 @@ cd apps/desktop && node scripts/device-e2e.cjs
 It starts a headless runtime in a temporary folder, pairs devices through the
 CLI, and checks scopes, session limits, and revocation.
 
+The iOS app has one too. It needs a Mac with Xcode and an iOS simulator runtime, and
+makes a simulator of its own:
+
+```sh
+cd apps/desktop && node scripts/ios-e2e.cjs [--shots=/tmp/shots]
+```
+
+It starts two headless runtimes in temporary folders and drives the app through a token
+pairing, pairing again with a key, starting and following a session, denying and allowing
+a command, switching computers, a runtime restart, and revocation. The unit tests are in
+the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the app.
+
 ## 2. Connect the desktop to alice
 
 1. Start the desktop (`pnpm dev`, or a built app).

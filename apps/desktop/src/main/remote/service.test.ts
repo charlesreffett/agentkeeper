@@ -257,5 +257,21 @@ describe('limited devices', () => {
       expect(decide('deny')).toEqual({ id: 'p' })
       expect(() => decide('deny', 'ask', 'run this instead')).toThrow(status(403))
     })
+
+    it('tells a limited device which answers it may give, and what each session needs', () => {
+      const permitted = (level: AccessLevel | null) => {
+        const list = () => service.listApprovals() as Array<{ request: { options: Array<{ id: string; permitted?: boolean }> } }>
+        const [first] = level ? withAccessCeiling(level, list) : list()
+        return first!.request.options.map((option) => option.permitted)
+      }
+      approval({})
+      expect(permitted('ask')).toEqual([true, false, true])
+      expect(permitted(null)).toEqual([undefined, undefined, undefined])
+      approval({ kind: 'command', command: 'ls' })
+      expect(permitted('ask')).toEqual([false, false, true])
+      agent.access = 'full'
+      expect(withAccessCeiling('ask', () => service.getSessionDetail('ap'))).toMatchObject({ access: 'full' })
+      expect(service.getSessionDetail('ap')).not.toHaveProperty('access')
+    })
   })
 })

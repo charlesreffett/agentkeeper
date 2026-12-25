@@ -1,0 +1,16 @@
+{
+  "note": "Test data for device-protocol.test.ts and the iOS app's DeviceProtocolTests. The key is only for tests.",
+  "fingerprint": "90ec4ec99e365b6daca8323083300371cbcd720590dfc65eaabdebd351b8ca86",
+  "serverNonce": "cx75xnJjSDCGd1s4Nxo5-S0JxTJYJzmNGCpGeVgEXS4",
+  "clientNonce": "CNJN0WjEeZyujtfCA6ToxVQZ47fuRKCKhQgmN58Od24",
+  "codeId": "qb1OfgLVBwnm",
+  "secret": "8gFrj8jOYkQJN8z8YThk2t8BZ4wizaVcvlJzpO7c8Fg",
+  "deviceId": "7b4e477e-d696-4c37-ade3-e534a8baf16d",
+  "privateKey": "VlM2Rxj195KO2fJxraW7bDS_fZAs43a2ipTZGdjAg-g",
+  "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPROjfIu89OV8odEMuSxiauWNlgQMBnr0vQ4foNom3nSSyIruCsPWyEAg60oBxJgMj27dH6rlm-VcBj4JwCWT1g",
+  "pairText": "agentkeeper-device-pair-v1\n90ec4ec99e365b6daca8323083300371cbcd720590dfc65eaabdebd351b8ca86\nqb1OfgLVBwnm\ncx75xnJjSDCGd1s4Nxo5-S0JxTJYJzmNGCpGeVgEXS4\nCNJN0WjEeZyujtfCA6ToxVQZ47fuRKCKhQgmN58Od24\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPROjfIu89OV8odEMuSxiauWNlgQMBnr0vQ4foNom3nSSyIruCsPWyEAg60oBxJgMj27dH6rlm-VcBj4JwCWT1g",
+  "authText": "agentkeeper-device-auth-v1\n90ec4ec99e365b6daca8323083300371cbcd720590dfc65eaabdebd351b8ca86\n7b4e477e-d696-4c37-ade3-e534a8baf16d\ncx75xnJjSDCGd1s4Nxo5-S0JxTJYJzmNGCpGeVgEXS4\nCNJN0WjEeZyujtfCA6ToxVQZ47fuRKCKhQgmN58Od24",
+  "proof": "QTgjWrS2F5SzBmjaEL0bj7AMRJdz_erIyjPtBy5MTaY",
+  "nodeSignature": "MEUCIEFroz1-QfI0Nerj0WM4tReeSPpJmQyQa4xuyre5qvOOAiEA5X0IJxuvIYsdQiqM41pY4COKJ2XGyDAQJhRV8puJQBg",
+  "swiftSignature": "MEUCIF7eelE_39Ial11Ije_DSZKSUHE2Yb9a_rskqkFeL-ZGAiEA32fW-EU9u-Aepbk-EfcXcuHqkj9HGrHvSf0ezMI9ao8"
+}

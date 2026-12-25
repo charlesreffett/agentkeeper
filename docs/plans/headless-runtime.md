@@ -605,8 +605,9 @@ Threat model and known limits: `docs/security/runtime-access.md`.
 
 ### Remaining gaps
 
-- The iOS app still uses bearer tokens. It has to implement the device
-  protocol before phones can use keys.
+- The iOS app pairs with its own key per runtime and saves several runtimes. The
+  Secure Enclave, the camera, and background reconnects still need a check on a real
+  iPhone.
 - The device protocol has no event replay. A device refetches after it
   reconnects.
 - `/device` pins the runtime's own certificate, so it does not work behind a

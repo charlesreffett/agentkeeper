@@ -218,12 +218,13 @@ import SwiftUI
   init(_ client: APIClient) { self.client = client }
   func speak(_ chunks: [String]) async throws {
     for chunk in chunks {
-      let data = try await client.synthesize(chunk)
-      try Task.checkCancellation()
-      let audio = try AVAudioPlayer(data: data)
-      player = audio
-      audio.play()
-      while audio.isPlaying { try await Task.sleep(for: .milliseconds(80)) }
+      for data in try await client.synthesize(chunk) {
+        try Task.checkCancellation()
+        let audio = try AVAudioPlayer(data: data)
+        player = audio
+        audio.play()
+        while audio.isPlaying { try await Task.sleep(for: .milliseconds(80)) }
+      }
     }
   }
   func stop() { player?.stop() }

@@ -123,6 +123,9 @@ export async function createPairingCode(input: CreatePairingCodeInput): Promise<
     ['fp', status.fingerprint],
     ['tls', status.selfSigned ? 'pinned' : 'system'],
     ['as', identity],
+    // Shown before pairing; the runtime enforces its own record of the grant.
+    ['scopes', grant.scopes.join(',')],
+    ['access', grant.maxAccess],
     ['code', code.code],
   ])
   return { id: code.id, link: `agentkeeper://pair?${link}`, expiresAt: code.expiresAt, ...grant, identity }

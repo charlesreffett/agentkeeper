@@ -210,7 +210,7 @@ describe('signing in', () => {
     await expect(connect()).rejects.toThrow('429')
     const code = control()
     limit.mockReturnValueOnce(true).mockReturnValueOnce(false)
-    await expect(pairWith(code)).rejects.toThrow('Too many pairing attempts')
+    await expect(pairWith(code)).rejects.toMatchObject({ message: expect.stringContaining('Too many pairing attempts'), data: { status: 429 } })
     await expect(pairWith(code)).resolves.toBeDefined()
   })
 })
@@ -318,6 +318,25 @@ describe('what a device may do', () => {
     expect(limited.topics).toEqual(['session.event', 'session.created'])
     expect(full.topics).toEqual(['terminal.data', 'environments.changed', 'plugin.event', 'plugin.ui', 'session.event', 'session.created'])
   })
+})
+
+it('adds what a phone reads aloud and shows while an agent works', async () => {
+  const { welcome, key } = await pairWith(control())
+  const { peer, call } = await signIn(welcome.device.id, key)
+  const payloads: Array<Record<string, unknown>> = []
+  peer.onNotification('events.event', (event) => { payloads.push((event as { payload: Record<string, unknown> }).payload) })
+  await call('events.subscribe', { topics: ['session.event'] })
+  const say = (content: object[], extra = {}) => emit('session.event', {
+    sessionId: 's', agentLocalId: 'a', message: { type: 'assistant', ...extra, message: { role: 'assistant', content } },
+  } as never)
+  say([{ type: 'text', text: 'All done.' }])
+  say([{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'ls' } }])
+  say([{ type: 'text', text: 'From a helper.' }], { parent_tool_use_id: 'p' })
+  await call('sessions.list')
+  expect(payloads[0]).toMatchObject({ speakable: ['All done.'] })
+  expect(payloads[1]!.activityLabel).toEqual(expect.any(String))
+  expect(payloads[2]).toMatchObject({ subagentProse: true })
+  expect(payloads[2]).not.toHaveProperty('speakable')
 })
 
 describe('revoking', () => {

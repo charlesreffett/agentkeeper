@@ -13,6 +13,8 @@ struct SessionSummary: Codable, Identifiable {
     let usageLimitHolds: [UsageLimitHold]?
     // Absent from desktop builds that predate approvals.
     let pendingApprovals: Int?
+    // Sent only to devices with a session limit.
+    let access: String?
     var id: String { localId }
 
     // Earliest known reset; holds with no reset time sort last.
@@ -67,6 +69,8 @@ struct PermissionModeOption: Codable, Identifiable {
     let value: String
     let label: String
     let isDefault: Bool
+    // Optional so options cached before session limits still decode.
+    var access: String? = nil
     var id: String { value }
 }
 
@@ -159,6 +163,7 @@ struct SessionDetail: Codable {
     let agencyName: String?
     let agents: [AgentSummary]
     let usageLimitHolds: [UsageLimitHold]?
+    let access: String?
 }
 
 struct AgentSummary: Codable, Identifiable {
@@ -336,6 +341,8 @@ struct ApprovalRequest: Codable, Equatable {
         let label: String
         let decision: String
         let scope: String
+        // Absent when this phone may give any answer.
+        let permitted: Bool?
         var isDeny: Bool { decision == "deny" }
     }
     struct Subagent: Codable, Equatable {

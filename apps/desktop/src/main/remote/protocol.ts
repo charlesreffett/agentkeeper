@@ -15,7 +15,7 @@ export function parseAttachments(value: unknown): Attachment[] {
 
 /** Application contract, separate from MCP transport negotiation. */
 export function connectionCapabilities() {
-  return { protocolVersion: 1, minProtocolVersion: 1, capabilities: ['authoritative-refresh', 'subscriptions', 'no-control-replay'], controlReplay: false }
+  return { protocolVersion: 1, minProtocolVersion: 1, capabilities: ['authoritative-refresh', 'subscriptions', 'no-control-replay', 'device-pairing'], controlReplay: false }
 }
 
 export function acceptsProtocol(version: string | undefined): boolean {
