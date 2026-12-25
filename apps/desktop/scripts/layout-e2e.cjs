@@ -45,7 +45,7 @@ async function until(check, description) {
     await page.waitForFunction(() => document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia._s.get('sessions'))
     const id = await page.evaluate(async repo => {
       const sessions = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
-      return sessions.createOrFocusDraft({ projectPath: repo, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' })
+      return sessions.createOrFocusDraft({ runtimeId: 'local', projectPath: `local~${repo}`, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' })
     }, repo)
     await page.evaluate(id => { location.hash = '#/sessions/' + id }, id)
     await page.waitForFunction(id => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('rightPanel')?.sessionId === id, id)

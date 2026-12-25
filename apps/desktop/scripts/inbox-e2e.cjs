@@ -20,7 +20,7 @@ const { _electron } = require('playwright-core')
     const id = await page.evaluate(() => {
       const store = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
       for (const status of ['blocked', 'idle', 'completed']) {
-        const id = store.createOrFocusDraft({ projectPath: null, defaultHarnessId: 'claude-code', defaultModel: 'sonnet', defaultUseWorktree: false })
+        const id = store.createOrFocusDraft({ runtimeId: 'local', projectPath: null, defaultHarnessId: 'claude-code', defaultModel: 'sonnet', defaultUseWorktree: false })
         Object.assign(store.sessions[id], {
           isDraft: false, status, title: 'Inbox fixture ' + status, currentTurnEndedAt: Date.now(),
         })

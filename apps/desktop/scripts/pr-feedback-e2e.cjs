@@ -43,15 +43,15 @@ const { _electron } = require('playwright-core')
         ipcMain.removeHandler(channel)
         ipcMain.handle(channel, handler)
       }
-    }, repo)
+    }, `local~${repo}`)
     await page.reload()
     await button(/^Inbox/).waitFor()
     const id = await page.evaluate(projectPath => {
       const store = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
-      const id = store.createOrFocusDraft({ projectPath, defaultHarnessId: 'claude-code', defaultModel: 'sonnet', defaultUseWorktree: false })
+      const id = store.createOrFocusDraft({ runtimeId: 'local', projectPath, defaultHarnessId: 'claude-code', defaultModel: 'sonnet', defaultUseWorktree: false })
       location.hash = '#/sessions/' + id
       return id
-    }, repo)
+    }, `local~${repo}`)
     await page.waitForFunction(id => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions').currentSession?.localId === id, id)
     await page.evaluate(id => {
       const stores = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s

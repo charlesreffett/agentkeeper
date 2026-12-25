@@ -38,7 +38,7 @@ read input
     await page.getByRole('button', { name: /^Inbox/ }).waitFor()
     const draft = await page.evaluate(projectPath => {
       const store = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
-      const id = store.createOrFocusDraft({ projectPath, defaultHarnessId: 'codex', defaultModel: 'fixture', defaultUseWorktree: false })
+      const id = store.createOrFocusDraft({ runtimeId: 'local', projectPath: `local~${projectPath}`, defaultHarnessId: 'codex', defaultModel: 'fixture', defaultUseWorktree: false })
       location.hash = '#/sessions/' + id
       return id
     }, repo)
@@ -56,12 +56,12 @@ read input
     await button('Session actions').click()
     await button('Resume in terminal').click()
     await button('Show terminal').waitFor()
-    await page.waitForFunction(async () => (await window.agentkeeper.sessions.terminalOwners()).length === 1)
+    await page.waitForFunction(async () => (await window.agentkeeper.sessions.terminalOwners('local')).length === 1)
     for (let i = 0; i < 60 && !fs.existsSync(path.join(repo, 'where')); i++) await page.waitForTimeout(50)
     assert.equal(fs.readFileSync(path.join(repo, 'where'), 'utf8').trim(), repo)
     await button('Resume in AgentKeeper chat').click()
     await page.getByText('From native CLI', { exact: true }).first().waitFor()
-    assert.deepEqual(await page.evaluate(() => window.agentkeeper.sessions.terminalOwners()), [])
+    assert.deepEqual(await page.evaluate(() => window.agentkeeper.sessions.terminalOwners('local')), [])
     await button('Session actions').click()
     const output = path.join(profile, 'conversation.md')
     await app.evaluate(({ dialog }, filePath) => {

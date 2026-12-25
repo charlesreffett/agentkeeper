@@ -241,7 +241,7 @@ async function main(): Promise<void> {
     for (const [name, args] of [['browser_snapshot', {}], ['browser_screenshot', {}], ['browser_navigate', { url: site }], ['browser_eval', { expression: '1' }], ['browser_close', {}]] as const) {
       assert.match((await two(name, { ...args, tabId: stolen })).text, /No such browser tab in this session/, name)
     }
-    const user = browserHost.create({ sessionLocalId: 's1', owner: 'user', projectPath: profile, url: `${site}/cookie` })
+    const user = browserHost.create({ sessionLocalId: 's1', owner: 'user', projectPath: `local~${profile}`, url: `${site}/cookie` })
     assert.match((await one('browser_snapshot', { tabId: user.id })).text, /No such browser tab/)
     assert.throws(() => browserHost.toggleDevTools(browserHost.list('s2')[0]!.id))
   })
