@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import type { PluginManifest } from '@agentkeeper/sdk'
+import { pluginSettingKind, type PluginManifest } from '@agentkeeper/sdk'
+import type { PluginSetupStatus } from '@shared/ipc-contract'
 import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 
-const props = defineProps<{ runtimeId: RuntimeId; pluginId: string; manifest: PluginManifest }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ runtimeId: RuntimeId; pluginId: string; manifest: PluginManifest; machine: string; setup?: PluginSetupStatus }>()
+const emit = defineEmits<{ close: []; saved: [] }>()
 
 const schema = computed(() => props.manifest.settings_schema)
 const values = ref<Record<string, unknown>>({})
+const edited = ref<Record<string, unknown>>({})
+/** Typed values only: what is stored never comes back. Null marks one for removal. */
+const secretInputs = ref<Record<string, string | null>>({})
 const saving = ref(false)
 const error = ref<string | null>(null)
 
@@ -29,7 +33,15 @@ async function save() {
   saving.value = true
   error.value = null
   try {
-    await window.agentkeeper.plugins.setConfig(props.runtimeId, props.pluginId, { ...values.value })
+    if (Object.keys(edited.value).length) {
+      await window.agentkeeper.plugins.setConfig(props.runtimeId, props.pluginId, { ...edited.value })
+      edited.value = {}
+    }
+    for (const [key, value] of Object.entries(secretInputs.value)) {
+      if (value !== '') await window.agentkeeper.plugins.setSecret(props.runtimeId, props.pluginId, key, value)
+      delete secretInputs.value[key]
+    }
+    emit('saved')
     emit('close')
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -38,12 +50,19 @@ async function save() {
   }
 }
 
+function secretState(key: string): string {
+  if (secretInputs.value[key] === null) return t('plugins.settings.secretRemoving')
+  const set = props.setup?.secrets[key]
+  return set === undefined ? '' : t(set ? 'plugins.settings.secretSet' : 'plugins.settings.secretNotSet')
+}
+
 function fieldValue(key: string): unknown {
   return values.value[key] ?? schema.value?.properties[key]?.default ?? ''
 }
 
 function setField(key: string, val: unknown) {
   values.value = { ...values.value, [key]: val }
+  edited.value = { ...edited.value, [key]: val }
 }
 </script>
 
@@ -51,6 +70,7 @@ function setField(key: string, val: unknown) {
   <div class="flex flex-col h-full">
     <div class="px-4 py-3 border-b border-border">
       <h2 class="text-sm font-semibold">{{ t('plugins.settings.title', { plugin: manifest.name }) }}</h2>
+      <p class="text-xs text-muted-foreground">{{ machine }}</p>
     </div>
 
     <div v-if="!schema" class="flex-1 flex items-center justify-center text-sm text-muted-foreground p-6">
@@ -63,16 +83,39 @@ function setField(key: string, val: unknown) {
         :key="key"
         class="space-y-1"
       >
-        <label class="text-xs font-medium text-foreground">
+        <label :for="`plugin-setting-${key}`" class="text-xs font-medium text-foreground">
           {{ prop.title ?? key }}
           <span v-if="schema.required?.includes(key)" class="text-destructive ml-0.5">*</span>
         </label>
         <p v-if="prop.description" class="text-xs text-muted-foreground">{{ prop.description }}</p>
 
+        <p v-if="prop.kind === 'machine'" class="text-xs text-muted-foreground">{{ t('plugins.settings.machineOnly', { machine }) }}</p>
+
+        <!-- secret: write-only -->
+        <template v-if="pluginSettingKind(prop) === 'secret'">
+          <div class="flex items-center gap-2">
+            <input
+              :id="`plugin-setting-${key}`"
+              type="password"
+              autocomplete="off"
+              :value="secretInputs[key] ?? ''"
+              :placeholder="setup?.secrets[key] ? t('plugins.settings.secretReplace') : prop.placeholder"
+              class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:border-ring"
+              @input="secretInputs[key] = ($event.target as HTMLInputElement).value"
+            />
+            <Button v-if="setup?.secrets[key] && secretInputs[key] !== null" variant="outline" size="sm" @click="secretInputs[key] = null">{{ t('plugins.settings.secretRemove') }}</Button>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            <span :data-testid="`plugin-secret-${key}`" class="font-medium text-foreground">{{ secretState(key) }}</span>
+            {{ t('plugins.settings.secretStored', { machine }) }}
+          </p>
+        </template>
+
         <!-- boolean: toggle -->
-        <template v-if="prop.type === 'boolean'">
+        <template v-else-if="prop.type === 'boolean'">
           <label class="flex items-center gap-2 cursor-pointer">
             <input
+              :id="`plugin-setting-${key}`"
               type="checkbox"
               :checked="Boolean(fieldValue(key))"
               class="rounded border-input"
@@ -85,6 +128,7 @@ function setField(key: string, val: unknown) {
         <!-- string with enum: select -->
         <template v-else-if="prop.type === 'string' && prop.enum">
           <select
+            :id="`plugin-setting-${key}`"
             :value="String(fieldValue(key))"
             class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:border-ring"
             @change="setField(key, ($event.target as HTMLSelectElement).value)"
@@ -98,8 +142,9 @@ function setField(key: string, val: unknown) {
         <!-- number -->
         <template v-else-if="prop.type === 'number'">
           <input
+            :id="`plugin-setting-${key}`"
             type="number"
-            :value="Number(fieldValue(key)) || 0"
+            :value="fieldValue(key)"
             :min="prop.minimum"
             :max="prop.maximum"
             :placeholder="prop.placeholder"
@@ -111,6 +156,7 @@ function setField(key: string, val: unknown) {
         <!-- string (plain text) -->
         <template v-else>
           <input
+            :id="`plugin-setting-${key}`"
             type="text"
             :value="String(fieldValue(key))"
             :placeholder="prop.placeholder"

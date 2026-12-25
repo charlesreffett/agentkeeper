@@ -139,6 +139,9 @@ const githubPlugin: Plugin = {
       configure()
       await restartWorkItems(ctx)
     } })
+    ctx.events.on('settings.changed', async ({ pluginId }) => {
+      if (pluginId === 'github') await restartWorkItems(ctx)
+    })
     ctx.commands.register({
       id: 'github.projects.list',
       label: 'List AgentKeeper projects with GitHub repositories',

@@ -269,6 +269,9 @@ async function startCliSocket(): Promise<void> {
   cliServer = server
 }
 
+/** Chromium's code for a load that another one replaced. */
+const ERR_ABORTED = -3
+
 function createWindow(): BrowserWindow {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   const packagedRendererUrl = pathToFileURL(path.join(__dirname, '../renderer/index.html')).href
@@ -334,7 +337,9 @@ function createWindow(): BrowserWindow {
   win.webContents.on('zoom-changed', (_event, direction) => {
     stepUiFontSize(direction === 'in' ? 1 : -1)
   })
-  win.webContents.on('did-fail-load', (_event, code, description) => {
+  win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+    // A plugin view replaced while it loads aborts its frame, which is not a failure of the app.
+    if (!isMainFrame || code === ERR_ABORTED) return
     dialog.showErrorBox(t('native.dialog.loadFailed.title'), `${description} (${code})`)
   })
 

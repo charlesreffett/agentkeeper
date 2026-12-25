@@ -13,6 +13,7 @@ const securityId = (max = 128) => z.string().min(1).max(max)
 
 const JsonSchemaPropertySchema = z.object({
   type: z.enum(['string', 'number', 'boolean']),
+  kind: z.enum(['plain', 'secret', 'machine']).optional(),
   title: z.string().optional(),
   description: z.string().optional(),
   placeholder: z.string().optional(),
@@ -203,6 +204,12 @@ export const PluginManifestSchema = z.object({
       message: 'network permission and one or more origin patterns must be provided together',
     })
   }
+  for (const [key, property] of Object.entries(manifest.settings_schema?.properties ?? {})) {
+    if (property.kind !== 'secret') continue
+    const path = ['settings_schema', 'properties', key]
+    if (property.type !== 'string' || property.default !== undefined || property.enum) ctx.addIssue({ code: 'custom', path, message: 'a secret setting must be a string without a default or enum' })
+    if (!manifest.permissions.includes('secrets')) ctx.addIssue({ code: 'custom', path, message: 'a secret setting requires the secrets permission' })
+  }
   const routeIds = new Set(manifest.contributes?.routes.map(route => route.id) ?? [])
   const views = new Set(manifest.renderer?.views ?? [])
   for (const route of manifest.contributes?.routes ?? []) if (!views.has(route.view)) ctx.addIssue({ code: 'custom', path: ['contributes', 'routes'], message: `unknown renderer view: ${route.view}` })
@@ -215,6 +222,17 @@ export type PluginManifest = z.infer<typeof PluginManifestSchema>
 /** Manifests written before the field existed keep running in the desktop app. */
 export function pluginBackendPlacement(manifest: Pick<PluginManifest, 'backend_placement'>): PluginBackendPlacement {
   return manifest.backend_placement ?? 'client'
+}
+
+export type PluginSettingProperty = NonNullable<PluginManifest['settings_schema']>['properties'][string]
+export type PluginSettingKind = 'plain' | 'secret' | 'machine' | 'unknown'
+
+/**
+ * What a setting holds. Without a declaration only a boolean or a fixed choice
+ * is known to be harmless: a free-form field could hold a credential or a path.
+ */
+export function pluginSettingKind(property: Pick<PluginSettingProperty, 'type' | 'enum' | 'kind'>): PluginSettingKind {
+  return property.kind ?? (property.type === 'boolean' || property.enum ? 'plain' : 'unknown')
 }
 
 /** Whether an AgentKeeper host version satisfies a plugin or release minimum. */

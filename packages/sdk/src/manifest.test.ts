@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNetworkOriginAllowed, pluginBackendPlacement, PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from './manifest'
+import { isNetworkOriginAllowed, pluginBackendPlacement, pluginSettingKind, PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from './manifest'
 
 describe('plugin manifests', () => {
   it('uses min_app_version as the host compatibility contract', () => {
@@ -164,5 +164,24 @@ describe('plugin manifests', () => {
     for (const invalid of ['server', '', null, ['client', 'runtime']]) {
       expect(PluginManifestSchema.safeParse({ ...base, backend_placement: invalid }).success).toBe(false)
     }
+  })
+
+  it('classifies settings and treats an undeclared free-form one as unknown', () => {
+    const manifest = (property: object, permissions: string[] = ['secrets']) => PluginManifestSchema.safeParse({
+      schema_version: 1, id: 'kinds', name: 'Kinds', version: '1.0.0', entry: 'dist/index.js', permissions,
+      settings_schema: { type: 'object', properties: { value: property } },
+    })
+    expect(manifest({ type: 'string' }).data?.settings_schema?.properties.value).toEqual({ type: 'string' })
+    expect(manifest({ type: 'string', kind: 'secret' }).success).toBe(true)
+    expect(manifest({ type: 'string', kind: 'secret' }, []).success).toBe(false)
+    expect(manifest({ type: 'string', kind: 'secret', default: 'x' }).success).toBe(false)
+    expect(manifest({ type: 'number', kind: 'secret' }).success).toBe(false)
+    expect(manifest({ type: 'string', kind: 'private' }).success).toBe(false)
+
+    expect(pluginSettingKind({ type: 'string' })).toBe('unknown')
+    expect(pluginSettingKind({ type: 'number' })).toBe('unknown')
+    expect(pluginSettingKind({ type: 'boolean' })).toBe('plain')
+    expect(pluginSettingKind({ type: 'string', enum: ['a', 'b'] })).toBe('plain')
+    expect(pluginSettingKind({ type: 'boolean', kind: 'machine' })).toBe('machine')
   })
 })

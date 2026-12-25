@@ -10,6 +10,7 @@ import { localizeManifestFromArchive, localizeManifestFromDirectory } from './pl
 import type { PluginLibrary } from './plugin-library.js'
 import { assertHttpsUrl, downloadToTmp, parseAuthority, pluginAuthority, readArchiveManifest, sha256File, stageLocalArchive, type PluginAuthority, type StagedArchive } from './plugin-packages.js'
 import { requirePluginFile } from './plugin-paths.js'
+import { registerSecret } from './remote/redact'
 import type { PluginRegistryRow, PluginStore } from './plugin-store-types.js'
 import { assertReleaseIdentity, comparePluginVersions, type PluginReleaseIdentity } from './plugin-update-policy.js'
 import type { WorkItemRegistryFull, WorkItemRegistryImpl } from './plugins.js'
@@ -220,7 +221,7 @@ export class PluginManager {
     }
     for (const plugin of await this.deps.engine.list(language)) {
       const there = records.get(plugin.id)
-      if (!there) records.set(plugin.id, plugin.placement === 'both' ? { ...plugin, runtimeState: absent } : plugin)
+      if (!there) records.set(plugin.id, plugin.placement === 'both' ? { ...plugin, runtimeState: absent, ...(this.deps.connection().local ? {} : { setup: undefined }) } : plugin)
       else if (plugin.placement === 'both' && plugin.status !== 'active') there.status = plugin.status
     }
     for (const manifest of this.deps.library.list()) {
@@ -604,11 +605,35 @@ export class PluginManager {
 
   async getConfig(pluginId: string): Promise<Record<string, unknown>> {
     await this.syncing
-    return this.runtimePlugins.has(pluginId) ? this.deps.runtime.getConfig(pluginId) : this.deps.engine.config(pluginId)
+    return this.runtimePlugins.has(pluginId) ? this.deps.runtime.getConfig(pluginId) : this.deps.engine.settings(pluginId)
+  }
+
+  /**
+   * Settings belong to one machine. A plugin that also runs in the desktop
+   * keeps its copy here unchanged when a server's is edited.
+   */
+  private async onSettings(pluginId: string, action: { runtime(): Promise<void>; client(): Promise<void> }): Promise<void> {
+    await this.syncing
+    if (this.deps.connection().local) return this.onEach(pluginId, action)
+    if (this.runtimePlugins.has(pluginId)) {
+      this.requireRuntime()
+      await action.runtime()
+      await this.refresh()
+      return
+    }
+    const here = await this.deps.store.registryGet(pluginId)
+    if (!here || this.placementOf(here) !== 'client') throw new Error(this.missingMessage(pluginId))
+    await action.client()
+  }
+
+  /** Goes to the machine that runs the plugin, and nowhere else. */
+  setSecret(pluginId: string, key: string, value: string | null): Promise<void> {
+    registerSecret(value)
+    return this.onSettings(pluginId, { runtime: () => this.deps.runtime.setSecret(pluginId, key, value), client: () => this.deps.engine.setSecret(pluginId, key, value) })
   }
 
   setConfig(pluginId: string, config: unknown): Promise<void> {
-    return this.onEach(pluginId, { runtime: () => this.deps.runtime.setConfig(pluginId, config), client: () => this.deps.engine.setConfig(pluginId, config) })
+    return this.onSettings(pluginId, { runtime: () => this.deps.runtime.setConfig(pluginId, config), client: () => this.deps.engine.setConfig(pluginId, config) })
   }
 
   async replayRuntimeUi(): Promise<void> {

@@ -30,12 +30,23 @@ fs.mkdirSync(bin)
 fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nexec /usr/bin/ssh -F '${sshConfig}' "$@"\n`, { mode: 0o755 })
 
 const SOURCE = fs.readFileSync(path.join(__dirname, 'fixtures/placement-plugin/index.js'), 'utf8')
-function pack(id, version, placement) {
+const SETTINGS = {
+  type: 'object',
+  required: ['url', 'token'],
+  properties: {
+    url: { type: 'string', kind: 'plain', title: 'Site URL' },
+    program: { type: 'string', kind: 'machine', title: 'Program path' },
+    note: { type: 'string', title: 'Unclassified note' },
+    token: { type: 'string', kind: 'secret', title: 'Access token' },
+  },
+}
+function pack(id, version, placement, settings) {
   const zip = new AdmZip()
   zip.addFile('manifest.json', Buffer.from(JSON.stringify({
     schema_version: 1, id, name: id, version, entry: 'index.js', ...(placement ? { backend_placement: placement } : {}),
     permissions: ['commands', 'nativeProcess', 'network', 'projects', 'secrets', 'ui', 'workItems'],
     network: { hosts: ['https://api.github.com'] },
+    ...(settings ? { settings_schema: settings } : {}),
     renderer: { entry: 'renderer.js', views: ['main'] },
     contributes: { routes: [{ id: 'main', path: 'main', view: 'main' }], navigation: [{ id: 'main', label: id, route: 'main' }] },
   })))
@@ -223,10 +234,82 @@ async function main() {
     assert.equal((await report(page, server, 'fixture-runtime')).secret, 'server value')
     pass('older-on-server', 'reported, then updated from the desktop\'s package with its secret kept')
 
+    // Collected before any secret exists: everything the app window is ever sent from here on.
+    await app.evaluate(({ webContents }) => {
+      globalThis.__sent = []
+      for (const contents of webContents.getAllWebContents()) {
+        const send = contents.send.bind(contents)
+        contents.send = (...args) => { globalThis.__sent.push(JSON.stringify(args)); send(...args) }
+      }
+    })
+    const LOCAL_SECRET = 'local-only-credential-1aX'
+    const SERVER_SECRET = 'server-only-credential-22bY'
+    const holds = (machine) => page.evaluate((id) => window.agentkeeper.plugins.invoke(id, 'fixture-setup', 'fixture-setup.holds', {}), machine)
+    await install(page, LOCAL, pack('fixture-setup', '1.0.0', 'runtime', SETTINGS))
+    await page.evaluate(async ([id, secret]) => {
+      await window.agentkeeper.plugins.setConfig(id, 'fixture-setup', { url: 'https://tracker.example.com', program: '/opt/local/tracker', note: 'free text from this computer' })
+      await window.agentkeeper.plugins.setSecret(id, 'fixture-setup', 'token', secret)
+    }, [LOCAL, LOCAL_SECRET])
+    await page.reload()
+    await waitFor(page, () => !!window.agentkeeper)
+    await page.evaluate(() => { location.hash = '#/settings/plugins' })
+    await page.getByTestId('settings-runtime').selectOption(server)
+    await page.getByRole('button', { name: `Install on ${label}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Install', exact: true }).click()
+    const offer = page.getByTestId('plugin-settings-copy')
+    await offer.waitFor({ timeout: 60_000 })
+    const offered = await offer.innerText()
+    assert(offered.includes('https://tracker.example.com'), offered)
+    for (const title of ['Program path', 'Unclassified note', 'Access token']) assert(offered.includes(title), `${title} is not named: ${offered}`)
+    for (const value of ['/opt/local/tracker', 'free text', LOCAL_SECRET]) assert(!offered.includes(value), `${value} is shown`)
+    await shot(page, 'copy-settings')
+    await offer.getByRole('button', { name: 'Copy selected' }).click()
+    await offer.waitFor({ state: 'hidden' })
+    assert.deepEqual(await page.evaluate((id) => window.agentkeeper.plugins.getConfig(id, 'fixture-setup'), server), { url: 'https://tracker.example.com' })
+    assert.deepEqual(await holds(server), { length: 0, tail: '', url: 'https://tracker.example.com', inConfig: false })
+    pass('copy-settings', 'only the setting declared plain was copied; the rest was named, not shown')
+
+    const notice = page.getByTestId('plugin-setup-fixture-setup')
+    await notice.getByText(`Needs setup on ${label}: Access token`).waitFor({ timeout: 15_000 })
+    await shot(page, 'needs-setup')
+    await notice.getByRole('button', { name: 'Open settings' }).click()
+    await page.getByTestId('plugin-secret-token').getByText('Not set.').waitFor()
+    await page.locator('#plugin-setting-token').fill(SERVER_SECRET)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await notice.waitFor({ state: 'hidden', timeout: 15_000 })
+    assert.deepEqual(await holds(server), { length: SERVER_SECRET.length, tail: '2bY', url: 'https://tracker.example.com', inConfig: false })
+    assert.deepEqual(await holds(LOCAL), { length: LOCAL_SECRET.length, tail: '1aX', url: 'https://tracker.example.com', inConfig: false })
+    await page.locator('li', { hasText: 'fixture-setup' }).getByRole('button').last().click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await page.getByTestId('plugin-secret-token').getByText('Set.', { exact: true }).waitFor()
+    assert.equal(await page.locator('#plugin-setting-token').inputValue(), '')
+    await shot(page, 'secret-set')
+    pass('setup-notice', 'names the missing secret, opens that machine\'s settings, and shows only whether it is set')
+
+    const answers = await page.evaluate(async (machines) => JSON.stringify([
+      ...await Promise.all(machines.flatMap((id) => [
+        window.agentkeeper.plugins.list(id), window.agentkeeper.plugins.getConfig(id, 'fixture-setup'), window.agentkeeper.plugins.getSettingsOffer(id, 'fixture-setup'),
+      ])),
+      document.querySelector('#app').__vue_app__._context.provides.VUE_QUERY_CLIENT.getQueryCache().getAll().map((query) => [query.queryKey, query.state.data]),
+      { ...localStorage }, { ...sessionStorage }, document.documentElement.outerHTML,
+    ]), [LOCAL, server])
+    const sent = await app.evaluate(() => globalThis.__sent)
+    assert(sent.some((message) => message.includes('settings.changed') && message.includes('fixture-setup')), 'the settings change was not announced')
+    const profileFiles = fs.readdirSync(profile, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name))
+    for (const secret of [LOCAL_SECRET, SERVER_SECRET]) {
+      assert(!answers.includes(secret), 'a secret reached the window')
+      assert(!sent.some((message) => message.includes(secret)), 'a secret was sent in an event')
+      assert(!log.join('').includes(secret), 'a secret was logged')
+      assert.deepEqual(profileFiles.filter((file) => fs.readFileSync(file).includes(secret)), [])
+      assert.equal(ssh(`grep -rl -- "${secret}" ~ /tmp 2>/dev/null || true`), '')
+    }
+    pass('secrets-stay', 'neither secret is in an answer, event, query cache, log, or file on either machine')
+
     const isolation = ssh('grep -h "plugin-sandbox" -r ~/.local ~/.agentkeeper 2>/dev/null | tail -1 || true')
     console.log(`server sandbox: ${isolation || 'user namespace'}`)
     console.log(`\n${checks} checks passed`)
   } catch (error) {
+    for (const page of app.windows()) if (await page.evaluate(() => !!window.agentkeeper).catch(() => false)) await shot(page, 'failure').catch(() => {})
     console.error(log.join('').split('\n').slice(-40).join('\n'))
     throw error
   } finally {

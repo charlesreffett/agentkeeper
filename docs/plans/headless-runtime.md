@@ -685,13 +685,20 @@ action, and remote tabs do not use the system proxy for other sites.
   local runtime.
 - **Secrets.** `createPluginSecrets` stores entries as `plugin:<id>:<key>` in
   `SecretsBackend` and moves the old per-plugin keychain services over.
+- **Setup on a server.** A setting's `kind` says whether it is plain, machine-specific, or
+  secret. `plugin-settings-copy.ts` offers a server only the plain ones it lacks.
+  Secret settings go through `plugins.setSecret` to one machine's `SecretsBackend`, and
+  `PluginRecord.setup` reports what is missing without values. See
+  [Setting up a plugin on another machine](../plugins.md#setting-up-a-plugin-on-another-machine).
 - **Events and work items.** The runtime publishes `plugin.ui` and `plugin.event` as
   transient topics. Its work-item registry asks its own plugins first, then the
   client's through `client.workItems`.
 
 ### Remaining gaps
 
-- Settings, storage, and secrets are not copied when a plugin is installed on a server.
+- Plugin storage, such as Jira's project mappings, is not copied to a server, by design.
+- A manifest cannot declare a program it needs, so a missing CLI shows up only when the
+  plugin uses it.
 - With no user namespaces, as in most containers, a server relies on the Node lockdown.
 - Packages are identified by SHA-256 only. Publisher signatures do not exist yet.
 - Phone clients do not show plugin views. Paired devices cannot call plugin methods:

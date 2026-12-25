@@ -119,7 +119,7 @@ onMounted(async () => {
   })
 
   cleanupPluginLifecycle = window.agentkeeper.plugins.onEvent((event, payload, runtimeId) => {
-    if (['plugin.activated', 'plugin.deactivated', 'plugin.updated', 'plugin.uninstalled'].includes(event)) {
+    if (['plugin.activated', 'plugin.deactivated', 'plugin.updated', 'plugin.uninstalled', 'plugin.healthy', 'plugin.unhealthy', 'settings.changed'].includes(event)) {
       void invalidatePlugins(queryClient)
     }
     // Keep contributions (especially Settings) mounted while unhealthy so a

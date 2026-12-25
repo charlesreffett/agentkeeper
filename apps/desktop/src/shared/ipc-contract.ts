@@ -1723,6 +1723,24 @@ export interface PluginAuthoritySnapshot {
   environmentVariables: string[]
 }
 
+/** What a machine's copy of a plugin still lacks. Names settings only; values stay where they are. */
+export interface PluginSetupStatus {
+  /** Required settings with neither a value nor a default. */
+  missingSettings: string[]
+  /** Whether each secret setting is set. One that could not be checked is absent. */
+  secrets: Record<string, boolean>
+  /** The plugin reported that signing in failed. */
+  signInFailed: boolean
+}
+
+/** Why a setting stays behind: `machine` values belong to one computer, `unknown` ones were not declared safe to copy. */
+export type PluginSettingLeftOut = 'secret' | 'machine' | 'unknown'
+
+export interface PluginSettingsOffer {
+  copy: Array<{ key: string; title: string; value: string | number | boolean }>
+  leftOut: Array<{ key: string; title: string; reason: PluginSettingLeftOut }>
+}
+
 export interface PluginRecord {
   id: string
   name: string
@@ -1742,6 +1760,8 @@ export interface PluginRecord {
   grantedAuthority: PluginAuthoritySnapshot
   /** Present only for unpacked development plugins. */
   devPath?: string
+  /** Absent when this machine has no copy. */
+  setup?: PluginSetupStatus
 }
 
 export interface UpdateAvailable {
@@ -2129,6 +2149,12 @@ export interface AgentKeeperApi {
     /** Each machine has its own plugins; `list` adds the ones this desktop runs itself. */
     getConfig: (runtimeId: RuntimeId, pluginId: string) => Promise<unknown>
     setConfig: (runtimeId: RuntimeId, pluginId: string, config: unknown) => Promise<void>
+    /** Write-only: `list` says whether a secret is set, and nothing returns its value. Null removes it. */
+    setSecret: (runtimeId: RuntimeId, pluginId: string, key: string, value: string | null) => Promise<void>
+    /** Which of this computer's settings could be copied to a server that has none yet. */
+    getSettingsOffer: (runtimeId: RuntimeId, pluginId: string) => Promise<PluginSettingsOffer>
+    /** Copies the named settings, skipping any that are no longer on offer. */
+    copySettings: (runtimeId: RuntimeId, pluginId: string, keys: string[]) => Promise<void>
     /** `runtimeId` is null for a plugin this desktop runs itself. */
     onEvent: (handler: (event: string, payload: unknown, runtimeId: RuntimeId | null) => void) => () => void
     /** Fires when the OS asks the app to open a .akp file (macOS open-file / Win second-instance). */
@@ -2511,6 +2537,9 @@ export const IPC_CHANNELS = {
   workItemsCreate: 'workItems:create',
   pluginsConfigGet: 'plugins:config:get',
   pluginsConfigSet: 'plugins:config:set',
+  pluginsSecretSet: 'plugins:secret:set',
+  pluginsSettingsOffer: 'plugins:settings:offer',
+  pluginsSettingsCopy: 'plugins:settings:copy',
   pluginEvent: 'plugin:event',
   pluginsList: 'plugins:list',
   pluginsReplayUi: 'plugins:replay-ui',

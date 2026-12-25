@@ -118,7 +118,14 @@
   "settings": {
     "title": "{plugin} Settings",
     "none": "This plugin has no configurable settings.",
-    "enabled": "Enabled"
+    "enabled": "Enabled",
+    "secretSet": "Set.",
+    "secretNotSet": "Not set.",
+    "secretRemoving": "Will be removed when you save.",
+    "secretReplace": "Enter a new value to replace it",
+    "secretRemove": "Remove",
+    "secretStored": "Stored on {machine} only. AgentKeeper never shows it again.",
+    "machineOnly": "Applies to {machine} only."
   },
   "placement": {
     "client": "Runs on this computer",
@@ -132,5 +139,30 @@
     "unsupported": "{runtime} needs a newer AgentKeeper to run plugins",
     "install": "Install on {runtime}",
     "update": "Update on {runtime} to {version}"
+  },
+  "setup": {
+    "missing": "Needs setup on {machine}: {items}",
+    "signInFailed": "Could not sign in on {machine}. Check its credentials.",
+    "optional": "Not set on {machine}: {items} (optional)",
+    "openSettings": "Open settings",
+    "copy": "Copy settings from this computer…"
+  },
+  "copySettings": {
+    "title": "Copy settings to {machine}",
+    "description": "{plugin} has settings on this computer that {machine} does not have yet. Choose what to copy.",
+    "nothing": "There are no {plugin} settings to copy to {machine}.",
+    "leftOut": "Set these on {machine} yourself",
+    "otherData": "Other data the plugin keeps, such as project mappings, is not copied.",
+    "skip": "Skip",
+    "confirm": "Copy selected",
+    "copying": "Copying…",
+    "on": "On",
+    "off": "Off",
+    "failed": "Could not copy the settings",
+    "reason": {
+      "secret": "Credentials stay on the machine that uses them.",
+      "machine": "This value belongs to this computer.",
+      "unknown": "The plugin does not say whether this is safe to copy."
+    }
   }
 }

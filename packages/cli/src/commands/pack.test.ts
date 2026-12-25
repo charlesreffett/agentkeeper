@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PluginManifest } from '@agentkeeper/sdk'
-import { collectPackageFiles, requireManifestStrings, requirePackagedFile, placementWarning } from './pack.js'
+import { collectPackageFiles, requireManifestStrings, requirePackagedFile, versionFloorWarning } from './pack.js'
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), 'agentkeeper-pack-'))
@@ -51,10 +51,13 @@ describe('plugin packaging', () => {
     expect(() => requireManifestStrings(root, manifest('%manifest.description%', '%manifest.nav%'))).toThrow(/manifest\.nav/)
   })
 
-  it('asks for a version floor when the backend placement is declared', () => {
+  it('asks for a version floor when a newer manifest field is declared', () => {
     const manifest = { backend_placement: 'runtime' } as PluginManifest
-    expect(placementWarning(manifest)).toContain('min_app_version')
-    expect(placementWarning({ ...manifest, min_app_version: '0.11.0' })).toBeNull()
-    expect(placementWarning({} as PluginManifest)).toBeNull()
+    expect(versionFloorWarning(manifest)).toContain('min_app_version')
+    expect(versionFloorWarning({ ...manifest, min_app_version: '0.11.0' })).toBeNull()
+    expect(versionFloorWarning({} as PluginManifest)).toBeNull()
+    const settings = (kind?: 'secret') => ({ settings_schema: { type: 'object', properties: { token: { type: 'string', ...(kind ? { kind } : {}) } } } }) as unknown as PluginManifest
+    expect(versionFloorWarning(settings('secret'))).toContain('kind of a setting')
+    expect(versionFloorWarning(settings())).toBeNull()
   })
 })

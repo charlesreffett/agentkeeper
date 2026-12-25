@@ -9,6 +9,7 @@ import { PluginEngine } from './plugin-engine'
 import { filePluginStore } from './plugin-file-store'
 import { PluginLibrary } from './plugin-library'
 import { PluginManager } from './plugin-manager'
+import { copySettings, offerSettings } from './plugin-settings-copy'
 import { NodePluginSandbox } from './plugin-node-sandbox'
 import { sha256File } from './plugin-packages'
 import type { PluginStore } from './plugin-store-types'
@@ -51,10 +52,11 @@ interface PackageOptions {
   permissions?: PluginPermission[]
   minAppVersion?: string
   source?: string
+  settings?: { properties: Record<string, object>; required?: string[] }
 }
 
 function unpacked(options: PackageOptions = {}): string {
-  const { id = 'probe', version = '1.0.0', placement, permissions = ['commands', 'projects', 'secrets', 'ui', 'workItems'], minAppVersion, source = SOURCE } = options
+  const { id = 'probe', version = '1.0.0', placement, permissions = ['commands', 'projects', 'secrets', 'ui', 'workItems'], minAppVersion, source = SOURCE, settings } = options
   const dir = fs.mkdtempSync(path.join(root, 'package-'))
   fs.mkdirSync(path.join(dir, 'dist'))
   fs.writeFileSync(path.join(dir, 'dist', 'index.js'), source.replaceAll('%ID%', id).replaceAll('%VERSION%', version))
@@ -62,6 +64,7 @@ function unpacked(options: PackageOptions = {}): string {
     schema_version: 1, id, name: 'Probe', version, entry: 'dist/index.js', permissions,
     ...(placement ? { backend_placement: placement } : {}),
     ...(minAppVersion ? { min_app_version: minAppVersion } : {}),
+    ...(settings ? { settings_schema: { type: 'object', ...settings } } : {}),
   }))
   return dir
 }
@@ -75,7 +78,7 @@ function pack(options: PackageOptions = {}): string {
   return file
 }
 
-interface Machine { data: string; store: PluginStore; service: typeof PluginService; ui: PluginUiMessage[]; stop(): Promise<void> }
+interface Machine { data: string; store: PluginStore; service: typeof PluginService; ui: PluginUiMessage[]; events: unknown[]; stop(): Promise<void> }
 
 /** A real plugin service, as agentkeeperd loads it, over its own data folder. */
 async function machine(name: string, version = '1.0.0', prepare?: (store: PluginStore) => void): Promise<Machine> {
@@ -84,19 +87,20 @@ async function machine(name: string, version = '1.0.0', prepare?: (store: Plugin
   const store = filePluginStore(path.join(data, 'db'))
   prepare?.(store)
   const ui: PluginUiMessage[] = []
+  const events: unknown[] = []
   vi.resetModules()
   vi.doMock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: data, temp: os.tmpdir() }), runtimeInfo: () => ({ version, packaged: true }) }))
   vi.doMock('./plugin-store', () => store)
   vi.doMock('./task-cleanup', () => ({ onPullRequestMerged: vi.fn(), onWorkItemStatusChanged: vi.fn() }))
   vi.doMock('./git', () => ({ detectRemoteSources: async () => [] }))
   vi.doMock('./store', () => ({ recentProjectsStore: { list: () => [{ path: `/${name}/project`, name: 'project', remotes: [] }] } }))
-  vi.doMock('./runtime/events', () => ({ emit: (topic: string, payload: PluginUiMessage) => { if (topic === 'plugin.ui') ui.push(payload) } }))
+  vi.doMock('./runtime/events', () => ({ emit: (topic: string, payload: PluginUiMessage) => { events.push({ topic, payload }); if (topic === 'plugin.ui') ui.push(payload) } }))
   vi.doMock('./runtime/locale', () => ({ runtimePluginLocale: () => ({ language: 'en', format: 'en-US' }) }))
   const service = await import('./runtime/plugin-service')
   service.startPlugins()
   const stop = () => service.stopPlugins()
   cleanup.push(stop)
-  return { data, store, service, ui, stop }
+  return { data, store, service, ui, events, stop }
 }
 
 interface Connection { machine: Machine | null; local: boolean; label: string }
@@ -338,6 +342,148 @@ describe('plugin placement', () => {
     app.manager.noteRuntimeUi({ action: 'add', pluginId: 'gone', registrationId: 'r1', slot: 'settingsPanels', contribution: {} })
     await app.manager.runtimeConnected()
     expect(app.sent).toContainEqual({ action: 'remove', pluginId: 'gone', registrationId: 'r1' })
+  }, 60_000)
+})
+
+describe('plugin setup on a server', () => {
+  const settings = {
+    required: ['url', 'token'],
+    properties: {
+      url: { type: 'string', kind: 'plain', title: 'Site URL' },
+      mirror: { type: 'string', kind: 'plain' },
+      proxy: { type: 'string', kind: 'plain' },
+      cache: { type: 'string', kind: 'plain' },
+      program: { type: 'string', kind: 'machine' },
+      note: { type: 'string' },
+      compact: { type: 'boolean' },
+      token: { type: 'string', kind: 'secret', title: 'Token' },
+    },
+  }
+  const SECRET = 'local-secret-value-1'
+  const SERVER_SECRET = 'server-secret-value-2'
+
+  async function both(options: PackageOptions = {}) {
+    const local = await machine('local')
+    const server = await machine('server')
+    const here = await desktop({ machine: local, local: true, label: 'This computer' })
+    const there = await desktop({ machine: server, local: false, label: 'server' })
+    await here.install(pack({ placement: 'runtime', settings, ...options }))
+    await there.manager.confirmInstall((await there.manager.prepareRuntimeInstall('probe')).token)
+    return { local, server, here, there }
+  }
+
+  it('offers only settings declared plain, and names the rest without their values', async () => {
+    const { here, there, server } = await both()
+    await here.manager.setConfig('probe', {
+      url: 'https://example.com', compact: false, note: 'typed-into-a-plain-field', program: 'tool', cache: '/Users/me/cache',
+      mirror: 'http://localhost:8080/x', proxy: 'https://me:hunter2hunter2@proxy.example.com',
+    })
+    await here.manager.setSecret('probe', 'token', SECRET)
+    // Everything else a plugin stores stays, whatever it is called.
+    await here.manager.setConfig('probe', { projectMappings: [{ projectPath: '/Users/me/app' }] })
+
+    const offer = await offerSettings(here.manager, there.manager, 'probe')
+    expect(offer.copy).toEqual([{ key: 'url', title: 'Site URL', value: 'https://example.com' }, { key: 'compact', title: 'compact', value: false }])
+    expect(Object.fromEntries(offer.leftOut.map(({ key, reason }) => [key, reason]))).toEqual({
+      mirror: 'machine', proxy: 'secret', cache: 'machine', program: 'machine', note: 'unknown', token: 'secret',
+    })
+    expect(JSON.stringify(offer.leftOut)).not.toMatch(/hunter2|typed-into|Users|local-secret/)
+
+    // The keys come from the renderer, so asking for more than was offered copies no more.
+    await copySettings(here.manager, there.manager, 'probe', ['url', 'token', 'note', 'proxy', 'projectMappings'])
+    expect(await server.store.storageEntries('probe')).toEqual([{ key: 'url', value: '"https://example.com"' }])
+    expect((await there.where()).token).toBeUndefined()
+    expect((await there.record())?.setup).toEqual({ missingSettings: [], secrets: { token: false }, signInFailed: false })
+
+    await there.manager.setConfig('probe', { compact: true })
+    expect((await offerSettings(here.manager, there.manager, 'probe')).copy).toEqual([])
+  }, 60_000)
+
+  it('follows the stricter declaration when the versions differ', async () => {
+    const { here, there } = await both()
+    await here.manager.setConfig('probe', { url: 'https://example.com', compact: true })
+    const stricter = { properties: { ...settings.properties, url: { type: 'string', kind: 'secret' }, compact: { type: 'string', kind: 'plain' } } }
+    await there.manager.uninstall('probe')
+    await there.install(pack({ placement: 'runtime', version: '1.1.0', settings: stricter }))
+    const offer = await offerSettings(here.manager, there.manager, 'probe')
+    expect(offer.copy).toEqual([])
+    expect(offer.leftOut.map(({ key, reason }) => [key, reason])).toEqual([['url', 'secret'], ['compact', 'unknown']])
+  }, 60_000)
+
+  it('sets a secret on one server only and never returns, logs, or announces it', async () => {
+    const logged: unknown[][] = []
+    for (const level of ['debug', 'info', 'log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args) })
+    try {
+      const { local, server, here, there } = await both()
+      expect((await there.record())?.setup).toEqual({ missingSettings: ['url'], secrets: { token: false }, signInFailed: false })
+      await there.manager.setSecret('probe', 'token', SERVER_SECRET)
+
+      expect((await there.where()).token).toBe(SERVER_SECRET)
+      expect((await here.where()).token).toBeUndefined()
+      expect((await here.record())?.setup?.secrets).toEqual({ token: false })
+      const visible = JSON.stringify([
+        await there.manager.list(), await there.manager.getConfig('probe'), await server.service.list('en'), await server.service.getConfig('probe'),
+        await offerSettings(here.manager, there.manager, 'probe'), server.events, local.events, logged.map((args) => args.map(String)),
+      ])
+      expect(visible).not.toContain(SERVER_SECRET)
+      expect(server.events).toContainEqual({ topic: 'plugin.event', payload: { event: 'settings.changed', payload: { pluginId: 'probe' } } })
+      expect(await server.store.storageEntries('probe')).toEqual([])
+
+      await expect(there.manager.setConfig('probe', { token: SERVER_SECRET })).rejects.toThrow('A secret setting cannot be stored')
+      await expect(there.manager.setSecret('probe', 'url', SERVER_SECRET)).rejects.toThrow('no secret setting')
+      await expect(there.manager.setSecret('probe', 'token', '')).rejects.toThrow('Invalid secret value')
+      await there.manager.setSecret('probe', 'token', null)
+      expect((await there.record())?.setup?.secrets).toEqual({ token: false })
+    } finally {
+      vi.restoreAllMocks()
+    }
+  }, 60_000)
+
+  it('moves a value out of storage once a release declares it secret', async () => {
+    const server = await machine('server')
+    const app = await desktop({ machine: server, local: false, label: 'server' })
+    await app.install(pack({ placement: 'runtime' }))
+    await app.manager.setConfig('probe', { token: SECRET, setting: 'on' })
+    const update = async (options: PackageOptions) => {
+      const next = pack({ placement: 'runtime', version: '1.1.0', settings, ...options })
+      const bytes = new Uint8Array(fs.readFileSync(next))
+      const upload = await server.service.beginUpload(bytes.length, await sha256File(next))
+      await server.service.uploadChunk(upload, 0, bytes)
+      await server.service.update(upload, { id: 'probe', version: '1.1.0' })
+    }
+    await expect(update({ source: 'var AgentKeeperPluginModule = { default: { activate() { throw new Error("no") } } }' })).rejects.toThrow('no')
+    expect(await server.store.storageGet('probe', 'token')).toBe(JSON.stringify(SECRET))
+
+    await update({})
+    expect(await server.store.storageEntries('probe')).toEqual([{ key: 'setting', value: '"on"' }])
+    expect(await app.where()).toMatchObject({ version: '1.1.0', token: SECRET })
+    expect(JSON.stringify([await app.manager.getConfig('probe'), await app.manager.list()])).not.toContain(SECRET)
+  }, 60_000)
+
+  it('leaves the desktop\'s own copy alone when a server\'s settings change', async () => {
+    const { here, there, server } = await both({ placement: 'both' })
+    await there.manager.setConfig('probe', { url: 'https://server.example.com' })
+    expect(await server.service.getConfig('probe')).toEqual({ url: 'https://server.example.com' })
+    expect(await there.store.storageEntries('probe')).toEqual([])
+    expect(await here.manager.getConfig('probe')).toEqual({})
+    await server.service.uninstall('probe')
+    await there.manager.list()
+    await expect(there.manager.setSecret('probe', 'token', SERVER_SECRET)).rejects.toThrow('Probe is not installed on server')
+    expect((await there.record())?.setup).toBeUndefined()
+  }, 60_000)
+
+  it('reports a failed sign-in until the plugin says it recovered', async () => {
+    const source = `var AgentKeeperPluginModule = { default: { activate(ctx) {
+      const check = async () => ctx.events.emit(await ctx.secrets.get('token') ? 'plugin.healthy' : 'plugin.unhealthy', { pluginId: 'probe', reason: 'auth' })
+      ctx.events.on('settings.changed', check)
+      return check()
+    } } }`
+    const server = await machine('server')
+    const app = await desktop({ machine: server, local: false, label: 'server' })
+    await app.install(pack({ placement: 'runtime', settings, source }))
+    await vi.waitFor(async () => expect((await app.record())?.setup?.signInFailed).toBe(true))
+    await app.manager.setSecret('probe', 'token', SERVER_SECRET)
+    await vi.waitFor(async () => expect((await app.record())?.setup?.signInFailed).toBe(false))
   }, 60_000)
 })
 

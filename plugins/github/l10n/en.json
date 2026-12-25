@@ -2,6 +2,8 @@
   "manifest.description": "GitHub work items via the GitHub REST API",
   "manifest.navigation": "GitHub",
   "manifest.settings": "GitHub",
+  "manifest.setting.accessToken.title": "GitHub access token",
+  "manifest.setting.accessToken.description": "Used for repositories without their own account. Not needed when the GitHub CLI chooses the account.",
 
   "feedback.repository": "Invalid GitHub repository",
   "feedback.request": "GitHub request failed ({status})",
