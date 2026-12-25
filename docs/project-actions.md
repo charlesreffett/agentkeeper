@@ -75,6 +75,12 @@ of 10, stored in the database and released when the worktree is removed. Two
 worktrees can therefore run the same dev server side by side. Values in `env`
 override the variables above.
 
+## Environments
+
+The same files can declare an `environments` section with recipes for disposable
+machines. They are part of the trust review below. See
+[runtime/environments.md](runtime/environments.md).
+
 ## Workspace trust
 
 Nothing runs until the user trusts the exact commands.

@@ -1,8 +1,8 @@
 # Headless runtime (`agentkeeperd`)
 
 Status: Phases 0 and 1 implemented, plus the server runtime (most of Phase 3:
-packaging, SSH stdio, services, secrets fallback). Phases 2 and 4–6 are design
-only. Operator guides: `docs/runtime/running-a-server.md` and
+packaging, SSH stdio, services, secrets fallback). Phase 6
+(disposable environments) is implemented too. Phases 2, 4, and 5 are design only. Operator guides: `docs/runtime/running-a-server.md` and
 `docs/runtime/smoke-testing.md`.
 
 ## Goal
@@ -133,7 +133,39 @@ Lead's proposal:
    remote.
 5. **Remote dev ergonomics.** Port-forwarded previews, remote project actions,
    remote browser tools.
-6. **Disposable cloud runtimes.**
+6. **Disposable environments** (done, see below).
+
+## Phase 6: disposable environments, what landed
+
+Operator and recipe guide: `docs/runtime/environments.md`. Bring your own
+infrastructure: a project declares recipes, the runtime runs them, and the
+desktop connects to the result as an ordinary SSH runtime.
+
+- **Where it runs.** `main/environments/` runs in the runtime that holds the
+  project checkout, because trust and project config live there. The desktop
+  contributes its own login key at creation and keeps its own host key pin
+  (`environments/connect.ts`), so it connects directly.
+- **Contracts.** Types and zod schemas are in `shared/environments.ts`. IPC is
+  `window.agentkeeper.environments.*` and the event topic
+  `environments.changed`. `RuntimeConnectionSetting` (ssh) gained
+  `environment: { id, identity }`, which makes `sshArgs()` use the pinned
+  `known_hosts` only. Dropping that field would lose the pin, so
+  `normalizeRuntimeConnection` falls back to Local when it is damaged.
+- **Seam for parallel connections.** `prepareEnvironmentConnection(id)` returns
+  a `RuntimeConnectionSetting`; `connectTo()` in `main/index.ts` decides what
+  to do with it. Phase 4 changes only the second.
+- **Trust.** Recipes are part of the project trust hash. Configs without
+  environments keep their old hash.
+- **State.** `<data>/environments/state.json`, atomic, with a revision. No
+  migration.
+
+Gaps:
+
+- The server package is not shipped with the app or downloaded.
+- While the window is connected elsewhere the local runtime is stopped, so
+  idle suspend does not run (Phase 4 fixes this).
+- The desktop does not list environments created by another runtime.
+- Providers other than local Docker are untested sketches. Windows is untested.
 
 ## Phase 0: what landed
 

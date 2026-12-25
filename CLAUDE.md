@@ -96,6 +96,11 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   review. Config is always read from the registered checkout, never a
   worktree. See `docs/project-actions.md`; this repo's own config runs
   `pnpm typecheck && pnpm build` as `check`.
+- Disposable environments — recipes in the `environments` section of
+  `.agentkeeper/project.json` create, suspend, and destroy machines that the desktop
+  opens as SSH runtimes (`main/environments/`). They share the project trust review. See
+  `docs/runtime/environments.md`. After building, run `node scripts/environments-e2e.cjs`
+  from `apps/desktop` (needs Docker).
 - Remote access — the phone companion and an MCP endpoint for outside agents share
   `main/remote/`: `service.ts` holds the logic, `mobile-server.ts` and
   `remote/mcp-server.ts` are thin adapters, `listener.ts` owns binding, TLS, and
