@@ -2,7 +2,7 @@
   "version": "v{version}",
   "permission": {
     "workItems": "Read and create work items",
-    "secrets": "Store credentials in the OS keychain",
+    "secrets": "Store credentials securely where the plugin runs",
     "commands": "Register slash commands in sessions",
     "ui": "Add plugin routes and navigation",
     "background": "Run tasks in the background",
@@ -72,7 +72,8 @@
   "remove": {
     "title": "Remove plugin?",
     "description": "This will uninstall {plugin} and remove all associated files. This cannot be undone.",
-    "confirm": "Remove"
+    "confirm": "Remove",
+    "descriptionRuntime": "This will uninstall {plugin} from {runtime} and remove its files and credentials there. This cannot be undone."
   },
   "update": {
     "title": "Update plugin?",
@@ -117,5 +118,18 @@
     "title": "{plugin} Settings",
     "none": "This plugin has no configurable settings.",
     "enabled": "Enabled"
+  },
+  "placement": {
+    "client": "Runs on this computer",
+    "runtime": "Runs on {runtime}",
+    "both": "Runs on this computer and on {runtime}"
+  },
+  "runtime": {
+    "missing": "Not installed on {runtime}",
+    "older": "{runtime} has an older version",
+    "unreachable": "{runtime} is not connected",
+    "unsupported": "{runtime} needs a newer AgentKeeper to run plugins",
+    "install": "Install on {runtime}",
+    "update": "Update on {runtime} to {version}"
   }
 }

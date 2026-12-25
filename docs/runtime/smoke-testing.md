@@ -36,10 +36,6 @@ reacts to keywords in the prompt:
 - `commit` asks to commit a file in the project and reports the author.
 - `slow` streams for several seconds, which is useful when testing reconnects.
 
-A second lab can run beside the first. Set `LAB_NAME` and `LAB_PORT` for every
-`lab.sh` command, for example `LAB_NAME=my-lab LAB_PORT=2400`. The host aliases
-in `.state/ssh_config` then use that port.
-
 ### Remote previews
 
 `node scripts/previews-e2e/run.cjs` (from `apps/desktop`, after `pnpm build`)
@@ -81,6 +77,10 @@ Other commands: `lab.sh stop [--systemd]`, and `lab.sh reset [--systemd]`,
 which also deletes the lab key and `known_hosts`. Rebuilding the image gives
 every user empty data.
 
+To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME` and
+`AGENTKEEPER_LAB_PORT` for every `lab.sh` command. The name is used for both the
+container and the image.
+
 ## 1. Automated smoke run
 
 ```sh
@@ -119,6 +119,20 @@ cd apps/desktop && node scripts/runtime-ssh-e2e.cjs [--target=lab-bob] [--shots=
 
 Expected: `PASS` for local-runtime, connect-over-ssh, remote-project-path,
 session-streams, approval-round-trip, and switch-back-to-local.
+
+Plugin placement has another one. It installs three small fixture plugins (`client`,
+`runtime`, and `both`), connects to the lab, and checks where each backend runs and where
+its secrets go. **It deletes the target account's AgentKeeper data first**, so point it
+only at a lab user:
+
+```sh
+cd apps/desktop && node scripts/plugin-placement-e2e.cjs [--target=lab-alice] [--shots=/tmp/shots]
+```
+
+Expected: `PASS` for local-placements, renderer-bundle, missing-on-server,
+install-on-server, server-data, server-secret, server-restart, and older-on-server. The
+last lines name the confinement the server's sandbox used. In Docker that is usually the
+Node lockdown only.
 
 Device pairing has its own run, which needs a desktop build but no Docker:
 

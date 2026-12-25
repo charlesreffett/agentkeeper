@@ -77,7 +77,10 @@
       "title": "¿Instalar este complemento?",
       "messageDev": "Los archivos de plugin desempacados son entradas de desarrollo no firmadas y pueden cambiar después de revisarlos.",
       "message": "Los complementos no están firmados. Confirme el paquete exacto mostrado en AgentKeeper antes de instalar.",
-      "detail": "El complemento se ejecutará dentro del entorno aislado habitual, con los permisos y límites concedidos."
+      "detail": "El complemento se ejecutará dentro del entorno aislado habitual, con los permisos y límites concedidos.",
+      "runsOnClient": "Se ejecutará en este equipo.",
+      "runsOnRuntime": "Se ejecutará en {runtime}, con los archivos, las herramientas de línea de comandos y los inicios de sesión de la cuenta de allí.",
+      "runsOnBoth": "Se ejecutará en este equipo y en {runtime}, con los archivos, las herramientas de línea de comandos y los inicios de sesión de la cuenta de allí."
     },
     "developerMode": {
       "title": "¿Habilitar el modo de desarrollador de complementos?",

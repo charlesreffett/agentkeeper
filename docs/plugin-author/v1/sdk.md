@@ -8,10 +8,12 @@ Lifecycle callbacks are bounded by the host; cleanup must be idempotent.
 
 The context exposes:
 
+- `placement`: `client` or `runtime`, the side this backend runs on.
 - `config`: current validated plugin settings.
 - `logger`: debug, info, warning, and error logging.
 - `storage`: plugin-scoped JSON values with get, set, delete, and prefix list.
-- `secrets`: plugin-scoped get, set, and delete backed by OS credential storage.
+- `secrets`: plugin-scoped get, set, and delete backed by OS credential storage, or by
+  an encrypted file on a server without one.
 - `environment`: read an exact manifest-declared variable.
 - `events`: subscribe to typed lifecycle/session/job events and emit allowed events.
 - `workItems`: register a `WorkItemProvider` owned by the plugin.

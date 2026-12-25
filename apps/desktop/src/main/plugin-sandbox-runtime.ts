@@ -299,9 +299,15 @@ function pluginWorkerRuntime(): void {
     const message = event.data as Record<string, unknown>
     if (message?.type === 'sandbox.bootstrap') {
       void (async () => {
-        const pluginUrl = URL.createObjectURL(new Blob([String(message.pluginSource)], { type: 'text/javascript' }))
+        context.placement = message.placement
+        // Set by the Node sandbox, where scripts cannot be loaded from a blob URL.
+        const sandbox = globalThis as typeof globalThis & { __agentkeeperRunPluginSource?: (source: string) => void }
+        const runSource = sandbox.__agentkeeperRunPluginSource
+        delete sandbox.__agentkeeperRunPluginSource
+        const pluginUrl = runSource ? null : URL.createObjectURL(new Blob([String(message.pluginSource)], { type: 'text/javascript' }))
         try {
-          ;(globalThis as typeof globalThis & { importScripts(url: string): void }).importScripts(pluginUrl)
+          if (runSource) runSource(String(message.pluginSource))
+          else (globalThis as typeof globalThis & { importScripts(url: string): void }).importScripts(pluginUrl!)
           const loaded = (globalThis as typeof globalThis & {
             AgentKeeperPluginModule?: { default?: Record<string, (...args: never[]) => unknown> }
           }).AgentKeeperPluginModule
@@ -310,7 +316,7 @@ function pluginWorkerRuntime(): void {
           delete (globalThis as typeof globalThis & { AgentKeeperPluginModule?: unknown }).AgentKeeperPluginModule
           fireToHost({ id: String(message.startupId), type: 'ready' })
         } finally {
-          URL.revokeObjectURL(pluginUrl)
+          if (pluginUrl) URL.revokeObjectURL(pluginUrl)
         }
       })().catch(error => reportRuntimeError('bootstrap', error))
       return

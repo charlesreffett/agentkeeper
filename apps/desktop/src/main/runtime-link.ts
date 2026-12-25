@@ -1,4 +1,4 @@
-import { RpcError, type LoggedEvent } from '@agentkeeper/runtime'
+import { RPC_ERRORS, RpcError, type LoggedEvent } from '@agentkeeper/runtime'
 import type { RuntimeEvent } from './runtime/events'
 import { RemoteError } from './remote/errors'
 import { internalMethod, type RuntimeModuleName } from '../shared/runtime-protocol'
@@ -30,6 +30,11 @@ export function setRuntimeTransport(next: RuntimeTransport | null): void {
   transport = next
 }
 
+/** The connected runtime predates a method this desktop uses. */
+export class RuntimeMethodMissingError extends Error {
+  override name = 'RuntimeMethodMissingError'
+}
+
 /** Rebuilds error classes callers branch on; everything else stays an Error with the runtime's message. */
 function localError(error: unknown): Error {
   if (error instanceof RpcError) {
@@ -38,6 +43,7 @@ function localError(error: unknown): Error {
     }
     const plain = new Error(error.message)
     if (error.data?.name) plain.name = error.data.name
+    if (error.code === RPC_ERRORS.methodNotFound) return new RuntimeMethodMissingError(error.message)
     return plain
   }
   return error instanceof Error ? error : new Error(String(error))

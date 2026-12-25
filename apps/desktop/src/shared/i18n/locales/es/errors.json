@@ -181,7 +181,15 @@
     "developmentPluginAuthorityChangedAfterReview": "Autoridad del plugin de desarrollo cambiado después de la revisión",
     "packageUrl": "Paquete de complemento URL",
     "updateUrl": "Actualización del complemento URL",
-    "updateManifestUrl": "Manifiesto de actualización de complementos URL"
+    "updateManifestUrl": "Manifiesto de actualización de complementos URL",
+    "needsNewerApp": "{plugin} necesita AgentKeeper {required} o posterior. Esta es la versión {version}.",
+    "needsNewerRuntime": "{plugin} necesita un entorno de AgentKeeper {required} o posterior. El entorno conectado es la versión {version}.",
+    "runtimeNotConnected": "{runtime} no está conectado. Vuelve a conectarte e inténtalo de nuevo.",
+    "runtimeTooOld": "El entorno de AgentKeeper en {runtime} es demasiado antiguo para ejecutar complementos. Actualízalo e inténtalo de nuevo.",
+    "missingOnRuntime": "{plugin} no está instalado en {runtime}. Instálalo allí desde la página Complementos.",
+    "unpackedNeedsLocalRuntime": "Este complemento se ejecuta en el entorno, y una carpeta sin empaquetar de este equipo no se puede cargar en {runtime}. Cambia a este equipo, o empaqueta el complemento e instálalo.",
+    "tooManyTransfers": "Se están transfiriendo demasiados paquetes de complementos. Inténtalo de nuevo en un momento.",
+    "transferExpired": "La transferencia del paquete del complemento caducó. Instala el complemento de nuevo."
   },
   "pushReviewPolicy": {
     "reviewerDidNotReturnJson": "El revisor no devolvió JSON."

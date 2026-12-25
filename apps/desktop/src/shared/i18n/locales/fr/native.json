@@ -77,7 +77,10 @@
       "title": "Installer un plugin non approuvé ?",
       "messageDev": "Les fichiers d’un plugin non empaqueté sont des sources de développement non signées et peuvent changer après votre vérification.",
       "message": "Les plugins ne sont pas signés. Vérifiez le paquet exact affiché dans AgentKeeper avant l’installation.",
-      "detail": "Le plugin reste soumis au bac à sable habituel, aux autorisations accordées, aux quotas et au contrôle des brokers. L’autorisation nativeProcess permet de sortir du bac à sable."
+      "detail": "Le plugin reste soumis au bac à sable habituel, aux autorisations accordées, aux quotas et au contrôle des brokers. L’autorisation nativeProcess permet de sortir du bac à sable.",
+      "runsOnClient": "Il s’exécutera sur cet ordinateur.",
+      "runsOnRuntime": "Il s’exécutera sur {runtime}, avec les fichiers, les outils en ligne de commande et les connexions du compte sur cette machine.",
+      "runsOnBoth": "Il s’exécutera sur cet ordinateur et sur {runtime}, avec les fichiers, les outils en ligne de commande et les connexions du compte sur cette machine."
     },
     "developerMode": {
       "title": "Activer le mode développeur des plugins ?",

@@ -39,6 +39,10 @@ it cannot undo external side effects already performed by a granted network requ
 or native process. Secrets remain isolated by plugin ID and are not exposed to other
 plugins.
 
+Each runtime keeps its own grant. Installing a plugin on a server shows the same
+review, naming the server. An update that would place a plugin on a machine where
+nobody reviewed it installs it there disabled, until someone approves it.
+
 `nativeProcess` is a high-risk permission. A granted executable runs with the user's
 operating-system authority and can access resources outside the normal plugin
 sandbox. Only install such plugins when their entire package and dependencies are
@@ -46,12 +50,40 @@ trusted.
 
 ## Backend isolation
 
+A backend runs in the desktop, in a runtime, or in both, as its manifest declares (see
+[Where the backend runs](../plugins.md#where-the-backend-runs)). The same broker checks
+every host call on either side.
+
+### In the desktop
+
 Each active backend is placed in a dedicated, non-persistent Chromium partition and
 hidden `BrowserWindow`. Chromium sandboxing and context isolation are enabled; Node
 integration and `<webview>` are disabled. The backend executes in a Web Worker. The
 container rejects navigation, new windows, media, device permissions, and direct
 network requests. Its content security policy permits only the data and blob scripts
 needed to bootstrap the worker.
+
+### In a runtime
+
+A runtime has no Chromium. Each active backend gets its own Node process, which:
+
+- starts with `--permission` and no grants, so files, subprocesses, threads, native
+  addons, and the inspector are denied;
+- disables Node's socket and DNS handles, `eval` and WebAssembly code generation, and
+  every global a browser worker would not have, before it loads the plugin. If a step
+  fails, the plugin does not start;
+- receives none of the runtime's environment, has a 512 MB heap limit, and is killed
+  outright when the plugin stops, even if it is busy;
+- runs in addition under `sandbox-exec` on macOS (no network, writes, or home folder)
+  and in empty user and network namespaces on Linux, where `unshare` may create them.
+  Many containers and hardened kernels refuse that. The runtime then logs that
+  `user-namespace confinement is not available` and relies on the Node lockdown alone.
+
+Node does not present its permission model as a boundary against hostile code. On a host
+without the kernel layer, treat a runtime plugin as you would one with
+`nativeProcess`: install it only if you trust its source.
+
+### Broker
 
 Host features are available only through the typed plugin protocol. The host checks
 the plugin's persisted grant again at broker boundaries. Storage and secrets are
@@ -65,6 +97,15 @@ for operating-system process or account isolation. Chromium vulnerabilities, hos
 broker bugs, a deliberately broad grant, and `nativeProcess` can cross the intended
 boundary. Resource quotas mitigate some abuse; they do not guarantee that a hostile
 plugin cannot consume CPU or memory.
+
+## Credentials
+
+`ctx.secrets` goes through the AgentKeeper secrets store of the machine that runs the
+backend: the operating system's credential store, or an AES-256-GCM encrypted file on a
+server without one. Entries are namespaced by plugin ID. A client can hand a value to a
+runtime plugin through the plugin's own commands, but AgentKeeper has no call that reads
+one back. Entries that older releases kept in a separate keychain service per plugin are
+moved the first time the plugin starts; each is deleted only after its copy reads back.
 
 ## Application UI isolation
 
@@ -97,6 +138,10 @@ screen-reader relationships, color/theme updates, predictable focus, crash recov
 resource limits, debuggability, and a smaller—not broader—IPC surface.
 
 ## Update integrity and recovery
+
+A runtime does not trust the desktop's checks. It accepts a package in bounded chunks,
+opens it only when the size and SHA-256 match, and then repeats the archive, manifest,
+identity, version, and authority checks.
 
 Update URLs must use HTTPS. Release entries identify the plugin, version, minimum app
 version, archive URL, and SHA-256. The host refuses redirects during manifest fetch,
