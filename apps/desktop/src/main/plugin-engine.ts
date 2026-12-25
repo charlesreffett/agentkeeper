@@ -202,7 +202,12 @@ export class PluginEngine {
       const stored = await this.deps.store.storageGet(manifest.id, key)
       if (stored === undefined) continue
       const value = JSON.parse(stored) as unknown
-      if (typeof value === 'string' && value && !await secrets.get(key)) await secrets.set(key, value)
+      if (typeof value !== 'string') {
+        console.warn(`[plugins] ${manifest.id}: the stored value of secret setting ${key} is not text and was left in place`)
+        continue
+      }
+      // Setting a secret clears storage, so a value found here is the one last in use.
+      if (value) await secrets.set(key, value)
       await this.deps.store.storageDelete(manifest.id, key)
     }
   }
@@ -326,6 +331,8 @@ export class PluginEngine {
       const addedAuthority = authorityExpansion(parseAuthority(row.granted_authority), requested)
       const actionRequired = hasAuthorityExpansion(addedAuthority)
       const newDir = this.root({ id: pluginId, version: manifest.version, dev_path: null })
+      const nowSecret = new Set(secretSettings(manifest))
+      const plainSecrets = (await store.storageEntries(pluginId)).filter(({ key }) => nowSecret.has(key))
       let registryUpdated = false
       let oldStopped = false
       try {
@@ -351,6 +358,8 @@ export class PluginEngine {
           await this.stopHost(pluginId)
           const { id: _id, installed_at: _installedAt, ...previous } = row
           await store.registryUpdate(pluginId, previous)
+          // The previous version still reads these from its settings.
+          if (plainSecrets.length) await store.storageSetMany(pluginId, plainSecrets.map(({ key, value }) => [key, value]))
         }
         await fsp.rm(newDir, { recursive: true, force: true }).catch(() => {})
         if (oldStopped && row.enabled === 1) await this.restart(row)

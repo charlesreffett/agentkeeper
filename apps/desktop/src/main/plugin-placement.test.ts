@@ -444,11 +444,17 @@ describe('plugin setup on a server', () => {
     const app = await desktop({ machine: server, local: false, label: 'server' })
     await app.install(pack({ placement: 'runtime' }))
     await app.manager.setConfig('probe', { token: SECRET, setting: 'on' })
-    const next = pack({ placement: 'runtime', version: '1.1.0', settings })
-    const bytes = new Uint8Array(fs.readFileSync(next))
-    const upload = await server.service.beginUpload(bytes.length, await sha256File(next))
-    await server.service.uploadChunk(upload, 0, bytes)
-    await server.service.update(upload, { id: 'probe', version: '1.1.0' })
+    const update = async (options: PackageOptions) => {
+      const next = pack({ placement: 'runtime', version: '1.1.0', settings, ...options })
+      const bytes = new Uint8Array(fs.readFileSync(next))
+      const upload = await server.service.beginUpload(bytes.length, await sha256File(next))
+      await server.service.uploadChunk(upload, 0, bytes)
+      await server.service.update(upload, { id: 'probe', version: '1.1.0' })
+    }
+    await expect(update({ source: 'var AgentKeeperPluginModule = { default: { activate() { throw new Error("no") } } }' })).rejects.toThrow('no')
+    expect(await server.store.storageGet('probe', 'token')).toBe(JSON.stringify(SECRET))
+
+    await update({})
     expect(await server.store.storageEntries('probe')).toEqual([{ key: 'setting', value: '"on"' }])
     expect(await app.where()).toMatchObject({ version: '1.1.0', token: SECRET })
     expect(JSON.stringify([await app.manager.getConfig('probe'), await app.manager.list()])).not.toContain(SECRET)
