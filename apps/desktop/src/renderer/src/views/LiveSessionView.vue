@@ -986,9 +986,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
       <Teleport defer to="#workspace-header" :disabled="localChatHeader">
       <header
         class="pointer-events-auto px-3 shrink-0 flex items-center gap-2"
-        style="-webkit-app-region: no-drag"
         :style="localChatHeader ? undefined : chatHeaderStyle"
-        :class="localChatHeader ? ['h-10 border-b border-border', floating && 'cursor-grab touch-none select-none'] : 'absolute inset-y-0'"
+        :class="localChatHeader ? ['h-10 border-b border-border', floating && 'cursor-grab touch-none select-none'] : 'window-drag absolute inset-y-0'"
         :data-chat-handle="floating ? '' : undefined"
       >
 

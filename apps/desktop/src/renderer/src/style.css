@@ -35,6 +35,12 @@
   }
 }
 
+/* The OS swallows every click on a drag region, so controls must opt out. Overlays
+   opt out too: z-index doesn't matter to the OS, only document order does. */
+.window-drag { -webkit-app-region: drag; }
+.window-drag :is(button, a, input, select, textarea, [role='button']),
+:is([role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']) { -webkit-app-region: no-drag; }
+
 /* Shiki uses the css-variables theme; token colors come from --shiki-* vars set by the theme engine. */
 .shiki { background-color: var(--code-background) !important; color: var(--code-foreground) !important; font-size: var(--code-font-size); overflow-x: auto; max-width: 100%; }
 
