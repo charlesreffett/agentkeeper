@@ -377,11 +377,13 @@ export async function readRemotes(projectPath: string): Promise<Array<{ name: st
   }
 }
 
-/** Whether the folder is the top of its repository, not a folder inside one. */
-export async function isRepositoryRoot(folder: string): Promise<boolean> {
+/** Whether the folder is part of the repository Git finds for it: its top, or a folder with committed files. */
+export async function belongsToRepository(folder: string): Promise<boolean> {
   try {
-    const { stdout } = await execFileAsync('git', ['-C', folder, 'rev-parse', '--show-prefix'], { timeout: 10_000 })
-    return stdout.trim() === ''
+    const { stdout: prefix } = await execFileAsync('git', ['-C', folder, 'rev-parse', '--show-prefix'], { timeout: 10_000 })
+    if (!prefix.trim()) return true
+    const { stdout: files } = await execFileAsync('git', ['-C', folder, 'ls-tree', '--name-only', 'HEAD'], { timeout: 10_000 })
+    return files.trim() !== ''
   } catch {
     return false
   }

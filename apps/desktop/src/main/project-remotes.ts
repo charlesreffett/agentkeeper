@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isGeneralProject, type ProjectRemote } from '../shared/ipc-contract'
-import { isRepositoryRoot } from './git'
+import { belongsToRepository } from './git'
 import { emit } from './runtime/events'
 import { detectProjectRemotes, recentProjectsStore } from './store'
 
@@ -14,7 +14,7 @@ async function refreshOne(path: string, saved: string, before: ProjectRemote[]):
   const found = await detectProjectRemotes(path)
   // A project folder that lost its repository, such as an empty mount point,
   // can sit inside another one, whose remotes are not the project's.
-  const trusted = found && (!before.length || await isRepositoryRoot(path)) ? found : null
+  const trusted = found && (!before.length || await belongsToRepository(path)) ? found : null
   const next = (trusted ?? before).map((remote) => {
     if (remote.provider) return remote
     // Resolving an ssh alias can fail for a moment; the same URL is still on the same host.

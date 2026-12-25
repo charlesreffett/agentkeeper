@@ -38,6 +38,7 @@ describe('reading remotes', () => {
     ['https://token@git.example.com/a/b', 'https://git.example.com/a/b'],
     ['https://bot:p@ss#w%rd@git.example.com/a/b', 'https://git.example.com/a/b'],
     ['https://git.example.com/a/b.git?private_token=secret', 'https://git.example.com/a/b.git'],
+    ['https://git.example.com?private_token=secret', 'https://git.example.com'],
     ['ssh://git:secret@git.example.com:2222/a/b.git', 'ssh://git@git.example.com:2222/a/b.git'],
     ['helper::https://bot:secret@git.example.com/a', 'helper::https://git.example.com/a'],
     ['/srv/git/a@b.git', '/srv/git/a@b.git'],
@@ -80,6 +81,18 @@ describe('refreshing saved remotes', () => {
     await refreshProjectRemotes()
     expect(saved(folder).remotes).toEqual([])
     expect(changes).toBe(3)
+  })
+
+  it('follows the repository around a project that is one of its folders', async () => {
+    const { folder, git } = repository('mono', { origin: 'https://git.example.com/team/mono.git' })
+    const inner = path.join(folder, 'packages/app')
+    fs.mkdirSync(inner, { recursive: true })
+    fs.writeFileSync(path.join(inner, 'index.ts'), '')
+    git('add', '.')
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'init')
+    save(inner, [EXAMPLE])
+    await refreshProjectRemotes()
+    expect(saved(inner).remotes).toEqual([{ name: 'origin', url: 'https://git.example.com/team/mono.git' }])
   })
 
   it('keeps what is saved when the folder or its repository is gone or unreadable', async () => {

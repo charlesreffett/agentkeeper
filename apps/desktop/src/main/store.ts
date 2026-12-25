@@ -33,8 +33,8 @@ export function withoutCredentials(url: string): string {
   const user = authority.slice(0, Math.max(at, 0))
   // An ssh user such as `git` is part of the address; on the web the user can be the token.
   const kept = at < 0 || web ? '' : `${user.split(':')[0]}@`
-  const rest = slash < 0 ? '' : url.slice(slash)
-  return `${url.slice(0, start)}${kept}${authority.slice(at + 1)}${web ? rest.replace(/[?#].*$/, '') : rest}`
+  const rest = authority.slice(at + 1) + (slash < 0 ? '' : url.slice(slash))
+  return `${url.slice(0, start)}${kept}${web ? rest.replace(/[?#].*$/, '') : rest}`
 }
 
 function parseRemotes(value: string): ProjectRemote[] {
