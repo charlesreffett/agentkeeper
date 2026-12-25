@@ -72,10 +72,14 @@ case "$command" in
     arch=$(uname -m); case "$arch" in arm64|aarch64) arch=arm64 ;; *) arch=x64 ;; esac
     tarball=$(ls -t "$ROOT"/dist/runtime/agentkeeperd-*-linux-"$arch".tar.gz 2>/dev/null | head -1 || true)
     if [ -z "$tarball" ]; then echo "No tarball; run: node scripts/runtime/package-server.mjs --arch $arch" >&2; exit 1; fi
-    cp "$tarball" "$LAB_DIR/image/agentkeeperd.tar.gz"
+    # A private copy of the build context, so two builds can run at once.
+    context=$(mktemp -d); trap 'rm -rf "$context"' EXIT
+    cp "$LAB_DIR"/image/* "$context/"
+    cp "$tarball" "$context/agentkeeperd.tar.gz"
+    # carol unpacks it herself, whatever umask built it.
+    chmod 644 "$context/agentkeeperd.tar.gz"
     base=debian:bookworm-slim; [ "$systemd" = 1 ] && base=debian:bookworm
-    docker build -t "$IMAGE" --build-arg BASE=$base --build-arg SYSTEMD=$systemd --build-arg STUB=$((1 - real)) "$LAB_DIR/image"
-    rm -f "$LAB_DIR/image/agentkeeperd.tar.gz"
+    docker build -t "$IMAGE" --build-arg BASE=$base --build-arg SYSTEMD=$systemd --build-arg STUB=$((1 - real)) "$context"
     echo "built $IMAGE from $(basename "$tarball")"
     ;;
   start)

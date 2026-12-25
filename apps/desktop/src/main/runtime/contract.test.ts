@@ -4,9 +4,10 @@ import path from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { RUNTIME_METHOD_CONTRACT } from '../../shared/runtime-contract'
 
+// Packaged, because a server runtime does not serve the development-only methods.
 vi.mock('./environment', () => ({
   runtimePaths: () => ({ userData: os.tmpdir(), temp: os.tmpdir() }),
-  runtimeInfo: () => ({ version: 'test', packaged: false }),
+  runtimeInfo: () => ({ version: 'test', packaged: true }),
 }))
 
 const CONTRACT_FILE = path.resolve(__dirname, '../../shared/runtime-contract.ts')

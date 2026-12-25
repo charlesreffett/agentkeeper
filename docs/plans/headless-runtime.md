@@ -494,8 +494,34 @@ the desktop connects to it over SSH.
   and `smoke.mjs` (14 checks). `apps/desktop/scripts/runtime-ssh-e2e.cjs`
   drives the real desktop against the lab.
 
+### Connection reliability and upgrades
+
+- **Reconnecting** (`apps/runtime/src/client.ts`). Four ways for an attempt to
+  end left no retry behind: a stream that closed before the peer listened, an
+  stdout EOF without a close, a state listener that threw, and a dial that
+  never settled. All leave no ssh process and no further attempts, which is
+  what a desktop on a real VM showed after its units were restarted. The
+  original trigger was not captured: the lab recovered from that sequence even
+  with the old client. Each attempt now has one exit (`end()`) and a deadline.
+- **Permanent failures** are `RuntimePermanentError` with a `kind` (`auth`,
+  `host-key`, `not-installed`, `runtime-older`, `runtime-newer`). They stop the
+  loop until `reconnectNow()`. `runtime-ssh.ts` classifies ssh's exit code and
+  stderr. Everything else is retried without limit, at most 30 s apart.
+- **Dead connections**: `heartbeat` probes an idle SSH connection, and `wake()`,
+  called on Electron's `resume`, probes or redials at once.
+- **Compatibility**: `ServerHello.methods` lists what the runtime serves.
+  `shared/runtime-contract.ts` is the checked-in list the desktop compares it
+  with (`checkCompatibility`), and `runtime/contract.test.ts` fails when the two
+  drift. `RuntimeClient.supports(method)` answers for one method. Removing or
+  changing a method still needs a `PROTOCOL_VERSION` bump; adding one does not.
+- **`agentkeeperd upgrade`** (`apps/runtime/src/cli/upgrade.ts`): trial run, hold
+  file (`<install>.upgrading`), stop, folder swap, restart, rollback with the
+  database copy. As root it runs every per-account step as that account.
+
 ### Remaining gaps
 
+- **`upgrade` on macOS** finds processes with `ps` and restarts the LaunchAgent,
+  but only its sequence is tested, not a real LaunchAgent.
 - **launchd and macOS servers** are written but not verified on a real
   second account. Neither is a Linux VM outside Docker.
 - **Windows** has no server story (no service, no SSH bridge testing).

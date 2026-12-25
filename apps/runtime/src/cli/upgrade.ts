@@ -242,6 +242,16 @@ function systemctl(target: Pick<UpgradeTarget, 'uid' | 'unit'>, args: string[]) 
   return target.unit!.manager === 'system' ? asAccount(selfUid(), 'systemctl', args) : asAccount(target.uid, 'systemctl', ['--user', ...args])
 }
 
+function environmentOf(pid: number, uid: number): NodeJS.ProcessEnv {
+  try {
+    return parseEnvironment(fs.readFileSync(`/proc/${pid}/environ`, 'utf8'))
+  } catch (error) {
+    // Root in a container may lack CAP_SYS_PTRACE; the account's defaults find the usual data folder.
+    if ((error as NodeJS.ErrnoException).code !== 'EACCES') throw error
+    return minimalEnv(uid, account(uid))
+  }
+}
+
 function linuxTargets(root: string): UpgradeTarget[] {
   const targets: UpgradeTarget[] = []
   const own = selfUid()
@@ -254,10 +264,13 @@ function linuxTargets(root: string): UpgradeTarget[] {
       if (own !== 0 && uid !== own) continue
       targets.push({
         uid, profile, pid: Number(entry), user: account(uid).user,
-        env: parseEnvironment(fs.readFileSync(`/proc/${entry}/environ`, 'utf8')),
+        env: environmentOf(Number(entry), uid),
         unit: unitFromCgroup(fs.readFileSync(`/proc/${entry}/cgroup`, 'utf8')),
       })
-    } catch { /* exited while we looked */ }
+    } catch (error) {
+      if (!['ENOENT', 'ESRCH'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+      // Exited while we looked.
+    }
   }
   // A listening systemd socket starts the runtime on the next connection.
   for (const uidDir of own === 0 ? fs.existsSync('/run/user') ? fs.readdirSync('/run/user') : [] : [String(own)]) {

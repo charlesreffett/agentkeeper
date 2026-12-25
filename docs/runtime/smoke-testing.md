@@ -65,6 +65,11 @@ the Include line.
 To use your own key instead, run `scripts/runtime-lab/lab.sh add-key ~/.ssh/id_ed25519.pub`
 and restart the lab.
 
+To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME=mine` and
+`AGENTKEEPER_LAB_PORT=2300` for `lab.sh`, `smoke.mjs`, and `runtime-ssh-e2e.cjs`. It uses
+containers `mine` and `mine-systemd` on ports 2300 and 2301. For the
+systemd variant, pass `--container mine-systemd --prefix lab-sd` to `smoke.mjs`.
+
 Other commands: `lab.sh stop [--systemd]`, and `lab.sh reset [--systemd]`,
 which also deletes the lab key and `known_hosts`. Rebuilding the image gives
 every user empty data.
@@ -76,7 +81,9 @@ node scripts/runtime-lab/smoke.mjs
 node scripts/runtime-lab/smoke.mjs --container agentkeeper-lab-systemd --prefix lab-sd
 ```
 
-Expected: 16 `PASS` lines and `16/16 checks passed` for each variant. To run
+Expected: `24/24 checks passed` for the plain lab and `25/25` for the systemd lab.
+The upgrade checks leave the container on a newer version, so run `lab.sh start` again before
+repeating them. To run
 one check: `--only kill-9-reconnect-recovery`.
 
 | Check | What it proves |
@@ -97,6 +104,15 @@ one check: `--only kill-9-reconnect-recovery`.
 | secrets-encrypted-file | carol's secrets are in a 0600 encrypted file, and the value is not on disk in plaintext |
 | harness-folders-on-first-run | on erin's first run, the harness CLI the runtime starts (a fake `claude`) gets her normal umask, `~/.claude/projects` and `plugins` come out 0755, and a two-turn session works |
 | harness-folders-repaired | with those folders set to 0600, `status` warns with the `chmod` fix, and the next runtime start repairs them to 0700 and logs it |
+| client-reconnects | the desktop's SSH client comes back after a runtime SIGKILL, a killed ssh process, a graceful stop, and a frozen host followed by wake-up |
+| auth-failure-needs-retry | a refused login is tried once, reported as `auth`, and connects after a manual retry |
+| service-stop-start-reconnect | (systemd) stopping the units, stopping the runtime, and starting the socket again leaves the client connected |
+| handshake-lists-methods | the runtime reports its version and every method the desktop needs |
+| status-warns-when-outdated | `status` warns once the files under a running runtime were replaced |
+| upgrade-system-install | `upgrade` asks about open sessions, then moves every account to the new version, with a client reconnecting throughout |
+| upgrade-rolls-back | a version that cannot start on real data is replaced by the old one, data intact |
+| upgrade-rejects-bad-archives | a truncated archive, a wrong checksum, and a user without write access change nothing |
+| upgrade-per-user-install | carol upgrades her own install without root |
 
 The desktop side has its own end-to-end script. Run it after `pnpm build`
 with the plain lab running:

@@ -56,7 +56,7 @@ Build the tarball from a checkout (Docker is needed for the Linux build):
 
 ```sh
 node scripts/runtime/package-server.mjs --arch x64     # or arm64
-# → dist/runtime/agentkeeperd-<version>-linux-<arch>.tar.gz
+# → dist/runtime/agentkeeperd-<version>-linux-<arch>.tar.gz and its .sha256
 ```
 
 ### System-wide (an admin installs once for every user)
@@ -114,7 +114,8 @@ agentkeeperd status
 agentkeeperd stop
 ```
 
-Usually you never start it by hand. When `connect --stdio` finds no runtime,
+`agentkeeperd start` starts it in the background, through its service if one is
+installed. Usually you never start it by hand. When `connect --stdio` finds no runtime,
 it starts one in the background (through the service if one is installed),
 and the runtime logs to `<data>/runtime/agentkeeperd.log`.
 
@@ -159,7 +160,11 @@ asks for a path on the server instead of opening the Mac's folder picker:
   **New project…** and **Manage projects…** work the same way.
 
 If the connection drops, the desktop reconnects with backoff (0.5 s, doubling
-to 30 s). It then replays every event it missed, so streaming transcripts and
+to at most 30 s) for as long as it takes. It retries at once when the computer wakes
+from sleep. A connection that stays silent for a minute counts as dropped.
+Three failures need you, so the desktop stops and shows a **Retry now** button: the
+server refuses your SSH login, its host key is not trusted, or a first
+connection finds no `agentkeeperd`. After reconnecting, it replays every event it missed, so streaming transcripts and
 pending approvals pick up where they were.
 
 ## Running it as a service
@@ -295,17 +300,55 @@ gh auth login
 
 ## Upgrade
 
-The desktop and the runtime must speak the same protocol version. When they
-do not, the desktop shows the versions and does not retry.
+```sh
+sudo agentkeeperd upgrade agentkeeperd-<version>-linux-x64.tar.gz    # install in /opt/agentkeeper
+agentkeeperd upgrade agentkeeperd-<version>-linux-x64.tar.gz         # your own per-user install
+```
 
-- System-wide: untar the new version over `/opt/agentkeeper`, then restart
-  the running runtimes (`systemctl --user restart agentkeeperd`,
-  `sudo systemctl restart agentkeeperd@bob`, or `agentkeeperd stop` and let
-  the next connection start it).
-- Per user: untar to a new `~/.agentkeeper/runtime/<version>`, point your
-  `PATH` or the desktop's **agentkeeperd command on the server** at it, and run
-  `agentkeeperd service install` again if you use a service, because the unit
-  records the binary path.
+The command replaces the install it runs from, in place, so the service
+units, your `PATH`, and the desktop's **agentkeeperd command on the server** keep
+working. A per-user folder keeps its old name; `agentkeeperd version` shows what
+is in it. The command:
+
+1. Checks the archive: its SHA-256 when a `.sha256` file sits next to it or you
+   pass `--sha256 HEX`, its contents, and that it runs on this machine.
+2. Starts the new version once on an empty temporary data folder.
+3. Lists every running runtime that uses this install and has open sessions, and
+   asks before stopping them. Without a terminal it exits with code 5 instead.
+   `--yes` skips the question.
+4. Stops those runtimes and their systemd sockets. Until the files are replaced,
+   `connect`, `start`, and `run` refuse to start a runtime from this install.
+   A connected desktop shows **Reconnecting** and keeps trying.
+5. Copies each stopped runtime's database, swaps the install folder, and starts
+   what was running before.
+6. If a runtime does not come back within a minute, it puts the old install and
+   the database copies back, starts the old version, and exits with code 1.
+
+Interrupted sessions are kept and can be resumed. With `sudo`, the upgrade covers
+every account that uses the install. Root is needed when an administrator
+manages the runtime (`admin enable`). Installing an older version needs `--yes`.
+On macOS, run it as the account that owns the runtime.
+
+**From a version without `upgrade`:** unpack the new tarball to a temporary folder
+and point its command at the old install:
+
+```sh
+mkdir /tmp/akd && tar -xzf agentkeeperd-<version>-linux-x64.tar.gz -C /tmp/akd --strip-components=1
+sudo /tmp/akd/bin/agentkeeperd upgrade --root /opt/agentkeeper agentkeeperd-<version>-linux-x64.tar.gz
+```
+
+If you replaced files by hand, `agentkeeperd status` warns when the running
+process is older than the installed files. Restart it with
+`agentkeeperd stop && agentkeeperd start`.
+
+### When the app is newer than the server
+
+The runtime tells the desktop its version and the methods it serves. When it
+lacks some, or is too old to say, the desktop shows **This runtime is older than
+the app. Upgrade it.** in Settings and on connect. Everything the runtime does
+support keeps working, and the rest reports that the runtime needs an upgrade.
+If the two speak different protocol versions, the desktop does not connect and
+says which side to update.
 
 ## Uninstall
 
@@ -323,6 +366,8 @@ rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and
 | --- | --- |
 | Desktop: "agentkeeperd: command not found" or exit 127 | Not on the `PATH` that `ssh host cmd` sees. Set **agentkeeperd command on the server** to the full path, or fix the non-interactive `PATH`. Check with `ssh alice@box 'command -v agentkeeperd'`. |
 | Desktop: "Permission denied (publickey)" or "Host key verification failed" | ssh runs in BatchMode. Load your key into the agent, and connect once in a terminal to accept the host key. |
+| "This runtime is older than the app" | Run `agentkeeperd upgrade` on the server. See [Upgrade](#upgrade). |
+| "agentkeeperd is being upgraded" | Someone is replacing this install. Clients reconnect on their own when it finishes. |
 | "protocol mismatch" with two versions | Upgrade the server or the desktop so both match. `agentkeeperd version` prints the server's protocol. |
 | `run` exits 3 "Another AgentKeeper runtime (pid N) already owns this data folder" | A runtime already owns that profile: the user service, the admin template, or one started by `connect`. `agentkeeperd status` shows its pid. |
 | Socket in `~/.local/share/...` instead of `/run/user/...` | `XDG_RUNTIME_DIR` is unset, usually under `su` or the admin template. This is harmless. Logging in through SSH with `pam_systemd` sets it. |

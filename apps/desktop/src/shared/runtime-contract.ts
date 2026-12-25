@@ -20,7 +20,6 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'commands:listInvocables',
   'commands:remove',
   'commands:save',
-  'dev:runMigrations',
   'diffs:commits',
   'diffs:get',
   'diffs:revert',
