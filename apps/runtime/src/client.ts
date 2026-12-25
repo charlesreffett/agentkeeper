@@ -13,7 +13,7 @@ import {
   type SubscribeResult,
 } from './protocol'
 
-/** `failed`: the runtime is reachable but unusable (wrong protocol); no retries until reconnectNow(). */
+/** `failed`: retrying cannot help until someone acts (see RuntimePermanentError); no retries until reconnectNow(). */
 export type RuntimeConnectionState = 'idle' | 'connecting' | 'connected' | 'disconnected' | 'failed' | 'stopped'
 
 export interface RuntimeEndpoint {
@@ -31,10 +31,20 @@ export class RuntimeIdentityError extends Error {
   override name = 'RuntimeIdentityError'
 }
 
-export class RuntimeProtocolError extends Error {
+export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'runtime-older' | 'runtime-newer'
+
+/** Trying again without a change on either side gives the same result, so the client stops and waits for reconnectNow(). */
+export class RuntimePermanentError extends Error {
+  override name = 'RuntimePermanentError'
+  constructor(message: string, readonly kind: RuntimeFailureKind) {
+    super(message)
+  }
+}
+
+export class RuntimeProtocolError extends RuntimePermanentError {
   override name = 'RuntimeProtocolError'
   constructor(message: string, readonly runtimeProtocol: number) {
-    super(message)
+    super(message, runtimeProtocol > PROTOCOL_VERSION ? 'runtime-newer' : 'runtime-older')
   }
 }
 
@@ -67,17 +77,34 @@ export interface RuntimeClientOptions {
   onSnapshot: (snapshot: unknown, seq: number) => void
   onStateChange?: (state: RuntimeConnectionState, detail?: { error?: Error; hello?: ServerHello }) => void
   backoff?: { initialMs: number; maxMs: number }
+  /** An attempt that has neither connected nor failed by then is abandoned and retried. */
+  attemptTimeoutMs?: number
+  /**
+   * Probes an idle connection, for transports that can die without closing
+   * (a laptop that slept, a network that dropped).
+   */
+  heartbeat?: { intervalMs: number; timeoutMs: number }
   /** How long a call made while disconnected waits for the connection. */
   waitForConnectionMs?: number
 }
 
+/** One dial and the connection it produced. Everything a superseded attempt still does is ignored. */
+interface Attempt {
+  stream: Duplex | null
+  ended: boolean
+  timer: ReturnType<typeof setTimeout> | null
+}
+
 export class RuntimeClient {
   private peer: RpcPeer | null = null
-  private socket: Duplex | null = null
+  private attempt: Attempt | null = null
   private hello: ServerHello | null = null
   private status: RuntimeConnectionState = 'idle'
   private seq = 0
-  private attempt = 0
+  private failures = 0
+  private lastInbound = 0
+  private probing = false
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private readonly handlers = new Map<string, RpcHandler>()
   private readonly notificationHandlers = new Map<string, NotificationHandler>()
@@ -97,6 +124,11 @@ export class RuntimeClient {
   /** What the runtime said about itself on the current connection. */
   get server(): ServerHello | null {
     return this.hello
+  }
+
+  /** False only when the runtime listed its methods and this one is not among them. */
+  supports(method: string): boolean {
+    return !this.hello?.methods || this.hello.methods.includes(method)
   }
 
   /** Re-announces this client, e.g. after its capabilities changed. */
@@ -121,7 +153,7 @@ export class RuntimeClient {
   /** Resolves once connected and subscribed; keeps retrying until then. */
   start(): Promise<void> {
     if (this.status === 'stopped') return Promise.reject(new Error('Runtime client is stopped'))
-    if (this.status === 'idle') void this.connect()
+    if (this.status === 'idle') this.connect()
     return this.waitForConnection(Number.POSITIVE_INFINITY)
   }
 
@@ -134,26 +166,28 @@ export class RuntimeClient {
     this.peer?.notify(method, params)
   }
 
-  /** Drops the current connection and dials again at once. */
+  /** Drops the current connection or attempt and dials again at once. */
   reconnectNow(): void {
     if (this.status === 'stopped') return
-    this.attempt = 0
-    if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null }
-    if (this.status === 'failed') this.status = 'disconnected'
-    if (this.socket) this.socket.destroy()
-    else void this.connect()
+    this.failures = 0
+    this.abandon()
+    this.connect()
+  }
+
+  /**
+   * Call after the machine slept or changed networks: skips the rest of a
+   * backoff, and checks a connection that looks open. A failure that needs
+   * the user stays put.
+   */
+  wake(probeTimeoutMs = 5_000): void {
+    if (this.status === 'connected') void this.probe(probeTimeoutMs)
+    else if (this.status === 'connecting' || this.status === 'disconnected') this.reconnectNow()
   }
 
   stop(): void {
+    this.abandon()
     this.setState('stopped')
-    if (this.retryTimer) clearTimeout(this.retryTimer)
-    this.retryTimer = null
-    this.socket?.destroy()
-    for (const waiter of this.waiters) {
-      clearTimeout(waiter.timer)
-      waiter.reject(new RpcError(RPC_ERRORS.connectionClosed, 'Runtime client stopped'))
-    }
-    this.waiters.clear()
+    for (const waiter of [...this.waiters]) waiter.reject(new RpcError(RPC_ERRORS.connectionClosed, 'Runtime client stopped'))
   }
 
   private waitForConnection(timeoutMs: number): Promise<void> {
@@ -173,23 +207,68 @@ export class RuntimeClient {
   }
 
   private setState(state: RuntimeConnectionState, detail?: { error?: Error; hello?: ServerHello }): void {
-    if (this.status === 'stopped' && state !== 'stopped') return
+    if (this.status === 'stopped') return
     this.status = state
     this.failure = state === 'failed' ? detail?.error ?? new Error('Runtime connection failed') : null
-    this.options.onStateChange?.(state, detail)
+    try {
+      this.options.onStateChange?.(state, detail)
+    } catch (error) {
+      // A listener that throws (a window closing under it) must not end the retry loop.
+      console.error('[runtime-client] state listener failed:', error)
+    }
     if (state === 'connected') for (const waiter of [...this.waiters]) waiter.resolve()
     if (state === 'failed') for (const waiter of [...this.waiters]) waiter.reject(this.failure!)
   }
 
-  private scheduleRetry(error?: Error): void {
-    if (this.status === 'stopped' || this.status === 'failed') return
-    this.setState('disconnected', error ? { error } : undefined)
+  /** Lets go of the current attempt, its stream, and any scheduled retry. */
+  private abandon(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
+    this.heartbeatTimer = null
+    const attempt = this.attempt
+    const peer = this.peer
+    this.attempt = null
+    this.peer = null
+    this.hello = null
+    if (!attempt) return
+    attempt.ended = true
+    if (attempt.timer) clearTimeout(attempt.timer)
+    peer?.close()
+    attempt.stream?.destroy()
+  }
+
+  /** The single exit of every attempt: each one ends here once, and always leaves a retry, `failed`, or `stopped` behind. */
+  private end(attempt: Attempt, error: Error): void {
+    if (attempt.ended) return
+    this.abandon()
+    if (this.status === 'stopped') return
+    if (error instanceof RuntimePermanentError) {
+      this.setState('failed', { error })
+      return
+    }
     const { initialMs, maxMs } = this.options.backoff ?? { initialMs: 100, maxMs: 5_000 }
-    const delay = Math.min(maxMs, initialMs * 2 ** this.attempt++) * (0.75 + Math.random() * 0.5)
+    const delay = Math.min(maxMs, initialMs * 2 ** this.failures++ * (0.75 + Math.random() * 0.5))
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null
-      void this.connect()
+      this.connect()
     }, delay)
+    this.setState('disconnected', { error })
+  }
+
+  /** Drops the connection when the runtime stays silent; any traffic counts as an answer. */
+  private async probe(timeoutMs: number): Promise<void> {
+    const { peer, attempt } = this
+    if (!peer || !attempt || this.probing) return
+    this.probing = true
+    const sentAt = Date.now()
+    try {
+      await peer.request(RUNTIME_METHODS.status, undefined, { timeoutMs })
+    } catch (error) {
+      if (this.lastInbound < sentAt) this.end(attempt, error as Error)
+    } finally {
+      this.probing = false
+    }
   }
 
   private async open(): Promise<{ stream: Duplex; token: string | null } | null> {
@@ -207,31 +286,26 @@ export class RuntimeClient {
     return { stream: socket, token: endpoint.token }
   }
 
-  private async connect(): Promise<void> {
-    if (this.status === 'stopped' || this.status === 'connecting' || this.status === 'failed') return
+  private connect(): void {
+    if (this.status === 'stopped' || this.attempt) return
+    const attempt: Attempt = { stream: null, ended: false, timer: null }
+    this.attempt = attempt
+    attempt.timer = setTimeout(() => this.end(attempt, new RpcError(RPC_ERRORS.timeout, 'The runtime did not answer in time')), this.options.attemptTimeoutMs ?? 90_000)
     this.setState('connecting')
-    let opened: { stream: Duplex; token: string | null } | null
-    try {
-      opened = await this.open()
-    } catch (error) {
-      if (error instanceof RuntimeProtocolError) this.setState('failed', { error })
-      else this.scheduleRetry(error as Error)
-      return
-    }
-    if (!opened) {
-      this.scheduleRetry(new Error('No runtime is running'))
-      return
-    }
-    if ((this.status as RuntimeConnectionState) === 'stopped') { opened.stream.destroy(); return }
+    this.run(attempt).catch((error: unknown) => this.end(attempt, error instanceof Error ? error : new Error(String(error))))
+  }
+
+  private async run(attempt: Attempt): Promise<void> {
+    const opened = await this.open()
+    if (!opened) throw new Error('No runtime is running')
     const { stream, token } = opened
-    this.socket = stream
-    let failure: Error | undefined
-    const peer = attachPeer(stream, (error) => {
-      if (this.socket === stream) { this.socket = null; this.peer = null; this.hello = null }
-      if (this.status === 'stopped' || this.status === 'failed') return
-      if (failure instanceof RuntimeProtocolError) this.setState('failed', { error: failure })
-      else this.scheduleRetry(failure ?? error ?? new Error('Runtime connection closed'))
-    })
+    if (attempt.ended) {
+      stream.on('error', () => {})
+      stream.destroy()
+      return
+    }
+    attempt.stream = stream
+    const peer = attachPeer(stream, (error) => this.end(attempt, error ?? new Error('Runtime connection closed')), () => { this.lastInbound = Date.now() })
     for (const [method, handler] of this.handlers) peer.handle(method, handler)
     for (const [method, handler] of this.notificationHandlers) peer.onNotification(method, handler)
     // Live events can share a read with the subscribe response and be parsed
@@ -239,17 +313,18 @@ export class RuntimeClient {
     const early: LoggedEvent[] = []
     peer.onNotification(RUNTIME_METHODS.event, (params) => {
       const event = params as LoggedEvent
-      if (typeof event?.seq !== 'number') return
+      if (attempt.ended || typeof event?.seq !== 'number') return
       if (this.peer !== peer) early.push(event)
       else this.apply(event)
     })
-    void this.handshake(peer, token, early).catch((error: Error) => {
-      failure = error instanceof RpcError && error.code === RPC_ERRORS.protocolMismatch
+    try {
+      await this.handshake(attempt, peer, token, early)
+    } catch (error) {
+      if (!attempt.ended) console.warn('[runtime-client] handshake failed:', (error as Error).message)
+      throw error instanceof RpcError && error.code === RPC_ERRORS.protocolMismatch
         ? new RuntimeProtocolError(error.message, Number(error.data?.['runtimeProtocol'] ?? 0))
         : error
-      console.warn('[runtime-client] handshake failed:', error.message)
-      stream.destroy()
-    })
+    }
   }
 
   private apply(event: LoggedEvent): void {
@@ -258,12 +333,13 @@ export class RuntimeClient {
     this.options.onEvent(event)
   }
 
-  private async handshake(peer: RpcPeer, token: string | null, early: LoggedEvent[]): Promise<void> {
+  private async handshake(attempt: Attempt, peer: RpcPeer, token: string | null, early: LoggedEvent[]): Promise<void> {
     const proof = token === null ? undefined : (await proveRuntime(peer, token)).proof
     const hello = await peer.request(RUNTIME_METHODS.hello, {
       ...(proof ? { proof } : {}), protocol: PROTOCOL_VERSION, client: this.options.client,
     } satisfies ClientHello, { timeoutMs: 10_000 }) as ServerHello
     const subscribed = await peer.request(RUNTIME_METHODS.subscribe, { topics: this.options.topics, since: this.seq }, { timeoutMs: 30_000 }) as SubscribeResult
+    if (attempt.ended) return
     if (subscribed.status === 'snapshot-required') {
       this.seq = subscribed.seq
       this.options.onSnapshot(subscribed.snapshot, subscribed.seq)
@@ -274,7 +350,14 @@ export class RuntimeClient {
     this.peer = peer
     this.hello = hello
     for (const event of early.splice(0)) this.apply(event)
-    this.attempt = 0
+    if (attempt.timer) clearTimeout(attempt.timer)
+    attempt.timer = null
+    this.failures = 0
+    const { heartbeat } = this.options
+    if (heartbeat) {
+      this.heartbeatTimer = setInterval(() => { void this.probe(heartbeat.timeoutMs) }, heartbeat.intervalMs)
+      this.heartbeatTimer.unref?.()
+    }
     this.setState('connected', { hello })
   }
 }

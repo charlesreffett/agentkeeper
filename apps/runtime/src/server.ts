@@ -30,6 +30,10 @@ export interface RuntimeServerOptions {
   log: EventLog
   version: string
   instance?: RuntimeInstanceInfo
+  /** Application methods `call` serves, advertised in the handshake. */
+  methods?: () => string[]
+  /** See RuntimeStatusInfo.install. */
+  install?: string
   /** Overrides the protocol this server speaks; tests use it to provoke a mismatch. */
   protocol?: number
   /** A connection that has not authenticated by then is dropped. */
@@ -93,6 +97,7 @@ export class RuntimeServer {
       protocol: this.protocol,
       startedAt: this.startedAt,
       seq: this.options.log.lastSeq,
+      ...(this.options.install ? { install: this.options.install } : {}),
       clients: [...this.live].filter((c) => c.client).map((c) => ({ id: c.id, name: c.client!.name })),
     }
   }
@@ -210,6 +215,7 @@ export class RuntimeServer {
       version: this.options.version,
       seq: this.options.log.lastSeq,
       ...(this.options.instance ? { instance: this.options.instance } : {}),
+      ...(this.options.methods ? { methods: this.options.methods() } : {}),
     }
   }
 
