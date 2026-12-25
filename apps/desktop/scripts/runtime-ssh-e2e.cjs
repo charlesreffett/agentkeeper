@@ -1,150 +1,291 @@
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
+const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
 const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 // Run after pnpm build from apps/desktop, with the runtime lab up
-// (scripts/runtime-lab/lab.sh start). Connects the desktop to lab-alice over
-// SSH, runs a stub session through an approval, then switches back to Local.
+// (scripts/runtime-lab/lab.sh start). Drives this computer and two runtimes of
+// one lab account (its default profile and `work`) from a single window, so
+// both servers have the same paths, and starts sessions with the same raw id
+// on all three. Then drops one server mid-session.
 // --target=<host> picks another lab host; --shots=<dir> keeps screenshots.
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const target = arg('target') ?? 'lab-alice'
 const user = target.replace(/^lab-(sd-)?/, '')
 const shots = arg('shots')
-const sshConfig = path.resolve(__dirname, '../../../scripts/runtime-lab/.state/ssh_config')
+if (shots) fs.mkdirSync(shots, { recursive: true })
+const lab = process.env.AGENTKEEPER_LAB_NAME
+const sshConfig = path.resolve(__dirname, '../../../scripts/runtime-lab', lab && lab !== 'agentkeeper-lab' ? `.state-${lab}` : '.state', 'ssh_config')
 assert(fs.existsSync(sshConfig), `no lab ssh_config at ${sshConfig}; run lab.sh start first`)
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-ssh-e2e-'))
-// The desktop runs plain `ssh`; this wrapper points it at the lab's config.
-const bin = path.join(profile, 'bin')
+// Short, because the app's sockets live in here and socket paths are limited to 104 bytes.
+const data = fs.realpathSync(fs.mkdtempSync('/tmp/ak-e2e-'))
+const ALPHA = 'Alpha'
+const BETA = 'Beta'
+// The desktop runs plain `ssh`. This wrapper points it at the lab's config, and
+// lets the script cut one connection: kill its process and refuse new ones.
+const bin = path.join(data, 'bin')
 fs.mkdirSync(bin)
-fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nexec /usr/bin/ssh -F '${sshConfig}' "$@"\n`, { mode: 0o755 })
+fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh
+case "$*" in *work*) name=${BETA} ;; *) name=${ALPHA} ;; esac
+if [ -e '${data}'/cut-$name ]; then echo "e2e: $name is cut off" >&2; exit 255; fi
+echo $$ >> '${data}'/$name.pids
+exec /usr/bin/ssh -F '${sshConfig}' "$@"
+`, { mode: 0o755 })
+const cutFile = (name) => path.join(data, `cut-${name}`)
+function cut(name) {
+  fs.writeFileSync(cutFile(name), '')
+  for (const pid of fs.readFileSync(path.join(data, `${name}.pids`), 'utf8').trim().split('\n')) {
+    try { process.kill(Number(pid), 'SIGKILL') } catch { /* Already gone. */ }
+  }
+}
+
+// Clones of one repository on both machines. The remote is never contacted.
+const REMOTE = 'https://git.invalid/lab/linked.git'
+const serverRoot = `agentkeeper-e2e-${path.basename(data).slice(-6)}`
+const serverProject = `/home/${user}/${serverRoot}/linked`
+const localProject = path.join(data, 'linked')
+const onServer = (command) => execFileSync('/usr/bin/ssh', ['-F', sshConfig, target, command], { encoding: 'utf8' })
+const makeRepo = (dir) => `git init -q "${dir}" && cd "${dir}" && git remote add origin ${REMOTE} && git -c user.name=e2e -c user.email=e2e@lab.invalid commit -q --allow-empty -m init`
 
 const freePort = () => new Promise((resolve) => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
 })
 
-async function waitFor(page, fn, arg, timeout = 30_000) {
+async function waitFor(page, what, fn, arg, timeout = 30_000) {
   const deadline = Date.now() + timeout
   let last
   while (Date.now() < deadline) {
     last = await page.evaluate(fn, arg).catch((error) => ({ error: String(error) }))
     if (last && !last.error) return last
-    await new Promise((r) => setTimeout(r, 250))
+    await new Promise((r) => setTimeout(r, 200))
   }
-  throw new Error(`timed out waiting; last value ${JSON.stringify(last)}`)
+  throw new Error(`timed out waiting for ${what}; last value ${JSON.stringify(last)}`)
 }
 
-async function freshPage(app) {
-  const page = await app.firstWindow()
-  await page.waitForLoadState('domcontentloaded')
-  await page.waitForFunction(() => !!window.agentkeeper, null, { timeout: 30_000 })
-  return page
-}
-
-async function main() {
+async function launch() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ELECTRON_') && !k.startsWith('npm_')))
   const app = await _electron.launch({
     executablePath: path.resolve(__dirname, '../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),
     args: [path.resolve(__dirname, '..')],
-    env: { ...env, PATH: `${bin}:${env.PATH}`, AGENTKEEPER_USER_DATA_DIR: profile, AGENTKEEPER_DEBUG_PORT: String(await freePort()) },
+    env: {
+      ...env,
+      PATH: `${bin}:${env.PATH}`,
+      AGENTKEEPER_USER_DATA_DIR: path.join(data, 'app'),
+      AGENTKEEPER_DEBUG_PORT: String(await freePort()),
+      AGENTKEEPER_STUB_HARNESS: '1',
+    },
     timeout: 60_000,
   })
-  const results = []
-  const pass = (name, detail) => { results.push(name); console.log(`PASS ${name} — ${detail}`) }
+  const page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  await page.waitForFunction(() => !!window.agentkeeper, null, { timeout: 30_000 })
+  return { app, page }
+}
+
+const connected = (page, label, timeout = 60_000) => waitFor(page, `${label} to connect`, async (name) =>
+  (await window.agentkeeper.runtime.list()).find((r) => (name ? r.label === name : r.kind === 'local') && r.state === 'connected') ?? null, label, timeout)
+
+async function main() {
+  execFileSync('/bin/sh', ['-c', makeRepo(localProject)])
+  onServer(makeRepo(serverProject))
+  let { app, page } = await launch()
+  let count = 0
+  const pass = (name, detail) => { count++; console.log(`PASS ${name} — ${detail}`) }
+  const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }) }
   try {
-    let page = await freshPage(app)
-    const local = await waitFor(page, async () => {
-      const info = await window.agentkeeper.runtime.info()
-      return info.state === 'connected' ? info : null
+    const local = await connected(page, null)
+    pass('local-runtime', `${local.label} (pid ${local.runtime.pid})`)
+
+    // A session on this computer has to live through everything that follows.
+    const localRef = await page.evaluate((p) => window.agentkeeper.projects.add(`local~${p}`).then((x) => x.path), localProject)
+    await page.evaluate(() => {
+      window.__sameWindow = true
+      window.__events = []
+      window.agentkeeper.sessions.onEvent((e) => window.__events.push(e))
     })
-    assert.equal(local.connection.kind, 'local')
-    pass('local-runtime', `${local.label} (${local.state})`)
+    const longRunning = await page.evaluate((projectPath) => window.agentkeeper.sessions.start({
+      projectPath, initialPrompt: 'slow slow one two three four five six seven', harnessId: 'stub', model: 'stub',
+    }), localRef)
 
-    void page.evaluate((t) => { window.agentkeeper.runtime.setConnection({ kind: 'ssh', target: t }).catch(() => {}) }, target).catch(() => {})
-    await page.waitForEvent('load', { timeout: 60_000 }).catch(() => {})
-    page = await freshPage(app)
-    const remote = await waitFor(page, async () => {
-      const info = await window.agentkeeper.runtime.info()
-      return info.state === 'connected' ? info : null
-    }, null, 60_000)
-    assert.equal(remote.connection.kind, 'ssh')
-    assert.match(remote.label, new RegExp(`^${user}@`), `label ${remote.label}`)
-    await page.getByTestId('runtime-pill').waitFor({ timeout: 15_000 })
-    pass('connect-over-ssh', `${remote.label} — pill shows "${(await page.getByTestId('runtime-pill').innerText()).trim()}"`)
-    if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, 'remote-shell.png') }) }
+    await page.evaluate(() => { location.hash = '#/settings/general' })
+    const addServer = async (name, fields) => {
+      await page.getByTestId('runtime-add').click()
+      for (const [field, value] of Object.entries({ name, ...fields })) await page.getByTestId(`runtime-${field}`).fill(value)
+      await page.getByTestId('runtime-save').click()
+    }
+    await addServer(ALPHA, { target })
+    await page.getByTestId('runtime-form').waitFor({ state: 'hidden', timeout: 15_000 })
+    await addServer(BETA, { target, profile: 'work' })
+    const alpha = await connected(page, ALPHA)
+    const beta = await connected(page, BETA)
+    const still = await connected(page, null)
+    assert.equal(still.runtime.pid, local.runtime.pid, 'adding servers restarted the local runtime')
+    assert.equal(await page.evaluate(() => window.__sameWindow), true, 'adding servers reloaded the window')
+    const chunks = await page.evaluate((id) => window.__events.filter((e) => e.sessionId === id).length, longRunning)
+    await waitFor(page, 'the local session to keep streaming', ({ id, n }) => window.__events.filter((e) => e.sessionId === id).length > n, { id: longRunning, n: chunks })
+    await page.locator('[data-testid=runtime-row][data-state=connected]').nth(2).waitFor()
+    await shot('servers')
+    pass('add-two-servers', `${alpha.id} and ${beta.id} next to ${local.label}; same local pid, same window, local session still streaming`)
 
-    const projectPath = `/home/${user}/src/demo`
-    await page.evaluate((p) => window.agentkeeper.projects.remove(p).catch(() => {}), projectPath)
-    const nativePicker = await page.evaluate(() => window.agentkeeper.projects.pickFolder().then(() => 'opened', (e) => e.message))
-    assert.match(nativePicker, /remote runtime/, `native folder picker should refuse while remote: ${nativePicker}`)
+    await addServer('Again', { target })
+    await page.getByTestId('runtime-form-error').waitFor({ timeout: 10_000 })
+    pass('duplicate-refused', (await page.getByTestId('runtime-form-error').innerText()).trim())
+    await page.getByTestId('runtime-form').getByRole('button', { name: 'Cancel' }).click()
 
-    // Add the project the way a user would: from a draft session's project picker.
+    // Add the project on Alpha the way a user would, from the project manager.
+    await page.evaluate(() => { location.hash = '#/sessions' })
     await page.getByRole('button', { name: 'New session' }).first().click()
     await page.getByTestId('launch-project').click()
-    await page.getByTestId('launch-new-project').click()
+    await page.getByTestId('launch-manage-projects').click()
+    await page.getByTestId('project-runtime').selectOption(alpha.id)
+    await page.getByTestId('project-open').click()
     const prompt = page.getByTestId('remote-folder-dialog')
     await prompt.waitFor({ timeout: 10_000 })
-    assert((await prompt.innerText()).includes(remote.label), 'prompt does not name the runtime')
+    assert((await prompt.innerText()).includes(ALPHA), 'prompt does not name the machine')
     await page.getByTestId('remote-folder-path').fill(`/home/${user}/does-not-exist`)
     await page.getByTestId('remote-folder-confirm').click()
-    const missing = (await page.getByTestId('remote-folder-error').innerText({ timeout: 10_000 })).trim()
-    assert.match(missing, /does not exist/, missing)
-    await page.getByTestId('remote-folder-path').fill('~/src/demo')
+    assert.match(await page.getByTestId('remote-folder-error').innerText({ timeout: 10_000 }), /does not exist/)
+    await page.getByTestId('remote-folder-path').fill(`~/${serverRoot}/linked`)
     await page.getByTestId('remote-folder-confirm').click()
     await prompt.waitFor({ state: 'hidden', timeout: 15_000 })
-    await waitFor(page, async (p) => (await window.agentkeeper.projects.list()).some((x) => x.path === p), projectPath)
-    await page.getByTestId('launch-project').filter({ hasText: 'demo' }).waitFor({ timeout: 10_000 })
-    if (shots) await page.screenshot({ path: path.join(shots, 'remote-project-added.png') })
-    pass('remote-project-from-draft', `"${missing}" for a missing path; ~/src/demo added as ${projectPath} and chosen for the draft; native picker refused`)
+    const alphaRef = `${alpha.id}~${serverProject}`
+    const betaRef = `${beta.id}~${serverProject}`
+    await waitFor(page, 'the project on Alpha', async ({ id, ref }) => (await window.agentkeeper.projects.list(id)).some((p) => p.path === ref), { id: alpha.id, ref: alphaRef })
+    assert(!(await page.evaluate((id) => window.agentkeeper.projects.list(id), beta.id)).some((p) => p.path === betaRef), 'project appeared on Beta too')
+    await page.evaluate((ref) => window.agentkeeper.projects.add(ref), betaRef)
+    await page.keyboard.press('Escape')
+    pass('same-path-on-two-servers', `${serverProject} added on ${ALPHA} from the UI, then on ${BETA}`)
 
-    await page.getByTestId('launch-project').click()
-    await page.getByTestId('launch-manage-projects').click()
-    await page.getByTestId('project-open').click()
-    await prompt.waitFor({ timeout: 10_000 })
-    await prompt.getByRole('button', { name: 'Cancel' }).click()
-    await prompt.waitFor({ state: 'hidden', timeout: 10_000 })
-    pass('manage-projects-from-draft', 'Manage projects opens from the draft picker and its Open button asks for a server path')
-    await page.mouse.click(5, 5)
-
+    // One entry for the three clones, and Run on picks the machine.
+    await page.reload()
+    await page.waitForFunction(() => !!window.agentkeeper)
     await page.evaluate(() => {
       window.__events = []
-      window.__approvals = []
       window.agentkeeper.sessions.onEvent((e) => window.__events.push(e))
-      window.agentkeeper.approvals.onChanged((e) => window.__approvals.push(e))
+      location.hash = '#/sessions'
     })
-    const sessionId = await page.evaluate((p) => window.agentkeeper.sessions.start({
-      projectPath: p, initialPrompt: 'please run approval', harnessId: 'stub', model: 'stub', permissionMode: 'ask',
-    }), projectPath)
-    const pending = await waitFor(page, async (id) => {
-      const list = await window.agentkeeper.approvals.list({ sessionLocalId: id })
-      return list.find((a) => a.status === 'pending') ?? null
-    }, sessionId)
-    const streamed = await page.evaluate((id) => window.__events.filter((e) => e.sessionId === id).length, sessionId)
-    assert(streamed > 0, 'no session events streamed before the approval')
-    pass('session-streams', `${streamed} events for ${sessionId} before the approval`)
+    // Opening Sessions already gives an empty draft.
+    await page.getByTestId('launch-project').click()
+    const entry = page.getByRole('dialog').getByRole('button').filter({ hasText: 'linked' })
+    await entry.first().waitFor({ timeout: 10_000 })
+    assert.equal(await entry.count(), 1, 'copies of one repository are separate projects')
+    await entry.click()
+    await page.getByTestId('launch-run-on').click()
+    assert.equal(await page.locator('[data-run-on]').count(), 3)
+    await shot('run-on')
+    await page.locator(`[data-run-on="${beta.id}"]`).click()
+    await page.waitForFunction((id) => decodeURIComponent(location.hash).includes(`${id}~`), beta.id, { timeout: 10_000 })
+    await page.getByTestId('launch-run-on').filter({ hasText: BETA }).waitFor({ timeout: 10_000 })
+    await page.getByTestId('launch-project').filter({ hasText: 'linked' }).waitFor({ timeout: 10_000 })
+    pass('run-on', `one linked project with three copies; the draft moved to ${BETA}`)
 
-    await page.evaluate((id) => window.agentkeeper.approvals.decide({ id, optionId: 'allow' }), pending.id)
-    await waitFor(page, ({ id, who }) => window.__events.some((e) => e.sessionId === id && JSON.stringify(e).includes(`whoami: ${who}`)), { id: sessionId, who: user })
-    const notified = await page.evaluate((id) => window.__approvals.filter((e) => e.sessionLocalId === id).length, sessionId)
-    pass('approval-round-trip', `${pending.request.command} allowed from the desktop; stub ran whoami as ${user}; ${notified} approvals.changed events`)
+    // The same raw id everywhere, all waiting for approval at once.
+    const raw = randomUUID()
+    const machines = [
+      { id: 'local', label: local.label, project: localRef, who: os.userInfo().username },
+      { id: alpha.id, label: ALPHA, project: alphaRef, who: user },
+      { id: beta.id, label: BETA, project: betaRef, who: user },
+    ]
+    const started = await page.evaluate(({ raw: id, list }) => Promise.all(list.map((m) => window.agentkeeper.sessions.start({
+      localId: `${m.id}~${id}`, projectPath: m.project, initialPrompt: `please run approval on ${m.label}`, harnessId: 'stub', model: 'stub', permissionMode: 'ask',
+    }))), { raw, list: machines })
+    assert.deepEqual(started, machines.map((m) => `${m.id}~${raw}`))
+    const pendingOn = (m) => waitFor(page, `an approval on ${m.label}`, async ({ id, sessionLocalId }) =>
+      (await window.agentkeeper.approvals.list(id, { sessionLocalId })).find((a) => a.status === 'pending') ?? null, { id: m.id, sessionLocalId: `${m.id}~${raw}` })
+    const approvals = await Promise.all(machines.map(pendingOn))
+    await page.getByRole('button', { name: /inbox/i }).first().click()
+    await page.waitForFunction(() => document.querySelectorAll('[role=dialog] article').length === 3, null, { timeout: 15_000 })
+    const inbox = await page.getByRole('dialog').innerText()
+    for (const m of machines) assert(inbox.includes(m.label), `Inbox does not name ${m.label}`)
+    await shot('inbox')
+    // Decide Beta's from the Inbox; the sessions with the same id must keep waiting.
+    await page.getByRole('dialog').getByRole('listitem').filter({ hasText: BETA }).getByRole('button', { name: 'Allow', exact: true }).click()
+    const answered = (m) => waitFor(page, `whoami from ${m.label}`, ({ id, who }) =>
+      window.__events.some((e) => e.sessionId === id && JSON.stringify(e).includes(`whoami: ${who}`)), { id: `${m.id}~${raw}`, who: m.who })
+    await answered(machines[2])
+    for (const m of machines.slice(0, 2)) assert.equal((await pendingOn(m)).status, 'pending')
+    await page.keyboard.press('Escape')
+    await page.evaluate((id) => window.agentkeeper.approvals.decide({ id, optionId: 'allow' }), approvals[0].id)
+    await answered(machines[0])
+    assert.equal((await pendingOn(machines[1])).id, approvals[1].id)
+    pass('same-raw-id-three-times', `session ${raw} on ${machines.map((m) => m.label).join(', ')}; each approval ran on its own machine`)
 
-    void page.evaluate(() => { window.agentkeeper.runtime.setConnection({ kind: 'local' }).catch(() => {}) }).catch(() => {})
-    await page.waitForEvent('load', { timeout: 60_000 }).catch(() => {})
-    page = await freshPage(app)
-    const back = await waitFor(page, async () => {
-      const info = await window.agentkeeper.runtime.info()
-      return info.state === 'connected' && info.connection.kind === 'local' ? info : null
-    }, null, 60_000)
-    assert.equal(await page.getByTestId('runtime-pill').count(), 0, 'runtime pill still shown on Local')
-    const localProjects = await page.evaluate(() => window.agentkeeper.projects.list())
-    assert(!JSON.stringify(localProjects).includes(projectPath), 'remote project leaked into the local runtime')
-    pass('switch-back-to-local', `${back.label} (${back.state}); remote project not in local registry`)
-    console.log(`\n${results.length} checks passed`)
+    const wrong = await page.evaluate((id) => window.agentkeeper.sessions.getByLocalId(id).then(() => null, (e) => e.message), raw)
+    assert(wrong, 'a raw id without a machine was accepted')
+    pass('raw-id-refused', wrong.replace(/^Error invoking remote method '[^']+': /, ''))
+
+    // Drop Alpha in the middle of a turn, with its approval still open.
+    const mid = await page.evaluate((list) => Promise.all(list.map((m) => window.agentkeeper.sessions.start({
+      projectPath: m.project, initialPrompt: 'slow one two three four', harnessId: 'stub', model: 'stub',
+    }))), machines.slice(1))
+    const seen = (id) => page.evaluate((s) => window.__events.filter((e) => e.sessionId === s).length, id)
+    for (const id of mid) await waitFor(page, `${id} to stream`, (s) => window.__events.filter((e) => e.sessionId === s).length > 3, id)
+    await page.evaluate((id) => { location.hash = `#/sessions/${encodeURIComponent(id)}` }, mid[0])
+    cut(ALPHA)
+    await waitFor(page, 'Alpha to be reported down', async (id) => (await window.agentkeeper.runtime.list()).find((r) => r.id === id)?.state !== 'connected', alpha.id)
+    await page.getByTestId('session-offline').waitFor({ timeout: 10_000 })
+    await page.locator(`[data-testid=session-row][data-session-id="${alpha.id}~${raw}"][data-offline]`).waitFor({ timeout: 10_000 })
+    assert.equal(await page.locator(`[data-testid=session-row][data-session-id="${beta.id}~${raw}"][data-offline]`).count(), 0)
+    assert.equal(await page.locator(`[data-testid=session-row][data-session-id="local~${raw}"][data-offline]`).count(), 0)
+    const known = await page.evaluate((id) => window.agentkeeper.projects.list(id), alpha.id)
+    assert(known.some((p) => p.path === alphaRef), 'the last known projects of Alpha are gone')
+    const refused = await page.evaluate((id) => window.agentkeeper.approvals.decide({ id, optionId: 'allow' }).then(() => null, (e) => e.message), approvals[1].id)
+    assert(refused, 'a decision for a disconnected machine was accepted')
+    const before = await seen(mid[1])
+    const lost = await seen(mid[0])
+    await new Promise((r) => setTimeout(r, 1500))
+    assert(await seen(mid[1]) > before, 'Beta stopped streaming when Alpha was cut')
+    assert.equal(await seen(mid[0]), lost, 'Alpha still streams')
+    const stillWorks = await page.evaluate((p) => window.agentkeeper.sessions.start({ projectPath: p, initialPrompt: 'hello', harnessId: 'stub', model: 'stub' }), betaRef)
+    await waitFor(page, 'a new session on Beta', (s) => window.__events.some((e) => e.sessionId === s && JSON.stringify(e).includes('hello')), stillWorks)
+    assert.equal((await connected(page, null)).runtime.pid, local.runtime.pid)
+    await shot('alpha-down')
+    pass('drop-one-mid-session', `${ALPHA} is marked disconnected and refuses changes ("${refused.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}"); ${BETA} kept streaming and started another session`)
+
+    fs.rmSync(cutFile(ALPHA))
+    await page.evaluate((id) => window.agentkeeper.runtime.reconnect(id), alpha.id)
+    await connected(page, ALPHA)
+    await page.getByTestId('session-offline').waitFor({ state: 'hidden', timeout: 10_000 })
+    await waitFor(page, 'missed events from Alpha', ({ id, n }) => window.__events.filter((e) => e.sessionId === id).length > n, { id: mid[0], n: lost })
+    await page.evaluate((id) => window.agentkeeper.approvals.decide({ id, optionId: 'allow' }), approvals[1].id)
+    await answered(machines[1])
+    pass('reconnect-catches-up', `${ALPHA} replayed the turn it kept running, and its approval was still there to allow`)
+
+    // Saved connections come back by themselves after a restart.
+    await app.close()
+    ;({ app, page } = await launch())
+    await Promise.all([connected(page, null), connected(page, ALPHA), connected(page, BETA)])
+    await page.evaluate(() => { location.hash = '#/sessions' })
+    // A project starts with its five most recent sessions.
+    await page.getByRole('button', { name: 'Show more' }).click()
+    for (const m of machines) await page.locator(`[data-testid=session-row][data-session-id="${m.id}~${raw}"]`).waitFor({ timeout: 15_000 })
+    pass('restart', 'both servers reconnected and all three sessions with the same id are listed')
+
+    await page.evaluate(() => { location.hash = '#/settings/general' })
+    await page.evaluate((ref) => window.agentkeeper.projects.remove(ref), alphaRef)
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.locator(`[data-runtime-id="${alpha.id}"]`).getByTestId('runtime-remove').click()
+    await page.locator(`[data-runtime-id="${alpha.id}"]`).waitFor({ state: 'detached', timeout: 15_000 })
+    await connected(page, BETA, 5_000)
+    await page.evaluate(() => { location.hash = '#/sessions' })
+    await page.locator(`[data-testid=session-row][data-session-id="${beta.id}~${raw}"]`).waitFor({ timeout: 15_000 })
+    assert.equal(await page.locator(`[data-testid=session-row][data-session-id^="${alpha.id}~"]`).count(), 0, 'sessions of the removed server are still listed')
+    pass('remove-one', `${ALPHA} and its sessions are gone; ${BETA} stayed connected`)
+    console.log(`\n${count} checks passed`)
+  } catch (error) {
+    await shot('failure')
+    throw error
   } finally {
+    await page.evaluate(async (project) => {
+      for (const r of await window.agentkeeper.runtime.list()) if (r.kind === 'ssh') await window.agentkeeper.projects.remove(`${r.id}~${project}`).catch(() => {})
+    }, serverProject).catch(() => {})
     await app.close().catch(() => {})
-    fs.rmSync(profile, { recursive: true, force: true })
+    onServer(`rm -rf ~/${serverRoot}`)
+    fs.rmSync(data, { recursive: true, force: true })
   }
 }
 

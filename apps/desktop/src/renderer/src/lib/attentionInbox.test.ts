@@ -56,6 +56,17 @@ describe('attention inbox', () => {
     expect(lookup('blocked')[0]?.reason).toBe('blocked')
   })
 
+  it('tells apart sessions with one raw id on two machines, and marks the one that is away', () => {
+    const items = attentionItems(
+      [session('local~a', 'running'), session('rt-aaaaaaaa~a', 'running', { offline: true })],
+      [{ ...approval, id: 'local~1', sessionLocalId: 'local~a' }, { ...approval, id: 'rt-aaaaaaaa~1', sessionLocalId: 'rt-aaaaaaaa~a' }],
+      [], new Map(),
+    )
+    expect(items.map(({ sessionId, offline, approvals }) => [sessionId, offline, approvals.map(({ id }) => id)])).toEqual([
+      ['local~a', false, ['local~1']], ['rt-aaaaaaaa~a', true, ['rt-aaaaaaaa~1']],
+    ])
+  })
+
   it('dismisses only the current update and never suppresses attention', () => {
     const dismissed = new Map([['review:a', 100], ['attention:a', 200], ['completed:b', 100]])
     expect(attentionItems([session('a', 'idle'), session('b', 'completed')], [], [], dismissed)).toEqual([])
