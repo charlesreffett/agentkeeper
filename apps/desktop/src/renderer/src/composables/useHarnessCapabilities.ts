@@ -1,3 +1,5 @@
+import type { MaybeRefOrGetter } from 'vue'
+import type { RuntimeId } from '@shared/runtime-identity'
 import type { HarnessCapabilities, HarnessPermissionMode } from '@shared/ipc-contract'
 import { t } from '@/i18n'
 import { useHarnessList, useActiveHarness } from './useHarness'
@@ -24,9 +26,9 @@ export function resolveModelSelectionState(
  *  active harness when no id is given. Capability lookups are optimistic while
  *  the list loads (undefined → treated as capable) so controls don't flicker
  *  disabled; the main-process backstop enforces the real constraint. */
-export function useHarnessCapabilities() {
-  const { data: harnesses } = useHarnessList()
-  const { data: active } = useActiveHarness()
+export function useHarnessCapabilities(runtimeId: MaybeRefOrGetter<RuntimeId>) {
+  const { data: harnesses } = useHarnessList(runtimeId)
+  const { data: active } = useActiveHarness(runtimeId)
 
   function capabilities(harnessId?: string): HarnessCapabilities | undefined {
     const id = harnessId ?? active.value?.id

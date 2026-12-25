@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { queryKeys } from '@/lib/queryKeys'
 import type { PullRequestFeedback, PullRequestSummary } from '@agentkeeper/sdk'
 
 export const feedbackComposers = new Map<string, (quote: string, task: string) => boolean>()
@@ -52,7 +53,7 @@ export function threadExcerpt(thread: PullRequestFeedback['threads'][number]) {
 
 export function feedbackQuery(link: Link) {
   return {
-    queryKey: ['pullRequestFeedback', link.provider, link.repo, link.number],
+    queryKey: queryKeys.pullRequests.feedback(link.provider, link.repo, link.number),
     queryFn: () => readPR(link),
     retry: false,
     staleTime: 60_000,

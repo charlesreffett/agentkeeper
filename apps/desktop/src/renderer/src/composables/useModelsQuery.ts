@@ -3,6 +3,7 @@ import { formatters, t } from '@/i18n'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
 import type { AvailableModel, RoleEffort } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 
 export type { AvailableModel }
 
@@ -56,33 +57,35 @@ export function findModelOption(models: ModelOption[], value?: string | null): M
   return models.find((model) => model.value === value || model.resolvedModel === value)
 }
 
-export function useModelsQuery(harnessId?: MaybeRefOrGetter<string | undefined>) {
+export function useModelsQuery(runtimeId: MaybeRefOrGetter<RuntimeId>, harnessId?: MaybeRefOrGetter<string | undefined>) {
   const queryClient = useQueryClient()
   const id = () => toValue(harnessId)
+  const runtime = () => toValue(runtimeId)
 
   const { data, isLoading } = useQuery({
-    queryKey: computed(() => queryKeys.models.list(id())),
-    queryFn: () => window.agentkeeper.models.list(id()),
+    queryKey: computed(() => queryKeys.models.list(runtime(), id())),
+    queryFn: () => window.agentkeeper.models.list(runtime(), id()),
     staleTime: MODEL_STALE_TIME,
   })
 
   let stopSnapshotListener: (() => void) | undefined
   onMounted(() => {
-    stopSnapshotListener = window.agentkeeper.models.onChanged((snapshot) => {
+    stopSnapshotListener = window.agentkeeper.models.onChanged((snapshot, source) => {
+      if (source !== runtime()) return
       const currentId = id()
-      const current = queryClient.getQueryData<{ harnessId: string }>(queryKeys.models.list(currentId))
+      const current = queryClient.getQueryData<{ harnessId: string }>(queryKeys.models.list(runtime(), currentId))
       if (snapshot.harnessId === currentId || current?.harnessId === snapshot.harnessId) {
-        queryClient.setQueryData(queryKeys.models.list(currentId), snapshot)
+        queryClient.setQueryData(queryKeys.models.list(runtime(), currentId), snapshot)
       }
-      queryClient.setQueryData(queryKeys.models.list(snapshot.harnessId), snapshot)
+      queryClient.setQueryData(queryKeys.models.list(runtime(), snapshot.harnessId), snapshot)
     })
   })
   onUnmounted(() => stopSnapshotListener?.())
 
   const { mutate: refresh, isPending: isRefreshing } = useMutation({
-    mutationFn: () => window.agentkeeper.models.refresh(id()),
+    mutationFn: () => window.agentkeeper.models.refresh(runtime(), id()),
     onSuccess: (result) => {
-      queryClient.setQueryData(queryKeys.models.list(id()), result)
+      queryClient.setQueryData(queryKeys.models.list(runtime(), id()), result)
     },
   })
 

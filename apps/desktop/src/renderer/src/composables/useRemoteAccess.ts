@@ -25,7 +25,7 @@ export function useRemoteEndpoint(client: RemoteClient) {
       // Plain copy: reactive objects can't cross IPC.
       window.agentkeeper.remote.configure(client, JSON.parse(JSON.stringify(next)) as RemoteEndpointSettings),
     onSuccess: (next) => queryClient.setQueryData(queryKeys.remote.state(), next),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings.app() }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings.client() }),
   })
   return {
     settings: computed(() => (client === 'mobile' ? settings.value?.mobileServer : settings.value?.mcpEndpoint)),

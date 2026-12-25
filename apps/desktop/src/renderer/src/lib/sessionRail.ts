@@ -151,7 +151,7 @@ export interface SessionRail {
 }
 
 /** Sessions deleted while the app was closed leave entries behind; the oldest go first. */
-export const MAX_RAILS = 200
+export const MAX_RAILS = 400
 
 export const RAIL_WIDTH = { default: 0.42, min: 0, max: 1, step: 0.02 } as const
 

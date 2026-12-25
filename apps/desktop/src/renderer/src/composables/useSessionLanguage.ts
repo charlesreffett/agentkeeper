@@ -1,16 +1,18 @@
-import { computed } from 'vue'
+import { computed, type MaybeRefOrGetter } from 'vue'
 import { LOCALE_DEFINITIONS, type LocaleId } from '@shared/i18n/locales'
 import { resolveResponseLanguage, sessionSpeechLocale, type ResponseLanguage } from '@shared/session-language'
 import type { SessionControlOption } from '@/components/SessionControlPicker.vue'
-import { useSettingsQuery } from '@/composables/useSettingsQuery'
+import type { RuntimeId } from '@shared/runtime-identity'
+import { useRuntimeSettings, useSettingsQuery } from '@/composables/useSettingsQuery'
 import { i18nState, t } from '@/i18n'
 
-export function useSessionLanguage() {
+export function useSessionLanguage(runtimeId: MaybeRefOrGetter<RuntimeId>) {
   const { settings } = useSettingsQuery()
+  const { settings: runtimeSettings } = useRuntimeSettings(runtimeId)
 
   /** What a session launched now would get. */
   const defaultLanguage = computed<ResponseLanguage>(() =>
-    resolveResponseLanguage(undefined, settings.value?.defaultSessionLanguage ?? 'app', settings.value?.locale ?? 'en'))
+    resolveResponseLanguage(undefined, runtimeSettings.value?.defaultSessionLanguage ?? 'app', settings.value?.locale ?? 'en'))
 
   // Endonyms, as in the app-language picker, so each speaker finds their own.
   const languageOptions = computed<SessionControlOption[]>(() => [

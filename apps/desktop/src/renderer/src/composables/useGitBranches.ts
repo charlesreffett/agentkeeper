@@ -1,6 +1,8 @@
 import { computed, onScopeDispose, unref, watch, type MaybeRef } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
+import { useRuntimeSettings } from '@/composables/useSettingsQuery'
+import { LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { queryKeys } from '@/lib/queryKeys'
 import type { SwitchBranchOptions, SwitchResult } from '@shared/ipc-contract'
 import { t } from '@/i18n'
@@ -109,10 +111,8 @@ export function useGitBranches(projectPath: MaybeRef<string | null | undefined>)
     await setPinnedMutation.mutateAsync(next)
   }
 
-  const { data: appSettings } = useQuery({
-    queryKey: queryKeys.settings.app(),
-    queryFn: () => window.agentkeeper.settings.get(),
-  })
+  const runtimeId = computed(() => (path.value ? runtimeOf(path.value) : LOCAL_RUNTIME_ID))
+  const { settings } = useRuntimeSettings(runtimeId)
 
   /**
    * Switch with the full soft-reject UX: dirty → toast with "Switch anyway"
@@ -120,7 +120,7 @@ export function useGitBranches(projectPath: MaybeRef<string | null | undefined>)
    * git-error → error toasts. Resolves true when the switch landed.
    */
   async function switchBranchInteractive(name: string, opts?: SwitchBranchOptions): Promise<boolean> {
-    const allowDirty = opts?.allowDirty || appSettings.value?.gitSwitchWithoutSoftReject === true
+    const allowDirty = opts?.allowDirty || settings.value?.gitSwitchWithoutSoftReject === true
     const result = await switchMutation.mutateAsync({ name, opts: allowDirty ? { allowDirty: true } : undefined })
     return handleSwitchResult(result, name)
   }

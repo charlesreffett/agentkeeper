@@ -1,117 +1,140 @@
+import type { DiffSource } from '@shared/diffs'
+import { isRuntimeRef, runtimeOf, type RuntimeId } from '@shared/runtime-identity'
+
+/**
+ * Starts with the runtime that owns the data, so `[runtimeId]` matches
+ * everything of one runtime. The ref stays whole after it. A query without an
+ * entity yet is disabled and shares the `none` key.
+ */
+function of(ref: string | null | undefined, ...rest: readonly unknown[]) {
+  return [ref && isRuntimeRef(ref) ? runtimeOf(ref) : 'none', ...rest] as const
+}
+
+// Data the desktop itself owns.
+const client = 'client'
+
 export const queryKeys = {
-  workflows: { overview: (path: string) => ['workflows', path] as const },
-  reviewNotes: { list: (session: string) => ['reviewNotes', session] as const },
+  runtime: { all: (runtimeId: RuntimeId) => [runtimeId] as const },
+  workflows: { overview: (path: string) => of(path, 'workflows', path) },
+  reviewNotes: { list: (session: string) => of(session, 'reviewNotes', session) },
   diffs: {
-    all: () => ['diffs'] as const,
-    source: (worktree: string, source: import('@shared/diffs').DiffSource) => ['diffs', worktree, 'source', source] as const,
-    turns: (worktree: string) => ['diffs', worktree, 'turns'] as const,
-    commits: (worktree: string) => ['diffs', worktree, 'commits'] as const,
+    all: (worktree: string) => of(worktree, 'diffs', worktree),
+    source: (worktree: string, source: DiffSource) => of(worktree, 'diffs', worktree, 'source', source),
+    turns: (worktree: string) => of(worktree, 'diffs', worktree, 'turns'),
+    commits: (worktree: string) => of(worktree, 'diffs', worktree, 'commits'),
   },
- voice:(...parts:string[])=>['voice',...parts] as const,
+  voice: (...parts: string[]) => [client, 'voice', ...parts] as const,
   pricing: {
-    table: () => ['pricing', 'table'] as const,
+    table: (runtimeId: RuntimeId) => [runtimeId, 'pricing', 'table'] as const,
   },
   models: {
-    list: (harnessId?: string) => ['models', 'list', harnessId ?? ''] as const,
-  },
-  runtime: {
-    info: () => ['runtime', 'info'] as const,
+    all: (runtimeId: RuntimeId) => [runtimeId, 'models'] as const,
+    list: (runtimeId: RuntimeId, harnessId?: string) => [runtimeId, 'models', 'list', harnessId ?? ''] as const,
   },
   settings: {
-    all: () => ['settings'] as const,
-    app: () => ['settings', 'app'] as const,
-    secrets: () => ['settings', 'secrets'] as const,
+    client: () => [client, 'settings', 'app'] as const,
+    runtime: (runtimeId: RuntimeId) => [runtimeId, 'settings'] as const,
   },
   agencies: {
-    list: (projectPath?: string | null) => ['agencies', 'list', projectPath ?? null] as const,
+    list: (scope: string) => of(scope, 'agencies', 'list', scope),
+    union: (runtimeId: RuntimeId, paths: string) => [runtimeId, 'agencies', 'union', paths] as const,
   },
   roles: {
-    list: (projectPath?: string | null) => ['roles', 'list', projectPath ?? null] as const,
+    list: (scope: string) => of(scope, 'roles', 'list', scope),
+    union: (runtimeId: RuntimeId, paths: string) => [runtimeId, 'roles', 'union', paths] as const,
+  },
+  skills: {
+    all: (runtimeId: RuntimeId) => [runtimeId, 'skills'] as const,
+    union: (runtimeId: RuntimeId, paths: string) => [runtimeId, 'skills', 'union', paths] as const,
+  },
+  commands: {
+    all: (runtimeId: RuntimeId) => [runtimeId, 'commands'] as const,
+    union: (runtimeId: RuntimeId, paths: string) => [runtimeId, 'commands', 'union', paths] as const,
   },
   projects: {
-    list: () => ['projects', 'list'] as const,
-    focused: () => ['projects', 'focused'] as const,
-    pinnedBranches: (projectPath: string) => ['projects', 'pinnedBranches', projectPath] as const,
+    list: (runtimeId: RuntimeId) => [runtimeId, 'projects', 'list'] as const,
+    pinnedBranches: (projectPath: string) => of(projectPath, 'projects', 'pinnedBranches', projectPath),
   },
   files: {
-    content: (rootPath: string, path: string) => ['files', 'content', rootPath, path] as const,
-    search: (rootPath: string, query: string) => ['files', 'search', rootPath, query] as const,
+    content: (rootPath: string, path: string) => of(rootPath, 'files', 'content', rootPath, path),
+    search: (rootPath: string, query: string) => of(rootPath, 'files', 'search', rootPath, query),
   },
   git: {
-    isRepo: (projectPath: string) => ['git', 'isRepo', projectPath] as const,
-    branches: (projectPath: string) => ['git', 'branches', projectPath] as const,
+    isRepo: (projectPath: string) => of(projectPath, 'git', 'isRepo', projectPath),
+    branches: (projectPath: string) => of(projectPath, 'git', 'branches', projectPath),
   },
   sessions: {
-    assignmentActivity: (parentId: string | undefined) => ['sessions', 'assignmentActivity', parentId] as const,
-    search: (query: string, ids: string[]) => ['sessions', 'search', query, ids] as const,
-    persisted: (projectPath: string | null) => ['sessions', 'persisted', projectPath] as const,
-    historical: (projectPath: string | null) => ['sessions', 'historical', projectPath] as const,
-    trackedSdkIds: (projectPath: string | null) => ['sessions', 'trackedSdkIds', projectPath] as const,
-    transcript: (projectPath: string | null, sdkSessionId: string) =>
-      ['sessions', 'transcript', projectPath, sdkSessionId] as const,
-    subagent: (agentLocalId: string, toolUseId: string) => ['sessions', 'subagent', agentLocalId, toolUseId] as const,
+    assignmentActivity: (parentId: string | undefined) => of(parentId, 'sessions', 'assignmentActivity', parentId),
+    /** Reads transcripts already loaded from every runtime. */
+    search: (query: string, ids: string[]) => [client, 'sessions', 'search', query, ids] as const,
+    persisted: (scope: string) => of(scope, 'sessions', 'persisted', scope),
+    historical: (scope: string) => of(scope, 'sessions', 'historical', scope),
+    trackedSdkIds: (scope: string) => of(scope, 'sessions', 'trackedSdkIds', scope),
+    subagent: (agentLocalId: string, toolUseId: string) => of(agentLocalId, 'sessions', 'subagent', agentLocalId, toolUseId),
   },
   stats: {
-    all: () => ['stats', 'all'] as const,
+    all: (runtimeId: RuntimeId) => [runtimeId, 'stats', 'all'] as const,
   },
   usage: {
-    all: () => ['usage'] as const,
-    summary: (request: { rangeDays: number; groupBy: string; projectPath: string | null }) =>
-      ['usage', 'summary', request.rangeDays, request.groupBy, request.projectPath] as const,
-    scan: () => ['usage', 'scan'] as const,
-    retention: () => ['usage', 'retention'] as const,
-    limits: () => ['usage', 'limits'] as const,
-    modelDetail: (r: { harnessId: string; model: string; rangeDays: number; projectPath: string | null }) =>
-      ['usage', 'modelDetail', r.harnessId, r.model, r.rangeDays, r.projectPath] as const,
+    all: (runtimeId: RuntimeId) => [runtimeId, 'usage'] as const,
+    summary: (runtimeId: RuntimeId, request: { rangeDays: number; groupBy: string; projectPath: string | null }) =>
+      [runtimeId, 'usage', 'summary', request.rangeDays, request.groupBy, request.projectPath] as const,
+    retention: (runtimeId: RuntimeId) => [runtimeId, 'usage', 'retention'] as const,
+    limits: (runtimeId: RuntimeId) => [runtimeId, 'usage', 'limits'] as const,
+    modelDetail: (runtimeId: RuntimeId, r: { harnessId: string; model: string; rangeDays: number; projectPath: string | null }) =>
+      [runtimeId, 'usage', 'modelDetail', r.harnessId, r.model, r.rangeDays, r.projectPath] as const,
   },
   plugins: {
-    all: ['plugins'] as const,
-    list: () => ['plugins', 'list'] as const,
-    updates: () => ['plugins', 'updates'] as const,
+    all: [client, 'plugins'] as const,
+    list: () => [client, 'plugins', 'list'] as const,
+    updates: () => [client, 'plugins', 'updates'] as const,
   },
   updates: {
-    app: () => ['updates', 'app'] as const,
-    harnesses: () => ['updates', 'harnesses'] as const,
+    app: () => [client, 'updates', 'app'] as const,
+    harnesses: (runtimeId: RuntimeId) => [runtimeId, 'updates', 'harnesses'] as const,
   },
   harness: {
-    list: () => ['harness', 'list'] as const,
-    active: () => ['harness', 'active'] as const,
-    auth: () => ['harness', 'auth'] as const,
+    all: (runtimeId: RuntimeId) => [runtimeId, 'harness'] as const,
+    list: (runtimeId: RuntimeId) => [runtimeId, 'harness', 'list'] as const,
+    active: (runtimeId: RuntimeId) => [runtimeId, 'harness', 'active'] as const,
+    auth: (runtimeId: RuntimeId) => [runtimeId, 'harness', 'auth'] as const,
   },
   plans: {
-    jobs: (projectPath: string, planId: string) => ['plans', 'jobs', projectPath, planId] as const,
-    linked: (projectPath: string, sessionLocalId: string) => ['plans', 'linked', projectPath, sessionLocalId] as const,
+    union: (runtimeId: RuntimeId, paths: string) => [runtimeId, 'plans', 'union', paths] as const,
+    jobs: (projectPath: string, planId: string) => of(projectPath, 'plans', 'jobs', projectPath, planId),
+    linked: (projectPath: string, sessionLocalId: string) => of(projectPath, 'plans', 'linked', projectPath, sessionLocalId),
   },
   worktrees: {
-    diffStat: (worktreePath: string) => ['worktrees', 'diffStat', worktreePath] as const,
+    diffStat: (worktreePath: string) => of(worktreePath, 'worktrees', 'diffStat', worktreePath),
   },
   workItems: {
-    detail: (sourceId: string, itemId: string) => ['workItems', 'detail', sourceId, itemId] as const,
+    detail: (sourceId: string, itemId: string) => [client, 'workItems', 'detail', sourceId, itemId] as const,
   },
   policy: {
-    all: () => ['policy'] as const,
-    file: (scope: 'global' | 'project', projectPath: string | null) => ['policy', 'file', scope, projectPath] as const,
+    all: (runtimeId: RuntimeId) => [runtimeId, 'policy'] as const,
+    file: (scope: 'global' | 'project', target: string) => of(target, 'policy', 'file', scope, target),
   },
   projectActions: {
-    all: () => ['projectActions'] as const,
-    state: (projectPath: string | null) => ['projectActions', 'state', projectPath] as const,
-    runs: (worktreePath: string | null) => ['projectActions', 'runs', worktreePath] as const,
+    state: (projectPath: string | null) => of(projectPath, 'projectActions', 'state', projectPath),
+    runs: (worktreePath: string | null) => of(worktreePath, 'projectActions', 'runs', worktreePath),
   },
   remote: {
-    all: () => ['remote'] as const,
-    state: () => ['remote', 'state'] as const,
-    tokens: () => ['remote', 'tokens'] as const,
-    audit: () => ['remote', 'audit'] as const,
+    all: () => [client, 'remote'] as const,
+    state: () => [client, 'remote', 'state'] as const,
+    tokens: () => [client, 'remote', 'tokens'] as const,
+    audit: () => [client, 'remote', 'audit'] as const,
   },
   browser: {
-    tabs: (sessionLocalId: string) => ['browser', 'tabs', sessionLocalId] as const,
+    tabs: (sessionLocalId: string) => [client, 'browser', 'tabs', sessionLocalId] as const,
   },
   approvals: {
-    all: () => ['approvals'] as const,
-    pending: () => ['approvals', 'pending'] as const,
+    pending: (runtimeId: RuntimeId) => [runtimeId, 'approvals', 'pending'] as const,
   },
   progress: {
-    all: () => ['progress'] as const,
-    session: (sessionLocalId: string) => ['progress', 'session', sessionLocalId] as const,
+    session: (sessionLocalId: string) => of(sessionLocalId, 'progress', 'session', sessionLocalId),
+  },
+  pullRequests: {
+    open: (provider?: string, repo?: string) => [client, 'openPullRequests', provider, repo] as const,
+    feedback: (provider: string, repo: string, number: number) => [client, 'pullRequestFeedback', provider, repo, number] as const,
   },
 }

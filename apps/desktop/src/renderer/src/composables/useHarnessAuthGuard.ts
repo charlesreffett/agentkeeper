@@ -1,14 +1,15 @@
 import { ref } from 'vue'
 import type { HarnessAuthInfo } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
 
 export function useHarnessAuthGuard() {
   const authType = ref<string | null>(null)
   const needsApiKey = ref(false)
 
-  async function checkAuth(): Promise<string> {
+  async function checkAuth(runtimeId: RuntimeId): Promise<string> {
     const [active, states] = await Promise.all([
-      window.agentkeeper.harness.getActive(),
-      window.agentkeeper.harness.auth(),
+      window.agentkeeper.harness.getActive(runtimeId),
+      window.agentkeeper.harness.auth(runtimeId),
     ])
     const state: HarnessAuthInfo | undefined = states.find((candidate) => candidate.id === active.id)
     const type = state?.type ?? 'unknown'

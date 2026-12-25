@@ -1,5 +1,6 @@
 import { inject, provide, type InjectionKey } from 'vue'
 import { isGeneralProject } from '@shared/ipc-contract'
+import { displayPath } from '@shared/runtime-identity'
 import { parseFileTarget, pathWithin, type FileTarget } from '@/lib/filePath'
 
 const ROOT: InjectionKey<() => string | null | undefined> = Symbol('file link root')
@@ -15,7 +16,7 @@ export function useFileLinks() {
   function locate(target: FileTarget | null): FileTarget | null {
     const base = root()
     if (!target || !base || isGeneralProject(base)) return null
-    const path = pathWithin(base, target.path)
+    const path = pathWithin(displayPath(base), target.path)
     return path ? { ...target, path } : null
   }
 

@@ -48,7 +48,8 @@ export function rawOf(value: RuntimeRef): string {
 }
 
 /** For text shown to people; accepts paths that never had a prefix, such as ones in a transcript. */
-export function displayPath(value: string): string {
+export function displayPath(value: string | null | undefined): string {
+  if (!value) return ''
   return isRuntimeRef(value) ? rawOf(value) : value
 }
 

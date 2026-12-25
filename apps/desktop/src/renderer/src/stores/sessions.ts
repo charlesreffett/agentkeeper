@@ -30,6 +30,8 @@ import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
 import { player } from '@/voice/player'
 import { stripSessionNote, type ResponseLanguage } from '@shared/session-language'
+import { displayPath, LOCAL_RUNTIME_ID, rawOf, runtimeOf, runtimeRef, scopeRef, type RuntimeId } from '@shared/runtime-identity'
+import { useRuntimesStore } from './runtimes'
 
 /** Renderer-only configuration captured while a session is still a draft. */
 export interface DraftSessionConfig {
@@ -88,6 +90,10 @@ function cryptoRandomId(): string {
     return crypto.randomUUID()
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function newSessionRef(runtimeId: RuntimeId): string {
+  return runtimeRef(runtimeId, cryptoRandomId())
 }
 
 const LOCAL_INITIAL_USER_PREFIX = 'local-initial-user:'
@@ -189,6 +195,7 @@ async function triggerSessionNotification(sessionLocalId: string, title: string,
 }
 
 export const useSessionStore = defineStore('sessions', () => {
+  const runtimes = useRuntimesStore()
 
   // Per-session token/cost accumulator — keyed by sessionLocalId.
   const sessionTokens = reactive<Record<string, TokenStats>>({})
@@ -205,11 +212,13 @@ export const useSessionStore = defineStore('sessions', () => {
   // Real-time output token estimate built from content_block_delta text chunks.
   const sessionOutputEstimates = reactive<Record<string, number>>({})
 
-  // Bootstrap per-session stats from SQLite. First run: export localStorage keys
-  // to main (one-time migration), then always use SQLite going forward.
-  void (async () => {
-    try {
-      // One-time migration: export localStorage stok/sturn/srun to SQLite
+  function saveStats(sessionId: string, tokens: number, costUsd: number, turns: number, inProgress: number) {
+    // A server that just dropped keeps its own totals; the next load picks them up.
+    void window.agentkeeper.stats.upsert(sessionId, tokens, costUsd, turns, inProgress).catch(() => {})
+  }
+
+  // One-time migration: export localStorage stok/sturn/srun to the local runtime's SQLite
+  async function importLegacyStats() {
       const alreadyImported = localStorage.getItem('agentkeeper:statsImported')
       if (!alreadyImported) {
         const toImport: Array<{
@@ -229,11 +238,11 @@ export const useSessionStore = defineStore('sessions', () => {
             const costUsd = typeof data['costUsd'] === 'number' ? data['costUsd'] : 0
             const turnRaw = localStorage.getItem(`agentkeeper:sturn:${id}`)
             const turnCount = turnRaw !== null ? parseInt(turnRaw, 10) : 0
-            toImport.push({ sessionLocalId: id, totalTokens: tokens, totalCostUsd: costUsd, turnCount: isNaN(turnCount) ? 0 : turnCount, inProgressTokens: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, inputCostUsd: 0, outputCostUsd: 0, cacheReadCostUsd: 0, cacheCreationCostUsd: 0 })
+            toImport.push({ sessionLocalId: runtimeRef(LOCAL_RUNTIME_ID, id), totalTokens: tokens, totalCostUsd: costUsd, turnCount: isNaN(turnCount) ? 0 : turnCount, inProgressTokens: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, inputCostUsd: 0, outputCostUsd: 0, cacheReadCostUsd: 0, cacheCreationCostUsd: 0 })
           } catch { /* ignore corrupt entries */ }
         }
         if (toImport.length > 0) {
-          await window.agentkeeper.stats.importLegacy(toImport)
+          await window.agentkeeper.stats.importLegacy(LOCAL_RUNTIME_ID, toImport)
         }
         for (const key of Object.keys(localStorage)) {
           if (key.startsWith('agentkeeper:stok:') || key.startsWith('agentkeeper:sturn:') || key.startsWith('agentkeeper:srun:')) {
@@ -243,9 +252,14 @@ export const useSessionStore = defineStore('sessions', () => {
         localStorage.setItem('agentkeeper:statsImported', '1')
       }
 
+  }
+
+  async function loadStats(runtimeId: RuntimeId) {
+    try {
+      if (runtimeId === LOCAL_RUNTIME_ID) await importLegacyStats()
       const rows = await queryClient.fetchQuery({
-        queryKey: queryKeys.stats.all(),
-        queryFn: () => window.agentkeeper.stats.getAll(),
+        queryKey: queryKeys.stats.all(runtimeId),
+        queryFn: () => window.agentkeeper.stats.getAll(runtimeId),
         staleTime: 60_000,
       })
       for (const row of rows) {
@@ -267,11 +281,16 @@ export const useSessionStore = defineStore('sessions', () => {
         if (row.inProgressTokens > 0) sessionRunTokens[row.sessionLocalId] = row.inProgressTokens
       }
     } catch { /* non-fatal — UI will populate once onStats fires */ }
-  })()
+  }
+
+  function notificationTitle(s: LiveSession): string {
+    return [s.title ?? displayPath(s.localId), runtimes.machineOf(s.localId)].filter(Boolean).join(' · ')
+  }
 
   // Authoritative counts pushed from main at the end of each query turn.
-  const activeAgentCount = ref(0)
-  const runningSessionCount = ref(0)
+  const countsByRuntime = reactive<Record<RuntimeId, { agents: number; sessions: number }>>({})
+  const activeAgentCount = computed(() => Object.values(countsByRuntime).reduce((sum, c) => sum + c.agents, 0))
+  const runningSessionCount = computed(() => Object.values(countsByRuntime).reduce((sum, c) => sum + c.sessions, 0))
 
   // reactive() dict so sub-property mutations trigger updates
   const sessions = reactive<Record<string, LiveSession>>({})
@@ -315,9 +334,12 @@ export const useSessionStore = defineStore('sessions', () => {
     await window.agentkeeper.sessions.continueAfterUsageLimit(agentLocalId)
   }
 
-  void window.agentkeeper.sessions.listUsageLimitHolds().then((holds) => {
+  async function loadUsageLimitHolds(runtimeId: RuntimeId) {
+    const holds = await window.agentkeeper.sessions.listUsageLimitHolds(runtimeId).catch(() => null)
+    if (!holds) return
+    for (const id of Object.keys(usageLimitHolds)) if (runtimeOf(id) === runtimeId) delete usageLimitHolds[id]
     for (const hold of holds) usageLimitHolds[hold.agentLocalId] = hold
-  }).catch(() => {})
+  }
 
   // Buffer for status/event payloads that arrive before the session is
   // registered in the store.
@@ -382,15 +404,17 @@ export const useSessionStore = defineStore('sessions', () => {
 
   async function start(
     params: StartSessionParams & {
+      projectPath: string
       branch?: string | null
       roleName?: string | null
     },
   ): Promise<string> {
     const plain = plainParams(params) as StartSessionParams & {
+      projectPath: string
       branch?: string | null
       roleName?: string | null
     }
-    const localId = plain.localId ?? cryptoRandomId()
+    const localId = plain.localId ?? newSessionRef(runtimeOf(plain.projectPath))
     const now = Date.now()
 
     sessions[localId] = {
@@ -549,7 +573,8 @@ export const useSessionStore = defineStore('sessions', () => {
     delete sessionTurns[id]
     delete sessionRunTokens[id]
     delete sessionOutputEstimates[id]
-    void window.agentkeeper.drafts.clear(id)
+    unsavedDrafts.delete(id)
+    void window.agentkeeper.drafts.clear(id).catch(() => {})
     if (currentLiveId.value === id) currentLiveId.value = null
   }
 
@@ -766,7 +791,7 @@ export const useSessionStore = defineStore('sessions', () => {
       return existing.localId
     }
 
-    const localId = cryptoRandomId()
+    const localId = newSessionRef(runtimeOf(summary.id))
     sessions[localId] = {
       localId,
       projectPath,
@@ -833,7 +858,7 @@ export const useSessionStore = defineStore('sessions', () => {
     model: string
     effort: RoleEffort
   }): Promise<string> {
-    const localId = cryptoRandomId()
+    const localId = newSessionRef(runtimeOf(params.sdkSessionId))
     const now = Date.now()
     sessions[localId] = {
       localId,
@@ -906,6 +931,8 @@ export const useSessionStore = defineStore('sessions', () => {
 
   function createOrFocusDraft(params: {
     forkPrompt?: string
+    /** Where the session will run; the project's own runtime when it has one. */
+    runtimeId: RuntimeId
     projectPath: string | null
     defaultModel: string
     defaultEffort: RoleEffort
@@ -914,7 +941,7 @@ export const useSessionStore = defineStore('sessions', () => {
     defaultMcpServerIds?: string[]
   }): string {
     const existing = Object.values(sessions).find(
-      (s) => !params.forkPrompt && s.isDraft && s.projectPath === params.projectPath,
+      (s) => !params.forkPrompt && s.isDraft && s.projectPath === params.projectPath && runtimeOf(s.localId) === params.runtimeId,
     )
     if (existing) {
       // An untouched branch is only a snapshot of the checkout at the time the
@@ -927,7 +954,7 @@ export const useSessionStore = defineStore('sessions', () => {
       currentLiveId.value = existing.localId
       return existing.localId
     }
-    const localId = cryptoRandomId()
+    const localId = newSessionRef(params.runtimeId)
     sessions[localId] = {
       localId,
       projectPath: params.projectPath,
@@ -986,18 +1013,56 @@ export const useSessionStore = defineStore('sessions', () => {
     return localId
   }
 
-  /** Re-point a draft at a different project context. Context is a per-session
-   *  choice now, so retargeting a not-yet-started draft mutates it in place
-   *  rather than spawning a new one. Worktree branch resets since it was scoped
-   *  to the old project. */
-  function retargetDraft(localId: string, projectPath: string | null): void {
+  /**
+   * Points a draft at another project. On the same runtime the draft stays the
+   * same session. Another runtime needs a session of its own, so the draft's
+   * text moves to a new one with that runtime's defaults. Returns the session
+   * to show.
+   */
+  function retargetDraft(
+    localId: string,
+    target: { runtimeId: RuntimeId; projectPath: string | null },
+    defaults: { model: string; harnessId?: string; effort: RoleEffort; useWorktree: boolean },
+  ): string {
     const s = sessions[localId]
-    if (!s || !s.isDraft) return
-    s.projectPath = projectPath
+    if (!s || !s.isDraft) return localId
+    if (runtimeOf(localId) !== target.runtimeId) {
+      const next = createOrFocusDraft({
+        ...target,
+        defaultModel: defaults.model,
+        defaultHarnessId: defaults.harnessId,
+        defaultEffort: defaults.effort,
+        defaultUseWorktree: defaults.useWorktree && !isGeneralProject(target.projectPath),
+      })
+      const moved = sessions[next]!
+      if (s.draftMessage || s.draftAttachments.length) setDraftMessage(next, s.draftMessage, [...s.draftAttachments])
+      moved.responseLanguage = s.responseLanguage
+      if (moved.draftConfig && s.draftConfig) moved.draftConfig.interactionMode = s.draftConfig.interactionMode
+      dismiss(localId)
+      currentLiveId.value = next
+      return next
+    }
+    s.projectPath = target.projectPath
     if (s.draftConfig) {
       s.draftConfig.branch = ''
       s.draftConfig.branchTouched = false
-      if (isGeneralProject(projectPath)) s.draftConfig.useWorktree = false
+      if (isGeneralProject(target.projectPath)) s.draftConfig.useWorktree = false
+    }
+    return localId
+  }
+
+  // Text typed while a server is away is kept here and saved when it returns.
+  const unsavedDrafts = new Set<string>()
+
+  async function saveDraft(localId: string): Promise<void> {
+    const s = sessions[localId]
+    if (!s) return
+    try {
+      // The attachments of a reactive session cannot cross the IPC boundary as they are.
+      await window.agentkeeper.drafts.set(localId, s.draftMessage, s.draftAttachments.map((attachment) => ({ ...toRaw(attachment) })))
+      unsavedDrafts.delete(localId)
+    } catch {
+      unsavedDrafts.add(localId)
     }
   }
 
@@ -1006,7 +1071,7 @@ export const useSessionStore = defineStore('sessions', () => {
     if (!s) return
     s.draftMessage = text
     s.draftAttachments = attachments
-    void window.agentkeeper.drafts.set(localId, text, attachments)
+    void saveDraft(localId)
   }
 
   /**
@@ -1037,7 +1102,7 @@ export const useSessionStore = defineStore('sessions', () => {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 36) || 'session'
-    const branchRequest = `agentkeeper/${localId.slice(0, 8)}-${branchSlug}`
+    const branchRequest = `agentkeeper/${rawOf(localId).slice(0, 8)}-${branchSlug}`
 
     // Branch browsing is draft-only state. Mutate the checkout only when the
     // user actually launches, and leave the draft intact on every soft reject.
@@ -1057,7 +1122,7 @@ export const useSessionStore = defineStore('sessions', () => {
       const agency = ctx.agencies.find((a) => `${a.scope}:${a.id}` === cfg.agencyKey)
       if (!agency) throw new Error(t('sessions.store.agencyNotFound'))
       const instance = await window.agentkeeper.agencies.start({
-        projectPath,
+        projectPath: scopeRef(runtimeOf(localId), projectPath),
         agencyId: agency.id,
         agencyScope: agency.scope,
         initialPrompt: trimmedPrompt,
@@ -1071,7 +1136,8 @@ export const useSessionStore = defineStore('sessions', () => {
         ...(draft.responseLanguage ? { responseLanguage: draft.responseLanguage } : {}),
       })
       delete sessions[localId]
-      void window.agentkeeper.drafts.clear(localId)
+      unsavedDrafts.delete(localId)
+      void window.agentkeeper.drafts.clear(localId).catch(() => {})
       for (const s of instance.sessions) {
         registerExternal({
           localId: s.localId,
@@ -1331,7 +1397,7 @@ export const useSessionStore = defineStore('sessions', () => {
           const inputTokens = (startUsage?.['input_tokens'] as number | undefined) ?? 0
           if (inputTokens > 0) {
             sessionRunTokens[agentKey] = (sessionRunTokens[agentKey] ?? 0) + inputTokens
-            void window.agentkeeper.stats.upsert(
+            saveStats(
               sessionId,
               sessionTokens[sessionId]?.tokens ?? 0,
               sessionTokens[sessionId]?.costUsd ?? 0,
@@ -1348,7 +1414,7 @@ export const useSessionStore = defineStore('sessions', () => {
           if (outputTokens > 0) {
             sessionRunTokens[agentKey] = (sessionRunTokens[agentKey] ?? 0) + outputTokens
           }
-          void window.agentkeeper.stats.upsert(
+          saveStats(
             sessionId,
             sessionTokens[sessionId]?.tokens ?? 0,
             sessionTokens[sessionId]?.costUsd ?? 0,
@@ -1505,7 +1571,7 @@ export const useSessionStore = defineStore('sessions', () => {
         )
         if (hasAskUser && s.status !== 'blocked') {
           s.status = 'blocked'
-          void triggerSessionNotification(s.localId, s.title ?? s.localId, true)
+          void triggerSessionNotification(s.localId, notificationTitle(s), true)
         }
       }
     } else {
@@ -1517,9 +1583,8 @@ export const useSessionStore = defineStore('sessions', () => {
     }
   })
 
-  window.agentkeeper.sessions.onStats((stats) => {
-    activeAgentCount.value = stats.activeSessionCount
-    runningSessionCount.value = stats.runningSessionCount
+  window.agentkeeper.sessions.onStats((stats, runtimeId) => {
+    countsByRuntime[runtimeId] = { agents: stats.activeSessionCount, sessions: stats.runningSessionCount }
     const u = stats.turnUsage
     const tokens = u.inputTokens + u.outputTokens + u.cacheReadInputTokens + u.cacheCreationInputTokens
     const costUsd = u.totalCostUsd
@@ -1558,7 +1623,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
       sessionRunTokens[u.agentLocalId] = 0
       sessionOutputEstimates[u.agentLocalId] = 0
-      void window.agentkeeper.stats.upsert(
+      saveStats(
         u.sessionId,
         sessionTokens[u.sessionId]!.tokens,
         sessionTokens[u.sessionId]!.costUsd,
@@ -1635,7 +1700,7 @@ export const useSessionStore = defineStore('sessions', () => {
         sessionTokens[update.sessionId]!.tokens += partial
         sessionRunTokens[agentKey] = 0
         sessionOutputEstimates[agentKey] = 0
-        void window.agentkeeper.stats.upsert(
+        saveStats(
           update.sessionId,
           sessionTokens[update.sessionId]!.tokens,
           sessionTokens[update.sessionId]!.costUsd ?? 0,
@@ -1650,14 +1715,14 @@ export const useSessionStore = defineStore('sessions', () => {
 
       const newStatus = s.status
       if ((newStatus === 'blocked' || newStatus === 'error') && newStatus !== prevStatus) {
-        void triggerSessionNotification(s.localId, s.title ?? s.localId, true)
+        void triggerSessionNotification(s.localId, notificationTitle(s), true)
       }
       if (
         (newStatus === 'idle' || newStatus === 'completed') &&
         newStatus !== prevStatus &&
         prevStatus !== 'idle' && prevStatus !== 'completed'
       ) {
-        void triggerSessionNotification(s.localId, s.title ?? s.localId)
+        void triggerSessionNotification(s.localId, notificationTitle(s))
       }
     } else {
       const buf = ensureBuffer(update.sessionId)
@@ -1846,11 +1911,89 @@ export const useSessionStore = defineStore('sessions', () => {
     s.events.push(...removedEvents)
   }
 
+  /** Reads every transcript of a session again and keeps what streamed in meanwhile. */
+  async function reloadSession(localId: string): Promise<void> {
+    const [persisted, agentList] = await Promise.all([
+      window.agentkeeper.sessions.getByLocalId(localId),
+      window.agentkeeper.sessions.getAgents(localId),
+    ])
+    const s = sessions[localId]
+    if (!s) return
+    if (!persisted) {
+      // Opened from history and never continued, so the runtime has no row for it.
+      if (!s.historical) dismiss(localId)
+      return
+    }
+    s.agents = agentList
+    s.status = persisted.status
+    s.title = persisted.title
+    s.lastActivityAt = persisted.lastActivityAt
+    s.lastUserMessageAt = persisted.lastUserMessageAt
+    if (localId !== currentLiveId.value && !s.events.length) return
+    for (const agent of agentList) {
+      const seen = new Set((s.agentEvents[agent.localId] ?? []).map((event) => event.uuid))
+      const events = await readAgentEvents(agent, s.worktreePath ?? s.projectPath, window.agentkeeper.sessions.read)
+      if (!events.length) continue
+      const saved = new Set(events.map((event) => event.uuid))
+      const streamed = (s.agentEvents[agent.localId] ?? []).filter((event) => !seen.has(event.uuid) && !saved.has(event.uuid))
+      delete streamingPartials[agent.localId]
+      s.agentEvents[agent.localId] = [...events, ...streamed]
+    }
+    s.events = Object.values(s.agentEvents).flat().sort((a, b) => (a.timestamp ?? '').localeCompare(b.timestamp ?? ''))
+  }
+
+  /** `lostEvents` means the runtime could not replay what happened while it was away. */
+  async function catchUp(runtimeId: RuntimeId, lostEvents: boolean): Promise<void> {
+    const own = Object.values(sessions).filter((s) => runtimeOf(s.localId) === runtimeId)
+    for (const id of [...unsavedDrafts]) if (runtimeOf(id) === runtimeId) void saveDraft(id)
+    await Promise.all(own.filter((s) => !s.isDraft).map(async (s) => {
+      if (lostEvents) await reloadSession(s.localId)
+      else if (s.localId === currentLiveId.value) loadMissingTranscripts(s)
+      if (queuedBySession[s.localId]) await loadQueued(s.localId)
+    }).map((work) => work.catch(() => {})))
+  }
+
+  /** Drops the sessions of a connection that was removed or turned off. The server keeps them. */
+  function forgetRuntime(runtimeId: RuntimeId): void {
+    const gone = (id: string) => runtimeOf(id) === runtimeId
+    for (const records of [sessions, sessionTokens, agentTokens, sessionTurns, sessionRunTokens, sessionOutputEstimates,
+      agencyCapacities, usageLimitHolds, buffered, queuedBySession, streamingPartials] as Record<string, unknown>[]) {
+      for (const id of Object.keys(records)) if (gone(id)) delete records[id]
+    }
+    for (const id of [...unsavedDrafts]) if (gone(id)) unsavedDrafts.delete(id)
+    delete countsByRuntime[runtimeId]
+    if (currentLiveId.value && gone(currentLiveId.value)) currentLiveId.value = null
+  }
+
+  watch(() => runtimes.connected.map(({ id }) => id), (now, before = []) => {
+    for (const id of now) {
+      if (before.includes(id)) continue
+      void loadStats(id)
+      void loadUsageLimitHolds(id)
+    }
+  }, { immediate: true })
+  watch(() => runtimes.listed.map(({ id }) => id), (now, before) => {
+    for (const id of before) if (!now.includes(id)) forgetRuntime(id)
+  })
+  onScopeDispose(window.agentkeeper.runtime.onStatus(({ runtimeId, state }) => {
+    if (state === 'connected' || state === 'resynced') void catchUp(runtimeId, state === 'resynced')
+  }))
+
+  function loadMissingTranscripts(s: LiveSession): void {
+    for (const agent of s.agents) {
+      if ((agent.sdkSessionId || agent.transcriptHistory) && !s.agentEvents[agent.localId]?.length) {
+        void loadAgentTranscriptFromDisk(s.localId, agent.localId, s.projectPath, agent.sdkSessionId)
+      }
+    }
+  }
+
   watch(currentLiveId, () => {
     const nonEvictable = new Set(['running', 'starting', 'blocked'])
     for (const [id, s] of Object.entries(sessions)) {
       if (id === currentLiveId.value) continue
       if (nonEvictable.has(s.status)) continue
+      // An offline server could not send the transcript again.
+      if (runtimes.isRefOffline(id)) continue
       s.events = []
       for (const key of Object.keys(s.agentEvents)) {
         s.agentEvents[key] = []
@@ -1861,11 +2004,7 @@ export const useSessionStore = defineStore('sessions', () => {
     if (!id) return
     const s = sessions[id]
     if (!s) return
-    for (const agent of s.agents) {
-      if ((agent.sdkSessionId || agent.transcriptHistory) && !s.agentEvents[agent.localId]?.length) {
-        void loadAgentTranscriptFromDisk(id, agent.localId, s.projectPath, agent.sdkSessionId)
-      }
-    }
+    loadMissingTranscripts(s)
   })
 
   return {

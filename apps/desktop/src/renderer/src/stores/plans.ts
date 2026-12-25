@@ -12,9 +12,10 @@ export const usePlansStore = defineStore('plans', () => {
   async function _doLoad(projectPath: string): Promise<void> {
     loading.value = true
     try {
-      plans.value = await window.agentkeeper.plans.list(projectPath)
+      const loaded = await window.agentkeeper.plans.list(projectPath)
+      if (projectPath === _key) plans.value = loaded
     } finally {
-      loading.value = false
+      if (projectPath === _key) loading.value = false
     }
   }
 

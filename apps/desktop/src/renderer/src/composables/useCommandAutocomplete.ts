@@ -1,6 +1,7 @@
 import { ref, watch, computed } from 'vue'
 import type { Ref } from 'vue'
 import type { Invocable } from '@shared/ipc-contract'
+import type { ProjectScope } from '@shared/runtime-identity'
 
 const LEADING_NAME = /^\/(\S+)[ \t]+$/
 
@@ -14,7 +15,7 @@ function matches(item: Invocable, prefix: string): boolean {
 
 export function useCommandAutocomplete(
   text: Ref<string>,
-  projectPath: Ref<string>,
+  scope: Ref<ProjectScope | null>,
   harnessId: Ref<string | null | undefined>,
 ) {
   const allItems = ref<Invocable[]>([])
@@ -23,15 +24,15 @@ export function useCommandAutocomplete(
 
   async function load() {
     const harness = harnessId.value
-    if (!harness) { allItems.value = []; return }
+    if (!harness || !scope.value) { allItems.value = []; return }
     try {
-      allItems.value = await window.agentkeeper.commands.listInvocables(projectPath.value || null, harness)
+      allItems.value = await window.agentkeeper.commands.listInvocables(scope.value, harness)
     } catch {
       allItems.value = []
     }
   }
 
-  watch([projectPath, harnessId], () => { void load() }, { immediate: true })
+  watch([scope, harnessId], () => { void load() }, { immediate: true })
 
   const slashPrefix = computed<string | null>(() => {
     const v = text.value
