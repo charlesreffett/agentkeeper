@@ -1,6 +1,8 @@
 import {
+  BridgeFailedError,
   dialStdioBridge,
   RuntimeClient,
+  RuntimePermanentError,
   type BridgeReady,
   type LoggedEvent,
   type RuntimeConnectionState,
@@ -21,6 +23,8 @@ export interface SshRuntimeOptions {
   onStatus: (status: RuntimeStatus) => void
   /** Test seam: the program to run instead of the system `ssh`. */
   sshCommand?: string
+  /** Test seam. */
+  backoff?: { initialMs: number; maxMs: number }
 }
 
 /**
@@ -34,6 +38,7 @@ export function sshArgs(connection: SshConnection, environmentsRoot?: string): s
   return [
     '-T',
     '-o', 'BatchMode=yes',
+    '-o', 'ConnectTimeout=30',
     '-o', 'ServerAliveInterval=15',
     '-o', 'ServerAliveCountMax=3',
     // A disposable environment trusts its pinned key only, never the user's known_hosts.
@@ -47,12 +52,41 @@ export function sshArgs(connection: SshConnection, environmentsRoot?: string): s
   ]
 }
 
+const HOST_KEY = /Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED/i
+const AUTH = /Permission denied \([\w,-]+\)|Too many authentication failures|No supported authentication methods/i
+const NOT_INSTALLED = /command not found|not found$|No such file or directory/im
+
+/**
+ * Tells failures only a person can fix from outages. A missing command stops
+ * the retries only on a first connection: later it means an install is being
+ * replaced, and the command is about to come back.
+ */
+export function classifySshFailure(error: unknown, connectedBefore: boolean): unknown {
+  if (!(error instanceof BridgeFailedError) || error.code !== 'exited') return error
+  if (error.exitCode === 255) {
+    if (HOST_KEY.test(error.message)) return new RuntimePermanentError(error.message, 'host-key')
+    if (AUTH.test(error.message)) return new RuntimePermanentError(error.message, 'auth')
+  }
+  if (error.exitCode === 127 && NOT_INSTALLED.test(error.message) && !connectedBefore) return new RuntimePermanentError(error.message, 'not-installed')
+  return error
+}
+
+// A booting environment can refuse the key, or lack its home folder, for a moment.
+const ENVIRONMENT_REFUSALS = 6
+// Unlike a server, an environment may be gone for good. With the backoff below
+// this is 10 to 20 minutes; counting attempts leaves out time spent asleep.
+const ENVIRONMENT_ATTEMPTS = 25
+
 /** A runtime on another machine (or another account), reached through `ssh … agentkeeperd connect --stdio`. */
 export class SshRuntime {
   readonly client: RuntimeClient
   private connectedOnce = false
+  /** While start() waits, its caller reports the outcome. */
+  private starting = true
   private ready: BridgeReady | null = null
   private lastError: string | null = null
+  private failedDials = 0
+  private refusals = 0
 
   constructor(private readonly options: SshRuntimeOptions) {
     this.client = new RuntimeClient({
@@ -62,7 +96,7 @@ export class SshRuntime {
           args: sshArgs(options.connection),
           timeoutMs: 60_000,
           onStderr: (line) => console.warn(`[runtime-ssh] ${line}`),
-        })
+        }).catch((error: unknown) => { throw this.classify(error) })
         this.ready = dialed.ready
         return dialed
       },
@@ -72,8 +106,9 @@ export class SshRuntime {
       onSnapshot: (snapshot, seq) => options.onSnapshot(snapshot as RuntimeSnapshot, seq, !this.connectedOnce),
       onStateChange: (state, detail) => this.onState(state, detail?.error),
       // A remote host that is down stays down for a while; don't hammer it.
-      backoff: { initialMs: 500, maxMs: 30_000 },
+      backoff: options.backoff ?? { initialMs: 500, maxMs: 30_000 },
       waitForConnectionMs: 30_000,
+      heartbeat: { intervalMs: 30_000, timeoutMs: 30_000 },
     })
   }
 
@@ -99,23 +134,44 @@ export class SshRuntime {
       this.lastError = error instanceof Error ? error.message : String(error)
       return false
     } finally {
+      this.starting = false
       clearTimeout(timer)
     }
+  }
+
+  retry(): void {
+    this.failedDials = 0
+    this.refusals = 0
+    this.client.reconnectNow()
   }
 
   async stop(): Promise<void> {
     this.client.stop()
   }
 
+  private classify(error: unknown): unknown {
+    const failure = classifySshFailure(error, this.connectedOnce)
+    if (!this.options.connection.environment) return failure
+    this.failedDials++
+    if (failure instanceof RuntimePermanentError) {
+      return failure.kind !== 'host-key' && ++this.refusals < ENVIRONMENT_REFUSALS ? error : failure
+    }
+    this.refusals = 0
+    return this.failedDials < ENVIRONMENT_ATTEMPTS ? failure : new RuntimePermanentError(error instanceof Error ? error.message : String(error), 'environment-stopped')
+  }
+
   private onState(state: RuntimeConnectionState, error?: Error): void {
     if (error) this.lastError = error.message
     if (state === 'connected') {
       this.lastError = null
-      if (this.connectedOnce) this.options.onStatus({ state: 'connected' })
       this.connectedOnce = true
+      this.failedDials = 0
+      this.refusals = 0
+      if (!this.starting) this.options.onStatus({ state: 'connected' })
     } else if (state === 'failed') {
-      this.options.onStatus({ state: 'failed', ...(error ? { error: error.message } : {}) })
-    } else if (state === 'disconnected' && this.connectedOnce) {
+      const failure = error instanceof RuntimePermanentError ? error.kind : undefined
+      this.options.onStatus({ state: 'failed', ...(error ? { error: error.message } : {}), ...(failure ? { failure } : {}) })
+    } else if (state === 'disconnected' && !this.starting) {
       this.options.onStatus({ state: 'reconnecting', ...(error ? { error: error.message } : {}) })
     }
   }

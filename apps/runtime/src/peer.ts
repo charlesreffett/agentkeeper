@@ -233,11 +233,34 @@ export class RpcPeer {
   }
 }
 
-/** Connects a peer to a socket; the peer closes when the socket does. */
-export function attachPeer(socket: Duplex, onClose?: (error?: Error) => void): RpcPeer {
+/**
+ * Connects a peer to a socket; the peer closes when the socket does. The end
+ * of the readable side counts as closed, because nothing can answer after it,
+ * and a stream that is already gone is reported on the next tick: its own
+ * `close` event may have fired before anyone listened.
+ */
+export function attachPeer(socket: Duplex, onClose?: (error?: Error) => void, onData?: () => void): RpcPeer {
   const decoder = new LineDecoder()
   const peer = new RpcPeer((frame) => { if (!socket.destroyed) socket.write(frame) })
+  let reported = false
+  const finish = (error?: Error) => {
+    if (reported) return
+    reported = true
+    peer.close(error?.message)
+    onClose?.(error)
+  }
+  socket.on('error', finish)
+  socket.on('close', () => finish())
+  socket.on('end', () => {
+    finish()
+    socket.destroy()
+  })
+  if (socket.destroyed || socket.readableEnded) {
+    process.nextTick(() => { finish(); socket.destroy() })
+    return peer
+  }
   socket.on('data', (chunk: Buffer) => {
+    onData?.()
     let lines: string[]
     try {
       lines = decoder.push(chunk)
@@ -248,14 +271,5 @@ export function attachPeer(socket: Duplex, onClose?: (error?: Error) => void): R
     }
     for (const line of lines) peer.receive(line)
   })
-  let reported = false
-  const finish = (error?: Error) => {
-    if (reported) return
-    reported = true
-    peer.close(error?.message)
-    onClose?.(error)
-  }
-  socket.on('error', finish)
-  socket.on('close', () => finish())
   return peer
 }

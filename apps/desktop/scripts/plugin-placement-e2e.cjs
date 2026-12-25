@@ -15,7 +15,8 @@ const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slic
 const target = arg('target') ?? 'lab-alice'
 const user = target.replace(/^lab-(sd-)?/, '')
 const shots = arg('shots')
-const sshConfig = path.resolve(__dirname, '../../../scripts/runtime-lab/.state/ssh_config')
+const lab = process.env.AGENTKEEPER_LAB_NAME
+const sshConfig = path.resolve(__dirname, '../../../scripts/runtime-lab', lab && lab !== 'agentkeeper-lab' ? `.state-${lab}` : '.state', 'ssh_config')
 assert(fs.existsSync(sshConfig), `no lab ssh_config at ${sshConfig}; run lab.sh start first`)
 const ssh = (command) => execFileSync('ssh', ['-F', sshConfig, target, command], { encoding: 'utf8' }).trim()
 

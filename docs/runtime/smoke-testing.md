@@ -73,13 +73,14 @@ the Include line.
 To use your own key instead, run `scripts/runtime-lab/lab.sh add-key ~/.ssh/id_ed25519.pub`
 and restart the lab.
 
+To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME=mine` and
+`AGENTKEEPER_LAB_PORT=2300` for `lab.sh`, `smoke.mjs`, and the e2e scripts. It uses
+containers `mine` and `mine-systemd` on ports 2300 and 2301. For the
+systemd variant, pass `--container mine-systemd --prefix lab-sd` to `smoke.mjs`.
+
 Other commands: `lab.sh stop [--systemd]`, and `lab.sh reset [--systemd]`,
 which also deletes the lab key and `known_hosts`. Rebuilding the image gives
 every user empty data.
-
-To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME` and
-`AGENTKEEPER_LAB_PORT` for every `lab.sh` command. The name is used for both the
-container and the image.
 
 ## 1. Automated smoke run
 
@@ -88,7 +89,9 @@ node scripts/runtime-lab/smoke.mjs
 node scripts/runtime-lab/smoke.mjs --container agentkeeper-lab-systemd --prefix lab-sd
 ```
 
-Expected: 16 `PASS` lines and `16/16 checks passed` for each variant. To run
+Expected: `24/24 checks passed` for the plain lab and `26/26` for the systemd lab.
+The upgrade checks leave the container on a newer version, so run `lab.sh start` again before
+repeating them. To run
 one check: `--only kill-9-reconnect-recovery`.
 
 | Check | What it proves |
@@ -109,6 +112,16 @@ one check: `--only kill-9-reconnect-recovery`.
 | secrets-encrypted-file | carol's secrets are in a 0600 encrypted file, and the value is not on disk in plaintext |
 | harness-folders-on-first-run | on erin's first run, the harness CLI the runtime starts (a fake `claude`) gets her normal umask, `~/.claude/projects` and `plugins` come out 0755, and a two-turn session works |
 | harness-folders-repaired | with those folders set to 0600, `status` warns with the `chmod` fix, and the next runtime start repairs them to 0700 and logs it |
+| client-reconnects | the desktop's SSH client comes back after a runtime SIGKILL, a killed ssh process, a graceful stop, and a frozen host followed by wake-up |
+| auth-failure-needs-retry | a refused login is tried once, reported as `auth`, and connects after a manual retry |
+| service-stop-start-reconnect | (systemd) stopping the units, stopping the runtime, and starting the socket again leaves the client connected |
+| handshake-lists-methods | the runtime reports its version and every method the desktop needs |
+| status-warns-when-outdated | `status` warns once the files under a running runtime were replaced |
+| upgrade-system-install | `upgrade` asks about open sessions, then moves every account to the new version, with a client reconnecting throughout |
+| reachable-after-logout | (systemd) a runtime started outside a login answers after logind removed the account's `/run/user` folder |
+| upgrade-rolls-back | a version that cannot start on real data is replaced by the old one, data intact |
+| upgrade-rejects-bad-archives | a truncated archive, a wrong checksum, and a user without write access change nothing |
+| upgrade-per-user-install | carol upgrades her own install without root |
 
 The desktop side has its own end-to-end script. Run it after `pnpm build`
 with the plain lab running:
@@ -117,8 +130,15 @@ with the plain lab running:
 cd apps/desktop && node scripts/runtime-ssh-e2e.cjs [--target=lab-bob] [--shots=/tmp/shots]
 ```
 
-Expected: `PASS` for local-runtime, connect-over-ssh, remote-project-path,
-session-streams, approval-round-trip, and switch-back-to-local.
+Expected: `PASS` for local-runtime, second-instance-names-owner,
+connect-over-ssh, remote-project-from-draft, manage-projects-from-draft,
+session-streams, approval-round-trip, reconnects-after-runtime-kill,
+auth-failure-retry, and switch-back-to-local.
+
+If you ran `smoke.mjs` on the plain lab first, run `agentkeeperd stop` as the
+target user before this script. The upgrade checks restart the runtime as root,
+which cannot read the user's environment in an unprivileged container, so the
+runtime comes back without the stub harness.
 
 Plugin placement has another one. It installs three small fixture plugins (`client`,
 `runtime`, and `both`), connects to the lab, and checks where each backend runs and where

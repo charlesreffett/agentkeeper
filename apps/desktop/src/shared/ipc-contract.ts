@@ -1837,11 +1837,15 @@ export interface ApprovalsChangedEvent {
 
 export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | 'resynced' | 'failed'
 
+/** Why the app stopped retrying: someone has to act before trying again helps. */
+export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
+
 /** Pushed to the renderer when the connection to the runtime changes. */
 export interface RuntimeStatus {
   state: RuntimeStatusState
   /** Set when the runtime crashed or could not be reached. */
   error?: string
+  failure?: RuntimeFailureKind
 }
 
 /** The runtime this desktop is driving, for the runtime status UI. */
@@ -1868,6 +1872,9 @@ export interface RuntimeConnectionInfo {
   label: string
   state: RuntimeStatusState | 'connecting'
   error?: string
+  failure?: RuntimeFailureKind
+  /** Set when the connected runtime is older than this app; `missing` is null when it is too old to say what it serves. */
+  outdated?: { appVersion: string; missing: string[] | null }
   runtime?: {
     owner: string
     host: string
@@ -2271,6 +2278,8 @@ export interface AgentKeeperApi {
     info: () => Promise<RuntimeConnectionInfo>
     /** Saves the connection and switches to it; resolves once connected or failed. */
     setConnection: (connection: RuntimeConnectionSetting) => Promise<RuntimeConnectionInfo>
+    /** Connects again now, after a failure or instead of waiting for the next automatic attempt. */
+    retry: () => Promise<void>
   }
   approvals: {
     list: (filter?: { sessionLocalId?: string }) => Promise<Approval[]>
@@ -2620,6 +2629,7 @@ export const IPC_CHANNELS = {
   runtimeStatus: 'runtime:status',
   runtimeInfo: 'runtime:info',
   runtimeSetConnection: 'runtime:set-connection',
+  runtimeRetry: 'runtime:retry',
   settingsChanged: 'settings:changed',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',

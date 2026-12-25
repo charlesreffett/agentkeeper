@@ -19,6 +19,8 @@ export interface StdioBridgeOptions {
   /** Starts this profile's runtime when none is running (service manager or a detached `run`). */
   start: () => Promise<void>
   startTimeoutMs?: number
+  /** Why this profile's runtime must not be started now, e.g. while its install is being replaced. */
+  hold?: () => string | null
 }
 
 function sleep(ms: number): Promise<void> {
@@ -47,6 +49,11 @@ async function reach(options: StdioBridgeOptions): Promise<Reached> {
   let started = false
   let activated: net.Socket | null = null
   while (Date.now() < deadline) {
+    const held = options.hold?.()
+    if (held) {
+      activated?.destroy()
+      throw Object.assign(new Error(held), { bridgeCode: 'upgrading' })
+    }
     const lock = readRuntimeLock(lockFile)
     if (lock) {
       let token: string | null = null
@@ -121,7 +128,10 @@ export async function runStdioBridge(options: StdioBridgeOptions): Promise<numbe
       return 5
     }
   }
-  const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()))
+  const closed = new Promise<void>((resolve) => {
+    if (socket.closed) resolve()
+    else socket.once('close', () => resolve())
+  })
   socket.off('data', onData)
   peer.close()
   const ready: BridgeReady = {
@@ -150,7 +160,7 @@ export interface StdioDialOptions {
 
 export class BridgeFailedError extends Error {
   override name = 'BridgeFailedError'
-  constructor(message: string, readonly code: BridgeError['code'] | 'exited' | 'timeout' | 'invalid') {
+  constructor(message: string, readonly code: BridgeError['code'] | 'exited' | 'timeout' | 'invalid', readonly exitCode: number | null = null) {
     super(message)
   }
 }
@@ -220,7 +230,7 @@ export function dialStdioBridge(options: StdioDialOptions): Promise<DialedRuntim
     child.once('error', (error) => settle(new BridgeFailedError(`Could not run ${options.command}: ${error.message}`, 'exited')))
     child.once('exit', (code, signal) => {
       const detail = stderr.slice(-5).join('\n') || `exit ${signal ?? code}`
-      settle(new BridgeFailedError(detail, 'exited'))
+      settle(new BridgeFailedError(detail, 'exited', code))
     })
   })
 }

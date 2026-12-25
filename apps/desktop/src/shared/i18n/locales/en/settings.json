@@ -703,6 +703,19 @@
     "stateReconnecting": "Reconnecting",
     "stateFailed": "Not connected",
     "invalidTarget": "Enter an SSH destination such as alice{'@'}server.",
-    "switchNote": "Switching reloads this window. Sessions keep running on the runtime you leave."
+    "switchNote": "Switching reloads this window. Sessions keep running on the runtime you leave.",
+    "retry": "Retry now",
+    "failures": {
+      "auth": "The server refused your SSH login. Load your key into the SSH agent or check the user name, then retry.",
+      "hostKey": "The server’s SSH host key is not trusted. Connect once in a terminal to check and accept it, then retry.",
+      "notInstalled": "agentkeeperd was not found on the server. Install it, or enter its full path below, then retry.",
+      "environmentStopped": "The environment stopped answering. It may be suspended or destroyed. Resume it, then retry, or connect to it again from Environments.",
+      "runtimeOlder": "This runtime is older than the app and cannot be used. Upgrade agentkeeperd on the server, then retry.",
+      "runtimeNewer": "This runtime is newer than the app. Update AgentKeeper, then retry."
+    },
+    "outdatedTitle": "This runtime is older than the app. Upgrade it.",
+    "outdatedDetail": "It runs agentkeeperd {version}; this app is {app}. Features it lacks show an error until you run “agentkeeperd upgrade” on the server.",
+    "outdatedMissing": "Missing features: {count}",
+    "outdatedFeature": "This runtime (agentkeeperd {version}) is older than the app and does not support this yet. Upgrade it, then try again."
   }
 }

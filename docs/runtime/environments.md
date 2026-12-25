@@ -184,6 +184,10 @@ and the CLI.
 it. The local runtime stops while the window is connected elsewhere, so running
 operations are interrupted and idle suspend pauses until you switch back.
 
+A lost connection is redialed for 10 to 20 minutes, which covers a resume. After
+that the window says the environment may be suspended or destroyed and waits for
+**Retry now**. Resuming can change the address, and then **Connect** is needed.
+
 SSH trusts only the host key from `create`. It is pinned in
 `<data>/environments/<id>/known_hosts`; your `~/.ssh/known_hosts` is neither
 read nor changed. Agent and X11 forwarding are off. The rest of your

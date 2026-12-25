@@ -21,8 +21,15 @@ export function useRuntimeConnection() {
     onSuccess: (next) => queryClient.setQueryData(queryKeys.runtime.info(), next),
   })
 
+  const { mutate: retry, isPending: retrying } = useMutation({
+    mutationFn: () => window.agentkeeper.runtime.retry(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.runtime.info() }),
+  })
+
   return {
     info,
+    retry,
+    retrying,
     isRemote: computed(() => info.value?.connection.kind === 'ssh'),
     setConnection,
     switching,

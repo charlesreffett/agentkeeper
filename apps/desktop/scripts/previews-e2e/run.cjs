@@ -16,7 +16,8 @@ const readline = require('node:readline')
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const shots = arg('shots')
 const PORT = Number(arg('port') ?? 5273)
-const sshConfig = path.resolve(__dirname, '../../../../scripts/runtime-lab/.state/ssh_config')
+const lab = process.env.AGENTKEEPER_LAB_NAME
+const sshConfig = path.resolve(__dirname, '../../../../scripts/runtime-lab', lab && lab !== 'agentkeeper-lab' ? `.state-${lab}` : '.state', 'ssh_config')
 assert(fs.existsSync(sshConfig), `no lab ssh_config at ${sshConfig}; run lab.sh start first`)
 const fixture = path.join(__dirname, 'dev-server.cjs')
 const project = '/home/alice/src/demo'

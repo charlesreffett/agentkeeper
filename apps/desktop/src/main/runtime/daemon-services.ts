@@ -23,7 +23,7 @@ import { resumeInterruptedCleanups } from '../task-cleanup'
 import { startUsageScanner, stopUsageScanner } from '../usage/scanner'
 import { workflowEngine } from '../workflows/runtime'
 import { reconcileAllWorktrees } from '../worktrees'
-import { CLIENT_CAPABILITIES, CLIENT_METHODS, INTERNAL_METHOD_PREFIX, type RuntimeModuleName } from '../../shared/runtime-protocol'
+import { CLIENT_CAPABILITIES, CLIENT_METHODS, INTERNAL_METHOD_PREFIX, internalMethod, type RuntimeModuleName } from '../../shared/runtime-protocol'
 import type { BrowserToolRequest } from '../../shared/browser-tools'
 import { browserAgentTools, setBrowserPort } from './browser-port'
 import { buildBrowserAgentTools } from './browser-agent-tools'
@@ -65,6 +65,13 @@ export function internalFunction(modules: ModuleTable, method: string): ((...arg
   return typeof target === 'function' && !/^class\b/.test(Function.prototype.toString.call(target))
     ? target as (...args: unknown[]) => unknown
     : null
+}
+
+/** Every `internal:` method internalFunction() resolves. */
+export function internalMethods(modules: ModuleTable): string[] {
+  return Object.entries(modules).flatMap(([name, module]) => Object.keys(module)
+    .map((fn) => internalMethod(name as RuntimeModuleName, fn))
+    .filter((method) => internalFunction(modules, method)))
 }
 
 const BROWSER_TOOL_TIMEOUT_MS = 120_000

@@ -2,9 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { useRuntimeConnection } from '@/composables/useRuntimeConnection'
+import { runtimeFailureText } from '@/lib/runtimeFailure'
 import { t } from '@/i18n'
 
-const { info, setConnection, switching, error } = useRuntimeConnection()
+const { info, retry, retrying, setConnection, switching, error } = useRuntimeConnection()
 
 const mode = ref<'local' | 'ssh'>('local')
 const target = ref('')
@@ -56,12 +57,21 @@ async function connect(): Promise<void> {
       <div v-if="info" class="flex items-start gap-3 px-4 py-3">
         <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="connected ? 'bg-emerald-500' : info.state === 'failed' ? 'bg-destructive' : 'bg-amber-500'" aria-hidden="true" />
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium" data-testid="runtime-connection-label">{{ t('settings.runtime.current', { label: info.label }) }}</span>
+          <span class="block text-sm font-medium" data-testid="runtime-connection-label">{{ info.state === 'connected' || info.state === 'resynced' ? t('settings.runtime.current', { label: info.label }) : info.label }}</span>
           <span class="mt-0.5 block text-xs text-muted-foreground">
             {{ stateLabel }}<template v-if="info.runtime"> · {{ t('settings.runtime.details', { owner: info.runtime.owner, host: info.runtime.host, profile: info.runtime.profile, version: info.runtime.version }) }}</template>
           </span>
+          <span v-if="info.failure" class="mt-1 block text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(info.failure) }}</span>
           <span v-if="errorText && !connected" class="mt-1 block break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ errorText }}</span>
+          <span v-if="info.outdated" class="mt-1 block text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
+            <span class="block font-medium">{{ t('settings.runtime.outdatedTitle') }}</span>
+            {{ t('settings.runtime.outdatedDetail', { version: info.runtime?.version ?? '?', app: info.outdated.appVersion }) }}
+            <template v-if="info.outdated.missing">{{ t('settings.runtime.outdatedMissing', { count: info.outdated.missing.length }) }}</template>
+          </span>
         </span>
+        <Button v-if="info.state === 'failed' || info.state === 'reconnecting'" size="sm" variant="outline" :disabled="retrying" data-testid="runtime-retry" @click="retry()">
+          {{ t('settings.runtime.retry') }}
+        </Button>
       </div>
       <fieldset class="space-y-3 px-4 py-3">
         <legend class="sr-only">{{ t('settings.runtime.title') }}</legend>

@@ -720,6 +720,7 @@ const api: AgentKeeperApi = {
     info: () => invoke(IPC_CHANNELS.runtimeInfo) as Promise<RuntimeConnectionInfo>,
     setConnection: (connection: RuntimeConnectionSetting) =>
       invoke(IPC_CHANNELS.runtimeSetConnection, connection) as Promise<RuntimeConnectionInfo>,
+    retry: () => invoke(IPC_CHANNELS.runtimeRetry) as Promise<void>,
   },
   approvals: {
     list: (filter?: { sessionLocalId?: string }) =>
