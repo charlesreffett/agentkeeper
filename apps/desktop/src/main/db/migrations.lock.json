@@ -158,6 +158,14 @@
       "checksum": "d9209b3b8683df5ad830c8d16b2063aeae3650d37862ab1fd4d02221bf6bbc4f",
       "file": "core-migrations/021_remote_devices.ts",
       "sha256": "2e2d0837ec20b7bc6558897593cb824b0d85c2599d949931a715fa5343fc1436"
+    },
+    {
+      "id": 22,
+      "name": "workflow-automation",
+      "epoch": 1,
+      "checksum": "bc229bb1da3b17c193fc1c8dbee2cd19a7781a6eb16487245d72657fda47683a",
+      "file": "core-migrations/022_workflow_automation.ts",
+      "sha256": "4e55eb961186df479a94c7a7d40c2c218deb92f5cfc5c7c1473ad3265908d341"
     }
   ],
   "bridges": [

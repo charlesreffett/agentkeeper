@@ -399,6 +399,12 @@ export const runtimeEventLogState = sqliteTable('runtime_event_log_state', {
   prunedThrough: integer('pruned_through').notNull(),
 })
 
+export const workflowAutomation = sqliteTable('workflow_automation', {
+  projectPath: text('project_path').notNull().references(() => projects.path, { onDelete: 'cascade' }),
+  workflowId: text('workflow_id').notNull(),
+  state: text('state').notNull(),
+}, (table) => [primaryKey({ columns: [table.projectPath, table.workflowId] })])
+
 export const workflowRuns = sqliteTable('workflow_runs', {
   id: text('id').primaryKey().notNull(),
   projectPath: text('project_path').notNull(),
