@@ -122,8 +122,15 @@ with the plain lab running:
 cd apps/desktop && node scripts/runtime-ssh-e2e.cjs [--target=lab-bob] [--shots=/tmp/shots]
 ```
 
-Expected: `PASS` for local-runtime, connect-over-ssh, remote-project-path,
-session-streams, approval-round-trip, and switch-back-to-local.
+Expected: `PASS` for local-runtime, second-instance-names-owner,
+connect-over-ssh, remote-project-from-draft, manage-projects-from-draft,
+session-streams, approval-round-trip, reconnects-after-runtime-kill,
+auth-failure-retry, and switch-back-to-local.
+
+If you ran `smoke.mjs` on the plain lab first, run `agentkeeperd stop` as the
+target user before this script. The upgrade checks restart the runtime as root,
+which cannot read the user's environment in an unprivileged container, so the
+runtime comes back without the stub harness.
 
 ## 2. Connect the desktop to alice
 

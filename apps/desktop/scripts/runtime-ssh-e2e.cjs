@@ -31,8 +31,9 @@ async function waitFor(page, fn, arg, timeout = 30_000) {
   const deadline = Date.now() + timeout
   let last
   while (Date.now() < deadline) {
-    last = await page.evaluate(fn, arg).catch((error) => ({ error: String(error) }))
-    if (last && !last.error) return last
+    let threw = false
+    last = await page.evaluate(fn, arg).catch((error) => { threw = true; return String(error) })
+    if (last && !threw) return last
     await new Promise((r) => setTimeout(r, 250))
   }
   throw new Error(`timed out waiting; last value ${JSON.stringify(last)}`)
