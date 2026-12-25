@@ -54,12 +54,13 @@ async function relay(target: string, socketPath: string, link: Link): Promise<vo
   cleanup.push(() => { server.close() })
 }
 
-async function connected(options: Partial<RuntimeClientOptions> = {}, link?: Link) {
+async function connected(options: Partial<RuntimeClientOptions> = {}, link?: Link, onForwardedTraffic?: () => void) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ak-fw-'))
   cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }))
   const socketPath = runtimeSocketPath(dir)
   const server = new RuntimeServer({
     token: 'secret', log: new EventLog({ capacity: 10 }), version: 'test', snapshot: () => ({}), call: (_method, params) => params,
+    ...(onForwardedTraffic ? { onForwardedTraffic } : {}),
   })
   await server.listen(socketPath)
   cleanup.push(() => server.close())
@@ -103,6 +104,18 @@ describe('port forwarding', () => {
     const stream = await forwarder.connect(port)
     stream.end('question')
     expect((await collect(stream)).toString()).toBe('got question')
+  })
+
+  it('reports traffic, but not an open port or an idle stream', async () => {
+    const { port } = await listen((socket) => socket.pipe(socket))
+    let traffic = 0
+    const { forwarder } = await connected({}, undefined, () => { traffic++ })
+    forwarder.open(port)
+    const stream = await forwarder.connect(port)
+    expect(traffic).toBe(0)
+    stream.end('ping')
+    expect((await collect(stream)).toString()).toBe('ping')
+    expect(traffic).toBe(2)
   })
 
   it('runs many streams at once', async () => {

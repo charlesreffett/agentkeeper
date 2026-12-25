@@ -18,7 +18,9 @@ export function environments(): EnvironmentManager {
   const { userData } = runtimePaths()
   const { version, packaged } = runtimeInfo()
   const root = environmentsDir(userData)
+  const minuteMs = packaged ? 0 : Number(process.env['AGENTKEEPER_ENVIRONMENT_MINUTE_MS'])
   manager = new EnvironmentManager({
+    ...(minuteMs ? { minuteMs } : {}),
     root,
     owner: ownerId(root),
     store: new EnvironmentStore(path.join(root, 'state.json')),

@@ -15,6 +15,11 @@ var AgentKeeperPluginModule = { default: {
       nodeAccess: typeof process === 'undefined' || !process.versions ? 'none' : 'process',
     }) })
     ctx.commands.register({ id: `${id}.remember`, label: 'Remember', handler: (args) => ctx.secrets.set('token', args.token) })
+    // Enough to recognize a secret without returning it.
+    ctx.commands.register({ id: `${id}.holds`, label: 'Holds', handler: async () => {
+      const token = await ctx.secrets.get('token')
+      return { length: token ? token.length : 0, tail: token ? token.slice(-3) : '', url: await ctx.storage.get('url'), inConfig: 'token' in ctx.config }
+    } })
     ctx.workItems.register({
       id,
       label: id,

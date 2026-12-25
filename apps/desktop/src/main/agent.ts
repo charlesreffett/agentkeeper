@@ -2207,6 +2207,18 @@ export function listLiveWorkspaceUsers(): Array<{
   return users
 }
 
+/** Sessions with an agent that works, waits for an answer or a background task, or continues once a usage limit resets. */
+export function workingSessions(): Set<string> {
+  const working = [...active.values()]
+    .filter((s) => ['starting', 'running', 'blocked'].includes(s.status) || s.backgroundParked || s.backgroundTaskIds.size > 0)
+    .map((s) => s.sessionLocalId)
+  return new Set([
+    ...working,
+    ...approvalBroker.listPending().map((approval) => approval.sessionLocalId),
+    ...usageLimitHolds.list().filter((hold) => hold.autoContinue).map((hold) => hold.sessionId),
+  ])
+}
+
 export function listActiveSessions(): Array<{
   id: string
   agentLocalId: string

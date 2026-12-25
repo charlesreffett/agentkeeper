@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ServerIcon } from '@/components/icons/app-icons'
 import { useRuntimesStore } from '@/stores/runtimes'
-import { t } from '@/i18n'
+import { runtimeOf } from '@shared/runtime-identity'
 
 /** `of` is any ref on the machine: a session, a project or a scope. */
 const props = defineProps<{ of: string | null | undefined }>()
@@ -10,7 +10,7 @@ const props = defineProps<{ of: string | null | undefined }>()
 const runtimes = useRuntimesStore()
 const machine = computed(() => runtimes.machineOf(props.of))
 const offline = computed(() => runtimes.isRefOffline(props.of))
-const text = computed(() => (offline.value ? t('shell.machine.offline', { machine: machine.value ?? '' }) : machine.value ?? ''))
+const text = computed(() => (props.of && machine.value ? runtimes.describe(runtimeOf(props.of)) : ''))
 </script>
 
 <template>

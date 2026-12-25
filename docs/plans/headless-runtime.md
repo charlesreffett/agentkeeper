@@ -165,8 +165,20 @@ desktop connects to the result over SSH, beside its other machines.
   its `RuntimeId` is derived from those too, so browser profiles, tabs, and
   drafts follow the environment and not whichever machine has its address.
   `syncEnvironments()` turns the connection off when a suspend or destroy
-  starts and removes it once the environment is destroyed, both on
-  `environments.changed` and when the managing runtime connects.
+  starts, turns it on again when that failed and the machine is still up, and
+  removes it once the environment is destroyed, both on `environments.changed`
+  and when the managing runtime connects. `SavedRuntimeConnection.paused` says
+  that AgentKeeper turned it off, not the user: `stopping` or `suspended`. Only
+  `connectEnvironment()`, which a person starts, resumes a suspended one. At
+  startup an environment is dialed after its manager was asked about it, or
+  when the manager cannot be reached.
+- **Idle suspend.** `environments/last-use.ts` runs in every runtime and records
+  the last use: events of agents, terminals, and project actions, forwarded data
+  (`onForwardedTraffic` of `RuntimeServer`), and the channels in
+  `PERSON_CHANNEL_KEYS`. Add a channel there when only a person can cause the
+  call. Reading makes no such call, so the session view reports it with
+  `runtime.reportUse()`. `internal:environmentService.activity` answers with
+  `idleForMs`, and the manager compares it with the recipe's setting.
 - **Trust.** Recipes are part of the project trust hash. Configs without
   environments keep their old hash.
 - **State.** `<data>/environments/state.json`, atomic, with a revision. No
@@ -175,9 +187,10 @@ desktop connects to the result over SSH, beside its other machines.
 Gaps:
 
 - The server package is not shipped with the app or downloaded.
-- An environment does not suspend by itself while a desktop is connected to it,
-  because a connected client counts as activity.
-- A suspend or destroy that fails leaves the connection off until **Connect**.
+- An agent that starts in the moment between the idle check and the recipe's
+  suspend command is suspended with the machine.
+- Reading a session on a phone does not count as use. Neither does work in the
+  user's own SSH login.
 - Providers other than local Docker are untested sketches. Windows is untested.
 
 ## Phase 0: what landed
@@ -678,13 +691,20 @@ action, and remote tabs do not use the system proxy for other sites.
   local runtime.
 - **Secrets.** `createPluginSecrets` stores entries as `plugin:<id>:<key>` in
   `SecretsBackend` and moves the old per-plugin keychain services over.
+- **Setup on a server.** A setting's `kind` says whether it is plain, machine-specific, or
+  secret. `plugin-settings-copy.ts` offers a server only the plain ones it lacks.
+  Secret settings go through `plugins.setSecret` to one machine's `SecretsBackend`, and
+  `PluginRecord.setup` reports what is missing without values. See
+  [Setting up a plugin on another machine](../plugins.md#setting-up-a-plugin-on-another-machine).
 - **Events and work items.** The runtime publishes `plugin.ui` and `plugin.event` as
   transient topics. Its work-item registry asks its own plugins first, then the
   client's through `client.workItems`.
 
 ### Remaining gaps
 
-- Settings, storage, and secrets are not copied when a plugin is installed on a server.
+- Plugin storage, such as Jira's project mappings, is not copied to a server, by design.
+- A manifest cannot declare a program it needs, so a missing CLI shows up only when the
+  plugin uses it.
 - With no user namespaces, as in most containers, a server relies on the Node lockdown.
 - Packages are identified by SHA-256 only. Publisher signatures do not exist yet.
 - Phone clients do not show plugin views. Paired devices cannot call plugin methods:
@@ -783,10 +803,19 @@ invalidates everything from one runtime and nothing else.
   runtime they meant, so each is kept for the local runtime and for the saved
   server (`renderer/lib/runtimeStorage.ts`).
 
+### Project remotes
+
+Copies of a project on several machines are linked by their Git remotes. Each
+runtime reads them again when it starts and when a client asks for its project
+list, at most every 30 seconds and always after answering
+(`main/project-remotes.ts`). A folder that is missing or that Git cannot read keeps
+its saved remotes. Changes go out as the event topic `projects.changed`
+(`window.agentkeeper.projects.onChanged`). URLs are saved without credentials.
+
 ### Remaining gaps
 
-- **Existing projects on other git hosts.** The runtime now records remotes on
-  any host, but a project added earlier has none until it is added again.
+- **Project remotes** changed in a terminal show up after a window gets focus or
+  lists projects, up to 30 seconds later, not at once.
 - **Daily usage** of machines in different time zones is put on the day it
   mostly covers.
 - **Desktop plugins** see this computer's projects only.

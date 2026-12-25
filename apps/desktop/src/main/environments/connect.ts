@@ -14,7 +14,8 @@ import { ensureLoginKey, environmentsDir, pinHostKey, pinnedHostKey } from './ss
 // Desktop side. The environment authorizes this computer's own key at
 // creation, and this computer keeps its own pin, so it connects directly even
 // when the runtime that manages the environment is on another machine.
-const service = (runtimeId: RuntimeId) => runtimeModule<typeof EnvironmentService>('environmentService', runtimeId)
+type Service = typeof EnvironmentService & { used(): void }
+const service = (runtimeId: RuntimeId) => runtimeModule<Service>('environmentService', runtimeId)
 
 export async function createEnvironment(input: CreateEnvironmentInput): Promise<EnvironmentInfo> {
   const { runtimeId, raw: projectPath } = parseRef(input.projectPath)
@@ -34,10 +35,30 @@ export async function prepareEnvironmentConnection(ref: RuntimeRef): Promise<Ssh
   return environmentConnection(target, runtimeId)
 }
 
-type Connections = Pick<RuntimeConnections, 'list' | 'setEnabled' | 'reconnect' | 'remove' | 'connectEnvironment' | 'stateOf'>
+type Connections = Pick<RuntimeConnections, 'list' | 'setEnabled' | 'reconnect' | 'remove' | 'connectEnvironment' | 'stateOf' | 'pause'>
 
+/** Environments being opened: their connection keeps its place while the machine starts. */
+const opening = new Set<RuntimeRef>()
+
+/** Someone opens an environment. This is the only thing that resumes a suspended one. */
 export async function connectEnvironment(runtimes: Connections, ref: RuntimeRef): Promise<RuntimeInfo> {
-  return runtimes.connectEnvironment(await prepareEnvironmentConnection(ref))
+  const { runtimeId, raw: id } = parseRef(ref)
+  opening.add(ref)
+  try {
+    const known = await callRuntime(runtimeId, IPC_CHANNELS.environmentsList) as EnvironmentInfo[]
+    if (known.some((environment) => environment.id === id && environment.state === 'suspended' && !environment.operation)) {
+      await callRuntime(runtimeId, IPC_CHANNELS.environmentsResume, [id])
+    }
+    return await runtimes.connectEnvironment(await prepareEnvironmentConnection(ref))
+  } finally {
+    opening.delete(ref)
+  }
+}
+
+/** Only environments care, and an older runtime there has no such method. */
+export async function reportUse(runtimes: Connections, runtimeId: RuntimeId): Promise<void> {
+  const runtime = runtimes.list().find(({ id }) => id === runtimeId)
+  if (runtime?.state === 'connected' && runtime.connection?.environment) await service(runtimeId).used().catch(() => {})
 }
 
 /** The environment behind a connection, when its manager can be asked: it may be suspended, or have a new address. */
@@ -57,20 +78,33 @@ export async function retryRuntime(runtimes: Connections, runtimeId: RuntimeId):
   else await runtimes.reconnect(runtimeId)
 }
 
+/** `lastCheck` is cleared when a suspend or destroy starts, so this never relies on an older answer. */
+const isUp = ({ state, lastCheck }: EnvironmentInfo) => state === 'ready' || (state === 'failed' && lastCheck?.state === 'running')
+
 /**
  * Closes connections to environments that are going away, which would
- * otherwise be dialed forever, and forgets the destroyed ones. A missing
- * record proves nothing about the machine, so that connection stays saved.
+ * otherwise be dialed forever, brings them back when the machine stayed up
+ * after all, and forgets the destroyed ones. A missing record proves nothing
+ * about the machine, so that connection stays saved.
  */
 export function syncEnvironments(runtimes: Connections, managedBy: RuntimeId, environments: EnvironmentInfo[]): void {
-  const failed = (error: unknown) => console.error('[environments] closing a connection failed:', error)
+  const failed = (error: unknown) => console.error('[environments] updating a connection failed:', error)
   const byId = new Map(environments.map((environment) => [environment.id, environment]))
   for (const { id, connection } of runtimes.list()) {
     if (connection?.environment?.managedBy !== managedBy) continue
+    const { enabled, paused } = connection
     const environment = byId.get(connection.environment.id)
-    if (environment?.state === 'destroyed') void runtimes.remove(id).catch(failed)
-    else if (connection.enabled && (!environment || environment.state === 'suspended' || environment.operation === 'suspend' || environment.operation === 'destroy')) {
-      void runtimes.setEnabled(id, false).catch(failed)
+    if (!environment) {
+      if (enabled || paused) void runtimes.setEnabled(id, false).catch(failed)
+    } else if (environment.state === 'destroyed') {
+      void runtimes.remove(id).catch(failed)
+    } else if (environment.operation === 'suspend' || environment.operation === 'destroy') {
+      if (enabled) void runtimes.pause(id, 'stopping').catch(failed)
+    } else if (environment.state === 'suspended') {
+      if (enabled || paused === 'stopping') void runtimes.pause(id, 'suspended').catch(failed)
+    } else if (paused && !environment.operation && isUp(environment) && !opening.has(runtimeRef(managedBy, environment.id))) {
+      // Resumed by someone else: it is no longer suspended, but nobody opened it here.
+      void runtimes.setEnabled(id, paused === 'stopping').catch(failed)
     }
   }
 }

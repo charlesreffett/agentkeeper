@@ -2,6 +2,8 @@
   "manifest.description": "Éléments de travail GitHub via l’API REST de GitHub",
   "manifest.navigation": "GitHub",
   "manifest.settings": "GitHub",
+  "manifest.setting.accessToken.title": "Jeton d’accès GitHub",
+  "manifest.setting.accessToken.description": "Utilisé pour les dépôts sans compte propre. Inutile lorsque la CLI GitHub choisit le compte.",
   "feedback.repository": "Dépôt GitHub non valide",
   "feedback.request": "Échec de la requête GitHub ({status})",
   "feedback.graphql": "Échec de la requête GraphQL GitHub. Vérifiez les autorisations du dépôt.",

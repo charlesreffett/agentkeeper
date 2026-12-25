@@ -27,3 +27,8 @@ export const RELAYED_PLUGIN_EVENTS = [
 ] as const
 
 export type RelayedPluginEvent = (typeof RELAYED_PLUGIN_EVENTS)[number]
+
+/** Every connected client sees these, so a settings change is announced without the settings. */
+export function relayedPluginPayload(event: RelayedPluginEvent, payload: unknown): unknown {
+  return event === 'settings.changed' ? { pluginId: (payload as { pluginId: string }).pluginId } : payload
+}

@@ -49,6 +49,8 @@ export interface RuntimeServerOptions {
   /** Present when a desktop started this runtime. */
   desktop?: DesktopLease
   work?: () => RuntimeWork
+  /** Data went through a port a client opened, in either direction. */
+  onForwardedTraffic?: () => void
   onConnectionsChanged?: (connections: readonly RuntimeConnection[]) => void
 }
 
@@ -154,7 +156,7 @@ export class RuntimeServer {
     })
     const connection = new Connection(this.nextId++, peer, socket)
     this.live.add(connection)
-    const forwarding = serveForwarding(peer, () => connection.client !== null)
+    const forwarding = serveForwarding(peer, () => connection.client !== null, this.options.onForwardedTraffic)
 
     const reject = (code: number, message: string, data?: Record<string, unknown>): never => {
       setImmediate(() => socket.destroy())

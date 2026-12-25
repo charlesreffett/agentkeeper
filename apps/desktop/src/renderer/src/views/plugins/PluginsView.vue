@@ -5,9 +5,12 @@ import { queryKeys } from '@/lib/queryKeys'
 import { formatters, t } from '@/i18n'
 import { permissionLabel } from './plugin-permissions'
 import { toast } from 'vue-sonner'
-import type { PluginRecord, UpdateAvailable } from '@shared/ipc-contract'
+import { useRouter } from 'vue-router'
+import type { PluginRecord, PluginSettingsOffer, UpdateAvailable } from '@shared/ipc-contract'
 import type { RuntimeId } from '@shared/runtime-identity'
 import { invalidatePlugins } from '@/lib/pluginMachines'
+import { pluginMachine, pluginSettingsPage } from '@/lib/pluginSetup'
+import { useRuntimesStore } from '@/stores/runtimes'
 import type { PluginManifest } from '@agentkeeper/sdk'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -42,11 +45,15 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { usePluginPlacement } from '@/composables/usePluginPlacement'
+import PluginSettingsCopyDialog from './PluginSettingsCopyDialog.vue'
 import PluginSettingsForm from './PluginSettingsForm.vue'
+import PluginSetupNotice from './PluginSetupNotice.vue'
 
 const props = defineProps<{ runtimeId: RuntimeId }>()
 
 const queryClient = useQueryClient()
+const router = useRouter()
+const runtimes = useRuntimesStore()
 const { runtime, isRemote, describePlacement, runtimeNotice } = usePluginPlacement(() => props.runtimeId)
 const developerMode = ref(false)
 const changingDeveloperMode = ref(false)
@@ -245,10 +252,12 @@ async function confirmInstall() {
   installing.value = true
   installError.value = null
   try {
+    const installed = pendingManifest.value
     await window.agentkeeper.plugins.confirmAkpInstall(installToken.value)
     installToken.value = null
     installDialogOpen.value = false
     invalidate()
+    if (installed && isRemote.value) void offerSettings(installed, false)
   } catch (e) {
     installError.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -337,9 +346,31 @@ function notInstalled(plugin: PluginRecord): boolean {
   return plugin.placement === 'runtime' && plugin.runtimeState !== 'installed' && plugin.runtimeState !== 'older'
 }
 
-// ── Settings sheet ────────────────────────────────────────────────────────────
+// ── Settings ──────────────────────────────────────────────────────────────────
 
-const settingsPlugin = ref<PluginRecord | null>(null)
+const settingsPluginId = ref<string | null>(null)
+const settingsPlugin = computed(() => plugins.value?.find(({ id }) => id === settingsPluginId.value) ?? null)
+const settingsOffer = ref<{ id: string; name: string; offer: PluginSettingsOffer } | null>(null)
+
+const machineOf = (plugin: PluginRecord) => runtimes.labelOf(pluginMachine(plugin, props.runtimeId))
+const canCopySettings = (plugin: PluginRecord) => isRemote.value && plugin.placement !== 'client' && Boolean(plugin.setup && plugin.manifest.settings_schema)
+const hasSettings = (plugin: PluginRecord) => Boolean(plugin.setup && (plugin.manifest.settings_schema || pluginSettingsPage(plugin, props.runtimeId)))
+
+function openSettings(plugin: PluginRecord) {
+  const page = pluginSettingsPage(plugin, props.runtimeId)
+  if (page && (!plugin.manifest.settings_schema || plugin.setup?.signInFailed)) void router.push(page)
+  else settingsPluginId.value = plugin.id
+}
+
+/** Right after an install, silence means there was nothing to say; a click deserves an answer. */
+async function offerSettings(plugin: { id: string; name: string }, asked: boolean) {
+  try {
+    const offer = await window.agentkeeper.plugins.getSettingsOffer(props.runtimeId, plugin.id)
+    if (asked || offer.copy.length || offer.leftOut.length) settingsOffer.value = { id: plugin.id, name: plugin.name, offer }
+  } catch (error) {
+    toast.error(t('plugins.copySettings.failed'), { description: error instanceof Error ? error.message : String(error) })
+  }
+}
 
 // ── Computed counts ───────────────────────────────────────────────────────────
 
@@ -630,6 +661,8 @@ function openExternal(url: string) {
               </Button>
             </div>
 
+            <PluginSetupNotice :plugin="plugin" :machine="machineOf(plugin)" :can-copy="canCopySettings(plugin)" @settings="openSettings(plugin)" @copy="offerSettings(plugin, true)" />
+
             <!-- Row 3: permissions -->
             <div v-if="plugin.manifest.permissions?.length" class="flex items-center gap-1.5 flex-wrap">
               <span class="text-xs text-muted-foreground">{{ t('plugins.list.permissions') }}</span>
@@ -661,7 +694,7 @@ function openExternal(url: string) {
                   </svg>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" class="w-44">
+              <DropdownMenuContent align="end" class="w-60">
                 <DropdownMenuItem
                   v-if="plugin.manifest.homepage_url"
                   @click="plugin.manifest.homepage_url && openExternal(plugin.manifest.homepage_url)"
@@ -669,12 +702,15 @@ function openExternal(url: string) {
                   {{ t('plugins.list.viewOnGithub') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  v-if="plugin.manifest.settings_schema && !notInstalled(plugin)"
-                  @click="settingsPlugin = plugin"
+                  v-if="hasSettings(plugin)"
+                  @click="openSettings(plugin)"
                 >
                   {{ t('plugins.list.settings') }}
                 </DropdownMenuItem>
-                <DropdownMenuSeparator v-if="plugin.manifest.homepage_url || plugin.manifest.settings_schema" />
+                <DropdownMenuItem v-if="canCopySettings(plugin)" @click="offerSettings(plugin, true)">
+                  {{ t('plugins.setup.copy') }}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator v-if="plugin.manifest.homepage_url || hasSettings(plugin)" />
                 <DropdownMenuItem
                   v-if="!notInstalled(plugin)"
                   @click="plugin.actionRequired ? (reviewPermissionsPlugin = plugin) : (localEnabled[plugin.id] = !localEnabled[plugin.id])"
@@ -789,16 +825,29 @@ function openExternal(url: string) {
     </AlertDialog>
 
     <!-- Settings sheet -->
-    <Sheet :open="settingsPlugin !== null" @update:open="(v) => { if (!v) settingsPlugin = null }">
+    <Sheet :open="settingsPlugin !== null" @update:open="(v) => { if (!v) settingsPluginId = null }">
       <SheetContent side="right" class="w-96 p-0 flex flex-col">
         <PluginSettingsForm
           :runtime-id="runtimeId"
           v-if="settingsPlugin"
           :plugin-id="settingsPlugin.id"
           :manifest="settingsPlugin.manifest"
-          @close="settingsPlugin = null"
+          :machine="machineOf(settingsPlugin)"
+          :setup="settingsPlugin.setup"
+          @saved="invalidate"
+          @close="settingsPluginId = null"
         />
       </SheetContent>
     </Sheet>
+
+    <PluginSettingsCopyDialog
+      v-if="settingsOffer"
+      :runtime-id="runtimeId"
+      :plugin-id="settingsOffer.id"
+      :plugin-name="settingsOffer.name"
+      :offer="settingsOffer.offer"
+      @copied="settingsOffer = null; invalidate()"
+      @close="settingsOffer = null"
+    />
   </div>
 </template>

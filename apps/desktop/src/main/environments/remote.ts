@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CLI_CLIENT, dialStdioBridge, PROTOCOL_VERSION, RuntimeClient } from '@agentkeeper/runtime'
+import { dialStdioBridge, PROTOCOL_VERSION, RuntimeClient } from '@agentkeeper/runtime'
 import { t } from '../translate'
 import { LOCAL_RUNTIME_ID } from '../../shared/runtime-identity'
 import { internalMethod } from '../../shared/runtime-protocol'
@@ -25,9 +25,8 @@ export interface RemoteActivity {
   running: boolean
   /** Sessions that are working or waiting for an answer. */
   activeSessions: number
-  clients: number
-  /** Changes whenever the runtime there did anything. */
-  seq: number
+  /** Time since it was last in use. Null when it cannot say. */
+  idleForMs: number | null
 }
 
 /** Everything AgentKeeper does inside an environment, over ssh with the pinned key. */
@@ -186,20 +185,14 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
   async activity(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<RemoteActivity> {
     const profile = ssh.profile ? ` --profile ${ssh.profile}` : ''
     const result = await this.run(id, ssh, { remoteCommand: `${remoteCommand} status --json${profile}`, timeoutMs: 30_000 })
-    const status = lastJson<{ running?: boolean; seq?: number; clients?: Array<{ name?: string }> }>(result.stdout)
+    const status = lastJson<{ running?: boolean }>(result.stdout)
     if (!status || typeof status.running !== 'boolean') throw new Error(result.stderr || `exit ${result.code}`) // i18n-ignore: not user-facing
-    if (!status.running) return { running: false, activeSessions: 0, clients: 0, seq: 0 }
-    const { activeSessions, devices } = await this.runtimeActivity(id, ssh, remoteCommand)
-    return {
-      running: true,
-      activeSessions,
-      // Only older versions list the connection of `status` itself; none count paired devices.
-      clients: (status.clients ?? []).filter((client) => client.name !== CLI_CLIENT).length + devices,
-      seq: status.seq ?? 0,
-    }
+    if (!status.running) return { running: false, activeSessions: 0, idleForMs: null }
+    const { activeSessions, idleForMs } = await this.runtimeActivity(id, ssh, remoteCommand)
+    return { running: true, activeSessions, idleForMs: idleForMs ?? null }
   }
 
-  private async runtimeActivity(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<RuntimeActivity> {
+  private async runtimeActivity(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<Partial<RuntimeActivity> & Pick<RuntimeActivity, 'activeSessions'>> {
     const connection = environmentConnection({ id, name: id, ssh, remoteCommand }, LOCAL_RUNTIME_ID)
     const client = new RuntimeClient({
       dial: () => dialStdioBridge({ command: 'ssh', args: sshArgs(connection, this.options.root), timeoutMs: 30_000 }),

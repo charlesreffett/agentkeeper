@@ -1,16 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { asc, desc, eq, max } from 'drizzle-orm'
+import { and, asc, desc, eq, max } from 'drizzle-orm'
 import type { ProjectRemote, RecentProject } from '../shared/ipc-contract'
-import { detectRemoteSources, listRemotes } from './git'
+import { readRemotes, remoteSources } from './git'
 import { getDb } from './db/index'
 import { appState, projects } from './db/schema'
 import { t } from './translate'
 
 const MAX_RECENT = 20
 
-export async function detectProjectRemotes(projectPath: string): Promise<ProjectRemote[]> {
-  const [remotes, sources] = await Promise.all([listRemotes(projectPath), detectRemoteSources(projectPath)])
+/** Null when the folder is missing or Git cannot read it, which says nothing about its remotes. */
+export async function detectProjectRemotes(projectPath: string): Promise<ProjectRemote[] | null> {
+  const remotes = await readRemotes(projectPath)
+  if (!remotes) return null
+  const sources = await remoteSources(remotes)
   // Remotes on other hosts have no provider, but still say which copies of a project belong together.
   return remotes.map(({ name, url }) => {
     const source = sources.find((candidate) => candidate.remote === name)
@@ -20,14 +23,18 @@ export async function detectProjectRemotes(projectPath: string): Promise<Project
 
 /** Project lists go to every client, and a token in a remote URL must stay on the machine that uses it. */
 export function withoutCredentials(url: string): string {
-  try {
-    const parsed = new URL(url)
-    if (!/^https?:$/.test(parsed.protocol) || (!parsed.username && !parsed.password)) return url
-    parsed.username = parsed.password = ''
-    return parsed.toString()
-  } catch {
-    return url
-  }
+  const [, scheme] = /^(?:[\w-]+::)?([a-z][a-z0-9+.-]*):\/\//i.exec(url) ?? []
+  if (!scheme) return url
+  const start = url.indexOf('://') + 3
+  const web = /^https?$/i.test(scheme)
+  const slash = url.indexOf('/', start)
+  const authority = slash < 0 ? url.slice(start) : url.slice(start, slash)
+  const at = authority.lastIndexOf('@')
+  const user = authority.slice(0, Math.max(at, 0))
+  // An ssh user such as `git` is part of the address; on the web the user can be the token.
+  const kept = at < 0 || web ? '' : `${user.split(':')[0]}@`
+  const rest = authority.slice(at + 1) + (slash < 0 ? '' : url.slice(slash))
+  return `${url.slice(0, start)}${kept}${web ? rest.replace(/[?#].*$/, '') : rest}`
 }
 
 function parseRemotes(value: string): ProjectRemote[] {
@@ -77,6 +84,16 @@ export const recentProjectsStore = {
         db.delete(projects).where(eq(projects.path, p.path)).run()
       }
     }
+  },
+  /** Each project's remotes exactly as saved, for `replaceRemotes`. */
+  savedRemotes(): Array<{ path: string; saved: string; remotes: ProjectRemote[] }> {
+    return getDb().select({ path: projects.path, saved: projects.remotes }).from(projects).all()
+      .map(({ path, saved }) => ({ path, saved, remotes: parseRemotes(saved) }))
+  },
+  /** Leaves a project alone that was changed or removed since `saved` was read. */
+  replaceRemotes(targetPath: string, saved: string, remotes: ProjectRemote[]): boolean {
+    return getDb().update(projects).set({ remotes: JSON.stringify(remotes) })
+      .where(and(eq(projects.path, targetPath), eq(projects.remotes, saved))).run().changes > 0
   },
   remove(targetPath: string) {
     const db = getDb()

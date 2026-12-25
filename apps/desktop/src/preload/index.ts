@@ -222,6 +222,7 @@ const api: AgentKeeperApi = {
     reorder: (runtimeId: RuntimeId, paths: string[]) =>
       invoke(IPC_CHANNELS.projectsReorder, runtimeId, paths) as Promise<void>,
     list: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.projectsList, runtimeId) as Promise<never>,
+    onChanged: (callback) => onChannel<RuntimeId>(IPC_CHANNELS.projectsChanged, callback),
     getFocused: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.projectsGetFocused, runtimeId) as Promise<never>,
     setFocused: (scope: ProjectScope) =>
       invoke(IPC_CHANNELS.projectsSetFocused, scope) as Promise<void>,
@@ -484,6 +485,12 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.pluginsConfigGet, runtimeId, pluginId) as Promise<unknown>,
     setConfig: (runtimeId: RuntimeId, pluginId: string, config: unknown) =>
       invoke(IPC_CHANNELS.pluginsConfigSet, runtimeId, pluginId, config) as Promise<void>,
+    setSecret: (runtimeId: RuntimeId, pluginId: string, key: string, value: string | null) =>
+      invoke(IPC_CHANNELS.pluginsSecretSet, runtimeId, pluginId, key, value) as Promise<void>,
+    getSettingsOffer: (runtimeId: RuntimeId, pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsSettingsOffer, runtimeId, pluginId) as Promise<never>,
+    copySettings: (runtimeId: RuntimeId, pluginId: string, keys: string[]) =>
+      invoke(IPC_CHANNELS.pluginsSettingsCopy, runtimeId, pluginId, keys) as Promise<void>,
     onEvent: (handler: (event: string, payload: unknown, runtimeId: RuntimeId | null) => void): () => void => {
       const listener = (_: IpcRendererEvent, event: string, payload: unknown, runtimeId: RuntimeId | null) =>
         handler(event, payload, runtimeId)
@@ -724,6 +731,7 @@ const api: AgentKeeperApi = {
     update: (runtimeId, input) => invoke(IPC_CHANNELS.runtimesUpdate, runtimeId, input) as Promise<RuntimeInfo>,
     remove: (runtimeId) => invoke(IPC_CHANNELS.runtimesRemove, runtimeId) as Promise<void>,
     setEnabled: (runtimeId, enabled) => invoke(IPC_CHANNELS.runtimesSetEnabled, runtimeId, enabled) as Promise<RuntimeInfo>,
+    reportUse: (runtimeId) => invoke(IPC_CHANNELS.runtimesReportUse, runtimeId) as Promise<void>,
     reconnect: (runtimeId) => invoke(IPC_CHANNELS.runtimesReconnect, runtimeId) as Promise<void>,
     quitAndStop: () => invoke(IPC_CHANNELS.runtimesQuitAndStop) as Promise<void>,
   },

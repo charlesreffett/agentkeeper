@@ -372,6 +372,7 @@
     "closed": "Fermée ou fusionnée"
   },
   "runtime": {
+    "suspended": "{label} est en veille. Ouvrez-le pour le reprendre.",
     "restarting": "Le service d'arrière-plan d'AgentKeeper s'est arrêté. Redémarrage…",
     "reconnected": "Le service d'arrière-plan fonctionne de nouveau",
     "resynced": "Reconnecté au service d'arrière-plan. Les vues ont été rechargées pour se mettre à jour.",
@@ -384,6 +385,7 @@
     "serverFailed": "Connexion à {label} impossible"
   },
   "machine": {
+    "suspended": "{machine} · en veille",
     "offline": "{machine} · déconnecté",
     "disconnected": "Déconnecté"
   }

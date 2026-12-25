@@ -179,7 +179,7 @@ computer's copy is left alone.
 
 Expected: `PASS` for local-placements, renderer-bundle, missing-on-server,
 install-on-server, side-by-side, view-machine, server-data, server-secret, server-restart,
-and older-on-server. The
+older-on-server, copy-settings, setup-notice, and secrets-stay. The
 last lines name the confinement the server's sandbox used. In Docker that is usually the
 Node lockdown only.
 

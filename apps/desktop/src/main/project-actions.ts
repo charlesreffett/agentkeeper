@@ -518,6 +518,11 @@ export function liveRunCount(): number {
   return live.size
 }
 
+/** A server runs until someone stops it, so by itself it does not mean anyone is waiting for it. */
+export function hasRunningTask(): boolean {
+  return [...live.values()].some((entry) => entry.kind !== 'server' && entry.run.endedAt === null)
+}
+
 export function stopAllRuns(): void {
   for (const entry of live.values()) entry.cancel('cancelled')
 }

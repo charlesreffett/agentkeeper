@@ -4,6 +4,7 @@ import { IPC_CHANNELS } from '../../shared/ipc-contract'
 import { RUNTIME_CHANNEL_KEYS } from '../../shared/runtime-protocol'
 import { RUNTIME_SETTINGS_METHODS } from '../../shared/settings-ownership'
 import type { RuntimeEvent, RuntimeTopic } from '../runtime/events'
+import { noteUse } from '../environments/last-use'
 import { withRequestSignal } from '../runtime/request-context'
 import type { DeviceCaller } from './caller'
 import { isSubagentProse, liveExtras } from '../mobile-timeline'
@@ -144,6 +145,8 @@ export function callDeviceMethod(device: DeviceCaller, method: string, params: u
   const scope = methodScope(method)
   if (!scope) throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`) // i18n-ignore: protocol error
   if (!device.scopes.includes(scope)) throw new RemoteError(403, `This device needs the "${scope}" scope.`) // i18n-ignore: wire protocol
+  // `runtime.call` can be a refetch; the handler it reaches counts it if it is not.
+  if (scope !== 'read' && method !== 'runtime.call') noteUse()
   const given = params && typeof params === 'object' && !Array.isArray(params) ? params as Params : {}
   return METHODS[method]!.run(given, signal)
 }
@@ -152,7 +155,7 @@ export function callDeviceMethod(device: DeviceCaller, method: string, params: u
 
 const READABLE: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>([
   'session.created', 'session.deleted', 'session.event', 'session.status', 'session.stats', 'session.queue', 'agency.scaling',
-  'approvals.changed', 'models.changed', 'harnessUpdates.state', 'usage.limits', 'plans.updated', 'plans.progress', 'commands.changed',
+  'approvals.changed', 'models.changed', 'harnessUpdates.state', 'usage.limits', 'plans.updated', 'plans.progress', 'commands.changed', 'projects.changed',
 ])
 const NEVER: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['mobile.push', 'mobile.sessionsChanged'])
 

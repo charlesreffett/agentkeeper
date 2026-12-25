@@ -89,7 +89,7 @@ import { spawnPty } from './terminal'
 import { resumeInChat, resumeInTerminal, terminalOwners } from './session-terminal'
 import { homedir } from 'node:os'
 
-import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, sendQueuedNow, setPermissionMode, steerInput, steerQueued, startSession, updateQueued, getActiveSession, broadcastStatus } from './agent'
+import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, sendQueuedNow, setPermissionMode, steerInput, steerQueued, startSession, updateQueued, getActiveSession, workingSessions, broadcastStatus } from './agent'
 import { subscribe as subscribeRuntimeEvents } from './runtime/events'
 import { withAccessCeiling } from './access-ceiling'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
@@ -478,6 +478,7 @@ describe('orphaned background task on resume', () => {
     harness.endTurn()
     await flush()
     expect(getActiveSession('orphan-2')!.backgroundParked).toBe(true)
+    expect(workingSessions().has('orphan-2')).toBe(true)
     harness.push({ type: 'system', subtype: 'task_notification' })
     harness.push({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'task done' }] } })
     harness.push({ type: 'result', subtype: 'success', result: 'task done', num_turns: 1, origin: { kind: 'task-notification' } })

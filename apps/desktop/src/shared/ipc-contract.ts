@@ -1109,6 +1109,12 @@ export interface SavedRuntimeConnection extends SshConnectionInput {
   id: RuntimeId
   /** False keeps the connection saved without connecting. */
   enabled: boolean
+  /**
+   * Set while AgentKeeper, not the user, turned an environment's connection
+   * off. `stopping`: a suspend or destroy has started, and the connection
+   * comes back if that fails. `suspended`: it waits until someone opens it.
+   */
+  paused?: 'stopping' | 'suspended'
 }
 
 export interface AppSettings {
@@ -1719,6 +1725,24 @@ export interface PluginAuthoritySnapshot {
   environmentVariables: string[]
 }
 
+/** What a machine's copy of a plugin still lacks. Names settings only; values stay where they are. */
+export interface PluginSetupStatus {
+  /** Required settings with neither a value nor a default. */
+  missingSettings: string[]
+  /** Whether each secret setting is set. One that could not be checked is absent. */
+  secrets: Record<string, boolean>
+  /** The plugin reported that signing in failed. */
+  signInFailed: boolean
+}
+
+/** Why a setting stays behind: `machine` values belong to one computer, `unknown` ones were not declared safe to copy. */
+export type PluginSettingLeftOut = 'secret' | 'machine' | 'unknown'
+
+export interface PluginSettingsOffer {
+  copy: Array<{ key: string; title: string; value: string | number | boolean }>
+  leftOut: Array<{ key: string; title: string; reason: PluginSettingLeftOut }>
+}
+
 export interface PluginRecord {
   id: string
   name: string
@@ -1738,6 +1762,8 @@ export interface PluginRecord {
   grantedAuthority: PluginAuthoritySnapshot
   /** Present only for unpacked development plugins. */
   devPath?: string
+  /** Absent when this machine has no copy. */
+  setup?: PluginSetupStatus
 }
 
 export interface UpdateAvailable {
@@ -1929,6 +1955,8 @@ export interface AgentKeeperApi {
     reveal: (path: string) => Promise<void>
     reorder: (runtimeId: RuntimeId, paths: string[]) => Promise<void>
     list: (runtimeId: RuntimeId) => Promise<RecentProject[]>
+    /** The runtime changed its list by itself, for example after a Git remote changed. */
+    onChanged: (callback: (runtimeId: RuntimeId) => void) => () => void
     getFocused: (runtimeId: RuntimeId) => Promise<RecentProject | null>
     setFocused: (scope: ProjectScope) => Promise<void>
     /** Native picker, so the folder is always on this computer. */
@@ -2127,6 +2155,12 @@ export interface AgentKeeperApi {
     /** Each machine has its own plugins; `list` adds the ones this desktop runs itself. */
     getConfig: (runtimeId: RuntimeId, pluginId: string) => Promise<unknown>
     setConfig: (runtimeId: RuntimeId, pluginId: string, config: unknown) => Promise<void>
+    /** Write-only: `list` says whether a secret is set, and nothing returns its value. Null removes it. */
+    setSecret: (runtimeId: RuntimeId, pluginId: string, key: string, value: string | null) => Promise<void>
+    /** Which of this computer's settings could be copied to a server that has none yet. */
+    getSettingsOffer: (runtimeId: RuntimeId, pluginId: string) => Promise<PluginSettingsOffer>
+    /** Copies the named settings, skipping any that are no longer on offer. */
+    copySettings: (runtimeId: RuntimeId, pluginId: string, keys: string[]) => Promise<void>
     /** `runtimeId` is null for a plugin this desktop runs itself. */
     onEvent: (handler: (event: string, payload: unknown, runtimeId: RuntimeId | null) => void) => () => void
     /** Fires when the OS asks the app to open a .akp file (macOS open-file / Win second-instance). */
@@ -2313,6 +2347,8 @@ export interface AgentKeeperApi {
     remove: (runtimeId: RuntimeId) => Promise<void>
     /** Keeps a saved connection but stops or starts using it. */
     setEnabled: (runtimeId: RuntimeId, enabled: boolean) => Promise<RuntimeInfo>
+    /** Someone is reading or typing in a session of that runtime, which keeps a disposable environment from suspending. */
+    reportUse: (runtimeId: RuntimeId) => Promise<void>
     /** Connects one runtime again now, after a failure or instead of waiting for its next automatic attempt. */
     reconnect: (runtimeId: RuntimeId) => Promise<void>
     /** Quits the app and stops this computer's runtime even when it is set to keep running. */
@@ -2490,6 +2526,7 @@ export const IPC_CHANNELS = {
   commandsRemove: 'commands:remove',
   commandsAdopt: 'commands:adopt',
   commandsChanged: 'commands:changed',
+  projectsChanged: 'projects:changed',
   i18nGetState: 'i18n:getState',
   i18nSetLocale: 'i18n:setLocale',
   i18nSetRegionalFormat: 'i18n:setRegionalFormat',
@@ -2509,6 +2546,9 @@ export const IPC_CHANNELS = {
   workItemsCreate: 'workItems:create',
   pluginsConfigGet: 'plugins:config:get',
   pluginsConfigSet: 'plugins:config:set',
+  pluginsSecretSet: 'plugins:secret:set',
+  pluginsSettingsOffer: 'plugins:settings:offer',
+  pluginsSettingsCopy: 'plugins:settings:copy',
   pluginEvent: 'plugin:event',
   pluginsList: 'plugins:list',
   pluginsReplayUi: 'plugins:replay-ui',
@@ -2674,6 +2714,7 @@ export const IPC_CHANNELS = {
   runtimesSetEnabled: 'runtime:set-enabled',
   runtimesReconnect: 'runtime:reconnect',
   runtimesQuitAndStop: 'runtime:quit-and-stop',
+  runtimesReportUse: 'runtime:report-use',
   settingsChanged: 'settings:changed',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',

@@ -118,7 +118,14 @@
   "settings": {
     "title": "Réglages de {plugin}",
     "none": "Ce plugin n’a aucun réglage configurable.",
-    "enabled": "Activé"
+    "enabled": "Activé",
+    "secretSet": "Défini.",
+    "secretNotSet": "Non défini.",
+    "secretRemoving": "Sera supprimé à l’enregistrement.",
+    "secretReplace": "Saisissez une nouvelle valeur pour le remplacer",
+    "secretRemove": "Supprimer",
+    "secretStored": "Stocké uniquement sur {machine}. AgentKeeper ne l’affiche plus jamais.",
+    "machineOnly": "S’applique uniquement à {machine}."
   },
   "placement": {
     "client": "S’exécute sur cet ordinateur",
@@ -132,5 +139,30 @@
     "unsupported": "{runtime} a besoin d’une version plus récente d’AgentKeeper pour exécuter des plugins",
     "install": "Installer sur {runtime}",
     "update": "Mettre à jour sur {runtime} vers {version}"
+  },
+  "setup": {
+    "missing": "À configurer sur {machine} : {items}",
+    "signInFailed": "Connexion impossible sur {machine}. Vérifiez ses identifiants.",
+    "optional": "Non défini sur {machine} : {items} (facultatif)",
+    "openSettings": "Ouvrir les réglages",
+    "copy": "Copier les réglages de cet ordinateur…"
+  },
+  "copySettings": {
+    "title": "Copier les réglages vers {machine}",
+    "description": "{plugin} a sur cet ordinateur des réglages absents de {machine}. Choisissez ceux à copier.",
+    "nothing": "Aucun réglage de {plugin} à copier vers {machine}.",
+    "leftOut": "À définir vous-même sur {machine}",
+    "otherData": "Les autres données du plugin, comme les associations de projets, ne sont pas copiées.",
+    "skip": "Ignorer",
+    "confirm": "Copier la sélection",
+    "copying": "Copie…",
+    "on": "Activé",
+    "off": "Désactivé",
+    "failed": "Impossible de copier les réglages",
+    "reason": {
+      "secret": "Les identifiants restent sur la machine qui les utilise.",
+      "machine": "Cette valeur est propre à cet ordinateur.",
+      "unknown": "Le plugin n’indique pas si la copie est sans risque."
+    }
   }
 }

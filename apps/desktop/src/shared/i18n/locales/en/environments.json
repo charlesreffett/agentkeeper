@@ -19,7 +19,7 @@
   "lastCheck": "Provider said {state} {when}",
   "output": "Command output",
   "connect": "Connect",
-  "connectNote": "A connected environment works beside your other machines. It counts as in use while connected, so turn it off in Settings → General to let idle suspend run.",
+  "connectNote": "A connected environment works beside your other machines. Being connected does not keep it running: idle suspend counts what you and your agents do there. Connecting to a suspended environment resumes it.",
   "check": "Check status",
   "suspend": "Suspend",
   "resume": "Resume",

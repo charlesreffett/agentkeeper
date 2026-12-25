@@ -17,8 +17,8 @@ export const useRuntimesStore = defineStore('runtimes', () => {
   const byId = computed(() => new Map(list.value.map((runtime) => [runtime.id, runtime])))
   /** Machine names are noise until there is a second machine. */
   const several = computed(() => list.value.length > 1)
-  /** Includes servers that are down: their last known lists still show. */
-  const listed = computed(() => list.value.filter((runtime) => runtime.state !== 'disabled'))
+  /** Includes servers that are down and suspended environments: their last known lists still show. */
+  const listed = computed(() => list.value.filter((runtime) => runtime.state !== 'disabled' || runtime.connection?.paused))
   const connected = computed(() => list.value.filter((runtime) => runtime.state === 'connected'))
 
   function labelOf(runtimeId: RuntimeId): string {
@@ -30,6 +30,11 @@ export const useRuntimesStore = defineStore('runtimes', () => {
     return runtimeId !== LOCAL_RUNTIME_ID && byId.value.get(runtimeId)?.state !== 'connected'
   }
 
+  /** A suspended environment is not a broken connection: it stays off until someone opens it. */
+  function isSuspended(runtimeId: RuntimeId): boolean {
+    return byId.value.get(runtimeId)?.connection?.paused === 'suspended'
+  }
+
   function isRefOffline(ref: string | null | undefined): boolean {
     return isRuntimeRef(ref) && isOffline(runtimeOf(ref))
   }
@@ -39,5 +44,12 @@ export const useRuntimesStore = defineStore('runtimes', () => {
     return several.value && isRuntimeRef(ref) ? labelOf(runtimeOf(ref)) : null
   }
 
-  return { list, ready, byId, several, listed, connected, labelOf, isOffline, isRefOffline, machineOf }
+  /** The machine's name, and why it cannot be used right now. */
+  function describe(runtimeId: RuntimeId): string {
+    const machine = labelOf(runtimeId)
+    if (isSuspended(runtimeId)) return t('shell.machine.suspended', { machine })
+    return isOffline(runtimeId) ? t('shell.machine.offline', { machine }) : machine
+  }
+
+  return { list, ready, byId, several, listed, connected, labelOf, describe, isOffline, isSuspended, isRefOffline, machineOf }
 })

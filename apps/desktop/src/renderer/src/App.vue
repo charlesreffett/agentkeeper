@@ -32,6 +32,7 @@ const taskCleanup = useTaskCleanup()
 let cleanupOfferListener: (() => void) | null = null
 let cleanupRuntimeStatus: (() => void) | null = null
 let cleanupSettingsChanged: (() => void) | null = null
+let cleanupProjectsChanged: (() => void) | null = null
 let stopOffers: (() => void) | null = null
 const runtimes = useRuntimesStore()
 // A first connection is not news; only one that comes back is.
@@ -119,7 +120,7 @@ onMounted(async () => {
   })
 
   cleanupPluginLifecycle = window.agentkeeper.plugins.onEvent((event, payload, runtimeId) => {
-    if (['plugin.activated', 'plugin.deactivated', 'plugin.updated', 'plugin.uninstalled'].includes(event)) {
+    if (['plugin.activated', 'plugin.deactivated', 'plugin.updated', 'plugin.uninstalled', 'plugin.healthy', 'plugin.unhealthy', 'settings.changed'].includes(event)) {
       void invalidatePlugins(queryClient)
     }
     // Keep contributions (especially Settings) mounted while unhealthy so a
@@ -134,6 +135,9 @@ onMounted(async () => {
   cleanupSettingsChanged = window.agentkeeper.settings.onChanged((runtimeId) => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.client() })
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.runtime(runtimeId) })
+  })
+  cleanupProjectsChanged = window.agentkeeper.projects.onChanged((runtimeId) => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.projects.list(runtimeId) })
   })
   stopOutdated = watch(() => runtimes.connected, warnOutdated, { immediate: true })
   cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus(({ runtimeId, state, error, failure }) => {
@@ -190,6 +194,7 @@ onUnmounted(() => {
   cleanupRuntimeStatus?.()
   stopOutdated?.()
   cleanupSettingsChanged?.()
+  cleanupProjectsChanged?.()
   closeOpenFileReview()
   cleanupOpenFile?.()
   cleanupUiContribution?.()

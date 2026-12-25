@@ -109,7 +109,7 @@ async function removeProject(project: RecentProject) {
           <span class="font-medium">{{ t('shell.projects.machine') }}</span>
           <select v-model="runtimeId" data-testid="project-runtime" class="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <option v-for="runtime in runtimes.listed" :key="runtime.id" :value="runtime.id" :disabled="runtimes.isOffline(runtime.id)">
-              {{ runtimes.isOffline(runtime.id) ? t('shell.machine.offline', { machine: runtime.label }) : runtime.label }}
+              {{ runtimes.describe(runtime.id) }}
             </option>
           </select>
         </label>

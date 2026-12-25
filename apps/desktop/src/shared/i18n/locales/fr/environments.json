@@ -19,7 +19,7 @@
   "lastCheck": "Le fournisseur a indiqué {state} {when}",
   "output": "Sortie de la commande",
   "connect": "Se connecter",
-  "connectNote": "Un environnement connecté fonctionne à côté de vos autres machines. Tant qu’il est connecté, il est considéré comme utilisé. Désactivez-le dans Réglages → Général pour permettre la mise en veille automatique.",
+  "connectNote": "Un environnement connecté fonctionne à côté de vos autres machines. La connexion seule ne le maintient pas actif : la mise en veille automatique tient compte de ce que vous et vos agents y faites. Se connecter à un environnement en veille le reprend.",
   "check": "Vérifier l’état",
   "suspend": "Mettre en veille",
   "resume": "Reprendre",

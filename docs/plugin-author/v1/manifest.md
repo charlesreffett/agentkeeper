@@ -51,6 +51,11 @@ checked again.
 or `boolean`), `title`, `description`, `placeholder`, `default`, `minimum`, `maximum`,
 and an `enum` of at most 256 values.
 
+The optional `kind` is `plain`, `secret`, or `machine`. A `secret` property must be a
+string without `default` or `enum`, requires the `secrets` permission, and is read with
+`ctx.secrets.get(name)` instead of `ctx.config`. See
+[Setting up a plugin on another machine](../../plugins.md#setting-up-a-plugin-on-another-machine).
+
 `description`, navigation and settings labels, and settings `title`, `description`
 and `placeholder` may be `%key%` references to the plugin's `l10n/` catalogs; see
 [Localization](localization.md).

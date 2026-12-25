@@ -14,7 +14,7 @@ import { RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../shared/ru
 import { setAppZoom } from './ui-scale'
 import { applyWindowAppearance } from './window-appearance'
 import { pluginBackendPlacement, type PluginBackendPlacement } from '@agentkeeper/sdk'
-import { pluginInstallTarget, pluginsOn, replayPluginUi, stopAllDevPlugins } from './desktop-plugins'
+import { copyPluginSettings, offerPluginSettings, pluginInstallTarget, pluginsOn, replayPluginUi, stopAllDevPlugins } from './desktop-plugins'
 import { registerVoice } from './voice'
 import { registerBrowserIpc } from './browser'
 import { clientSettings } from './client-settings'
@@ -187,6 +187,18 @@ export function registerIpcHandlers(mainWebContents: Electron.WebContents, runti
       }
     },
   )
+  ipcMain.handle(IPC_CHANNELS.pluginsSecretSet, (event, runtimeId: unknown, pluginId: string, key: string, value: string | null) => {
+    assertTrustedMainRenderer(event)
+    return withPlainError('plugins:secret:set', () => machinePlugins(runtimeId).setSecret(pluginId, key, value))
+  })
+  ipcMain.handle(IPC_CHANNELS.pluginsSettingsOffer, (event, runtimeId: unknown, pluginId: string) => {
+    assertTrustedMainRenderer(event)
+    return withPlainError('plugins:settings:offer', () => offerPluginSettings(requireRuntimeId(runtimeId), pluginId))
+  })
+  ipcMain.handle(IPC_CHANNELS.pluginsSettingsCopy, (event, runtimeId: unknown, pluginId: string, keys: string[]) => {
+    assertTrustedMainRenderer(event)
+    return withPlainError('plugins:settings:copy', () => copyPluginSettings(requireRuntimeId(runtimeId), pluginId, keys))
+  })
   ipcMain.handle(IPC_CHANNELS.pluginsReplayUi, (event) => {
     assertTrustedMainRenderer(event)
     return replayPluginUi()

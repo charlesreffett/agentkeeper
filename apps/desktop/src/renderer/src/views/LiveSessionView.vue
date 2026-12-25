@@ -50,6 +50,9 @@ import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionApprovals } from '@/composables/useApprovals'
 import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
 import ProjectActionsBar from '@/components/project/ProjectActionsBar.vue'
+import { useReportUse } from '@/composables/useReportUse'
+import { ipcErrorMessage } from '@/lib/ipcError'
+import { Button } from '@/components/ui/button'
 import { useTaskCleanup } from '@/composables/useTaskCleanup'
 import { toast } from 'vue-sonner'
 import MachineLabel from '@/components/MachineLabel.vue'
@@ -95,6 +98,18 @@ const runtimes = useRuntimesStore()
 const runtimeId = computed(() => runtimeOf(props.liveId))
 /** The server is away: the last known state stays on screen and nothing can be sent. */
 const offline = computed(() => runtimes.isOffline(runtimeId.value))
+useReportUse(runtimeId)
+const resuming = ref(false)
+async function resumeEnvironment() {
+  resuming.value = true
+  try {
+    await window.agentkeeper.runtime.setEnabled(runtimeId.value, true)
+  } catch (error) {
+    toast.error(ipcErrorMessage(error))
+  } finally {
+    resuming.value = false
+  }
+}
 import { feedbackComposers } from '@/lib/prFeedback'
 const messageInputRef = ref<InstanceType<typeof MessageInput> | null>(null)
 
@@ -698,7 +713,7 @@ const isTerminal = computed(
 // Short label shown in the header status badge — always reflects the root session.
 const statusBadgeLabel = computed(() => {
   if (rootSession.value?.isDraft) return promoting.value ? t('sessions.status.starting') : t('sessions.status.draft')
-  if (offline.value) return t('shell.machine.disconnected')
+  if (offline.value) return runtimes.isSuspended(runtimeId.value) ? t('environments.state.suspended') : t('shell.machine.disconnected')
   switch (rootSession.value?.status) {
     case 'starting':  return t('sessions.status.starting')
     case 'running':   return t('sessions.status.running')
@@ -1259,7 +1274,11 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         </template>
       </div>
 
-      <div v-if="offline" role="status" class="shrink-0 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs" data-testid="session-offline">
+      <div v-if="offline && runtimes.isSuspended(runtimeId)" role="status" class="flex shrink-0 items-center gap-3 border-b px-4 py-2 text-xs" data-testid="session-suspended">
+        <span class="flex-1">{{ t('sessions.live.suspended', { machine: runtimes.labelOf(runtimeId) }) }}</span>
+        <Button size="sm" variant="outline" :disabled="resuming" data-testid="session-resume-environment" @click="resumeEnvironment">{{ resuming ? t('environments.operation.resume') : t('environments.resume') }}</Button>
+      </div>
+      <div v-else-if="offline" role="status" class="shrink-0 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs" data-testid="session-offline">
         {{ t('sessions.live.offline', { machine: runtimes.labelOf(runtimeId) }) }}
       </div>
 
@@ -1396,7 +1415,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         :agency-name="session.agencyName"
         :suggestion="composerSuggestion"
         :placeholder="
-          offline ? t('sessions.live.placeholder.offline') : terminalBusy ? t('sessions.continuity.active') : isDraft
+          offline ? runtimes.isSuspended(runtimeId) ? t('environments.state.suspended') : t('sessions.live.placeholder.offline') : terminalBusy ? t('sessions.continuity.active') : isDraft
             ? promoting
               ? t('sessions.live.placeholder.starting')
               : t('sessions.live.placeholder.firstMessage')

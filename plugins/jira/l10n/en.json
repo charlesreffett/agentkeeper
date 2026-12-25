@@ -8,6 +8,8 @@
   "manifest.setting.email.description": "Email address associated with the Atlassian API token",
   "manifest.setting.instanceUrl.title": "Jira site URL",
   "manifest.setting.instanceUrl.description": "For example https://your-company.atlassian.net",
+  "manifest.setting.apiToken.title": "Jira API token",
+  "manifest.setting.apiToken.description": "Create one at id.atlassian.net/manage/api-tokens",
 
   "error.providerUnavailable": "Provider not available",
   "error.missingCredentials": "Add your Jira site URL, email, and API token in Jira settings.",

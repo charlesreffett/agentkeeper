@@ -364,25 +364,42 @@ function classifyRemoteHost(host: string): RemoteSource['type'] | null {
   return null
 }
 
-/** Every configured remote with its fetch URL, whichever host it is on. */
-export async function listRemotes(projectPath: string): Promise<Array<{ name: string; url: string }>> {
+/** Every configured remote with its fetch URL, whichever host it is on; null when Git cannot read the repository. */
+export async function readRemotes(projectPath: string): Promise<Array<{ name: string; url: string }> | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['-C', projectPath, 'remote', '-v'])
+    const { stdout } = await execFileAsync('git', ['-C', projectPath, 'remote', '-v'], { timeout: 10_000 })
     return stdout.split('\n').flatMap((line) => {
       const match = /^(\S+)\s+(\S+)\s+\(fetch\)/.exec(line)
       return match ? [{ name: match[1]!, url: match[2]! }] : []
     })
   } catch {
-    return []
+    return null
+  }
+}
+
+/** Whether the folder is part of the repository Git finds for it: its top, or a folder with committed files. */
+export async function belongsToRepository(folder: string): Promise<boolean> {
+  try {
+    const { stdout: prefix } = await execFileAsync('git', ['-C', folder, 'rev-parse', '--show-prefix'], { timeout: 10_000 })
+    if (!prefix.trim()) return true
+    const { stdout: files } = await execFileAsync('git', ['-C', folder, 'ls-tree', '--name-only', 'HEAD'], { timeout: 10_000 })
+    return files.trim() !== ''
+  } catch {
+    return false
   }
 }
 
 export async function detectRemoteSources(projectPath: string): Promise<RemoteSource[]> {
+  return remoteSources(await readRemotes(projectPath) ?? [])
+}
+
+/** The remotes on hosts AgentKeeper knows. */
+export async function remoteSources(remotes: Array<{ name: string; url: string }>): Promise<RemoteSource[]> {
   try {
     const seen = new Set<string>()
     const results: RemoteSource[] = []
 
-    for (const { name: remote, url } of await listRemotes(projectPath)) {
+    for (const { name: remote, url } of remotes) {
       const parsed = parseRemoteUrl(url)
       if (!parsed || !/^[^/]+\/[^/]+$/.test(parsed.slug)) continue
       const host = parsed.resolveSshAlias ? await resolveSshHostname(parsed.host) : parsed.host

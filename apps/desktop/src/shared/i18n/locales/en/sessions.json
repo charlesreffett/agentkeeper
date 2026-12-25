@@ -43,6 +43,7 @@
     "waitingCount": "{count} waiting"
   },
   "live": {
+    "suspended": "{machine} is suspended. You see the last known state of this session. Resume the environment to continue.",
     "noRepository": "No repository",
     "noRepositoryAttached": "No repository attached",
     "sourceHarnessUnknown": "Source harness is unknown.",

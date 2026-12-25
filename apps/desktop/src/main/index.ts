@@ -55,7 +55,7 @@ import type { RuntimeEvent } from './runtime/events'
 import type { BrowserToolRequest } from '../shared/browser-tools'
 import { CLIENT_CAPABILITIES, CLIENT_METHODS } from '../shared/runtime-protocol'
 import type { SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
-import { connectEnvironment, createEnvironment, refreshEnvironments, retryRuntime, setRuntimeEnabled, syncEnvironments } from './environments/connect'
+import { connectEnvironment, createEnvironment, refreshEnvironments, reportUse, retryRuntime, setRuntimeEnabled, syncEnvironments } from './environments/connect'
 import type { CreateEnvironmentInput, EnvironmentInfo } from '../shared/environments'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -186,6 +186,7 @@ function createConnections(): RuntimeConnections {
       announceLocale(runtimeId)
       void pluginsOn(runtimeId).runtimeConnected()
       void refreshEnvironments(created, runtimeId).catch((error: unknown) => console.warn(`[environments] listing those of ${runtimeId} failed:`, error))
+        .finally(() => created.startEnvironments(runtimeId))
     },
     onStatus: (status) => sendToRenderer(IPC_CHANNELS.runtimeStatus, status),
     onChanged: (runtimes) => sendToRenderer(IPC_CHANNELS.runtimesChanged, runtimes),
@@ -216,6 +217,7 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => setRuntimeEnabled(runtimes, runtimeId, enabled === true))
   handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => retryRuntime(runtimes, runtimeId))
   handle(IPC_CHANNELS.runtimesQuitAndStop, () => quitAndStopRuntime())
+  handle(IPC_CHANNELS.runtimesReportUse, (runtimeId: RuntimeId) => reportUse(runtimes, runtimeId))
   powerMonitor.on('resume', () => runtimes.wake())
   handle(IPC_CHANNELS.environmentsCreate, (input: CreateEnvironmentInput) => createEnvironment(input))
   handle(IPC_CHANNELS.environmentsConnect, (ref: string) => connectEnvironment(runtimes, ref))
@@ -277,6 +279,9 @@ async function startCliSocket(): Promise<void> {
   })
   cliServer = server
 }
+
+/** Chromium's code for a load that another one replaced. */
+const ERR_ABORTED = -3
 
 function createWindow(): BrowserWindow {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
@@ -343,7 +348,9 @@ function createWindow(): BrowserWindow {
   win.webContents.on('zoom-changed', (_event, direction) => {
     stepUiFontSize(direction === 'in' ? 1 : -1)
   })
-  win.webContents.on('did-fail-load', (_event, code, description) => {
+  win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+    // A plugin view replaced while it loads aborts its frame, which is not a failure of the app.
+    if (!isMainFrame || code === ERR_ABORTED) return
     dialog.showErrorBox(t('native.dialog.loadFailed.title'), `${description} (${code})`)
   })
 
