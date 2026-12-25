@@ -275,12 +275,12 @@ struct SessionDetailView: View {
                 composerBar
             }
         }
-        .navigationTitle(liveTitle ?? session.title ?? "Session")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
-                    Text(liveTitle ?? session.title ?? "Session")
+                    Text(title)
                         .font(.headline)
                         .lineLimit(1)
                     SessionStatusLabel(status: sessionStatus, held: !usageHolds.isEmpty, computer: client.runtime.name)
@@ -815,6 +815,8 @@ struct SessionDetailView: View {
     private func reloadPlan() async {
         if let plan = try? await client.sessionPlan(sessionId: session.localId) { sessionPlan = plan }
     }
+
+    private var title: String { liveTitle ?? session.title ?? session.initialPrompt?.prefix(60).description ?? "Session" }
 
     private func refreshLatest() async {
         guard let latest = try? await client.getEvents(id: session.localId, limit: Self.pageSize * 2) else { return }

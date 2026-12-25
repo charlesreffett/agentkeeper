@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -63,7 +64,13 @@ export class StubHarnessAdapter implements HarnessAdapter {
     if (turn === undefined) return
     const sessionId = options.resume ?? randomUUID()
     yield { type: 'system', subtype: 'init', session_id: sessionId, model: 'stub' }
+    const transcript = path.join(this.getSessionsRoot(), this.encodeCwd(options.cwd), `${sessionId}.jsonl`)
+    fs.mkdirSync(path.dirname(transcript), { recursive: true })
+    const keep = (type: 'user' | 'assistant', text: string) => fs.appendFileSync(transcript, `${JSON.stringify({
+      type, uuid: randomUUID(), sessionId, timestamp: new Date().toISOString(), message: { role: type, content: [{ type: 'text', text }] },
+    })}\n`)
     while (!signal?.aborted) {
+      keep('user', turn)
       let text = ''
       const emit = (chunk: string): HarnessEvent => {
         text += chunk
@@ -104,6 +111,7 @@ export class StubHarnessAdapter implements HarnessAdapter {
           yield emit('\napproval denied')
         }
       }
+      keep('assistant', text)
       yield { type: 'assistant', session_id: sessionId, message: { role: 'assistant', content: [{ type: 'text', text }], model: 'stub' } }
       yield { type: 'result', subtype: 'success', session_id: sessionId, result: text, total_cost_usd: 0 }
       if (!options.messageQueue) return
@@ -113,7 +121,8 @@ export class StubHarnessAdapter implements HarnessAdapter {
   }
 
   async runPrompt(prompt: string): Promise<string> {
-    return `stub: ${prompt.slice(0, 60)}`
+    // The instruction comes first; the text it is about names a session usefully.
+    return `stub: ${prompt.trim().split('\n').at(-1)?.slice(0, 60)}`
   }
 
   async getSupportedModels(): Promise<HarnessModelInfo[]> {

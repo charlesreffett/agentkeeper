@@ -74,6 +74,19 @@ connection was served with.
 TLS must end at the runtime for the binding to mean anything, so `/device` is
 refused behind a proxy that ends TLS and forwards plain HTTP.
 
+## The key on an iPhone
+
+The iOS app makes a separate key for each runtime in the Secure Enclave, which never
+releases it. A device without one keeps the key in the app's keychain. Either way the
+key is for that device only and is not restored from a backup, so a restored phone has
+to pair again.
+
+Any app can claim the `agentkeeper://` scheme, and any page can open such a link.
+Another app that receives a link could use the code first, so prefer the camera or
+pasting on a phone with untrusted apps. The iOS app never pairs from a link without
+asking, and it undoes the pairing if the runtime reports another account or other limits
+than the link showed.
+
 ## Transport
 
 A runtime on a server never serves plain HTTP. If its settings ask for it, the

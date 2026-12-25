@@ -15,6 +15,9 @@ struct PairingView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let error {
+                    Section { Text(error).font(.footnote).foregroundStyle(.red) }
+                }
                 switch link {
                 case .device(let offer): deviceSections(offer)
                 case .token(let offer): tokenSections(offer)
@@ -24,9 +27,6 @@ struct PairingView: View {
                         Label("This replaces your saved connection to \(replaced.name).", systemImage: "arrow.triangle.2.circlepath")
                             .font(.footnote)
                     }
-                }
-                if let error {
-                    Section { Text(error).font(.footnote).foregroundStyle(.red) }
                 }
             }
             .navigationTitle("Pair this phone")
@@ -191,7 +191,7 @@ struct RuntimeProblemView: View {
         }
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("Settings") { showingSetup = true }
+                Button("Settings", systemImage: "gearshape") { showingSetup = true }
             }
             ToolbarItem(placement: .principal) { RuntimeMenu(store: store, title: "Sessions") { showingSetup = true } }
         }
@@ -225,6 +225,8 @@ struct RuntimeMenu: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+            // The bar would let a long name run under its buttons.
+            .frame(maxWidth: 180)
         }
         .foregroundStyle(.primary)
         .accessibilityLabel("Computer")

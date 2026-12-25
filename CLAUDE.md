@@ -238,5 +238,8 @@ plain-text reply is returned as the caller's tool_result. Rules and limits:
 Turn on phone access in Settings → Sharing & access in the desktop app and create a pairing code.
 Open `apps/ios/AgentKeeperRemote/AgentKeeperRemote.xcodeproj` in Xcode, set your
 development team, build and run on device or simulator. Scan the code in the iOS app's Setup
-screen, or enter the address, token, and certificate fingerprint by hand. For TestFlight: archive → Distribute App → App Store
+screen, open the link, or paste it. The app keeps one key per computer (`App/RuntimeStore.swift`,
+`Network/Device*.swift`); access tokens still work. The `AgentKeeperRemote` scheme runs the unit
+tests. After building the desktop, run `node scripts/ios-e2e.cjs` from `apps/desktop` to drive the
+simulator against real headless runtimes. For TestFlight: archive → Distribute App → App Store
 Connect → upload. Bundle ID: `com.agentkeeper.remote`.

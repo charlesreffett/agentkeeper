@@ -113,10 +113,13 @@ struct SessionsListView: View {
                 .accessibilityLabel("Usage")
             }
             ToolbarItem(placement: .navigationBarLeading) {
-                Menu("Settings") {
+                Menu {
                     Button("Computers & Voice", systemImage: "desktopcomputer") { showingSetup = true }
                     Button("Harness Updates", systemImage: "arrow.up.circle") { showingHarnessUpdates = true }
+                } label: {
+                    Image(systemName: "gearshape")
                 }
+                .accessibilityLabel("Settings")
             }
         }
         .refreshable { await loadSessions() }
