@@ -16,11 +16,10 @@ import path from 'node:path'
 import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { registerIpcHandlers, wirePluginEventRelay } from './ipc'
+import { registerIpcHandlers } from './ipc'
 import { clientSettings } from './client-settings'
-import { activatePlugins, WorkItemRegistryImpl, type WorkItemRegistryFull } from './plugins'
-import { unloadDevPlugin } from './plugin-manager.js'
-import { deactivateAll, setWebContentsOnActiveHosts } from './plugin-loader.js'
+import type { WorkItemRegistryFull } from './plugins'
+import { clientWorkItems, forgetPluginsOn, pluginsOn, startPlugins, stopPlugins } from './desktop-plugins'
 import { stopAllWatchers, removeSubscriber } from './watcher.js'
 import { initializeAppUpdater } from './app-updater'
 import { blockBrowserHost, isTrustedRendererNavigation } from './navigation-policy'
@@ -112,7 +111,7 @@ function clientCapabilities(runtimeId: RuntimeId): string[] {
   ]
 }
 
-function createHost(registry: WorkItemRegistryFull, runtimeId: RuntimeId, connection: SavedRuntimeConnection | null, callbacks: HostCallbacks): RuntimeHost {
+function createHost(runtimeId: RuntimeId, connection: SavedRuntimeConnection | null, callbacks: HostCallbacks): RuntimeHost {
   const options = { capabilities: clientCapabilities(runtimeId), topics: ['*'], ...callbacks }
   const host = connection
     ? new SshRuntime({ connection, ...options })
@@ -141,7 +140,8 @@ function createHost(registry: WorkItemRegistryFull, runtimeId: RuntimeId, connec
   host.client.handle(CLIENT_METHODS.workItems, (params) => {
     const [op, ...args] = params as [keyof WorkItemRegistryFull, ...unknown[]]
     if (op === 'register' || op === 'unregister') throw new Error(`Unsupported work-item operation: ${op}`) // i18n-ignore: programming error
-    return (registry[op] as (...values: unknown[]) => unknown)(...args)
+    // Only this desktop's own providers: the runtime already asked those it runs.
+    return (clientWorkItems[op] as (...values: unknown[]) => unknown)(...args)
   })
   if (!connection) {
     host.client.handle(CLIENT_METHODS.windowTool, (params) => handleWindowTool(params))
@@ -152,13 +152,14 @@ function createHost(registry: WorkItemRegistryFull, runtimeId: RuntimeId, connec
 
 // A runtime renders some strings itself; it learns the language from its client.
 function announceLocale(runtimeId: RuntimeId): void {
-  void runtimeModule<typeof ClientFacade>('clientFacade', runtimeId).localeChanged(getI18nState().locale)
+  const { locale, formatLocale } = getI18nState()
+  void runtimeModule<typeof ClientFacade>('clientFacade', runtimeId).localeChanged(locale, formatLocale)
     .catch((error: unknown) => console.warn(`[runtime] locale update for ${runtimeId} failed:`, error))
 }
 
-function createConnections(registry: WorkItemRegistryFull): RuntimeConnections {
+function createConnections(): RuntimeConnections {
   const created = new RuntimeConnections({
-    createHost: (runtimeId, connection, callbacks) => createHost(registry, runtimeId, connection, callbacks),
+    createHost,
     saved: {
       get: () => clientSettings.get().runtimeConnections,
       set: (runtimeConnections) => { clientSettings.set({ runtimeConnections }) },
@@ -172,11 +173,15 @@ function createConnections(registry: WorkItemRegistryFull): RuntimeConnections {
       forwardRuntimeEvent(event as unknown as RuntimeEvent, runtimeId)
       dispatchRuntimeEvent(event, runtimeId)
     },
-    onConnected: announceLocale,
+    onConnected: (runtimeId) => {
+      announceLocale(runtimeId)
+      void pluginsOn(runtimeId).runtimeConnected()
+    },
     onStatus: (status) => sendToRenderer(IPC_CHANNELS.runtimeStatus, status),
     onChanged: (runtimes) => sendToRenderer(IPC_CHANNELS.runtimesChanged, runtimes),
     onRemoved: (runtimeId) => {
       forgetRuntimeCache(runtimeId)
+      forgetPluginsOn(runtimeId)
       resetRuntimeRevision(runtimeId)
     },
   })
@@ -234,7 +239,7 @@ async function startCliSocket(): Promise<void> {
       if (cmd.cmd === 'loadDev' && cmd.dirPath) {
         socket.write(JSON.stringify({ ok: false, error: 'Unpacked plugins must be loaded and reviewed in AgentKeeper Settings' }) + '\n') // i18n-ignore: dev control socket
       } else if (cmd.cmd === 'unloadDev' && cmd.pluginId) {
-        unloadDevPlugin(cmd.pluginId)
+        pluginsOn(LOCAL_RUNTIME_ID).unloadDev(cmd.pluginId)
           .then(() => socket.write(JSON.stringify({ ok: true }) + '\n'))
           .catch((err: Error) => socket.write(JSON.stringify({ ok: false, error: err.message }) + '\n'))
       } else {
@@ -393,7 +398,7 @@ app.on('before-quit', (event) => {
   cliServer?.close()
   cliServer = null
   void (async () => {
-    await deactivateAll().catch((error: unknown) => console.error('[quit] plugins:', error))
+    await stopPlugins().catch((error: unknown) => console.error('[quit] plugins:', error))
     await connections?.stopAll()
     flushRuntimeCaches()
     app.quit()
@@ -413,19 +418,16 @@ app.whenReady().then(async () => {
       copyright: 'Copyright © 2024', // i18n-ignore: legal notice
     })
   }
-  const registry = new WorkItemRegistryImpl()
-  connections = createConnections(registry)
+  connections = createConnections()
   const runtimes = connections
   registerRuntimeIpc(runtimes)
   await runtimes.startLocal()
   runtimes.startSaved()
   const win = createWindow()
   mainWindow = win
-  const replaceMainRenderer = registerIpcHandlers(registry, win.webContents, runtimes)
-  await activatePlugins(registry, win.webContents)
-  wirePluginEventRelay(win)
+  const replaceMainRenderer = registerIpcHandlers(win.webContents, runtimes)
+  void startPlugins()
   initializeAppUpdater()
-  setWebContentsOnActiveHosts(win.webContents)
   // win and its webContents are already destroyed when this fires; reading
   // their ids then throws, so capture them up front.
   const winId = win.id
@@ -450,7 +452,6 @@ app.whenReady().then(async () => {
       const reopened = createWindow()
       mainWindow = reopened
       replaceMainRenderer(reopened.webContents)
-      wirePluginEventRelay(reopened)
     }
   })
 }).catch((error: unknown) => {

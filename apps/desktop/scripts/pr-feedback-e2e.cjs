@@ -28,7 +28,8 @@ const { _electron } = require('playwright-core')
       const handlers = {
         'projects:list': () => [{ path: projectPath, name: 'Demo', remotes }],
         'plugins:list': () => [{ id: 'fixture', pullRequestProvider: true }],
-        'plugins:invoke': (_, provider, command) => {
+        'plugins:invoke': (_, runtimeId, provider, command) => {
+          if (runtimeId !== 'local') throw Error('Unexpected machine')
           if (provider !== 'fixture') throw Error('Unexpected provider')
           if (command === 'fixture.pullRequestProvider.list') return [pr]
           if (command === 'fixture.pullRequestProvider.logs') return 'fixture log'

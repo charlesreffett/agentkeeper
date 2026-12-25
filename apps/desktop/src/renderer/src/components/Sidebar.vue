@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
-import { queryKeys } from '@/lib/queryKeys'
+import { usePluginLists } from '@/composables/usePluginLists'
 import {
   LayoutDashboard,
   Grid,
@@ -51,11 +50,7 @@ const router = useRouter()
 const route = useRoute()
 const { isMobile, setOpenMobile } = useSidebar()
 
-const { data: pluginList } = useQuery({
-  queryKey: queryKeys.plugins.list(),
-  queryFn: () => window.agentkeeper.plugins.list(),
-  staleTime: 30_000,
-})
+const { merged: pluginList } = usePluginLists()
 
 const iconMap: Record<string, Component> = {
   IconSessions,
@@ -89,8 +84,7 @@ const workspaceItems = computed(() => [
 ])
 
 const pluginItems = computed(() => {
-  const fromManifests = (pluginList.value ?? [])
-    .filter((plugin) => plugin.enabled)
+  const fromManifests = pluginList.value
     .flatMap((plugin) => (plugin.manifest.contributes?.navigation ?? []).map((item) => ({
       ...item,
       id: `${plugin.id}:${item.id}`,

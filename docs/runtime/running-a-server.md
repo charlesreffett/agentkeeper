@@ -152,7 +152,9 @@ and running agents stay on the server.
 - **Phone access and the MCP endpoint** belong to a machine too. **Sharing &
   access** has the same **Settings for** menu, and a phone or outside agent
   sees only the machine it is connected to.
-- **Plugins** work with this computer's runtime only.
+- **Plugins** are installed on each machine that should run them. When several
+  machines have one, its page has a menu to pick the machine. See
+  [Plugins](#plugins).
 
 The desktop runs the system `ssh`, so your `~/.ssh/config`, agent, and
 `known_hosts` apply. Connect once in a terminal first to accept the host key.
@@ -322,6 +324,28 @@ Keeping the key in the data folder protects the secrets from other users but
 not from someone who can read your home folder. Use a systemd credential to
 keep the key out of it. `AGENTKEEPER_SECRETS_BACKEND=file` or `=keytar`
 forces a backend. Secrets are never written in plaintext.
+
+## Plugins
+
+Plugins such as GitHub and Jira run their backend on the server, as the account the
+runtime runs under. They see that account's projects and use its `gh` and `jira` logins:
+
+```sh
+ssh -t alice@box gh auth login
+ssh -t alice@box jira init
+```
+
+A server starts with no plugins. Connect the desktop to it, open Settings > Plugins, pick
+the server under **Settings for**, and choose **Install on alice@box** beside each plugin
+you want there. The page also shows
+when the server has an older version than the desktop. Packages, settings, and plugin
+data are in `<data>`; plugin credentials are in the secrets store described above.
+Plugins that run in the desktop, such as an email reader, need nothing on the server.
+
+Each plugin runs in its own restricted process. For the kernel-enforced part on Linux,
+the account must be allowed to create user namespaces (`unshare --user --net true`
+succeeds). Without it the runtime log says so and plugins run with the Node restrictions
+only. See [Plugin trust and isolation](../plugins/security.md#in-a-runtime).
 
 ## Git identity
 

@@ -33,6 +33,7 @@ import { useAgenciesQuery } from '@/composables/useAgenciesQuery'
 import { useSessionStore } from '@/stores/sessions'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
+import { pluginWorkItemPath } from '@/lib/pluginMachines'
 import { useProviderWorkItems } from '@/composables/useProviderWorkItems'
 import MachineLabel from '@/components/MachineLabel.vue'
 import { agentPlan } from '@/lib/agentPlan'
@@ -64,9 +65,9 @@ const { agenciesCapable } = useHarnessCapabilities(runtimeId)
 const taskCleanup = useTaskCleanup()
 const plan = ref<Plan | null>(null)
 const { stateFor: providerStateFor } = useProviderWorkItems(computed(() =>
-  plan.value?.workItem ? [plan.value.workItem] : [],
+  plan.value?.workItem ? [{ runtimeId: runtimeId.value, reference: plan.value.workItem }] : [],
 ))
-const providerWorkItemState = computed(() => providerStateFor(plan.value?.workItem))
+const providerWorkItemState = computed(() => providerStateFor(runtimeId.value, plan.value?.workItem))
 const planProjectPath = ref<string | null>(null)
 const { agencies } = useAgenciesQuery(planProjectPath)
 const planProjectName = computed(() => {
@@ -238,7 +239,7 @@ const planRef = computed(() => plan.value?.planRef ?? rawOf(planId.value).slice(
 const workItemPath = computed(() => {
   const reference = plan.value?.workItem
   if (!reference) return null
-  return `/plugin/${encodeURIComponent(reference.sourceId)}/work-items/${encodeURIComponent(reference.itemId)}`
+  return pluginWorkItemPath(runtimeId.value, reference.sourceId, reference.itemId)
 })
 
 const totalMinutes = computed(() =>

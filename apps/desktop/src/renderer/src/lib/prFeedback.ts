@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import type { RuntimeId } from '@shared/runtime-identity'
 import { queryKeys } from '@/lib/queryKeys'
 import type { PullRequestFeedback, PullRequestSummary } from '@agentkeeper/sdk'
 
 export const feedbackComposers = new Map<string, (quote: string, task: string) => boolean>()
 
-export type Target = { provider: string; repo: string }
+/** The plugin on `runtimeId` answers: the machine that has the project. */
+export type Target = { runtimeId: RuntimeId; provider: string; repo: string }
 export type Link = Target & { number: number }
 const summary = z.object({
   repo: z.string(), number: z.number().int().positive(), title: z.string(), url: z.string(),
@@ -22,7 +24,7 @@ const feedback = summary.extend({
 })
 
 export function invoke(target: Target, method: 'get' | 'list' | 'logs' | 'reply' | 'resolve' | 'requestReview', args: Record<string, unknown> = {}) {
-  return window.agentkeeper.plugins.invoke(target.provider, target.provider + '.pullRequestProvider.' + method, { repo: target.repo, ...args })
+  return window.agentkeeper.plugins.invoke(target.runtimeId, target.provider, target.provider + '.pullRequestProvider.' + method, { repo: target.repo, ...args })
 }
 
 export async function listPRs(target: Target): Promise<PullRequestSummary[]> {
@@ -53,7 +55,7 @@ export function threadExcerpt(thread: PullRequestFeedback['threads'][number]) {
 
 export function feedbackQuery(link: Link) {
   return {
-    queryKey: queryKeys.pullRequests.feedback(link.provider, link.repo, link.number),
+    queryKey: queryKeys.pullRequests.feedback(link.runtimeId, link.provider, link.repo, link.number),
     queryFn: () => readPR(link),
     retry: false,
     staleTime: 60_000,

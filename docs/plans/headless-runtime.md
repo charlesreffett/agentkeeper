@@ -61,7 +61,7 @@ Remote runtimes are never reached over plain HTTP.
 
 ## Decisions
 
-### Plugin backend placement (designed, not implemented)
+### Plugin backend placement
 
 Each plugin manifest declares where its backend runs: `client`, `runtime`, or
 both.
@@ -71,6 +71,8 @@ both.
 - Runtime examples: the GitHub and Jira backends, which need the repository
   and the `gh` / `jira` CLIs on the machine that holds the checkout.
 - Plugin UI iframes always run on the client.
+
+Implemented; see [Plugin backend placement: what landed](#plugin-backend-placement-what-landed).
 
 ### Direct connections only
 
@@ -192,7 +194,7 @@ Send sites that stay Electron-coupled because they are client-side:
 `packaged`) replace `app.getPath` / `app.getVersion` / `app.isPackaged` in
 `settings.ts`, `reset.ts`, `mobile-server.ts`, `remote/mcp-server.ts`,
 `remote/tls-identity.ts`, `voice/stt/local.ts`, `plugin-manager.ts`,
-`plugin-loader.ts`, `plugin-l10n.ts`, and `ipc.ts`.
+`plugin-loader.ts` (since removed), `plugin-l10n.ts`, and `ipc.ts`.
 `electron-runtime-environment.ts` is imported first by `index.ts`. It applies
 the development data directory and then configures the environment, so no
 module can read paths before they are set.
@@ -211,9 +213,8 @@ module can read paths before they are set.
 ### Secrets — `secrets.ts`
 
 `SecretsBackend` (`get`, `set`, `delete`, `accounts`) with keytar as the only
-implementation. Still calling keytar directly: `plugin-host.ts` and
-`plugin-manager.ts`, which use per-plugin keychain services. They move to the
-backend with the plugin work.
+implementation at the time. Plugin secrets joined it with the plugin placement
+work.
 
 ### Terminals
 
@@ -384,7 +385,7 @@ diagnostics, and the event log.
 | Links (`links.ts`) | Native dialogs. It asks the runtime for live dev-server URLs |
 | Voice | Mic, OS speech, keychain-backed keys |
 | App updater | electron-updater |
-| Plugin host, sandbox, loader, native broker, `fs.watch` | Plugin iframes are renderer-hosted. Plugin rows and KV live in the runtime (`pluginStore`) |
+| Plugin host, sandbox, loader, native broker, `fs.watch` | Plugin iframes are renderer-hosted. Plugin rows and KV live in the runtime (`pluginStore`). Changed by the plugin placement work below |
 | i18n for menus and dialogs | Native strings. The runtime keeps its own locale and is told about changes |
 | Screenshots and app state (`window-tools.ts`), speech for the phone (`voice/companion-port.ts`) | Window and desktop engines. The runtime asks for them through `client.windowTool` and `client.voice` |
 | Dev CLI socket (`agentkeeper-cli.sock`) | Plugin dev loop |
@@ -422,7 +423,8 @@ confirmed it: only the runtime pid has the database file open.
   `apps/desktop/src/main`.
 - ~~Settings file~~ and ~~cancelling browser tools~~: done in the server
   runtime work below.
-- **Plugin secrets.** Plugins still use keytar directly from the desktop.
+- ~~Plugin secrets~~: they go through `SecretsBackend` since the plugin
+  placement work below.
 - ~~Remote servers in the runtime~~: done in Phase 2 below.
 - **Named-pipe permissions on Windows.** No ACL is set beyond the defaults,
   and the token is the only gate.
@@ -506,8 +508,7 @@ the desktop connects to it over SSH.
   profile conflict through the lock, by design.
 - **Remote previews, project actions UI, and browser tools against remote
   ports** are Phase 5.
-- **Plugins** still run their backends in the desktop, so GitHub and Jira
-  views look at the desktop machine, not the server.
+- ~~Plugins run only in the desktop~~: done in the plugin placement work below.
 - **Project picker**: a remote path is typed, not browsed.
 - ~~Pairing and device keys~~: done in Phase 2 below. The desktop still
   reaches a server over SSH, not with a device key.
@@ -555,6 +556,44 @@ Threat model and known limits: `docs/security/runtime-access.md`.
   proxy that terminates TLS.
 - Bearer tokens with the `control` scope keep their full session access.
 
+## Plugin backend placement: what landed
+
+`backend_placement` in the plugin manifest is `client` (the default), `runtime`, or
+`both`. GitHub and Jira declare `runtime`. For authors see
+[Where the backend runs](../plugins.md#where-the-backend-runs).
+
+- **One engine, two hosts.** `plugin-engine.ts` installs, updates, and runs plugins
+  without Electron. The desktop runs it with the Chromium sandbox
+  (`desktop-plugins.ts`), and the runtime with a locked-down Node process
+  (`runtime/plugin-service.ts`, `plugin-node-sandbox.ts`). Manifest, archive, broker,
+  and network checks are the same code.
+- **Routing.** `plugin-manager.ts` on the desktop decides which side gets a package and
+  which side answers. It talks to the runtime through the `plugins` module. There is one
+  manager per runtime over a shared desktop engine (`pluginsOn(runtimeId)`). The local
+  runtime's copy replaces a client-only copy of the same plugin; a server's does not.
+- **Transfer.** The desktop keeps reviewed packages in `<userData>/plugins/library`. It
+  sends them in 4 MiB chunks, and the runtime checks size and SHA-256 before it opens
+  the package. `PluginRecord.runtimeState` reports `missing`, `older`, `unsupported`,
+  or `unreachable`.
+- **State.** Runtime plugins keep their rows and storage in the runtime's database and
+  need no migration. Client plugins moved out of it to files under
+  `<userData>/plugins/client-data`, once, the first time the desktop connects to its
+  local runtime.
+- **Secrets.** `createPluginSecrets` stores entries as `plugin:<id>:<key>` in
+  `SecretsBackend` and moves the old per-plugin keychain services over.
+- **Events and work items.** The runtime publishes `plugin.ui` and `plugin.event` as
+  transient topics. Its work-item registry asks its own plugins first, then the
+  client's through `client.workItems`.
+
+### Remaining gaps
+
+- Settings, storage, and secrets are not copied when a plugin is installed on a server.
+- With no user namespaces, as in most containers, a server relies on the Node lockdown.
+- Packages are identified by SHA-256 only. Publisher signatures do not exist yet.
+- Phone clients do not show plugin views. Paired devices cannot call plugin methods:
+  the `plugins` module is internal to the desktop's connection, and plugin events reach
+  only devices with the `admin` scope.
+
 ## Phase 4: identity and routing contract
 
 The desktop holds one connection per runtime: the local one plus every saved
@@ -600,7 +639,8 @@ builds on.
 - Runtime events reach the renderer with refs in the payload and the
   `RuntimeId` as an extra callback argument.
 - Main-process code uses `callRuntime(runtimeId, method, params)` and
-  `runtimeModule(name, runtimeId)`. Plugins use the local runtime. The phone
+  `runtimeModule(name, runtimeId)`. `pluginsOn(runtimeId)` is the
+  same for plugins, whose calls take a `RuntimeId` first. The phone
   and MCP servers run inside each runtime and see only that one.
 - Only the local runtime is offered this desktop's window tools and speech
   engines.
@@ -635,6 +675,11 @@ invalidates everything from one runtime and nothing else.
   its copies. The last choice is remembered per linked project. Moving a draft
   to another machine makes a new draft there with that runtime's defaults and
   carries the text over.
+- **Plugins**: every machine runs its own copies at once. Plugin and work-item calls
+  name the machine. Views get it from a `machine` query parameter, the session, or the
+  last choice, and offer a menu when several machines have the plugin
+  (`renderer/lib/pluginMachines.ts`). UI contributions and plugin events carry the
+  `RuntimeId`, or `null` for plugins the desktop runs itself.
 - **Migration**: the saved single connection becomes the first server and
   keeps its data. Drafts live in each runtime's database and need no change.
   Tabs, dismissed Inbox entries, and scopes in local storage did not say which
@@ -647,6 +692,6 @@ invalidates everything from one runtime and nothing else.
   any host, but a project added earlier has none until it is added again.
 - **Daily usage** of machines in different time zones is put on the day it
   mostly covers.
-- **Plugins** use the local runtime.
+- **Desktop plugins** see this computer's projects only.
 - **Certificate files** for a server's phone or MCP endpoint are typed as paths
   on that server; the file picker works for this computer only.

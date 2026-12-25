@@ -7,7 +7,7 @@ const reference = (sourceId = 'github', itemId = '42'): WorkItemReference => ({
 })
 
 const plugin = (overrides: Partial<PluginRecord> = {}): PluginRecord => ({
-  id: 'github', name: 'GitHub', version: '1.0.0', enabled: true, source: 'local',
+  id: 'github', name: 'GitHub', version: '1.0.0', enabled: true, source: 'local', placement: 'runtime',
   status: 'active', manifest: {} as PluginRecord['manifest'], actionRequired: false,
   grantedAuthority: { permissions: [], networkHosts: [], environmentVariables: [] },
   ...overrides,

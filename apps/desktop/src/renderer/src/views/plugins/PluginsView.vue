@@ -6,6 +6,8 @@ import { formatters, t } from '@/i18n'
 import { permissionLabel } from './plugin-permissions'
 import { toast } from 'vue-sonner'
 import type { PluginRecord, UpdateAvailable } from '@shared/ipc-contract'
+import type { RuntimeId } from '@shared/runtime-identity'
+import { invalidatePlugins } from '@/lib/pluginMachines'
 import type { PluginManifest } from '@agentkeeper/sdk'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -39,11 +41,13 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
+import { usePluginPlacement } from '@/composables/usePluginPlacement'
 import PluginSettingsForm from './PluginSettingsForm.vue'
 
-withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+const props = defineProps<{ runtimeId: RuntimeId }>()
 
 const queryClient = useQueryClient()
+const { runtime, isRemote, describePlacement, runtimeNotice } = usePluginPlacement(() => props.runtimeId)
 const developerMode = ref(false)
 const changingDeveloperMode = ref(false)
 const searchQuery = ref('')
@@ -65,13 +69,14 @@ async function setDeveloperMode(enabled: boolean) {
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 const { data: plugins, isLoading } = useQuery({
-  queryKey: queryKeys.plugins.list(),
-  queryFn: () => window.agentkeeper.plugins.list(),
+  queryKey: queryKeys.plugins.list(props.runtimeId),
+  queryFn: () => window.agentkeeper.plugins.list(props.runtimeId),
+  staleTime: 0,
 })
 
 const { data: pendingUpdatesRaw } = useQuery({
-  queryKey: queryKeys.plugins.updates(),
-  queryFn: () => window.agentkeeper.plugins.checkUpdates(),
+  queryKey: queryKeys.plugins.updates(props.runtimeId),
+  queryFn: () => window.agentkeeper.plugins.checkUpdates(props.runtimeId),
   staleTime: 5 * 60 * 1000,
 })
 
@@ -84,7 +89,7 @@ const pendingUpdates = computed<Map<string, UpdateAvailable>>(() => {
 })
 
 function invalidate() {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all })
+  void invalidatePlugins(queryClient)
 }
 
 // ── Mutations ─────────────────────────────────────────────────────────────────
@@ -95,11 +100,11 @@ function onMutationError(err: unknown) {
   mutationError.value = err instanceof Error ? err.message : String(err)
 }
 
-const { mutate: doEnable }    = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.enable(id),    onSuccess: invalidate, onError: onMutationError })
-const { mutate: doDisable }   = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.disable(id),   onSuccess: invalidate, onError: onMutationError })
-const { mutate: doUninstall } = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.uninstall(id), onSuccess: invalidate, onError: onMutationError })
+const { mutate: doEnable }    = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.enable(props.runtimeId, id),    onSuccess: invalidate, onError: onMutationError })
+const { mutate: doDisable }   = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.disable(props.runtimeId, id),   onSuccess: invalidate, onError: onMutationError })
+const { mutate: doUninstall } = useMutation({ mutationFn: (id: string) => window.agentkeeper.plugins.uninstall(props.runtimeId, id), onSuccess: invalidate, onError: onMutationError })
 const { mutate: doUpdate }    = useMutation({
-  mutationFn: (id: string) => window.agentkeeper.plugins.update(id),
+  mutationFn: (id: string) => window.agentkeeper.plugins.update(props.runtimeId, id),
   onSuccess: (result) => {
     invalidate()
     if (result.actionRequired) {
@@ -109,7 +114,7 @@ const { mutate: doUpdate }    = useMutation({
   onError: onMutationError,
 })
 const { mutate: doApprovePermissions } = useMutation({
-  mutationFn: (id: string) => window.agentkeeper.plugins.approvePermissions(id),
+  mutationFn: (id: string) => window.agentkeeper.plugins.approvePermissions(props.runtimeId, id),
   onSuccess: () => {
     reviewPermissionsPlugin.value = null
     toast.success(t('plugins.toast.permissionsApproved'))
@@ -124,11 +129,15 @@ const { mutate: doApprovePermissions } = useMutation({
 // Initialised from query data for newly appearing plugins; existing entries are
 // left alone so a user-initiated toggle isn't clobbered by the next refetch.
 const localEnabled = reactive<Record<string, boolean>>({})
+const awaitingInstall = new Set<string>()
 
 watch(plugins, (list) => {
   const liveIds = new Set(list?.map(p => p.id) ?? [])
   for (const p of list ?? []) {
-    if (!(p.id in localEnabled) || p.actionRequired) localEnabled[p.id] = p.enabled
+    const installed = !notInstalled(p)
+    const justInstalled = installed && awaitingInstall.delete(p.id)
+    if (!installed) awaitingInstall.add(p.id)
+    if (!(p.id in localEnabled) || p.actionRequired || !installed || justInstalled) localEnabled[p.id] = p.enabled
   }
   for (const id of Object.keys(localEnabled)) {
     if (!liveIds.has(id)) delete localEnabled[id]
@@ -138,7 +147,8 @@ watch(plugins, (list) => {
 // Drive mutations whenever a switch is flipped.
 watch(() => ({ ...localEnabled }), (cur, prev) => {
   for (const [id, enabled] of Object.entries(cur)) {
-    if (id in prev && enabled !== prev[id]) {
+    // A change that came from the list itself needs no request.
+    if (id in prev && enabled !== prev[id] && enabled !== plugins.value?.find(p => p.id === id)?.enabled) {
       enabled ? doEnable(id) : doDisable(id)
     }
   }
@@ -189,7 +199,7 @@ async function browseForFile() {
   try {
     const filePath = await window.agentkeeper.plugins.pickAkpFile()
     if (!filePath) return
-    const result = await window.agentkeeper.plugins.prepareAkpInstall({ filePath })
+    const result = await window.agentkeeper.plugins.prepareAkpInstall(props.runtimeId, { filePath })
     pendingManifest.value = result.manifest
     installToken.value = result.token
     installStep.value = 'review'
@@ -200,12 +210,26 @@ async function browseForFile() {
   }
 }
 
+async function installOnRuntime(plugin: PluginRecord) {
+  mutationError.value = null
+  try {
+    const result = await window.agentkeeper.plugins.prepareRuntimeInstall(props.runtimeId, plugin.id)
+    resetInstallDialog()
+    pendingManifest.value = result.manifest
+    installToken.value = result.token
+    installStep.value = 'review'
+    installDialogOpen.value = true
+  } catch (error) {
+    onMutationError(error)
+  }
+}
+
 async function prepareFromUrl() {
   if (!canContinue.value) return
   preparing.value = true
   installError.value = null
   try {
-    const result = await window.agentkeeper.plugins.prepareAkpInstall({ manifestUrl: installUrl.value.trim() })
+    const result = await window.agentkeeper.plugins.prepareAkpInstall(props.runtimeId, { manifestUrl: installUrl.value.trim() })
     pendingManifest.value = result.manifest
     installToken.value = result.token
     installStep.value = 'review'
@@ -263,10 +287,12 @@ async function loadDev() {
 
 const confirmUninstallId = ref<string | null>(null)
 const confirmUninstallName = ref('')
+const uninstallsFromRuntime = ref(false)
 
 function promptUninstall(plugin: PluginRecord) {
   confirmUninstallId.value = plugin.id
   confirmUninstallName.value = plugin.name
+  uninstallsFromRuntime.value = isRemote.value && (plugin.runtimeState === 'installed' || plugin.runtimeState === 'older')
 }
 
 function confirmUninstall() {
@@ -305,6 +331,11 @@ const addedAuthority = computed(() => {
     environmentVariables: (plugin.manifest.environment?.variables ?? []).filter(value => !plugin.grantedAuthority.environmentVariables.includes(value)),
   }
 })
+
+/** Listed only so it can be installed on this machine's runtime; there is nothing to switch on yet. */
+function notInstalled(plugin: PluginRecord): boolean {
+  return plugin.placement === 'runtime' && plugin.runtimeState !== 'installed' && plugin.runtimeState !== 'older'
+}
 
 // ── Settings sheet ────────────────────────────────────────────────────────────
 
@@ -454,6 +485,7 @@ function openExternal(url: string) {
           </DialogHeader>
 
           <div class="space-y-4">
+            <p class="text-sm">{{ describePlacement(pendingManifest) }}</p>
             <div v-if="pendingManifest.permissions.length === 0" class="text-sm text-muted-foreground italic">
               {{ t('plugins.installDialog.noPermissions') }}
             </div>
@@ -582,6 +614,22 @@ function openExternal(url: string) {
               {{ plugin.manifest.description }}
             </p>
 
+            <p v-if="isRemote" class="text-xs text-muted-foreground">{{ describePlacement(plugin.manifest) }}</p>
+            <div v-if="runtimeNotice(plugin)" class="flex flex-wrap items-center gap-2 text-xs text-warning">
+              <span>{{ runtimeNotice(plugin) }}</span>
+              <Button
+                v-if="plugin.runtimeState === 'missing' || plugin.runtimeState === 'older'"
+                size="sm"
+                variant="outline"
+                class="h-6 px-2 text-xs text-foreground"
+                @click="installOnRuntime(plugin)"
+              >
+                {{ plugin.runtimeState === 'missing'
+                  ? t('plugins.runtime.install', { runtime })
+                  : t('plugins.runtime.update', { runtime, version: t('plugins.version', { version: plugin.availableVersion ?? '' }) }) }}
+              </Button>
+            </div>
+
             <!-- Row 3: permissions -->
             <div v-if="plugin.manifest.permissions?.length" class="flex items-center gap-1.5 flex-wrap">
               <span class="text-xs text-muted-foreground">{{ t('plugins.list.permissions') }}</span>
@@ -599,7 +647,7 @@ function openExternal(url: string) {
             <Switch
               v-model="localEnabled[plugin.id]"
               class="data-[state=checked]:bg-warning"
-              :disabled="plugin.actionRequired"
+              :disabled="plugin.actionRequired || notInstalled(plugin)"
             />
 
             <!-- More actions dropdown -->
@@ -621,13 +669,14 @@ function openExternal(url: string) {
                   {{ t('plugins.list.viewOnGithub') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  v-if="plugin.manifest.settings_schema"
+                  v-if="plugin.manifest.settings_schema && !notInstalled(plugin)"
                   @click="settingsPlugin = plugin"
                 >
                   {{ t('plugins.list.settings') }}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator v-if="plugin.manifest.homepage_url || plugin.manifest.settings_schema" />
                 <DropdownMenuItem
+                  v-if="!notInstalled(plugin)"
                   @click="plugin.actionRequired ? (reviewPermissionsPlugin = plugin) : (localEnabled[plugin.id] = !localEnabled[plugin.id])"
                 >
                   {{ plugin.actionRequired ? t('plugins.list.reviewPermissions') : (localEnabled[plugin.id] ? t('plugins.list.disable') : t('plugins.list.enable')) }}
@@ -655,7 +704,8 @@ function openExternal(url: string) {
         <AlertDialogHeader>
           <AlertDialogTitle>{{ t('plugins.remove.title') }}</AlertDialogTitle>
           <AlertDialogDescription>
-            <i18n-t keypath="plugins.remove.description" scope="global">
+            <i18n-t :keypath="uninstallsFromRuntime ? 'plugins.remove.descriptionRuntime' : 'plugins.remove.description'" scope="global">
+              <template #runtime>{{ runtime }}</template>
               <template #plugin><strong>{{ confirmUninstallName }}</strong></template>
             </i18n-t>
           </AlertDialogDescription>
@@ -742,6 +792,7 @@ function openExternal(url: string) {
     <Sheet :open="settingsPlugin !== null" @update:open="(v) => { if (!v) settingsPlugin = null }">
       <SheetContent side="right" class="w-96 p-0 flex flex-col">
         <PluginSettingsForm
+          :runtime-id="runtimeId"
           v-if="settingsPlugin"
           :plugin-id="settingsPlugin.id"
           :manifest="settingsPlugin.manifest"

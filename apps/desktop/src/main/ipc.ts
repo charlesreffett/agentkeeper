@@ -1,11 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
-import type { EventMap, PluginManifest } from '@agentkeeper/sdk'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import {
   IPC_CHANNELS,
   type Attachment,
-  type PluginSource,
   type RecentProject,
   type ResetRequest,
   type ResetResult,
@@ -15,27 +13,8 @@ import {
 import { RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../shared/runtime-protocol'
 import { setAppZoom } from './ui-scale'
 import { applyWindowAppearance } from './window-appearance'
-import type { WorkItemRegistryFull } from './plugins'
-import { getPluginConfig, getPluginEventBus, setPluginConfig } from './plugins'
-import {
-  cancelAkpInstall,
-  checkForUpdates,
-  confirmAkpInstall,
-  disablePlugin,
-  enablePlugin,
-  approvePluginPermissions,
-  listPlugins,
-  isPendingDevInstall,
-  prepareAkpInstall,
-  prepareDevPluginInstall,
-  stopAllDevPlugins,
-  uninstallPlugin,
-  unloadDevPlugin,
-  updatePlugin,
-  getPluginRendererBundle,
-} from './plugin-manager.js'
-import { getActiveHost, setWebContentsOnActiveHosts } from './plugin-loader.js'
-import { installedPluginRoot, localizeManifestFromDirectory } from './plugin-l10n.js'
+import { pluginBackendPlacement, type PluginBackendPlacement } from '@agentkeeper/sdk'
+import { pluginInstallTarget, pluginsOn, replayPluginUi, stopAllDevPlugins } from './desktop-plugins'
 import { registerVoice } from './voice'
 import { registerBrowserIpc } from './browser'
 import { clientSettings } from './client-settings'
@@ -44,7 +23,7 @@ import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { startWatching, stopWatching } from './watcher.js'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
 import { InternalError } from './translate'
-import { requireRuntimeId, routeRuntimeCall } from './runtime-router'
+import { requireRuntimeId, routeRuntimeCall, runtimeLabel } from './runtime-router'
 import type { RuntimeConnections } from './runtime-connections'
 import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, runtimeRef, type RuntimeId } from '../shared/runtime-identity'
 import type { ClientSettings, RuntimeSettings } from '../shared/settings-ownership'
@@ -73,7 +52,7 @@ async function withPlainError<T>(label: string, run: () => Promise<T>): Promise<
   }
 }
 
-export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebContents: Electron.WebContents, runtimes: Pick<RuntimeConnections, 'syncSaved'>) {
+export function registerIpcHandlers(mainWebContents: Electron.WebContents, runtimes: Pick<RuntimeConnections, 'syncSaved'>) {
   const assertTrustedMainRenderer = (event: Electron.IpcMainInvokeEvent): void => {
     if (event.sender !== mainWebContents || event.senderFrame !== mainWebContents.mainFrame) {
       throw new InternalError('Unauthorized plugin IPC sender')
@@ -81,6 +60,15 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   }
   registerVoice(assertTrustedMainRenderer, mainWebContents)
   registerBrowserIpc(assertTrustedMainRenderer)
+
+  const machinePlugins = (runtimeId: unknown) => pluginsOn(requireRuntimeId(runtimeId))
+  const placementDetail = (placement: PluginBackendPlacement, runtimeId: RuntimeId): string => {
+    if (placement === 'client' || runtimeId === LOCAL_RUNTIME_ID) return t('native.dialog.pluginInstall.runsOnClient')
+    const runtime = runtimeLabel(runtimeId)
+    return placement === 'runtime'
+      ? t('native.dialog.pluginInstall.runsOnRuntime', { runtime })
+      : t('native.dialog.pluginInstall.runsOnBoth', { runtime })
+  }
 
   // Runtime-owned channels go to the runtime their refs name. Its errors
   // arrive as plain messages, as withPlainError produced before the split.
@@ -164,7 +152,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.projectPick, () => pickProject())
   ipcMain.handle(
     IPC_CHANNELS.pluginsGetRendererBundle,
-    (event, pluginId: string, viewId: string) => { assertTrustedMainRenderer(event); return getPluginRendererBundle(pluginId, viewId) },
+    (event, runtimeId: unknown, pluginId: string, viewId: string) => { assertTrustedMainRenderer(event); return machinePlugins(runtimeId).rendererBundle(pluginId, viewId) },
   )
   ipcMain.handle(IPC_CHANNELS.i18nGetState, () => getI18nState())
   ipcMain.handle(IPC_CHANNELS.i18nSetLocale, (event, locale: unknown) => {
@@ -180,17 +168,17 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     app.relaunch()
     app.quit()
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsConfigGet, (event, pluginId: string) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsConfigGet, (event, runtimeId: unknown, pluginId: string) => {
     assertTrustedMainRenderer(event)
-    return getPluginConfig(pluginId)
+    return machinePlugins(runtimeId).getConfig(pluginId)
   },
   )
   ipcMain.handle(
     IPC_CHANNELS.pluginsConfigSet,
-    async (event, pluginId: string, config: unknown) => {
+    async (event, runtimeId: unknown, pluginId: string, config: unknown) => {
       assertTrustedMainRenderer(event)
       try {
-        return await setPluginConfig(pluginId, config)
+        return await machinePlugins(runtimeId).setConfig(pluginId, config)
       } catch (err) {
         console.error('[ipc] plugins:config:set failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
@@ -199,27 +187,11 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
   ipcMain.handle(IPC_CHANNELS.pluginsReplayUi, (event) => {
     assertTrustedMainRenderer(event)
-    setWebContentsOnActiveHosts(event.sender)
+    return replayPluginUi()
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsList, async (event) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsList, (event, runtimeId: unknown) => {
     assertTrustedMainRenderer(event)
-    const rows = await listPlugins()
-    return Promise.all(rows.map(async (row) => {
-      const manifest = JSON.parse(row.manifest) as PluginManifest
-      return {
-        id: row.id,
-        name: row.name,
-        version: row.version,
-        enabled: row.enabled === 1,
-        source: row.source as PluginSource,
-        pullRequestProvider: getActiveHost(row.id)?.supportsPullRequests(row.id) ?? false,
-        status: getActiveHost(row.id) ? 'active' : (row.enabled === 1 && row.source === 'bundled' ? 'active' : 'inactive'),
-        manifest: await localizeManifestFromDirectory(manifest, installedPluginRoot(manifest, row.dev_path)).catch(() => manifest),
-        actionRequired: row.action_required === 1,
-        grantedAuthority: JSON.parse(row.granted_authority),
-        ...(row.dev_path ? { devPath: row.dev_path } : {}),
-      }
-    }))
+    return machinePlugins(runtimeId).list()
   })
   ipcMain.handle(IPC_CHANNELS.pluginsPickAkpFile, async (event): Promise<string | null> => {
     assertTrustedMainRenderer(event)
@@ -235,28 +207,35 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsPrepareAkpInstall, async (event, opts: { filePath?: string; manifestUrl?: string }) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsPrepareAkpInstall, async (event, runtimeId: unknown, opts: { filePath?: string; manifestUrl?: string }) => {
     assertTrustedMainRenderer(event)
     try {
-      return await prepareAkpInstall(opts)
+      return await machinePlugins(runtimeId).prepareInstall(opts)
     } catch (err) {
       console.error('[ipc] plugins:prepareAkpInstall failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
+  ipcMain.handle(IPC_CHANNELS.pluginsPrepareRuntimeInstall, async (event, runtimeId: unknown, pluginId: string) => {
+    assertTrustedMainRenderer(event)
+    return withPlainError('plugins:prepareRuntimeInstall', () => machinePlugins(runtimeId).prepareRuntimeInstall(pluginId))
+  })
   ipcMain.handle(IPC_CHANNELS.pluginsConfirmAkpInstall, async (event, token: string) => {
     assertTrustedMainRenderer(event)
     try {
-      const isDev = isPendingDevInstall(token)
+      const target = pluginInstallTarget(token)
+      const pending = target?.manager.pendingInstall(token)
+      const isDev = pending?.development ?? false
       if (isDev && !clientSettings.get().pluginDeveloperMode) throw new Error(t('errors.ipc.pluginDeveloperModeIsDisabled'))
       const confirmation = await dialog.showMessageBox(BrowserWindow.fromWebContents(mainWebContents)!, {
         type: 'warning', buttons: [t('common.action.cancel'), t('common.action.install')], defaultId: 0, cancelId: 0,
         title: isDev ? t('native.dialog.pluginInstall.titleDev') : t('native.dialog.pluginInstall.title'),
         message: isDev ? t('native.dialog.pluginInstall.messageDev') : t('native.dialog.pluginInstall.message'),
-        detail: t('native.dialog.pluginInstall.detail'),
+        detail: [placementDetail(pending ? pluginBackendPlacement(pending.manifest) : 'client', target?.runtimeId ?? LOCAL_RUNTIME_ID), t('native.dialog.pluginInstall.detail')].join('\n\n'),
       })
       if (confirmation.response !== 1) throw new Error(t('errors.ipc.pluginInstallationCancelled'))
-      await confirmAkpInstall(token)
+      if (!target) throw new Error(t('errors.pluginManager.noPendingInstallFoundItMay'))
+      await target.manager.confirmInstall(token)
     } catch (err) {
       console.error('[ipc] plugins:confirmAkpInstall failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
@@ -286,7 +265,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
   ipcMain.handle(IPC_CHANNELS.pluginsCancelAkpInstall, (event, token: string) => {
     assertTrustedMainRenderer(event)
-    cancelAkpInstall(token)
+    pluginInstallTarget(token)?.manager.cancelInstall(token)
   })
   ipcMain.handle(IPC_CHANNELS.pluginsLoadDev, async (event, dirPath?: string) => {
     assertTrustedMainRenderer(event)
@@ -301,7 +280,7 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
         if (result.canceled || !result.filePaths[0]) return
         resolvedPath = result.filePaths[0]
       }
-      return await prepareDevPluginInstall(resolvedPath)
+      return await pluginsOn(LOCAL_RUNTIME_ID).prepareDev(resolvedPath)
     } catch (err) {
       console.error('[ipc] plugins:loadDev failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
@@ -310,70 +289,61 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.pluginsUnloadDev, async (event, pluginId: string) => {
     assertTrustedMainRenderer(event)
     try {
-      await unloadDevPlugin(pluginId)
+      await pluginsOn(LOCAL_RUNTIME_ID).unloadDev(pluginId)
     } catch (err) {
       console.error('[ipc] plugins:unloadDev failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsUninstall, async (event, pluginId: string) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsUninstall, async (event, runtimeId: unknown, pluginId: string) => {
     assertTrustedMainRenderer(event)
     try {
-      await uninstallPlugin(pluginId)
+      await machinePlugins(runtimeId).uninstall(pluginId)
     } catch (err) {
       console.error('[ipc] plugins:uninstall failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsEnable, async (event, pluginId: string) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsEnable, async (event, runtimeId: unknown, pluginId: string) => {
     assertTrustedMainRenderer(event)
     try {
-      await enablePlugin(pluginId)
+      await machinePlugins(runtimeId).enable(pluginId)
     } catch (err) {
       console.error('[ipc] plugins:enable failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsApprovePermissions, async (event, pluginId: string) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsApprovePermissions, async (event, runtimeId: unknown, pluginId: string) => {
     assertTrustedMainRenderer(event)
     try {
-      await approvePluginPermissions(pluginId)
+      await machinePlugins(runtimeId).approve(pluginId)
     } catch (err) {
       console.error('[ipc] plugins:approvePermissions failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsDisable, async (event, pluginId: string) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsDisable, async (event, runtimeId: unknown, pluginId: string) => {
     assertTrustedMainRenderer(event)
     try {
-      await disablePlugin(pluginId)
+      await machinePlugins(runtimeId).disable(pluginId)
     } catch (err) {
       console.error('[ipc] plugins:disable failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsCheckUpdates, async (event) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsCheckUpdates, async (event, runtimeId: unknown) => {
     assertTrustedMainRenderer(event)
     try {
-      const updates = await checkForUpdates()
-      return updates.map(({ pluginId, currentVersion, availableVersion, releaseNotes }) => ({
-        pluginId,
-        currentVersion,
-        availableVersion,
-        releaseNotes,
-      }))
+      return await machinePlugins(runtimeId).checkForUpdates()
     } catch (err) {
       console.error('[ipc] plugins:checkUpdates failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
-  ipcMain.handle(IPC_CHANNELS.pluginsUpdate, async (event, pluginId: string) => {
+  ipcMain.handle(IPC_CHANNELS.pluginsUpdate, async (event, runtimeId: unknown, pluginId: string) => {
     assertTrustedMainRenderer(event)
     try {
-      const updates = await checkForUpdates()
-      const entry = updates.find((u) => u.pluginId === pluginId)
-      if (!entry) throw new Error(t('errors.ipc.noUpdateAvailableForPlugin', { pluginId }))
-      return await updatePlugin(pluginId, entry.release)
+      return await machinePlugins(runtimeId).update(pluginId)
     } catch (err) {
       console.error('[ipc] plugins:update failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
@@ -381,11 +351,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
   ipcMain.handle(
     IPC_CHANNELS.pluginsInvoke,
-    async (event, pluginId: string, commandId: string, args?: unknown) => {
+    async (event, runtimeId: unknown, pluginId: string, commandId: string, args?: unknown) => {
       assertTrustedMainRenderer(event)
-      const host = getActiveHost(pluginId)
-      if (!host) throw new Error(t('errors.ipc.providerNotAvailable'))
-      return host.invokeCommand(commandId, args)
+      return machinePlugins(runtimeId).invoke(pluginId, commandId, args)
     },
   )
   ipcMain.handle(IPC_CHANNELS.sessionsExportMarkdown, async (event, text: string) => {
@@ -404,17 +372,17 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   ipcMain.handle(IPC_CHANNELS.fsWatchStop, (event, projectPath: string) => {
     if (runtimeOf(projectPath) === LOCAL_RUNTIME_ID) stopWatching(rawOf(projectPath), event.sender.id)
   })
-  ipcMain.handle(IPC_CHANNELS.workItemsList, async (_event, sourceId?: string) => {
+  ipcMain.handle(IPC_CHANNELS.workItemsList, async (_event, runtimeId: unknown, sourceId?: string) => {
     try {
-      return await registry.list(sourceId)
+      return await machinePlugins(runtimeId).workItems.list(sourceId)
     } catch (err) {
       console.error('[ipc] workItems:list failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   })
-  ipcMain.handle(IPC_CHANNELS.workItemsGet, async (_event, reference: { sourceId: string; itemId: string }) => {
+  ipcMain.handle(IPC_CHANNELS.workItemsGet, async (_event, runtimeId: unknown, reference: { sourceId: string; itemId: string }) => {
     try {
-      return await registry.get(reference)
+      return await machinePlugins(runtimeId).workItems.get(reference)
     } catch (err) {
       console.error('[ipc] workItems:get failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
@@ -422,18 +390,18 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
   ipcMain.handle(
     IPC_CHANNELS.workItemsUpdateStatus,
-    async (_event, reference: { sourceId: string; itemId: string }, status: WorkItemStatus) => {
+    async (_event, runtimeId: unknown, reference: { sourceId: string; itemId: string }, status: WorkItemStatus) => {
       try {
-        return await registry.updateStatus(reference, status)
+        return await machinePlugins(runtimeId).workItems.updateStatus(reference, status)
       } catch (err) {
         console.error('[ipc] workItems:updateStatus failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },
   )
-  ipcMain.handle(IPC_CHANNELS.workItemsGetTransitions, async (_event, reference: { sourceId: string; itemId: string }) => {
+  ipcMain.handle(IPC_CHANNELS.workItemsGetTransitions, async (_event, runtimeId: unknown, reference: { sourceId: string; itemId: string }) => {
     try {
-      return await registry.getTransitions(reference)
+      return await machinePlugins(runtimeId).workItems.getTransitions(reference)
     } catch (err) {
       console.error('[ipc] workItems:getTransitions failed:', err)
       throw new Error(err instanceof Error ? err.message : String(err))
@@ -441,9 +409,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   })
   ipcMain.handle(
     IPC_CHANNELS.workItemsTransition,
-    async (_event, reference: { sourceId: string; itemId: string }, name: string) => {
+    async (_event, runtimeId: unknown, reference: { sourceId: string; itemId: string }, name: string) => {
       try {
-        return await registry.transition(reference, name)
+        return await machinePlugins(runtimeId).workItems.transition(reference, name)
       } catch (err) {
         console.error('[ipc] workItems:transition failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
@@ -452,9 +420,9 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
   )
   ipcMain.handle(
     IPC_CHANNELS.workItemsCreate,
-    async (_event, sourceId: string, params: WorkItemCreateParams) => {
+    async (_event, runtimeId: unknown, sourceId: string, params: WorkItemCreateParams) => {
       try {
-        return await registry.create(sourceId, params)
+        return await machinePlugins(runtimeId).workItems.create(sourceId, params)
       } catch (err) {
         console.error('[ipc] workItems:create failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
@@ -494,28 +462,4 @@ export function registerIpcHandlers(registry: WorkItemRegistryFull, mainWebConte
     mainWebContents = replacement
     registerVoice(assertTrustedMainRenderer, replacement)
   }
-}
-
-export function wirePluginEventRelay(win: BrowserWindow): void {
-  const bus = getPluginEventBus()
-  if (!bus) return
-  const events: (keyof EventMap)[] = [
-    'plugin.healthy',
-    'plugin.unhealthy',
-    'plugin.activated',
-    'plugin.deactivated',
-    'plugin.updated',
-    'plugin.uninstalled',
-    'task.selected',
-    'job.started',
-    'job.completed',
-    'job.failed',
-    'session.started',
-    'session.completed',
-    'settings.changed',
-  ]
-  const dispose = events.map(event => bus.on(event, (payload) => {
-    if (!win.isDestroyed()) win.webContents.send(IPC_CHANNELS.pluginEvent, event, payload)
-  }))
-  win.once('closed', () => dispose.forEach(unsubscribe => unsubscribe()))
 }

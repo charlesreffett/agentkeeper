@@ -10,6 +10,8 @@ import { useRuntimeUnion } from '@/composables/useRuntimeUnion'
 import MachineLabel from '@/components/MachineLabel.vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { queryKeys } from '@/lib/queryKeys'
+import { pluginWorkItemPath } from '@/lib/pluginMachines'
+import { runtimeOf } from '@shared/runtime-identity'
 import { useProviderWorkItems } from '@/composables/useProviderWorkItems'
 import { usePageScope } from '@/composables/usePageScope'
 import { projectColor } from '@/lib/projectColor'
@@ -48,10 +50,10 @@ const plans = computed<PlanWithProject[]>(() =>
     : plansStore.plans.filter((p) => p.status !== 'archived'),
 )
 const { stateFor: providerStateFor } = useProviderWorkItems(computed(() =>
-  plans.value.flatMap(plan => plan.workItem ? [plan.workItem] : []),
+  plans.value.flatMap(plan => plan.workItem ? [{ runtimeId: runtimeOf(plan.id), reference: plan.workItem }] : []),
 ))
 function providerItemFor(plan: PlanWithProject): WorkItem | null {
-  const state = providerStateFor(plan.workItem)
+  const state = providerStateFor(runtimeOf(plan.id), plan.workItem)
   return state?.status === 'available' ? state.item : null
 }
 
@@ -65,7 +67,7 @@ function planProjectPath(plan: PlanWithProject): string | null {
 
 function workItemPath(plan: PlanWithProject): string {
   const reference = plan.workItem!
-  return `/plugin/${encodeURIComponent(reference.sourceId)}/work-items/${encodeURIComponent(reference.itemId)}`
+  return pluginWorkItemPath(runtimeOf(plan.id), reference.sourceId, reference.itemId)
 }
 
 function refreshPlans(planPath?: string): void {
@@ -359,7 +361,7 @@ function projectNameForPlan(plan: PlanWithProject): string {
             <!-- Ticket ref -->
             <div>
               <router-link
-                v-if="plan.workItem && providerStateFor(plan.workItem)?.status === 'available'"
+                v-if="plan.workItem && providerStateFor(runtimeOf(plan.id), plan.workItem)?.status === 'available'"
                 :to="workItemPath(plan)"
                 class="text-xs px-2 py-0.5 rounded-md border border-border font-mono bg-background hover:bg-muted/60 transition-colors"
                 @click.stop
@@ -370,7 +372,7 @@ function projectNameForPlan(plan: PlanWithProject): string {
                 </span>
               </router-link>
               <span
-                v-else-if="plan.workItem && providerStateFor(plan.workItem)?.status === 'unavailable'"
+                v-else-if="plan.workItem && providerStateFor(runtimeOf(plan.id), plan.workItem)?.status === 'unavailable'"
                 class="inline-flex flex-col text-xs px-2 py-0.5 rounded-md border border-border font-mono bg-background text-muted-foreground"
               >
                 <span>{{ plan.workItem.externalRef }}</span>

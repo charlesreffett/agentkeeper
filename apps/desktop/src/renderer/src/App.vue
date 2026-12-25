@@ -13,6 +13,7 @@ import QueryDevtools from '@/components/QueryDevtools.vue'
 import { useLayoutStore } from '@/stores/layout'
 import { useUIContributionsStore } from '@/stores/uiContributions'
 import { queryKeys } from '@/lib/queryKeys'
+import { invalidatePlugins } from '@/lib/pluginMachines'
 import { useRuntimesStore } from '@/stores/runtimes'
 import type { CleanupOffer } from '@shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
@@ -60,7 +61,7 @@ async function confirmOpenFileInstall() {
     openFileToken.value = null
     openFileManifest.value = null
     toast.success(t('shell.plugins.installed'))
-    void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all })
+    void invalidatePlugins(queryClient)
   } catch (error) {
     toast.error(t('shell.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
   } finally {
@@ -70,11 +71,11 @@ async function confirmOpenFileInstall() {
 
 // Plugin manifests come back with `%key%` labels resolved for the current language.
 watch(() => i18nState.value?.locale, (locale, previous) => {
-  if (previous !== undefined && locale !== previous) void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all })
+  if (previous !== undefined && locale !== previous) void invalidatePlugins(queryClient)
 })
 
 onMounted(async () => {
-  cleanupUiContribution = window.agentkeeper.plugins.onUiContribution((data) => {
+  cleanupUiContribution = window.agentkeeper.plugins.onUiContribution((data, runtimeId) => {
     const message = data as unknown as {
       action?: 'add' | 'remove'
       pluginId?: string
@@ -84,7 +85,7 @@ onMounted(async () => {
     }
     if (!message.pluginId) return
     if (message.action === 'remove' && message.registrationId) {
-      uiStore.remove(message.pluginId, message.registrationId)
+      uiStore.remove(runtimeId, message.pluginId, message.registrationId)
       return
     }
     if (!message.slot || message.contribution === undefined) return
@@ -92,18 +93,18 @@ onMounted(async () => {
       ? String((message.contribution as { id?: unknown }).id ?? '')
       : ''
     const registrationId = message.registrationId ?? `${message.slot}:${contributionId}`
-    uiStore.contribute(message.pluginId, registrationId, message.slot, message.contribution)
+    uiStore.contribute(runtimeId, message.pluginId, registrationId, message.slot, message.contribution)
   })
 
-  cleanupPluginLifecycle = window.agentkeeper.plugins.onEvent((event, payload) => {
+  cleanupPluginLifecycle = window.agentkeeper.plugins.onEvent((event, payload, runtimeId) => {
     if (['plugin.activated', 'plugin.deactivated', 'plugin.updated', 'plugin.uninstalled'].includes(event)) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.plugins.list() })
+      void invalidatePlugins(queryClient)
     }
     // Keep contributions (especially Settings) mounted while unhealthy so a
     // user can repair missing or invalid plugin credentials.
     if (event !== 'plugin.deactivated' && event !== 'plugin.uninstalled') return
     const pluginId = (payload as { pluginId?: unknown })?.pluginId
-    if (typeof pluginId === 'string') uiStore.revokePlugin(pluginId)
+    if (typeof pluginId === 'string') uiStore.revokePlugin(runtimeId, pluginId)
   })
 
   void window.agentkeeper.plugins.replayUiContributions().catch(console.error)
@@ -144,7 +145,7 @@ onMounted(async () => {
   cleanupOpenFile = window.agentkeeper.plugins.onOpenFile(async (filePath) => {
     try {
       closeOpenFileReview()
-      const pending = await window.agentkeeper.plugins.prepareAkpInstall({ filePath })
+      const pending = await window.agentkeeper.plugins.prepareAkpInstall(LOCAL_RUNTIME_ID, { filePath })
       openFileToken.value = pending.token
       openFileManifest.value = pending.manifest
     } catch (e) {
@@ -174,6 +175,7 @@ onUnmounted(() => {
   <RemoteFolderDialog />
   <PluginInstallModal
     v-if="openFileManifest"
+    :runtime-id="LOCAL_RUNTIME_ID"
     :open="true"
     :manifest="openFileManifest"
     @update:open="(open) => { if (!open) closeOpenFileReview() }"

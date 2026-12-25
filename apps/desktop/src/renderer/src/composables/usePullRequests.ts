@@ -1,21 +1,29 @@
 import { computed, type Ref } from 'vue'
 import { useStorage } from '@vueuse/core'
-import { useQueries, useQuery } from '@tanstack/vue-query'
+import { useQueries } from '@tanstack/vue-query'
 import { closed, feedbackQuery, pendingFeedback, type Link, type Target } from '@/lib/prFeedback'
-import { queryKeys } from '@/lib/queryKeys'
+import { runtimeOf } from '@shared/runtime-identity'
+import { usePluginLists } from './usePluginLists'
 import { useProjectsQuery } from './useProjectsQuery'
 import type { UnifiedSession } from './useUnifiedSessions'
 
-export const links = useStorage<Record<string, Link>>('agentkeeper.sessionPullRequests.v1', {})
+export const links = useStorage<Record<string, Omit<Link, 'runtimeId'>>>('agentkeeper.sessionPullRequests.v1', {})
+
+export function linkOf(sessionId: string): Link | undefined {
+  const saved = links.value[sessionId]
+  return saved && { ...saved, runtimeId: runtimeOf(sessionId) }
+}
 
 export function usePullRequestTargets() {
   const { projects } = useProjectsQuery()
-  const plugins = useQuery({ queryKey: queryKeys.plugins.list(), queryFn: () => window.agentkeeper.plugins.list() })
+  const { lists } = usePluginLists()
   return (path: string | null): Target[] => {
+    if (!path) return []
+    const runtimeId = runtimeOf(path)
     const remotes = projects.value.find(p => p.path === path)?.remotes ?? []
     const targets = remotes.flatMap(({ provider, repository }) =>
-      provider && repository && plugins.data.value?.some(p => p.id === provider && p.pullRequestProvider)
-        ? [{ provider, repo: repository }] : [])
+      provider && repository && lists.value.get(runtimeId)?.some(p => p.id === provider && p.pullRequestProvider)
+        ? [{ runtimeId, provider, repo: repository }] : [])
     return targets.filter((t, i) => targets.findIndex(x => x.provider === t.provider && x.repo === t.repo) === i)
   }
 }
@@ -23,7 +31,7 @@ export function usePullRequestTargets() {
 export function usePullRequestAttention(sessions: Ref<UnifiedSession[]>) {
   const targets = usePullRequestTargets()
   const watched = computed(() => sessions.value.flatMap(s => {
-    const link = links.value[s.localId]
+    const link = linkOf(s.localId)
     if (!link || !targets(s.projectPath).some(t => t.provider === link.provider && t.repo === link.repo)) return []
     return [{ session: s.localId, link }]
   }))

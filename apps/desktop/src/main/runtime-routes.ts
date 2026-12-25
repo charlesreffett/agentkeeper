@@ -363,5 +363,8 @@ export const RUNTIME_EVENT_SHAPES: { [K in keyof RuntimeTopics]: Shape<RuntimeTo
   'commands.changed': raw,
   'mobile.push': raw,
   'mobile.sessionsChanged': raw,
+  // A plugin view belongs to the machine the event names, and knows its raw ids.
+  'plugin.ui': raw,
+  'plugin.event': raw,
   'settings.changed': raw,
 }

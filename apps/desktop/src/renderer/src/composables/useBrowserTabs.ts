@@ -33,11 +33,6 @@ export function useBrowserTabs(session: () => BrowserSession | null, pageId?: ()
 
   const off = window.agentkeeper.browser.onChanged((event) => {
     queryClient.setQueryData(queryKeys.browser.tabs(event.sessionLocalId), event.tabs)
-    if (!event.activate) return
-    // An agent opening a tab must not pull the user off the page they are on.
-    const opened = event.tabs.find((tab) => tab.id === event.activate)
-    const current = event.tabs.find((tab) => tab.id === store.browserTabs[event.sessionLocalId])
-    if (opened?.owner === 'user' || !current || current.owner === 'agent') store.browserTabs[event.sessionLocalId] = event.activate
   })
   onBeforeUnmount(off)
 

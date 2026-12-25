@@ -32,6 +32,14 @@ export function requireRuntimeId(value: unknown): RuntimeId {
   return value
 }
 
+export function runtimeState(runtimeId: RuntimeId): RuntimeInfoState | null {
+  return directory?.stateOf(runtimeId) ?? null
+}
+
+export function runtimeLabel(runtimeId: RuntimeId): string {
+  return directory?.labelOf(runtimeId) ?? runtimeId
+}
+
 export function connectedRuntimes(): RuntimeId[] {
   return directory?.connectedIds() ?? []
 }

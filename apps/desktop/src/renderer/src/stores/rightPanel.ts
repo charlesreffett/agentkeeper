@@ -5,6 +5,7 @@ import type { DiffSource } from '@shared/diffs'
 import type { Attachment } from '@shared/ipc-contract'
 import { clampRailWidth, closeOpenTab, defaultRail, isPluginTabId, openAgentTab, openFileTab, openSubagentsTab, parseRails, serializeRails, paneDropTargets, type PaneRegion, type AgentTarget, type PluginTabId, type RailTabId, type SessionRail } from '@/lib/sessionRail'
 import { parsePlacement, type ChatPlacement } from '@/lib/floatingChat'
+import { isRuntimeRef, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { useSessionStore } from './sessions'
 import { useUIContributionsStore } from './uiContributions'
 
@@ -18,6 +19,8 @@ function read(key: string): string | null {
 function write(key: string, value: string): void {
   try { localStorage.setItem(key, value) } catch { /* The panel still works, it just won't be remembered. */ }
 }
+
+const runtimeOfSession = (id: string | null) => (isRuntimeRef(id) ? runtimeOf(id) : LOCAL_RUNTIME_ID)
 
 type FileDiffSource = 'branch' | 'uncommitted'
 
@@ -79,8 +82,9 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   }
 
   const open = computed({ get: () => rail.value.open, set: (value) => manual({ open: value }) })
-  const closedPluginTabs = computed(() => contributions.sessionTabs.filter(entry => rail.value.closedPluginTabs?.includes(entry.tabId)))
-  const pluginTabs = computed(() => contributions.sessionTabs.filter(entry => !rail.value.closedPluginTabs?.includes(entry.tabId)))
+  const sessionTabs = computed(() => contributions.sessionTabs(runtimeOfSession(sessionId.value)))
+  const closedPluginTabs = computed(() => sessionTabs.value.filter(entry => rail.value.closedPluginTabs?.includes(entry.tabId)))
+  const pluginTabs = computed(() => sessionTabs.value.filter(entry => !rail.value.closedPluginTabs?.includes(entry.tabId)))
 
   const activeTab = computed({
     get: () => {
@@ -90,17 +94,35 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     set: (value: RailTabId) => manual({ tab: value }),
   })
   const paneIds = computed(() => (rail.value.panes ?? []).filter(id => !isPluginTabId(id) || pluginTabs.value.some(tab => tab.tabId === id)))
+  function regionPanesOf(state: SessionRail, region: PaneRegion) {
+    return (state.panes ?? []).filter(id => (state.paneRegions?.[id] ?? 'side-top') === region
+      && (!isPluginTabId(id) || (!state.closedPluginTabs?.includes(id) && sessionTabs.value.some(tab => tab.tabId === id))))
+  }
+  function selectionOf(state: SessionRail, region: PaneRegion) {
+    const ids = regionPanesOf(state, region)
+    return ids.find(id => id === state.regionSelections?.[region]) ?? ids[0]
+  }
+  /** A closed page gives way to the tab next to it, as in a browser. */
+  function withoutPage(state: SessionRail, id: RailTabId): SessionRail {
+    const region = state.paneRegions?.[id] ?? 'side-top'
+    const ids = regionPanesOf(state, region)
+    const index = ids.indexOf(id)
+    const neighbor = ids[index + 1] ?? ids[index - 1]
+    const panes = (state.panes ?? []).filter(pane => pane !== id)
+    return {
+      ...state,
+      panes,
+      ...(neighbor && selectionOf(state, region) === id ? { regionSelections: { ...state.regionSelections, [region]: neighbor } } : {}),
+      ...(state.tab === id ? { tab: neighbor ?? panes[0] ?? 'files' } : {}),
+    }
+  }
   const focusPanes = computed(() => paneIds.value.filter(id => paneRegion(id).startsWith('focus')))
   const sidePanes = computed(() => paneIds.value.filter(id => paneRegion(id).startsWith('side')))
   const draggingPane = ref<RailTabId | null>(null)
   const dropTargets = computed(() => paneDropTargets(paneIds.value, rail.value.paneRegions ?? {}, draggingPane.value, activeTab.value))
   function paneRegion(id: RailTabId): PaneRegion { return rail.value.paneRegions?.[id] ?? 'side-top' }
-  function regionPanes(region: PaneRegion) { return paneIds.value.filter(id => paneRegion(id) === region) }
-  function regionSelection(region: PaneRegion) {
-    const ids = regionPanes(region)
-    const selected = rail.value.regionSelections?.[region]
-    return ids.includes(selected!) ? selected : ids[0]
-  }
+  function regionPanes(region: PaneRegion) { return regionPanesOf(rail.value, region) }
+  function regionSelection(region: PaneRegion) { return selectionOf(rail.value, region) }
   function moveToRegion(id: RailTabId, region: PaneRegion) {
     if (!paneIds.value.includes(id)) return
     manual({ open: true, expandedRegion: undefined, paneRegions: { ...rail.value.paneRegions, [id]: region, ...(id.startsWith('browser:') ? { browser: region } : {}) },
@@ -164,20 +186,39 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
   /** The page shown in the panel, or null when none is on screen. */
   const shownBrowserTab = ref<string | null>(null)
   const browserPages = ref<Record<string, BrowserTab>>({})
-  function syncBrowserPanes(id: string, tabs: BrowserTab[]) {
+  /** `activate` names a tab that was just opened, perhaps by a page or an agent rather than the user. */
+  function syncBrowserPanes(id: string, tabs: BrowserTab[], activate?: string) {
     for (const [key, tab] of Object.entries(browserPages.value)) if (tab.sessionLocalId === id) delete browserPages.value[key]
     for (const tab of tabs) browserPages.value[tab.id] = tab
-    const state = rails.value.get(id) ?? defaultRail()
+    const activated = tabs.find(tab => tab.id === activate)
+    // An agent opening a tab must not pull the user off the page they are on.
+    const mayReplace = (page: BrowserTab | undefined) => activated?.owner === 'user' || !page || page.owner === 'agent'
+    if (activated && mayReplace(tabs.find(tab => tab.id === browserTabs.value[id]))) browserTabs.value[id] = activated.id
     const current = new Set(tabs.map(tab => `browser:${tab.id}` as RailTabId))
-    const panes = [...(state.panes ?? []).filter(pane => (pane !== 'browser' || !tabs.length) && (!pane.startsWith('browser:') || current.has(pane))), ...current]
+    const state = (rails.value.get(id)?.panes ?? [])
+      .filter(pane => pane.startsWith('browser:') && !current.has(pane))
+      .reduce(withoutPage, rails.value.get(id) ?? defaultRail())
+    const panes = [...(state.panes ?? []).filter(pane => pane !== 'browser' || !tabs.length), ...current]
     const selected = tabs.find(tab => tab.id === browserTabs.value[id]) ?? tabs.at(-1)
     const concrete: RailTabId | undefined = selected ? `browser:${selected.id}` : undefined
     const resolve = (pane: RailTabId | undefined) => pane === 'browser' && concrete ? concrete : pane
     const paneRegions = { ...state.paneRegions, ...Object.fromEntries(panes.map(pane => [pane, state.paneRegions?.[pane] ?? (pane.startsWith('browser:') ? state.paneRegions?.browser : undefined) ?? 'side-top'])) } as SessionRail['paneRegions']
     const regionSelections = Object.fromEntries(Object.entries(state.regionSelections ?? {}).map(([region, pane]) => [region, resolve(pane)]))
-    update(id, { panes: [...new Set(panes)], paneRegions, regionSelections, ...(state.tab === 'browser' && concrete ? { tab: concrete } : {}) })
+    const next: SessionRail = { ...state, panes: [...new Set(panes)], paneRegions, regionSelections, ...(state.tab === 'browser' && concrete ? { tab: concrete } : {}) }
+    if (activated) {
+      // A page can open one unasked, so it only ever takes the place of another page.
+      const pane: RailTabId = `browser:${activated.id}`
+      const region = paneRegions?.[pane] ?? 'side-top'
+      const shown = selectionOf(next, region)
+      if (shown?.startsWith('browser:') && mayReplace(browserPages.value[shown.slice(8)])) {
+        next.regionSelections = { ...next.regionSelections, [region]: pane }
+        if (next.tab === shown) next.tab = pane
+      }
+    }
+    update(id, next)
   }
-  const visibleBrowserIds = computed(() => paneIds.value.filter(id => id.startsWith('browser:') && paneVisible(id)).map(id => id.slice(8)))
+  /** Pages drawn over their pane. A failed one stays hidden, or it would cover the pane's explanation. */
+  const visibleBrowserIds = computed(() => paneIds.value.filter(id => id.startsWith('browser:') && paneVisible(id)).map(id => id.slice(8)).filter(id => !browserPages.value[id]?.error))
 
 
   function reveal(tab: RailTabId, id = sessionId.value) {
@@ -231,7 +272,10 @@ export const useRightPanelStore = defineStore('rightPanel', () => {
     manual({ open: true, tab: id, closedPluginTabs: rail.value.closedPluginTabs?.filter(tab => tab !== id) })
   }
   function closeTab(id: RailTabId) {
-    if (id.startsWith('browser:')) void window.agentkeeper.browser.close(id.slice(8)).catch(() => {})
+    if (id.startsWith('browser:')) {
+      void window.agentkeeper.browser.close(id.slice(8)).catch(() => {})
+      return manual({ ...withoutPage(rail.value, id), open: true })
+    }
     const state = isPluginTabId(id) ? rail.value : closeOpenTab(rail.value, id)
     const panes = paneIds.value.filter(tab => tab !== id)
     manual({ ...state, open: true, panes, tab: panes.includes(state.tab) ? state.tab : panes[0] ?? 'files', ...(isPluginTabId(id) ? { closedPluginTabs: [...(rail.value.closedPluginTabs ?? []), id] } : {}) })

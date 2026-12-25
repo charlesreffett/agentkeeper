@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, runtimeRef, scopeRef } from '@shared/runtime-identity'
+import { isRuntimeId, isRuntimeRef, rawOf, runtimeOf, runtimeRef, scopeRef, type RuntimeId } from '@shared/runtime-identity'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { i18nState, t } from '@/i18n'
 import type { PluginRecord, WorkItem } from '@shared/ipc-contract'
 import WorkItemSessionModal from './WorkItemSessionModal.vue'
+import { useStorage } from '@vueuse/core'
+import { usePluginLists } from '@/composables/usePluginLists'
+import { choosePluginMachine, machinesOf } from '@/lib/pluginMachines'
+import { useRuntimesStore } from '@/stores/runtimes'
 import { useSessionStore } from '@/stores/sessions'
 import { useLayoutStore } from '@/stores/layout'
 import {
@@ -33,6 +37,9 @@ const plugin = ref<PluginRecord | null>(null)
 const sessionItem = ref<WorkItem | null>(null)
 const sessionProjectPath = ref('')
 const sessionModalOpen = ref(false)
+const { lists } = usePluginLists()
+const runtimes = useRuntimesStore()
+const rememberedMachines = useStorage<Record<string, RuntimeId>>('agentkeeper.pluginMachines.v1', {})
 let loadGeneration = 0
 let bridgeToken = crypto.randomUUID()
 let loadedViewId = ''
@@ -41,6 +48,28 @@ let readyTimer: ReturnType<typeof setTimeout> | null = null
 let cleanupPluginEvents: (() => void) | null = null
 
 const pluginId = computed(() => props.rail?.pluginId ?? String(route.params.pluginId ?? ''))
+const requestedMachine = computed(() => (isRuntimeId(route.query.machine) ? route.query.machine : null))
+const machines = computed(() => machinesOf(lists.value, pluginId.value))
+/** Every call from the view goes to this machine's copy of the plugin. */
+const runtimeId = computed(() => (props.rail
+  ? runtimeOf(props.rail.sessionId)
+  : choosePluginMachine(machines.value, requestedMachine.value, rememberedMachines.value[pluginId.value])))
+const machineChoices = computed(() => {
+  if (props.rail) return []
+  const ids = machines.value.includes(runtimeId.value) ? machines.value : [runtimeId.value, ...machines.value]
+  return ids.length > 1 ? ids : []
+})
+
+function chooseMachine(event: Event): void {
+  const id = (event.target as HTMLSelectElement).value
+  rememberedMachines.value = { ...rememberedMachines.value, [pluginId.value]: id }
+  // The open page may name an item only the previous machine knows.
+  const [first = ''] = pluginPath.value.split('/')
+  const keep = resolveDeclaredPluginRoute(first, plugin.value?.manifest.contributes?.routes ?? []) ? first : pluginPath.value
+  const settings = route.path.startsWith(`/plugin/${encodeURIComponent(pluginId.value)}/settings/`) ? 'settings/' : ''
+  void router.replace({ path: `/plugin/${encodeURIComponent(pluginId.value)}/${settings}${keep}` })
+}
+
 const pluginPath = computed(() => {
   if (props.rail) return ''
   const value = route.params.pathMatch
@@ -61,7 +90,8 @@ function buildDocument(script: string, viewId: string, providerId: string, path:
   const initial = JSON.stringify({
     pluginId: providerId,
     viewId,
-    sessionId: props.rail?.sessionId,
+    // Backends know their machine's sessions by plain id.
+    sessionId: props.rail && rawOf(props.rail.sessionId),
     path,
     token,
     // data:/file: documents have opaque origins and require a wildcard. In
@@ -195,6 +225,7 @@ function postToPlugin(message: Record<string, unknown>, token = bridgeToken): vo
 }
 
 async function load(attempt = 0): Promise<void> {
+  const machine = runtimeId.value
   if (readyTimer) clearTimeout(readyTimer)
   readyTimer = null
   const generation = ++loadGeneration
@@ -210,7 +241,7 @@ async function load(attempt = 0): Promise<void> {
   if (frame.value) frame.value.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
   await nextTick()
   try {
-    const plugins = await window.agentkeeper.plugins.list()
+    const plugins = await window.agentkeeper.plugins.list(machine)
     if (generation !== loadGeneration || token !== bridgeToken) return
     const found = plugins.find((candidate) => candidate.id === providerId && candidate.enabled)
     if (!found) throw new Error(t('plugins.view.notAvailable'))
@@ -220,7 +251,7 @@ async function load(attempt = 0): Promise<void> {
       ? { view: props.rail.view, path: '' }
       : resolveDeclaredPluginRoute(pluginPath.value, found.manifest.contributes?.routes ?? [])
     if (!routeContribution) throw new Error(t('plugins.view.viewNotAvailable'))
-    const bundle = await window.agentkeeper.plugins.getRendererBundle(found.id, routeContribution.view)
+    const bundle = await window.agentkeeper.plugins.getRendererBundle(machine, found.id, routeContribution.view)
     if (generation !== loadGeneration || token !== bridgeToken) return
     loadedViewId = routeContribution.view
     if (frame.value) {
@@ -272,7 +303,7 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
   if (message.type === 'navigate') {
     const declared = resolveDeclaredPluginRoute(message.path, plugin.value?.manifest.contributes?.routes ?? [])
     if (!declared) return
-    await router.push(`/plugin/${encodeURIComponent(pluginId.value)}/${declared.path}`)
+    await router.push({ path: `/plugin/${encodeURIComponent(pluginId.value)}/${declared.path}`, query: requestedMachine.value ? { machine: requestedMachine.value } : {} })
     return
   }
   if (message.type === 'openExternal') {
@@ -284,23 +315,30 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
     return
   }
   if (message.type === 'startSession') {
-    const item = await window.agentkeeper.workItems.get({ sourceId: pluginId.value, itemId: message.itemId })
+    const item = await window.agentkeeper.workItems.get(runtimeId.value, { sourceId: pluginId.value, itemId: message.itemId })
     if (!item || requestToken !== bridgeToken) return
     sessionItem.value = item
-    sessionProjectPath.value = message.projectPath ? runtimeRef(LOCAL_RUNTIME_ID, message.projectPath) : ''
+    sessionProjectPath.value = message.projectPath ? runtimeRef(runtimeId.value, message.projectPath) : ''
     sessionModalOpen.value = true
     return
   }
   if (message.type === 'workItemSessions') {
     try {
-      const projects = await window.agentkeeper.projects.list(LOCAL_RUNTIME_ID)
-      const persisted = (await Promise.all([scopeRef(LOCAL_RUNTIME_ID, null), ...projects.map(project => project.path)].map(path => window.agentkeeper.sessions.listPersisted(path)))).flat()
-      // Plugins run on this computer and know its sessions by their plain ids.
-      const live = Object.values(sessionStore.sessions).filter(session => runtimeOf(session.localId) === LOCAL_RUNTIME_ID)
-      const sessions = [...live, ...persisted]
+      const machine = runtimeId.value
+      const persisted = (await Promise.all(runtimes.listed.map(async ({ id }) => {
+        const projects = await window.agentkeeper.projects.list(id)
+        return (await Promise.all([scopeRef(id, null), ...projects.map(project => project.path)].map(path => window.agentkeeper.sessions.listPersisted(path)))).flat()
+      }).map((sessions, index) => sessions.catch((error: unknown) => {
+        if (runtimes.listed[index]?.id === machine) throw error
+        return []
+      })))).flat()
+      // The plugin knows its own machine's sessions by plain id. A session for
+      // its work item can also run elsewhere, and keeps its full name.
+      const nameFor = (id: string) => (runtimeOf(id) === machine ? rawOf(id) : id)
+      const sessions = [...Object.values(sessionStore.sessions), ...persisted]
         .filter((session, index, all) => all.findIndex(candidate => candidate.localId === session.localId) === index)
         .filter(session => session.workItem?.sourceId === pluginId.value && (!message.itemId || session.workItem.itemId === message.itemId))
-        .map(session => ({ id: rawOf(session.localId), itemId: session.workItem!.itemId, status: session.status, title: session.title, lastActivityAt: session.lastActivityAt }))
+        .map(session => ({ id: nameFor(session.localId), itemId: session.workItem!.itemId, status: session.status, title: session.title, lastActivityAt: session.lastActivityAt }))
       postToPlugin({ type: 'response', id: message.id, result: sessions }, requestToken)
     } catch (error) {
       postToPlugin({ type: 'response', id: message.id, error: error instanceof Error ? error.message : String(error) }, requestToken)
@@ -308,7 +346,7 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
     return
   }
   if (message.type === 'openSession') {
-    const sessionId = runtimeRef(LOCAL_RUNTIME_ID, message.sessionId)
+    const sessionId = isRuntimeRef(message.sessionId) ? message.sessionId : runtimeRef(runtimeId.value, message.sessionId)
     const session = sessionStore.sessions[sessionId] ?? await window.agentkeeper.sessions.getByLocalId(sessionId)
     if (requestToken === bridgeToken && session?.workItem?.sourceId === pluginId.value) {
       await router.push(`/sessions/${encodeURIComponent(sessionId)}`)
@@ -317,7 +355,7 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
   }
   if (message.type === 'invoke') {
     try {
-      const result = await window.agentkeeper.plugins.invoke(pluginId.value, message.command, message.args)
+      const result = await window.agentkeeper.plugins.invoke(runtimeId.value, pluginId.value, message.command, message.args)
       postToPlugin({ type: 'response', id: message.id, result }, requestToken)
     } catch (error) {
       postToPlugin({
@@ -331,14 +369,18 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
 
 onMounted(() => {
   window.addEventListener('message', onMessage)
-  cleanupPluginEvents = window.agentkeeper.plugins.onEvent((event, payload) => {
+  cleanupPluginEvents = window.agentkeeper.plugins.onEvent((event, payload, source) => {
+    if (source !== null && source !== runtimeId.value) return
     const lifecycle = payload as { pluginId?: string }
     if (lifecycle?.pluginId !== pluginId.value) return
     if (event === 'plugin.activated' || event === 'plugin.updated') void load()
     // An unhealthy plugin is still active and its renderer may contain the
     // settings needed to repair authentication. Only tear the capability-
     // scoped frame down when the plugin actually stops being available.
-    else if (event === 'plugin.deactivated' || event === 'plugin.uninstalled') {
+    else if (source === null) {
+      // The desktop's copy also stops when a runtime takes the plugin over.
+      if (event === 'plugin.deactivated' || event === 'plugin.uninstalled') void load()
+    } else if (event === 'plugin.deactivated' || event === 'plugin.uninstalled') {
       revokeView(t('plugins.view.notAvailable'))
     }
   })
@@ -359,8 +401,8 @@ watch(localePayload, locale => {
   if (readyToken === bridgeToken) postToPlugin({ type: 'locale.changed', locale: { ...locale } })
 })
 
-watch([pluginId, pluginPath], ([nextId], [previousId]) => {
-  if (nextId !== previousId) void load()
+watch([pluginId, pluginPath, runtimeId], ([nextId, , nextMachine], [previousId, , previousMachine]) => {
+  if (nextId !== previousId || nextMachine !== previousMachine) void load()
   else {
     const declared = resolveDeclaredPluginRoute(pluginPath.value, plugin.value?.manifest.contributes?.routes ?? [])
     if (!declared) {
@@ -375,9 +417,15 @@ watch([pluginId, pluginPath], ([nextId], [previousId]) => {
 </script>
 
 <template>
-  <div class="h-full min-h-0 bg-background">
-    <div v-if="loading" class="h-full grid place-items-center text-sm text-muted-foreground">{{ t('plugins.view.loading') }}</div>
-    <div v-else-if="unavailable" class="h-full grid place-items-center p-8">
+  <div class="flex h-full min-h-0 flex-col bg-background">
+    <label v-if="machineChoices.length" class="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+      {{ t('plugins.view.machine') }}
+      <select :value="runtimeId" data-testid="plugin-machine" class="rounded-md border border-input bg-background px-2 py-1 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" @change="chooseMachine">
+        <option v-for="id in machineChoices" :key="id" :value="id">{{ runtimes.isOffline(id) ? t('shell.machine.offline', { machine: runtimes.labelOf(id) }) : runtimes.labelOf(id) }}</option>
+      </select>
+    </label>
+    <div v-if="loading" class="min-h-0 flex-1 grid place-items-center text-sm text-muted-foreground">{{ t('plugins.view.loading') }}</div>
+    <div v-else-if="unavailable" class="min-h-0 flex-1 grid place-items-center p-8">
       <div class="max-w-sm text-center">
         <h1 class="text-base font-semibold">{{ t('plugins.view.notAvailable') }}</h1>
         <p v-if="detail && detail !== t('plugins.view.notAvailable')" class="mt-2 text-sm text-muted-foreground">{{ detail }}</p>
@@ -385,10 +433,10 @@ watch([pluginId, pluginPath], ([nextId], [previousId]) => {
       </div>
     </div>
     <iframe
-      :key="pluginId"
+      :key="`${runtimeId}:${pluginId}`"
       v-show="!loading && !unavailable"
       ref="frame"
-      class="block size-full border-0"
+      class="block min-h-0 w-full flex-1 border-0"
       sandbox="allow-scripts"
       referrerpolicy="no-referrer"
       allow=""

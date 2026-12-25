@@ -38,10 +38,11 @@ The built-in examples live in `plugins/github` and `plugins/jira`. They import t
 host contract only from `@agentkeeper/sdk`; plugins must never import desktop or core
 implementation files.
 
-Plugin backends run in a hidden, sandboxed Chromium renderer and Web Worker with Node
-integration disabled. They receive capabilities through a narrow host protocol and
-have no direct Node.js or filesystem API. Persistent data must use `ctx.storage`,
-credentials must use `ctx.secrets`, and project discovery must use `ctx.projects`.
+Plugin backends run in a sandbox without Node.js or filesystem APIs. In the desktop
+that is a hidden Chromium renderer and Web Worker; in a runtime it is a locked-down
+Node process that offers the same globals. They receive capabilities through a narrow
+host protocol. Persistent data must use `ctx.storage`, credentials must use
+`ctx.secrets`, and project discovery must use `ctx.projects`.
 Network access is granted only to plugins declaring `network` and is routed through
 the host's allowlisting broker.
 
@@ -62,6 +63,42 @@ practice.
 See [Plugin trust and isolation](plugins/security.md) for the supported installation
 sources, permission lifecycle, update integrity checks, renderer guarantees, and the
 limits of the current isolation model.
+
+## Where the backend runs
+
+AgentKeeper has a client (the desktop) and a runtime, which runs sessions on this
+computer or on a server. `backend_placement` in the manifest says which of them runs
+the plugin's backend:
+
+| Value | Backend runs in | Choose it when |
+| --- | --- | --- |
+| `client` (default) | The desktop | The plugin serves the person, not a repository. An email reader is an example. |
+| `runtime` | The runtime of the machine | The plugin needs the checkout, or programs such as `gh` and `git`, on the machine that holds the project. |
+| `both` | Both, each with its own state | Each side has its own work. The runtime answers commands first; the desktop answers those the runtime's backend does not register. |
+
+The UI always runs in the desktop and reaches its backend through
+`agentkeeperPlugin.invoke` wherever that is. `ctx.placement` tells a backend which side
+it is on (`client` or `runtime`). Set `min_app_version` to a release that knows the
+field: earlier releases reject the manifest.
+
+- **Projects** are those of the machine the backend runs on. For a plugin that runs in
+  the desktop, that is this computer.
+- **Programs, environment variables, secrets, storage, and settings** belong to the
+  machine and account the backend runs on. They are not copied between machines.
+- **Every machine** has its own copy of a runtime plugin, and all of them work at the
+  same time. A view shows one machine; when several have the plugin, a menu above the
+  view switches between them. A session's tabs and pull request use the copy on the
+  session's machine, and nothing falls back to another one. The desktop keeps
+  the reviewed package. When a server lacks it or has an older version, the Plugins page
+  says so and offers to install it there. The package goes over the runtime connection,
+  and the server checks its size, SHA-256, manifest, and minimum version again.
+- **Removing** a plugin while **Settings for** shows a server removes that server's copy
+  only.
+- **Load unpacked** works for runtime plugins only with the runtime on this computer,
+  since a server cannot read the folder.
+
+GitHub and Jira run in the runtime, so on a server they use its repositories and its
+`gh` and `jira` logins.
 
 ## Commands
 

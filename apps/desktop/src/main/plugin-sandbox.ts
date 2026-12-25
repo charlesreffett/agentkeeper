@@ -1,13 +1,13 @@
-import { BrowserWindow, session, type MessagePortMain } from 'electron'
-import { EventEmitter } from 'node:events'
+import { BrowserWindow, MessageChannelMain, session, type MessagePortMain } from 'electron'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
+import type { HostToPluginMessage } from '@agentkeeper/sdk'
 import { PLUGIN_WORKER_RUNTIME_SOURCE } from './plugin-sandbox-runtime.js'
+import { MAX_PLUGIN_ENTRY_BYTES, type PluginSandbox } from './plugin-sandbox-types.js'
 
 const PORT_CHANNEL = 'agentkeeper:plugin-sandbox-port'
 const START_CHANNEL = 'agentkeeper:plugin-sandbox-start'
-const MAX_PLUGIN_ENTRY_BYTES = 20 * 1024 * 1024
 
 // WebRTC is denied by the isolated session permission handlers below. Avoid a
 // non-standard CSP directive that Chromium ignores and reports as an error.
@@ -52,7 +52,7 @@ export function buildPluginSandboxDocument(): string {
       phase: 'worker',
       error: String(event.message || 'Plugin worker failed'),
     });
-    worker.postMessage({ type: 'sandbox.bootstrap', pluginSource: payload.pluginSource, startupId: payload.startupId });
+    worker.postMessage({ type: 'sandbox.bootstrap', pluginSource: payload.pluginSource, startupId: payload.startupId, placement: 'client' });
   });
 })();
 </script>
@@ -60,16 +60,25 @@ export function buildPluginSandboxDocument(): string {
 </html>`
 }
 
-export class SandboxedPluginProcess extends EventEmitter {
+export class SandboxedPluginProcess implements PluginSandbox {
   private window: BrowserWindow | null = null
+  private port: MessagePortMain | null = null
+  private messageListener: (message: unknown) => void = () => {}
+  private exitListener: (code: number | null) => void = () => {}
   private exited = false
 
   constructor(
     private readonly pluginId: string,
     private readonly pluginSource: string,
     private readonly startupId: string,
-  ) {
-    super()
+  ) {}
+
+  onMessage(listener: (message: unknown) => void): void { this.messageListener = listener }
+  onExit(listener: (code: number | null) => void): void { this.exitListener = listener }
+
+  postMessage(message: HostToPluginMessage): void {
+    if (!this.port) throw new Error('Plugin sandbox is not running')
+    this.port.postMessage(message)
   }
 
   async start(): Promise<void> {
@@ -119,6 +128,11 @@ export class SandboxedPluginProcess extends EventEmitter {
     const html = buildPluginSandboxDocument()
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
     if (win.isDestroyed()) throw new Error('Plugin sandbox closed during startup')
+    const { port1, port2 } = new MessageChannelMain()
+    this.port = port1
+    port1.on('message', (event) => this.messageListener(event.data))
+    port1.start()
+    win.webContents.postMessage(PORT_CHANNEL, null, [port2])
   }
 
   startPlugin(): void {
@@ -132,15 +146,10 @@ export class SandboxedPluginProcess extends EventEmitter {
     })
   }
 
-  transferPort(port: MessagePortMain): void {
-    const win = this.window
-    if (!win || win.isDestroyed()) throw new Error('Plugin sandbox is not running')
-    win.webContents.postMessage(PORT_CHANNEL, null, [port])
-  }
-
   kill(): boolean {
     const win = this.window
     this.window = null
+    this.closePort()
     if (!win || win.isDestroyed()) return false
     win.destroy()
     return true
@@ -150,6 +159,13 @@ export class SandboxedPluginProcess extends EventEmitter {
     if (this.exited) return
     this.exited = true
     this.window = null
-    this.emit('exit', code)
+    this.closePort()
+    this.exitListener(code)
+  }
+
+  private closePort(): void {
+    const port = this.port
+    this.port = null
+    try { port?.close() } catch { /* already closed */ }
   }
 }

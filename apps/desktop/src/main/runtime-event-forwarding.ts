@@ -35,6 +35,8 @@ export function ipcMessageFor(event: RuntimeEvent, runtimeId: RuntimeId): [strin
     case 'mobile.push':
     case 'mobile.sessionsChanged':
       return null
+    case 'plugin.ui': return ['plugin:ui-contribution', event.payload, runtimeId]
+    case 'plugin.event': return [IPC_CHANNELS.pluginEvent, event.payload.event, event.payload.payload, runtimeId]
     case 'settings.changed': return [IPC_CHANNELS.settingsChanged, runtimeId]
   }
 }

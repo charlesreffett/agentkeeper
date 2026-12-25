@@ -85,9 +85,8 @@ export const queryKeys = {
       [runtimeId, 'usage', 'modelDetail', r.harnessId, r.model, r.rangeDays, r.projectPath] as const,
   },
   plugins: {
-    all: [client, 'plugins'] as const,
-    list: () => [client, 'plugins', 'list'] as const,
-    updates: () => [client, 'plugins', 'updates'] as const,
+    list: (runtimeId: RuntimeId) => [runtimeId, 'plugins', 'list'] as const,
+    updates: (runtimeId: RuntimeId) => [runtimeId, 'plugins', 'updates'] as const,
   },
   updates: {
     app: () => [client, 'updates', 'app'] as const,
@@ -108,7 +107,7 @@ export const queryKeys = {
     diffStat: (worktreePath: string) => of(worktreePath, 'worktrees', 'diffStat', worktreePath),
   },
   workItems: {
-    detail: (sourceId: string, itemId: string) => [client, 'workItems', 'detail', sourceId, itemId] as const,
+    detail: (runtimeId: RuntimeId, sourceId: string, itemId: string) => [runtimeId, 'workItems', 'detail', sourceId, itemId] as const,
   },
   policy: {
     all: (runtimeId: RuntimeId) => [runtimeId, 'policy'] as const,
@@ -135,7 +134,7 @@ export const queryKeys = {
     session: (sessionLocalId: string) => of(sessionLocalId, 'progress', 'session', sessionLocalId),
   },
   pullRequests: {
-    open: (provider?: string, repo?: string) => [client, 'openPullRequests', provider, repo] as const,
-    feedback: (provider: string, repo: string, number: number) => [client, 'pullRequestFeedback', provider, repo, number] as const,
+    open: (runtimeId: RuntimeId, provider?: string, repo?: string) => [runtimeId, 'openPullRequests', provider, repo] as const,
+    feedback: (runtimeId: RuntimeId, provider: string, repo: string, number: number) => [runtimeId, 'pullRequestFeedback', provider, repo, number] as const,
   },
 }

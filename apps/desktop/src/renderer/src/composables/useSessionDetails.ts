@@ -1,3 +1,4 @@
+import { LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { computed, onScopeDispose, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { LiveSession } from '@/stores/sessions'
@@ -48,9 +49,10 @@ export function useChangedFiles(source: SessionSource) {
 
 export function useSessionWorkItem(source: SessionSource) {
   const reference = computed(() => toValue(source)?.workItem ?? null)
+  const runtimeId = computed(() => { const id = toValue(source)?.localId; return id ? runtimeOf(id) : LOCAL_RUNTIME_ID })
   return useQuery({
-    queryKey: computed(() => queryKeys.workItems.detail(reference.value?.sourceId ?? '', reference.value?.itemId ?? '')),
+    queryKey: computed(() => queryKeys.workItems.detail(runtimeId.value, reference.value?.sourceId ?? '', reference.value?.itemId ?? '')),
     enabled: computed(() => !!reference.value),
-    queryFn: async () => (await window.agentkeeper.workItems.get({ sourceId: reference.value!.sourceId, itemId: reference.value!.itemId })) ?? null,
+    queryFn: async () => (await window.agentkeeper.workItems.get(runtimeId.value, { sourceId: reference.value!.sourceId, itemId: reference.value!.itemId })) ?? null,
   })
 }

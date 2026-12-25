@@ -2,7 +2,7 @@
   "version": "v{version}",
   "permission": {
     "workItems": "Leer y crear elementos de trabajo",
-    "secrets": "Almacenar credenciales en el llavero OS",
+    "secrets": "Guardar credenciales de forma segura donde se ejecuta el complemento",
     "commands": "Registrar comandos de barra en sesiones",
     "ui": "Añadir rutas de complementos y navegación",
     "background": "Ejecutar tareas en segundo plano",
@@ -72,7 +72,8 @@
   "remove": {
     "title": "¿Borrar plugin?",
     "description": "Esto desinstalará {plugin} y eliminará todos los archivos asociados. Esto no puede deshacerse.",
-    "confirm": "Eliminar"
+    "confirm": "Eliminar",
+    "descriptionRuntime": "Esto desinstalará {plugin} de {runtime} y eliminará sus archivos y credenciales allí. Esto no puede deshacerse."
   },
   "update": {
     "title": "Actualizar plugin?",
@@ -111,11 +112,25 @@
     "noUiPermission": "El proveedor no tiene permiso de interfaz de usuario",
     "viewNotAvailable": "Vista del proveedor no disponible",
     "loadTimeout": "La vista del proveedor no terminó de cargar. Intenta volver a cargarla.",
-    "frameTitle": "Vista del complemento"
+    "frameTitle": "Vista del complemento",
+    "machine": "Equipo"
   },
   "settings": {
     "title": "Configuración de {plugin}",
     "none": "Este complemento no tiene configuración configurable.",
     "enabled": "Activado"
+  },
+  "placement": {
+    "client": "Se ejecuta en este equipo",
+    "runtime": "Se ejecuta en {runtime}",
+    "both": "Se ejecuta en este equipo y en {runtime}"
+  },
+  "runtime": {
+    "missing": "No está instalado en {runtime}",
+    "older": "{runtime} tiene una versión anterior",
+    "unreachable": "{runtime} no está conectado",
+    "unsupported": "{runtime} necesita una versión más reciente de AgentKeeper para ejecutar complementos",
+    "install": "Instalar en {runtime}",
+    "update": "Actualizar en {runtime} a {version}"
   }
 }

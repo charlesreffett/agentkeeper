@@ -15,6 +15,7 @@ export interface MockContextOptions<TSettings = unknown> {
   storage?: Record<string, unknown>
   environment?: Record<string, string>
   locale?: PluginLocale
+  placement?: 'client' | 'runtime'
 }
 
 export interface MockContext<TSettings = unknown> extends PluginContext<TSettings> {
@@ -148,6 +149,7 @@ export function createMockContext<TSettings = unknown>(
       },
     },
     fetch: globalThis.fetch.bind(globalThis),
+    placement: options.placement ?? 'client',
     get locale() {
       return locale
     },

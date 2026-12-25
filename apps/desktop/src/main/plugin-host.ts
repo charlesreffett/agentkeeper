@@ -1,6 +1,4 @@
-import { MessageChannelMain } from 'electron'
 import { randomUUID } from 'node:crypto'
-import keytar from 'keytar'
 import {
   assertBoundedStructuredValue,
   parsePluginToHostMessage,
@@ -16,12 +14,10 @@ import {
   type WorkItemProvider,
 } from '@agentkeeper/sdk'
 import type { WorkItemRegistryFull } from './plugins.js'
-import { appWebContents } from './app-web-contents.js'
-import { pluginStore } from './plugin-store-client.js'
-import { callRuntime } from './runtime-link.js'
-import { LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
-import { IPC_CHANNELS, type RecentProject, type RemoteSource } from '../shared/ipc-contract'
-import { SandboxedPluginProcess } from './plugin-sandbox.js'
+import type { PluginStore } from './plugin-store-types.js'
+import type { PluginSandbox, PluginSandboxFactory } from './plugin-sandbox-types.js'
+import type { PluginSecrets } from './secrets.js'
+import type { PluginProject, PluginUiMessage } from '../shared/plugin-messages'
 import type { PluginAuthority } from './plugin-authority.js'
 import { fetchForPlugin } from './plugin-network-broker.js'
 import { PluginNativeProcessBroker } from './plugin-native-process-broker.js'
@@ -56,6 +52,18 @@ interface UIRegistration {
   contribution: unknown
 }
 
+/** What a host needs from the process it runs in; the desktop and the runtime each supply their own. */
+export interface PluginHostDeps {
+  store: PluginStore
+  eventBus: EventBus
+  workItems: WorkItemRegistryFull
+  secrets: PluginSecrets
+  projects(): Promise<PluginProject[]>
+  sendUi(message: PluginUiMessage): void
+  createSandbox: PluginSandboxFactory
+  onStopped(): void
+}
+
 const CORRELATED_RESPONSE_TYPES = new Set<PluginMessageType>([
   'activated',
   'deactivated',
@@ -77,8 +85,7 @@ function errorMessage(error: unknown): string {
 }
 
 export class PluginHost {
-  private proc: SandboxedPluginProcess | null = null
-  private port: Electron.MessagePortMain | null = null
+  private proc: PluginSandbox | null = null
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private storageQueue: Promise<unknown> = Promise.resolve()
   private readonly eventListeners = new Map<string, () => void>()
@@ -99,33 +106,27 @@ export class PluginHost {
     private readonly manifest: PluginManifest,
     private readonly pluginSource: string,
     private readonly authority: PluginAuthority,
-    private readonly eventBus: EventBus,
-    workItemRegistry: WorkItemRegistryFull,
-    private webContents?: Electron.WebContents,
-    private readonly onStopped?: () => void,
+    private readonly deps: PluginHostDeps,
   ) {
-    this.workItemOwnership = new PluginWorkItemOwnership(manifest.id, workItemRegistry)
+    this.workItemOwnership = new PluginWorkItemOwnership(manifest.id, deps.workItems)
     this.nativeBroker = new PluginNativeProcessBroker(authority)
   }
 
   async spawn(): Promise<void> {
-    if (this.proc || this.port) throw new Error(`Plugin ${this.manifest.id} is already running`)
+    if (this.proc) throw new Error(`Plugin ${this.manifest.id} is already running`)
     this.stopping = false
     this.unhealthyReported = false
     this.startupId = randomUUID()
-    const { port1, port2 } = new MessageChannelMain()
-    const child = new SandboxedPluginProcess(this.manifest.id, this.pluginSource, this.startupId)
+    const child = this.deps.createSandbox(this.manifest.id, this.pluginSource, this.startupId)
     this.proc = child
-    this.port = port1
-
-    port1.on('message', (event) => this.receivePluginMessage(event.data))
-    port1.start()
-    child.on('exit', (code: number) => this.handleProcessExit(child, code))
+    child.onMessage((message) => { if (this.proc === child) this.receivePluginMessage(message) })
+    child.onExit((code, detail) => this.handleProcessExit(child, code, detail))
 
     const ready = this.waitForReady()
+    // A sandbox that fails to start rejects this before anything awaits it.
+    ready.catch(() => {})
     try {
       await child.start()
-      child.transferPort(port2)
       child.startPlugin()
       await ready
     } catch (error) {
@@ -136,41 +137,29 @@ export class PluginHost {
 
   async activate(config: Record<string, unknown>): Promise<void> {
     await this.runLifecycle('activate', 'activated', { config }, 30_000)
-    this.eventBus.emit('plugin.activated', { pluginId: this.manifest.id })
+    this.deps.eventBus.emit('plugin.activated', { pluginId: this.manifest.id })
   }
 
   setLocale(locale: PluginLocale): void {
     this.postToPlugin({ type: 'locale.changed', locale: { ...locale } })
   }
 
-  setWebContents(webContents: Electron.WebContents): void {
-    this.webContents = webContents
-    const flush = () => {
-      for (const [registrationId, { slot, contribution }] of this.uiContributions) {
-        if (!webContents.isDestroyed()) {
-          webContents.send('plugin:ui-contribution', {
-            action: 'add',
-            pluginId: this.manifest.id,
-            registrationId,
-            slot,
-            contribution,
-          })
-        }
-      }
+  /** Repeats every current contribution, for a renderer that has just loaded. */
+  replayUi(): void {
+    for (const [registrationId, { slot, contribution }] of this.uiContributions) {
+      this.deps.sendUi({ action: 'add', pluginId: this.manifest.id, registrationId, slot, contribution })
     }
-    if (webContents.isLoading()) webContents.once('did-finish-load', flush)
-    else flush()
   }
 
   async deactivate(): Promise<void> {
     this.stopping = true
     try {
-      if (this.port) await this.sendLifecycle('deactivate', 'deactivated', {}, 5_000)
+      if (this.proc) await this.sendLifecycle('deactivate', 'deactivated', {}, 5_000)
     } catch (error) {
       console.warn(`[plugin:${this.manifest.id}] deactivation did not complete: ${errorMessage(error)}`)
     } finally {
       this.stopProcess(new Error('Plugin deactivated'))
-      this.eventBus.emit('plugin.deactivated', { pluginId: this.manifest.id })
+      this.deps.eventBus.emit('plugin.deactivated', { pluginId: this.manifest.id })
     }
   }
 
@@ -183,12 +172,16 @@ export class PluginHost {
   }
 
   async uninstall(): Promise<void> {
-    if (!this.port) return
+    if (!this.proc) return
     await this.runLifecycle('uninstall', 'uninstalled', {}, 10_000)
   }
 
   supportsPullRequests(pluginId: string): boolean {
     return ['list', 'get'].every(method => this.registeredCommands.has(`${pluginId}.pullRequestProvider.${method}`))
+  }
+
+  hasCommand(commandId: string): boolean {
+    return this.registeredCommands.has(commandId)
   }
 
   async invokeCommand(commandId: string, args: unknown): Promise<unknown> {
@@ -251,8 +244,8 @@ export class PluginHost {
     expectedType: PluginMessageType,
     timeoutMs: number,
   ): Promise<PluginToHostMessage> {
-    const port = this.port
-    if (!port) return Promise.reject(new Error('Provider not available'))
+    const sandbox = this.proc
+    if (!sandbox) return Promise.reject(new Error('Provider not available'))
     assertResourceCapacity('pending request', this.pendingResponses.size, PLUGIN_HOST_LIMITS.pendingRequests)
 
     return new Promise((resolve, reject) => {
@@ -263,7 +256,7 @@ export class PluginHost {
       }, timeoutMs)
       this.pendingResponses.set(message.id, { expectedType, resolve, reject, timer })
       try {
-        port.postMessage(message)
+        sandbox.postMessage(message)
       } catch (error) {
         clearTimeout(timer)
         this.pendingResponses.delete(message.id)
@@ -353,24 +346,24 @@ export class PluginHost {
 
     switch (message.type) {
       case 'storage.get': {
-        const value = await this.storage(() => pluginStore.storageGet(pluginId, message.key))
+        const value = await this.storage(async () => this.deps.store.storageGet(pluginId, message.key))
         this.respond(message.id, value !== undefined ? JSON.parse(value) as unknown : undefined)
         break
       }
       case 'storage.set': {
         await this.storage(async () => {
           await this.assertStorageCapacity(message.key, message.value)
-          await pluginStore.storageSet(pluginId, message.key, message.value)
+          await this.deps.store.storageSet(pluginId, message.key, message.value)
         })
         this.respond(message.id)
         break
       }
       case 'storage.delete':
-        await this.storage(() => pluginStore.storageDelete(pluginId, message.key))
+        await this.storage(async () => this.deps.store.storageDelete(pluginId, message.key))
         this.respond(message.id)
         break
       case 'storage.list': {
-        const keys = await this.storage(() => pluginStore.storageKeys(pluginId, PLUGIN_HOST_LIMITS.storageEntries + 1))
+        const keys = await this.storage(async () => this.deps.store.storageKeys(pluginId, PLUGIN_HOST_LIMITS.storageEntries + 1))
         if (keys.length > PLUGIN_HOST_LIMITS.storageEntries) throw new Error('Plugin storage entry limit exceeded')
         this.respond(message.id, keys)
         break
@@ -378,19 +371,8 @@ export class PluginHost {
 
       case 'projects.list': {
         if (!this.hasPermission('projects')) { this.deny(message.id, 'Missing projects permission'); break }
-        const registered = await callRuntime(LOCAL_RUNTIME_ID, IPC_CHANNELS.projectsList) as RecentProject[]
-        void Promise.all(registered.map(async (project) => {
-          const detected = await callRuntime(LOCAL_RUNTIME_ID, IPC_CHANNELS.remotesDetect, [project.path]) as RemoteSource[]
-          const remotes = detected.length > 0
-            ? detected.map((remote) => ({
-                name: remote.remote,
-                url: remote.url,
-                provider: remote.type,
-                repository: remote.repo,
-              }))
-            : project.remotes
-          return { path: project.path, name: project.name, remotes }
-        })).then((projects) => this.respond(message.id, projects), (error: unknown) => this.deny(message.id, errorMessage(error)))
+        void this.deps.projects()
+          .then((projects) => this.respond(message.id, projects), (error: unknown) => this.deny(message.id, errorMessage(error)))
         break
       }
 
@@ -405,21 +387,21 @@ export class PluginHost {
 
       case 'secrets.get':
         if (!this.hasPermission('secrets')) { this.deny(message.id, 'Missing secrets permission'); break }
-        void keytar.getPassword(`agentkeeper:${pluginId}`, message.key)
+        void this.deps.secrets.get(message.key)
           .then((value) => {
             registerSecret(value)
-            this.respond(message.id, value ?? undefined)
+            this.respond(message.id, value)
           }, (error: unknown) => this.deny(message.id, errorMessage(error)))
         break
       case 'secrets.set':
         if (!this.hasPermission('secrets')) { this.deny(message.id, 'Missing secrets permission'); break }
         registerSecret(message.value)
-        void keytar.setPassword(`agentkeeper:${pluginId}`, message.key, message.value)
+        void this.deps.secrets.set(message.key, message.value)
           .then(() => this.respond(message.id), (error: unknown) => this.deny(message.id, errorMessage(error)))
         break
       case 'secrets.delete':
         if (!this.hasPermission('secrets')) { this.deny(message.id, 'Missing secrets permission'); break }
-        void keytar.deletePassword(`agentkeeper:${pluginId}`, message.key)
+        void this.deps.secrets.delete(message.key)
           .then(() => this.respond(message.id), (error: unknown) => this.deny(message.id, errorMessage(error)))
         break
 
@@ -427,7 +409,7 @@ export class PluginHost {
         try {
           const normalized = normalizePluginEmittedEvent(pluginId, message.event, message.payload)
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ;(this.eventBus.emit as (event: string, payload: unknown) => void)(normalized.event, normalized.payload)
+          ;(this.deps.eventBus.emit as (event: string, payload: unknown) => void)(normalized.event, normalized.payload)
         } catch (error) {
           console.warn(`[plugin:${pluginId}] ${errorMessage(error)}`)
         }
@@ -461,7 +443,7 @@ export class PluginHost {
           }
         }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const unsubscribe = (this.eventBus.on as (event: string, handler: (payload: unknown) => void) => () => void)(message.event, handler)
+        const unsubscribe = (this.deps.eventBus.on as (event: string, handler: (payload: unknown) => void) => () => void)(message.event, handler)
         this.eventListeners.set(message.listenerId, unsubscribe)
         this.respond(message.id)
         break
@@ -532,7 +514,7 @@ export class PluginHost {
           assertResourceCapacity('UI contribution', this.uiContributions.size, PLUGIN_HOST_LIMITS.uiContributions)
         }
         this.uiContributions.set(message.registrationId, { slot: message.slot, contribution: message.contribution })
-        this.sendUiContribution({
+        this.deps.sendUi({
           action: 'add',
           pluginId,
           registrationId: message.registrationId,
@@ -543,7 +525,7 @@ export class PluginHost {
         break
       case 'ui.remove':
         this.uiContributions.delete(message.registrationId)
-        this.sendUiContribution({ action: 'remove', pluginId, registrationId: message.registrationId })
+        this.deps.sendUi({ action: 'remove', pluginId, registrationId: message.registrationId })
         this.respond(message.id)
         break
 
@@ -633,7 +615,7 @@ export class PluginHost {
   }
 
   private async assertStorageCapacity(key: string, value: string): Promise<void> {
-    const rows = await pluginStore.storageEntries(this.manifest.id)
+    const rows = await this.deps.store.storageEntries(this.manifest.id)
     const withoutCurrent = rows.filter((row) => row.key !== key)
     if (withoutCurrent.length >= PLUGIN_HOST_LIMITS.storageEntries) {
       throw new Error(`Plugin storage entry limit reached (${PLUGIN_HOST_LIMITS.storageEntries})`)
@@ -664,7 +646,7 @@ export class PluginHost {
 
   private postToPlugin(message: HostToPluginMessage): void {
     try {
-      this.port?.postMessage(message)
+      this.proc?.postMessage(message)
     } catch (error) {
       this.terminateUnhealthy(`Message delivery failed: ${errorMessage(error)}`)
     }
@@ -676,11 +658,6 @@ export class PluginHost {
 
   private respond(id: string, result?: unknown): void {
     this.postToPlugin({ type: 'response', id, result })
-  }
-
-  private sendUiContribution(payload: Record<string, unknown>): void {
-    const targets = this.webContents && !this.webContents.isDestroyed() ? [this.webContents] : appWebContents()
-    for (const contents of targets) contents.send('plugin:ui-contribution', payload)
   }
 
   private rememberExpiredResponse(id: string): void {
@@ -700,12 +677,12 @@ export class PluginHost {
     return this.expiredResponseIds.has(id)
   }
 
-  private handleProcessExit(child: SandboxedPluginProcess, code: number | null): void {
+  private handleProcessExit(child: PluginSandbox, code: number | null, detail?: string): void {
     if (this.proc !== child) return
     this.proc = null
-    this.port = null
-    this.cleanupRuntime(new Error(`Plugin process exited${code === null ? '' : ` with code ${code}`}`))
-    if (!this.stopping) this.markUnhealthy(`Process exited${code === null ? '' : ` with code ${code}`}`)
+    const reason = `rocess exited${code === null ? '' : ` with code ${code}`}${detail ? `: ${detail}` : ''}`
+    this.cleanupRuntime(new Error(`Plugin p${reason}`))
+    if (!this.stopping) this.markUnhealthy(`P${reason}`)
   }
 
   private terminateUnhealthy(reason: string): void {
@@ -718,22 +695,19 @@ export class PluginHost {
     this.unhealthyReported = true
     console.error(`[plugin:${this.manifest.id}] ${reason}`)
     try {
-      this.eventBus.emit('plugin.unhealthy', { pluginId: this.manifest.id, reason })
+      this.deps.eventBus.emit('plugin.unhealthy', { pluginId: this.manifest.id, reason })
     } catch (error) {
       console.error(`[plugin:${this.manifest.id}] could not emit unhealthy event:`, error)
     }
-    void pluginStore.registryUpdate(this.manifest.id, { enabled: 0 }).catch((error: unknown) => {
+    void (async () => this.deps.store.registryUpdate(this.manifest.id, { enabled: 0 }))().catch((error: unknown) => {
       console.error(`[plugin:${this.manifest.id}] could not persist unhealthy state:`, error)
     })
   }
 
   private stopProcess(reason: Error): void {
     const child = this.proc
-    const port = this.port
     this.proc = null
-    this.port = null
     this.cleanupRuntime(reason)
-    try { port?.close() } catch { /* already closed */ }
     try { child?.kill() } catch { /* already exited */ }
   }
 
@@ -746,7 +720,7 @@ export class PluginHost {
     this.eventListeners.clear()
     this.registeredCommands.clear()
     for (const registrationId of this.uiContributions.keys()) {
-      this.sendUiContribution({ action: 'remove', pluginId: this.manifest.id, registrationId })
+      this.deps.sendUi({ action: 'remove', pluginId: this.manifest.id, registrationId })
     }
     this.uiContributions.clear()
     this.workItemOwnership.dispose()
@@ -764,6 +738,6 @@ export class PluginHost {
     this.expiredResponseIds.clear()
     this.brokerAbort.abort(reason)
     this.nativeBroker.stopAll()
-    this.onStopped?.()
+    this.deps.onStopped()
   }
 }

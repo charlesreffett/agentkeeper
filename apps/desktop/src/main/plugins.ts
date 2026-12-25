@@ -1,9 +1,4 @@
 import { EventEmitter } from 'node:events'
-import { initPluginLoader } from './plugin-loader.js'
-import { pluginStore } from './plugin-store-client'
-import { runtimeModule } from './runtime-link'
-import { connectedRuntimes } from './runtime-router'
-import type * as ClientFacade from './runtime/client-facade'
 import type {
   EventBus,
   EventHandler,
@@ -39,6 +34,10 @@ export class WorkItemRegistryImpl implements WorkItemRegistryFull {
 
   unregister(id: string): void {
     this.sources.delete(id)
+  }
+
+  has(sourceId: string): boolean {
+    return this.sources.has(sourceId)
   }
 
   async list(sourceId?: string): Promise<WorkItem[]> {
@@ -88,7 +87,7 @@ export class WorkItemRegistryImpl implements WorkItemRegistryFull {
   }
 }
 
-function buildEventBus(): EventBus {
+export function createPluginEventBus(): EventBus {
   const emitter = new EventEmitter()
   return {
     on<K extends keyof EventMap>(event: K, handler: EventHandler<K>): () => void {
@@ -99,44 +98,4 @@ function buildEventBus(): EventBus {
       emitter.emit(event as string, payload)
     },
   }
-}
-
-// Module-scoped references for IPC access
-let pluginEventBus: EventBus | null = null
-
-export function getPluginEventBus(): EventBus | null {
-  return pluginEventBus
-}
-
-export async function getPluginConfig(pluginId: string): Promise<Record<string, unknown>> {
-  const rows = await pluginStore.storageEntries(pluginId)
-  return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]))
-}
-
-export async function setPluginConfig(pluginId: string, config: unknown): Promise<void> {
-  if (config !== null && typeof config === 'object') {
-    await pluginStore.storageSetMany(pluginId, Object.entries(config as Record<string, unknown>).map(([key, value]) => [key, JSON.stringify(value)]))
-  }
-  pluginEventBus?.emit('settings.changed', { pluginId, config })
-}
-
-/** Every runtime matches the event against its own repositories and sessions. */
-function tellRuntimes(event: 'pullRequest.merged' | 'workItem.statusChanged', payload: unknown): void {
-  for (const runtimeId of connectedRuntimes()) {
-    void runtimeModule<typeof ClientFacade>('clientFacade', runtimeId).pluginEvent(event, payload).catch(console.error)
-  }
-}
-
-export async function activatePlugins(
-  workItemRegistry: WorkItemRegistryFull,
-  webContents?: Electron.WebContents,
-): Promise<void> {
-  // Initialize event bus before loader so getPluginEventBus() is non-null during activation
-  if (!pluginEventBus) {
-    pluginEventBus = buildEventBus()
-    // Task cleanup runs in the runtime, which owns worktrees and sessions.
-    pluginEventBus.on('pullRequest.merged', (event) => tellRuntimes('pullRequest.merged', event))
-    pluginEventBus.on('workItem.statusChanged', (event) => tellRuntimes('workItem.statusChanged', event))
-  }
-  await initPluginLoader(workItemRegistry, webContents)
 }

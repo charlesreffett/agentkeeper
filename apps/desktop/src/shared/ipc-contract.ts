@@ -6,7 +6,7 @@ import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 
 import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus } from '@agentkeeper/sdk'
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
-import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
+import type { PluginBackendPlacement, PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ProjectScope, RuntimeId } from './runtime-identity'
 import type { ClientSettings, RuntimeSettings } from './settings-ownership'
 export type { ProjectScope, RuntimeId } from './runtime-identity'
@@ -1693,6 +1693,13 @@ export type SetModelResult =
 export type PluginSource = 'bundled' | 'local' | 'dev'
 export type PluginStatus = 'active' | 'inactive' | 'unhealthy'
 
+/**
+ * A runtime's copy of a plugin that belongs there: `older` than
+ * the package this desktop holds, `missing`, or unknown because the runtime
+ * cannot be reached or predates plugins of its own.
+ */
+export type PluginRuntimeState = 'installed' | 'older' | 'missing' | 'unreachable' | 'unsupported'
+
 export interface PluginAuthoritySnapshot {
   permissions: PluginPermission[]
   networkHosts: string[]
@@ -1705,6 +1712,11 @@ export interface PluginRecord {
   version: string
   enabled: boolean
   source: PluginSource
+  placement: PluginBackendPlacement
+  /** Absent for plugins that run only in the desktop. */
+  runtimeState?: PluginRuntimeState
+  /** With `older`: the version this desktop can install on the runtime. */
+  availableVersion?: string
   pullRequestProvider?: boolean
   status: PluginStatus
   unhealthyReason?: string
@@ -2074,39 +2086,43 @@ export interface AgentKeeperApi {
     execute: (runtimeId: RuntimeId, request: ResetRequest) => Promise<ResetResult>
   }
   plugins: {
-    getConfig: (pluginId: string) => Promise<unknown>
-    setConfig: (pluginId: string, config: unknown) => Promise<void>
-    onEvent: (handler: (event: string, payload: unknown) => void) => () => void
+    /** Each machine has its own plugins; `list` adds the ones this desktop runs itself. */
+    getConfig: (runtimeId: RuntimeId, pluginId: string) => Promise<unknown>
+    setConfig: (runtimeId: RuntimeId, pluginId: string, config: unknown) => Promise<void>
+    /** `runtimeId` is null for a plugin this desktop runs itself. */
+    onEvent: (handler: (event: string, payload: unknown, runtimeId: RuntimeId | null) => void) => () => void
     /** Fires when the OS asks the app to open a .akp file (macOS open-file / Win second-instance). */
     onOpenFile: (handler: (filePath: string) => void) => () => void
     /** Fires when a plugin host contributes a UI element to a named slot. */
     replayUiContributions: () => Promise<void>
-    onUiContribution: (handler: (data: { pluginId: string; slot: string; contribution: unknown }) => void) => () => void
-    list: () => Promise<PluginRecord[]>
+    onUiContribution: (handler: (data: { pluginId: string; slot: string; contribution: unknown }, runtimeId: RuntimeId | null) => void) => () => void
+    list: (runtimeId: RuntimeId) => Promise<PluginRecord[]>
     pickAkpFile: () => Promise<string | null>
-    prepareAkpInstall: (opts: { filePath?: string; manifestUrl?: string }) => Promise<{ manifest: PluginManifest; token: string }>
+    prepareAkpInstall: (runtimeId: RuntimeId, opts: { filePath?: string; manifestUrl?: string }) => Promise<{ manifest: PluginManifest; token: string }>
+    /** Reviews a plugin this desktop holds for a runtime that lacks it or has an older version. */
+    prepareRuntimeInstall: (runtimeId: RuntimeId, pluginId: string) => Promise<{ manifest: PluginManifest; token: string }>
     confirmAkpInstall: (token: string) => Promise<void>
     cancelAkpInstall: (token: string) => Promise<void>
     getDeveloperMode: () => Promise<boolean>
     setDeveloperMode: (enabled: boolean) => Promise<boolean>
     loadDev: (dirPath?: string) => Promise<{ manifest: PluginManifest; token: string } | null>
     unloadDev: (pluginId: string) => Promise<void>
-    uninstall: (pluginId: string) => Promise<void>
-    enable: (pluginId: string) => Promise<void>
-    approvePermissions: (pluginId: string) => Promise<void>
-    disable: (pluginId: string) => Promise<void>
-    checkUpdates: () => Promise<UpdateAvailable[]>
-    update: (pluginId: string) => Promise<PluginUpdateResult>
-    invoke: (pluginId: string, commandId: string, args?: unknown) => Promise<unknown>
-    getRendererBundle: (pluginId: string, viewId: string) => Promise<{ script: string }>
+    uninstall: (runtimeId: RuntimeId, pluginId: string) => Promise<void>
+    enable: (runtimeId: RuntimeId, pluginId: string) => Promise<void>
+    approvePermissions: (runtimeId: RuntimeId, pluginId: string) => Promise<void>
+    disable: (runtimeId: RuntimeId, pluginId: string) => Promise<void>
+    checkUpdates: (runtimeId: RuntimeId) => Promise<UpdateAvailable[]>
+    update: (runtimeId: RuntimeId, pluginId: string) => Promise<PluginUpdateResult>
+    invoke: (runtimeId: RuntimeId, pluginId: string, commandId: string, args?: unknown) => Promise<unknown>
+    getRendererBundle: (runtimeId: RuntimeId, pluginId: string, viewId: string) => Promise<{ script: string }>
   }
   workItems: {
-    list: (sourceId?: string) => Promise<WorkItem[]>
-    get: (reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>) => Promise<WorkItem | undefined>
-    updateStatus: (reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>, status: WorkItemStatus) => Promise<void>
-    getTransitions: (reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>) => Promise<IssueTransition[]>
-    transition: (reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>, name: string) => Promise<void>
-    create: (sourceId: string, params: WorkItemCreateParams) => Promise<WorkItem>
+    list: (runtimeId: RuntimeId, sourceId?: string) => Promise<WorkItem[]>
+    get: (runtimeId: RuntimeId, reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>) => Promise<WorkItem | undefined>
+    updateStatus: (runtimeId: RuntimeId, reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>, status: WorkItemStatus) => Promise<void>
+    getTransitions: (runtimeId: RuntimeId, reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>) => Promise<IssueTransition[]>
+    transition: (runtimeId: RuntimeId, reference: Pick<WorkItemReference, 'sourceId' | 'itemId'>, name: string) => Promise<void>
+    create: (runtimeId: RuntimeId, sourceId: string, params: WorkItemCreateParams) => Promise<WorkItem>
   }
   remotes: {
     detect: (projectPath: string) => Promise<RemoteSource[]>
@@ -2429,6 +2445,7 @@ export const IPC_CHANNELS = {
   pluginsReplayUi: 'plugins:replay-ui',
   pluginsPickAkpFile: 'plugins:pickAkpFile',
   pluginsPrepareAkpInstall: 'plugins:prepareAkpInstall',
+  pluginsPrepareRuntimeInstall: 'plugins:prepareRuntimeInstall',
   pluginsConfirmAkpInstall: 'plugins:confirmAkpInstall',
   pluginsCancelAkpInstall: 'plugins:cancelAkpInstall',
   pluginsLoadDev: 'plugins:loadDev',

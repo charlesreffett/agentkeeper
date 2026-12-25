@@ -60,7 +60,8 @@ Include /absolute/path/to/agentkeeper/scripts/runtime-lab/.state/ssh_config
 ```
 
 Then `ssh lab-alice whoami` prints `alice`. `lab.sh ssh alice` works without
-the Include line.
+the Include line. A lab started with `AGENTKEEPER_LAB_NAME=mine` keeps its state in
+`.state-mine` instead, and the desktop scripts follow the same variable.
 
 To use your own key instead, run `scripts/runtime-lab/lab.sh add-key ~/.ssh/id_ed25519.pub`
 and restart the lab.
@@ -68,6 +69,10 @@ and restart the lab.
 Other commands: `lab.sh stop [--systemd]`, and `lab.sh reset [--systemd]`,
 which also deletes the lab key and `known_hosts`. Rebuilding the image gives
 every user empty data.
+
+To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME` and
+`AGENTKEEPER_LAB_PORT` for every `lab.sh` command. The name is used for both the
+container and the image.
 
 ## 1. Automated smoke run
 
@@ -128,6 +133,24 @@ desktop script both read the name:
 ```sh
 export AGENTKEEPER_LAB_NAME=mine AGENTKEEPER_LAB_PORT=2300
 ```
+
+Plugin placement has another one. It installs three small fixture plugins (`client`,
+`runtime`, and `both`), connects to the lab, and checks where each backend runs and where
+its secrets go. **It deletes the target account's AgentKeeper data first**, so point it
+only at a lab user:
+
+```sh
+cd apps/desktop && node scripts/plugin-placement-e2e.cjs [--target=lab-alice] [--shots=/tmp/shots]
+```
+
+Both runtimes stay connected throughout, so every check on the server also shows that this
+computer's copy is left alone.
+
+Expected: `PASS` for local-placements, renderer-bundle, missing-on-server,
+install-on-server, side-by-side, view-machine, server-data, server-secret, server-restart,
+and older-on-server. The
+last lines name the confinement the server's sandbox used. In Docker that is usually the
+Node lockdown only.
 
 Device pairing has its own run, which needs a desktop build but no Docker:
 

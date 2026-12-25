@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
 import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -9,7 +8,7 @@ import {
 } from '@/components/icons/app-icons'
 import { leaveSettings, readSettingsOrigin, replaceSettingsRoute } from '@/lib/settingsNavigation'
 import { settingsGroups, settingsSections } from '@/lib/settingsSections'
-import { queryKeys } from '@/lib/queryKeys'
+import { usePluginLists } from '@/composables/usePluginLists'
 import { t } from '@/i18n'
 import { searchSettings } from '@/lib/settingsSearch'
 import { buildSettingsSearchCatalog } from '@/lib/settingsSearchCatalog'
@@ -22,11 +21,7 @@ import {
 const router = useRouter()
 const route = useRoute()
 const { isMobile, setOpenMobile } = useSidebar()
-const { data: plugins } = useQuery({
-  queryKey: queryKeys.plugins.list(),
-  queryFn: () => window.agentkeeper.plugins.list(),
-  staleTime: 30_000,
-})
+const { merged: plugins } = usePluginLists()
 const iconMap: Record<string, Component> = {
   Settings2, Bot, Palette, Puzzle, Radio, GitBranch, GitPullRequest, Globe, Layers, Plug, Download, RotateCcw, ShieldCheck, Wrench,
 }
@@ -46,8 +41,7 @@ const originLabel = computed(() => {
   return page ? t('settings.nav.backTo', { page }) : t('settings.nav.back')
 })
 
-const pluginSections = computed(() => (plugins.value ?? [])
-  .filter(plugin => plugin.enabled)
+const pluginSections = computed(() => plugins.value
   .flatMap(plugin => (plugin.manifest.contributes?.settings ?? []).map(page => ({
     path: `/plugin/${encodeURIComponent(plugin.id)}/settings/${page.route.replace(/^\/+/, '')}`,
     label: page.label,
