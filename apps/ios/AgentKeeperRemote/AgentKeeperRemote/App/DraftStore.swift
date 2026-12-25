@@ -16,6 +16,8 @@ struct SessionDraft: Codable, Identifiable {
     var attachments: [AttachmentPayload]?
     // Optional so drafts saved before the harness picker still decode.
     var harnessId: String?
+    // Its project path means nothing on another computer.
+    var runtimeId: String?
 
     var projectName: String {
         URL(fileURLWithPath: projectPath).lastPathComponent
@@ -33,8 +35,17 @@ final class DraftStore: ObservableObject {
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
            let decoded = try? JSONDecoder().decode([SessionDraft].self, from: data) {
-            drafts = decoded
+            // Drafts from before the app saved several computers belong to the original one.
+            drafts = decoded.map { draft in
+                var draft = draft
+                draft.runtimeId = draft.runtimeId ?? RuntimeStore.originalID
+                return draft
+            }
         }
+    }
+
+    func drafts(for runtime: SavedRuntime) -> [SessionDraft] {
+        drafts.filter { $0.runtimeId == runtime.id }
     }
 
     func save(_ draft: SessionDraft) {
@@ -48,6 +59,11 @@ final class DraftStore: ObservableObject {
 
     func delete(_ id: UUID) {
         drafts.removeAll { $0.id == id }
+        persist()
+    }
+
+    func deleteAll(runtimeID: String) {
+        drafts.removeAll { $0.runtimeId == runtimeID }
         persist()
     }
 

@@ -210,7 +210,7 @@ describe('signing in', () => {
     await expect(connect()).rejects.toThrow('429')
     const code = control()
     limit.mockReturnValueOnce(true).mockReturnValueOnce(false)
-    await expect(pairWith(code)).rejects.toThrow('Too many pairing attempts')
+    await expect(pairWith(code)).rejects.toMatchObject({ message: expect.stringContaining('Too many pairing attempts'), data: { status: 429 } })
     await expect(pairWith(code)).resolves.toBeDefined()
   })
 })

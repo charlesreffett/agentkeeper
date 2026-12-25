@@ -2,36 +2,14 @@ import CryptoKit
 import Foundation
 import Security
 
-// Sends every request through one session whose trust decision matches how the
-// phone was paired: an exact certificate when a fingerprint is stored (the
+// Sends every token request through one session whose trust decision matches how
+// the phone was paired: an exact certificate when a fingerprint is stored (the
 // desktop's self-signed certificate), normal system trust otherwise.
 final class RemoteSession: NSObject, URLSessionDelegate {
-    private static let lock = NSLock()
-    private static var current = RemoteSession(fingerprint: nil)
-
-    static var shared: URLSession {
-        lock.withLock { current.session }
-    }
-
-    static func configure(fingerprint: String?) {
-        lock.withLock {
-            guard fingerprint != current.fingerprint else { return }
-            // Lets requests in flight finish, then releases the delegate.
-            current.session.finishTasksAndInvalidate()
-            current = RemoteSession(fingerprint: fingerprint)
-        }
-    }
-
-    static func withTemporarySession<T>(fingerprint: String?, _ body: (URLSession) async throws -> T) async throws -> T {
-        let session = RemoteSession(fingerprint: fingerprint).session
-        defer { session.finishTasksAndInvalidate() }
-        return try await body(session)
-    }
-
     private let fingerprint: String?
-    private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+    private(set) lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
 
-    private init(fingerprint: String?) {
+    init(fingerprint: String?) {
         self.fingerprint = fingerprint
         super.init()
     }
@@ -47,9 +25,7 @@ final class RemoteSession: NSObject, URLSessionDelegate {
             return
         }
         guard let trust = challenge.protectionSpace.serverTrust,
-              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let leaf = chain.first,
-              certificateFingerprint(leaf) == fingerprint else {
+              leafFingerprint(trust) == fingerprint else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
@@ -57,8 +33,10 @@ final class RemoteSession: NSObject, URLSessionDelegate {
     }
 }
 
-private func certificateFingerprint(_ certificate: SecCertificate) -> String {
-    SHA256.hash(data: SecCertificateCopyData(certificate) as Data)
+/// SHA-256 of the certificate the server presented for itself.
+func leafFingerprint(_ trust: SecTrust) -> String? {
+    guard let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else { return nil }
+    return SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
         .map { String(format: "%02x", $0) }
         .joined()
 }

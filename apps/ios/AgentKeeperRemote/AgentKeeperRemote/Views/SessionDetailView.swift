@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 struct SessionDetailView: View {
     let session: SessionSummary
-    @ObservedObject var config: AppConfig
+    let client: APIClient
 
     @State private var detail: SessionDetail? = nil
     @State private var events: [LiveEvent] = []
@@ -25,7 +25,6 @@ struct SessionDetailView: View {
     @State private var inputText = ""
     @State private var wsState: WSState = .connecting
     @State private var error: String? = nil
-    @State private var wsClient = WebSocketClient()
     @State private var didInitialScroll = false
     @State private var hasMoreOlder = false
     @State private var loadingOlder = false
@@ -65,7 +64,8 @@ struct SessionDetailView: View {
 
     enum WSState { case connecting, connected, disconnected }
 
-    private var client: APIClient { APIClient(config: config) }
+    // Until the session loads, the list's reading stands in.
+    private var watchOnlyReason: String? { client.access.watchOnlyReason(detail?.access ?? session.access) }
 
     // Live tool-only turns have no prose — drop them so the chat reads cleanly.
     // Image-only user messages still render (attachment with no caption).
@@ -263,7 +263,17 @@ struct SessionDetailView: View {
 
             Divider()
 
-            composerBar
+            if let watchOnlyReason {
+                Label(watchOnlyReason, systemImage: "eye")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.bar)
+                    .accessibilityIdentifier("watch-only")
+            } else {
+                composerBar
+            }
         }
         .navigationTitle(liveTitle ?? session.title ?? "Session")
         .navigationBarTitleDisplayMode(.inline)
@@ -273,7 +283,7 @@ struct SessionDetailView: View {
                     Text(liveTitle ?? session.title ?? "Session")
                         .font(.headline)
                         .lineLimit(1)
-                    SessionStatusLabel(status: sessionStatus, held: !usageHolds.isEmpty)
+                    SessionStatusLabel(status: sessionStatus, held: !usageHolds.isEmpty, computer: client.runtime.name)
                 }
             }
         }
@@ -327,18 +337,21 @@ struct SessionDetailView: View {
                 agentLabel: approval.agentLabel ?? agentLabel(approval.agentLocalId),
                 busy: approvalBusyId == approval.id,
                 error: approvalError,
+                canDecide: client.access.canControl,
+                canExplain: watchOnlyReason == nil,
                 onDecide: { option, reason in decideApproval(approval, option: option, reason: reason) }
             )
         }
         if let solo = detail?.agents.first(where: { $0.handoff?.solo == true }) {
             Button("Team paused · \(solo.roleName ?? "Solo") · \(solo.harnessId ?? "Switch harness")") { targetAgent = solo }
                 .font(.caption)
-                .disabled(isRunning)
+                .disabled(isRunning || watchOnlyReason != nil)
         }
         if !usageHolds.isEmpty {
             UsageLimitBanner(
                 holds: usageHolds.values.sorted { $0.agentLocalId < $1.agentLocalId },
                 agentLabel: agentLabel,
+                canAct: watchOnlyReason == nil,
                 onSwitch: usageSwitchAction,
                 busyAgent: usageBusyAgent,
                 error: usageError,
@@ -372,7 +385,7 @@ struct SessionDetailView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                if queuedMessages.contains(where: { $0.isHeld }) {
+                if watchOnlyReason == nil, queuedMessages.contains(where: { $0.isHeld }) {
                     Button("Send now") {
                         runQueueAction("send-now") { try await client.sendQueuedNow(sessionId: session.localId) }
                     }
@@ -389,6 +402,7 @@ struct SessionDetailView: View {
                 QueuedMessageRow(
                     message: message,
                     busy: queueBusyId == message.id,
+                    canChange: watchOnlyReason == nil,
                     onEdit: {
                         editText = message.text
                         editingQueued = message
@@ -879,11 +893,11 @@ struct SessionDetailView: View {
     }
 
     private func startWebSocket() async {
-        var backoff: UInt64 = 1
+        var backoff = Backoff()
         while !Task.isCancelled {
             do {
-                _ = try await client.health()
-                await consumeWebSocket()
+                wsState = .connecting
+                await consume(try await client.sessionStream(id: session.localId)) { backoff.reset() }
             } catch let failure as APIError {
                 wsState = .disconnected
                 self.error = failure.errorDescription
@@ -893,18 +907,11 @@ struct SessionDetailView: View {
                 self.error = error.localizedDescription
             }
             if Task.isCancelled { return }
-            do { try await Task.sleep(nanoseconds: backoff * 1_000_000_000) } catch { return }
-            backoff = min(30, backoff * 2)
+            await backoff.wait()
         }
     }
 
-    private func consumeWebSocket() async {
-        wsState = .connecting
-        let stream = await wsClient.connect(
-            baseURL: config.baseURL,
-            secretKey: config.secretKey,
-            sessionId: session.localId
-        )
+    private func consume(_ stream: AsyncStream<SessionStreamItem>, connected: () -> Void) async {
         // Queue, plan and status changes made while disconnected never arrive as pushes.
         await reloadQueue()
         await reloadPlan()
@@ -927,6 +934,7 @@ struct SessionDetailView: View {
                 await reloadApprovals()
                 await refreshLatest()
                 wsState = .connected
+                connected()
                 self.error = nil
                 continue
             case .queue(let update):
@@ -1066,6 +1074,7 @@ private struct EventBubble: View {
 private struct QueuedMessageRow: View {
     let message: QueuedMessage
     let busy: Bool
+    let canChange: Bool
     let onEdit: () -> Void
     let onDelete: () -> Void
 
@@ -1092,7 +1101,7 @@ private struct QueuedMessageRow: View {
             Spacer()
             if busy {
                 ProgressView().frame(width: 16, height: 16)
-            } else {
+            } else if canChange {
                 Menu {
                     Button("Edit", systemImage: "pencil", action: onEdit)
                     Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
@@ -1141,10 +1150,21 @@ private struct ApprovalCard: View {
     let agentLabel: String?
     let busy: Bool
     let error: String?
+    let canDecide: Bool
+    // A reason is text for the agent, so it needs a session this phone may drive.
+    let canExplain: Bool
     let onDecide: (ApprovalRequest.Option, String) -> Void
     @State private var reason = ""
 
     private var request: ApprovalRequest { approval.request }
+    private var options: [ApprovalRequest.Option] { canDecide ? request.options.filter { $0.permitted != false } : [] }
+    private var refusedReason: String? {
+        if !canDecide { return "This phone can only watch. Answer on the computer or on a phone with control." }
+        guard options.count < request.options.count else { return nil }
+        return request.kind == "file-edit"
+            ? "Some answers need more access than this phone has. Give them on the computer."
+            : "This phone can deny this but not allow it. Allow it on the computer or on a phone with admin access."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1181,12 +1201,12 @@ private struct ApprovalCard: View {
                 ScrollView { Text(plan).font(.caption).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 220)
             }
-            if request.options.contains(where: \.isDeny) {
+            if canExplain, options.contains(where: \.isDeny) {
                 TextField("Reason (sent when you deny)", text: $reason)
                     .font(.caption)
                     .textFieldStyle(.roundedBorder)
             }
-            ForEach(request.options) { option in
+            ForEach(options) { option in
                 Button(role: option.isDeny ? .destructive : nil) {
                     onDecide(option, reason.trimmingCharacters(in: .whitespacesAndNewlines))
                 } label: {
@@ -1195,6 +1215,7 @@ private struct ApprovalCard: View {
                 .buttonStyle(.bordered)
                 .disabled(busy)
             }
+            if let refusedReason { Label(refusedReason, systemImage: "lock").font(.caption).foregroundStyle(.secondary) }
             if busy { ProgressView().frame(maxWidth: .infinity) }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
         }
@@ -1212,6 +1233,7 @@ private struct ApprovalCard: View {
 private struct UsageLimitBanner: View {
     let holds: [UsageLimitHold]
     let agentLabel: (String) -> String?
+    let canAct: Bool
     let onSwitch: ((UsageLimitHold) -> Void)?
     let busyAgent: String?
     let error: String?
@@ -1265,9 +1287,9 @@ private struct UsageLimitBanner: View {
                     }
                 }
             }
-            .disabled(busy || hold.uncertain == true)
-            if let onSwitch { Button("Switch harness") { onSwitch(hold) }.disabled(busy) }
-            Button {
+            .disabled(busy || hold.uncertain == true || !canAct)
+            if canAct, let onSwitch { Button("Switch harness") { onSwitch(hold) }.disabled(busy) }
+            if canAct { Button {
                 onContinue(hold)
             } label: {
                 if busy {
@@ -1277,7 +1299,7 @@ private struct UsageLimitBanner: View {
                 }
             }
             .buttonStyle(.bordered)
-            .disabled(busy)
+            .disabled(busy) }
         }
     }
 }
@@ -1285,11 +1307,13 @@ private struct UsageLimitBanner: View {
 private struct SessionStatusLabel: View {
     let status: SessionStatus
     let held: Bool
+    let computer: String
 
     var body: some View {
         HStack(spacing: 4) {
             Circle().fill(held ? Color.orange : status.color).frame(width: 6, height: 6)
             Text(held ? "Paused at usage limit" : status.label)
+            Text("· \(computer)").lineLimit(1).truncationMode(.middle)
         }
         .font(.caption2)
         .foregroundStyle(.secondary)

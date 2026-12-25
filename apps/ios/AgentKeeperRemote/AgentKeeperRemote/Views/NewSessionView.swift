@@ -6,7 +6,7 @@ import UIKit
 // prompt is a full-screen editor with attached images above it, and all the
 // session knobs live in a toolbar pinned above the keyboard.
 struct NewSessionView: View {
-    @ObservedObject var config: AppConfig
+    let client: APIClient
     var onCreated: (String) -> Void
     var onDismiss: () -> Void
 
@@ -45,12 +45,12 @@ struct NewSessionView: View {
     @FocusState private var promptFocused: Bool
 
     init(
-        config: AppConfig,
+        client: APIClient,
         draft: SessionDraft? = nil,
         onCreated: @escaping (String) -> Void,
         onDismiss: @escaping () -> Void
     ) {
-        self.config = config
+        self.client = client
         self.existingDraft = draft
         self.onCreated = onCreated
         self.onDismiss = onDismiss
@@ -68,8 +68,6 @@ struct NewSessionView: View {
             _attachments = State(initialValue: draft.attachments ?? [])
         }
     }
-
-    private var client: APIClient { APIClient(config: config) }
 
     private var trimmedPrompt: String {
         prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -89,7 +87,9 @@ struct NewSessionView: View {
         invocables ?? (options?.commands ?? []).map(\.asInvocable)
     }
 
-    private var supportsAgencies: Bool { selectedHarness?.agencies ?? true }
+    private var supportsAgencies: Bool { (selectedHarness?.agencies ?? true) && mayUseAgencies }
+    // Members of an agency run with full access.
+    private var mayUseAgencies: Bool { client.access.allows("full") }
     // The harness reports effort per model; older desktops send one global list.
     private var effortOptions: [String] {
         modelOptions.first { $0.value == model }?.effortLevels ?? options?.efforts ?? []
@@ -101,10 +101,11 @@ struct NewSessionView: View {
         effort = modelOptions.first { $0.value == model }?.defaultEffort ?? effortOptions.first ?? ""
     }
     // The harness reports its modes; older desktops send one list of ids.
-    private var permissionModeOptions: [PermissionModeOption] {
+    private var allPermissionModes: [PermissionModeOption] {
         selectedHarness?.permissionModeOptions
             ?? (options?.permissionModes ?? []).map { PermissionModeOption(value: $0, label: $0, isDefault: false) }
     }
+    private var permissionModeOptions: [PermissionModeOption] { allPermissionModes.filter { client.access.allows($0.access) } }
     private var supportsPermissionModes: Bool { (selectedHarness?.permissionModes ?? true) && !permissionModeOptions.isEmpty }
     private var effectivePermissionMode: String {
         permissionModeOptions.contains { $0.value == permissionMode }
@@ -132,6 +133,10 @@ struct NewSessionView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    Label("On \(client.runtime.name)", systemImage: "desktopcomputer")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
                     if isOffline {
                         Label("Offline — using data from the last sync. Save a draft and start it once connected.", systemImage: "wifi.slash")
                             .font(.footnote)
@@ -205,11 +210,11 @@ struct NewSessionView: View {
             } message: {
                 Text("Leave empty to auto-generate a branch name.")
             }
-            .alert("Can't Reach Desktop", isPresented: $showSaveDraftAlert) {
+            .alert("Can't Reach \(client.runtime.name)", isPresented: $showSaveDraftAlert) {
                 Button("Save as Draft") { saveDraft() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The session couldn't be started because the desktop app is unreachable. Save it as a draft and start it once you're connected?")
+                Text("The session couldn't be started because the computer is unreachable. Save it as a draft and start it once you're connected?")
             }
             .task {
                 await loadOptions()
@@ -408,7 +413,9 @@ struct NewSessionView: View {
                     optionRow(agency.name, selected: agencyKey == agency.key) { agencyKey = agency.key }
                 }
             } else {
-                panelFootnote("\(selectedHarness?.name ?? "This harness") can't run agencies")
+                panelFootnote(mayUseAgencies
+                    ? "\(selectedHarness?.name ?? "This harness") can't run agencies"
+                    : "Agencies run with full access, which this phone may not use")
             }
             if agencyKey.isEmpty {
                 panelHeader("Role")
@@ -457,6 +464,11 @@ struct NewSessionView: View {
                 ForEach(permissionModeOptions) { p in
                     optionRow(p.label, selected: effectivePermissionMode == p.value) { permissionMode = p.value }
                 }
+                if permissionModeOptions.count < allPermissionModes.count {
+                    panelFootnote("Modes with more access than this phone may use are hidden")
+                }
+            } else if !allPermissionModes.isEmpty {
+                panelFootnote("Every mode needs more access than this phone may use. Choose another harness.")
             } else {
                 panelFootnote("Not supported by \(selectedHarness?.name ?? "this harness")")
             }
@@ -510,7 +522,7 @@ struct NewSessionView: View {
             .padding(.vertical, 8)
             .padding(.horizontal, 4)
 
-            if let lastSyncedAt = optionsStore.lastSyncedAt {
+            if let lastSyncedAt = optionsStore.lastSyncedAt(client: client) {
                 Text("Synced \(lastSyncedAt.formatted(.relative(presentation: .named)))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -558,10 +570,10 @@ struct NewSessionView: View {
     @MainActor
     private func loadOptions(force: Bool = false) async {
         error = nil
-        if options == nil, let cached = optionsStore.cached(projectPath: nil) {
+        if options == nil, let cached = optionsStore.cached(client: client, projectPath: nil) {
             applyOptions(cached)
         }
-        guard force || options == nil || optionsStore.isStale(projectPath: nil) else { return }
+        guard force || options == nil || optionsStore.isStale(client: client, projectPath: nil) else { return }
         isLoading = options == nil
         do {
             let opts = try await optionsStore.sync(client: client)
@@ -601,13 +613,13 @@ struct NewSessionView: View {
     @MainActor
     private func loadProjectOptions(_ path: String) async {
         guard !path.isEmpty else { return }
-        if let cached = optionsStore.cached(projectPath: path) {
+        if let cached = optionsStore.cached(client: client, projectPath: path) {
             options = cached
             reconcileSelections(cached)
         }
         // Entries cached before commands were added to the payload have nil
         // commands — treat those as stale so the field backfills on next open.
-        guard optionsStore.isStale(projectPath: path) || options?.commands == nil else { return }
+        guard optionsStore.isStale(client: client, projectPath: path) || options?.commands == nil else { return }
         do {
             let opts = try await optionsStore.sync(client: client, projectPath: path)
             options = opts
@@ -663,7 +675,8 @@ struct NewSessionView: View {
             useWorktree: useWorktree,
             branch: branch,
             attachments: attachments.isEmpty ? nil : attachments,
-            harnessId: harnessId.isEmpty ? nil : harnessId
+            harnessId: harnessId.isEmpty ? nil : harnessId,
+            runtimeId: client.runtime.id
         )
         draftStore.save(draft)
         onDismiss()

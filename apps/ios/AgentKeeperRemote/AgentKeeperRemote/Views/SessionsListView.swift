@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct SessionsListView: View {
-    @ObservedObject var config: AppConfig
+    @ObservedObject var store: RuntimeStore
+    let client: APIClient
     @ObservedObject private var draftStore = DraftStore.shared
     @State private var sessions: [SessionSummary] = []
     @State private var isLoading = false
@@ -11,21 +12,37 @@ struct SessionsListView: View {
     @State private var showingNewSession = false
     @State private var editingDraft: SessionDraft? = nil
     @State private var deleteError: String? = nil
-    @State private var wsClient = WebSocketClient()
+    @State private var canUpgradePairing = false
+    @State private var isScanning = false
+    @AppStorage("dismissedPairingUpgrade") private var dismissedUpgrade = ""
     @State private var showingHarnessUpdates = false
-    @ObservedObject private var harnessUpdates = HarnessUpdatesStore.shared
+    @StateObject private var harnessUpdates = HarnessUpdatesStore()
 
-    private var client: APIClient { APIClient(config: config) }
-
-    private var isEmpty: Bool { sessions.isEmpty && draftStore.drafts.isEmpty }
+    private var drafts: [SessionDraft] { client.access.canControl ? draftStore.drafts(for: client.runtime) : [] }
+    private var isEmpty: Bool { sessions.isEmpty && drafts.isEmpty }
 
     var body: some View {
         List {
             if connectionFailed && !isEmpty {
                 Section {
-                    Label("Can't reach the desktop app", systemImage: "wifi.slash")
+                    Label("Can't reach \(client.runtime.name)", systemImage: "wifi.slash")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+            }
+            if canUpgradePairing, dismissedUpgrade != client.runtime.id {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Pair this phone again").font(.subheadline.weight(.medium))
+                        Text("This phone connects with a shared access token. Pairing again gives it a key of its own that can't be copied. Until then, everything keeps working.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Button("Scan pairing code") { isScanning = true }.buttonStyle(.bordered)
+                            Button("Not now") { dismissedUpgrade = client.runtime.id }.buttonStyle(.borderless)
+                        }
+                        .font(.footnote)
+                    }
                 }
             }
             if !harnessUpdates.outdated.isEmpty || !harnessUpdates.updating.isEmpty {
@@ -36,9 +53,9 @@ struct SessionsListView: View {
                     .buttonStyle(.plain)
                 }
             }
-            if !draftStore.drafts.isEmpty {
+            if !drafts.isEmpty {
                 Section("Drafts") {
-                    ForEach(draftStore.drafts) { draft in
+                    ForEach(drafts) { draft in
                         Button { editingDraft = draft } label: {
                             DraftRowView(draft: draft)
                         }
@@ -54,33 +71,42 @@ struct SessionsListView: View {
                     }
                 }
             }
-            Section(draftStore.drafts.isEmpty ? "" : "Sessions") {
+            Section(drafts.isEmpty ? "" : "Sessions") {
                 ForEach(sessions) { session in
-                    NavigationLink(destination: SessionDetailView(session: session, config: config)) {
+                    NavigationLink(destination: SessionDetailView(session: session, client: client)) {
                         SessionRowView(session: session)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            Task { await deleteSession(session) }
-                        } label: {
-                            Image(systemName: "trash")
+                        if client.access.canDrive(session.access) {
+                            Button(role: .destructive) {
+                                Task { await deleteSession(session) }
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .accessibilityLabel("Delete")
                         }
-                        .accessibilityLabel("Delete")
                     }
                 }
             }
         }
         .listStyle(.plain)
         .navigationTitle("Sessions")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button { showingNewSession = true } label: {
-                    Image(systemName: "plus")
+            ToolbarItem(placement: .principal) {
+                RuntimeMenu(store: store, title: "Sessions") { showingSetup = true }
+            }
+            if client.access.canControl {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showingNewSession = true } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("New session")
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 NavigationLink {
-                    UsageView(config: config)
+                    UsageView(client: client)
                 } label: {
                     Image(systemName: "gauge.with.needle")
                 }
@@ -88,7 +114,7 @@ struct SessionsListView: View {
             }
             ToolbarItem(placement: .navigationBarLeading) {
                 Menu("Settings") {
-                    Button("Desktop Connection", systemImage: "desktopcomputer") { showingSetup = true }
+                    Button("Computers & Voice", systemImage: "desktopcomputer") { showingSetup = true }
                     Button("Harness Updates", systemImage: "arrow.up.circle") { showingHarnessUpdates = true }
                 }
             }
@@ -98,18 +124,20 @@ struct SessionsListView: View {
         .task { await watchSessions() }
         .task { await OptionsStore.shared.syncIfStale(client: client) }
         .task { await harnessUpdates.load(client: client) }
-        .task { await harnessUpdates.watch(config: config) }
+        .task { await harnessUpdates.watch(client: client) }
+        .task { canUpgradePairing = await client.offersDevicePairing() }
+        .scansPairingCode(store, isPresented: $isScanning)
         .navigationDestination(isPresented: $showingHarnessUpdates) {
-            HarnessUpdatesView(config: config)
+            HarnessUpdatesView(client: client, store: harnessUpdates)
         }
         .overlay {
             if isLoading && isEmpty {
                 ProgressView()
             } else if connectionFailed, isEmpty {
                 ContentUnavailableView {
-                    Label("Can't Reach Host", systemImage: "wifi.slash")
+                    Label("Can't Reach \(client.runtime.name)", systemImage: "wifi.slash")
                 } description: {
-                    Text("Make sure AgentKeeper is running on your desktop and this device is on the same network.")
+                    Text("Make sure AgentKeeper is running there and that this phone can reach its network.")
                 } actions: {
                     Button("Retry") { Task { await loadSessions() } }
                 }
@@ -122,7 +150,7 @@ struct SessionsListView: View {
                     Button("Retry") { Task { await loadSessions() } }
                 }
             } else if isEmpty {
-                ContentUnavailableView("No Sessions", systemImage: "terminal", description: Text("Start a session in the desktop app."))
+                ContentUnavailableView("No Sessions", systemImage: "terminal", description: Text(client.access.canControl ? "Start one here or on the computer." : "Sessions started on the computer appear here."))
             }
         }
         .alert("Couldn't Delete Session", isPresented: Binding(
@@ -134,21 +162,22 @@ struct SessionsListView: View {
             Text(deleteError ?? "")
         }
         .sheet(isPresented: $showingSetup) {
-            SetupView(config: config, onDismiss: { showingSetup = false })
+            SetupView(store: store, onDismiss: { showingSetup = false })
         }
         .sheet(isPresented: $showingNewSession) {
             NewSessionView(
-                config: config,
+                client: client,
                 onCreated: { _ in
                     showingNewSession = false
                     Task { await loadSessions() }
                 },
                 onDismiss: { showingNewSession = false }
             )
+            .confirmsPairing(store)
         }
         .sheet(item: $editingDraft) { draft in
             NewSessionView(
-                config: config,
+                client: client,
                 draft: draft,
                 onCreated: { _ in
                     editingDraft = nil
@@ -156,6 +185,7 @@ struct SessionsListView: View {
                 },
                 onDismiss: { editingDraft = nil }
             )
+            .confirmsPairing(store)
         }
     }
 
@@ -196,37 +226,25 @@ struct SessionsListView: View {
         isLoading = false
     }
 
-    // Live list updates: the desktop pings this topic whenever any session's
-    // status changes (created, started, completed). Reload on each ping.
+    // The runtime announces every change of any session's status. Updates missed
+    // while disconnected are not repeated, so each connection starts with a reload.
     private func watchSessions() async {
-        var backoff: UInt64 = 1
+        var backoff = Backoff()
         while !Task.isCancelled {
             do {
-                _ = try await client.health()
-                await consumeSessions()
-                if !Task.isCancelled {
-                    connectionFailed = true
-                    self.error = "Disconnected. Showing saved sessions; reconnecting…"
+                for await _ in try await client.sessionListChanges() {
+                    backoff.reset()
+                    await loadSessions()
                 }
+                if Task.isCancelled { return }
+                connectionFailed = true
+                self.error = "Disconnected. Showing saved sessions; reconnecting…"
             } catch let failure as APIError {
                 self.error = failure.errorDescription
                 connectionFailed = failure.isConnectionFailure
                 if !failure.isConnectionFailure { return }
             } catch { self.error = error.localizedDescription }
-            if Task.isCancelled { return }
-            do { try await Task.sleep(nanoseconds: backoff * 1_000_000_000) } catch { return }
-            backoff = min(30, backoff * 2)
-        }
-    }
-
-    private func consumeSessions() async {
-        let stream = await wsClient.connectSignals(
-            baseURL: config.baseURL,
-            secretKey: config.secretKey,
-            topic: sessionsListTopic
-        )
-        for await _ in stream {
-            await loadSessions()
+            await backoff.wait()
         }
     }
 }

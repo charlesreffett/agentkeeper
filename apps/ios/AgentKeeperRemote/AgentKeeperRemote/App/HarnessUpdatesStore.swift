@@ -1,11 +1,9 @@
 import Foundation
 
-// Shared so the sessions-list banner and the updates screen read one
-// snapshot; the desktop pushes every change over the socket.
+// One per computer, shared by the sessions-list banner and the updates screen;
+// the runtime pushes every change.
 @MainActor
 final class HarnessUpdatesStore: ObservableObject {
-    static let shared = HarnessUpdatesStore()
-
     @Published private(set) var snapshot: HarnessUpdatesSnapshot? = nil
     @Published private(set) var isChecking = false
     @Published var error: String? = nil
@@ -26,11 +24,14 @@ final class HarnessUpdatesStore: ObservableObject {
         }
     }
 
-    func watch(config: AppConfig) async {
-        let ws = WebSocketClient()
-        let stream = await ws.connectHarnessUpdates(baseURL: config.baseURL, secretKey: config.secretKey)
-        for await next in stream {
-            snapshot = next
+    func watch(client: APIClient) async {
+        var retry = Backoff()
+        while !Task.isCancelled {
+            if let stream = try? await client.harnessUpdateChanges() {
+                retry.reset()
+                for await next in stream { snapshot = next }
+            }
+            await retry.wait()
         }
     }
 
@@ -59,5 +60,17 @@ final class HarnessUpdatesStore: ObservableObject {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// Waits longer after each failure in a row, up to half a minute.
+struct Backoff {
+    private var seconds: UInt64 = 1
+
+    mutating func reset() { seconds = 1 }
+
+    mutating func wait() async {
+        try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+        seconds = min(30, seconds * 2)
     }
 }
