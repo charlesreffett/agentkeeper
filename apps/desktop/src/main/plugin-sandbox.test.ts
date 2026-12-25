@@ -16,7 +16,7 @@ describe('plugin browser sandbox', () => {
     const document = buildPluginSandboxDocument()
     expect(document).toContain(PLUGIN_SANDBOX_CSP)
     expect(document).toContain('new Worker(')
-    expect(document).toContain("worker.postMessage({ type: 'sandbox.bootstrap', pluginSource: payload.pluginSource, startupId: payload.startupId })")
+    expect(document).toContain("worker.postMessage({ type: 'sandbox.bootstrap', pluginSource: payload.pluginSource, startupId: payload.startupId, placement: 'client' })")
   })
 
   it('uses host brokers rather than ambient fetch or process APIs', () => {

@@ -8,6 +8,8 @@
   "author": "AgentKeeper",
   "license": "MIT",
   "update_url": "https://github.com/agentkeeper-ai/agentkeeper/releases/download/plugin-github-feed/github-update-manifest.json",
+  "min_app_version": "0.11.0",
+  "backend_placement": "runtime",
   "activation_events": [
     "onStartup"
   ],

@@ -22,7 +22,14 @@ type Keytar = typeof import('keytar')
 
 // keytar is loaded lazily: on a server without libsecret its native module
 // cannot even be loaded, and that must not take the runtime down.
-async function loadKeytar(): Promise<Keytar | null> {
+let keytarModule: Promise<Keytar | null> | null = null
+
+function loadKeytar(): Promise<Keytar | null> {
+  keytarModule ??= openKeytar()
+  return keytarModule
+}
+
+async function openKeytar(): Promise<Keytar | null> {
   try {
     const loaded = await import('keytar') as Keytar & { default?: Keytar }
     const keytar = loaded.default ?? loaded
@@ -153,12 +160,26 @@ export async function resolveClaudeAuth(): Promise<ClaudeAuthResolution> {
   return { type: 'cli' }
 }
 
-export function createPluginSecrets(pluginId: string): {
+export interface PluginSecrets {
   get(key: string): Promise<string | undefined>
   set(key: string, value: string): Promise<void>
   delete(key: string): Promise<void>
-} {
-  const prefix = `plugin:${pluginId}:`
+  /** Removes everything stored for the plugin, so its ID can be reused safely. */
+  clear(): Promise<void>
+  /** Moves values from the plugin's own keychain service, used before plugins shared this backend. */
+  adoptLegacy(): Promise<void>
+}
+
+const PLUGIN_PREFIX = 'plugin:'
+const legacyPluginService = (pluginId: string): string => `agentkeeper:${pluginId}`
+
+async function legacyKeytar(): Promise<Keytar | null> {
+  // `file` is set where probing a keyring is unwanted; nothing was ever stored there.
+  return process.env[SECRETS_BACKEND_ENV] === 'file' ? null : loadKeytar()
+}
+
+export function createPluginSecrets(pluginId: string): PluginSecrets {
+  const prefix = `${PLUGIN_PREFIX}${pluginId}:`
   return {
     async get(key) {
       return (await readSecret(`${prefix}${key}`)) ?? undefined
@@ -168,6 +189,27 @@ export function createPluginSecrets(pluginId: string): {
     },
     async delete(key) {
       await backend.delete(`${prefix}${key}`)
+    },
+    async clear() {
+      const accounts = await backend.accounts()
+      await Promise.all(accounts.filter((account) => account.startsWith(prefix)).map((account) => backend.delete(account)))
+      const keytar = await legacyKeytar()
+      if (!keytar) return
+      const service = legacyPluginService(pluginId)
+      await Promise.all((await keytar.findCredentials(service)).map(({ account }) => keytar.deletePassword(service, account)))
+    },
+    async adoptLegacy() {
+      const keytar = await legacyKeytar()
+      if (!keytar) return
+      const service = legacyPluginService(pluginId)
+      // The old entry was the live one until now, so it wins over anything an
+      // even older version left under the new name. It goes only once the copy
+      // reads back.
+      for (const { account, password } of await keytar.findCredentials(service)) {
+        await writeSecret(`${prefix}${account}`, password)
+        if (await backend.get(`${prefix}${account}`) !== password) throw new Error(`Could not move the stored credential "${account}" of plugin ${pluginId}`) // i18n-ignore: logged, not shown
+        await keytar.deletePassword(service, account)
+      }
     },
   }
 }

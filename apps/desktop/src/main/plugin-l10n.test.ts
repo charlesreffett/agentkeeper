@@ -1,13 +1,11 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { PluginManifest } from '@agentkeeper/sdk'
 
-vi.mock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: tmpdir(), temp: tmpdir() }), runtimeInfo: () => ({ version: '1.0.0', packaged: false }) }))
-vi.mock('./i18n.js', () => ({ getI18nState: () => ({ locale: 'en' }) }))
 
-const { localizeManifestFromDirectory, parseManifestCatalog } = await import('./plugin-l10n')
+import { localizeManifestFromDirectory, parseManifestCatalog } from './plugin-l10n'
 
 const manifest = {
   description: '%manifest.description%',
