@@ -98,37 +98,39 @@ export function blockBrowserHost(url: string): void {
   } catch { /* a packaged renderer has no host to block */ }
 }
 
-function isBlockedHost(url: URL): boolean {
-  return blockedHosts.has(hostKey(url))
+// In a remote runtime's tab, loopback is another machine: the gateway never
+// dials this one, so this computer's dev ports are not reachable to begin with.
+function isBlockedHost(url: URL, remote = false): boolean {
+  return !remote && blockedHosts.has(hostKey(url))
 }
 
 /** Documents a browser tab or one of its frames may show. */
-export function isAllowedBrowserNavigation(value: string, options: { frame?: boolean } = {}): boolean {
+export function isAllowedBrowserNavigation(value: string, options: { frame?: boolean; remote?: boolean } = {}): boolean {
   if (value === 'about:blank') return true
   if (options.frame && (value === 'about:srcdoc' || /^(data|blob):/i.test(value))) return true
   try {
     const url = new URL(value)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
-    return !url.username && !url.password && !!url.hostname && !isBlockedHost(url)
+    return !url.username && !url.password && !!url.hostname && !isBlockedHost(url, options.remote)
   } catch {
     return false
   }
 }
 
 /** Every network request in a browser partition, as a second line behind the navigation events. */
-export function isAllowedBrowserRequest(value: string): boolean {
+export function isAllowedBrowserRequest(value: string, options: { remote?: boolean } = {}): boolean {
   try {
     const url = new URL(value)
     if (['data:', 'blob:', 'about:'].includes(url.protocol)) return true
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return false
-    return !isBlockedHost(url)
+    return !isBlockedHost(url, options.remote)
   } catch {
     return false
   }
 }
 
 /** Turns address-bar text into a URL the policy allows, or null. */
-export function resolveAddress(input: string): string | null {
+export function resolveAddress(input: string, options: { remote?: boolean } = {}): string | null {
   const text = input.trim()
   if (!text || text.length > MAX_EXTERNAL_URL_LENGTH || /[\s\u0000-\u001f\u007f]/.test(text)) return null
   if (text === 'about:blank') return text
@@ -139,7 +141,7 @@ export function resolveAddress(input: string): string | null {
     const guess = hasScheme ? text : `https://${text}`
     const parsed = new URL(guess)
     const url = !hasScheme && isPrivateHostname(parsed.hostname) ? new URL(`http://${text}`) : parsed
-    return isAllowedBrowserNavigation(url.href) ? url.href : null
+    return isAllowedBrowserNavigation(url.href, options) ? url.href : null
   } catch {
     return null
   }
@@ -165,6 +167,8 @@ export interface RouteLinkOptions {
   inAppAvailable?: boolean
   /** False when no user click is known to be behind the request. */
   trusted?: boolean
+  /** The link comes from a runtime on another machine. */
+  remote?: boolean
 }
 
 export function routeLink(value: string, options: RouteLinkOptions): LinkTarget {
@@ -175,6 +179,6 @@ export function routeLink(value: string, options: RouteLinkOptions): LinkTarget 
   // Plugins have no network access. Opening a URL unasked would let one send
   // data out in the address, or reach local services.
   if (options.trusted === false && target === 'in-app') target = 'ask'
-  if (options.inAppAvailable === false || !isAllowedBrowserNavigation(value)) return 'external'
+  if (options.inAppAvailable === false || !isAllowedBrowserNavigation(value, { remote: options.remote })) return 'external'
   return target
 }

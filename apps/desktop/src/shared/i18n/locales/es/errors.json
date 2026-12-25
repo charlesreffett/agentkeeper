@@ -391,7 +391,8 @@
     "tooManyTabs": "Esta sesión ya tiene {count} pestañas del navegador. Cierra una primero.",
     "agentDevTools": "Las herramientas para desarrolladores no están disponibles en la pestaña de un agente.",
     "tabNotFound": "Esta pestaña del navegador está cerrada.",
-    "crashed": "La página dejó de funcionar."
+    "crashed": "La página dejó de funcionar.",
+    "noRemoteRuntime": "El proyecto de esta sesión se ejecuta en este ordenador, así que no hay ningún puerto que reenviar."
   },
   "workflows": {
     "runUnavailable": "La ejecución del flujo de trabajo no está disponible",
