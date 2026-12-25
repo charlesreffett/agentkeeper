@@ -69,6 +69,8 @@ export class RuntimeConnections implements RuntimeDirectory {
   private readonly entries = new Map<RuntimeId, Entry>()
   /** Environments not dialed yet, because the runtime that manages them may know that they are suspended. */
   private readonly deferred = new Set<RuntimeId>()
+  /** Managers that already answered, or cannot. */
+  private readonly asked = new Set<RuntimeId>()
 
   constructor(private readonly options: RuntimeConnectionsOptions) {
     this.entries.set(LOCAL_RUNTIME_ID, this.newEntry(LOCAL_RUNTIME_ID, null))
@@ -85,13 +87,14 @@ export class RuntimeConnections implements RuntimeDirectory {
     for (const entry of this.entries.values()) {
       if (!entry.connection?.enabled || entry.host) continue
       const manager = entry.connection.environment && this.entries.get(entry.connection.environment.managedBy)
-      if (manager && (manager.state === 'connected' || manager.connection?.enabled && manager.state === 'connecting')) this.deferred.add(entry.id)
+      if (manager && !this.asked.has(manager.id) && (manager.state === 'connected' || manager.connection?.enabled && manager.state === 'connecting')) this.deferred.add(entry.id)
       else void this.open(entry)
     }
   }
 
   /** Dials the environments of a runtime that has been asked about them, or that cannot be. */
   startEnvironments(managedBy: RuntimeId): void {
+    this.asked.add(managedBy)
     for (const id of [...this.deferred]) {
       const entry = this.entries.get(id)
       if (entry?.connection?.environment?.managedBy !== managedBy) continue
