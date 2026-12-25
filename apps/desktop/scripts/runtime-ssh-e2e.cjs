@@ -1,3 +1,4 @@
+const { execFileSync, spawnSync } = require('node:child_process')
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -20,7 +21,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'agentkeeper-ssh-e2e-'))
 // The desktop runs plain `ssh`; this wrapper points it at the lab's config.
 const bin = path.join(profile, 'bin')
 fs.mkdirSync(bin)
-fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nexec /usr/bin/ssh -F '${sshConfig}' "$@"\n`, { mode: 0o755 })
+fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nif [ -f '${bin}/deny' ]; then echo 'lab: Permission denied (publickey).' >&2; exit 255; fi\nexec /usr/bin/ssh -F '${sshConfig}' "$@"\n`, { mode: 0o755 })
 
 const freePort = () => new Promise((resolve) => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
@@ -46,12 +47,9 @@ async function freshPage(app) {
 
 async function main() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ELECTRON_') && !k.startsWith('npm_')))
-  const app = await _electron.launch({
-    executablePath: path.resolve(__dirname, '../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),
-    args: [path.resolve(__dirname, '..')],
-    env: { ...env, PATH: `${bin}:${env.PATH}`, AGENTKEEPER_USER_DATA_DIR: profile, AGENTKEEPER_DEBUG_PORT: String(await freePort()) },
-    timeout: 60_000,
-  })
+  const executablePath = path.resolve(__dirname, '../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
+  const launchEnv = async () => ({ ...env, PATH: `${bin}:${env.PATH}`, AGENTKEEPER_USER_DATA_DIR: profile, AGENTKEEPER_DEBUG_PORT: String(await freePort()) })
+  const app = await _electron.launch({ executablePath, args: [path.resolve(__dirname, '..')], env: await launchEnv(), timeout: 60_000 })
   const results = []
   const pass = (name, detail) => { results.push(name); console.log(`PASS ${name} — ${detail}`) }
   try {
@@ -62,6 +60,11 @@ async function main() {
     })
     assert.equal(local.connection.kind, 'local')
     pass('local-runtime', `${local.label} (${local.state})`)
+
+    const second = spawnSync(executablePath, [path.resolve(__dirname, '..')], { env: await launchEnv(), encoding: 'utf8', timeout: 30_000 })
+    const owner = /Another AgentKeeper.*/.exec(`${second.stdout}${second.stderr}`)?.[0] ?? ''
+    assert(owner.includes(`pid ${app.process().pid}`), `second instance said: ${second.stdout}${second.stderr}`)
+    pass('second-instance-names-owner', owner)
 
     void page.evaluate((t) => { window.agentkeeper.runtime.setConnection({ kind: 'ssh', target: t }).catch(() => {}) }, target).catch(() => {})
     await page.waitForEvent('load', { timeout: 60_000 }).catch(() => {})
@@ -130,6 +133,37 @@ async function main() {
     await waitFor(page, ({ id, who }) => window.__events.some((e) => e.sessionId === id && JSON.stringify(e).includes(`whoami: ${who}`)), { id: sessionId, who: user })
     const notified = await page.evaluate((id) => window.__approvals.filter((e) => e.sessionLocalId === id).length, sessionId)
     pass('approval-round-trip', `${pending.request.command} allowed from the desktop; stub ran whoami as ${user}; ${notified} approvals.changed events`)
+
+    const state = (wanted) => waitFor(page, async (w) => {
+      const info = await window.agentkeeper.runtime.info()
+      return info.state === w ? info : null
+    }, wanted, 45_000)
+    const remoteRun = (command) => { try { return execFileSync('/usr/bin/ssh', ['-F', sshConfig, target, command], { encoding: 'utf8' }) } catch { return '' } }
+    assert(!remote.outdated, `lab runtime reported as outdated: ${JSON.stringify(remote.outdated)}`)
+    const before = (await state('connected')).runtime.pid
+    remoteRun(`kill -9 ${before}`)
+    await waitFor(page, async (pid) => {
+      const info = await window.agentkeeper.runtime.info()
+      return info.state === 'connected' && info.runtime.pid !== pid
+    }, before, 45_000)
+    const listed = await waitFor(page, async (id) => window.agentkeeper.sessions.getByLocalId(id), sessionId)
+    assert(listed, 'session missing after the runtime was killed')
+    await app.evaluate(({ powerMonitor }) => { powerMonitor.emit('resume') })
+    await state('connected')
+    pass('reconnects-after-runtime-kill', `pid ${before} → ${(await state('connected')).runtime.pid}; session kept; resume event harmless`)
+
+    fs.writeFileSync(path.join(bin, 'deny'), '')
+    remoteRun('agentkeeperd stop')
+    const denied = await state('failed')
+    assert.equal(denied.failure, 'auth')
+    await page.getByTestId('runtime-pill').click()
+    await page.getByTestId('runtime-connection-failure').waitFor({ timeout: 15_000 })
+    const explanation = (await page.getByTestId('runtime-connection-failure').innerText()).trim()
+    if (shots) await page.screenshot({ path: path.join(shots, 'auth-failure.png') })
+    fs.rmSync(path.join(bin, 'deny'))
+    await page.getByTestId('runtime-retry').click()
+    await state('connected')
+    pass('auth-failure-retry', `"${explanation}"; Retry now connected again`)
 
     void page.evaluate(() => { window.agentkeeper.runtime.setConnection({ kind: 'local' }).catch(() => {}) }).catch(() => {})
     await page.waitForEvent('load', { timeout: 60_000 }).catch(() => {})

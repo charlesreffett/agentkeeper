@@ -652,6 +652,17 @@ await check('upgrade-system-install', async () => {
   } finally { await alice.runtime.stop() }
 })
 
+if (SYSTEMD) await check('reachable-after-logout', async () => {
+  const { pid } = status('bob')
+  assert(!/^\/run\/user\//.test(status('bob').socketPath), 'the socket is in a folder that logind deletes')
+  // bob's runtime was started by root's upgrade, so nothing keeps /run/user/<uid> once he logs out.
+  await eventually('logind removing /run/user/1002', () => dockerExec('root', 'test -d /run/user/1002', { allowFail: true }).code !== 0, 60_000)
+  const conn = await Conn.open('bob')
+  conn.close()
+  assert(conn.ready.pid === pid, `reached pid ${conn.ready.pid}, expected ${pid}`)
+  return `pid ${pid} still answers after its login folder was removed`
+})
+
 await check('upgrade-rolls-back', async () => {
   const before = status('bob')
   const projects = async () => { const c = await Conn.open('bob'); await c.hello(); const list = JSON.stringify(await c.call('projects:list')); c.close(); return list }

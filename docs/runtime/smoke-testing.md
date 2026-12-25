@@ -81,7 +81,7 @@ node scripts/runtime-lab/smoke.mjs
 node scripts/runtime-lab/smoke.mjs --container agentkeeper-lab-systemd --prefix lab-sd
 ```
 
-Expected: `24/24 checks passed` for the plain lab and `25/25` for the systemd lab.
+Expected: `24/24 checks passed` for the plain lab and `26/26` for the systemd lab.
 The upgrade checks leave the container on a newer version, so run `lab.sh start` again before
 repeating them. To run
 one check: `--only kill-9-reconnect-recovery`.
@@ -110,6 +110,7 @@ one check: `--only kill-9-reconnect-recovery`.
 | handshake-lists-methods | the runtime reports its version and every method the desktop needs |
 | status-warns-when-outdated | `status` warns once the files under a running runtime were replaced |
 | upgrade-system-install | `upgrade` asks about open sessions, then moves every account to the new version, with a client reconnecting throughout |
+| reachable-after-logout | (systemd) a runtime started outside a login answers after logind removed the account's `/run/user` folder |
 | upgrade-rolls-back | a version that cannot start on real data is replaced by the old one, data intact |
 | upgrade-rejects-bad-archives | a truncated archive, a wrong checksum, and a user without write access change nothing |
 | upgrade-per-user-install | carol upgrades her own install without root |

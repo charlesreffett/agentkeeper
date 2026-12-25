@@ -442,8 +442,9 @@ the desktop connects to it over SSH.
 - One runtime per OS account plus optional named profiles. No shared runtime
   and no registry: an account's runtime is found from its paths alone.
 - Linux paths follow XDG: data in `$XDG_DATA_HOME/agentkeeper[/profiles/<p>]`,
-  socket in `$XDG_RUNTIME_DIR/agentkeeper/<profile>.sock` (falling back to
-  `<data>/runtime/` when unset). macOS data stays in
+  systemd's socket in `$XDG_RUNTIME_DIR/agentkeeper/<profile>.sock`. A runtime
+  that systemd did not hand a socket listens in `<data>/runtime/`, because
+  logind deletes the other folder after logout. macOS data stays in
   `~/Library/Application Support/AgentKeeper`, shared with the app.
   `apps/runtime/src/instance.ts` resolves both.
 - The desktop drives one runtime at a time: Local or `ssh user@host [profile]
@@ -530,10 +531,7 @@ the desktop connects to it over SSH.
 - **Phone and MCP servers** still run in the desktop process (Phase 2), so the
   phone cannot reach a server runtime.
 - **Admin template profiles.** `admin enable` runs only the default profile.
-- **`XDG_RUNTIME_DIR` under the admin template** is unset, so its socket sits
-  in `<data>/runtime/`. Clients still find it because they dial the socket
-  path recorded in the lock file (verified in the systemd lab), but the
-  socket is not on tmpfs. A user service and the admin template for the same
+- **Admin template and user service.** A user service and the admin template for the same
   profile conflict through the lock, by design.
 - **Remote previews, project actions UI, and browser tools against remote
   ports** are Phase 5.

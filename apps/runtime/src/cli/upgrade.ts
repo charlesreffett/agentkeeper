@@ -389,7 +389,7 @@ export const realSystem: UpgradeSystem = {
     } else {
       result = agentkeeperd(root, target, ['start'])
       // Rolling back to a version without `start`: a bridge with nothing to say starts the runtime and leaves.
-      if (result.code !== 0) result = agentkeeperd(root, target, ['connect', '--stdio'])
+      if (result.code !== 0 && /unknown command/.test(result.stderr)) result = agentkeeperd(root, target, ['connect', '--stdio'])
     }
     if (result.code !== 0) throw new Error(`could not start the runtime of ${target.user}: ${result.stderr.trim()}`)
   },

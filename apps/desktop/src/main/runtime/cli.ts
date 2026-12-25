@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -24,6 +24,7 @@ import {
   RUNTIME_METHODS,
   runningRuntime,
   runStdioBridge,
+  runtimeSocketPath,
   serviceInstalled,
   serviceStatus,
   startInstalledService,
@@ -113,11 +114,19 @@ function fail(message: string, code = 1): never {
   process.exit(code)
 }
 
+function socketWhenStarted(paths: InstancePaths): string {
+  return process.platform === 'linux' && serviceInstalled(paths) ? paths.socketPath : runtimeSocketPath(paths.dataDir)
+}
+
 async function run(paths: InstancePaths): Promise<void> {
   const held = upgradeHold(installRoot())
   if (held) fail(held, 75)
   process.env[RUNTIME_ENV.userData] = paths.dataDir
-  process.env[RUNTIME_ENV.socketPath] = paths.socketPath
+  // logind deletes $XDG_RUNTIME_DIR when the account's last session ends, and
+  // would take the socket of a runtime started outside one with it. Only a
+  // socket systemd owns belongs there; clients read the path from the lock.
+  const activated = process.env['LISTEN_PID'] === String(process.pid) && process.env['LISTEN_FDS'] === '1'
+  process.env[RUNTIME_ENV.socketPath] = activated ? paths.socketPath : runtimeSocketPath(paths.dataDir)
   process.env[RUNTIME_ENV.profile] = paths.profile
   process.env[RUNTIME_ENV.version] = version()
   process.env[RUNTIME_ENV.temp] ||= os.tmpdir()
@@ -125,11 +134,11 @@ async function run(paths: InstancePaths): Promise<void> {
 }
 
 /** Starts the runtime detached, logging to the runtime folder, for `connect` without a service. */
-function startDetached(paths: InstancePaths): Promise<void> {
+function startDetached(paths: InstancePaths): Promise<ChildProcess | null> {
   if (serviceInstalled(paths)) {
     try {
       startInstalledService(paths)
-      return Promise.resolve()
+      return Promise.resolve(null)
     } catch (error) {
       process.stderr.write(`agentkeeperd: could not start the service, starting directly: ${(error as Error).message}\n`) // i18n-ignore: operator CLI output
     }
@@ -146,7 +155,7 @@ function startDetached(paths: InstancePaths): Promise<void> {
   })
   child.unref()
   fs.closeSync(log)
-  return Promise.resolve()
+  return Promise.resolve(child)
 }
 
 async function upgrade(tarball: string | undefined, args: Args): Promise<void> {
@@ -224,7 +233,7 @@ async function main(argv: string[]): Promise<void> {
         paths,
         input: process.stdin,
         output: process.stdout,
-        start: () => startDetached(paths),
+        start: async () => { await startDetached(paths) },
         hold: () => upgradeHold(installRoot()),
         log: (line) => process.stderr.write(`agentkeeperd: ${line}\n`),
       })
@@ -234,8 +243,8 @@ async function main(argv: string[]): Promise<void> {
     case 'status': {
       const status = await readStatus(paths).catch((error: Error) => fail(`runtime at ${paths.socketPath} did not answer: ${error.message}`, 4)) // i18n-ignore: operator CLI output
       if (!status) {
-        if (args.flags.has('json')) process.stdout.write(`${JSON.stringify({ running: false, profile: paths.profile, dataDir: paths.dataDir, socketPath: paths.socketPath })}\n`)
-        else process.stdout.write(`not running\nprofile:   ${paths.profile}\ndata dir:  ${paths.dataDir}\nsocket:    ${paths.socketPath}\n`) // i18n-ignore: operator CLI output
+        if (args.flags.has('json')) process.stdout.write(`${JSON.stringify({ running: false, profile: paths.profile, dataDir: paths.dataDir, socketPath: socketWhenStarted(paths) })}\n`)
+        else process.stdout.write(`not running\nprofile:   ${paths.profile}\ndata dir:  ${paths.dataDir}\nsocket:    ${socketWhenStarted(paths)}\n`) // i18n-ignore: operator CLI output
         for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
         process.exit(3)
       }
@@ -249,8 +258,8 @@ async function main(argv: string[]): Promise<void> {
       if (!runningRuntime(paths)) {
         const held = upgradeHold(installRoot())
         if (held) fail(held, 75)
-        await startDetached(paths)
-        for (let i = 0; i < 300 && !runningRuntime(paths); i++) await new Promise((resolve) => setTimeout(resolve, 100))
+        const child = await startDetached(paths)
+        for (let i = 0; i < 300 && !runningRuntime(paths) && (child?.exitCode ?? null) === null; i++) await new Promise((resolve) => setTimeout(resolve, 100))
       }
       const lock = runningRuntime(paths)
       if (!lock) fail(`the runtime did not start; see ${paths.logFile}`) // i18n-ignore: operator CLI output
@@ -259,9 +268,14 @@ async function main(argv: string[]): Promise<void> {
     }
     case 'stop': {
       const lock = runningRuntime(paths)
-      const control = await openControl(paths)
+      // A runtime whose socket is gone can still be asked to stop with a signal.
+      const control = await openControl(paths).catch((error: NodeJS.ErrnoException) => {
+        if (!lock || !['ENOENT', 'ECONNREFUSED'].includes(error.code ?? '')) throw error
+        process.kill(lock.pid, 'SIGTERM')
+        return { peer: null, close: () => {} }
+      })
       if (!control || !lock) { process.stdout.write('not running\n'); return } // i18n-ignore: operator CLI output
-      await control.peer.request(RUNTIME_METHODS.shutdown, undefined, { timeoutMs: 5_000 }).catch(() => {})
+      await control.peer?.request(RUNTIME_METHODS.shutdown, undefined, { timeoutMs: 5_000 }).catch(() => {})
       control.close()
       for (let i = 0; i < 150 && runningRuntime(paths); i++) await new Promise((resolve) => setTimeout(resolve, 100))
       process.stdout.write(runningRuntime(paths) ? `runtime (pid ${lock.pid}) is still stopping\n` : 'stopped\n') // i18n-ignore: operator CLI output

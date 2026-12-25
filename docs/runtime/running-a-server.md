@@ -26,7 +26,7 @@ connects to it over SSH and works the same way it does with a local runtime.
 | --- | --- | --- |
 | Data folder | `$XDG_DATA_HOME/agentkeeper` (default `~/.local/share/agentkeeper`) | `~/Library/Application Support/AgentKeeper` |
 | Profile data | `<data>/profiles/<profile>` | same |
-| Socket | `$XDG_RUNTIME_DIR/agentkeeper/<profile>.sock`, or `<data>/runtime/agentkeeperd.sock` when `XDG_RUNTIME_DIR` is unset | `<data>/runtime/agentkeeperd.sock` |
+| Socket | `<data>/runtime/agentkeeperd.sock`; with a user service, systemd's `$XDG_RUNTIME_DIR/agentkeeper/<profile>.sock` | `<data>/runtime/agentkeeperd.sock` |
 | Lock, token, log | `<data>/runtime/agentkeeperd.{lock,token,log}` | same |
 | Encrypted secrets (when there is no keychain) | `<data>/runtime/secrets.enc.json` and `secrets.key` | not used |
 
@@ -91,7 +91,7 @@ agentkeeperd status
 # not running                      ← exit code 3
 # profile:   default
 # data dir:  /home/alice/.local/share/agentkeeper
-# socket:    /run/user/1001/agentkeeper/default.sock
+# socket:    /home/alice/.local/share/agentkeeper/runtime/agentkeeperd.sock
 
 agentkeeperd run                   # foreground; Ctrl-C stops it
 ```
@@ -104,7 +104,7 @@ agentkeeperd status
 # host:      box
 # profile:   default
 # data dir:  /home/alice/.local/share/agentkeeper
-# socket:    /run/user/1001/agentkeeper/default.sock
+# socket:    /home/alice/.local/share/agentkeeper/runtime/agentkeeperd.sock
 # pid:       4242
 # version:   <version>
 # protocol:  2
@@ -370,7 +370,7 @@ rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and
 | "agentkeeperd is being upgraded" | Someone is replacing this install. Clients reconnect on their own when it finishes. |
 | "protocol mismatch" with two versions | Upgrade the server or the desktop so both match. `agentkeeperd version` prints the server's protocol. |
 | `run` exits 3 "Another AgentKeeper runtime (pid N) already owns this data folder" | A runtime already owns that profile: the user service, the admin template, or one started by `connect`. `agentkeeperd status` shows its pid. |
-| Socket in `~/.local/share/...` instead of `/run/user/...` | `XDG_RUNTIME_DIR` is unset, usually under `su` or the admin template. This is harmless. Logging in through SSH with `pam_systemd` sets it. |
+| `status` shows a socket in `/run/user/...`, or in `~/.local/share/...` | Both are normal. systemd owns the first for a user service. A runtime started any other way uses its data folder, because systemd deletes `/run/user/<uid>` after logout. |
 | Status says running but the desktop shows "runtime identity" errors | Another process answers on the socket, or the token changed. `agentkeeperd stop`, then reconnect. |
 | Secrets use the encrypted file even though a keychain exists | keytar could not reach the Secret Service (no D-Bus session over SSH). That is expected on servers. Set `AGENTKEEPER_SECRETS_BACKEND=keytar` only if a session bus is available. |
 | Nothing in the log after a crash | Look in the journal for systemd services, since stderr goes there. |
