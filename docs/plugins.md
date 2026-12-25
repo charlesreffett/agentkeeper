@@ -84,7 +84,8 @@ field: earlier releases reject the manifest.
 - **Projects** are those of the machine the backend runs on. For a plugin that runs in
   the desktop, that is this computer.
 - **Programs, environment variables, secrets, storage, and settings** belong to the
-  machine and account the backend runs on. They are not copied between machines.
+  machine and account the backend runs on. Only settings can be copied, and only on
+  request; see [Setting up a plugin on another machine](#setting-up-a-plugin-on-another-machine).
 - **Every machine** has its own copy of a runtime plugin, and all of them work at the
   same time. A view shows one machine; when several have the plugin, a menu above the
   view switches between them. A session's tabs and pull request use the copy on the
@@ -96,6 +97,40 @@ field: earlier releases reject the manifest.
   only.
 - **Load unpacked** works for runtime plugins only with the runtime on this computer,
   since a server cannot read the folder.
+
+### Setting up a plugin on another machine
+
+A setting in `settings_schema` can say what it holds with the optional `kind`:
+
+| `kind` | Meaning | Copied to another machine |
+| --- | --- | --- |
+| `plain` | Safe to show and to use anywhere, such as a site URL | Offered |
+| `machine` | Belongs to one computer, such as a path or program | No |
+| `secret` | A credential | Never |
+| not declared | Unknown, except that a boolean or a field with an `enum` counts as `plain` | No |
+
+- After an install on a server, the desktop lists the settings this computer has and the
+  server lacks, with their values, and copies those the user keeps selected. It names the
+  ones it leaves out and why. The same list is in the plugin's menu as **Copy settings from
+  this computer**. A value already set on the server is never replaced.
+- When the two machines have different versions, the stricter `kind` counts. A `plain`
+  value that looks like a credential, a local path, or a loopback address stays behind.
+- Everything else a plugin puts in `ctx.storage`, such as project mappings, stays too.
+- A `secret` setting must be a string without `default` or `enum`, and needs the `secrets`
+  permission. The backend reads it with `ctx.secrets.get('<setting name>')`; it is never in
+  `ctx.config`. The settings form shows whether it is set and can replace or remove it, but
+  AgentKeeper has no call that reads it back. A value that an earlier release kept in
+  `ctx.storage` under the same name moves to the secrets store when the plugin starts.
+- `settings.changed` fires after a setting or secret changes. Its `config` has all stored
+  settings without secrets, so read secrets again in the handler. Subscribe before the
+  first connection attempt: on a new machine the credentials arrive after activation.
+- The Plugins page names, for each machine, `required` settings without a value, secrets
+  that are not set, and a failed sign-in, with a button that opens the settings on that
+  machine. A plugin reports a failed sign-in by emitting `plugin.unhealthy` with the reason
+  `auth`, and `plugin.healthy` once it works. A manifest cannot declare a required program.
+
+`kind` is optional and older plugins keep working. AgentKeeper releases from before the
+field reject a manifest that has it, so set `min_app_version`.
 
 GitHub and Jira run in the runtime, so on a server they use its repositories and its
 `gh` and `jira` logins.

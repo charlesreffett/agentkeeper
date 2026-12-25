@@ -102,9 +102,12 @@ plugin cannot consume CPU or memory.
 
 `ctx.secrets` goes through the AgentKeeper secrets store of the machine that runs the
 backend: the operating system's credential store, or an AES-256-GCM encrypted file on a
-server without one. Entries are namespaced by plugin ID. A client can hand a value to a
-runtime plugin through the plugin's own commands, but AgentKeeper has no call that reads
-one back. Entries that older releases kept in a separate keychain service per plugin are
+server without one. Entries are namespaced by plugin ID. A client can set a declared
+`secret` setting, or hand a value to a runtime plugin through the plugin's own commands,
+and it goes only to the machine shown. AgentKeeper has no call that reads one back and never
+copies one between machines. Clients learn whether a secret setting is set, and a settings
+change is announced to them without the settings. A plugin's own commands can still return
+whatever the plugin chooses. Entries that older releases kept in a separate keychain service per plugin are
 moved the first time the plugin starts; each is deleted only after its copy reads back.
 
 ## Application UI isolation
