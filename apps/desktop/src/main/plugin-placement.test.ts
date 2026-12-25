@@ -191,7 +191,7 @@ describe('plugin placement', () => {
     await app.install(pack({ placement: 'runtime' }))
     await app.manager.invoke('probe', 'probe.save', { token: 'server-token', setting: 'on' })
     expect(await app.where()).toMatchObject({ token: 'server-token', setting: 'on' })
-    expect(fs.existsSync(path.join(server.data, 'secrets')) || fs.readdirSync(server.data).some((name) => name.includes('secret'))).toBe(true)
+    expect(fs.readdirSync(path.join(server.data, 'runtime')).some((name) => name.startsWith('secrets'))).toBe(true)
     expect(fs.existsSync(path.join(app.data, 'client-data', 'storage', 'probe.json'))).toBe(false)
   }, 60_000)
 
@@ -328,6 +328,38 @@ describe('plugin placement', () => {
     app.manager.noteRuntimeUi({ action: 'add', pluginId: 'gone', registrationId: 'r1', slot: 'settingsPanels', contribution: {} })
     await app.manager.runtimeConnected()
     expect(app.sent).toContainEqual({ action: 'remove', pluginId: 'gone', registrationId: 'r1' })
+  }, 60_000)
+})
+
+describe('runtime updates', () => {
+  async function send(target: Machine, file: string): Promise<string> {
+    const bytes = new Uint8Array(fs.readFileSync(file))
+    const id = await target.service.beginUpload(bytes.length, await sha256File(file))
+    await target.service.uploadChunk(id, 0, bytes)
+    return id
+  }
+  const all: PluginPermission[] = ['commands', 'projects', 'secrets', 'ui', 'workItems']
+  const approved = { permissions: all, networkHosts: [], environmentVariables: [] }
+
+  it('goes back to the running version when the new one fails to start', async () => {
+    const server = await machine('server')
+    await server.service.install(await send(server, pack({ placement: 'runtime' })), { approved })
+    const broken = pack({ placement: 'runtime', version: '2.0.0', source: 'var AgentKeeperPluginModule = { default: { activate() { throw new Error("no") } } }' })
+    await expect(server.service.update(await send(server, broken), { id: 'probe', version: '2.0.0' })).rejects.toThrow('no')
+    expect(await server.service.invoke('probe', 'probe.where', {})).toMatchObject({ handled: true, result: { version: '1.0.0' } })
+    expect(fs.readdirSync(path.join(server.data, 'plugins', 'installed'))).toEqual(['probe@1.0.0'])
+    await expect(server.service.update(await send(server, pack({ placement: 'runtime' })), { id: 'probe', version: '1.0.0' })).rejects.toThrow('must be newer')
+  }, 60_000)
+
+  it('narrows the grant when an update asks for less, and waits for approval when it asks for more', async () => {
+    const server = await machine('server')
+    await server.service.install(await send(server, pack({ placement: 'runtime' })), { approved })
+    const quiet = 'var AgentKeeperPluginModule = { default: { activate() {} } }'
+    await server.service.update(await send(server, pack({ placement: 'runtime', version: '1.1.0', permissions: ['commands'], source: quiet })), { id: 'probe', version: '1.1.0' })
+    expect((await server.service.list('en')).plugins[0]).toMatchObject({ status: 'active', grantedAuthority: { permissions: ['commands'] } })
+    const result = await server.service.update(await send(server, pack({ placement: 'runtime', version: '1.2.0', permissions: ['commands', 'nativeProcess'], source: quiet })), { id: 'probe', version: '1.2.0' })
+    expect(result).toMatchObject({ actionRequired: true, addedAuthority: { permissions: ['nativeProcess'] } })
+    expect((await server.service.list('en')).plugins[0]).toMatchObject({ status: 'inactive', enabled: false, actionRequired: true })
   }, 60_000)
 })
 
