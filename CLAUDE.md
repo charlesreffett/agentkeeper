@@ -102,6 +102,10 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `docs/runtime/environments.md`. After building, run
   `node scripts/runtime/package-server.mjs` from the repo root, then
   `node scripts/environments-e2e.cjs` from `apps/desktop` (needs Docker).
+- Keep running — an opt-in setting leaves the local runtime running after quit
+  (`main/runtime-process.ts`, `apps/runtime/src/desktop-lease.ts`). See
+  `docs/runtime/keep-running.md`. After building, run
+  `node scripts/keep-running-e2e.cjs` from `apps/desktop`.
 - Remote access — the phone companion and an MCP endpoint for outside agents share
   `main/remote/`: `service.ts` holds the logic, `mobile-server.ts` and
   `remote/mcp-server.ts` are thin adapters, `listener.ts` owns binding, TLS, and
