@@ -334,7 +334,7 @@
       "attach": "Прикріпити до повідомлення",
       "cancel": "Скасувати"
     },
-    "machine": "На {machine}",
+    "machine": "{address} на {machine}",
     "machineHint": "У цій вкладці localhost — це {machine}, а не цей комп’ютер.",
     "blockedPort": "Сторінка спробувала звернутися до {address} на {machine}. Доступ закрито, доки ви його не дозволите.",
     "allowPort": "Дозволити {address}"

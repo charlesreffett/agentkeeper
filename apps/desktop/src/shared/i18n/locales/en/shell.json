@@ -334,7 +334,7 @@
       "attach": "Attach to message",
       "cancel": "Cancel"
     },
-    "machine": "On {machine}",
+    "machine": "{address} on {machine}",
     "machineHint": "localhost in this tab is {machine}, not this computer.",
     "blockedPort": "This page tried to use {address} on {machine}. It stays closed until you allow it.",
     "allowPort": "Allow {address}"

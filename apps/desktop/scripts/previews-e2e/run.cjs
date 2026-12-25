@@ -198,7 +198,7 @@ async function main() {
     pass('hot-reload', 'a push over the web socket reloaded the page')
 
     assert.deepEqual((await tabOf(session, tab.id)).blockedPorts, [PORT + 1])
-    assert((await page.getByTestId('browser-machine').first().innerText()).includes(remote.label), 'the address bar does not name the machine')
+    assert.equal((await page.getByTestId('browser-machine').first().innerText()).trim(), `localhost:${PORT} on ${remote.label}`)
     const banner = page.getByTestId('browser-blocked-port').first()
     await shot('blocked-port')
     await banner.getByRole('button').click()
@@ -215,6 +215,13 @@ async function main() {
       await until(typed, async () => { const value = await text(session, tab.id); return value.startsWith('box ') && value.endsWith(`host [${sent}:${PORT}]`) })
     }
     pass('cookies-redirects', `${who}; every spelling of localhost reaches the box`)
+
+    // Other sites go through the same gateway, dialed from this computer.
+    if (await fetch('https://example.com/').then((r) => r.ok, () => false)) {
+      await page.evaluate((id) => window.agentkeeper.browser.navigate(id, 'https://example.com/'), tab.id)
+      await until('example.com', async () => /Example Domain/.test(await text(session, tab.id)))
+      pass('other-sites', 'https://example.com loads in the remote tab')
+    } else console.log('SKIP other-sites — no internet access')
 
     // ── Agent tools ────────────────────────────────────────────────────────
     agent = await labClient()

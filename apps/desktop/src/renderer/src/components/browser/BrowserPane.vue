@@ -58,6 +58,11 @@ function onAddressBlur() {
 function resetAddress() {
   addressInput.value?.blur()
 }
+// Its own line: the address field has no room for both in a narrow panel.
+const machineAddress = computed(() => {
+  const tab = active.value
+  return tab?.machine && loopbackPort(tab.url) !== null ? t('shell.browser.machine', { address: new URL(tab.url).host, machine: tab.machine }) : ''
+})
 const blockedPort = computed(() => active.value?.blockedPorts[0] ?? null)
 function allowPort() {
   if (active.value && blockedPort.value !== null) run(window.agentkeeper.browser.allowPort(active.value.id, blockedPort.value))
@@ -192,12 +197,6 @@ onBeforeUnmount(() => {
           @keydown.esc.prevent="resetAddress"
         />
         <span
-          v-if="active?.machine && loopbackPort(active.url) !== null"
-          data-testid="browser-machine"
-          class="flex min-w-0 max-w-40 shrink items-center gap-1 rounded bg-muted px-1.5 text-xs text-foreground"
-          :title="t('shell.browser.machineHint', { machine: active.machine })"
-        ><ServerIcon class="size-3 shrink-0" /><span class="truncate">{{ t('shell.browser.machine', { machine: active.machine }) }}</span></span>
-        <span
           v-if="active"
           class="max-w-28 shrink-0 truncate text-xs"
           :class="isAgentTab ? 'font-medium text-primary' : 'text-muted-foreground'"
@@ -223,6 +222,9 @@ onBeforeUnmount(() => {
       </DropdownMenu>
     </div>
 
+    <p v-if="machineAddress" class="flex items-center gap-1.5 border-b px-3 py-1 text-xs text-muted-foreground" data-testid="browser-machine" :title="t('shell.browser.machineHint', { machine: active!.machine! })">
+      <ServerIcon class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ machineAddress }}</span>
+    </p>
     <form v-if="finding" class="flex items-center gap-1 border-b px-2 py-1.5" @submit.prevent="find({ next: true })">
       <input
         ref="findInput"

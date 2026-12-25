@@ -334,7 +334,7 @@
       "attach": "Joindre au message",
       "cancel": "Annuler"
     },
-    "machine": "Sur {machine}",
+    "machine": "{address} sur {machine}",
     "machineHint": "Dans cet onglet, localhost désigne {machine}, pas cet ordinateur.",
     "blockedPort": "Cette page a tenté d’utiliser {address} sur {machine}. L’accès reste fermé tant que vous ne l’autorisez pas.",
     "allowPort": "Autoriser {address}"

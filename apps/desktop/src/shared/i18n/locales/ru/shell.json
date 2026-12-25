@@ -334,7 +334,7 @@
       "attach": "Прикрепить к сообщению",
       "cancel": "Отмена"
     },
-    "machine": "На {machine}",
+    "machine": "{address} на {machine}",
     "machineHint": "В этой вкладке localhost — это {machine}, а не этот компьютер.",
     "blockedPort": "Страница попыталась обратиться к {address} на {machine}. Доступ закрыт, пока вы его не разрешите.",
     "allowPort": "Разрешить {address}"

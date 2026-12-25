@@ -36,6 +36,18 @@ reacts to keywords in the prompt:
 - `commit` asks to commit a file in the project and reports the author.
 - `slow` streams for several seconds, which is useful when testing reconnects.
 
+A second lab can run beside the first. Set `LAB_NAME` and `LAB_PORT` for every
+`lab.sh` command, for example `LAB_NAME=my-lab LAB_PORT=2400`. The host aliases
+in `.state/ssh_config` then use that port.
+
+### Remote previews
+
+`node scripts/previews-e2e/run.cjs` (from `apps/desktop`, after `pnpm build`)
+needs the plain lab. It starts one dev server in the lab and one on this
+computer, on the same port, and checks through the real app that remote
+sessions reach only the lab's: folder browsing, project actions, web sockets,
+cookies, redirects, agent tools, load, reconnects, and isolation.
+
 ### Bring up the lab
 
 ```sh
