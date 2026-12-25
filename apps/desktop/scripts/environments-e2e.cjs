@@ -7,8 +7,9 @@ const os = require('node:os')
 const path = require('node:path')
 // Drives the real desktop through the reference Docker recipe: create,
 // connect, stub session, suspend, resume, destroy, plus a crash mid-create, a
-// wrong host key, and a lost state file. Run after `pnpm build` and
-// `node scripts/runtime/package-server.mjs`, from apps/desktop, with Docker up.
+// wrong host key, and a lost state file. Run from apps/desktop with
+// Docker up, after `pnpm build` and `node scripts/runtime/package-server.mjs`
+// in the repo root. Keep the computer awake: sleep makes the timeouts fire.
 // Everything it makes is removed again. --shots=<dir> keeps screenshots.
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8)
 const repo = path.resolve(__dirname, '../../..')
