@@ -6,6 +6,7 @@ import { CdpPage, type Screenshot } from './browser-cdp'
 import { BrowserHost } from './browser-host'
 import { openExternalConfirmed, openLink } from './links'
 import { resolveAddress } from './navigation-policy'
+import { currentRuntimePorts, onRuntimePortsChanged, type RuntimePorts } from './runtime-ports'
 import { t } from './translate'
 
 function send(channel: string, payload: unknown): void {
@@ -31,6 +32,16 @@ export const browserHost = new BrowserHost({
   found: (event) => send(IPC_CHANNELS.browserFound, event),
   agentClick: notifyAgentClick,
   shortcut: (event) => send(IPC_CHANNELS.browserShortcut, event),
+})
+
+function sendForwards(): void {
+  send(IPC_CHANNELS.browserForwardsChanged, currentRuntimePorts()?.listForwards() ?? [])
+}
+
+onRuntimePortsChanged((ports) => {
+  ports?.onBlocked((partition) => browserHost.changedPartition(partition))
+  ports?.onForwardsChanged(sendForwards)
+  sendForwards()
 })
 
 const pages = new Map<string, CdpPage>()
@@ -73,8 +84,8 @@ export async function settle(tabId: string, timeoutMs = 15_000): Promise<Browser
   return browserHost.get(tabId)
 }
 
-export async function openAgentTab(sessionLocalId: string, projectPath: string | null, url: string): Promise<BrowserTab> {
-  const created = browserHost.create({ sessionLocalId, owner: 'agent', projectPath })
+export async function openAgentTab(sessionLocalId: string, projectPath: string | null, url: string, runtime: RuntimePorts | null = currentRuntimePorts()): Promise<BrowserTab> {
+  const created = browserHost.create({ sessionLocalId, owner: 'agent', projectPath, runtime })
   try {
     const contents = await browserHost.ready(created.id)
     // Attached before the real page loads, so its first errors are captured.
@@ -135,7 +146,7 @@ function runCommand(tabId: string, command: BrowserCommand): void {
 }
 
 function address(input: unknown): string {
-  const url = resolveAddress(String(input))
+  const url = resolveAddress(String(input), { remote: currentRuntimePorts() !== null })
   if (!url) throw new Error(t('errors.browser.badAddress'))
   return url
 }
@@ -149,12 +160,20 @@ export function registerBrowserIpc(assertTrusted: (event: IpcMainInvokeEvent) =>
   }
   handle(IPC_CHANNELS.browserList, (_e, sessionLocalId: string) => browserHost.list(sessionLocalId))
   handle(IPC_CHANNELS.browserOpen, (_e, input: { sessionLocalId: string; projectPath: string | null; url: string; agent?: boolean }) =>
-    input.agent ? openAgentTab(input.sessionLocalId, input.projectPath, address(input.url)) : browserHost.create({ sessionLocalId: input.sessionLocalId, owner: 'user', projectPath: input.projectPath, url: address(input.url) }))
+    input.agent ? openAgentTab(input.sessionLocalId, input.projectPath, address(input.url)) : browserHost.create({ sessionLocalId: input.sessionLocalId, owner: 'user', projectPath: input.projectPath, runtime: currentRuntimePorts(), url: address(input.url) }))
   handle(IPC_CHANNELS.browserNavigate, (_e, tabId: string, url: string) => browserHost.navigate(tabId, address(url)))
   handle(IPC_CHANNELS.browserClose, (_e, tabId: string) => browserHost.close(tabId))
   handle(IPC_CHANNELS.browserCommand, (_e, tabId: string, command: BrowserCommand) => {
     if (BROWSER_COMMANDS.includes(command)) runCommand(tabId, command)
   })
+  handle(IPC_CHANNELS.browserAllowPort, (_e, tabId: string, port: number) => browserHost.allowPort(tabId, Number(port)))
+  handle(IPC_CHANNELS.browserForwards, () => currentRuntimePorts()?.listForwards() ?? [])
+  handle(IPC_CHANNELS.browserForwardPort, (_e, port: number) => {
+    const ports = currentRuntimePorts()
+    if (!ports) throw new Error(t('errors.browser.noRemoteRuntime'))
+    return ports.forward(Number(port))
+  })
+  handle(IPC_CHANNELS.browserStopForward, (_e, port: number) => currentRuntimePorts()?.stopForward(Number(port)))
   handle(IPC_CHANNELS.browserFind, (_e, tabId: string, text: string, options: { forward?: boolean; next?: boolean }) =>
     browserHost.find(tabId, String(text), options))
   handle(IPC_CHANNELS.browserShow, (_e, tabId: string | string[] | null) => browserHost.show(tabId))

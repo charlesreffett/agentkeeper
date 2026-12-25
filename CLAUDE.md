@@ -112,6 +112,8 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   hostile: send broadcasts through `appWebContents()`, never `getAllWebContents()`.
   See `docs/browser.md` and `docs/security/browser.md`. After building, run
   `node scripts/browser-e2e/run.cjs` from `apps/desktop`.
+  In a remote session `localhost` is the runtime's machine: `main/runtime-ports.ts` and
+  `docs/runtime/remote-previews.md`.
 
 ## Commands
 

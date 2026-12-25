@@ -18,6 +18,7 @@ export const RUNTIME_CHANNEL_KEYS = [
   'harnessUpdatesRun',
   'projectsAdd',
   'projectsCheckFolder',
+  'projectsBrowseFolders',
   'projectsRemove',
   'projectsList',
   'projectsReorder',
