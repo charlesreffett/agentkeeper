@@ -11,6 +11,7 @@ export interface AttentionItem {
   detail: string
   updatedAt: number
   approvals: Approval[]
+  offline: boolean
 }
 
 const order = { attention: 0, review: 1, completed: 2 }
@@ -57,7 +58,7 @@ export function attentionItems(
     const roles = new Set([...(attentionRoles ?? []), ...approvals.map(a => a.agentLabel)])
     roles.delete(localId)
     result.push({
-      id, section, sessionId: localId, reason, approvals,
+      id, section, sessionId: localId, reason, approvals, offline: session.offline === true,
       title: session.title,
       project: session.projectName,
       detail: [pullRequests.get(localId), lead, ...roles, session.workItemKey].filter(Boolean).join(' · '),

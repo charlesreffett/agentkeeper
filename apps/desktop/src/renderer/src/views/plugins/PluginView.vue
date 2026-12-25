@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, runtimeRef, scopeRef } from '@shared/runtime-identity'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { i18nState, t } from '@/i18n'
@@ -286,19 +287,20 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
     const item = await window.agentkeeper.workItems.get({ sourceId: pluginId.value, itemId: message.itemId })
     if (!item || requestToken !== bridgeToken) return
     sessionItem.value = item
-    sessionProjectPath.value = message.projectPath ?? ''
+    sessionProjectPath.value = message.projectPath ? runtimeRef(LOCAL_RUNTIME_ID, message.projectPath) : ''
     sessionModalOpen.value = true
     return
   }
   if (message.type === 'workItemSessions') {
     try {
-      const projects = await window.agentkeeper.projects.list()
-      const persisted = (await Promise.all([null, ...projects.map(project => project.path)].map(path => window.agentkeeper.sessions.listPersisted(path)))).flat()
-      const live = Object.values(sessionStore.sessions)
+      const projects = await window.agentkeeper.projects.list(LOCAL_RUNTIME_ID)
+      const persisted = (await Promise.all([scopeRef(LOCAL_RUNTIME_ID, null), ...projects.map(project => project.path)].map(path => window.agentkeeper.sessions.listPersisted(path)))).flat()
+      // Plugins run on this computer and know its sessions by their plain ids.
+      const live = Object.values(sessionStore.sessions).filter(session => runtimeOf(session.localId) === LOCAL_RUNTIME_ID)
       const sessions = [...live, ...persisted]
         .filter((session, index, all) => all.findIndex(candidate => candidate.localId === session.localId) === index)
         .filter(session => session.workItem?.sourceId === pluginId.value && (!message.itemId || session.workItem.itemId === message.itemId))
-        .map(session => ({ id: session.localId, itemId: session.workItem!.itemId, status: session.status, title: session.title, lastActivityAt: session.lastActivityAt }))
+        .map(session => ({ id: rawOf(session.localId), itemId: session.workItem!.itemId, status: session.status, title: session.title, lastActivityAt: session.lastActivityAt }))
       postToPlugin({ type: 'response', id: message.id, result: sessions }, requestToken)
     } catch (error) {
       postToPlugin({ type: 'response', id: message.id, error: error instanceof Error ? error.message : String(error) }, requestToken)
@@ -306,9 +308,10 @@ async function onMessage(event: MessageEvent<unknown>): Promise<void> {
     return
   }
   if (message.type === 'openSession') {
-    const session = sessionStore.sessions[message.sessionId] ?? await window.agentkeeper.sessions.getByLocalId(message.sessionId)
+    const sessionId = runtimeRef(LOCAL_RUNTIME_ID, message.sessionId)
+    const session = sessionStore.sessions[sessionId] ?? await window.agentkeeper.sessions.getByLocalId(sessionId)
     if (requestToken === bridgeToken && session?.workItem?.sourceId === pluginId.value) {
-      await router.push(`/sessions/${encodeURIComponent(message.sessionId)}`)
+      await router.push(`/sessions/${encodeURIComponent(sessionId)}`)
     }
     return
   }

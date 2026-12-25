@@ -13,6 +13,9 @@ import QueryDevtools from '@/components/QueryDevtools.vue'
 import { useLayoutStore } from '@/stores/layout'
 import { useUIContributionsStore } from '@/stores/uiContributions'
 import { queryKeys } from '@/lib/queryKeys'
+import { useRuntimesStore } from '@/stores/runtimes'
+import type { CleanupOffer } from '@shared/ipc-contract'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
 import PluginInstallModal from '@/views/plugins/PluginInstallModal.vue'
 import RemoteFolderDialog from '@/components/project/RemoteFolderDialog.vue'
 import type { PluginManifest } from '@agentkeeper/sdk'
@@ -26,7 +29,14 @@ const taskCleanup = useTaskCleanup()
 let cleanupOfferListener: (() => void) | null = null
 let cleanupRuntimeStatus: (() => void) | null = null
 let cleanupSettingsChanged: (() => void) | null = null
-const RUNTIME_TOAST_ID = 'runtime-status'
+let stopOffers: (() => void) | null = null
+const runtimes = useRuntimesStore()
+// A first connection is not news; only one that comes back is.
+const troubled = new Set<RuntimeId>()
+
+function offerCleanup(offer: CleanupOffer) {
+  toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
+}
 
 let cleanupOpenFile: (() => void) | null = null
 let cleanupUiContribution: (() => void) | null = null
@@ -98,27 +108,35 @@ onMounted(async () => {
 
   void window.agentkeeper.plugins.replayUiContributions().catch(console.error)
 
-  cleanupSettingsChanged = window.agentkeeper.settings.onChanged(() => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all() })
+  cleanupSettingsChanged = window.agentkeeper.settings.onChanged((runtimeId) => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.settings.client() })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.settings.runtime(runtimeId) })
   })
-  cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus((status) => {
-    if (status.state === 'reconnecting') return
-    if (status.state === 'restarting') toast.loading(t('shell.runtime.restarting'), { id: RUNTIME_TOAST_ID })
-    else if (status.state === 'failed') toast.error(t('shell.runtime.failed'), { id: RUNTIME_TOAST_ID, description: status.error, duration: Infinity })
-    else if (status.state === 'resynced') toast.success(t('shell.runtime.resynced'), { id: RUNTIME_TOAST_ID })
-    else {
-      toast.success(t('shell.runtime.reconnected'), { id: RUNTIME_TOAST_ID })
-      // Events published while disconnected were replayed, but queries that
-      // failed during the outage would otherwise stay in their error state.
-      void queryClient.invalidateQueries()
+  cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus(({ runtimeId, state, error }) => {
+    const id = `runtime-status-${runtimeId}`
+    const local = runtimeId === LOCAL_RUNTIME_ID
+    const label = runtimes.labelOf(runtimeId)
+    if (state === 'connected' || state === 'resynced') {
+      if (troubled.delete(runtimeId)) toast.success(local ? t(`shell.runtime.${state === 'resynced' ? 'resynced' : 'reconnected'}`) : t('shell.runtime.serverReconnected', { label }), { id })
+      // Events published while disconnected were replayed or lost, and queries
+      // that failed during the outage would otherwise stay in their error state.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.runtime.all(runtimeId) })
+      return
     }
+    troubled.add(runtimeId)
+    if (state === 'restarting' && local) toast.loading(t('shell.runtime.restarting'), { id })
+    else if (state === 'failed') toast.error(local ? t('shell.runtime.failed') : t('shell.runtime.serverFailed', { label }), { id, description: error, duration: Infinity })
+    else if (!local) toast.warning(t('shell.runtime.unreachable', { label }), { id })
   })
-  cleanupOfferListener = window.agentkeeper.taskCleanup.onOffer((offer) => {
-    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
-  })
-  for (const offer of await window.agentkeeper.taskCleanup.offers()) {
-    toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
-  }
+  cleanupOfferListener = window.agentkeeper.taskCleanup.onOffer(offerCleanup)
+  const offered = new Set<RuntimeId>()
+  stopOffers = watch(() => runtimes.connected.map((runtime) => runtime.id), (ids) => {
+    for (const id of ids) {
+      if (offered.has(id)) continue
+      offered.add(id)
+      void window.agentkeeper.taskCleanup.offers(id).then((offers) => offers.forEach(offerCleanup)).catch(() => offered.delete(id))
+    }
+  }, { immediate: true })
   const settings = await window.agentkeeper.settings.get()
   layoutStore.initTheme(settings)
 
@@ -137,6 +155,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   cleanupOfferListener?.()
+  stopOffers?.()
   cleanupRuntimeStatus?.()
   cleanupSettingsChanged?.()
   closeOpenFileReview()

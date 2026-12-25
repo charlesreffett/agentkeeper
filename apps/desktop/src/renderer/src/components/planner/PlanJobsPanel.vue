@@ -6,6 +6,8 @@ import { useRouter } from 'vue-router'
 import { useNow } from '@vueuse/core'
 import { StatusDot } from '@/components/ui/status-dot'
 import { GitBranch, Plus, Loader2, ShieldCheck, TriangleAlert } from '@/components/icons/app-icons'
+import { rawOf } from '@shared/runtime-identity'
+import { agentPlan } from '@/lib/agentPlan'
 import { useSessionStore } from '@/stores/sessions'
 import {
   jobDisplayState,
@@ -48,7 +50,7 @@ const stateDot: Record<JobDisplayState, 'running' | 'suspended' | 'blocked' | 'i
 function sessionLabel(job: PlanJob): { title: string; branch: string | null } {
   const s = sessionStore.getSession(job.sessionLocalId)
   return {
-    title: s?.title ?? s?.initialPrompt?.slice(0, 60) ?? job.sessionLocalId.slice(0, 8),
+    title: s?.title ?? s?.initialPrompt?.slice(0, 60) ?? rawOf(job.sessionLocalId).slice(0, 8),
     branch: s?.branch ?? null,
   }
 }
@@ -68,7 +70,7 @@ async function launch() {
       projectPath: props.projectPath,
       worktreePath: wt.path,
       branch: wt.branch,
-      initialPrompt: buildJobPrompt(props.plan, step, instructions.value, wt.branch),
+      initialPrompt: buildJobPrompt(agentPlan(props.plan), step, instructions.value, wt.branch),
       workItem: props.plan.workItem ?? null,
     })
     await linkJob(localId, step?.id ?? null)

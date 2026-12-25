@@ -5,6 +5,7 @@ import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { usePageScope } from '@/composables/usePageScope'
+import { rawOf } from '@shared/runtime-identity'
 import { useSessionStore } from '@/stores/sessions'
 
 const props = defineProps<{ open: boolean }>()
@@ -12,7 +13,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const router = useRouter()
 // Plans are project-bound — the modal creates in the planner's scoped project.
-const { scopePath, isProject } = usePageScope('planner')
+const { scope, isProject } = usePageScope('planner')
 const sessionStore = useSessionStore()
 
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -47,7 +48,7 @@ async function submit() {
     const ref = externalRef.value.trim() || `TASK-${Date.now().toString(36).toUpperCase().slice(-5)}`
     const planTitle = `${ref}: ${title.value.trim()}`
 
-    const plan = await window.agentkeeper.plans.create(scopePath.value, {
+    const plan = await window.agentkeeper.plans.create(scope.value, {
       title: planTitle,
       planRef: ref,
       status: 'drafting',
@@ -56,10 +57,10 @@ async function submit() {
       prompt: description.value.trim() || undefined,
     })
 
-    const prompt = buildNewPlanPrompt(plan.id, ref, title.value.trim(), planTitle, description.value.trim())
+    const prompt = buildNewPlanPrompt(rawOf(plan.id), ref, title.value.trim(), planTitle, description.value.trim())
 
     await sessionStore.start({
-      projectPath: scopePath.value,
+      projectPath: scope.value,
       initialPrompt: prompt,
     })
 

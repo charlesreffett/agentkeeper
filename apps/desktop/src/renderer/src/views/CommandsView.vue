@@ -1,44 +1,35 @@
 <script setup lang="ts">
 import { t, formatters } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
 import type { SlashCommand } from '@shared/ipc-contract'
 import { useHarnessAuthGuard } from '@/composables/useHarnessAuthGuard'
-import { useProjectsQuery } from '@/composables/useProjectsQuery'
-import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
+import { useRuntimeUnion } from '@/composables/useRuntimeUnion'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { queryKeys } from '@/lib/queryKeys'
+import { runtimeOf, scopeRef, type ProjectScope } from '@shared/runtime-identity'
+import { usePageScope } from '@/composables/usePageScope'
 import { useCommandsDataStore } from '@/stores/commandsData'
 import ScopeBar from '@/components/ScopeBar.vue'
 import { Plus } from '@/components/icons/app-icons'
 
-const { scope, options, label, color, setScope, pickAndAdd, isAll, isGlobal, isProject, currentProject } =
+const { scope, options, label, color, setScope, pickAndAdd, isAll, isProject, writeScope: writeTarget } =
   usePageScope('commands', { includeGlobal: true })
-const { projects } = useProjectsQuery()
-const queryClient = useQueryClient()
 const commandsDataStore = useCommandsDataStore()
-// Scoped load input: project → its path (project + global); Global/All → ''
-// (global + plugin for the store; the union query below serves All).
-const projectPath = computed(() =>
-  isAll.value || isGlobal.value ? '' : isProject.value ? currentProject.value?.path ?? '' : '',
-)
+/** Where an existing item is, whichever project and machine the page shows. */
+const scopeOf = (item: SlashCommand): ProjectScope => item.projectPath ?? scopeRef(runtimeOf(item.path), null)
 const { handleAuthError } = useHarnessAuthGuard()
 
-// All scope = union of global + every project's commands (+ plugin commands,
-// which are global by nature), deduped by file path.
-const { data: allCommands, isLoading: allLoading } = useQuery({
-  queryKey: computed(() => ['commands', 'list', SCOPE_ALL, projects.value.map((p) => p.path).sort().join('|')]),
+const { items: allCommands, isLoading: allLoading, invalidate: invalidateAllScope } = useRuntimeUnion<SlashCommand>({
   enabled: isAll,
-  queryFn: async () => {
-    const paths = ['', ...projects.value.map((p) => p.path)]
-    const lists = await Promise.all(paths.map((p) => window.agentkeeper.commands.list(p)))
-    const byPath = new Map<string, SlashCommand>()
-    for (const list of lists) for (const c of list) byPath.set(c.path, c)
-    return Array.from(byPath.values())
-  },
+  includeGlobal: true,
+  key: queryKeys.commands.union,
+  load: (target) => window.agentkeeper.commands.list(target),
+  id: (item) => item.path,
 })
 
 const commands = computed<SlashCommand[]>(() =>
-  isAll.value ? allCommands.value ?? [] : commandsDataStore.commands,
+  isAll.value ? allCommands.value : commandsDataStore.commands,
 )
 const selectedCommand = computed(() =>
   selectedId.value ? commands.value.find((c) => c.path === selectedId.value) ?? null : null,
@@ -72,7 +63,7 @@ async function generateCommand() {
   generating.value = true
   message.value = null
   try {
-    const body = await window.agentkeeper.commands.generate(p)
+    const body = await window.agentkeeper.commands.generate(runtimeOf(writeTarget.value), p)
     form.value.body = body
     // Auto-suggest ID from H1 only if user hasn't typed one yet
     if (!form.value.id) {
@@ -92,10 +83,10 @@ async function refresh() {
   message.value = null
   try {
     if (isAll.value) {
-      await queryClient.invalidateQueries({ queryKey: ['commands', 'list', SCOPE_ALL] })
+      await invalidateAllScope()
     } else {
       commandsDataStore.invalidate()
-      await commandsDataStore.load(projectPath.value)
+      await commandsDataStore.load(writeTarget.value)
     }
   } catch (e) {
     message.value = e instanceof Error ? e.message : String(e)
@@ -107,7 +98,7 @@ function beginNew() {
   isNew.value = true
   editing.value = true
   // Global/All scopes have no project to write to — new commands go global.
-  form.value = { id: '', scope: isGlobal.value || isAll.value ? 'global' : 'project', body: '' }
+  form.value = { id: '', scope: isProject.value ? 'project' : 'global', body: '' }
   generatePrompt.value = ''
   message.value = null
 }
@@ -148,7 +139,7 @@ async function save() {
   try {
     await window.agentkeeper.commands.save(
       form.value.scope,
-      projectPath.value,
+      !isNew.value && selectedCommand.value ? scopeOf(selectedCommand.value) : writeTarget.value,
       id,
       form.value.body,
       isNew.value ? undefined : selectedCommand.value ?? undefined,
@@ -167,7 +158,7 @@ async function remove(cmd: SlashCommand) {
   // eslint-disable-next-line no-alert
   if (!confirm(t('commands.commandsView.confirmRemove', { id: cmd.id, scope: t(`agencies.scope.${cmd.scope}`) }))) return
   try {
-    await window.agentkeeper.commands.remove(cmd.projectPath ?? projectPath.value, { ...cmd })
+    await window.agentkeeper.commands.remove(scopeOf(cmd), { ...cmd })
     await refresh()
     if (selectedId.value === cmd.path) cancelEdit()
   } catch (e) {
@@ -177,7 +168,7 @@ async function remove(cmd: SlashCommand) {
 
 async function adopt(cmd: SlashCommand) {
   try {
-    await window.agentkeeper.commands.adopt(cmd.projectPath ?? projectPath.value, { ...cmd })
+    await window.agentkeeper.commands.adopt(scopeOf(cmd), { ...cmd })
     await refresh(); selectedId.value = null; editing.value = false
   } catch (e) { message.value = e instanceof Error ? e.message : String(e) }
 }
@@ -255,6 +246,7 @@ onMounted(async () => {
               <span v-if="cmd.scope === 'plugin'" class="text-muted-foreground">{{ t('commands.commandsView.readOnly') }}</span>
               <span v-else-if="cmd.shared" class="text-primary">{{ t('commands.commandsView.shared') }}</span>
               <span v-if="cmd.conflict" class="text-destructive">{{ t('commands.commandsView.conflict') }}</span>
+              <MachineLabel :of="cmd.path" />
             </div>
           </li>
         </ul>

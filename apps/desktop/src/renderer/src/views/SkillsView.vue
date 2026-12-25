@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { t, formatters } from '@/i18n'
 import { computed, onMounted, ref, toRaw, watch } from 'vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -21,39 +20,32 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { Skill, SkillPreview } from '@shared/ipc-contract'
-import { useProjectsQuery } from '@/composables/useProjectsQuery'
-import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
+import { useRuntimeUnion } from '@/composables/useRuntimeUnion'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { queryKeys } from '@/lib/queryKeys'
+import { displayPath, runtimeOf, scopeRef, type ProjectScope } from '@shared/runtime-identity'
+import { usePageScope } from '@/composables/usePageScope'
 import { useSkillsDataStore } from '@/stores/skillsData'
 import { useHarnessAuthGuard } from '@/composables/useHarnessAuthGuard'
 import ScopeBar from '@/components/ScopeBar.vue'
 import { Check, ChevronLeft, ChevronRight, Copy, Download, Eye, Globe, Sparkles, Trash2, X } from '@/components/icons/app-icons'
 
-const { scope, options, label, color, setScope, pickAndAdd, isAll, isGlobal, isProject, currentProject } =
+const { scope, options, label, color, setScope, pickAndAdd, isAll, isProject, writeScope: writeTarget } =
   usePageScope('skills', { includeGlobal: true })
-const { projects } = useProjectsQuery()
-const queryClient = useQueryClient()
 const skillsDataStore = useSkillsDataStore()
-// Scoped load input: project → its path (project + global); Global/All → ''
-// (global-only for the store; the union query below serves All).
-const projectPath = computed(() =>
-  isAll.value || isGlobal.value ? '' : isProject.value ? currentProject.value?.path ?? '' : '',
-)
+/** Where an existing item is, whichever project and machine the page shows. */
+const scopeOf = (item: Skill): ProjectScope => item.projectPath ?? scopeRef(runtimeOf(item.path), null)
 const { handleAuthError } = useHarnessAuthGuard()
 
-// All scope = union of global + every project's skills, deduped by file path.
-const { data: allSkills, isLoading: allLoading } = useQuery({
-  queryKey: computed(() => ['skills', 'list', SCOPE_ALL, projects.value.map((p) => p.path).sort().join('|')]),
+const { items: allSkills, isLoading: allLoading, invalidate: invalidateAllScope } = useRuntimeUnion<Skill>({
   enabled: isAll,
-  queryFn: async () => {
-    const paths = ['', ...projects.value.map((p) => p.path)]
-    const lists = await Promise.all(paths.map((p) => window.agentkeeper.skills.list(p)))
-    const byPath = new Map<string, Skill>()
-    for (const list of lists) for (const s of list) byPath.set(s.path, s)
-    return Array.from(byPath.values())
-  },
+  includeGlobal: true,
+  key: queryKeys.skills.union,
+  load: (target) => window.agentkeeper.skills.list(target),
+  id: (item) => item.path,
 })
 
-const skills = computed<Skill[]>(() => (isAll.value ? allSkills.value ?? [] : skillsDataStore.skills))
+const skills = computed<Skill[]>(() => (isAll.value ? allSkills.value : skillsDataStore.skills))
 const loading = computed(() => (isAll.value ? allLoading.value : skillsDataStore.loading))
 const message = ref<string | null>(null)
 
@@ -155,7 +147,7 @@ function contextTargets(skill: Skill): Skill[] {
 }
 
 async function copyPath(skill: Skill) {
-  await navigator.clipboard.writeText(skill.path)
+  await navigator.clipboard.writeText(displayPath(skill.path))
 }
 
 function beginInstall() {
@@ -189,7 +181,7 @@ const saving = ref(false)
 // Write target derives from the page context: Global/All → global (no project
 // to write to), a scoped project → that project.
 const writeScope = computed<'project' | 'global'>(() =>
-  isGlobal.value || isAll.value ? 'global' : 'project',
+  isProject.value ? 'project' : 'global',
 )
 
 function toSlug(s: string): string {
@@ -209,7 +201,7 @@ async function generateSkill() {
   generating.value = true
   message.value = null
   try {
-    const raw = await window.agentkeeper.skills.generate(p)
+    const raw = await window.agentkeeper.skills.generate(runtimeOf(writeTarget.value), p)
     const endIdx = raw.indexOf('\n---', 3)
     if (endIdx !== -1) {
       const fm = raw.slice(3, endIdx)
@@ -252,7 +244,7 @@ async function doSaveSkill() {
       '',
       createBody.value.trim(),
     ].join('\n')
-    await window.agentkeeper.skills.save(projectPath.value, id, writeScope.value, content)
+    await window.agentkeeper.skills.save(writeTarget.value, id, writeScope.value, content)
     createPrompt.value = ''
     createId.value = ''
     createName.value = ''
@@ -272,10 +264,10 @@ async function refresh() {
   message.value = null
   try {
     if (isAll.value) {
-      await queryClient.invalidateQueries({ queryKey: ['skills', 'list', SCOPE_ALL] })
+      await invalidateAllScope()
     } else {
       skillsDataStore.invalidate()
-      await skillsDataStore.load(projectPath.value)
+      await skillsDataStore.load(writeTarget.value)
     }
   } catch (e) {
     message.value = e instanceof Error ? e.message : String(e)
@@ -299,7 +291,7 @@ async function startPreview() {
   previewing.value = true
   message.value = null
   try {
-    const result = await window.agentkeeper.skills.preview(projectPath.value, source)
+    const result = await window.agentkeeper.skills.preview(writeTarget.value, source)
     previews.value = result
     selectedIds.value = result.map((p) => p.id)
     step.value = 'select'
@@ -315,7 +307,7 @@ async function doInstall(skillIds?: string[]) {
   installing.value = true
   message.value = null
   const payload = {
-    projectPath: projectPath.value,
+    projectPath: writeTarget.value,
     source,
     scope: writeScope.value,
     skillIds: skillIds ? [...skillIds] : undefined,
@@ -324,7 +316,7 @@ async function doInstall(skillIds?: string[]) {
   console.log('[skills] install →', payload)
   try {
     await window.agentkeeper.skills.install(
-      projectPath.value,
+      writeTarget.value,
       source,
       writeScope.value,
       skillIds,
@@ -392,7 +384,15 @@ async function doRemove() {
   removing.value = true
   removeError.value = ''
   try {
-    const result = await window.agentkeeper.skills.removeMany(projectPath.value, targets)
+    // One call per place: a call goes to one machine only.
+    const places = new Map<ProjectScope, Skill[]>()
+    for (const skill of targets) places.set(scopeOf(skill), [...(places.get(scopeOf(skill)) ?? []), skill])
+    const results = await Promise.all([...places].map(([place, items]) => window.agentkeeper.skills.removeMany(place, items)
+      .catch((error: unknown) => ({
+        removed: [],
+        failed: items.map(({ path }) => ({ path, error: error instanceof Error ? error.message : String(error) })),
+      }))))
+    const result = { removed: results.flatMap((r) => r.removed), failed: results.flatMap((r) => r.failed) }
     const removed = new Set(result.removed)
     if (selectedSkill.value && removed.has(selectedSkill.value.path)) selectedId.value = null
     const removedKeys = new Set(targets.filter((t) => removed.has(t.path)).map(skillKey))
@@ -419,7 +419,7 @@ async function doRemove() {
 async function adopt(skill: Skill) {
   message.value = null
   try {
-    await window.agentkeeper.skills.adopt(projectPath.value, { ...skill, locations: [...skill.locations], harnessIds: [...skill.harnessIds] })
+    await window.agentkeeper.skills.adopt(scopeOf(skill), { ...skill, locations: [...skill.locations], harnessIds: [...skill.harnessIds] })
     await refresh()
     selectedId.value = null
   } catch (e) {

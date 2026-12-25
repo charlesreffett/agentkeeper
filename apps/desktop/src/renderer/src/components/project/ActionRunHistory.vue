@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPath } from '@shared/runtime-identity'
 import { onBeforeUnmount, reactive, ref } from 'vue'
 import { formatters, t } from '@/i18n'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -51,7 +52,7 @@ const statusClass: Record<ActionRun['status'], string> = {
     <SheetContent side="right" class="flex w-[36rem] max-w-full flex-col gap-0 p-0 sm:max-w-[36rem]">
       <SheetHeader class="border-b border-border p-4">
         <SheetTitle>{{ t('projectActions.history.title') }}</SheetTitle>
-        <SheetDescription class="font-mono text-xs truncate">{{ worktreePath }}</SheetDescription>
+        <SheetDescription class="font-mono text-xs truncate">{{ displayPath(worktreePath) }}</SheetDescription>
       </SheetHeader>
       <div class="flex-1 overflow-y-auto p-3">
         <p v-if="!isLoading && !runs.length" class="p-3 text-sm text-muted-foreground">{{ t('projectActions.history.empty') }}</p>

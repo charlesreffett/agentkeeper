@@ -6,6 +6,7 @@ import { t } from '@/i18n'
 import { isGeneralProject, type Approval } from '@shared/ipc-contract'
 import { suggestPrefix } from '@/lib/policyPattern'
 import { useAddPolicyRule } from '@/composables/usePolicy'
+import { displayPath } from '@shared/runtime-identity'
 import { toast } from 'vue-sonner'
 import type { MessageKey } from '@shared/i18n/messages'
 
@@ -46,7 +47,7 @@ async function alwaysAllow() {
   if (!allowOnce.value || !props.projectPath) return
   if (!window.confirm(t('sessions.approval.alwaysAllowConfirm', { prefix }))) return
   try {
-    await addRule.mutateAsync({ scope: 'project', projectPath: props.projectPath, rule: { pattern: [...alwaysPrefix.value], decision: 'allow' } })
+    await addRule.mutateAsync({ scope: 'project', target: props.projectPath, rule: { pattern: [...alwaysPrefix.value], decision: 'allow' } })
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error))
     return
@@ -77,7 +78,7 @@ function choose(optionId: string, decision: 'allow' | 'deny') {
       class="mt-2 max-h-48 overflow-auto rounded bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap break-all select-text"
     >{{ request.command }}</pre>
     <p v-if="request.command && request.cwd" class="mt-1 text-xs text-muted-foreground font-mono truncate">
-      {{ t('sessions.approval.workingDir', { path: request.cwd }) }}
+      {{ t('sessions.approval.workingDir', { path: displayPath(request.cwd) }) }}
     </p>
 
     <div

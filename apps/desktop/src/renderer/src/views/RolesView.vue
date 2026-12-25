@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { ref, watch, computed } from 'vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
 import {
   type Role,
@@ -11,54 +10,46 @@ import {
 } from '@shared/ipc-contract'
 import { useHarnessAuthGuard } from '@/composables/useHarnessAuthGuard'
 import { useModelsQuery } from '@/composables/useModelsQuery'
-import { useProjectsQuery } from '@/composables/useProjectsQuery'
-import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
+import { useRuntimeUnion } from '@/composables/useRuntimeUnion'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { projectOfFile } from '@/lib/projectOfFile'
+import { queryKeys } from '@/lib/queryKeys'
+import { runtimeOf } from '@shared/runtime-identity'
+import { usePageScope } from '@/composables/usePageScope'
 import { useRolesQuery } from '@/composables/useRolesQuery'
 import ScopeBar from '@/components/ScopeBar.vue'
 import ModelPicker from '@/components/ModelPicker.vue'
 import PolicyRulesEditor from '@/components/policy/PolicyRulesEditor.vue'
 import { Plus } from '@/components/icons/app-icons'
 
-const { scope, options, label, color, setScope, pickAndAdd, isAll, isGlobal, isProject, currentProject } =
+const { scope, options, label, color, setScope, pickAndAdd, isAll, isProject, listScope, writeScope } =
   usePageScope('roles', { includeGlobal: true })
-const { projects } = useProjectsQuery()
-const queryClient = useQueryClient()
-
-// Scoped list input: project → its path (project + global); Global → null
-// (global-only); All → '' disables the scoped query (the union query below
-// serves All).
-const rolesQueryPath = computed(() =>
-  isAll.value ? '' : isProject.value ? currentProject.value?.path ?? null : null,
-)
-
 const {
   roles: scopedRoles,
   isLoading: scopedLoading,
   saveRole,
   removeRole,
-} = useRolesQuery(rolesQueryPath)
+} = useRolesQuery(listScope)
 
-// All scope = union of global + every project's roles, deduped by file path.
-const { data: allRoles, isLoading: allLoading } = useQuery({
-  queryKey: computed(() => ['roles', 'list', SCOPE_ALL, projects.value.map((p) => p.path).sort().join('|')]),
+const { items: allRoles, isLoading: allLoading, invalidate: invalidateAllScope } = useRuntimeUnion<Role>({
   enabled: isAll,
-  queryFn: async () => {
-    const paths = [null, ...projects.value.map((p) => p.path)]
-    const lists = await Promise.all(paths.map((p) => window.agentkeeper.roles.list(p)))
-    const byPath = new Map<string, Role>()
-    for (const list of lists) for (const r of list) byPath.set(r.path, r)
-    return Array.from(byPath.values()).sort((a, b) => a.name.localeCompare(b.name))
-  },
+  includeGlobal: true,
+  key: queryKeys.roles.union,
+  load: (target) => window.agentkeeper.roles.list(target),
+  id: (role) => role.path,
 })
 
-const roles = computed<Role[]>(() => (isAll.value ? allRoles.value ?? [] : scopedRoles.value))
+const roles = computed<Role[]>(() => (isAll.value
+  ? [...allRoles.value].sort((a, b) => a.name.localeCompare(b.name))
+  : scopedRoles.value))
 const loading = computed(() => (isAll.value ? allLoading.value : scopedLoading.value))
 
-function invalidateAllScope(): void {
-  void queryClient.invalidateQueries({ queryKey: ['roles', 'list', SCOPE_ALL] })
-}
-
-const selectedId = ref<string | null>(null)
+/** The file of the role being edited. Ids repeat across projects and machines. */
+const selectedPath = ref<string | null>(null)
+const selectedRole = computed(() => roles.value.find((role) => role.path === selectedPath.value) ?? null)
+// A role is saved where it is; a new one where the page points.
+const target = computed(() => (selectedRole.value ? projectOfFile(selectedRole.value) : writeScope.value))
+const formRuntime = computed(() => runtimeOf(target.value))
 const editing = ref(false)
 
 // Editor form state
@@ -92,7 +83,7 @@ async function generate() {
   generating.value = true
   generateError.value = null
   try {
-    const result = await window.agentkeeper.roles.generate(generatePrompt.value.trim())
+    const result = await window.agentkeeper.roles.generate(formRuntime.value, generatePrompt.value.trim())
     form.value.id = uniqueRoleId(result.id)
     form.value.name = result.name
     form.value.description = result.description
@@ -106,11 +97,11 @@ async function generate() {
   }
 }
 
-const { effortLevelsFor } = useModelsQuery(() => form.value.harnessId ?? undefined)
+const { effortLevelsFor } = useModelsQuery(formRuntime, () => form.value.harnessId ?? undefined)
 
 
 function beginNew() {
-  selectedId.value = null
+  selectedPath.value = null
   editing.value = true
   form.value = {
     id: '',
@@ -122,13 +113,13 @@ function beginNew() {
     systemPrompt: '',
     policy: [],
     // Global/All scopes have no project to write to — new roles go global.
-    scope: isGlobal.value || isAll.value ? 'global' : 'project',
+    scope: isProject.value ? 'project' : 'global',
   }
   resetGenerate()
 }
 
 function beginEdit(role: Role) {
-  selectedId.value = role.id
+  selectedPath.value = role.path
   editing.value = true
   form.value = {
     id: role.id,
@@ -146,12 +137,12 @@ function beginEdit(role: Role) {
 
 function cancelEdit() {
   editing.value = false
-  selectedId.value = null
+  selectedPath.value = null
   resetGenerate()
 }
 
 function uniqueRoleId(base: string): string {
-  const existing = new Set(roles.value.map((r) => r.id))
+  const existing = new Set(roles.value.filter((r) => projectOfFile(r) === target.value).map((r) => r.id))
   if (!existing.has(base)) return base
   let n = 2
   while (existing.has(`${base}-${n}`)) n++
@@ -190,8 +181,8 @@ async function save() {
       systemPrompt: form.value.systemPrompt.trim(),
       policy: JSON.parse(JSON.stringify(form.value.policy ?? [])) as PolicyRule[],
     }
-    await saveRole({ scope: form.value.scope, path: rolesQueryPath.value, draft })
-    invalidateAllScope()
+    await saveRole({ scope: form.value.scope, path: target.value, draft })
+    void invalidateAllScope()
     editing.value = false
     resetGenerate()
   } catch (e) {
@@ -205,9 +196,9 @@ async function remove(role: Role) {
   // eslint-disable-next-line no-alert
   if (!confirm(t('agencies.rolesView.confirmRemove', { name: role.name, scope: t(`agencies.scope.${role.scope}`) }))) return
   try {
-    await removeRole({ scope: role.scope, path: rolesQueryPath.value, id: role.id })
-    invalidateAllScope()
-    if (selectedId.value === role.id) cancelEdit()
+    await removeRole({ scope: role.scope, path: projectOfFile(role), id: role.id })
+    void invalidateAllScope()
+    if (selectedPath.value === role.path) cancelEdit()
   } catch (e) {
     message.value = e instanceof Error ? e.message : String(e)
   }
@@ -217,7 +208,7 @@ watch(
   () => scope.value,
   () => {
     editing.value = false
-    selectedId.value = null
+    selectedPath.value = null
   },
 )
 </script>
@@ -260,9 +251,9 @@ watch(
         <ul v-else>
           <li
             v-for="r in roles"
-            :key="`${r.scope}:${r.id}`"
+            :key="r.path"
             class="border-b border-border/50 px-4 py-3 cursor-pointer transition hover:bg-accent/50"
-            :class="selectedId === r.id ? 'bg-accent' : ''"
+            :class="selectedPath === r.path ? 'bg-accent' : ''"
             @click="beginEdit(r)"
           >
             <div class="text-sm font-medium truncate">{{ r.name }}</div>
@@ -276,6 +267,7 @@ watch(
                 {{ t(`agencies.scope.${r.scope}`) }}
               </span>
               <span class="text-muted-foreground font-mono">{{ r.id }}</span>
+              <MachineLabel :of="r.path" />
             </div>
           </li>
         </ul>
@@ -324,6 +316,7 @@ watch(
                 <label class="text-xs font-medium">{{ t('agencies.rolesView.defaultModel') }}</label>
                 <div class="min-w-0 w-full">
                   <ModelPicker
+                    :runtime-id="formRuntime"
                     :model-value="form.model ?? ''"
                     :harness-id="form.harnessId ?? undefined"
                     harness-switchable
@@ -366,7 +359,7 @@ watch(
               <label class="text-xs font-medium">{{ t('agencies.rolesView.policy') }}</label>
               <p class="text-[11px] text-muted-foreground">{{ t('agencies.rolesView.policyHint') }}</p>
               <PolicyRulesEditor
-                :key="selectedId ?? 'new'"
+                :key="selectedPath ?? 'new'"
                 embedded
                 :rules="form.policy ?? []"
                 @change="rules => (form.policy = rules)"
@@ -383,13 +376,13 @@ watch(
 
             <div class="flex items-center justify-between pt-2">
               <Button
-                v-if="selectedId"
+                v-if="selectedPath"
                 variant="ghost"
                 size="sm"
                 class="text-destructive"
                 @click="
                   () => {
-                    const r = roles.find((x) => x.id === selectedId)
+                    const r = selectedRole
                     if (r) remove(r)
                   }
                 "

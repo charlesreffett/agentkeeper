@@ -12,13 +12,13 @@
     <ul v-else class="flex-1 overflow-y-auto">
       <li
         v-for="a in agencies"
-        :key="`${a.scope}:${a.id}`"
+        :key="a.path"
         class="border-b border-border/60 px-3 py-2.5 cursor-pointer transition-colors hover:bg-muted/50"
-        :class="selectedId === a.id ? 'bg-muted' : ''"
-        @click="emit('select', a.id)"
+        :class="selectedPath === a.path ? 'bg-muted' : ''"
+        @click="emit('select', a.path)"
       >
         <div class="text-sm font-medium truncate text-foreground">{{ a.name }}</div>
-        <SessionAttentionBadge :sessions="unifiedSessions.filter(s => s.agencyName === a.name)" :approval-counts="approvalCounts" />
+        <SessionAttentionBadge :sessions="unifiedSessions.filter(s => s.agencyName === a.name && runtimeOf(s.localId) === runtimeOf(a.path))" :approval-counts="approvalCounts" />
         <div class="text-xs text-muted-foreground truncate mt-0.5">
           {{ a.description || t('agencies.agencyList.noDescription') }}
         </div>
@@ -29,6 +29,7 @@
           <span class="text-muted-foreground/60">
             {{ t('agencies.agencyList.roleCount', { count: formatters.number(a.roles.length) }, a.roles.length) }}
           </span>
+          <MachineLabel :of="a.path" />
         </div>
       </li>
     </ul>
@@ -38,6 +39,8 @@
 <script setup lang="ts">
 import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vue'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
+import MachineLabel from '@/components/MachineLabel.vue'
+import { runtimeOf } from '@shared/runtime-identity'
 import { usePendingApprovals } from '@/composables/useApprovals'
 import { t, formatters } from '@/i18n'
 import type { Agency } from '../../../../shared/ipc-contract'
@@ -47,11 +50,11 @@ const { countBySession: approvalCounts } = usePendingApprovals()
 
 defineProps<{
   agencies: Agency[]
-  selectedId: string | null
+  selectedPath: string | null
   loading: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: 'select', id: string): void
+  (e: 'select', path: string): void
 }>()
 </script>

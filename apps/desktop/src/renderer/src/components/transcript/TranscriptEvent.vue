@@ -14,11 +14,14 @@ import { useModelsQuery } from '@/composables/useModelsQuery'
 
 import { speakable } from '@shared/speakable'
 import { SPEECH_LOCALE_KEY, player } from '@/voice/player'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 const speech = computed(() => (props.streaming ? [] : speakable(props.event)))
 const speechLocale = inject(SPEECH_LOCALE_KEY, undefined)
 const props = defineProps<{
   event: TranscriptEvent
+  /** Machine the session runs on; its harnesses and models name the author. */
+  runtimeId?: RuntimeId
   /** Display name for the agent that produced this event. Used for sub-agent progress events. */
   agentName?: string | null
   /** Harness the session runs on — scopes model-label resolution to the right
@@ -38,8 +41,9 @@ const emit = defineEmits<{
   'regenerate': [uuid: string]
 }>()
 
-const { data: harnesses } = useHarnessList()
-const { resolvedLabelFor } = useModelsQuery(() => props.event.harnessId ?? props.harnessId ?? undefined)
+const runtimeId = computed(() => props.runtimeId ?? LOCAL_RUNTIME_ID)
+const { data: harnesses } = useHarnessList(runtimeId)
+const { resolvedLabelFor } = useModelsQuery(runtimeId, () => props.event.harnessId ?? props.harnessId ?? undefined)
 
 const isToolResultOnly = computed(
   () =>

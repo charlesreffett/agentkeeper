@@ -2,14 +2,16 @@
 import { t, formatters } from '@/i18n'
 import { formatRelativeTime } from '@/lib/format'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
 import { Filter as FilterIcon, Sparkles, Play, Check, Loader2, MoreHorizontal, Eye, MonitorPlay, Pause, RefreshCw, Archive, X } from '@/components/icons/app-icons'
 import NewPlanModal from '@/components/planner/NewPlanModal.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
+import { useRuntimeUnion } from '@/composables/useRuntimeUnion'
+import MachineLabel from '@/components/MachineLabel.vue'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { queryKeys } from '@/lib/queryKeys'
 import { useProviderWorkItems } from '@/composables/useProviderWorkItems'
-import { usePageScope, SCOPE_ALL } from '@/composables/usePageScope'
+import { usePageScope } from '@/composables/usePageScope'
 import { projectColor } from '@/lib/projectColor'
 import {
   DropdownMenu,
@@ -27,35 +29,22 @@ const router = useRouter()
 const { scope, options, label, color, setScope, pickAndAdd, isAll, isProject, currentProject } =
   usePageScope('planner')
 const { projects } = useProjectsQuery()
-const queryClient = useQueryClient()
 const plansStore = usePlansStore()
 const loading = computed(() => (isAll.value ? allLoading.value : plansStore.loading))
 
 // All scope = union across every registered project, tagged with each plan's
 // owning project so archive/delete/refresh target the right one.
-const { data: allPlans, isLoading: allLoading } = useQuery({
-  queryKey: computed(() => ['plans', 'list', SCOPE_ALL, projects.value.map((p) => p.path).sort().join('|')]),
+const { items: allPlans, isLoading: allLoading, invalidate: invalidateAllScope } = useRuntimeUnion<PlanWithProject>({
   enabled: isAll,
-  queryFn: async () => {
-    const paths = projects.value.map((p) => p.path)
-    const lists = await Promise.all(paths.map((p) => window.agentkeeper.plans.list(p)))
-    const seen = new Set<string>()
-    const out: PlanWithProject[] = []
-    for (let i = 0; i < lists.length; i++) {
-      const projectPath = paths[i]!
-      for (const plan of lists[i]!) {
-        if (seen.has(plan.id)) continue
-        seen.add(plan.id)
-        out.push({ ...plan, projectPath })
-      }
-    }
-    return out
-  },
+  includeGlobal: false,
+  key: queryKeys.plans.union,
+  load: async (projectPath) => (await window.agentkeeper.plans.list(projectPath)).map((plan) => ({ ...plan, projectPath })),
+  id: (plan) => plan.id,
 })
 
 const plans = computed<PlanWithProject[]>(() =>
   isAll.value
-    ? (allPlans.value ?? []).filter((p) => p.status !== 'archived')
+    ? allPlans.value.filter((p) => p.status !== 'archived')
     : plansStore.plans.filter((p) => p.status !== 'archived'),
 )
 const { stateFor: providerStateFor } = useProviderWorkItems(computed(() =>
@@ -81,7 +70,7 @@ function workItemPath(plan: PlanWithProject): string {
 
 function refreshPlans(planPath?: string): void {
   if (isAll.value) {
-    void queryClient.invalidateQueries({ queryKey: ['plans', 'list', SCOPE_ALL] })
+    void invalidateAllScope()
   } else if (planPath) {
     void plansStore.refresh(planPath)
   }
@@ -91,7 +80,7 @@ watch(
   () => scope.value,
   (path) => {
     if (isAll.value) {
-      void queryClient.invalidateQueries({ queryKey: ['plans', 'list', SCOPE_ALL] })
+      void invalidateAllScope()
     } else if (isProject.value && path) {
       void plansStore.refresh(path)
     } else {
@@ -108,7 +97,7 @@ let unsubPlanUpdated: (() => void) | null = null
 onMounted(() => {
   unsubPlanUpdated = window.agentkeeper.plans.onUpdated(({ projectPath: p }) => {
     if (isAll.value) {
-      void queryClient.invalidateQueries({ queryKey: ['plans', 'list', SCOPE_ALL] })
+      void invalidateAllScope()
     } else if (isProject.value && currentProject.value?.path === p) {
       void plansStore.refresh(p)
     }

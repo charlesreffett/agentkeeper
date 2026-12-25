@@ -82,6 +82,7 @@ function openManage(): void {
             <Layers v-else-if="opt.kind === 'all'" class="size-4 shrink-0 text-muted-foreground" />
             <Globe v-else-if="opt.kind === 'global'" class="size-4 shrink-0 text-muted-foreground" />
             <span class="flex-1 min-w-0 truncate text-left">{{ opt.label }}</span>
+            <span v-if="opt.machine" class="max-w-24 shrink-0 truncate text-[10px] text-muted-foreground">{{ opt.machine }}</span>
           </button>
         </template>
         <div class="my-1 h-px bg-border" />

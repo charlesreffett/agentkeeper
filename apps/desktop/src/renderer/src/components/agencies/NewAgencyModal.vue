@@ -84,7 +84,6 @@ import type { Role, AgencyDraft } from '../../../../shared/ipc-contract'
 
 defineProps<{
   allRoles: Role[]
-  projectPath: string
 }>()
 
 const emit = defineEmits<{

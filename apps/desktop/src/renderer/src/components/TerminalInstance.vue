@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LOCAL_RUNTIME_ID, runtimeOf, runtimeRef } from '@shared/runtime-identity'
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { Terminal } from 'xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -72,7 +73,7 @@ onMounted(async () => {
     wireListeners(props.tab.ptyId)
   } else {
     const active = sessionStore.currentSession?.worktreePath ?? sessionStore.currentSession?.projectPath
-    const cwd = active && !isGeneralProject(active) ? active : '/'
+    const cwd = active && !isGeneralProject(active) ? active : runtimeRef(active ? runtimeOf(active) : LOCAL_RUNTIME_ID, '/')
     const id = await window.agentkeeper.terminal.create(cwd)
     terminalStore.setPtyId(props.tab.key, id)
     wireListeners(id)

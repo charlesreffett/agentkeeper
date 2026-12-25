@@ -23,6 +23,7 @@ const props = defineProps<{
   events: TranscriptEvent[]
   addQuote?: (quote: string, reply: string) => void
   searchContainer?: HTMLElement | null
+  runtimeId?: string
   agentLocalId?: string
   worktreePath?: string
   roleName?: string | null
@@ -224,6 +225,7 @@ function captureSelection() {
           <div v-if="item.type === 'event'" data-search-message :data-event-uuid="item.event.uuid">
             <TranscriptEventView
               :event="item.event"
+              :runtime-id="runtimeId"
               :agent-name="roleName ?? undefined"
               :harness-id="harnessId"
               :assistant-name="assistantName"
@@ -246,6 +248,7 @@ function captureSelection() {
             <div v-if="item.turn.finalEvent" data-search-message :data-event-uuid="item.turn.finalEvent.uuid">
               <TranscriptEventView
                 :event="item.turn.finalEvent"
+                :runtime-id="runtimeId"
                 :agent-name="roleName ?? undefined"
                 :harness-id="harnessId"
                 :assistant-name="assistantName"

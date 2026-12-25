@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { GitPullRequest, RefreshCw, Unlink } from 'lucide-vue-next'
 import { links, usePullRequestTargets } from '@/composables/usePullRequests'
 import { feedbackQuery, listPRs } from '@/lib/prFeedback'
+import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
 import type { LiveSession } from '@/stores/sessions'
 import PullRequestReview from './PullRequestReview.vue'
@@ -21,7 +22,7 @@ const picking = ref(false)
 const list = useQuery(computed(() => {
   const repo = target.value
   return {
-    queryKey: ['openPullRequests', repo?.provider, repo?.repo],
+    queryKey: queryKeys.pullRequests.open(repo?.provider, repo?.repo),
     queryFn: () => listPRs(repo!),
     enabled: picking.value && !!repo && !link.value,
     retry: false,

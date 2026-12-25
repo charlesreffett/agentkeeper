@@ -8,6 +8,7 @@ import { useAgentTranscript } from '@/composables/useAgentTranscript'
 import { agentTabName } from '@/lib/agentName'
 import { agentStatusDot } from '@/lib/sessionDetails'
 import type { AgentTab } from '@/lib/sessionRail'
+import { runtimeOf } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import { Search } from '@/components/icons/app-icons'
 
@@ -55,6 +56,7 @@ useResizeObserver(area, follow)
         ref="transcript"
         :search-container="searchPanelHost"
         :events="events"
+        :runtime-id="runtimeOf(tab.agentLocalId)"
         :agent-local-id="tab.subagent ? undefined : tab.agentLocalId"
         :worktree-path="session?.worktreePath ?? session?.projectPath ?? undefined"
         :role-name="name"
