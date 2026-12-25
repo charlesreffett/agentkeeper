@@ -17,7 +17,7 @@ watch(visibleIds, (ids) => void window.agentkeeper.browser.show(ids), { immediat
 watch(() => store.sessionId, async (id) => {
   if (id) store.syncBrowserPanes(id, await window.agentkeeper.browser.list(id))
 }, { immediate: true })
-onBeforeUnmount(window.agentkeeper.browser.onChanged(event => store.syncBrowserPanes(event.sessionLocalId, event.tabs)))
+onBeforeUnmount(window.agentkeeper.browser.onChanged(event => store.syncBrowserPanes(event.sessionLocalId, event.tabs, event.activate)))
 function position(id: string) {
   const anchor = `--browser-page-${id}`
   // i18n-ignore: CSS anchor positioning expressions, not user-facing text.
