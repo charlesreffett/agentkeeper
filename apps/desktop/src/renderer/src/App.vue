@@ -112,10 +112,10 @@ onMounted(async () => {
   cleanupSettingsChanged = window.agentkeeper.settings.onChanged(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all() })
   })
-  void warnIfRuntimeOutdated()
+  void warnIfRuntimeOutdated().catch((error: unknown) => console.warn('[runtime] version check failed:', error))
   cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus((status) => {
     if (status.state === 'reconnecting') return
-    if (status.state === 'connected' || status.state === 'resynced') void warnIfRuntimeOutdated()
+    if (status.state === 'connected' || status.state === 'resynced') void warnIfRuntimeOutdated().catch((error: unknown) => console.warn('[runtime] version check failed:', error))
     if (status.state === 'restarting') toast.loading(t('shell.runtime.restarting'), { id: RUNTIME_TOAST_ID })
     else if (status.state === 'failed') {
       toast.error(status.failure ? runtimeFailureText(status.failure) : t('shell.runtime.failed'), {
