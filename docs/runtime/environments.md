@@ -163,14 +163,20 @@ commands the environment last ran with, if they are still trusted.
 - **Leftovers.** **Find leftovers** runs `list` and adds machines that have no
   record here, so you can destroy them.
 - **Idle suspend.** Off unless the recipe sets `idleSuspendMinutes`. Then an
-  environment is suspended after that long with no connected client, no session
-  that is working or waiting for an answer, and no other activity. If
+  environment is suspended after that long with no connected client or paired
+  device, no session that is working or waiting for an answer, and no other
+  activity. If
   AgentKeeper cannot tell, it does not suspend.
 
 State is in `<data>/environments/state.json`, written atomically with a
 revision number. If that file is damaged, AgentKeeper refuses to change it.
 Restore it, or move it away and use **Find leftovers**. Keep the `owner` file
 next to it: machines are labelled with that id.
+
+Of the devices paired with this runtime, only those with the `admin` scope can
+see environments or suspend, resume, and destroy them. Destroy needs the
+confirmation from the preview there too. Creating one is left to the desktop
+and the CLI.
 
 ## Connecting
 

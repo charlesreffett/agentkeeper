@@ -16,6 +16,7 @@ import type {
 } from '../../shared/ipc-contract'
 
 import type { EnvironmentInfo } from '../../shared/environments'
+import type { PluginUiMessage, RelayedPluginEvent } from '../../shared/plugin-messages'
 import type { RuntimeSettingsState } from '../../shared/settings-ownership'
 
 export interface RuntimeTopics {
@@ -43,10 +44,12 @@ export interface RuntimeTopics {
   'plans.updated': { projectPath: string; id: string }
   'plans.progress': { sessionLocalId: string; planId: string | null }
   'commands.changed': Record<string, never>
-  // Phone pushes, consumed by the mobile server while it lives in the desktop.
+  // Consumed by the phone server in this process and never sent to clients.
   'mobile.push': { sessionId: string; event: unknown }
   'mobile.sessionsChanged': Record<string, never>
-  'remote.tokenRevoked': { tokenId: string }
+  // From plugin backends in this runtime. Live only: a client that was away asks for a replay.
+  'plugin.ui': PluginUiMessage
+  'plugin.event': { event: RelayedPluginEvent; payload: unknown }
   'settings.changed': RuntimeSettingsState & { keys: string[] }
 }
 
@@ -89,5 +92,8 @@ export function resumeSeq(seq: number): void {
   if (seq > lastSeq) lastSeq = seq
 }
 
+/** Topics that stay inside the runtime process. */
+export const INTERNAL_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['mobile.push', 'mobile.sessionsChanged'])
+
 /** High-volume topics a client sees live but never replays. */
-export const TRANSIENT_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['terminal.data', 'mobile.push', 'mobile.sessionsChanged'])
+export const TRANSIENT_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['terminal.data', 'plugin.ui', 'plugin.event'])

@@ -2,6 +2,7 @@
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import MobileSettingsPanel from '@/components/MobileSettingsPanel.vue'
 import AuditLog from '@/components/remote/AuditLog.vue'
+import DeviceList from '@/components/remote/DeviceList.vue'
 import EndpointSettings from '@/components/remote/EndpointSettings.vue'
 import TokenForm from '@/components/remote/TokenForm.vue'
 import TokenList from '@/components/remote/TokenList.vue'
@@ -28,6 +29,11 @@ import { t } from '@/i18n'
         <p class="text-xs text-muted-foreground">{{ t('settings.remote.mobileDescription') }}</p>
       </div>
       <MobileSettingsPanel />
+    </section>
+
+    <section class="space-y-3 border-t border-border pt-6">
+      <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.devicesTitle'">{{ t('settings.remote.devicesTitle') }}</h2>
+      <DeviceList />
     </section>
 
     <section class="space-y-3 border-t border-border pt-6">

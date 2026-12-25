@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import semver from 'semver'
 
+/** Which process a plugin backend runs in: the desktop app, the runtime it is connected to, or one in each. */
+export type PluginBackendPlacement = 'client' | 'runtime' | 'both'
+
 export type PluginPermission = 'workItems' | 'secrets' | 'commands' | 'ui' | 'background' | 'network' | 'projects' | 'nativeProcess' | 'environment'
 
 const displayString = z.string().max(2_048).refine(value => !/[\u0000-\u001f\u007f]/.test(value), 'control characters are not allowed')
@@ -165,6 +168,7 @@ export const PluginManifestSchema = z.object({
   keywords: z.array(displayString).max(128).optional(),
   homepage_url: z.string().url().max(2_048).optional(),
   min_app_version: securityId().refine(value => semver.valid(value) !== null, 'invalid semantic version').optional(),
+  backend_placement: z.enum(['client', 'runtime', 'both']).optional(),
   activation_events: z.array(securityId(256)).max(64).default(['onStartup']),
   permissions: z.array(z.enum(['workItems', 'secrets', 'commands', 'ui', 'background', 'network', 'projects', 'nativeProcess', 'environment'])).max(9).default([]),
   environment: z.object({
@@ -207,6 +211,11 @@ export const PluginManifestSchema = z.object({
 })
 
 export type PluginManifest = z.infer<typeof PluginManifestSchema>
+
+/** Manifests written before the field existed keep running in the desktop app. */
+export function pluginBackendPlacement(manifest: Pick<PluginManifest, 'backend_placement'>): PluginBackendPlacement {
+  return manifest.backend_placement ?? 'client'
+}
 
 /** Whether an AgentKeeper host version satisfies a plugin or release minimum. */
 export function satisfiesMinimumAppVersion(appVersion: string, minimumAppVersion?: string): boolean {

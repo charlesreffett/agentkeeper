@@ -11,11 +11,14 @@ const RUNTIME_MODULES = [
   'approval-broker.ts',
   'approvals.ts',
   'harness-updates.ts',
+  'mobile-server.ts',
   'models.ts',
   'orchestrator.ts',
   'plan-orchestration.ts',
   'plans.ts',
   'project-actions.ts',
+  'remote/index.ts',
+  'remote/mcp-server.ts',
   'remote/service.ts',
   'remote/tls-identity.ts',
   'reset.ts',
@@ -30,6 +33,10 @@ const RUNTIME_MODULES = [
   'voice/stt/local.ts',
   'workflows/runtime.ts',
   'worktrees.ts',
+  'plugin-engine.ts',
+  'plugin-host.ts',
+  'plugin-manager.ts',
+  'plugin-node-sandbox.ts',
   'plugin-store.ts',
   'remote/debug-runtime.ts',
   'remote/tokens.ts',
@@ -49,6 +56,7 @@ const RUNTIME_MODULES = [
   'runtime/events.ts',
   'runtime/handlers.ts',
   'runtime/locale.ts',
+  'runtime/plugin-service.ts',
   'runtime/session-api.ts',
   'runtime/snapshot.ts',
   'runtime/workers.ts',
@@ -57,18 +65,9 @@ const RUNTIME_MODULES = [
 // Only agentkeeperd opens the database. The desktop reaching it, even
 // indirectly, would make a second writer.
 const DESKTOP_ENTRY = 'index.ts'
-const RUNTIME_ONLY = new Set(['agent.ts', 'runtime/handlers.ts', 'runtime/daemon-services.ts'])
+const RUNTIME_ONLY = new Set(['agent.ts', 'runtime/handlers.ts', 'runtime/daemon-services.ts', 'runtime/plugin-service.ts'])
 const runtimeOnly = (_specifier: string, resolved: string | null) =>
   resolved !== null && (resolved.startsWith('db/') || RUNTIME_ONLY.has(resolved))
-
-// No direct Electron import, but they still reach Electron through a
-// dependency listed in docs/plans/headless-runtime.md.
-const DIRECT_ONLY_MODULES = [
-  'mobile-server.ts',
-  'plugin-l10n.ts',
-  'plugin-manager.ts',
-  'remote/mcp-server.ts',
-]
 
 const ELECTRON_SPECIFIERS = new Set(['electron', './app-web-contents', '../app-web-contents'])
 const IMPORT = /^\s*(?:import|export)\s+(?!type\s)(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/gm
@@ -117,10 +116,6 @@ const electronChain = (root: string) => chainTo(root, (specifier) => isElectron(
 describe('runtime modules do not depend on Electron', () => {
   it.each(RUNTIME_MODULES)('%s', (file) => {
     expect(electronChain(file)).toBeNull()
-  })
-
-  it.each(DIRECT_ONLY_MODULES)('%s (direct imports only)', (file) => {
-    expect(specifiers(file).filter(isElectron)).toEqual([])
   })
 
   it('sees an Electron import when one exists', () => {

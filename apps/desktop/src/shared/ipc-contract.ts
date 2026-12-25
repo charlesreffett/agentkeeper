@@ -6,7 +6,7 @@ import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from './diffs'
 
 import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus } from '@agentkeeper/sdk'
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
-import type { PluginManifest, PluginPermission } from '@agentkeeper/sdk'
+import type { PluginBackendPlacement, PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ThemePreference, ThemeSettings } from './theme'
 import type { ActionKind, ActionLifecycleEvent, ActionPlatform, ProjectConfigIssue, ResolvedProjectAction } from './project-config'
 import type {
@@ -1185,6 +1185,13 @@ export interface AppSettings {
 export type RemoteClient = 'mobile' | 'mcp'
 export const REMOTE_SCOPES = ['read', 'control', 'debug'] as const
 export type RemoteScope = (typeof REMOTE_SCOPES)[number]
+/** `admin` exists only for paired devices: no token, and so no MCP client, can hold it. */
+export const DEVICE_SCOPES = ['read', 'control', 'admin'] as const
+export type DeviceScope = (typeof DEVICE_SCOPES)[number]
+
+/** How much a session may do without the owner. Ordered from least to most. */
+export const ACCESS_LEVELS = ['read', 'ask', 'edit', 'full'] as const
+export type AccessLevel = (typeof ACCESS_LEVELS)[number]
 export type RemoteListenerMode = 'loopback' | 'lan' | 'proxy'
 export type RemoteTls =
   | { kind: 'none' }
@@ -1223,6 +1230,11 @@ export interface RemoteAccessState {
   mobile: RemoteEndpointStatus
   mcp: RemoteEndpointStatus
   interfaces: Array<{ name: string; address: string }>
+  settings: { mobile: RemoteEndpointSettings; mcp: RemoteEndpointSettings }
+  /** Whether this runtime may serve plain HTTP; only the desktop's own local runtime can. */
+  plainHttpAllowed: boolean
+  /** Who remote clients act as, `owner@host`. */
+  identity: string
   /** PEM copy of the self-signed certificate for clients that need a CA file. */
   certificatePath: string | null
 }
@@ -1250,12 +1262,44 @@ export interface IssuedRemoteToken {
   secret: string
 }
 
+export interface RemoteDevice {
+  id: string
+  name: string
+  scopes: DeviceScope[]
+  /** The most access a session may have for this device to start or drive it. */
+  maxAccess: AccessLevel
+  /** Id of the device whose code was used, or null when the owner made it. */
+  pairedBy: string | null
+  createdAt: number
+  lastUsedAt: number | null
+  connected: boolean
+}
+
+export interface CreatePairingCodeInput {
+  scopes: DeviceScope[]
+  maxAccess: AccessLevel
+  /** Turns on phone access with a self-signed certificate if it is off. */
+  enable?: boolean
+}
+
+/** Shown once; the code inside `link` is a secret. */
+export interface PairingCode {
+  id: string
+  link: string
+  expiresAt: number
+  scopes: DeviceScope[]
+  maxAccess: AccessLevel
+  identity: string
+}
+
 export type RemoteAuditResult = 'ok' | 'denied' | 'unauthorized' | 'error'
 
 export interface RemoteAuditEntry {
   id: number
   tokenId: string | null
   tokenName: string | null
+  deviceId: string | null
+  deviceName: string | null
   client: RemoteClient
   /** HTTP route or MCP tool name. */
   action: string
@@ -1652,6 +1696,13 @@ export type SetModelResult =
 export type PluginSource = 'bundled' | 'local' | 'dev'
 export type PluginStatus = 'active' | 'inactive' | 'unhealthy'
 
+/**
+ * The connected runtime's copy of a plugin that belongs there: `older` than
+ * the package this desktop holds, `missing`, or unknown because the runtime
+ * cannot be reached or predates plugins of its own.
+ */
+export type PluginRuntimeState = 'installed' | 'older' | 'missing' | 'unreachable' | 'unsupported'
+
 export interface PluginAuthoritySnapshot {
   permissions: PluginPermission[]
   networkHosts: string[]
@@ -1664,6 +1715,11 @@ export interface PluginRecord {
   version: string
   enabled: boolean
   source: PluginSource
+  placement: PluginBackendPlacement
+  /** Absent for plugins that run only in the desktop. */
+  runtimeState?: PluginRuntimeState
+  /** With `older`: the version this desktop can install on the runtime. */
+  availableVersion?: string
   pullRequestProvider?: boolean
   status: PluginStatus
   unhealthyReason?: string
@@ -2033,6 +2089,8 @@ export interface AgentKeeperApi {
     list: () => Promise<PluginRecord[]>
     pickAkpFile: () => Promise<string | null>
     prepareAkpInstall: (opts: { filePath?: string; manifestUrl?: string }) => Promise<{ manifest: PluginManifest; token: string }>
+    /** Reviews a plugin this desktop holds for the connected runtime, which lacks it or has an older version. */
+    prepareRuntimeInstall: (pluginId: string) => Promise<{ manifest: PluginManifest; token: string }>
     confirmAkpInstall: (token: string) => Promise<void>
     cancelAkpInstall: (token: string) => Promise<void>
     getDeveloperMode: () => Promise<boolean>
@@ -2265,6 +2323,12 @@ export interface AgentKeeperApi {
     listTokens: () => Promise<RemoteToken[]>
     issueToken: (input: IssueRemoteTokenInput) => Promise<IssuedRemoteToken>
     revokeToken: (id: string) => Promise<void>
+    /** A one-time offer for a device to act on this runtime. */
+    createPairingCode: (input: CreatePairingCodeInput) => Promise<PairingCode>
+    cancelPairingCode: (id: string) => Promise<void>
+    listDevices: () => Promise<RemoteDevice[]>
+    /** Closes the device's connections; false when it was already gone. */
+    revokeDevice: (id: string) => Promise<boolean>
     listAudit: (limit?: number) => Promise<RemoteAuditEntry[]>
     /** Native picker for a PEM file; null when cancelled. */
     choosePemFile: () => Promise<string | null>
@@ -2379,6 +2443,7 @@ export const IPC_CHANNELS = {
   pluginsReplayUi: 'plugins:replay-ui',
   pluginsPickAkpFile: 'plugins:pickAkpFile',
   pluginsPrepareAkpInstall: 'plugins:prepareAkpInstall',
+  pluginsPrepareRuntimeInstall: 'plugins:prepareRuntimeInstall',
   pluginsConfirmAkpInstall: 'plugins:confirmAkpInstall',
   pluginsCancelAkpInstall: 'plugins:cancelAkpInstall',
   pluginsLoadDev: 'plugins:loadDev',
@@ -2571,6 +2636,10 @@ export const IPC_CHANNELS = {
   remoteListTokens: 'remote:listTokens',
   remoteIssueToken: 'remote:issueToken',
   remoteRevokeToken: 'remote:revokeToken',
+  remoteCreatePairingCode: 'remote:createPairingCode',
+  remoteCancelPairingCode: 'remote:cancelPairingCode',
+  remoteListDevices: 'remote:listDevices',
+  remoteRevokeDevice: 'remote:revokeDevice',
   remoteListAudit: 'remote:listAudit',
   remoteChoosePemFile: 'remote:choosePemFile',
 } as const

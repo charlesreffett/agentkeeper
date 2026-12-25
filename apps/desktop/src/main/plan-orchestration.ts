@@ -13,6 +13,7 @@ import {
   progressReports as progressTable,
   pushReviews as pushReviewsTable,
 } from './db/schema'
+import { modeAccess } from './access-ceiling'
 import * as registry from './session-registry'
 import { getPlan, planIdForSession, updatePlan } from './plans'
 import { getHarness } from './harness/index'
@@ -345,10 +346,13 @@ export async function reviewPush(caller: McpCaller): Promise<PushReview> {
   let text: string
   try {
     const harness = getHarness(caller.harnessId)
+    // The diff is the agent's own text; a limited agent must not steer a full-access reviewer.
+    const limited = modeAccess(harness.id, registry.getSession(caller.sessionLocalId)?.permissionMode) !== 'full'
     text = await harness.runPrompt(prompt, {
       cwd: scratch,
       model: caller.model ?? await getDefaultModel(caller.harnessId),
       disallowedTools: ['Bash', 'Edit', 'Write', 'NotebookEdit', 'Agent', 'WebFetch', 'WebSearch'],
+      ...(limited ? { purpose: 'composer-prediction' as const } : {}),
     })
   } finally {
     await fs.rm(scratch, { recursive: true, force: true }).catch(() => {})

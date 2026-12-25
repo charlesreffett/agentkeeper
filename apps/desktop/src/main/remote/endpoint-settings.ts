@@ -39,3 +39,8 @@ export function normalizeRemoteEndpoint(client: RemoteClient, value: unknown): R
     allowedHosts: strings(v.allowedHosts),
   }
 }
+
+/** Settings as they are served: without permission for plain HTTP, `none` becomes the self-signed certificate. */
+export function effectiveEndpoint(settings: RemoteEndpointSettings, plainHttpAllowed: boolean): RemoteEndpointSettings {
+  return settings.tls.kind === 'none' && !plainHttpAllowed ? { ...settings, tls: { kind: 'self-signed' } } : settings
+}

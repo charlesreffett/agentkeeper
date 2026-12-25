@@ -61,7 +61,7 @@ Remote runtimes are never reached over plain HTTP.
 
 ## Decisions
 
-### Plugin backend placement (designed, not implemented)
+### Plugin backend placement
 
 Each plugin manifest declares where its backend runs: `client`, `runtime`, or
 both.
@@ -71,6 +71,8 @@ both.
 - Runtime examples: the GitHub and Jira backends, which need the repository
   and the `gh` / `jira` CLIs on the machine that holds the checkout.
 - Plugin UI iframes always run on the client.
+
+Implemented; see [Plugin backend placement: what landed](#plugin-backend-placement-what-landed).
 
 ### Direct connections only
 
@@ -122,8 +124,8 @@ Lead's proposal:
 1. **Process split.** Runtime in its own process over a local socket. Desktop
    main becomes the router between renderer IPC and runtime RPC. Persisted
    event log and replay.
-2. **Remote servers move into the runtime.** Phone and MCP servers run inside
-   the runtime. Device pairing. `admin` scope.
+2. **Remote servers move into the runtime** (done, see below). Phone
+   and MCP servers run inside the runtime. Device pairing. `admin` scope.
 3. **Headless distribution.** Node-ABI native builds of better-sqlite3,
    keytar, and node-pty. `agentkeeperd pair`. launchd and systemd units.
    Secrets fallback chain. SSH stdio transport.
@@ -198,9 +200,9 @@ Send sites moved to `emit`:
 | `ipc.ts` (harness command watcher) | `commands.changed` |
 
 `orchestrator.ts` had only an unused `BrowserWindow` import, which is gone.
-Mobile pushes (`pushToMobile`, `notifyMobileSessionsChanged`) still go
-straight to `mobile-push.ts`. They move behind the bus in Phase 2, when the
-phone server moves into the runtime.
+Mobile pushes (`pushToMobile`, `notifyMobileSessionsChanged`) still went
+straight to `mobile-push.ts` in this phase. Phase 2 moved them behind the bus
+along with the phone server.
 
 Send sites that stay Electron-coupled because they are client-side:
 
@@ -224,7 +226,7 @@ Send sites that stay Electron-coupled because they are client-side:
 `packaged`) replace `app.getPath` / `app.getVersion` / `app.isPackaged` in
 `settings.ts`, `reset.ts`, `mobile-server.ts`, `remote/mcp-server.ts`,
 `remote/tls-identity.ts`, `voice/stt/local.ts`, `plugin-manager.ts`,
-`plugin-loader.ts`, `plugin-l10n.ts`, and `ipc.ts`.
+`plugin-loader.ts` (since removed), `plugin-l10n.ts`, and `ipc.ts`.
 `electron-runtime-environment.ts` is imported first by `index.ts`. It applies
 the development data directory and then configures the environment, so no
 module can read paths before they are set.
@@ -243,9 +245,8 @@ module can read paths before they are set.
 ### Secrets — `secrets.ts`
 
 `SecretsBackend` (`get`, `set`, `delete`, `accounts`) with keytar as the only
-implementation. Still calling keytar directly: `plugin-host.ts` and
-`plugin-manager.ts`, which use per-plugin keychain services. They move to the
-backend with the plugin work.
+implementation at the time. Plugin secrets joined it with the plugin placement
+work.
 
 ### Terminals
 
@@ -348,8 +349,8 @@ renderer contract did not change, apart from one new push channel
 - **Methods.** A method name is the IPC channel string, and the params are
   the renderer's argument list (181 channels in `RUNTIME_CHANNEL_KEYS`).
   Calls the desktop makes outside the renderer contract are
-  `internal:<module>.<fn>`, for the modules `pluginStore`, `remoteService`,
-  `remoteTokens`, and `clientFacade`. Calls the runtime makes to the client
+  `internal:<module>.<fn>`, for the modules `pluginStore`, `plugins`,
+  `clientFacade`, and `environmentService`. Calls the runtime makes to the client
   are `client.browserTool`, `client.workItems`, and the notification
   `client.closeSessionTabs`. A client advertises the capabilities it
   serves (`browser`, `workItems`) in `hello`.
@@ -416,10 +417,9 @@ diagnostics, and the event log.
 | Links (`links.ts`) | Native dialogs. It asks the runtime for live dev-server URLs |
 | Voice | Mic, OS speech, keychain-backed keys |
 | App updater | electron-updater |
-| Plugin host, sandbox, loader, native broker, `fs.watch` | Plugin iframes are renderer-hosted. Plugin rows and KV live in the runtime (`pluginStore`) |
+| Plugin host, sandbox, loader, native broker, `fs.watch` | Plugin iframes are renderer-hosted. Plugin rows and KV live in the runtime (`pluginStore`). Changed by the plugin placement work below |
 | i18n for menus and dialogs | Native strings. The runtime keeps its own locale and is told about changes |
-| Phone server and MCP server (`mobile-server.ts`, `remote/mcp-server.ts`, `remote/index.ts`, `listener.ts`, TLS identity) | Phase 2 moves them. For now they call the runtime through `remoteService` and `remoteTokens` proxies, the same client the router uses |
-| `remote/debug-tools.ts` (app state, window screenshot) | Window access. DB query and diagnostics go to the runtime |
+| Screenshots and app state (`window-tools.ts`), speech for the phone (`voice/companion-port.ts`) | Window and desktop engines. The runtime asks for them through `client.windowTool` and `client.voice` |
 | Dev CLI socket (`agentkeeper-cli.sock`) | Plugin dev loop |
 
 **Runtime → client callbacks**:
@@ -429,6 +429,8 @@ diagnostics, and the event log.
 | `client.browserTool(request)` | Agent `browser_*` tools. The tool schemas, URL validation, caller resolution, eval approval, and evidence attach stay in the runtime (`runtime/browser-agent-tools.ts`). Page operations run in the desktop |
 | `client.closeSessionTabs` (notification) | Session close or termination |
 | `client.workItems(op, ...args)` | Work-item providers, which are plugins and run in the desktop |
+| `client.windowTool(request)` | MCP debug tools that need a window (screenshot, app state) |
+| `client.voice(request)` | Phone voice routes that need a desktop speech engine |
 
 `main/index.ts` never imports `db/`, `agent.ts`, or the runtime handlers.
 `runtime/electron-boundary.test.ts` asserts this, and the live check also
@@ -453,9 +455,9 @@ confirmed it: only the runtime pid has the database file open.
   `apps/desktop/src/main`.
 - ~~Settings file~~ and ~~cancelling browser tools~~: done in the server
   runtime work below.
-- **Plugin secrets.** Plugins still use keytar directly from the desktop.
-- **Remote servers in the runtime.** Phone and MCP servers, pairing, and the
-  `admin` scope are Phase 2.
+- ~~Plugin secrets~~: they go through `SecretsBackend` since the plugin
+  placement work below.
+- ~~Remote servers in the runtime~~: done in Phase 2 below.
 - **Named-pipe permissions on Windows.** No ACL is set beyond the defaults,
   and the token is the only gate.
 - **Peer credentials.** There is no `SO_PEERCRED` check (no Node API). This
@@ -533,8 +535,6 @@ the desktop connects to it over SSH.
 - **Windows** has no server story (no service, no SSH bridge testing).
 - **One runtime per window.** Merged lists across runtimes, runtime-qualified
   ids, and a machine badge are Phase 4.
-- **Phone and MCP servers** still run in the desktop process (Phase 2), so the
-  phone cannot reach a server runtime.
 - **Admin template profiles.** `admin enable` runs only the default profile.
 - **`XDG_RUNTIME_DIR` under the admin template** is unset, so its socket sits
   in `<data>/runtime/`. Clients still find it because they dial the socket
@@ -543,8 +543,87 @@ the desktop connects to it over SSH.
   profile conflict through the lock, by design.
 - **Remote previews, project actions UI, and browser tools against remote
   ports** are Phase 5.
-- **Plugins** still run their backends in the desktop, so GitHub and Jira
-  views look at the desktop machine, not the server.
+- ~~Plugins run only in the desktop~~: done in the plugin placement work below.
 - **Project picker**: a remote path is typed, not browsed.
-- **Pairing** (`agentkeeperd pair`) and device keys are not built. SSH
-  provides the authentication for remote use.
+- ~~Pairing and device keys~~: done in Phase 2 below. The desktop still
+  reaches a server over SSH, not with a device key.
+
+## Phase 2: what landed
+
+The phone and MCP servers run inside the runtime, so they work on a headless
+server and with no desktop window open. Devices pair with their own key.
+
+- **Servers** (`main/remote/index.ts`, started by `runtime/daemon-services.ts`).
+  Debug tools that read logs, diagnostics, or the database run in the runtime.
+  Screenshot and app-state tools are listed only while a connected desktop
+  offers them. Voice routes that need a desktop engine answer "unavailable"
+  when there is none. Pushes go through the event bus.
+- **Transport.** A runtime on a server never serves plain HTTP. The
+  opt-in for old phone builds exists only on a local desktop
+  runtime.
+- **Pairing** (`remote/pairing.ts`, `remote/devices.ts`). `agentkeeperd pair`
+  or Settings → Sharing & access creates a one-time code. The device registers
+  a P-256 public key and signs a challenge on every later connection to
+  `/device` (`remote/device-server.ts`). `agentkeeperd devices` lists and
+  revokes. Wire protocol: `docs/runtime/device-protocol.md`.
+- **Scopes** (`remote/device-methods.ts`). Every device method is listed with
+  the scope it needs, and an unlisted method is refused. `admin` covers
+  devices, secrets, runtime settings, project-action trust, automation
+  approval, and plugin installs. Bearer tokens never get it.
+- **Maximum session access** (`main/access-ceiling.ts`,
+  `main/approval-access.ts`). A device without `admin` carries a ceiling
+  (`read`, `ask`, `edit`) through every call it causes, and it is stored with
+  queued messages. Checks sit in `agent.ts`, the orchestrator, project
+  actions, and the approval broker, not in the device adapter, so a new entry
+  point inherits them.
+- **Schema**: core migration 021 (devices, audit device columns, the ceiling
+  on queued messages).
+
+Threat model and known limits: `docs/security/runtime-access.md`.
+
+### Remaining gaps
+
+- The iOS app still uses bearer tokens. It has to implement the device
+  protocol before phones can use keys.
+- The device protocol has no event replay. A device refetches after it
+  reconnects.
+- `/device` pins the runtime's own certificate, so it does not work behind a
+  proxy that terminates TLS.
+- Bearer tokens with the `control` scope keep their full session access.
+
+## Plugin backend placement: what landed
+
+`backend_placement` in the plugin manifest is `client` (the default), `runtime`, or
+`both`. GitHub and Jira declare `runtime`. For authors see
+[Where the backend runs](../plugins.md#where-the-backend-runs).
+
+- **One engine, two hosts.** `plugin-engine.ts` installs, updates, and runs plugins
+  without Electron. The desktop runs it with the Chromium sandbox
+  (`desktop-plugins.ts`), and the runtime with a locked-down Node process
+  (`runtime/plugin-service.ts`, `plugin-node-sandbox.ts`). Manifest, archive, broker,
+  and network checks are the same code.
+- **Routing.** `plugin-manager.ts` on the desktop decides which side gets a package and
+  which side answers. It talks to the runtime through the `plugins` module. A runtime's
+  copy replaces a client-only copy of the same plugin while connected.
+- **Transfer.** The desktop keeps reviewed packages in `<userData>/plugins/library`. It
+  sends them in 4 MiB chunks, and the runtime checks size and SHA-256 before it opens
+  the package. `PluginRecord.runtimeState` reports `missing`, `older`, `unsupported`,
+  or `unreachable`.
+- **State.** Runtime plugins keep their rows and storage in the runtime's database and
+  need no migration. Client plugins moved out of it to files under
+  `<userData>/plugins/client-data`, once, the first time the desktop connects to its
+  local runtime.
+- **Secrets.** `createPluginSecrets` stores entries as `plugin:<id>:<key>` in
+  `SecretsBackend` and moves the old per-plugin keychain services over.
+- **Events and work items.** The runtime publishes `plugin.ui` and `plugin.event` as
+  transient topics. Its work-item registry asks its own plugins first, then the
+  client's through `client.workItems`.
+
+### Remaining gaps
+
+- Settings, storage, and secrets are not copied when a plugin is installed on a server.
+- With no user namespaces, as in most containers, a server relies on the Node lockdown.
+- Packages are identified by SHA-256 only. Publisher signatures do not exist yet.
+- Phone clients do not show plugin views. Paired devices cannot call plugin methods:
+  the `plugins` module is internal to the desktop's connection, and plugin events reach
+  only devices with the `admin` scope.

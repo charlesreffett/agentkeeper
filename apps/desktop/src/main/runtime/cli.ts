@@ -29,6 +29,7 @@ import {
   type Launcher,
 } from '@agentkeeper/runtime'
 import { runEnvironmentCommand } from './cli-environments'
+import { DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
 import { RUNTIME_ENV } from './daemon-env'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
 
@@ -56,6 +57,7 @@ Commands:
   connect --stdio [--profile P]         Bridge stdin/stdout to the runtime, starting it if needed (used over SSH)
   status [--profile P] [--json]         Show owner, profile, data folder, socket, pid, and protocol
   stop [--profile P]                    Ask the running runtime to shut down
+${DEVICE_USAGE}
   service install|uninstall|status [--profile P]
   service print --out DIR [--bin PATH]  Write the unit files without installing them
                                         Manage the per-user systemd units (Linux) or LaunchAgent (macOS)
@@ -74,7 +76,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'project', 'name'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'scopes', 'access', 'project', 'name'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []
@@ -116,6 +118,8 @@ async function run(paths: InstancePaths): Promise<void> {
   process.env[RUNTIME_ENV.profile] = paths.profile
   process.env[RUNTIME_ENV.version] = version()
   process.env[RUNTIME_ENV.temp] ||= os.tmpdir()
+  // A terminal inside the desktop app inherits its runtime's environment.
+  delete process.env[RUNTIME_ENV.localDesktop]
   await import('./daemon')
 }
 
@@ -204,6 +208,10 @@ async function main(argv: string[]): Promise<void> {
       for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
       return
     }
+    case 'pair':
+      return pairCommand(paths, args, (text) => process.stdout.write(text))
+    case 'devices':
+      return devicesCommand(paths, args, (text) => process.stdout.write(text))
     case 'stop': {
       const lock = runningRuntime(paths)
       const control = await openControl(paths)

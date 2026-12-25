@@ -8,19 +8,27 @@ import {
   environmentRecipeSchema,
   normalizeHostKey,
   resolveRecipe,
+  type EnvironmentDestroyPreview,
   type EnvironmentInfo,
   type EnvironmentRecipeInput,
 } from '../../shared/environments'
+import type { DeviceScope } from '../../shared/ipc-contract'
 import { parseProjectConfigText } from '../../shared/project-config'
 import { buildProjectConfig } from '../project-config'
 import { normalizeRuntimeConnection } from '../settings-normalize'
 import { sshArgs } from '../runtime-ssh'
+import { callDeviceMethod, setDeviceRuntimeHandlers } from '../remote/device-methods'
 import { environmentConnection } from './connection'
+import { environmentHandlers } from './handlers'
 import { EnvironmentManager, type EnvironmentManagerOptions } from './manager'
 import { parseInspection, SshEnvironmentRemote, type EnvironmentRemote } from './remote'
 import { processStart } from './run-command'
 import { ensureLoginKey, environmentSshOptions, HostKeyMismatchError, pinHostKey, type runSsh } from './ssh'
 import { EnvironmentStore, ownerId } from './store'
+
+// Device calls below only reach the environment handlers.
+vi.mock('../remote/service', () => ({}))
+vi.mock('../remote/desktop-port', () => ({ desktopVoice: {} }))
 
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f'
 const OTHER_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP/+/fz7+vn49/b19PPy8fDv7u3s6+rp6Ofm5eTj4uHg'
@@ -481,6 +489,26 @@ describe.skipIf(process.platform === 'win32')('lifecycle', () => {
     await expect(manager.destroy(id, '')).resolves.toMatchObject({ status: 'changed' })
     vi.mocked(remote.inspectWork).mockRejectedValue(new Error('down'))
     expect(await manager.previewDestroy(id)).toMatchObject({ notInspected: 'unreachable' })
+  })
+
+  it('asks an admin device for the same destroy confirmation, and other devices get nowhere', async () => {
+    const manager = start()
+    const { id } = await made(manager)
+    setDeviceRuntimeHandlers(environmentHandlers(() => manager))
+    const as = (...scopes: DeviceScope[]) => async (method: string, ...params: unknown[]) =>
+      callDeviceMethod({ id: 'd', scopes, maxAccess: 'full' }, 'runtime.call', { method, params }, new AbortController().signal)
+    for (const call of [as('read'), as('read', 'control')]) {
+      const { confirmation } = await manager.previewDestroy(id)
+      for (const method of ['environments:suspend', 'environments:resume', 'environments:destroy']) await expect(call(method, id, confirmation)).rejects.toMatchObject({ status: 403 })
+    }
+    const admin = as('read', 'control', 'admin')
+    const preview = await admin('environments:preview-destroy', id) as EnvironmentDestroyPreview
+    for (const given of [[], [''], ['0'.repeat(64)], [true]]) expect(await admin('environments:destroy', id, ...given)).toMatchObject({ status: 'changed' })
+    vi.mocked(remote.inspectWork).mockResolvedValue({ repositories: [{ path: '/w', uncommitted: 1, unpushed: 0, stashes: 0 }], incomplete: false })
+    expect(await admin('environments:destroy', id, preview.confirmation)).toMatchObject({ status: 'changed' })
+    expect(calls()).not.toContain('destroy')
+    const { confirmation } = await admin('environments:preview-destroy', id) as EnvironmentDestroyPreview
+    expect(await admin('environments:destroy', id, confirmation)).toMatchObject({ status: 'done', environment: { state: 'destroyed' } })
   })
 
   it('recovers a create the runtime died in, using the result it left', async () => {

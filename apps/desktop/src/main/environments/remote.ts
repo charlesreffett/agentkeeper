@@ -3,11 +3,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dialStdioBridge, PROTOCOL_VERSION, RuntimeClient } from '@agentkeeper/runtime'
 import { t } from '../translate'
-import type { LiveSessionStatus } from '../../shared/ipc-contract'
 import { internalMethod } from '../../shared/runtime-protocol'
 import type { EnvironmentRepository, EnvironmentSsh } from '../../shared/environments'
 import { sshArgs } from '../runtime-ssh'
 import { environmentConnection } from './connection'
+import type { RuntimeActivity } from './runtime-activity'
 import { HostKeyMismatchError, runSsh, type SshResult, type SshRun } from './ssh'
 
 export interface InstalledRuntime {
@@ -188,17 +188,17 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
     const status = lastJson<{ running?: boolean; seq?: number; clients?: unknown[] }>(result.stdout)
     if (!status || typeof status.running !== 'boolean') throw new Error(result.stderr || `exit ${result.code}`) // i18n-ignore: not user-facing
     if (!status.running) return { running: false, activeSessions: 0, clients: 0, seq: 0 }
-    const sessions = await this.sessions(id, ssh, remoteCommand)
+    const { activeSessions, devices } = await this.runtimeActivity(id, ssh, remoteCommand)
     return {
       running: true,
-      activeSessions: sessions.filter((session) => ['starting', 'running', 'blocked'].includes(session.status)).length,
-      // `status` counts its own connection.
-      clients: Math.max((status.clients?.length ?? 1) - 1, 0),
+      activeSessions,
+      // `status` counts its own connection, but not paired devices.
+      clients: Math.max((status.clients?.length ?? 1) - 1, 0) + devices,
       seq: status.seq ?? 0,
     }
   }
 
-  private async sessions(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<Array<{ status: LiveSessionStatus }>> {
+  private async runtimeActivity(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<RuntimeActivity> {
     const connection = environmentConnection({ id, ssh, remoteCommand })
     const client = new RuntimeClient({
       dial: () => dialStdioBridge({ command: 'ssh', args: sshArgs(connection, this.options.root), timeoutMs: 30_000 }),
@@ -210,7 +210,7 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
     })
     try {
       void client.start().catch(() => {})
-      return await client.call(internalMethod('remoteService', 'listRuntimes'), [], { timeoutMs: 30_000 }) as Array<{ status: LiveSessionStatus }>
+      return await client.call(internalMethod('environmentService', 'activity'), [], { timeoutMs: 30_000 }) as RuntimeActivity
     } finally {
       client.stop()
     }

@@ -6,14 +6,15 @@ import { flush as flushCostLedger, init as initCostLedger } from '../cost-ledger
 import { runLegacyImport } from '../db/legacy-import'
 import { pruneOrphanedDrafts } from '../drafts'
 import * as environmentModule from '../environments'
+import { runtimeActivity } from '../environments/runtime-activity'
 import { harnessRegistry, initHarnessDefault } from '../harness'
 import { initializeHarnessUpdates } from '../harness-updates'
 import { warmAvailableModels } from '../models'
 import * as pluginStore from '../plugin-store'
 import { initPricing } from '../pricing'
 import { markInterruptedRuns, stopAllRuns } from '../project-actions'
-import * as remoteService from '../remote/service'
-import * as remoteTokens from '../remote/tokens'
+import { startRemoteAccess, stopRemoteAccess } from '../remote'
+import { setDesktopLookup } from '../remote/desktop-port'
 import { interruptRunningAssignments } from '../session-assignments'
 import { pruneExpiredIfEnabled } from '../session-registry'
 import { settingsStore } from '../settings'
@@ -27,26 +28,29 @@ import type { BrowserToolRequest } from '../../shared/browser-tools'
 import { setBrowserPort } from './browser-port'
 import { buildBrowserAgentTools } from './browser-agent-tools'
 import * as clientFacade from './client-facade'
-import { emit } from './events'
 import { requestSignal } from './request-context'
 import { createPluginSecrets, secretsBackendKind } from '../secrets'
+import { setRuntimeDataFolder } from '../access-ceiling'
 import { startRuntimeServices } from './handlers'
-import { workItemRegistryProxy } from './work-items-proxy'
+import * as plugins from './plugin-service'
+import { runtimeWorkItemRegistry } from './work-items-proxy'
 
 export { createRuntimeHandlers } from './handlers'
 export { sqliteEventStore } from './event-store'
 export { buildRuntimeSnapshot } from './snapshot'
-export { resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
+export { INTERNAL_TOPICS, resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
+export { configureRemoteHost } from '../remote/host'
+export { setDeviceRuntimeHandlers } from '../remote/device-methods'
+export { notifyDesktopChanged } from '../remote/desktop-port'
 
 type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>
 
 export function exposedModules(): ModuleTable {
   return {
     pluginStore,
-    remoteService,
-    remoteTokens,
+    plugins,
     clientFacade,
-    environmentService: { create: environmentModule.create, connectionTarget: environmentModule.connectionTarget },
+    environmentService: { create: environmentModule.create, connectionTarget: environmentModule.connectionTarget, activity: runtimeActivity },
   }
 }
 
@@ -106,16 +110,20 @@ export function installClientPorts(server: RuntimeServer): void {
       })
     },
   })
-  setWorkItemRegistry(workItemRegistryProxy((op, args) => {
-    const client = server.clientWith(CLIENT_CAPABILITIES.workItems)
-    if (!client) return Promise.reject(new Error('Provider not available')) // i18n-ignore: matches the plugin registry's own error
-    return client.request(CLIENT_METHODS.workItems, [op, ...args])
+  setWorkItemRegistry(runtimeWorkItemRegistry(plugins.runtimeWorkItems, {
+    available: () => server.clientWith(CLIENT_CAPABILITIES.workItems) !== null,
+    call(op, args) {
+      const client = server.clientWith(CLIENT_CAPABILITIES.workItems)
+      if (!client) return Promise.reject(new Error('Provider not available')) // i18n-ignore: matches the plugin registry's own error
+      return client.request(CLIENT_METHODS.workItems, [op, ...args])
+    },
   }))
-  remoteTokens.onTokenRevoked((tokenId) => emit('remote.tokenRevoked', { tokenId }))
+  setDesktopLookup((capability) => server.clientWith(capability))
 }
 
 /** What the desktop's main process used to do at launch for runtime state. */
 export async function startRuntime(userData: string): Promise<void> {
+  setRuntimeDataFolder(userData)
   interruptRunningAssignments()
   // Legacy sessions are imported without their ambiguous provider references.
   runLegacyImport(userData)
@@ -134,17 +142,20 @@ export async function startRuntime(userData: string): Promise<void> {
   warmCapabilities()
   startUsageScanner()
   startRuntimeServices()
+  plugins.startPlugins()
   restoreUsageHolds()
   void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeHarnessUpdates()
   environmentModule.startEnvironments()
+  await startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
 }
 
 export async function stopRuntime(): Promise<void> {
+  await stopRemoteAccess()
   pruneExpiredIfEnabled()
   flushCostLedger()
   stopUsageScanner()
-  pluginStore.clearDevPluginRegistry()
+  await plugins.stopPlugins()
   stopAllRuns()
   await environmentModule.environments().stop()
   await Promise.allSettled(harnessRegistry.list().map((adapter) => adapter.dispose?.()))

@@ -1,3 +1,4 @@
+import '../log-capture'
 import { fork } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -21,7 +22,7 @@ import {
 } from '@agentkeeper/runtime'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
 import { withRequestSignal } from './request-context'
-import { readDaemonConfig, RUNTIME_STDOUT, type RuntimeFatal } from './daemon-env'
+import { readDaemonConfig, RUNTIME_ENV, RUNTIME_STDOUT, type RuntimeFatal } from './daemon-env'
 import { configureRuntimeEnvironment } from './environment'
 import { FORKED_WORKER_ENV } from './worker-port'
 import { setWorkerLauncher, type RuntimeWorker } from './workers'
@@ -46,6 +47,7 @@ setWorkerLauncher((modulePath) => {
 // Harnesses, terminals, and project actions inherit the environment; an app
 // they start must not inherit Node mode, Electron apps included.
 delete process.env['ELECTRON_RUN_AS_NODE']
+delete process.env[RUNTIME_ENV.localDesktop]
 
 function report(prefix: string, value: unknown): void {
   process.stdout.write(`${prefix}${JSON.stringify(value)}\n`)
@@ -122,6 +124,7 @@ async function main(): Promise<void> {
 
   const handlers = services.createRuntimeHandlers()
   if (config.labMethods) for (const [method, handler] of services.labHandlers()) handlers.set(method, handler)
+  services.setDeviceRuntimeHandlers(handlers)
   const modules = services.exposedModules()
   const token = writeTokenFile(dir)
   let stopping: Promise<void> | null = null
@@ -149,8 +152,10 @@ async function main(): Promise<void> {
       throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`) // i18n-ignore: protocol error
     }),
     onShutdownRequest: () => { void shutdown(0) },
+    onConnectionsChanged: () => services.notifyDesktopChanged(),
   })
-  services.subscribe((event) => server.publish(event))
+  services.configureRemoteHost({ owner: instance.owner, host: instance.host, profile: instance.profile, plainHttpAllowed: config.localDesktop })
+  services.subscribe((event) => { if (!services.INTERNAL_TOPICS.has(event.topic)) server.publish(event) })
   services.installClientPorts(server)
   await services.startRuntime(config.userData)
   if (activated) await server.listenHandle({ fd: 3 })

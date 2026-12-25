@@ -5,8 +5,8 @@
 //
 //   pnpm db:fixture <tag-or-commit> [--seed path/to/seed.sql] [--name name]
 //
-// Without --seed every application table receives two synthetic rows that
-// satisfy its foreign keys. Use --seed when a table needs meaningful data,
+// Without --seed every application table receives two synthetic rows (one in
+// single-row tables) that satisfy its foreign keys. Use --seed when a table needs meaningful data,
 // for example JSON a later migration parses.
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -123,7 +123,9 @@ function seedSynthetic(db: Db): void {
   for (const table of ordered) {
     const columns = db.prepare('PRAGMA table_xinfo("' + table + '")').all() as Array<{ name: string; type: string; dflt_value: string | null; hidden: number }>
     const rows: Array<Record<string, unknown>> = []
-    for (let n = 1; n <= 2; n += 1) {
+    // A singleton key column admits only the value 1.
+    const count = columns.some((column) => column.name === 'singleton') ? 1 : 2
+    for (let n = 1; n <= count; n += 1) {
       const row: Record<string, unknown> = {}
       for (const column of columns.filter((candidate) => candidate.hidden === 0)) {
         const fk = (parents.get(table) ?? []).find((candidate) => candidate.from === column.name)

@@ -534,7 +534,7 @@
     "revokeNamed": "Revocar {name}",
     "revoked": "Se revocó {name}",
     "activityTitle": "Actividad reciente",
-    "activityDescription": "Todas las solicitudes hechas con un token, conservadas hasta 30 días.",
+    "activityDescription": "Todas las solicitudes de dispositivos vinculados o hechas con un token, conservadas hasta 30 días.",
     "noActivity": "Aún no hay solicitudes.",
     "unknownToken": "Desconocido",
     "columns": {
@@ -549,6 +549,39 @@
       "denied": "Denegada",
       "unauthorized": "Rechazada",
       "error": "Fallo"
+    },
+    "devicesTitle": "Dispositivos vinculados",
+    "noDevices": "Aún no hay dispositivos vinculados.",
+    "pairDevice": "Vincular un dispositivo con su propia clave",
+    "pairDeviceHint": "El dispositivo guarda su propia clave y puedes limitar lo que hacen sus sesiones. Necesita una versión de la app compatible con la vinculación de dispositivos; hasta entonces, usa «Vincular un teléfono» arriba.",
+    "actsAs": "Este dispositivo actuará como {identity}",
+    "createDeviceCode": "Crear código de un solo uso",
+    "deviceQrLabel": "Código de dispositivo de un solo uso",
+    "deviceQrHint": "Escanéalo en el dispositivo que quieras vincular. Funciona una sola vez y cualquiera que lo tenga puede usarlo, así que no lo compartas.",
+    "pairingLink": "Enlace de vinculación",
+    "codeExpiresIn": "Caduca en {time}",
+    "codeExpired": "Este código ha caducado. Crea uno nuevo.",
+    "devicePaired": "{name} se ha vinculado.",
+    "connected": "Conectado",
+    "pairedByDevice": "Vinculado por {name}",
+    "removedDevice": "un dispositivo eliminado",
+    "maxAccess": "Acceso máximo de sus sesiones",
+    "maxAccessHint": "No puede iniciar, enviar mensajes ni ampliar una sesión por encima de este nivel, y nunca puede aprobar comandos.",
+    "accessLevels": {
+      "read": "Solo lectura",
+      "ask": "Preguntar antes de editar o ejecutar comandos",
+      "edit": "Editar archivos del proyecto y preguntar antes de ejecutar comandos",
+      "full": "Acceso total"
+    },
+    "deviceRoles": {
+      "read": "Lectura",
+      "control": "Controlar",
+      "admin": "Administración"
+    },
+    "deviceRoleHints": {
+      "read": "Ver proyectos, sesiones, transcripciones, planes y uso.",
+      "control": "También iniciar, enviar mensajes y detener sesiones, hasta el acceso que elijas.",
+      "admin": "Todo lo que puedes hacer tú, incluidas las sesiones con acceso total, los ajustes, los secretos y la vinculación de otros dispositivos."
     }
   },
   "leavePrompt": "¿Guarda tus cambios antes de irte?\n\n Elige Aceptar para guardar o Cancelar para descartar.",

@@ -102,7 +102,7 @@ import {
   type PolicyRule,
   type PolicyTestResult,
   type ApprovalsChangedEvent,
-  type IssuedRemoteToken,
+  type IssuedRemoteToken, RemoteDevice, PairingCode, CreatePairingCodeInput,
   type IssueRemoteTokenInput,
   type RemoteAccessState,
   type RemoteAuditEntry,
@@ -503,6 +503,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.pluginsPickAkpFile) as Promise<string | null>,
     prepareAkpInstall: (opts: { filePath?: string; manifestUrl?: string }) =>
       invoke(IPC_CHANNELS.pluginsPrepareAkpInstall, opts) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
+    prepareRuntimeInstall: (pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsPrepareRuntimeInstall, pluginId) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
     confirmAkpInstall: (token: string) =>
       invoke(IPC_CHANNELS.pluginsConfirmAkpInstall, token) as Promise<void>,
     cancelAkpInstall: (token: string) =>
@@ -813,6 +815,10 @@ const api: AgentKeeperApi = {
     listTokens: () => invoke(IPC_CHANNELS.remoteListTokens) as Promise<RemoteToken[]>,
     issueToken: (input: IssueRemoteTokenInput) => invoke(IPC_CHANNELS.remoteIssueToken, input) as Promise<IssuedRemoteToken>,
     revokeToken: (id: string) => invoke(IPC_CHANNELS.remoteRevokeToken, id) as Promise<void>,
+    createPairingCode: (input: CreatePairingCodeInput) => invoke(IPC_CHANNELS.remoteCreatePairingCode, input) as Promise<PairingCode>,
+    cancelPairingCode: (id: string) => invoke(IPC_CHANNELS.remoteCancelPairingCode, id) as Promise<void>,
+    listDevices: () => invoke(IPC_CHANNELS.remoteListDevices) as Promise<RemoteDevice[]>,
+    revokeDevice: (id: string) => invoke(IPC_CHANNELS.remoteRevokeDevice, id) as Promise<boolean>,
     listAudit: (limit?: number) => invoke(IPC_CHANNELS.remoteListAudit, limit) as Promise<RemoteAuditEntry[]>,
     choosePemFile: () => invoke(IPC_CHANNELS.remoteChoosePemFile) as Promise<string | null>,
   },

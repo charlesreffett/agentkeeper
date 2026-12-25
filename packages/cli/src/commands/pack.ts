@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
-import { manifestStringKeys, PluginManifestSchema, type PluginManifest } from '@agentkeeper/sdk'
+import { manifestStringKeys, pluginBackendPlacement, PluginManifestSchema, type PluginManifest } from '@agentkeeper/sdk'
 
 const DEFAULT_IGNORE = [
   'node_modules/',
@@ -60,6 +60,13 @@ export function requireManifestStrings(root: string, manifest: PluginManifest): 
   if (missing.length) throw new Error(`l10n/en.json is missing manifest strings: ${missing.join(', ')}`)
 }
 
+/** Apps from before `backend_placement` reject the whole manifest, so the version floor has to travel with it. */
+export function placementWarning(manifest: PluginManifest): string | null {
+  return manifest.backend_placement !== undefined && manifest.min_app_version === undefined
+    ? 'backend_placement is not understood by older versions of AgentKeeper. Set min_app_version so they are not offered this release.'
+    : null
+}
+
 export function collectPackageFiles(root: string, extraIgnorePatterns: string[] = []): string[] {
   const shouldIgnore = makeIgnoreMatcher([...DEFAULT_IGNORE, ...extraIgnorePatterns])
   function collect(rel: string): string[] {
@@ -113,6 +120,9 @@ export const packCommand = new Command('pack')
       process.exit(1)
     }
 
+    const warning = placementWarning(manifest)
+    if (warning) console.warn(`Warning: ${warning}`)
+
     // 2. Build ignore rules
     const ignorePatterns = [...DEFAULT_IGNORE]
     const akpignorePath = path.join(dir, '.akpignore')
@@ -139,6 +149,7 @@ export const packCommand = new Command('pack')
     const kb = (buf.byteLength / 1024).toFixed(1)
 
     console.log(`\nOutput:  ${outPath}`)
+    console.log(`Backend: ${pluginBackendPlacement(manifest)}`)
     console.log(`Size:    ${kb} KB`)
     console.log(`SHA-256: ${sha256}`)
   })
