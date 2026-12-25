@@ -23,7 +23,7 @@ import { recentProjectsStore } from '../store'
 import { resumeInterruptedCleanups } from '../task-cleanup'
 import { setDesktopPresence } from '../stats'
 import { startUsageScanner, stopUsageScanner } from '../usage/scanner'
-import { workflowEngine } from '../workflows/runtime'
+import { workflowDispatcher, workflowEngine } from '../workflows/runtime'
 import { reconcileAllWorktrees } from '../worktrees'
 import { CLIENT_CAPABILITIES, CLIENT_METHODS, INTERNAL_METHOD_PREFIX, internalMethod, type RuntimeModuleName } from '../../shared/runtime-protocol'
 import type { BrowserToolRequest } from '../../shared/browser-tools'
@@ -160,6 +160,8 @@ export async function startRuntime(userData: string): Promise<void> {
   warmCapabilities()
   startUsageScanner()
   startRuntimeServices()
+  // Before the plugins, whose first events may already be wanted.
+  workflowDispatcher.start()
   plugins.startPlugins()
   restoreUsageHolds()
   void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
@@ -169,6 +171,7 @@ export async function startRuntime(userData: string): Promise<void> {
 }
 
 export async function stopRuntime(): Promise<void> {
+  workflowDispatcher.stop()
   await stopRemoteAccess()
   pruneExpiredIfEnabled()
   flushCostLedger()

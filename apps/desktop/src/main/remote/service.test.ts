@@ -31,6 +31,8 @@ vi.mock('../agent', () => ({
   listUsageLimitHolds: () => [],
   setUsageLimitAutoContinue: () => null,
 }))
+const gates = vi.hoisted(() => ({ decide: vi.fn(() => true) }))
+vi.mock('../workflows/runtime', () => ({ workflowEngine: { waitingGates: () => [{ runId: 'run', stepId: 'review' }], decideGate: gates.decide } }))
 vi.mock('../approvals', () => ({
   approvalBroker: {
     listPending: (f: { sessionLocalId?: string } = {}) => (broker.pending as Approval[]).filter((a) => !f.sessionLocalId || a.sessionLocalId === f.sessionLocalId),
@@ -209,6 +211,21 @@ describe('limited devices', () => {
     ]) await expect(withAccessCeiling('ask', () => service.createSession(input))).rejects.toEqual(status(403))
     await expect(withAccessCeiling('ask', () => service.createSession({ ...base, projectPath: '/elsewhere' }))).rejects.toEqual(status(404))
     expect(agent.startSession).not.toHaveBeenCalled()
+  })
+
+  it('lets a limited device reject a workflow gate but not approve it', () => {
+    const answer = { runId: 'run', stepId: 'review', attempt: 1 }
+    withAccessCeiling('edit', () => {
+      expect(service.listWorkflowGates()).toEqual([{ runId: 'run', stepId: 'review', permitted: false }])
+      expect(() => service.decideWorkflowGate({ ...answer, approved: true })).toThrow('full access')
+      expect(gates.decide).not.toHaveBeenCalled()
+      expect(service.decideWorkflowGate({ ...answer, approved: false })).toEqual({ ok: true })
+    })
+    withAccessCeiling('full', () => expect(service.decideWorkflowGate({ ...answer, approved: true })).toEqual({ ok: true }))
+    expect(service.listWorkflowGates()).toMatchObject([{ permitted: true }])
+    expect(() => service.decideWorkflowGate({ ...answer, approved: 'yes' })).toThrow('required')
+    gates.decide.mockReturnValueOnce(false)
+    expect(() => service.decideWorkflowGate({ ...answer, approved: true })).toThrow('no longer waits')
   })
 
   describe('approvals', () => {

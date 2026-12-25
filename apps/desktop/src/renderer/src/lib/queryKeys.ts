@@ -15,7 +15,10 @@ const client = 'client'
 
 export const queryKeys = {
   runtime: { all: (runtimeId: RuntimeId) => [runtimeId] as const },
-  workflows: { overview: (path: string) => of(path, 'workflows', path) },
+  workflows: {
+    overview: (path: string) => of(path, 'workflows', path),
+    gates: (runtimeId: RuntimeId) => [runtimeId, 'workflowGates'] as const,
+  },
   reviewNotes: { list: (session: string) => of(session, 'reviewNotes', session) },
   diffs: {
     all: (worktree: string) => of(worktree, 'diffs', worktree),

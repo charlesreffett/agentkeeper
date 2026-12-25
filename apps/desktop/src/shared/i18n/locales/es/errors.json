@@ -415,7 +415,11 @@
     "invalidTimeZone": "Zona horaria no válida",
     "duplicateStepId": "ID de paso duplicado",
     "unknownInput": "Entrada desconocida «{key}»",
-    "gateRejected": "Se rechazó la aprobación del flujo"
+    "gateRejected": "Se rechazó la aprobación del flujo",
+    "invalidSchedule": "Horario no válido. Usa cinco campos: minuto, hora, día del mes, mes y día de la semana. Solo se permiten números, *, listas, rangos e intervalos.",
+    "changedSinceReview": "El flujo de trabajo cambió después de abrirlo. Revísalo de nuevo.",
+    "parentUnavailable": "Este flujo de trabajo tiene pasos de agente. Actívalo desde una sesión que hayas iniciado tú, no desde una agencia ni un trabajador.",
+    "alreadyEnabled": "Las ejecuciones automáticas ya están activadas para este flujo de trabajo"
   },
   "runtime": {
     "unknown": "Ese entorno de ejecución ya no está conectado a esta aplicación. Vuelve a añadirlo en Ajustes.",

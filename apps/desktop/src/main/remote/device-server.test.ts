@@ -277,6 +277,17 @@ describe('what a device may do', () => {
     for (const method of channels.filter((channel) => !desktopOnly.includes(channel))) expect(await call('runtime.call', { method })).toBe('reached')
   })
 
+  it('lets no device turn on automatic workflow runs', async () => {
+    const configure = vi.fn()
+    setDeviceRuntimeHandlers(new Map<string, (...args: never[]) => unknown>([[IPC_CHANNELS.workflowsConfigure, configure], [IPC_CHANNELS.workflowsInspect, () => 'overview']]))
+    const { call } = await pairWith(admin())
+    expect(await call('runtime.call', { method: IPC_CHANNELS.workflowsInspect, params: ['/project'] })).toBe('overview')
+    for (const params of [['/project', 'nightly', { hash: 'x' }], ['/project', 'nightly', null]]) {
+      await expect(call('runtime.call', { method: IPC_CHANNELS.workflowsConfigure, params })).rejects.toThrow('Method not found')
+    }
+    expect(configure).not.toHaveBeenCalled()
+  })
+
   it('lets only admin devices browse folders, and forwards ports for none', async () => {
     const browse = vi.fn(() => ({ ok: true, folders: [] }))
     setDeviceRuntimeHandlers(new Map<string, (...args: never[]) => unknown>([['projects:browse-folders', browse]]))

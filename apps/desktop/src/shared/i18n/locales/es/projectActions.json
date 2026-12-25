@@ -175,7 +175,63 @@
     "inputs": "Entradas (JSON)",
     "start": "Iniciar",
     "approve": "Aprobar",
-    "reject": "Rechazar"
+    "reject": "Rechazar",
+    "description": "Archivos de flujo de trabajo de este proyecto. Las ejecuciones automáticas están desactivadas hasta que revises un archivo y las actives.",
+    "empty": "No hay flujos de trabajo. Añade un archivo a .agentkeeper/workflows en el proyecto.",
+    "inputsHint": "Se usan en el próximo inicio manual y en las ejecuciones automáticas cuando las actives.",
+    "enable": "Activar ejecuciones automáticas",
+    "enableHint": "Ejecuta exactamente este archivo con las entradas de arriba. Los pasos de agente usan esta sesión. Si el archivo cambia, las ejecuciones automáticas se pausan.",
+    "disable": "Desactivar ejecuciones automáticas",
+    "enabled": "Automático",
+    "paused": "En pausa",
+    "off": "Desactivado",
+    "pausedHint": "El archivo falta, no es válido o no es el que revisaste. Desactiva las ejecuciones automáticas y vuelve a revisar el archivo.",
+    "review": "Revisar el archivo",
+    "lastProblem": "La última ejecución automática no se inició: {error}",
+    "nextRun": "Próxima ejecución: {time}",
+    "approvedInputs": "Entradas: {inputs}",
+    "scope": {
+      "project": "Proyecto",
+      "global": "Todos los proyectos"
+    },
+    "trigger": {
+      "manual": "Inicio manual",
+      "schedule": "Horario {schedule} ({timeZone})",
+      "runOnce": "recupera una ejecución perdida",
+      "pullRequestMerged": "Cuando se fusiona una pull request",
+      "workItemChanged": "Cuando un elemento de Jira vinculado cambia de estado",
+      "where": "solo si {conditions}"
+    },
+    "onlyWhileOpen": "Los horarios solo se ejecutan mientras AgentKeeper está abierto.",
+    "eventsHint": "Los eventos provienen de los complementos en {machine}. Un complemento que solo se ejecuta en la aplicación de escritorio los envía únicamente mientras la aplicación está abierta y conectada.",
+    "thisComputer": "este ordenador",
+    "runs": "Ejecuciones",
+    "noRuns": "Aún no hay ejecuciones",
+    "ranBy": {
+      "manual": "Inicio manual",
+      "schedule": "Programada para {time}",
+      "pullRequest": "Pull request {repo}#{number} fusionada",
+      "workItem": "{id} cambió a {status}"
+    },
+    "status": {
+      "queued": "En cola",
+      "running": "En ejecución",
+      "waiting": "En espera",
+      "succeeded": "Completado",
+      "failed": "Fallido",
+      "cancelled": "Cancelado",
+      "skipped": "Omitido"
+    },
+    "gateWaiting": "Espera tu aprobación",
+    "gateFailed": "No se guardó la respuesta",
+    "gateGone": "El flujo de trabajo ya no espera esta respuesta",
+    "offer": {
+      "title": "¿Mantener los agentes en ejecución al cerrar AgentKeeper?",
+      "description": "Los horarios solo se ejecutan mientras funciona el entorno de este ordenador. De forma predeterminada se detiene al salir de AgentKeeper, y los horarios con él.",
+      "note": "Puedes cambiarlo en cualquier momento en Ajustes → General.",
+      "accept": "Mantener en ejecución",
+      "decline": "Ahora no"
+    }
   },
   "port": {
     "openOn": "Abrir {address} en {machine}",

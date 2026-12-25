@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { and, asc, desc, eq, max } from 'drizzle-orm'
+import { and, asc, desc, eq, max, notInArray } from 'drizzle-orm'
 import type { ProjectRemote, RecentProject } from '../shared/ipc-contract'
 import { readRemotes, remoteSources } from './git'
 import { getDb } from './db/index'
-import { appState, projects } from './db/schema'
+import { appState, projects, workflowAutomation } from './db/schema'
 import { t } from './translate'
 
 const MAX_RECENT = 20
@@ -57,7 +57,6 @@ export const recentProjectsStore = {
       .select()
       .from(projects)
       .orderBy(asc(projects.sortOrder))
-      .limit(MAX_RECENT)
       .all()
       .map((r) => ({ path: r.path, name: r.name, remotes: parseRemotes(r.remotes), lastOpenedAt: r.lastOpenedAt }))
   },
@@ -76,8 +75,11 @@ export const recentProjectsStore = {
       set: { name: project.name, remotes: JSON.stringify(project.remotes), lastOpenedAt: project.lastOpenedAt },
     }).run()
 
-    // Prune beyond MAX_RECENT (keep the most recent).
-    const all = db.select({ path: projects.path }).from(projects).orderBy(desc(projects.lastOpenedAt)).all()
+    // Prune beyond MAX_RECENT (keep the most recent). Pruning a project with
+    // automatic workflows would silently stop its schedules.
+    const all = db.select({ path: projects.path }).from(projects)
+      .where(notInArray(projects.path, db.select({ path: workflowAutomation.projectPath }).from(workflowAutomation)))
+      .orderBy(desc(projects.lastOpenedAt)).all()
     if (all.length > MAX_RECENT) {
       const toDelete = all.slice(MAX_RECENT)
       for (const p of toDelete) {
@@ -126,7 +128,8 @@ export const recentProjectsStore = {
       newPath = path.join(path.dirname(oldPath), newName)
       fs.renameSync(oldPath, newPath)
     }
-    db.delete(projects).where(eq(projects.path, oldPath)).run()
+    // Deleting the row also deletes what belongs to it, such as plans and enabled workflows.
+    if (newPath !== oldPath) db.delete(projects).where(eq(projects.path, oldPath)).run()
     db.insert(projects).values({
       path: newPath,
       name: newName,
@@ -153,6 +156,12 @@ export const recentProjectsStore = {
     if (project.path !== oldPath) {
       const existing = db.select({ path: projects.path }).from(projects).where(eq(projects.path, project.path)).get()
       if (existing) throw new Error(t('errors.store.thatSourceFolderIsAlreadyUsed'))
+    }
+
+    if (project.path === oldPath) {
+      // In place: replacing the row would delete what belongs to it, such as plans and enabled workflows.
+      db.update(projects).set({ name: project.name, remotes: JSON.stringify(project.remotes) }).where(eq(projects.path, oldPath)).run()
+      return { ...project, lastOpenedAt: row.lastOpenedAt }
     }
 
     db.transaction((tx) => {

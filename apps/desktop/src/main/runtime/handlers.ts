@@ -2,6 +2,7 @@ import { environments } from '../environments'
 import { environmentHandlers } from '../environments/handlers'
 import { terminalWorkspaces, withChatWriter } from '../session-ownership'
 import { listAssignments } from '../session-assignments'
+import { configureAutomation } from '../workflows/automation'
 import { startManualWorkflow, inspectWorkflows, workflowEngine } from '../workflows/runtime'
 import { revertTurn } from '../turn-snapshots'
 import * as reviewNotesService from '../review-notes'
@@ -35,6 +36,7 @@ import {
 import { getDraft, setDraft, clearDraft } from '../drafts'
 import { getAllStats, upsertStats, markStatsImported, isStatsImported, flushInProgressTokens } from '../stats'
 import { runMigrations } from '../db/index'
+import type { WorkflowApproval } from '../../shared/ipc-contract'
 import type { SessionStatRow, UsageModelDetail, UsageModelDetailRequest, UsageLimitsEntry, UsageLimitsRefresh, UsageRetentionInfo, UsageScanStatus, UsageSummary, UsageSummaryRequest } from '../../shared/ipc-contract'
 import { getAllPricing, refreshFromLiteLLM } from '../pricing'
 import { getUsageRetention, getUsageScanStatus, scanUsage, setUsageRetention } from '../usage/scanner'
@@ -175,6 +177,8 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   const handle = (channel: string, handler: RuntimeHandler): void => { handlers.set(channel, handler) }
 
   handle(IPC_CHANNELS.workflowsInspect, (projectPath: string) => { return inspectWorkflows(projectPath) })
+  handle(IPC_CHANNELS.workflowsConfigure, (projectPath: string, id: string, options: WorkflowApproval | null) => configureAutomation(projectPath, id, options))
+  handle(IPC_CHANNELS.workflowsGates, () => workflowEngine.waitingGates())
   handle(IPC_CHANNELS.workflowsDecide, (runId: string, stepId: string, attempt: number, approved: boolean) => { if (typeof approved !== 'boolean' || !Number.isInteger(attempt)) return false; return workflowEngine.decideGate(runId, stepId, attempt, approved) })
   handle(IPC_CHANNELS.workflowsCancel, (runId: string) => { return workflowEngine.cancel(runId) })
   handle(IPC_CHANNELS.workflowsStart, (projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string) => {

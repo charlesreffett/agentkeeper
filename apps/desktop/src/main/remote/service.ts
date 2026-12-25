@@ -61,6 +61,7 @@ import { recentProjectsStore } from '../store'
 import { t } from '../translate'
 import { getUsageLimits } from '../usage/limits'
 import { getUsageSummary } from '../usage/summary'
+import { workflowEngine } from '../workflows/runtime'
 import { createWorktree } from '../worktrees'
 import { redactValue } from './redact'
 import { RemoteError } from './errors'
@@ -468,6 +469,22 @@ export function decideApproval(
   // Someone else (desktop, a timeout) answered first.
   if (!decided) throw new RemoteError(409, 'approval is no longer pending') // i18n-ignore: wire protocol
   return decided
+}
+
+/** Gates of waiting workflow runs. Letting one through continues the run with the owner's rights. */
+export function listWorkflowGates(): object[] {
+  const permitted = accessCeiling() === null
+  return workflowEngine.waitingGates().map((gate) => ({ ...gate, permitted }))
+}
+
+export function decideWorkflowGate(input: { runId?: unknown; stepId?: unknown; attempt?: unknown; approved?: unknown }): { ok: true } {
+  const { runId, stepId, attempt, approved } = input
+  if (typeof runId !== 'string' || typeof stepId !== 'string' || !Number.isInteger(attempt) || typeof approved !== 'boolean') {
+    throw new RemoteError(400, 'runId, stepId, attempt, and approved required') // i18n-ignore: wire protocol
+  }
+  if (approved && accessCeiling()) throw new RemoteError(403, 'This device can only reject a workflow step. Approve it on a device with full access.') // i18n-ignore: wire protocol
+  if (!workflowEngine.decideGate(runId, stepId, attempt as number, approved)) throw new RemoteError(409, 'the workflow no longer waits for this answer') // i18n-ignore: wire protocol
+  return { ok: true }
 }
 
 // ─── Usage ──────────────────────────────────────────────────────────────────

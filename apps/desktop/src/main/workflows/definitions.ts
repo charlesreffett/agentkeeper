@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { parse } from 'yaml'
+import type { z } from 'zod'
 import { createWorkflowDefinitionSchema, type WorkflowDefinition } from '../../shared/workflow'
 
 const workflowDefinitionSchema = createWorkflowDefinitionSchema(t)
@@ -19,6 +20,16 @@ export interface WorkflowFile {
   body: string
   definition: WorkflowDefinition | null
   errors: string[]
+}
+
+type Issue = { path: PropertyKey[]; message: string }
+
+/** A trigger that fits no kind says only "Invalid input"; the kind the author meant is the one that recognized its keys. */
+function explainIssue(issue: z.core.$ZodIssue): Issue[] {
+  if (issue.code !== 'invalid_union') return [issue]
+  const meant = issue.errors.find((kind) => !kind.some(({ code, path }) =>
+    (code === 'unrecognized_keys' && !path.length) || (code === 'invalid_value' && path[0] === 'event')))
+  return meant?.map((nested) => ({ path: [...issue.path, ...nested.path], message: nested.message })) ?? [issue]
 }
 
 export function parseWorkflow(source: string, meta: Pick<WorkflowFile, 'id' | 'scope' | 'path'>): WorkflowFile {
@@ -39,7 +50,7 @@ export function parseWorkflow(source: string, meta: Pick<WorkflowFile, 'id' | 's
   try {
     const result = workflowDefinitionSchema.safeParse(parse(frontmatter[1] ?? '', { maxAliasCount: 0 }))
     if (result.success) file.definition = result.data
-    else file.errors = result.error.issues.map((issue) => `${issue.path.join('.') || 'frontmatter'}: ${issue.message}`)
+    else file.errors = result.error.issues.flatMap(explainIssue).map((issue) => `${issue.path.join('.') || 'frontmatter'}: ${issue.message}`)
   } catch (error) {
     file.errors.push(error instanceof Error ? error.message : String(error))
   }
@@ -75,17 +86,18 @@ export function renderWorkflowValue(
   value: unknown,
   inputs: Record<string, unknown>,
   outputs: Record<string, unknown>,
+  trigger: Record<string, unknown> = {},
 ): unknown {
-  if (Array.isArray(value)) return value.map((item) => renderWorkflowValue(item, inputs, outputs))
+  if (Array.isArray(value)) return value.map((item) => renderWorkflowValue(item, inputs, outputs, trigger))
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renderWorkflowValue(item, inputs, outputs)]))
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renderWorkflowValue(item, inputs, outputs, trigger)]))
   }
   if (typeof value !== 'string') return value
 
   const resolve = (expression: string): unknown => {
     const [root, id, ...parts] = expression.trim().split('.')
-    const values = root === 'inputs' ? inputs : outputs
-    if (!id || !Object.hasOwn(values, id) || (root !== 'inputs' && (root !== 'steps' || parts.shift() !== 'output'))) {
+    const values = root === 'inputs' ? inputs : root === 'trigger' ? trigger : outputs
+    if (!id || !Object.hasOwn(values, id) || (root !== 'inputs' && root !== 'trigger' && (root !== 'steps' || parts.shift() !== 'output'))) {
       throw new Error(t('errors.workflows.unknownExpression', { expression }))
     }
     let result = values[id]

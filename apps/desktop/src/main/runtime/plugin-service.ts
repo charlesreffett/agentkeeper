@@ -13,11 +13,11 @@ import type { PluginReleaseIdentity } from '../plugin-update-policy'
 import { createPluginEventBus, WorkItemRegistryImpl, type WorkItemRegistryFull } from '../plugins'
 import { createPluginSecrets } from '../secrets'
 import { recentProjectsStore } from '../store'
-import { onPullRequestMerged, onWorkItemStatusChanged } from '../task-cleanup'
 import { t, InternalError } from '../translate'
 import { runtimeInfo, runtimePaths } from './environment'
 import { emit } from './events'
 import { runtimePluginLocale } from './locale'
+import { providerEvent } from './provider-events'
 
 const events = createPluginEventBus()
 export const runtimeWorkItems = new WorkItemRegistryImpl()
@@ -43,8 +43,9 @@ const engine = new PluginEngine({
 })
 
 const logFailure = (error: unknown) => console.error('[plugins] event handling failed:', error)
-events.on('pullRequest.merged', (event) => { void onPullRequestMerged(event).catch(logFailure) })
-events.on('workItem.statusChanged', (event) => { void onWorkItemStatusChanged(event).catch(logFailure) })
+for (const name of ['pullRequest.merged', 'workItem.statusChanged'] as const) {
+  events.on(name, (event) => { void providerEvent(name, event).catch(logFailure) })
+}
 for (const event of RELAYED_PLUGIN_EVENTS) events.on(event, (payload) => { emit('plugin.event', { event, payload: relayedPluginPayload(event, payload) }) })
 
 let started: Promise<void> = Promise.resolve()

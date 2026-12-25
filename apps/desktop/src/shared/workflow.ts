@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseCron } from './cron'
 import type { bindTranslate } from './i18n/messages'
 
 export const supportedWorkflowSteps = ['action', 'wait', 'agent', 'gate'] as const
@@ -6,13 +7,28 @@ export const supportedWorkflowSteps = ['action', 'wait', 'agent', 'gate'] as con
 const identifier = z.string().regex(/^[a-zA-Z0-9_-]+$/)
 const values = z.record(z.string(), z.unknown())
 
-export const workflowEvents = ['workItem.statusChanged', 'pullRequest.merged'] as const
+const field = z.string().trim().min(1).max(299)
+
+/** What providers send. Every value comes from outside and is only ever compared or shown. */
+export const mergedPullRequest = z.object({
+  repo: field.regex(/^[\w.-]+\/[\w.-]+$/),
+  number: z.number().int().positive(),
+  headBranch: field,
+  baseBranch: field,
+  headSha: field.regex(/^[a-f0-9]{40,64}$/i),
+}).strict()
+export const changedWorkItem = z.object({
+  workItemId: field,
+  statusCategory: z.enum(['todo', 'in-progress', 'done']),
+}).strict()
 
 export function createWorkflowDefinitionSchema(t: ReturnType<typeof bindTranslate>) {
   const workflowTriggerSchema = z.union([
     z.object({ manual: z.literal(true) }).strict(),
     z.object({
-      schedule: z.string().trim().min(1),
+      schedule: z.string().trim().max(200)
+        .refine((value) => parseCron(value) !== null, { message: t('errors.workflows.invalidSchedule') })
+        .transform((value) => value.replace(/\s+/g, ' ')),
       tz: z.string().superRefine((value, context) => {
         try {
           new Intl.DateTimeFormat('en-US', { timeZone: value })
@@ -22,7 +38,8 @@ export function createWorkflowDefinitionSchema(t: ReturnType<typeof bindTranslat
       }),
       catchUp: z.enum(['skip', 'runOnce']).default('skip'),
     }).strict(),
-    z.object({ event: z.enum(workflowEvents), where: values.optional() }).strict(),
+    z.object({ event: z.literal('pullRequest.merged'), where: mergedPullRequest.partial().optional() }).strict(),
+    z.object({ event: z.literal('workItem.statusChanged'), where: changedWorkItem.partial().optional() }).strict(),
   ])
 
   const workflowStepSchema = z.object({
@@ -72,4 +89,5 @@ export function createWorkflowDefinitionSchema(t: ReturnType<typeof bindTranslat
 }
 
 export type WorkflowDefinition = z.infer<ReturnType<typeof createWorkflowDefinitionSchema>>
+export type WorkflowTrigger = WorkflowDefinition['triggers'][number]
 export type WorkflowStep = WorkflowDefinition['steps'][number]

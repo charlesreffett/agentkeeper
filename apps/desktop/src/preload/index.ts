@@ -649,6 +649,9 @@ const api: AgentKeeperApi = {
   },
   workflows: {
     inspect: (projectPath: string) => invoke(IPC_CHANNELS.workflowsInspect, projectPath) as Promise<import('../shared/ipc-contract').WorkflowOverview>,
+    configure: (projectPath: string, id: string, options: import('../shared/ipc-contract').WorkflowApproval | null) =>
+      invoke(IPC_CHANNELS.workflowsConfigure, projectPath, id, options) as Promise<void>,
+    gates: (runtimeId: import('../shared/runtime-identity').RuntimeId) => invoke(IPC_CHANNELS.workflowsGates, runtimeId) as Promise<import('../shared/ipc-contract').WorkflowGate[]>,
     decide: (runId: string, stepId: string, attempt: number, approved: boolean) => invoke(IPC_CHANNELS.workflowsDecide, runId, stepId, attempt, approved) as Promise<boolean>,
     cancel: (runId: string) => invoke(IPC_CHANNELS.workflowsCancel, runId) as Promise<boolean>,
     start: (projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string) =>
