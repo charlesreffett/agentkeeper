@@ -37,11 +37,14 @@ echo $$ >> '${data}'/$name.pids
 exec /usr/bin/ssh -F '${sshConfig}' "$@"
 `, { mode: 0o755 })
 const cutFile = (name) => path.join(data, `cut-${name}`)
+function signal(name, kind) {
+  for (const pid of fs.readFileSync(path.join(data, `${name}.pids`), 'utf8').trim().split('\n')) {
+    try { process.kill(Number(pid), kind) } catch { /* Already gone. */ }
+  }
+}
 function cut(name) {
   fs.writeFileSync(cutFile(name), '')
-  for (const pid of fs.readFileSync(path.join(data, `${name}.pids`), 'utf8').trim().split('\n')) {
-    try { process.kill(Number(pid), 'SIGKILL') } catch { /* Already gone. */ }
-  }
+  signal(name, 'SIGKILL')
 }
 
 // Clones of one repository on both machines. The remote is never contacted.
@@ -193,10 +196,22 @@ async function main() {
     await page.getByTestId('launch-run-on').click()
     assert.equal(await page.locator('[data-run-on]').count(), 3)
     await shot('run-on')
-    await page.locator(`[data-run-on="${beta.id}"]`).click()
+    // While the new machine is slow to answer, the draft is still on this computer and must not start.
+    const composer = page.locator('textarea').first()
+    assert.equal(await composer.isEnabled(), true)
+    signal(BETA, 'SIGSTOP')
+    try {
+      await page.locator(`[data-run-on="${beta.id}"]`).click()
+      await page.getByTestId('launch-run-on').filter({ hasText: BETA }).waitFor({ timeout: 10_000 })
+      assert.equal(await composer.isDisabled(), true, 'a draft can be sent before it has moved')
+      assert(!decodeURIComponent(await page.evaluate(() => location.hash)).includes(`${beta.id}~`), 'the draft moved while the server was paused')
+    } finally {
+      signal(BETA, 'SIGCONT')
+    }
     await page.waitForFunction((id) => decodeURIComponent(location.hash).includes(`${id}~`), beta.id, { timeout: 10_000 })
     await page.getByTestId('launch-run-on').filter({ hasText: BETA }).waitFor({ timeout: 10_000 })
     await page.getByTestId('launch-project').filter({ hasText: 'linked' }).waitFor({ timeout: 10_000 })
+    await page.waitForFunction(() => document.querySelector('textarea')?.disabled === false, null, { timeout: 10_000 })
     pass('run-on', `one linked project with three copies; the draft moved to ${BETA}`)
 
     // The same raw id everywhere, all waiting for approval at once.

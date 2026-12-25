@@ -310,6 +310,7 @@ const launchRuntimes = computed(() => (contextPath.value
 // rebinding of a running SDK session is deferred — a session's worktree/cwd is
 // bound at start and can't move mid-flight).
 async function openContext(target: DraftTarget): Promise<void> {
+  if (promoting.value) return
   const from = props.liveId
   try {
     if (!rootIsDraft.value) {
@@ -508,6 +509,7 @@ const promoteError = ref<string | null>(null)
 watch(() => props.liveId, () => {
   promoteError.value = null
   rewriteError.value = null
+  pendingTarget.value = null
 })
 
 async function onSend(
@@ -515,7 +517,8 @@ async function onSend(
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
-  if (terminalBusy.value || offline.value) { settle(false); return }
+  // Until the move is done the draft is still on the previous machine, and would start there.
+  if (terminalBusy.value || offline.value || pendingTarget.value) { settle(false); return }
   clearPrediction()
   if (isDraft.value) {
     if (promoting.value || (!text.trim() && attachments.length === 0)) {
@@ -1383,7 +1386,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         :session-local-id="props.liveId"
         :voice-target="selectedAgentLocalId"
         :conversation="conversation.active.value"
-        :disabled="offline || terminalBusy || switchingTarget || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
+        :disabled="offline || terminalBusy || switchingTarget || pendingTarget !== null || (!isDraft && (isTerminal || session.status === 'starting')) || promoting || agenciesBlocked"
         :is-running="!isDraft && !offline && session.status === 'running'"
         :mid-turn-delivery="props.midTurnDelivery"
         :project-path="session.projectPath"
