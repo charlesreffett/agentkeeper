@@ -67,6 +67,10 @@ interface Entry {
  */
 export class RuntimeConnections implements RuntimeDirectory {
   private readonly entries = new Map<RuntimeId, Entry>()
+  /** Environments not dialed yet, because the runtime that manages them may know that they are suspended. */
+  private readonly deferred = new Set<RuntimeId>()
+  /** Managers that already answered, or cannot. */
+  private readonly asked = new Set<RuntimeId>()
 
   constructor(private readonly options: RuntimeConnectionsOptions) {
     this.entries.set(LOCAL_RUNTIME_ID, this.newEntry(LOCAL_RUNTIME_ID, null))
@@ -78,9 +82,25 @@ export class RuntimeConnections implements RuntimeDirectory {
     await this.open(this.entries.get(LOCAL_RUNTIME_ID)!, true)
   }
 
-  /** Starts every enabled SSH connection without waiting for any of them. */
+  /** Starts every enabled SSH connection without waiting for any of them, except environments whose manager is about to answer. */
   startSaved(): void {
-    for (const entry of this.entries.values()) if (entry.connection?.enabled && !entry.host) void this.open(entry)
+    for (const entry of this.entries.values()) {
+      if (!entry.connection?.enabled || entry.host) continue
+      const manager = entry.connection.environment && this.entries.get(entry.connection.environment.managedBy)
+      if (manager && !this.asked.has(manager.id) && (manager.state === 'connected' || manager.connection?.enabled && manager.state === 'connecting')) this.deferred.add(entry.id)
+      else void this.open(entry)
+    }
+  }
+
+  /** Dials the environments of a runtime that has been asked about them, or that cannot be. */
+  startEnvironments(managedBy: RuntimeId): void {
+    this.asked.add(managedBy)
+    for (const id of [...this.deferred]) {
+      const entry = this.entries.get(id)
+      if (entry?.connection?.environment?.managedBy !== managedBy) continue
+      this.deferred.delete(id)
+      if (entry.connection.enabled && !entry.host) void this.open(entry)
+    }
   }
 
   list(): RuntimeInfo[] {
@@ -135,7 +155,7 @@ export class RuntimeConnections implements RuntimeDirectory {
     const previous = entry.connection!
     const moved = previous.target !== connection.target || previous.profile !== connection.profile
       || previous.remoteCommand !== connection.remoteCommand || previous.environment?.identity !== connection.environment?.identity
-    entry.connection = { id: entry.id, ...connection, enabled: previous.enabled }
+    entry.connection = { id: entry.id, ...connection, enabled: previous.enabled, ...(previous.paused ? { paused: previous.paused } : {}) }
     this.save()
     if (moved) {
       await this.close(entry)
@@ -148,12 +168,23 @@ export class RuntimeConnections implements RuntimeDirectory {
 
   async setEnabled(runtimeId: RuntimeId, enabled: boolean): Promise<RuntimeInfo> {
     const entry = this.savedEntry(runtimeId)
-    entry.connection = { ...entry.connection!, enabled }
+    const { paused: _paused, ...connection } = entry.connection!
+    entry.connection = { ...connection, enabled }
     this.save()
     if (!enabled) await this.close(entry)
     else if (!entry.host) void this.open(entry)
     this.changed()
     return this.describe(entry)
+  }
+
+  /** Turns an environment's connection off, remembering that the user did not. */
+  async pause(runtimeId: RuntimeId, paused: NonNullable<SavedRuntimeConnection['paused']>): Promise<void> {
+    const entry = this.savedEntry(runtimeId)
+    if (entry.connection!.paused === paused) return
+    entry.connection = { ...entry.connection!, enabled: false, paused }
+    this.save()
+    await this.close(entry)
+    this.changed()
   }
 
   async remove(runtimeId: RuntimeId): Promise<void> {
@@ -235,6 +266,7 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private async open(entry: Entry, rethrow = false): Promise<void> {
+    this.deferred.delete(entry.id)
     // Callbacks from a host that was replaced or stopped are ignored.
     const current = () => entry.host === host
     const host = this.options.createHost(entry.id, entry.connection, {
@@ -262,6 +294,7 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private async close(entry: Entry): Promise<void> {
+    this.deferred.delete(entry.id)
     const host = entry.host
     entry.host = null
     setRuntimeTransport(entry.id, null)
@@ -316,6 +349,7 @@ export class RuntimeConnections implements RuntimeDirectory {
     entry.error = error
     entry.failure = failure
     this.changed()
+    if (state === 'failed' || state === 'reconnecting') this.startEnvironments(entry.id)
   }
 
   private changed(): void {

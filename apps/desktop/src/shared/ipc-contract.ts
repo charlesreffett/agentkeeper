@@ -1109,6 +1109,12 @@ export interface SavedRuntimeConnection extends SshConnectionInput {
   id: RuntimeId
   /** False keeps the connection saved without connecting. */
   enabled: boolean
+  /**
+   * Set while AgentKeeper, not the user, turned an environment's connection
+   * off. `stopping`: a suspend or destroy has started, and the connection
+   * comes back if that fails. `suspended`: it waits until someone opens it.
+   */
+  paused?: 'stopping' | 'suspended'
 }
 
 export interface AppSettings {
@@ -2309,6 +2315,8 @@ export interface AgentKeeperApi {
     remove: (runtimeId: RuntimeId) => Promise<void>
     /** Keeps a saved connection but stops or starts using it. */
     setEnabled: (runtimeId: RuntimeId, enabled: boolean) => Promise<RuntimeInfo>
+    /** Someone is reading or typing in a session of that runtime, which keeps a disposable environment from suspending. */
+    reportUse: (runtimeId: RuntimeId) => Promise<void>
     /** Connects one runtime again now, after a failure or instead of waiting for its next automatic attempt. */
     reconnect: (runtimeId: RuntimeId) => Promise<void>
   }
@@ -2667,6 +2675,7 @@ export const IPC_CHANNELS = {
   runtimesRemove: 'runtime:remove',
   runtimesSetEnabled: 'runtime:set-enabled',
   runtimesReconnect: 'runtime:reconnect',
+  runtimesReportUse: 'runtime:report-use',
   settingsChanged: 'settings:changed',
   progressUpdated: 'progress:updated',
   usageGetSummary: 'usage:getSummary',

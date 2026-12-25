@@ -161,8 +161,20 @@ desktop connects to the result over SSH, beside its other machines.
   its `RuntimeId` is derived from those too, so browser profiles, tabs, and
   drafts follow the environment and not whichever machine has its address.
   `syncEnvironments()` turns the connection off when a suspend or destroy
-  starts and removes it once the environment is destroyed, both on
-  `environments.changed` and when the managing runtime connects.
+  starts, turns it on again when that failed and the machine is still up, and
+  removes it once the environment is destroyed, both on `environments.changed`
+  and when the managing runtime connects. `SavedRuntimeConnection.paused` says
+  that AgentKeeper turned it off, not the user: `stopping` or `suspended`. Only
+  `connectEnvironment()`, which a person starts, resumes a suspended one. At
+  startup an environment is dialed after its manager was asked about it, or
+  when the manager cannot be reached.
+- **Idle suspend.** `environments/last-use.ts` runs in every runtime and records
+  the last use: events of agents, terminals, and project actions, forwarded data
+  (`onForwardedTraffic` of `RuntimeServer`), and the channels in
+  `PERSON_CHANNEL_KEYS`. Add a channel there when only a person can cause the
+  call. Reading makes no such call, so the session view reports it with
+  `runtime.reportUse()`. `internal:environmentService.activity` answers with
+  `idleForMs`, and the manager compares it with the recipe's setting.
 - **Trust.** Recipes are part of the project trust hash. Configs without
   environments keep their old hash.
 - **State.** `<data>/environments/state.json`, atomic, with a revision. No
@@ -171,9 +183,10 @@ desktop connects to the result over SSH, beside its other machines.
 Gaps:
 
 - The server package is not shipped with the app or downloaded.
-- An environment does not suspend by itself while a desktop is connected to it,
-  because a connected client counts as activity.
-- A suspend or destroy that fails leaves the connection off until **Connect**.
+- An agent that starts in the moment between the idle check and the recipe's
+  suspend command is suspended with the machine.
+- Reading a session on a phone does not count as use. Neither does work in the
+  user's own SSH login.
 - Providers other than local Docker are untested sketches. Windows is untested.
 
 ## Phase 0: what landed

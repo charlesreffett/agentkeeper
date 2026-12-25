@@ -66,7 +66,7 @@ function stateLabel(runtime: RuntimeInfo): string {
     case 'connected': return t('settings.runtime.stateConnected')
     case 'reconnecting': case 'restarting': return t('settings.runtime.stateReconnecting')
     case 'failed': return t('settings.runtime.stateFailed')
-    case 'disabled': return t('settings.runtime.stateDisabled')
+    case 'disabled': return runtime.connection?.paused === 'suspended' ? t('environments.state.suspended') : t('settings.runtime.stateDisabled')
     default: return t('settings.runtime.stateConnecting')
   }
 }

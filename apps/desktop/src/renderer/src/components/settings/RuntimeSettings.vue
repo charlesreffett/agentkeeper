@@ -21,7 +21,7 @@ const { runtimeId, offline } = useSettingsRuntime()
         class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-60"
       >
         <option v-for="runtime in runtimes.listed" :key="runtime.id" :value="runtime.id">
-          {{ runtimes.isOffline(runtime.id) ? t('shell.machine.offline', { machine: runtime.label }) : runtime.label }}
+          {{ runtimes.describe(runtime.id) }}
         </option>
       </select>
     </label>

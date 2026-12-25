@@ -372,6 +372,7 @@
     "closed": "Cerrada o fusionada"
   },
   "runtime": {
+    "suspended": "{label} está suspendido. Ábrelo para reanudarlo.",
     "restarting": "El servicio en segundo plano de AgentKeeper se detuvo. Reiniciándolo…",
     "reconnected": "El servicio en segundo plano vuelve a funcionar",
     "resynced": "Se restableció la conexión con el servicio en segundo plano. Las vistas se recargaron para ponerse al día.",
@@ -384,6 +385,7 @@
     "serverFailed": "No se pudo conectar a {label}"
   },
   "machine": {
+    "suspended": "{machine} · suspendido",
     "offline": "{machine} · sin conexión",
     "disconnected": "Sin conexión"
   }

@@ -259,7 +259,7 @@ describe('what a device may do', () => {
   it('keeps environments to admin devices, and creating them to the owner', async () => {
     const channels = Object.values(IPC_CHANNELS).filter((channel) => channel.startsWith('environments:') && channel !== IPC_CHANNELS.environmentsChanged)
     const reached = vi.fn(() => 'reached')
-    const internal = ['internal:environmentService.create', 'internal:environmentService.connectionTarget', 'internal:environmentService.activity']
+    const internal = ['internal:environmentService.create', 'internal:environmentService.connectionTarget', 'internal:environmentService.activity', 'internal:environmentService.used']
     setDeviceRuntimeHandlers(new Map([...channels, ...internal].map((method) => [method, reached])))
     const read = await pairWith(createCode({ scopes: ['read'], maxAccess: 'read' }, 'owner').code)
     const limited = await pairWith(control())

@@ -6,7 +6,8 @@ const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 // Drives the real desktop through the reference Docker recipe: create,
-// connect beside the local runtime, stub session, suspend, resume, destroy, plus a crash mid-create, a
+// connect beside the local runtime, stub session, suspend, resume, idle
+// suspend, a failed suspend, destroy, plus a crash mid-create, a
 // wrong host key, and a lost state file. Run from apps/desktop with
 // Docker up, after `pnpm build` and `node scripts/runtime/package-server.mjs`
 // in the repo root. Keep the computer awake: sleep makes the timeouts fire.
@@ -67,7 +68,7 @@ async function main() {
     executablePath: electron,
     // A window covered by others stops rendering, and clicks wait for a frame.
     args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', path.resolve(__dirname, '..')],
-    env: { ...env, PATH: `${bin}:${env.PATH}`, AGENTKEEPER_USER_DATA_DIR: userData, AGENTKEEPER_DEBUG_PORT: String(await freePort()) },
+    env: { ...env, PATH: `${bin}:${env.PATH}`, AGENTKEEPER_USER_DATA_DIR: userData, AGENTKEEPER_ENVIRONMENT_MINUTE_MS: '2000', AGENTKEEPER_DEBUG_PORT: String(await freePort()) },
     timeout: 60_000,
   })
   let passed = 0
@@ -155,8 +156,7 @@ async function main() {
     await page.locator(`[data-testid="environment-${id}"][data-state="suspended"]`).waitFor({ timeout: 60_000 })
     assert.equal(docker('inspect', '-f', '{{.State.Status}}', id), 'exited')
     assert.deepEqual([(await connection()).state, (await connection()).connection.enabled], ['disabled', false])
-    const refusedOn = await page.evaluate((r) => window.agentkeeper.runtime.setEnabled(r, true).then(() => 'on', (e) => e.message), rid)
-    assert.match(refusedOn, /not ready/)
+    assert.equal((await connection()).connection.paused, 'suspended')
     // Longer than the first retries would wait: nothing may dial the stopped machine.
     const dials = sshDials()
     assert(dials > 0, 'the counting ssh was not used')
@@ -248,6 +248,55 @@ async function main() {
     await off()
     assert.equal((await probe()).activeSessions, 0)
     pass('activity-probe', `counted 0, then 1 waiting session, then 0 after it was answered; probing left the event seq at ${after.seq}`)
+
+    // Five idle minutes are ten seconds here. The window stays open, connected, and polling throughout.
+    const setIdle = async (minutes) => {
+      if (minutes) config.environments.docker.idleSuspendMinutes = minutes
+      else delete config.environments.docker.idleSuspendMinutes
+      fs.writeFileSync(path.join(project, '.agentkeeper/project.json'), JSON.stringify(config))
+      await page.evaluate(async (p) => { const state = await window.agentkeeper.projectActions.get(p); await window.agentkeeper.projectActions.trust(p, state.hash) }, projectRef)
+    }
+    await connect()
+    const unanswered = await page.evaluate((projectPath) => window.agentkeeper.sessions.start({ projectPath, initialPrompt: 'please run approval', harnessId: 'stub', model: 'stub', permissionMode: 'ask' }), work)
+    const held = await waitFor(page, async (r) => (await window.agentkeeper.approvals.list(r, {})).find((a) => a.status === 'pending') ?? null, rid)
+    await setIdle(5)
+    await new Promise((r) => setTimeout(r, 15_000))
+    assert.deepEqual([(await settled(page, id)).state, (await connection()).state], ['ready', 'connected'])
+    await page.evaluate((approval) => window.agentkeeper.approvals.decide({ id: approval, optionId: 'allow' }), held.id)
+    await page.evaluate((s) => { location.hash = `#/sessions/${s}` }, encodeURIComponent(unanswered))
+    const answeredAt = Date.now()
+    await waitFor(page, async ({ r, wanted }) => {
+      await Promise.allSettled([window.agentkeeper.sessions.listPersisted(r), window.agentkeeper.approvals.list(r, {}), window.agentkeeper.projects.list(r)])
+      return (await window.agentkeeper.environments.list('local')).some((e) => e.id === wanted && e.state === 'suspended' && !e.operation)
+    }, { r: rid, wanted: ref }, 60_000)
+    const idleFor = Date.now() - answeredAt
+    assert(idleFor >= 9_000, `suspended after ${idleFor} ms`)
+    assert.equal(docker('inspect', '-f', '{{.State.Status}}', id), 'exited')
+    const asleep = await connection()
+    assert.deepEqual([asleep.state, asleep.connection.paused], ['disabled', 'suspended'])
+    await page.getByTestId('session-suspended').waitFor()
+    await shot(page, 'idle-suspended')
+    const quiet = sshDials()
+    await new Promise((r) => setTimeout(r, 5_000))
+    assert.equal(sshDials(), quiet)
+    assert.equal(docker('inspect', '-f', '{{.State.Status}}', id), 'exited')
+    await setIdle(null)
+    await page.getByTestId('session-resume-environment').click()
+    await connected(page, rid, 90_000)
+    await page.getByTestId('session-suspended').waitFor({ state: 'detached' })
+    pass('idle-suspend', `kept running for a waiting approval; suspended ${Math.round(idleFor / 1000)} s after it was answered with this window connected and polling; stayed off until Resume in the session`)
+
+    const recipeScript = path.join(project, '.agentkeeper/environments/docker/docker.sh')
+    const working = fs.readFileSync(recipeScript, 'utf8')
+    fs.writeFileSync(recipeScript, working.replace('case "${1:-}" in', 'case "${1:-}" in\n  suspend | destroy) echo "refused by the test" >&2; exit 1 ;;'))
+    assert.match(await page.evaluate((e) => window.agentkeeper.environments.suspend(e).then(() => 'suspended', (x) => x.message), ref), /suspend command failed/)
+    await connected(page, rid)
+    assert.equal((await destroyById(id)).environment.state, 'failed')
+    await connected(page, rid)
+    fs.writeFileSync(recipeScript, working)
+    assert.equal((await page.evaluate((e) => window.agentkeeper.environments.check(e), ref)).state, 'ready')
+    await off()
+    pass('failed-suspend', 'after a suspend and a destroy that failed, the connection came back by itself')
 
     docker('exec', '--user', 'dev', id, 'sh', '-c', 'echo x > ~/work/unsaved.txt')
     await openSettings(page)

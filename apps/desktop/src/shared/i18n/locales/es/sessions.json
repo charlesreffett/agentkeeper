@@ -43,6 +43,7 @@
     "waitingCount": "{count} en espera"
   },
   "live": {
+    "suspended": "{machine} está suspendido. Ves el último estado conocido de esta sesión. Reanuda el entorno para continuar.",
     "noRepository": "Sin repositorio",
     "noRepositoryAttached": "Ningún repositorio adjunto",
     "sourceHarnessUnknown": "El entorno de ejecución de la fuente es desconocido.",

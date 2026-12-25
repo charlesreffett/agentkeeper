@@ -70,6 +70,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'internal:environmentService.activity',
   'internal:environmentService.connectionTarget',
   'internal:environmentService.create',
+  'internal:environmentService.used',
   'internal:pluginStore.clearDevPluginRegistry',
   'internal:pluginStore.pruneLegacyBundledPlugins',
   'internal:pluginStore.registryDelete',

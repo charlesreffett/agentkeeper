@@ -6,6 +6,7 @@ import { flush as flushCostLedger, init as initCostLedger } from '../cost-ledger
 import { runLegacyImport } from '../db/legacy-import'
 import { pruneOrphanedDrafts } from '../drafts'
 import * as environmentModule from '../environments'
+import { noteUse } from '../environments/last-use'
 import { runtimeActivity } from '../environments/runtime-activity'
 import { harnessRegistry, initHarnessDefault } from '../harness'
 import { initializeHarnessUpdates } from '../harness-updates'
@@ -35,6 +36,7 @@ import { startRuntimeServices } from './handlers'
 import * as plugins from './plugin-service'
 import { runtimeWorkItemRegistry } from './work-items-proxy'
 
+export { countUse, noteUse, noteUseOfEvent } from '../environments/last-use'
 export { createRuntimeHandlers } from './handlers'
 export { sqliteEventStore } from './event-store'
 export { buildRuntimeSnapshot } from './snapshot'
@@ -50,7 +52,7 @@ export function exposedModules(): ModuleTable {
     pluginStore,
     plugins,
     clientFacade,
-    environmentService: { create: environmentModule.create, connectionTarget: environmentModule.connectionTarget, activity: runtimeActivity },
+    environmentService: { create: environmentModule.create, connectionTarget: environmentModule.connectionTarget, activity: runtimeActivity, used: noteUse },
   }
 }
 

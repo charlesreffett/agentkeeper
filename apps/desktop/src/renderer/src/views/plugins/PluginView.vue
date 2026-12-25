@@ -421,7 +421,7 @@ watch([pluginId, pluginPath, runtimeId], ([nextId, , nextMachine], [previousId, 
     <label v-if="machineChoices.length" class="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
       {{ t('plugins.view.machine') }}
       <select :value="runtimeId" data-testid="plugin-machine" class="rounded-md border border-input bg-background px-2 py-1 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" @change="chooseMachine">
-        <option v-for="id in machineChoices" :key="id" :value="id">{{ runtimes.isOffline(id) ? t('shell.machine.offline', { machine: runtimes.labelOf(id) }) : runtimes.labelOf(id) }}</option>
+        <option v-for="id in machineChoices" :key="id" :value="id">{{ runtimes.describe(id) }}</option>
       </select>
     </label>
     <div v-if="loading" class="min-h-0 flex-1 grid place-items-center text-sm text-muted-foreground">{{ t('plugins.view.loading') }}</div>
