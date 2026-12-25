@@ -1,4 +1,5 @@
 import os from 'node:os'
+import path from 'node:path'
 
 // The desktop starts the runtime with these; a standalone agentkeeperd will
 // read the same names.
@@ -43,6 +44,8 @@ export interface DaemonConfig {
   eventBuffer: number | null
   socketPath: string | null
   profile: string
+  /** Root of the packaged install this process runs from. */
+  install: string | null
   labMethods: boolean
   protocolOverride: number | null
 }
@@ -61,6 +64,7 @@ export function readDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
     eventBuffer: Number.isInteger(buffer) && buffer > 0 ? buffer : null,
     socketPath: env[RUNTIME_ENV.socketPath] || null,
     profile: env[RUNTIME_ENV.profile] || 'default',
+    install: env['AGENTKEEPERD_BIN'] ? path.dirname(path.dirname(env['AGENTKEEPERD_BIN'])) : null,
     labMethods: env[RUNTIME_ENV.labMethods] === '1',
     protocolOverride: Number.isInteger(Number(env[RUNTIME_ENV.protocolOverride])) && env[RUNTIME_ENV.protocolOverride] ? Number(env[RUNTIME_ENV.protocolOverride]) : null,
   }

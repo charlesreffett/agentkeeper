@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { dialStdioBridge, PROTOCOL_VERSION, RuntimeClient } from '@agentkeeper/runtime'
+import { CLI_CLIENT, dialStdioBridge, PROTOCOL_VERSION, RuntimeClient } from '@agentkeeper/runtime'
 import { t } from '../translate'
 import { LOCAL_RUNTIME_ID } from '../../shared/runtime-identity'
 import { internalMethod } from '../../shared/runtime-protocol'
@@ -186,15 +186,15 @@ export class SshEnvironmentRemote implements EnvironmentRemote {
   async activity(id: string, ssh: EnvironmentSsh, remoteCommand: string): Promise<RemoteActivity> {
     const profile = ssh.profile ? ` --profile ${ssh.profile}` : ''
     const result = await this.run(id, ssh, { remoteCommand: `${remoteCommand} status --json${profile}`, timeoutMs: 30_000 })
-    const status = lastJson<{ running?: boolean; seq?: number; clients?: unknown[] }>(result.stdout)
+    const status = lastJson<{ running?: boolean; seq?: number; clients?: Array<{ name?: string }> }>(result.stdout)
     if (!status || typeof status.running !== 'boolean') throw new Error(result.stderr || `exit ${result.code}`) // i18n-ignore: not user-facing
     if (!status.running) return { running: false, activeSessions: 0, clients: 0, seq: 0 }
     const { activeSessions, devices } = await this.runtimeActivity(id, ssh, remoteCommand)
     return {
       running: true,
       activeSessions,
-      // `status` counts its own connection, but not paired devices.
-      clients: Math.max((status.clients?.length ?? 1) - 1, 0) + devices,
+      // Only older versions list the connection of `status` itself; none count paired devices.
+      clients: (status.clients ?? []).filter((client) => client.name !== CLI_CLIENT).length + devices,
       seq: status.seq ?? 0,
     }
   }

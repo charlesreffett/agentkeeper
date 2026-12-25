@@ -12,6 +12,7 @@
 //
 // Usage: node scripts/runtime/package-server.mjs [--arch arm64|x64] [--platform linux|darwin] [--skip-build] [--out dist/runtime]
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { builtinModules } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -141,5 +142,7 @@ if (platform === 'darwin') run(path.join(stage, 'bin', 'agentkeeperd'), ['servic
 fs.mkdirSync(outDir, { recursive: true })
 const tarball = path.join(outDir, `${name}-${platform}-${arch}.tar.gz`)
 run('tar', ['-czf', tarball, '-C', stageRoot, name])
+// `agentkeeperd upgrade` checks this file when it sits next to the tarball.
+fs.writeFileSync(`${tarball}.sha256`, `${createHash('sha256').update(fs.readFileSync(tarball)).digest('hex')}  ${path.basename(tarball)}\n`)
 fs.rmSync(stageRoot, { recursive: true, force: true })
 console.log(`\n${tarball} (${(fs.statSync(tarball).size / 1024 / 1024).toFixed(1)} MB)`)

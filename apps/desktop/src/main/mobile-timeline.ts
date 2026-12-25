@@ -92,6 +92,15 @@ export function isSubagentProse(message: unknown): boolean {
   return !Array.isArray(content) || !content.some((block) => block?.type === 'tool_use' || block?.type === 'tool_result')
 }
 
+/** What the phone adds to a live message: text to read aloud, and a label for a
+ *  tool call, which carries no prose of its own. */
+export function liveExtras(t: Translate, message: unknown): { speakable: string[]; activity: string | null } {
+  const m = message as { type?: unknown; parent_tool_use_id?: unknown; message?: { content?: unknown } } | null
+  const content = m?.message?.content
+  const spoken = m?.type === 'assistant' && !m.parent_tool_use_id && Array.isArray(content)
+  return { speakable: spoken ? speakable({ kind: 'assistant', content }) : [], activity: liveActivityLabel(t, message) }
+}
+
 /** Present-tense label for the newest tool call in a live SDK message, or null
  *  when the message carries none. */
 export function liveActivityLabel(t: Translate, message: unknown): string | null {

@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Pencil, Plus, RefreshCw, X } from '@/components/icons/app-icons'
 import { useRuntimeConnections } from '@/composables/useRuntimes'
+import { ipcErrorMessage } from '@/lib/ipcError'
+import { runtimeFailureText } from '@/lib/runtimeFailure'
 import { useRuntimesStore } from '@/stores/runtimes'
 import type { RuntimeInfo } from '@shared/ipc-contract'
 import type { RuntimeId } from '@shared/runtime-identity'
@@ -45,16 +47,12 @@ async function submit() {
     await save.mutateAsync({ id, input })
     form.value = null
   } catch (error) {
-    formError.value = message(error)
+    formError.value = ipcErrorMessage(error)
   }
 }
 
-function message(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-}
-
 async function run(action: Promise<unknown>) {
-  try { await action } catch (error) { toast.error(message(error)) }
+  try { await action } catch (error) { toast.error(ipcErrorMessage(error)) }
 }
 
 function removeRuntime(runtime: RuntimeInfo) {
@@ -95,10 +93,18 @@ const dotClass = (runtime: RuntimeInfo) =>
           <p class="mt-0.5 text-xs text-muted-foreground" role="status">
             {{ stateLabel(runtime) }}<template v-if="runtime.runtime"> · {{ t('settings.runtime.details', { owner: runtime.runtime.owner, host: runtime.runtime.host, profile: runtime.runtime.profile, version: runtime.runtime.version }) }}</template>
           </p>
+          <p v-if="runtime.failure" class="mt-1 text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(runtime.failure) }}</p>
           <p v-if="runtime.error && runtime.state !== 'connected'" class="mt-1 break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ runtime.error }}</p>
+          <div v-if="runtime.outdated" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
+            <p class="font-medium">{{ t('settings.runtime.outdatedTitle', { label: runtime.label }) }}</p>
+            <p>
+              {{ t('settings.runtime.outdatedDetail', { version: runtime.runtime?.version ?? '?', app: runtime.outdated.appVersion }) }}
+              <template v-if="runtime.outdated.missing">{{ t('settings.runtime.outdatedMissing', { count: runtime.outdated.missing.length }) }}</template>
+            </p>
+          </div>
         </div>
         <div v-if="runtime.connection" class="flex shrink-0 items-center gap-1">
-          <Button v-if="runtime.state === 'failed' || runtime.state === 'reconnecting'" size="icon" variant="ghost" class="size-7" data-testid="runtime-reconnect" :title="t('settings.runtime.reconnect')" :aria-label="t('settings.runtime.reconnect')" @click="run(reconnect.mutateAsync(runtime.id))"><RefreshCw class="size-3.5" /></Button>
+          <Button v-if="runtime.state === 'failed' || runtime.state === 'reconnecting'" size="icon" variant="ghost" class="size-7" data-testid="runtime-retry" :title="t('settings.runtime.retry')" :aria-label="t('settings.runtime.retry')" @click="run(reconnect.mutateAsync(runtime.id))"><RefreshCw class="size-3.5" /></Button>
           <Button size="icon" variant="ghost" class="size-7" data-testid="runtime-edit" :title="t('settings.runtime.edit', { label: runtime.label })" :aria-label="t('settings.runtime.edit', { label: runtime.label })" @click="edit(runtime)"><Pencil class="size-3.5" /></Button>
           <Button size="icon" variant="ghost" class="size-7 hover:text-destructive" data-testid="runtime-remove" :title="t('settings.runtime.remove', { label: runtime.label })" :aria-label="t('settings.runtime.remove', { label: runtime.label })" @click="removeRuntime(runtime)"><X class="size-3.5" /></Button>
           <Switch class="ml-1" data-testid="runtime-enabled" :model-value="runtime.connection.enabled" :aria-label="t('settings.runtime.enabled', { label: runtime.label })" @update:model-value="(enabled: boolean) => run(setEnabled.mutateAsync({ id: runtime.id, enabled }))" />

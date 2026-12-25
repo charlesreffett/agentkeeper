@@ -7,7 +7,7 @@ import { runtimePaths } from '../runtime/environment'
 import type { RuntimeConnections } from '../runtime-connections'
 import type { CreateEnvironmentInput, EnvironmentInfo } from '../../shared/environments'
 import { IPC_CHANNELS, type RuntimeInfo, type SshConnectionInput } from '../../shared/ipc-contract'
-import { parseRef, type RuntimeId, type RuntimeRef } from '../../shared/runtime-identity'
+import { parseRef, runtimeRef, type RuntimeId, type RuntimeRef } from '../../shared/runtime-identity'
 import { environmentConnection } from './connection'
 import { ensureLoginKey, environmentsDir, pinHostKey, pinnedHostKey } from './ssh'
 
@@ -34,19 +34,27 @@ export async function prepareEnvironmentConnection(ref: RuntimeRef): Promise<Ssh
   return environmentConnection(target, runtimeId)
 }
 
-type Connections = Pick<RuntimeConnections, 'list' | 'setEnabled' | 'remove' | 'connectEnvironment' | 'stateOf'>
+type Connections = Pick<RuntimeConnections, 'list' | 'setEnabled' | 'reconnect' | 'remove' | 'connectEnvironment' | 'stateOf'>
 
 export async function connectEnvironment(runtimes: Connections, ref: RuntimeRef): Promise<RuntimeInfo> {
   return runtimes.connectEnvironment(await prepareEnvironmentConnection(ref))
 }
 
-/** Turning an environment back on asks its manager first: it may be suspended, or have a new address. */
-export async function setRuntimeEnabled(runtimes: Connections, runtimeId: RuntimeId, enabled: boolean): Promise<RuntimeInfo> {
+/** The environment behind a connection, when its manager can be asked: it may be suspended, or have a new address. */
+function managedEnvironment(runtimes: Connections, runtimeId: RuntimeId): RuntimeRef | null {
   const environment = runtimes.list().find(({ id }) => id === runtimeId)?.connection?.environment
-  if (enabled && environment && runtimes.stateOf(environment.managedBy) === 'connected') {
-    return connectEnvironment(runtimes, `${environment.managedBy}~${environment.id}`)
-  }
-  return runtimes.setEnabled(runtimeId, enabled)
+  return environment && runtimes.stateOf(environment.managedBy) === 'connected' ? runtimeRef(environment.managedBy, environment.id) : null
+}
+
+export async function setRuntimeEnabled(runtimes: Connections, runtimeId: RuntimeId, enabled: boolean): Promise<RuntimeInfo> {
+  const environment = enabled ? managedEnvironment(runtimes, runtimeId) : null
+  return environment ? connectEnvironment(runtimes, environment) : runtimes.setEnabled(runtimeId, enabled)
+}
+
+export async function retryRuntime(runtimes: Connections, runtimeId: RuntimeId): Promise<void> {
+  const environment = managedEnvironment(runtimes, runtimeId)
+  if (environment) await connectEnvironment(runtimes, environment)
+  else await runtimes.reconnect(runtimeId)
 }
 
 /**

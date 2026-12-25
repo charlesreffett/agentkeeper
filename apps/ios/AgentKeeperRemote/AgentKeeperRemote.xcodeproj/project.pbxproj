@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		7A9FC900303CFDA5006E71D0 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7A9FC8FF303CFDA5006E71D0 /* AppIcon.icon */; };
 		BF100001000000000000001A /* AgentKeeperRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200001000000000000001A /* AgentKeeperRemoteApp.swift */; };
-		BF100002000000000000001A /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200002000000000000001A /* AppConfig.swift */; };
+		BF100002000000000000001A /* RuntimeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200002000000000000001A /* RuntimeStore.swift */; };
 		BF1000F1000000000000001A /* PairingLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2000F1000000000000001A /* PairingLink.swift */; };
 		BF100003000000000000001A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200003000000000000001A /* ContentView.swift */; };
 		BF100004000000000000001A /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200004000000000000001A /* APIClient.swift */; };
@@ -29,12 +29,44 @@
 		BF10000C000000000000001A /* NewSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000E000000000000001A /* NewSessionView.swift */; };
 		BF10000D000000000000001A /* OptionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000F000000000000001A /* OptionsStore.swift */; };
 		BF10000E000000000000001A /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200010000000000000001A /* DraftStore.swift */; };
+		BFD00102000000000000001A /* DeviceAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00101000000000000001A /* DeviceAccess.swift */; };
+		BFD00104000000000000001A /* SavedRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00103000000000000001A /* SavedRuntime.swift */; };
+		BFD00106000000000000001A /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00105000000000000001A /* SecretStore.swift */; };
+		BFD00108000000000000001A /* DeviceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00107000000000000001A /* DeviceProtocol.swift */; };
+		BFD0010A000000000000001A /* DeviceKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00109000000000000001A /* DeviceKey.swift */; };
+		BFD0010C000000000000001A /* DeviceSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE0010B000000000000001A /* DeviceSocket.swift */; };
+		BFD0010E000000000000001A /* DeviceConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE0010D000000000000001A /* DeviceConnection.swift */; };
+		BFD00110000000000000001A /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE0010F000000000000001A /* PairingView.swift */; };
+		BFD00112000000000000001A /* PairingLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00111000000000000001A /* PairingLinkTests.swift */; };
+		BFD00114000000000000001A /* DeviceProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00113000000000000001A /* DeviceProtocolTests.swift */; };
+		BFD00116000000000000001A /* DeviceConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00115000000000000001A /* DeviceConnectionTests.swift */; };
+		BFD00118000000000000001A /* RuntimeStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00117000000000000001A /* RuntimeStoreTests.swift */; };
+		BFD0011A000000000000001A /* SessionEventTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00119000000000000001A /* SessionEventTests.swift */; };
+		BFD0011C000000000000001A /* FakeRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE0011B000000000000001A /* FakeRuntime.swift */; };
+		BFD00127000000000000001A /* PairingE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00126000000000000001A /* PairingE2ETests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BF700121000000000000001A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BF600001000000000000001A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BF500001000000000000001A;
+			remoteInfo = AgentKeeperRemote;
+		};
+		BF70012C000000000000001A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BF600001000000000000001A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BF500001000000000000001A;
+			remoteInfo = AgentKeeperRemote;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		7A9FC8FF303CFDA5006E71D0 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		BF200001000000000000001A /* AgentKeeperRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentKeeperRemoteApp.swift; sourceTree = "<group>"; };
-		BF200002000000000000001A /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
+		BF200002000000000000001A /* RuntimeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeStore.swift; sourceTree = "<group>"; };
 		BF2000F1000000000000001A /* PairingLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingLink.swift; sourceTree = "<group>"; };
 		BF200003000000000000001A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		BF200004000000000000001A /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
@@ -56,6 +88,23 @@
 		BF20000E000000000000001A /* NewSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSessionView.swift; sourceTree = "<group>"; };
 		BF20000F000000000000001A /* OptionsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionsStore.swift; sourceTree = "<group>"; };
 		BF200010000000000000001A /* DraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftStore.swift; sourceTree = "<group>"; };
+		BFE00101000000000000001A /* DeviceAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAccess.swift; sourceTree = "<group>"; };
+		BFE00103000000000000001A /* SavedRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedRuntime.swift; sourceTree = "<group>"; };
+		BFE00105000000000000001A /* SecretStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretStore.swift; sourceTree = "<group>"; };
+		BFE00107000000000000001A /* DeviceProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceProtocol.swift; sourceTree = "<group>"; };
+		BFE00109000000000000001A /* DeviceKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceKey.swift; sourceTree = "<group>"; };
+		BFE0010B000000000000001A /* DeviceSocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSocket.swift; sourceTree = "<group>"; };
+		BFE0010D000000000000001A /* DeviceConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnection.swift; sourceTree = "<group>"; };
+		BFE0010F000000000000001A /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
+		BFE00111000000000000001A /* PairingLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingLinkTests.swift; sourceTree = "<group>"; };
+		BFE00113000000000000001A /* DeviceProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceProtocolTests.swift; sourceTree = "<group>"; };
+		BFE00115000000000000001A /* DeviceConnectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnectionTests.swift; sourceTree = "<group>"; };
+		BFE00117000000000000001A /* RuntimeStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeStoreTests.swift; sourceTree = "<group>"; };
+		BFE00119000000000000001A /* SessionEventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionEventTests.swift; sourceTree = "<group>"; };
+		BFE0011B000000000000001A /* FakeRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeRuntime.swift; sourceTree = "<group>"; };
+		BFE0011D000000000000001A /* AgentKeeperRemoteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgentKeeperRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BFE00126000000000000001A /* PairingE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingE2ETests.swift; sourceTree = "<group>"; };
+		BFE00128000000000000001A /* AgentKeeperRemoteUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgentKeeperRemoteUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,6 +116,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BF300120000000000000001A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BF30012B000000000000001A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -74,6 +137,8 @@
 			isa = PBXGroup;
 			children = (
 				BF400003000000000000001A /* AgentKeeperRemote */,
+				BF40011E000000000000001A /* AgentKeeperRemoteTests */,
+				BF400129000000000000001A /* AgentKeeperRemoteUITests */,
 				BF400006000000000000001A /* Frameworks */,
 				BF400002000000000000001A /* Products */,
 			);
@@ -83,6 +148,8 @@
 			isa = PBXGroup;
 			children = (
 				BF20000A000000000000001A /* AgentKeeperRemote.app */,
+				BFE00128000000000000001A /* AgentKeeperRemoteUITests.xctest */,
+				BFE0011D000000000000001A /* AgentKeeperRemoteTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -103,9 +170,12 @@
 			isa = PBXGroup;
 			children = (
 				BF200001000000000000001A /* AgentKeeperRemoteApp.swift */,
-				BF200002000000000000001A /* AppConfig.swift */,
+				BF200002000000000000001A /* RuntimeStore.swift */,
 				BF2000F1000000000000001A /* PairingLink.swift */,
 				BF200003000000000000001A /* ContentView.swift */,
+				BFE00105000000000000001A /* SecretStore.swift */,
+				BFE00103000000000000001A /* SavedRuntime.swift */,
+				BFE00101000000000000001A /* DeviceAccess.swift */,
 				BF20000F000000000000001A /* OptionsStore.swift */,
 				BF200023000000000000001A /* HarnessUpdatesStore.swift */,
 				BF200010000000000000001A /* DraftStore.swift */,
@@ -119,6 +189,10 @@
 				BF200004000000000000001A /* APIClient.swift */,
 				BF2000F0000000000000001A /* RemoteSession.swift */,
 				BF200005000000000000001A /* WebSocketClient.swift */,
+				BFE0010D000000000000001A /* DeviceConnection.swift */,
+				BFE0010B000000000000001A /* DeviceSocket.swift */,
+				BFE00109000000000000001A /* DeviceKey.swift */,
+				BFE00107000000000000001A /* DeviceProtocol.swift */,
 				BF200006000000000000001A /* Models.swift */,
 			);
 			path = Network;
@@ -137,6 +211,7 @@
 			children = (
 				BF20000B000000000000001A /* SetupView.swift */,
 				BF2000F2000000000000001A /* QRScannerView.swift */,
+				BFE0010F000000000000001A /* PairingView.swift */,
 				BF20000C000000000000001A /* SessionsListView.swift */,
 				BF200020000000000000001A /* UsageView.swift */,
 				BF200021000000000000001A /* PlanProgressView.swift */,
@@ -146,6 +221,27 @@
 				BF20000E000000000000001A /* NewSessionView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		BF40011E000000000000001A /* AgentKeeperRemoteTests */ = {
+			isa = PBXGroup;
+			children = (
+				BFE00111000000000000001A /* PairingLinkTests.swift */,
+				BFE00113000000000000001A /* DeviceProtocolTests.swift */,
+				BFE00115000000000000001A /* DeviceConnectionTests.swift */,
+				BFE00117000000000000001A /* RuntimeStoreTests.swift */,
+				BFE00119000000000000001A /* SessionEventTests.swift */,
+				BFE0011B000000000000001A /* FakeRuntime.swift */,
+			);
+			path = AgentKeeperRemoteTests;
+			sourceTree = "<group>";
+		};
+		BF400129000000000000001A /* AgentKeeperRemoteUITests */ = {
+			isa = PBXGroup;
+			children = (
+				BFE00126000000000000001A /* PairingE2ETests.swift */,
+			);
+			path = AgentKeeperRemoteUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -167,6 +263,40 @@
 			productName = AgentKeeperRemote;
 			productReference = BF20000A000000000000001A /* AgentKeeperRemote.app */;
 			productType = "com.apple.product-type.application";
+		};
+		BF500002000000000000001A /* AgentKeeperRemoteTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BFC00123000000000000001A /* Build configuration list for PBXNativeTarget "AgentKeeperRemoteTests" */;
+			buildPhases = (
+				BF80011F000000000000001A /* Sources */,
+				BF300120000000000000001A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BFA00122000000000000001A /* PBXTargetDependency */,
+			);
+			name = AgentKeeperRemoteTests;
+			productName = AgentKeeperRemoteTests;
+			productReference = BFE0011D000000000000001A /* AgentKeeperRemoteTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		BF500003000000000000001A /* AgentKeeperRemoteUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BFC0012E000000000000001A /* Build configuration list for PBXNativeTarget "AgentKeeperRemoteUITests" */;
+			buildPhases = (
+				BF80012A000000000000001A /* Sources */,
+				BF30012B000000000000001A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BFA0012D000000000000001A /* PBXTargetDependency */,
+			);
+			name = AgentKeeperRemoteUITests;
+			productName = AgentKeeperRemoteUITests;
+			productReference = BFE00128000000000000001A /* AgentKeeperRemoteUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -197,6 +327,8 @@
 			projectRoot = "";
 			targets = (
 				BF500001000000000000001A /* AgentKeeperRemote */,
+				BF500003000000000000001A /* AgentKeeperRemoteUITests */,
+				BF500002000000000000001A /* AgentKeeperRemoteTests */,
 			);
 		};
 /* End PBXProject section */
@@ -218,7 +350,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BF100001000000000000001A /* AgentKeeperRemoteApp.swift in Sources */,
-				BF100002000000000000001A /* AppConfig.swift in Sources */,
+				BF100002000000000000001A /* RuntimeStore.swift in Sources */,
 				BF1000F1000000000000001A /* PairingLink.swift in Sources */,
 				BF100003000000000000001A /* ContentView.swift in Sources */,
 				BF100004000000000000001A /* APIClient.swift in Sources */,
@@ -237,10 +369,52 @@
 				BF10000C000000000000001A /* NewSessionView.swift in Sources */,
 				BF10000D000000000000001A /* OptionsStore.swift in Sources */,
 				BF10000E000000000000001A /* DraftStore.swift in Sources */,
+				BFD00110000000000000001A /* PairingView.swift in Sources */,
+				BFD0010E000000000000001A /* DeviceConnection.swift in Sources */,
+				BFD0010C000000000000001A /* DeviceSocket.swift in Sources */,
+				BFD0010A000000000000001A /* DeviceKey.swift in Sources */,
+				BFD00108000000000000001A /* DeviceProtocol.swift in Sources */,
+				BFD00106000000000000001A /* SecretStore.swift in Sources */,
+				BFD00104000000000000001A /* SavedRuntime.swift in Sources */,
+				BFD00102000000000000001A /* DeviceAccess.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BF80011F000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BFD00112000000000000001A /* PairingLinkTests.swift in Sources */,
+				BFD00114000000000000001A /* DeviceProtocolTests.swift in Sources */,
+				BFD00116000000000000001A /* DeviceConnectionTests.swift in Sources */,
+				BFD00118000000000000001A /* RuntimeStoreTests.swift in Sources */,
+				BFD0011A000000000000001A /* SessionEventTests.swift in Sources */,
+				BFD0011C000000000000001A /* FakeRuntime.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BF80012A000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BFD00127000000000000001A /* PairingE2ETests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BFA00122000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BF500001000000000000001A /* AgentKeeperRemote */;
+			targetProxy = BF700121000000000000001A /* PBXContainerItemProxy */;
+		};
+		BFA0012D000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BF500001000000000000001A /* AgentKeeperRemote */;
+			targetProxy = BF70012C000000000000001A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		BF900001000000000000001A /* Debug */ = {
@@ -409,6 +583,68 @@
 			};
 			name = Release;
 		};
+		BFF00124000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AgentKeeperRemote.app/AgentKeeperRemote";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = SVLC6QDF7V;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.agentkeeper.remote.AgentKeeperRemoteTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BFF00125000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AgentKeeperRemote.app/AgentKeeperRemote";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = SVLC6QDF7V;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.agentkeeper.remote.AgentKeeperRemoteTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		BFF0012F000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				TEST_TARGET_NAME = AgentKeeperRemote;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = SVLC6QDF7V;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.agentkeeper.remote.AgentKeeperRemoteUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BFF00130000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				TEST_TARGET_NAME = AgentKeeperRemote;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = SVLC6QDF7V;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.agentkeeper.remote.AgentKeeperRemoteUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -426,6 +662,24 @@
 			buildConfigurations = (
 				BF900003000000000000001A /* Debug */,
 				BF900004000000000000001A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BFC00123000000000000001A /* Build configuration list for PBXNativeTarget "AgentKeeperRemoteTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BFF00124000000000000001A /* Debug */,
+				BFF00125000000000000001A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BFC0012E000000000000001A /* Build configuration list for PBXNativeTarget "AgentKeeperRemoteUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BFF0012F000000000000001A /* Debug */,
+				BFF00130000000000000001A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

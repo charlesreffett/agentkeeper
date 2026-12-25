@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct UsageView: View {
-    @ObservedObject var config: AppConfig
+    let client: APIClient
 
     @State private var limits: [UsageLimitsEntry] = []
     @State private var summary: UsageSummary? = nil
@@ -10,7 +10,6 @@ struct UsageView: View {
     @State private var error: String? = nil
     @State private var isLoading = false
 
-    private var client: APIClient { APIClient(config: config) }
 
     private static let ranges: [(Int, String)] = [(1, "24h"), (7, "7 days"), (30, "30 days")]
     private static let groupings: [(String, String)] = [("model", "Model"), ("harness", "Harness"), ("project", "Project")]

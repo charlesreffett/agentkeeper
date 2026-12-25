@@ -9,16 +9,16 @@
 #   lab.sh ssh USER [--systemd] [CMD]   ssh in as alice, bob, carol, or erin
 #   lab.sh status                       show containers and per-user runtimes
 #
-# AGENTKEEPER_LAB_NAME and AGENTKEEPER_LAB_PORT run a second lab beside the
-# default one, with its own container, image tag, port, and state folder
-# (.state-<name>).
-#
 # --real builds without the stub harness, for real Claude/Codex logins.
+# A second lab next to the default one: AGENTKEEPER_LAB_NAME=mine AGENTKEEPER_LAB_PORT=2300
+# names the containers and images mine / mine-systemd and uses ports 2300 and 2301.
 set -euo pipefail
 LAB_DIR=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$LAB_DIR/../.." && pwd)
+BASE_NAME=${AGENTKEEPER_LAB_NAME:-agentkeeper-lab}
+BASE_PORT=${AGENTKEEPER_LAB_PORT:-2222}
 STATE="$LAB_DIR/.state"
-[ -z "${AGENTKEEPER_LAB_NAME:-}" ] || STATE="$LAB_DIR/.state-$AGENTKEEPER_LAB_NAME"
+if [ "$BASE_NAME" != agentkeeper-lab ]; then STATE="$LAB_DIR/.state-$BASE_NAME"; fi
 mkdir -p "$STATE"
 
 systemd=0; real=0; args=()
@@ -32,12 +32,8 @@ done
 set -- "${args[@]+"${args[@]}"}"
 command=${1:-help}; shift || true
 
-if [ "$systemd" = 1 ]; then NAME=agentkeeper-lab-systemd; PORT=2223; IMAGE=agentkeeper-lab:systemd; PREFIX=lab-sd
-else NAME=agentkeeper-lab; PORT=2222; IMAGE=agentkeeper-lab:plain; PREFIX=lab; fi
-[ -z "${AGENTKEEPER_LAB_NAME:-}" ] || { NAME=$AGENTKEEPER_LAB_NAME; IMAGE="$NAME:${IMAGE##*:}"; }
-PORT=${AGENTKEEPER_LAB_PORT:-$PORT}
-plain_port=2222; systemd_port=2223
-if [ "$systemd" = 1 ]; then systemd_port=$PORT; else plain_port=$PORT; fi
+if [ "$systemd" = 1 ]; then NAME=$BASE_NAME-systemd; PORT=$((BASE_PORT + 1)); IMAGE=$BASE_NAME:systemd; PREFIX=lab-sd
+else NAME=$BASE_NAME; PORT=$BASE_PORT; IMAGE=$BASE_NAME:plain; PREFIX=lab; fi
 
 ensure_key() {
   if [ ! -f "$STATE/id_ed25519" ]; then
@@ -58,10 +54,10 @@ Host lab-erin lab-sd-erin
   User erin
 # ssh takes the first value it finds, so the systemd lab's port comes first.
 Host lab-sd-*
-  Port $systemd_port
+  Port $((BASE_PORT + 1))
 Host lab-*
   HostName 127.0.0.1
-  Port $plain_port
+  Port $BASE_PORT
   IdentityFile $STATE/id_ed25519
   IdentitiesOnly yes
   UserKnownHostsFile $STATE/known_hosts
@@ -76,10 +72,14 @@ case "$command" in
     arch=$(uname -m); case "$arch" in arm64|aarch64) arch=arm64 ;; *) arch=x64 ;; esac
     tarball=$(ls -t "$ROOT"/dist/runtime/agentkeeperd-*-linux-"$arch".tar.gz 2>/dev/null | head -1 || true)
     if [ -z "$tarball" ]; then echo "No tarball; run: node scripts/runtime/package-server.mjs --arch $arch" >&2; exit 1; fi
-    cp "$tarball" "$LAB_DIR/image/agentkeeperd.tar.gz"
+    # A private copy of the build context, so two builds can run at once.
+    context=$(mktemp -d); trap 'rm -rf "$context"' EXIT
+    cp "$LAB_DIR"/image/* "$context/"
+    cp "$tarball" "$context/agentkeeperd.tar.gz"
+    # carol unpacks it herself, whatever umask built it.
+    chmod 644 "$context/agentkeeperd.tar.gz"
     base=debian:bookworm-slim; [ "$systemd" = 1 ] && base=debian:bookworm
-    docker build -t "$IMAGE" --build-arg BASE=$base --build-arg SYSTEMD=$systemd --build-arg STUB=$((1 - real)) "$LAB_DIR/image"
-    rm -f "$LAB_DIR/image/agentkeeperd.tar.gz"
+    docker build -t "$IMAGE" --build-arg BASE=$base --build-arg SYSTEMD=$systemd --build-arg STUB=$((1 - real)) "$context"
     echo "built $IMAGE from $(basename "$tarball")"
     ;;
   start)
@@ -122,12 +122,12 @@ case "$command" in
     exec ssh -F "$STATE/ssh_config" -o BatchMode=no "$PREFIX-$user" "$@"
     ;;
   status)
-    docker ps --filter "name=$NAME" --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
+    docker ps --filter "name=$BASE_NAME" --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
     for user in alice bob carol erin; do
       echo "== $user"; ssh -F "$STATE/ssh_config" "$PREFIX-$user" 'agentkeeperd status' 2>&1 | sed 's/^/   /' || true
     done
     ;;
   *)
-    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 esac

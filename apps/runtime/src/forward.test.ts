@@ -3,9 +3,10 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import readline from 'node:readline'
 import type { Duplex } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import { RuntimeClient } from './client'
+import { RuntimeClient, type RuntimeClientOptions } from './client'
 import { EventLog } from './event-log'
 import { loopbackAddresses, PortForwarder } from './forward'
 import { RuntimeServer } from './server'
@@ -38,7 +39,22 @@ async function listen(onConnection: (socket: net.Socket) => void, host = '127.0.
   return { port: (server.address() as net.AddressInfo).port, sockets }
 }
 
-async function connected() {
+interface Link { answersStatus: boolean; muted: boolean }
+
+/** Sits between client and server, so a test can lose one kind of answer or all of them. */
+async function relay(target: string, socketPath: string, link: Link): Promise<void> {
+  const server = net.createServer((client) => {
+    const upstream = net.connect(target)
+    client.on('error', () => {}).on('close', () => upstream.destroy())
+    upstream.on('error', () => {}).on('close', () => client.destroy())
+    readline.createInterface({ input: client }).on('line', (line) => { if (link.answersStatus || !line.includes('"runtime.status"')) upstream.write(`${line}\n`) })
+    upstream.on('data', (chunk) => { if (!link.muted) client.write(chunk) })
+  })
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+  cleanup.push(() => { server.close() })
+}
+
+async function connected(options: Partial<RuntimeClientOptions> = {}, link?: Link) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ak-fw-'))
   cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }))
   const socketPath = runtimeSocketPath(dir)
@@ -47,9 +63,11 @@ async function connected() {
   })
   await server.listen(socketPath)
   cleanup.push(() => server.close())
+  const clientPath = link ? `${socketPath}.r` : socketPath
+  if (link) await relay(socketPath, clientPath, link)
   const client = new RuntimeClient({
-    endpoint: () => ({ socketPath, token: 'secret' }), client: { name: 'test', capabilities: [] }, topics: [], onEvent: () => {}, onSnapshot: () => {},
-    backoff: { initialMs: 10, maxMs: 20 },
+    endpoint: () => ({ socketPath: clientPath, token: 'secret' }), client: { name: 'test', capabilities: [] }, topics: [], onEvent: () => {}, onSnapshot: () => {},
+    backoff: { initialMs: 10, maxMs: 20 }, ...options,
   })
   await client.start()
   cleanup.push(() => client.stop())
@@ -161,12 +179,48 @@ describe('port forwarding', () => {
     const stream = await forwarder.connect(port)
     await until(() => sockets.size === 1)
     client.reconnectNow()
-    await until(() => stream.destroyed && sockets.size === 0)
+    expect(stream.destroyed).toBe(true)
     await expect(forwarder.connect(port)).rejects.toThrow('not connected')
+    await until(() => sockets.size === 0)
     await until(() => client.state === 'connected')
     const again = await forwarder.connect(port)
     again.end('hello')
     expect((await collect(again)).toString()).toBe('hello')
+  })
+
+  it('resets streams when a silent connection is given up, and forwards on the next one', async () => {
+    const { port, sockets } = await listen((socket) => socket.pipe(socket))
+    const link = { answersStatus: true, muted: false }
+    const { client, forwarder } = await connected({}, link)
+    forwarder.open(port)
+    const stream = await forwarder.connect(port)
+    const failed = new Promise<Error>((resolve) => stream.once('error', resolve))
+    link.muted = true
+    client.wake(30)
+    expect(await failed).toMatchObject({ code: 'ECONNRESET' })
+    link.muted = false
+    await until(() => client.state === 'connected' && sockets.size === 0)
+    expect(client.generation).toBe(2)
+    const again = await forwarder.connect(port)
+    again.end('hello')
+    expect((await collect(again)).toString()).toBe('hello')
+  })
+
+  it('forwarded traffic answers a probe that gets no reply of its own', async () => {
+    const { port } = await listen((socket) => {
+      const timer = setInterval(() => socket.write('tick'), 5)
+      socket.on('close', () => clearInterval(timer))
+    })
+    const link = { answersStatus: false, muted: false }
+    const { client, forwarder } = await connected({ heartbeat: { intervalMs: 50, timeoutMs: 100 } }, link)
+    forwarder.open(port)
+    const stream = await forwarder.connect(port)
+    stream.resume()
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(client.generation).toBe(1)
+    expect(stream.destroyed).toBe(false)
+    stream.destroy()
+    await until(() => client.generation === 2)
   })
 
   it('a reset on one end resets the other', async () => {

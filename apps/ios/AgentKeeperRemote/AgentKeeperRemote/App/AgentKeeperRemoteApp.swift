@@ -2,11 +2,11 @@ import SwiftUI
 
 @main
 struct AgentKeeperRemoteApp: App {
-    @StateObject private var config = AppConfig.shared
+    @StateObject private var store = RuntimeStore.shared
 
     var body: some Scene {
         WindowGroup {
-            ContentView(config: config)
+            ContentView(store: store)
         }
     }
 }

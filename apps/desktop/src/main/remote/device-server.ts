@@ -137,9 +137,9 @@ class DeviceConnection {
     this.ws.send(frame.trimEnd())
   }
 
-  private refuse(message: string, code: number = RPC_ERRORS.unauthenticated): never {
+  private refuse(message: string, code: number = RPC_ERRORS.unauthenticated, status?: number): never {
     setImmediate(() => this.end())
-    throw new RpcError(code, message)
+    throw new RpcError(code, message, status ? { status } : undefined)
   }
 
   private audit(action: string, result: RemoteAuditResult, deviceId = this.deviceId): void {
@@ -167,7 +167,7 @@ class DeviceConnection {
     const binding = this.takeBinding()
     if (!pairAttempts.take(this.address) || !allPairAttempts.take('')) {
       this.audit('pair', 'denied')
-      return this.refuse('Too many pairing attempts. Wait a minute.') // i18n-ignore: protocol error
+      return this.refuse('Too many pairing attempts. Wait a minute.', RPC_ERRORS.unauthenticated, 429) // i18n-ignore: protocol error
     }
     const device = redeemCode((params ?? {}) as PairRequest, binding)
     if (!device) {

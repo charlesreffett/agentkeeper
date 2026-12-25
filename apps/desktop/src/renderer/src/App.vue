@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import GlobalSearchDialog from '@/components/session/GlobalSearchDialog.vue'
 import { i18nState, t } from '@/i18n'
+import { ipcErrorMessage } from '@/lib/ipcError'
+import { runtimeFailureText } from '@/lib/runtimeFailure'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
@@ -35,8 +37,28 @@ const runtimes = useRuntimesStore()
 // A first connection is not news; only one that comes back is.
 const troubled = new Set<RuntimeId>()
 
+async function retryRuntime(runtimeId: RuntimeId) {
+  try { await window.agentkeeper.runtime.reconnect(runtimeId) } catch (error) { toast.error(ipcErrorMessage(error)) }
+}
+
 function offerCleanup(offer: CleanupOffer) {
   toast(offer.title, { action: { label: t('projectActions.cleanup.offer'), onClick: () => void taskCleanup.preview(offer.scope) } })
+}
+
+const outdatedSeen = new Set<string>()
+let stopOutdated: (() => void) | null = null
+
+function warnOutdated() {
+  for (const { id, label, runtime, outdated } of runtimes.connected) {
+    const seen = `${id} ${runtime?.version}`
+    if (!outdated || outdatedSeen.has(seen)) continue
+    outdatedSeen.add(seen)
+    toast.warning(t('settings.runtime.outdatedTitle', { label }), {
+      id: `runtime-outdated-${id}`,
+      description: t('settings.runtime.outdatedDetail', { version: runtime?.version ?? '?', app: outdated.appVersion }),
+      duration: 15_000,
+    })
+  }
 }
 
 let cleanupOpenFile: (() => void) | null = null
@@ -113,7 +135,8 @@ onMounted(async () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.client() })
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings.runtime(runtimeId) })
   })
-  cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus(({ runtimeId, state, error }) => {
+  stopOutdated = watch(() => runtimes.connected, warnOutdated, { immediate: true })
+  cleanupRuntimeStatus = window.agentkeeper.runtime.onStatus(({ runtimeId, state, error, failure }) => {
     const id = `runtime-status-${runtimeId}`
     const local = runtimeId === LOCAL_RUNTIME_ID
     const label = runtimes.labelOf(runtimeId)
@@ -124,9 +147,16 @@ onMounted(async () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.runtime.all(runtimeId) })
       return
     }
+    // Every failed attempt is reported; one message per outage is enough.
+    if (state === 'reconnecting' && troubled.has(runtimeId)) return
     troubled.add(runtimeId)
     if (state === 'restarting' && local) toast.loading(t('shell.runtime.restarting'), { id })
-    else if (state === 'failed') toast.error(local ? t('shell.runtime.failed') : t('shell.runtime.serverFailed', { label }), { id, description: error, duration: Infinity })
+    else if (state === 'failed') toast.error(local ? t('shell.runtime.failed') : t('shell.runtime.serverFailed', { label }), {
+      id,
+      description: failure ? runtimeFailureText(failure) : error,
+      duration: Infinity,
+      action: { label: t('settings.runtime.retry'), onClick: () => void retryRuntime(runtimeId) },
+    })
     else if (!local) toast.warning(t('shell.runtime.unreachable', { label }), { id })
   })
   cleanupOfferListener = window.agentkeeper.taskCleanup.onOffer(offerCleanup)
@@ -158,6 +188,7 @@ onUnmounted(() => {
   cleanupOfferListener?.()
   stopOffers?.()
   cleanupRuntimeStatus?.()
+  stopOutdated?.()
   cleanupSettingsChanged?.()
   closeOpenFileReview()
   cleanupOpenFile?.()

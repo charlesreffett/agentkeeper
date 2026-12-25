@@ -5,7 +5,7 @@ struct PairingScannerView: View {
     let onScan: (PairingLink) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var access = AVCaptureDevice.authorizationStatus(for: .video)
-    @State private var unrecognized = false
+    @State private var problem: String?
 
     var body: some View {
         NavigationStack {
@@ -13,19 +13,18 @@ struct PairingScannerView: View {
                 switch access {
                 case .authorized:
                     QRCaptureView { text in
-                        guard let link = PairingLink(text) else {
-                            unrecognized = true
+                        do {
+                            onScan(try PairingLink.parse(text))
+                            dismiss()
+                            return true
+                        } catch {
+                            problem = error.localizedDescription
                             return false
                         }
-                        onScan(link)
-                        dismiss()
-                        return true
                     }
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .bottom) {
-                        Text(unrecognized
-                             ? "That isn't an AgentKeeper pairing code."
-                             : "Scan the code shown in AgentKeeper under Settings, Sharing & access.")
+                        Text(problem ?? "Scan the code shown in AgentKeeper under Settings, Sharing & access, or by agentkeeperd pair.")
                             .font(.footnote)
                             .multilineTextAlignment(.center)
                             .padding()
@@ -38,7 +37,7 @@ struct PairingScannerView: View {
                     ContentUnavailableView(
                         "Camera access is off",
                         systemImage: "camera",
-                        description: Text("Allow camera access in the Settings app, or enter the address and token by hand.")
+                        description: Text("Allow camera access in the Settings app, or paste the pairing link instead.")
                     )
                 }
             }

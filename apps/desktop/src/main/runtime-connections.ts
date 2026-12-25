@@ -2,17 +2,20 @@ import type { LoggedEvent, RuntimeClient } from '@agentkeeper/runtime'
 import type { RuntimeInfo, RuntimeInfoState, SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
 import type { HostStatus, RuntimeSnapshot, RuntimeStatus } from '../shared/runtime-protocol'
+import { callSupported, outdatedRuntime } from './runtime-compatibility'
 import { setRuntimeTransport } from './runtime-link'
 import type { RuntimeDirectory } from './runtime-router'
 import { normalizeSshConnection, runtimeIdFor } from './settings-normalize'
 
 /** A started runtime: the local RuntimeSupervisor or an SshRuntime. */
 export interface RuntimeHost {
-  readonly client: Pick<RuntimeClient, 'state' | 'server' | 'call' | 'updateClient' | 'reconnectNow'>
+  readonly client: Pick<RuntimeClient, 'state' | 'server' | 'supports' | 'call' | 'updateClient' | 'wake'>
   /** Set by hosts that retry in the background. */
   readonly error?: string | null
-  /** Resolves once connected; a host that retries in the background may resolve earlier, after `timeoutMs`. */
-  start(timeoutMs?: number): Promise<unknown>
+  /** Resolves once connected; a host that retries in the background may resolve earlier and reports the rest through onStatus. */
+  start(): Promise<unknown>
+  /** Tries again now, also after a failure that stopped the retries. */
+  retry(): void
   stop(): Promise<void>
 }
 
@@ -26,7 +29,8 @@ export interface RuntimeConnectionsOptions {
   createHost(runtimeId: RuntimeId, connection: SavedRuntimeConnection | null, callbacks: HostCallbacks): RuntimeHost
   saved: { get(): SavedRuntimeConnection[]; set(connections: SavedRuntimeConnection[]): void }
   localLabel(): string
-  text: { duplicate(label: string): string; invalidTarget(): string }
+  appVersion: string
+  text: { duplicate(label: string): string; invalidTarget(): string; unsupported(label: string, version: string): string }
   onEvent(event: LoggedEvent, runtimeId: RuntimeId): void
   /** A runtime is ready for calls, for the first time or again. */
   onConnected(runtimeId: RuntimeId): void
@@ -42,15 +46,14 @@ function sameEnvironment({ environment: a }: SshConnectionInput, { environment: 
   return !!a && !!b && a.id === b.id && a.managedBy === b.managedBy
 }
 
-// The longest delay a Node timer accepts.
-const MAX_TIMEOUT_MS = 2 ** 31 - 1
-
 interface Entry {
   id: RuntimeId
   connection: SavedRuntimeConnection | null
   host: RuntimeHost | null
   state: RuntimeInfoState
   error: string | undefined
+  /** Why the host stopped retrying. */
+  failure: RuntimeInfo['failure']
   /** Last hello, kept so a dropped server still shows its name. */
   hello: RuntimeInfo['runtime']
   /** Events were lost; views must be rebuilt once the connection is usable. */
@@ -166,15 +169,16 @@ export class RuntimeConnections implements RuntimeDirectory {
     const entry = this.entries.get(runtimeId)
     if (!entry || entry.state === 'connected' || entry.state === 'disabled') return
     if (entry.host) {
-      const { host } = entry
       this.setState(entry, 'connecting')
-      host.client.reconnectNow()
-      void this.awaitConnection(entry, host).catch((error: unknown) => {
-        if (entry.host === host) this.setState(entry, 'failed', error instanceof Error ? error.message : String(error))
-      })
+      entry.host.retry()
     } else {
       await this.open(entry)
     }
+  }
+
+  /** Sleep freezes backoff timers and can leave a dead connection that looks open. */
+  wake(): void {
+    for (const { host } of this.entries.values()) host?.client.wake()
   }
 
   /** Drops connections whose saved entry is gone, after settings were reset. */
@@ -203,7 +207,7 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private newEntry(id: RuntimeId, connection: SavedRuntimeConnection | null): Entry {
-    return { id, connection, host: null, state: connection?.enabled === false ? 'disabled' : 'connecting', error: undefined, hello: undefined, lostEvents: false }
+    return { id, connection, host: null, state: connection?.enabled === false ? 'disabled' : 'connecting', error: undefined, failure: undefined, hello: undefined, lostEvents: false }
   }
 
   private validate(input: SshConnectionInput): SshConnectionInput {
@@ -241,26 +245,20 @@ export class RuntimeConnections implements RuntimeDirectory {
       onStatus: (status) => { if (current()) this.hostStatus(entry, status) },
     })
     entry.host = host
-    setRuntimeTransport(entry.id, { call: (method, params) => host.client.call(method, params) })
+    setRuntimeTransport(entry.id, {
+      call: (method, params) => callSupported(host.client, method, params, (version) => this.options.text.unsupported(this.label(entry), version)),
+    })
     this.setState(entry, 'connecting')
     try {
-      await this.awaitConnection(entry, host)
+      await host.start()
+      if (!current()) return
+      if (host.client.state === 'connected') this.connected(entry)
+      // A failure already came through onStatus, with its reason.
+      else if (entry.state === 'connecting') this.setState(entry, host.client.state === 'failed' ? 'failed' : 'reconnecting', host.error ?? undefined)
     } catch (error) {
       if (current()) this.setState(entry, 'failed', error instanceof Error ? error.message : String(error))
       if (rethrow) throw error
     }
-  }
-
-  /** Hosts report only later reconnects through onStatus, so the first connection is awaited, however long it takes. */
-  private async awaitConnection(entry: Entry, host: RuntimeHost): Promise<void> {
-    await host.start()
-    while (entry.host === host && host.client.state !== 'connected') {
-      const failed = host.client.state === 'failed'
-      this.setState(entry, failed ? 'failed' : 'reconnecting', host.error ?? undefined)
-      if (failed) return
-      await host.start(MAX_TIMEOUT_MS)
-    }
-    if (entry.host === host) this.connected(entry)
   }
 
   private async close(entry: Entry): Promise<void> {
@@ -269,6 +267,7 @@ export class RuntimeConnections implements RuntimeDirectory {
     setRuntimeTransport(entry.id, null)
     entry.state = entry.connection?.enabled === false ? 'disabled' : 'connecting'
     entry.error = undefined
+    entry.failure = undefined
     if (host) this.options.onClosed(entry.id)
     await host?.stop().catch((error: unknown) => console.error(`[runtime] stopping ${entry.id} failed:`, error))
   }
@@ -280,8 +279,9 @@ export class RuntimeConnections implements RuntimeDirectory {
     }
     if (status.state === 'resynced') return
     console.warn(`[runtime] ${entry.id} ${status.state}${status.error ? `: ${status.error}` : ''}`)
-    this.setState(entry, status.state, status.error)
-    this.options.onStatus({ runtimeId: entry.id, ...status })
+    this.setState(entry, status.state, status.error, status.failure)
+    // A server that was not reachable since the app started has not dropped.
+    if (status.state !== 'reconnecting' || entry.hello) this.options.onStatus({ runtimeId: entry.id, ...status })
   }
 
   private connected(entry: Entry): void {
@@ -311,9 +311,10 @@ export class RuntimeConnections implements RuntimeDirectory {
       && other.hello.host === mine.host && other.hello.owner === mine.owner && other.hello.dataDir === mine.dataDir && other.hello.pid === mine.pid)
   }
 
-  private setState(entry: Entry, state: RuntimeInfoState, error?: string): void {
+  private setState(entry: Entry, state: RuntimeInfoState, error?: string, failure?: RuntimeInfo['failure']): void {
     entry.state = state
     entry.error = error
+    entry.failure = failure
     this.changed()
   }
 
@@ -329,12 +330,15 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private describe(entry: Entry): RuntimeInfo {
+    const outdated = entry.state === 'connected' && entry.host ? outdatedRuntime(entry.host.client, this.options.appVersion) : undefined
     return {
       id: entry.id,
       kind: entry.connection ? 'ssh' : 'local',
       label: this.label(entry),
       state: entry.state,
       ...(entry.error ? { error: entry.error } : {}),
+      ...(entry.failure ? { failure: entry.failure } : {}),
+      ...(outdated ? { outdated } : {}),
       ...(entry.connection ? { connection: entry.connection } : {}),
       ...(entry.hello ? { runtime: entry.hello } : {}),
     }

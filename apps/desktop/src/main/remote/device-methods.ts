@@ -6,6 +6,8 @@ import { RUNTIME_SETTINGS_METHODS } from '../../shared/settings-ownership'
 import type { RuntimeEvent, RuntimeTopic } from '../runtime/events'
 import { withRequestSignal } from '../runtime/request-context'
 import type { DeviceCaller } from './caller'
+import { isSubagentProse, liveExtras } from '../mobile-timeline'
+import { t } from '../translate'
 import { desktopVoice } from './desktop-port'
 import { RemoteError } from './errors'
 import { parseAttachments } from './protocol'
@@ -74,6 +76,15 @@ const METHODS: Record<string, Method> = {
   'harnessUpdates.check': { scope: 'admin', run: () => service.checkHarnessUpdates() },
   'harnessUpdates.run': { scope: 'admin', run: (p) => service.beginHarnessUpdate(id(p, 'harnessId')) },
   'voice.status': { scope: 'read', run: () => desktopVoice.kokoroStatus() },
+  // Can download and run a container on the desktop.
+  'voice.manage': {
+    scope: 'admin',
+    run: (p) => {
+      const { action } = p
+      if (action !== 'setup' && action !== 'start' && action !== 'stop' && action !== 'use') throw new RemoteError(400, 'action must be setup, start, stop, or use') // i18n-ignore: wire protocol
+      return desktopVoice.kokoroAction(action)
+    },
+  },
   'voice.transcribe': {
     scope: 'control',
     run: (p, signal) => {
@@ -149,5 +160,15 @@ const NEVER: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>(['mobile.push', '
 export function eventFor(device: DeviceCaller, event: RuntimeEvent): RuntimeEvent | null {
   if (NEVER.has(event.topic)) return null
   if (!device.scopes.includes(READABLE.has(event.topic) ? 'read' : 'admin')) return null
+  if (event.topic === 'session.event') {
+    const { message } = event.payload
+    const { speakable, activity } = liveExtras(t, message)
+    const extras = {
+      ...(speakable.length ? { speakable } : {}),
+      ...(activity ? { activityLabel: activity } : {}),
+      ...(isSubagentProse(message) ? { subagentProse: true } : {}),
+    }
+    return { ...event, payload: { ...event.payload, ...extras } }
+  }
   return event.topic === 'settings.changed' ? { ...event, payload: redactValue(event.payload) as typeof event.payload } : event
 }

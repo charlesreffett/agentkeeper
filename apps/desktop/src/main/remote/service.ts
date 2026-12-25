@@ -21,8 +21,9 @@ import type {
 } from '../../shared/ipc-contract'
 import { listAgencies } from '../agencies'
 import { accessAllows, accessCeiling, assertAccess, sessionAccessLevel } from '../access-ceiling'
-import { assertMayDecide } from '../approval-access'
+import { assertMayDecide, withPermittedOptions } from '../approval-access'
 import {
+  agentAccess,
   assertAgentAccess,
   continueAfterUsageLimit,
   getActiveSessionsBySessionLocalId,
@@ -129,6 +130,11 @@ function entryAgent(sessionLocalId: string) {
   return agents.find((a) => a.handoff?.solo) ?? agents.find((a) => a.isEntryPoint) ?? agents[0]
 }
 
+/** Lets a limited caller tell the sessions it may drive from those it can only watch. */
+function accessForLimited(sessionLocalId: string): { access?: AccessLevel } {
+  return accessCeiling() ? { access: agentAccess(sessionLocalId) } : {}
+}
+
 // ─── Sessions ───────────────────────────────────────────────────────────────
 
 export function listSessions() {
@@ -138,6 +144,7 @@ export function listSessions() {
     ...session,
     usageLimitHolds: holds.get(session.localId) ?? [],
     pendingApprovals: approvals.get(session.localId) ?? 0,
+    ...accessForLimited(session.localId),
   }))
 }
 
@@ -148,6 +155,7 @@ export function getSessionDetail(id: string) {
     agents: sessionRegistry.listAgentsBySession(session.localId),
     usageLimitHolds: holdsBySession().get(session.localId) ?? [],
     supportsHandoff: true,
+    ...accessForLimited(session.localId),
   }
 }
 
@@ -439,8 +447,8 @@ export function setAutoContinue(agentLocalId: string, enabled: unknown): UsageLi
 
 // ─── Approvals ──────────────────────────────────────────────────────────────
 
-export function listApprovals(sessionId?: string | null): Approval[] {
-  return approvalBroker.listPending(sessionId ? { sessionLocalId: requireSession(sessionId).localId } : {})
+export function listApprovals(sessionId?: string | null): object[] {
+  return approvalBroker.listPending(sessionId ? { sessionLocalId: requireSession(sessionId).localId } : {}).map(withPermittedOptions)
 }
 
 export function decideApproval(
@@ -517,7 +525,7 @@ function modelOption(m: AvailableModel) {
 
 // Every harness ships with its own models and capabilities so the phone can
 // switch harness from cached options without another round trip.
-export async function listHarnessOptions() {
+export async function listHarnessOptions(projectPath: string | null = null) {
   const { lastUsedModels } = settingsStore.get()
   return Promise.all(harnessRegistry.list().map(async (adapter) => {
     const availability = await adapter.probeAvailability()
@@ -531,7 +539,12 @@ export async function listHarnessOptions() {
       permissionModes: capabilities.permissionModes,
       permissionModeOptions: (await getPermissionModes(adapter.id))
         .filter(isOfferedPermissionMode)
-        .map((m) => ({ value: m.value, label: m.label, isDefault: m.isDefault ?? false })),
+        .map((m) => ({
+          value: m.value,
+          label: m.label,
+          isDefault: m.isDefault ?? false,
+          access: sessionAccessLevel(adapter.id, m.value, projectPath),
+        })),
       agencies: capabilities.agencies,
       models: availability.available ? (await getAvailableModels(adapter.id)).models.map(modelOption) : [],
       defaultModel: lastUsedModels?.[adapter.id] ?? (availability.available ? await getDefaultModel(adapter.id) : 'default'),
@@ -557,7 +570,7 @@ export async function getNewSessionOptions(projectPath: string | null) {
     efforts: (models.find((m) => m.isDefault) ?? models[0])?.effortLevels ?? [],
     // Pre-per-harness iOS builds read one list; give them the default harness's.
     permissionModes: (await getPermissionModes()).filter(isOfferedPermissionMode).map((m) => m.value),
-    harnesses: await listHarnessOptions(),
+    harnesses: await listHarnessOptions(projectPath),
     defaultHarnessId: getHarness().id,
     ...(projectPath
       ? {

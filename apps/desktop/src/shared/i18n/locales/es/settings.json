@@ -709,10 +709,22 @@
     "edit": "Editar {label}",
     "remove": "Quitar {label}",
     "enabled": "Usar {label}",
-    "reconnect": "Reconectar ahora",
     "confirmRemove": "¿Quitar {label} de este ordenador? Sus sesiones y proyectos permanecen en el servidor y los agentes en ejecución continúan.",
     "scope": "Ajustes de",
     "scopeHint": "Cada máquina guarda estos ajustes para sus propias sesiones.",
-    "scopeOffline": "{label} está sin conexión. Sus ajustes estarán disponibles cuando se vuelva a conectar."
+    "scopeOffline": "{label} está sin conexión. Sus ajustes estarán disponibles cuando se vuelva a conectar.",
+    "retry": "Reintentar ahora",
+    "failures": {
+      "auth": "El servidor rechazó tu inicio de sesión SSH. Carga tu clave en el agente SSH o revisa el nombre de usuario y vuelve a intentarlo.",
+      "hostKey": "La clave de host SSH del servidor no es de confianza. Conéctate una vez desde una terminal para comprobarla y aceptarla, y vuelve a intentarlo.",
+      "notInstalled": "No se encontró agentkeeperd en el servidor. Instálalo, o edita este servidor y escribe su ruta completa, y vuelve a intentarlo.",
+      "environmentStopped": "El entorno dejó de responder. Puede estar suspendido o destruido. Reanúdalo y vuelve a intentarlo, o conéctate de nuevo desde Entornos.",
+      "runtimeOlder": "Este entorno es más antiguo que la aplicación y no se puede usar. Actualiza agentkeeperd en el servidor y vuelve a intentarlo.",
+      "runtimeNewer": "Este entorno es más reciente que la aplicación. Actualiza AgentKeeper y vuelve a intentarlo."
+    },
+    "outdatedTitle": "{label} ejecuta una versión más antigua que esta aplicación. Actualízala.",
+    "outdatedDetail": "Ejecuta agentkeeperd {version}; esta aplicación es la {app}. Las funciones que le faltan mostrarán un error hasta que ejecutes «agentkeeperd upgrade» en el servidor.",
+    "outdatedMissing": "Funciones que faltan: {count}",
+    "outdatedFeature": "{label} (agentkeeperd {version}) es más antiguo que la aplicación y aún no admite esto. Actualízalo y vuelve a intentarlo."
   }
 }

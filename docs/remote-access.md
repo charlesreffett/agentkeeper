@@ -40,14 +40,17 @@ wherever you run the client. On another computer, copy the file there first.
 ## Pair a device
 
 A paired device holds its own key instead of a shared token, and you can limit how
-much its sessions may do. This needs an app version that speaks the [device
-protocol](runtime/device-protocol.md); current iOS builds do not yet, so pair them
-with a token as described below.
+much its sessions may do. The iOS app and other clients of the [device
+protocol](runtime/device-protocol.md) pair this way. Older iOS builds need a token, as
+described below.
 
 1. In **Settings → Sharing & access**, turn on phone access with a certificate.
 2. Open **Pair a device with its own key**, choose what it may do, and create a
    code. The page shows who the device will act as.
-3. Scan the code within five minutes. It works once.
+3. Within five minutes, scan the code in the iOS app, open the link on the phone, or
+   paste it in the app's settings. It works once.
+4. The phone shows the account it will act as and what it may do. Check both, then
+   choose **Pair**.
 
 On a server:
 
@@ -62,6 +65,11 @@ agentkeeperd devices                              # list; add "revoke <id>" to r
 certificate if it is off. [Remote access to a runtime](security/runtime-access.md)
 explains the limits.
 
+The iOS app can save several computers. Tap the name above the session list to switch.
+It connects straight to the one shown, so the phone must be able to reach that
+computer's network. What a phone may not do is hidden or explained. If the phone was
+removed, or the computer's certificate changed, the app says so and offers to pair again.
+
 ## Pair a phone with a token
 
 Turn on phone access, create a pairing code, and scan it on the iOS app's Setup
@@ -75,7 +83,8 @@ network can read the token and your sessions.** Once the phone runs a build that
 can scan pairing codes, switch encryption to the self-signed certificate and pair
 again. A phone paired with the old shared secret keeps working: the secret
 becomes a token the first time this version starts, and can be revoked like any
-other.
+other. The iOS app offers to pair such a phone again with its own key. Doing so does not
+revoke the token, so revoke it yourself afterwards.
 
 ## Permissions
 

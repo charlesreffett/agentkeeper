@@ -5,8 +5,7 @@ import { RpcError } from '@agentkeeper/runtime'
 import { runtimeInfo } from './runtime/environment'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { PermissionMode, RemoteAuditResult, RemoteScope, RemoteToken, RoleEffort } from '../shared/ipc-contract'
-import { speakable } from '../shared/speakable'
-import { isSubagentProse, liveActivityLabel } from './mobile-timeline'
+import { isSubagentProse, liveExtras } from './mobile-timeline'
 import { DEVICE_PATH } from './remote/device-protocol'
 import { closeDeviceConnections, startDevicePushes, upgradeDevice } from './remote/device-server'
 import { listDevices } from './remote/devices'
@@ -430,19 +429,11 @@ function scheduleSessionsChanged(): void {
 
 export function notifyMobileSubscribers(sessionId: string, event: unknown): void {
   if (!subscribers.has(sessionId) || isSubagentProse((event as { message?: unknown } | null)?.message)) return
-  const message = (
-    event as { message?: { type?: string; parent_tool_use_id?: string; message?: { content?: unknown } } }
-  )?.message
-  const content = message?.message?.content
-  const speech =
-    message?.type === 'assistant' && !message.parent_tool_use_id && Array.isArray(content)
-      ? speakable({ kind: 'assistant', content })
-      : []
-  publish(sessionId, JSON.stringify(speech.length ? { ...(event as object), speakable: speech } : event))
+  const live = event as { agentLocalId?: string; message?: unknown } | null
+  const { speakable, activity } = liveExtras(t, live?.message)
+  publish(sessionId, JSON.stringify(speakable.length ? { ...(event as object), speakable } : event))
   // Live tool calls carry no prose, so the phone would show nothing while an
   // agent works; a one-line label stands in until the turn's history reloads.
-  const live = event as { agentLocalId?: string; message?: unknown } | null
-  const activity = live && 'message' in live ? liveActivityLabel(t, live.message) : null
   if (activity) publish(sessionId, JSON.stringify({ type: 'activity', sessionId, agentLocalId: live?.agentLocalId ?? null, label: activity }))
 }
 

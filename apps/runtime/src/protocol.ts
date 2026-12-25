@@ -49,6 +49,8 @@ export interface ServerHello {
   version: string
   seq: number
   instance?: RuntimeInstanceInfo
+  /** Every application method this runtime serves. Runtimes built before this field existed omit it. */
+  methods?: string[]
 }
 
 /** Who and where this runtime is; shown by `agentkeeperd status` and the desktop. */
@@ -67,6 +69,8 @@ export interface RuntimeStatusInfo extends RuntimeInstanceInfo {
   protocol: number
   startedAt: number
   seq: number
+  /** The packaged install the process was started from; absent for a source checkout. */
+  install?: string
   clients: Array<{ id: number; name: string }>
 }
 
@@ -78,7 +82,7 @@ export interface BridgeReady {
 }
 
 export interface BridgeError {
-  code: 'protocol-mismatch' | 'not-running' | 'start-failed' | 'auth-failed' | 'unreachable'
+  code: 'protocol-mismatch' | 'not-running' | 'start-failed' | 'auth-failed' | 'unreachable' | 'upgrading'
   message: string
   runtimeProtocol?: number
 }
@@ -94,5 +98,23 @@ export type SubscribeResult<Snapshot = unknown> =
   | { status: 'snapshot-required'; seq: number; reason: 'gap' | 'unknown-seq'; snapshot: Snapshot }
 
 export function protocolMismatchMessage(clientProtocol: unknown, runtimeProtocol: number, runtimeVersion: string): string {
-  return `This client speaks runtime protocol ${String(clientProtocol)}, but agentkeeperd ${runtimeVersion} speaks protocol ${runtimeProtocol}. Install matching versions of AgentKeeper and agentkeeperd.`
+  const fix = typeof clientProtocol !== 'number' ? 'Install matching versions of AgentKeeper and agentkeeperd.'
+    : runtimeProtocol < clientProtocol ? 'This runtime is older than the app: upgrade agentkeeperd.'
+      : 'This runtime is newer than the app: update AgentKeeper.'
+  return `This client speaks runtime protocol ${String(clientProtocol)}, but agentkeeperd ${runtimeVersion} speaks protocol ${runtimeProtocol}. ${fix}`
+}
+
+/** What a client may use on the runtime it reached. */
+export interface RuntimeCompatibility {
+  /** The runtime lacks methods this client needs, or is too old to list its methods. */
+  outdated: boolean
+  /** Methods the client needs and the runtime lacks; null when the runtime did not list its methods. */
+  missing: string[] | null
+}
+
+export function checkCompatibility(hello: Pick<ServerHello, 'methods'>, required: readonly string[]): RuntimeCompatibility {
+  if (!Array.isArray(hello.methods)) return { outdated: true, missing: null }
+  const served = new Set(hello.methods)
+  const missing = required.filter((method) => !served.has(method))
+  return { outdated: missing.length > 0, missing }
 }

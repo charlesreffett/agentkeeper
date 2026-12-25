@@ -1,7 +1,7 @@
 import './electron-runtime-environment'
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
-import { systemPreferences, app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { systemPreferences, app, powerMonitor, BrowserWindow, dialog, ipcMain } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
 // The port remains overridable so concurrent development instances can run.
@@ -39,6 +39,7 @@ import { handleWindowTool } from './window-tools'
 import { appWebContents } from './app-web-contents'
 import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
 import { SshRuntime } from './runtime-ssh'
+import { describeInstanceOwner } from './instance-owner'
 import { runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
 import { migrateClientSettings } from './client-settings'
@@ -52,7 +53,7 @@ import type { RuntimeEvent } from './runtime/events'
 import type { BrowserToolRequest } from '../shared/browser-tools'
 import { CLIENT_CAPABILITIES, CLIENT_METHODS } from '../shared/runtime-protocol'
 import type { SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
-import { connectEnvironment, createEnvironment, refreshEnvironments, setRuntimeEnabled, syncEnvironments } from './environments/connect'
+import { connectEnvironment, createEnvironment, refreshEnvironments, retryRuntime, setRuntimeEnabled, syncEnvironments } from './environments/connect'
 import type { CreateEnvironmentInput, EnvironmentInfo } from '../shared/environments'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -60,7 +61,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 if (migrateClientSettings()) console.log('[settings] moved client settings to client-settings.json')
 initLocale()
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
-if (!hasSingleInstanceLock) app.quit()
+if (!hasSingleInstanceLock) {
+  console.error(describeInstanceOwner(app.getPath('userData')))
+  app.quit()
+}
 
 // Interrupting a session tears down the claude subprocess mid-flight; the Agent
 // SDK and node's child_process abort plumbing can surface a stray "operation
@@ -160,10 +164,12 @@ function createConnections(): RuntimeConnections {
       get: () => clientSettings.get().runtimeConnections,
       set: (runtimeConnections) => { clientSettings.set({ runtimeConnections }) },
     },
+    appVersion: app.getVersion(),
     localLabel: () => t('shell.runtime.local'),
     text: {
       duplicate: (label) => t('settings.runtime.duplicate', { label }),
       invalidTarget: () => t('settings.runtime.invalidTarget'),
+      unsupported: (label, version) => t('settings.runtime.outdatedFeature', { label, version }),
     },
     onEvent: (event, runtimeId) => {
       forwardRuntimeEvent(event as unknown as RuntimeEvent, runtimeId)
@@ -202,7 +208,8 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.runtimesUpdate, (runtimeId: RuntimeId, input: SshConnectionInput) => runtimes.update(runtimeId, input))
   handle(IPC_CHANNELS.runtimesRemove, (runtimeId: RuntimeId) => runtimes.remove(runtimeId))
   handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => setRuntimeEnabled(runtimes, runtimeId, enabled === true))
-  handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => runtimes.reconnect(runtimeId))
+  handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => retryRuntime(runtimes, runtimeId))
+  powerMonitor.on('resume', () => runtimes.wake())
   handle(IPC_CHANNELS.environmentsCreate, (input: CreateEnvironmentInput) => createEnvironment(input))
   handle(IPC_CHANNELS.environmentsConnect, (ref: string) => connectEnvironment(runtimes, ref))
   clientSettings.onChanged((_settings, changed) => {

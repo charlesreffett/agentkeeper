@@ -4,7 +4,22 @@ import Foundation
 let sessionsListTopic = "__sessions__"
 let harnessUpdatesTopic = "__harness_updates__"
 
+// Live updates for a computer paired with an access token.
 actor WebSocketClient {
+    private let session: URLSession
+    private let request: URLRequest?
+
+    init(session: URLSession, baseURL: String, token: String) {
+        self.session = session
+        let address = baseURL.replacingOccurrences(of: "http://", with: "ws://").replacingOccurrences(of: "https://", with: "wss://")
+        request = URL(string: address + "/ws").map { url in
+            var request = URLRequest(url: url)
+            request.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            return request
+        }
+    }
+
     private var rawWorker: Task<Void, Never>?
     private var task: URLSessionWebSocketTask?
     private var continuation: AsyncStream<SessionStreamItem>.Continuation?
@@ -12,19 +27,10 @@ actor WebSocketClient {
 
     // Subscribes to a topic and yields once per received message. Used by the
     // sessions list, which only needs a "reload now" signal, not decoded events.
-    func connectSignals(baseURL: String, secretKey: String, topic: String) -> AsyncStream<Void> {
-        let wsURL = baseURL.replacingOccurrences(of: "http://", with: "ws://")
-                           .replacingOccurrences(of: "https://", with: "wss://")
-        guard let url = URL(string: wsURL + "/ws") else {
-            print("[Companion] ws: bad URL \(wsURL)/ws")
-            return AsyncStream { $0.finish() }
-        }
-        print("[Companion] ws: connecting signals \(url.absoluteString) topic=\(topic)")
-        var req = URLRequest(url: url)
-        req.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")
-        req.setValue("Bearer \(secretKey)", forHTTPHeaderField: "Authorization")
+    func connectSignals(topic: String) -> AsyncStream<Void> {
+        guard let request else { return AsyncStream { $0.finish() } }
         disconnect()
-        let t = RemoteSession.shared.webSocketTask(with: req)
+        let t = session.webSocketTask(with: request)
         self.task = t
 
         let (stream, cont) = AsyncStream<Void>.makeStream()
@@ -45,8 +51,8 @@ actor WebSocketClient {
 
     // Yields each harness-updates snapshot the desktop pushes, starting with
     // the current one sent on subscribe.
-    func connectHarnessUpdates(baseURL: String, secretKey: String) -> AsyncStream<HarnessUpdatesSnapshot> {
-        let signals = connectRaw(baseURL: baseURL, secretKey: secretKey, topic: harnessUpdatesTopic)
+    func connectHarnessUpdates() -> AsyncStream<HarnessUpdatesSnapshot> {
+        let signals = connectRaw(topic: harnessUpdatesTopic)
         return AsyncStream { continuation in
             let task = Task {
                 for await data in signals {
@@ -60,20 +66,14 @@ actor WebSocketClient {
         }
     }
 
-    private func connectRaw(baseURL: String, secretKey: String, topic: String) -> AsyncStream<Data> {
-        let wsURL = baseURL.replacingOccurrences(of: "http://", with: "ws://")
-                           .replacingOccurrences(of: "https://", with: "wss://")
-        guard let url = URL(string: wsURL + "/ws") else { return AsyncStream { $0.finish() } }
-        var req = URLRequest(url: url)
-        req.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")
-        req.setValue("Bearer \(secretKey)", forHTTPHeaderField: "Authorization")
+    private func connectRaw(topic: String) -> AsyncStream<Data> {
+        guard let request else { return AsyncStream { $0.finish() } }
         disconnect()
         let (stream, cont) = AsyncStream<Data>.makeStream()
-        let request = req
         let worker = Task {
             var backoff: UInt64 = 1
             while !Task.isCancelled {
-                let t = RemoteSession.shared.webSocketTask(with: request)
+                let t = session.webSocketTask(with: request)
                 self.task = t
                 t.resume()
                 let heartbeat = Self.heartbeat(t) { t.cancel(with: .goingAway, reason: nil) }
@@ -112,19 +112,10 @@ actor WebSocketClient {
         }
     }
 
-    func connect(baseURL: String, secretKey: String, sessionId: String) -> AsyncStream<SessionStreamItem> {
-        let wsURL = baseURL.replacingOccurrences(of: "http://", with: "ws://")
-                           .replacingOccurrences(of: "https://", with: "wss://")
-        guard let url = URL(string: wsURL + "/ws") else {
-            print("[Companion] ws: bad URL \(wsURL)/ws")
-            return AsyncStream { $0.finish() }
-        }
-        print("[Companion] ws: connecting \(url.absoluteString) session=\(sessionId)")
-        var req = URLRequest(url: url)
-        req.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")
-        req.setValue("Bearer \(secretKey)", forHTTPHeaderField: "Authorization")
+    func connect(sessionId: String) -> AsyncStream<SessionStreamItem> {
+        guard let request else { return AsyncStream { $0.finish() } }
         disconnect()
-        let t = RemoteSession.shared.webSocketTask(with: req)
+        let t = session.webSocketTask(with: request)
         self.task = t
 
         // makeStream() returns (stream, continuation) in actor-isolated scope —

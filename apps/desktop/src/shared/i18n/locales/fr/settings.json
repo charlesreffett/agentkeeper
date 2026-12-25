@@ -709,10 +709,22 @@
     "edit": "Modifier {label}",
     "remove": "Retirer {label}",
     "enabled": "Utiliser {label}",
-    "reconnect": "Reconnecter maintenant",
     "confirmRemove": "Retirer {label} de cet ordinateur ? Ses sessions et projets restent sur le serveur et les agents en cours continuent.",
     "scope": "Réglages pour",
     "scopeHint": "Chaque machine garde ces réglages pour ses propres sessions.",
-    "scopeOffline": "{label} est déconnecté. Ses réglages seront disponibles après la reconnexion."
+    "scopeOffline": "{label} est déconnecté. Ses réglages seront disponibles après la reconnexion.",
+    "retry": "Réessayer maintenant",
+    "failures": {
+      "auth": "Le serveur a refusé votre connexion SSH. Chargez votre clé dans l’agent SSH ou vérifiez le nom d’utilisateur, puis réessayez.",
+      "hostKey": "La clé d’hôte SSH du serveur n’est pas approuvée. Connectez-vous une fois depuis un terminal pour la vérifier et l’accepter, puis réessayez.",
+      "notInstalled": "agentkeeperd est introuvable sur le serveur. Installez-le, ou modifiez ce serveur et saisissez son chemin complet, puis réessayez.",
+      "environmentStopped": "L’environnement ne répond plus. Il est peut-être en veille ou détruit. Reprenez-le, puis réessayez, ou reconnectez-vous depuis Environnements.",
+      "runtimeOlder": "Cet environnement est plus ancien que l’application et ne peut pas être utilisé. Mettez à niveau agentkeeperd sur le serveur, puis réessayez.",
+      "runtimeNewer": "Cet environnement est plus récent que l’application. Mettez à jour AgentKeeper, puis réessayez."
+    },
+    "outdatedTitle": "{label} utilise une version plus ancienne que cette application. Mettez-la à niveau.",
+    "outdatedDetail": "Il exécute agentkeeperd {version} ; cette application est en version {app}. Les fonctions absentes affichent une erreur tant que vous n’avez pas exécuté « agentkeeperd upgrade » sur le serveur.",
+    "outdatedMissing": "Fonctions manquantes : {count}",
+    "outdatedFeature": "{label} (agentkeeperd {version}) est plus ancien que l’application et ne prend pas encore cela en charge. Mettez-le à niveau, puis réessayez."
   }
 }

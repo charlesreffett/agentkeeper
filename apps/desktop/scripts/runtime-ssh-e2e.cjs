@@ -1,6 +1,6 @@
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawnSync } = require('node:child_process')
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
 const net = require('node:net')
@@ -32,6 +32,7 @@ fs.mkdirSync(bin)
 fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh
 case "$*" in *work*) name=${BETA} ;; *) name=${ALPHA} ;; esac
 if [ -e '${data}'/cut-$name ]; then echo "e2e: $name is cut off" >&2; exit 255; fi
+if [ -e '${data}'/deny-$name ]; then echo 'lab: Permission denied (publickey).' >&2; exit 255; fi
 echo $$ >> '${data}'/$name.pids
 exec /usr/bin/ssh -F '${sshConfig}' "$@"
 `, { mode: 0o755 })
@@ -59,27 +60,30 @@ async function waitFor(page, what, fn, arg, timeout = 30_000) {
   const deadline = Date.now() + timeout
   let last
   while (Date.now() < deadline) {
-    last = await page.evaluate(fn, arg).catch((error) => ({ error: String(error) }))
-    if (last && !last.error) return last
+    let threw = false
+    last = await page.evaluate(fn, arg).catch((error) => { threw = true; return String(error) })
+    if (last && !threw) return last
     await new Promise((r) => setTimeout(r, 200))
   }
   throw new Error(`timed out waiting for ${what}; last value ${JSON.stringify(last)}`)
 }
 
-async function launch() {
+const executablePath = path.resolve(__dirname, '../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
+async function launchEnv() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ELECTRON_') && !k.startsWith('npm_')))
-  const app = await _electron.launch({
-    executablePath: path.resolve(__dirname, '../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),
-    args: [path.resolve(__dirname, '..')],
-    env: {
-      ...env,
-      PATH: `${bin}:${env.PATH}`,
-      AGENTKEEPER_USER_DATA_DIR: path.join(data, 'app'),
-      AGENTKEEPER_DEBUG_PORT: String(await freePort()),
-      AGENTKEEPER_STUB_HARNESS: '1',
-    },
-    timeout: 60_000,
-  })
+  return {
+    ...env,
+    PATH: `${bin}:${env.PATH}`,
+    AGENTKEEPER_USER_DATA_DIR: path.join(data, 'app'),
+    AGENTKEEPER_DEBUG_PORT: String(await freePort()),
+    AGENTKEEPER_STUB_HARNESS: '1',
+  }
+}
+
+async function launch() {
+  // A window covered by others stops rendering, and clicks wait for a frame.
+  const args = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', path.resolve(__dirname, '..')]
+  const app = await _electron.launch({ executablePath, args, env: await launchEnv(), timeout: 60_000 })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await page.waitForFunction(() => !!window.agentkeeper, null, { timeout: 30_000 })
@@ -99,6 +103,11 @@ async function main() {
   try {
     const local = await connected(page, null)
     pass('local-runtime', `${local.label} (pid ${local.runtime.pid})`)
+
+    const second = spawnSync(executablePath, [path.resolve(__dirname, '..')], { env: await launchEnv(), encoding: 'utf8', timeout: 30_000 })
+    const owner = /Another AgentKeeper.*/.exec(`${second.stdout}${second.stderr}`)?.[0] ?? ''
+    assert(owner.includes(`pid ${app.process().pid}`), `second instance said: ${second.stdout}${second.stderr}`)
+    pass('second-instance-names-owner', owner)
 
     // A session on this computer has to live through everything that follows.
     const localRef = await page.evaluate((p) => window.agentkeeper.projects.add(`local~${p}`).then((x) => x.path), localProject)
@@ -254,6 +263,37 @@ async function main() {
     await page.evaluate((id) => window.agentkeeper.approvals.decide({ id, optionId: 'allow' }), approvals[1].id)
     await answered(machines[1])
     pass('reconnect-catches-up', `${ALPHA} replayed the turn it kept running, and its approval was still there to allow`)
+
+    const pidOf = async (label) => (await connected(page, label)).runtime.pid
+    const alphaPid = await pidOf(ALPHA)
+    const betaPid = await pidOf(BETA)
+    onServer(`kill -9 ${alphaPid}`)
+    const alphaPidNow = await waitFor(page, 'a new runtime for Alpha', async ({ id, pid }) => {
+      const info = (await window.agentkeeper.runtime.list()).find((r) => r.id === id)
+      return info.state === 'connected' && info.runtime.pid !== pid && info.runtime.pid
+    }, { id: alpha.id, pid: alphaPid }, 45_000)
+    assert(await page.evaluate((id) => window.agentkeeper.sessions.getByLocalId(id), `${alpha.id}~${raw}`), 'session missing after the runtime was killed')
+    await app.evaluate(({ powerMonitor }) => { powerMonitor.emit('resume') })
+    await new Promise((r) => setTimeout(r, 1_000))
+    assert.deepEqual([await pidOf(null), await pidOf(ALPHA), await pidOf(BETA)], [local.runtime.pid, alphaPidNow, betaPid])
+    pass('reconnects-after-runtime-kill', `${ALPHA} pid ${alphaPid} → ${alphaPidNow}, session kept; ${BETA} kept pid ${betaPid}; waking the computer changed nothing`)
+
+    fs.writeFileSync(path.join(data, `deny-${ALPHA}`), '')
+    onServer('agentkeeperd stop')
+    const denied = await waitFor(page, 'Alpha to stop retrying', async (id) =>
+      (await window.agentkeeper.runtime.list()).find((r) => r.id === id && r.state === 'failed') ?? null, alpha.id)
+    assert.equal(denied.failure, 'auth')
+    assert.equal(await pidOf(BETA), betaPid)
+    await page.evaluate(() => { location.hash = '#/settings/general' })
+    const alphaRow = page.locator(`[data-testid=runtime-row][data-runtime-id="${alpha.id}"]`)
+    const explanation = (await alphaRow.getByTestId('runtime-connection-failure').innerText({ timeout: 15_000 })).trim()
+    assert.equal(await page.getByTestId('runtime-connection-failure').count(), 1, 'the failure is shown on another machine too')
+    await shot('auth-failure')
+    fs.rmSync(path.join(data, `deny-${ALPHA}`))
+    await alphaRow.getByTestId('runtime-retry').click()
+    await connected(page, ALPHA)
+    await alphaRow.getByTestId('runtime-connection-failure').waitFor({ state: 'detached', timeout: 10_000 })
+    pass('auth-failure-retry', `"${explanation}" on ${ALPHA} only, ${BETA} stayed connected; Retry now connected it again`)
 
     // Saved connections come back by themselves after a restart.
     await app.close()

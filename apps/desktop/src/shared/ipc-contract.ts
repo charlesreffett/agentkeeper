@@ -1845,12 +1845,16 @@ export interface ApprovalsChangedEvent {
 
 export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | 'resynced' | 'failed'
 
+/** Why the app stopped retrying: someone has to act before trying again helps. */
+export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
+
 /** Pushed to the renderer when the connection to the runtime changes. */
 export interface RuntimeStatus {
   runtimeId: RuntimeId
   state: RuntimeStatusState
   /** Set when the runtime crashed or could not be reached. */
   error?: string
+  failure?: RuntimeFailureKind
 }
 
 export type ProjectFolderCheck =
@@ -1880,6 +1884,9 @@ export interface RuntimeInfo {
   label: string
   state: RuntimeInfoState
   error?: string
+  failure?: RuntimeFailureKind
+  /** Set when the connected runtime is older than this app; `missing` is null when it is too old to say what it serves. */
+  outdated?: { appVersion: string; missing: string[] | null }
   /** Set for saved connections. */
   connection?: SavedRuntimeConnection
   runtime?: {
@@ -2302,6 +2309,7 @@ export interface AgentKeeperApi {
     remove: (runtimeId: RuntimeId) => Promise<void>
     /** Keeps a saved connection but stops or starts using it. */
     setEnabled: (runtimeId: RuntimeId, enabled: boolean) => Promise<RuntimeInfo>
+    /** Connects one runtime again now, after a failure or instead of waiting for its next automatic attempt. */
     reconnect: (runtimeId: RuntimeId) => Promise<void>
   }
   approvals: {

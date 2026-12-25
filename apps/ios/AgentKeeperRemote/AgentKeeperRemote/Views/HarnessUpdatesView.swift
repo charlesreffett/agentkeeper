@@ -2,10 +2,11 @@ import SwiftUI
 import UIKit
 
 struct HarnessUpdatesView: View {
-    @ObservedObject var config: AppConfig
-    @ObservedObject private var store = HarnessUpdatesStore.shared
+    let client: APIClient
+    @ObservedObject var store: HarnessUpdatesStore
+    // Updating runs installers on the computer.
+    private var canUpdate: Bool { client.access.isAdmin }
 
-    private var client: APIClient { APIClient(config: config) }
 
     var body: some View {
         List {
@@ -17,7 +18,7 @@ struct HarnessUpdatesView: View {
                 }
             }
 
-            if store.oneTapUpdatable.count > 1 {
+            if canUpdate, store.oneTapUpdatable.count > 1 {
                 Section {
                     Button("Update All") {
                         Task { await store.update(store.oneTapUpdatable.map(\.harnessId), client: client) }
@@ -27,12 +28,12 @@ struct HarnessUpdatesView: View {
 
             Section {
                 ForEach(store.harnesses) { harness in
-                    HarnessUpdateRow(harness: harness) {
+                    HarnessUpdateRow(harness: harness, mayUpdate: canUpdate) {
                         Task { await store.update([harness.harnessId], client: client) }
                     }
                 }
             } header: {
-                Text("On your desktop")
+                Text("On \(client.runtime.name)")
             } footer: {
                 Text(footerText)
             }
@@ -42,34 +43,36 @@ struct HarnessUpdatesView: View {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if store.isChecking {
                     ProgressView()
-                } else {
+                } else if canUpdate {
                     Button("Check") { Task { await store.check(client: client) } }
                 }
             }
         }
-        .refreshable { await store.check(client: client) }
+        .refreshable { if canUpdate { await store.check(client: client) } else { await store.load(client: client) } }
         .task { await store.load(client: client) }
-        .task { await store.watch(config: config) }
+        .task { await store.watch(client: client) }
         .overlay {
             if store.snapshot == nil && store.error == nil {
                 ProgressView()
             } else if store.snapshot != nil && store.harnesses.isEmpty {
-                ContentUnavailableView("No Harnesses", systemImage: "shippingbox", description: Text("The desktop has no updatable harnesses."))
+                ContentUnavailableView("No Harnesses", systemImage: "shippingbox", description: Text("The computer has no updatable harnesses."))
             }
         }
     }
 
     private var footerText: String {
         let base = "Each CLI updates through whatever installed it. Running turns finish on the version they started with."
+        guard canUpdate else { return base + " This phone can see updates but not install them. Pair it with admin access to update from here." }
         guard let snapshot = store.snapshot else { return base }
         return snapshot.autoCheck
-            ? base + " The desktop checks for new releases every few hours."
-            : base + " Automatic checks are off on the desktop; pull to check now."
+            ? base + " The computer checks for new releases every few hours."
+            : base + " Automatic checks are off on the computer; pull to check now."
     }
 }
 
 private struct HarnessUpdateRow: View {
     let harness: HarnessVersionState
+    let mayUpdate: Bool
     let onUpdate: () -> Void
 
     var body: some View {
@@ -103,7 +106,7 @@ private struct HarnessUpdateRow: View {
                     .contextMenu {
                         Button("Copy Command", systemImage: "doc.on.doc") { UIPasteboard.general.string = command }
                     }
-                Text("Run this on the desktop.")
+                Text("Run this on the computer.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -121,6 +124,8 @@ private struct HarnessUpdateRow: View {
         if harness.isUpdating {
             ProgressView()
                 .accessibilityLabel("Updating")
+        } else if !mayUpdate {
+            EmptyView()
         } else if harness.canUpdate && harness.isOutdated {
             Button("Update", action: onUpdate)
                 .buttonStyle(.borderedProminent)

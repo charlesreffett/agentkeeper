@@ -76,13 +76,14 @@ the Include line. A lab started with `AGENTKEEPER_LAB_NAME=mine` keeps its state
 To use your own key instead, run `scripts/runtime-lab/lab.sh add-key ~/.ssh/id_ed25519.pub`
 and restart the lab.
 
+To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME=mine` and
+`AGENTKEEPER_LAB_PORT=2300` for `lab.sh`, `smoke.mjs`, and the e2e scripts. It uses
+containers `mine` and `mine-systemd` on ports 2300 and 2301. For the
+systemd variant, pass `--container mine-systemd --prefix lab-sd` to `smoke.mjs`.
+
 Other commands: `lab.sh stop [--systemd]`, and `lab.sh reset [--systemd]`,
 which also deletes the lab key and `known_hosts`. Rebuilding the image gives
 every user empty data.
-
-To run a second lab beside the default one, set `AGENTKEEPER_LAB_NAME` and
-`AGENTKEEPER_LAB_PORT` for every `lab.sh` command. The name is used for both the
-container and the image.
 
 ## 1. Automated smoke run
 
@@ -91,7 +92,9 @@ node scripts/runtime-lab/smoke.mjs
 node scripts/runtime-lab/smoke.mjs --container agentkeeper-lab-systemd --prefix lab-sd
 ```
 
-Expected: 16 `PASS` lines and `16/16 checks passed` for each variant. To run
+Expected: `24/24 checks passed` for the plain lab and `26/26` for the systemd lab.
+The upgrade checks leave the container on a newer version, so run `lab.sh start` again before
+repeating them. To run
 one check: `--only kill-9-reconnect-recovery`.
 
 | Check | What it proves |
@@ -112,6 +115,16 @@ one check: `--only kill-9-reconnect-recovery`.
 | secrets-encrypted-file | carol's secrets are in a 0600 encrypted file, and the value is not on disk in plaintext |
 | harness-folders-on-first-run | on erin's first run, the harness CLI the runtime starts (a fake `claude`) gets her normal umask, `~/.claude/projects` and `plugins` come out 0755, and a two-turn session works |
 | harness-folders-repaired | with those folders set to 0600, `status` warns with the `chmod` fix, and the next runtime start repairs them to 0700 and logs it |
+| client-reconnects | the desktop's SSH client comes back after a runtime SIGKILL, a killed ssh process, a graceful stop, and a frozen host followed by wake-up |
+| auth-failure-needs-retry | a refused login is tried once, reported as `auth`, and connects after a manual retry |
+| service-stop-start-reconnect | (systemd) stopping the units, stopping the runtime, and starting the socket again leaves the client connected |
+| handshake-lists-methods | the runtime reports its version and every method the desktop needs |
+| status-warns-when-outdated | `status` warns once the files under a running runtime were replaced |
+| upgrade-system-install | `upgrade` asks about open sessions, then moves every account to the new version, with a client reconnecting throughout |
+| reachable-after-logout | (systemd) a runtime started outside a login answers after logind removed the account's `/run/user` folder |
+| upgrade-rolls-back | a version that cannot start on real data is replaced by the old one, data intact |
+| upgrade-rejects-bad-archives | a truncated archive, a wrong checksum, and a user without write access change nothing |
+| upgrade-per-user-install | carol upgrades her own install without root |
 
 The desktop side has its own end-to-end script. Run it after `pnpm build`
 with the plain lab running:
@@ -121,11 +134,12 @@ cd apps/desktop && node scripts/runtime-ssh-e2e.cjs [--target=lab-bob] [--shots=
 ```
 
 It uses the local runtime and two servers at once: the account's default
-profile (Alpha) and its `work` profile (Beta). Expected: 11 `PASS` lines.
+profile (Alpha) and its `work` profile (Beta). Expected: 14 `PASS` lines.
 
 | Check | What it proves |
 | --- | --- |
 | local-runtime | the app starts with this computer only |
+| second-instance-names-owner | a second copy of the app says which process has the data folder |
 | add-two-servers | adding servers neither restarts the local runtime nor reloads the window, and a local session keeps streaming |
 | duplicate-refused | a second connection to the same runtime is refused |
 | same-path-on-two-servers | one path on two servers is two projects |
@@ -134,6 +148,8 @@ profile (Alpha) and its `work` profile (Beta). Expected: 11 `PASS` lines.
 | raw-id-refused | an id without a machine is an error, not a guess |
 | drop-one-mid-session | a server that drops is shown as disconnected and refuses changes, while the others keep working |
 | reconnect-catches-up | the missed events and the open approval are there after a reconnect |
+| reconnects-after-runtime-kill | a killed server runtime comes back by itself, and waking the computer is harmless |
+| auth-failure-retry | a refused login stops and explains one server while the other keeps working, and **Retry now** connects it |
 | restart | saved servers reconnect by themselves |
 | remove-one | removing a server takes its entries away and leaves the rest connected |
 
@@ -143,6 +159,11 @@ desktop script both read the name:
 ```sh
 export AGENTKEEPER_LAB_NAME=mine AGENTKEEPER_LAB_PORT=2300
 ```
+
+If you ran `smoke.mjs` on the plain lab first, run `agentkeeperd stop` as the
+target user before this script. The upgrade checks restart the runtime as root,
+which cannot read the user's environment in an unprivileged container, so the
+runtime comes back without the stub harness.
 
 Plugin placement has another one. It installs three small fixture plugins (`client`,
 `runtime`, and `both`), connects to the lab, and checks where each backend runs and where
@@ -170,6 +191,18 @@ cd apps/desktop && node scripts/device-e2e.cjs
 
 It starts a headless runtime in a temporary folder, pairs devices through the
 CLI, and checks scopes, session limits, and revocation.
+
+The iOS app has one too. It needs a Mac with Xcode and an iOS simulator runtime, and
+makes a simulator of its own:
+
+```sh
+cd apps/desktop && node scripts/ios-e2e.cjs [--shots=/tmp/shots]
+```
+
+It starts two headless runtimes in temporary folders and drives the app through a token
+pairing, pairing again with a key, starting and following a session, denying and allowing
+a command, switching computers, a runtime restart, and revocation. The unit tests are in
+the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the app.
 
 ## 2. Connect the desktop to alice
 

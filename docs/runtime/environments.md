@@ -196,6 +196,11 @@ computer and your servers. Nothing else is disconnected.
 Environments are managed by the machine that has the project. With several
 machines connected, choose one at the top of **Settings → Environments**.
 
+When a machine stops without AgentKeeper being asked to stop it, its connection
+is redialed for 10 to 20 minutes. After that the window says the environment may
+be suspended or destroyed and waits for **Retry now**, which also picks up a new
+address.
+
 SSH trusts only the host key from `create`. It is pinned in
 `<data>/environments/<id>/known_hosts`; your `~/.ssh/known_hosts` is neither
 read nor changed. Agent and X11 forwarding are off. The rest of your

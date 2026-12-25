@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SavedRuntimeConnection } from '../shared/ipc-contract'
+import type { RuntimeFailureKind, SavedRuntimeConnection } from '../shared/ipc-contract'
+import { RUNTIME_METHOD_CONTRACT } from '../shared/runtime-contract'
 import type { RuntimeStatus } from '../shared/runtime-protocol'
+import { callRuntime } from './runtime-link'
 import { RuntimeConnections, type HostCallbacks, type RuntimeHost } from './runtime-connections'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false } }))
@@ -9,13 +11,17 @@ class FakeHost {
   stopped = false
   startCalls = 0
   error: string | null = null
+  retry = vi.fn()
+  /** Like SshRuntime: a connection made while start() waits is not reported again. */
+  private starting = true
   private waiting: Array<{ resolve: () => void; reject: (error: Error) => void }> = []
   readonly client = {
     state: 'connecting' as 'connecting' | 'connected' | 'reconnecting' | 'failed',
     server: null as unknown,
+    supports: () => true,
     call: vi.fn(async () => null),
     updateClient: vi.fn(async () => {}),
-    reconnectNow: vi.fn(),
+    wake: vi.fn(),
   }
 
   constructor(readonly runtimeId: string, readonly callbacks: HostCallbacks) {}
@@ -27,9 +33,18 @@ class FakeHost {
     this.settle()
   }
 
-  connect(instance = this.runtimeId, pid = 1): void {
-    this.client.server = { version: '1', pid, protocol: 1, instance: { owner: 'me', host: instance, profile: 'default', dataDir: '/data' } }
+  connect(instance = this.runtimeId, pid = 1, methods: readonly string[] | undefined = RUNTIME_METHOD_CONTRACT): void {
+    this.client.server = { version: '1', pid, protocol: 1, methods, instance: { owner: 'me', host: instance, profile: 'default', dataDir: '/data' } }
     this.client.state = 'connected'
+    if (!this.starting) this.callbacks.onStatus({ state: 'connected' })
+    this.settle()
+  }
+
+  /** Like SshRuntime when only a person can fix it: says why, then stops retrying. */
+  stopRetrying(failure: RuntimeFailureKind): void {
+    this.error = `ssh: ${failure}`
+    this.client.state = 'failed'
+    this.callbacks.onStatus({ state: 'failed', error: this.error, failure })
     this.settle()
   }
 
@@ -54,6 +69,7 @@ class FakeHost {
   }
 
   private settle(): void {
+    this.starting = false
     for (const { resolve } of this.waiting.splice(0)) resolve()
   }
 }
@@ -76,7 +92,8 @@ function setup(connections: SavedRuntimeConnection[] = []) {
     },
     saved: { get: () => store.value, set: (next) => { store.value = next } },
     localLabel: () => 'This computer',
-    text: { duplicate: (label) => `same as ${label}`, invalidTarget: () => 'invalid' },
+    text: { duplicate: (label) => `same as ${label}`, invalidTarget: () => 'invalid', unsupported: (label, version) => `${label} ${version} is older` },
+    appVersion: '2',
     onEvent: (event, runtimeId) => events.push(`${runtimeId}:${event.seq}`),
     onConnected: () => {},
     onStatus: (status) => statuses.push(status),
@@ -170,6 +187,76 @@ describe('RuntimeConnections', () => {
     host.client.state = 'connected'
     host.callbacks.onStatus({ state: 'connected' })
     expect(statuses).toEqual([{ runtimeId: A, state: 'reconnecting' }, { runtimeId: A, state: 'resynced' }])
+  })
+
+  describe('one server in trouble beside a healthy one', () => {
+    const info = (runtimes: RuntimeConnections, id: string) => runtimes.list().find((runtime) => runtime.id === id)!
+
+    async function withFailing(failure: RuntimeFailureKind) {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const env = setup([saved(A, 'a'), saved(B, 'b')])
+      const local = env.runtimes.startLocal()
+      env.hosts.get('local')!.connect()
+      await local
+      env.runtimes.startSaved()
+      env.hosts.get(A)!.stopRetrying(failure)
+      env.hosts.get(B)!.connect()
+      await settle()
+      return env
+    }
+
+    it.each(['auth', 'host-key', 'not-installed', 'runtime-older', 'runtime-newer', 'environment-stopped'] as const)('keeps a %s failure to its own server', async (failure) => {
+      const { runtimes, hosts, statuses } = await withFailing(failure)
+      expect(info(runtimes, A)).toMatchObject({ state: 'failed', failure, error: `ssh: ${failure}` })
+      expect(info(runtimes, B)).toMatchObject({ state: 'connected' })
+      expect(info(runtimes, B)).not.toHaveProperty('failure')
+      expect(runtimes.connectedIds()).toEqual(['local', B])
+      expect(statuses.filter((status) => status.state === 'failed')).toEqual([{ runtimeId: A, state: 'failed', error: `ssh: ${failure}`, failure }])
+      await callRuntime(B, 'projects:list')
+      expect(hosts.get(B)!.client.call).toHaveBeenCalledWith('projects:list', [])
+    })
+
+    it('retries only the server that was asked for, and forgets the failure once it connects', async () => {
+      const { runtimes, hosts } = await withFailing('auth')
+      await runtimes.reconnect(A)
+      expect(info(runtimes, A)).toMatchObject({ state: 'connecting' })
+      expect(info(runtimes, A)).not.toHaveProperty('failure')
+      expect(hosts.get(A)!.retry).toHaveBeenCalledTimes(1)
+      expect(hosts.get(B)!.retry).not.toHaveBeenCalled()
+      expect(hosts.get('local')!.retry).not.toHaveBeenCalled()
+      hosts.get(A)!.connect()
+      expect(runtimes.connectedIds()).toEqual(['local', A, B])
+    })
+
+    it('marks only the older server and explains what it cannot do', async () => {
+      const { runtimes, hosts } = setup([saved(A, 'a'), saved(B, 'b')])
+      runtimes.startSaved()
+      hosts.get(A)!.connect(A, 1, ['projects:list'])
+      hosts.get(A)!.client.supports = () => false
+      hosts.get(B)!.connect()
+      await settle()
+      expect(info(runtimes, A).outdated).toMatchObject({ appVersion: '2', missing: expect.arrayContaining(['session:start']) })
+      expect(info(runtimes, B)).not.toHaveProperty('outdated')
+      await expect(callRuntime(A, 'session:start')).rejects.toThrow('1 is older')
+      await expect(callRuntime(B, 'session:start')).resolves.toBeNull()
+    })
+
+    it('checks every connection when the computer wakes', async () => {
+      const { runtimes, hosts } = await withFailing('auth')
+      runtimes.wake()
+      for (const host of hosts.values()) expect(host.client.wake).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('does not report a server that was never reachable as dropped', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { runtimes, hosts, statuses } = setup([saved(A, 'a')])
+    runtimes.startSaved()
+    hosts.get(A)!.giveUpWaiting('refused')
+    await settle()
+    hosts.get(A)!.drop()
+    expect(runtimes.stateOf(A)).toBe('reconnecting')
+    expect(statuses).toEqual([])
   })
 
   it('refuses a second connection to the same runtime', async () => {

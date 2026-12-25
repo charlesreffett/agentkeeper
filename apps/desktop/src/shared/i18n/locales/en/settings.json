@@ -709,10 +709,22 @@
     "edit": "Edit {label}",
     "remove": "Remove {label}",
     "enabled": "Use {label}",
-    "reconnect": "Reconnect now",
     "confirmRemove": "Remove {label} from this computer? Its sessions and projects stay on the server, and running agents continue.",
     "scope": "Settings for",
     "scopeHint": "Each machine keeps these settings for its own sessions.",
-    "scopeOffline": "{label} is disconnected. Its settings are available once it reconnects."
+    "scopeOffline": "{label} is disconnected. Its settings are available once it reconnects.",
+    "retry": "Retry now",
+    "failures": {
+      "auth": "The server refused your SSH login. Load your key into the SSH agent or check the user name, then retry.",
+      "hostKey": "The server’s SSH host key is not trusted. Connect once in a terminal to check and accept it, then retry.",
+      "notInstalled": "agentkeeperd was not found on the server. Install it, or edit this server and enter its full path, then retry.",
+      "environmentStopped": "The environment stopped answering. It may be suspended or destroyed. Resume it, then retry, or connect to it again from Environments.",
+      "runtimeOlder": "This runtime is older than the app and cannot be used. Upgrade agentkeeperd on the server, then retry.",
+      "runtimeNewer": "This runtime is newer than the app. Update AgentKeeper, then retry."
+    },
+    "outdatedTitle": "{label} runs an older version than this app. Upgrade it.",
+    "outdatedDetail": "It runs agentkeeperd {version}; this app is {app}. Features it lacks show an error until you run “agentkeeperd upgrade” on the server.",
+    "outdatedMissing": "Missing features: {count}",
+    "outdatedFeature": "{label} (agentkeeperd {version}) is older than the app and does not support this yet. Upgrade it, then try again."
   }
 }

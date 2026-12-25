@@ -2,7 +2,9 @@
 
 How a phone or another computer pairs with a runtime and talks to it. The
 runtime side is `main/remote/device-server.ts`; `scripts/device-client.cjs` in
-`apps/desktop` is a complete client in about 80 lines. The threat model is in
+`apps/desktop` is a complete client in about 80 lines, and the iOS app's is
+`Network/DeviceSocket.swift`. `main/remote/device-protocol.vectors.json` holds test
+vectors that both the runtime and the iOS app check. The threat model is in
 [docs/security/runtime-access.md](../security/runtime-access.md).
 
 The HTTP API and `/ws` for bearer tokens are unchanged. A client that supports
@@ -11,7 +13,7 @@ this protocol does not need them.
 ## Pairing link
 
 ```
-agentkeeper://pair?v=2&url=https%3A%2F%2F192.168.1.20%3A57372&fp=<hex>&tls=pinned&as=alice%40box&code=akp_<codeId>.<secret>
+agentkeeper://pair?v=2&url=https%3A%2F%2F192.168.1.20%3A57372&fp=<hex>&tls=pinned&as=alice%40box&scopes=read%2Ccontrol&access=ask&code=akp_<codeId>.<secret>
 ```
 
 | Parameter | Meaning |
@@ -21,9 +23,16 @@ agentkeeper://pair?v=2&url=https%3A%2F%2F192.168.1.20%3A57372&fp=<hex>&tls=pinne
 | `fp` | SHA-256 of the DER certificate, lowercase hex |
 | `tls` | `pinned`: accept exactly the certificate `fp` names. `system`: validate against the system trust store instead, because the certificate renews |
 | `as` | `owner@host`. Show "This device will act as …" before pairing |
+| `scopes` | What the device will be allowed to do, comma separated: `read`, `control`, `admin` |
+| `access` | The most access its sessions may have: `read`, `ask`, `edit`, or `full` |
 | `code` | `akp_`, the code id, `.`, the secret (32 bytes, base64url) |
 
 A code works once and for five minutes. The link is a secret; do not log it.
+
+Show `as`, `scopes`, and `access`, and ask before connecting: any web page or
+message can open a link. The welcome repeats all three. If it differs from the link,
+call `device.unpair` and stop. The runtime decides what is granted; the link only
+announces it. Refuse a link that repeats or lacks a value.
 
 ## Connection
 
@@ -114,7 +123,7 @@ Hide what `scopes` and `maxAccess` rule out. The runtime checks both anyway.
 | Code | Meaning | Client should |
 | --- | --- | --- |
 | 4401 | Not authenticated, or the attempt failed | Not retry the same request in a loop |
-| 4403 | The device was revoked | Forget the runtime and offer to pair again |
+| 4403 | The device was revoked | Stop connecting and offer to pair again |
 | other | Network, restart, or a client too slow to keep up | Reconnect with backoff, then reload |
 
 The runtime pings every 30 seconds and drops a client that misses one round.
@@ -149,6 +158,7 @@ returns `{ "ok": true }`.
 | `settings.get`, `harnessUpdates.get`, `voice.status` | read | – |
 | `voice.transcribe` | control | `audio` (tagged bytes, up to 9.6 MB) |
 | `voice.synthesize` | control | `text`; returns `{ chunks: [{ mime, bytes }] }` |
+| `voice.manage` | admin | `action` (`setup`, `start`, `stop`, or `use`) |
 | `harnessUpdates.check` / `harnessUpdates.run` | admin | – / `harnessId` |
 | `runtime.call` | admin | `method`, `params` (a list) |
 
@@ -156,6 +166,10 @@ Results have the same shape as the matching HTTP route. `runtime.call` reaches
 the channels in `RUNTIME_CHANNEL_KEYS` plus `settings.get` and
 `settings.update`. Settings come back with credentials masked, and an update that
 contains a masked value is refused, so send only the keys being changed.
+
+For a device without `admin`, some results say what it may do, so that a client can
+hide the rest: sessions and permission modes carry the `access` level they need, and
+each approval option carries `permitted`.
 
 A session created without `permissionMode` gets the most access the device may
 use. Voice needs the desktop app connected to its own local runtime, and answers
@@ -165,7 +179,10 @@ use. Voice needs the desktop app connected to its own local runtime, and answers
 
 `error.message` is meant for people. `error.data.status` follows HTTP: 400 bad
 request, 403 beyond this device, 404, 409 conflict or no longer pending, 429, 503.
-`-32601` is an unknown method and `-32001` means not authenticated. A request
+`-32601` is an unknown method and `-32001` means not authenticated. From
+`device.pair`, `-32001` means the code was refused, unless `status` is 429: then there
+were too many attempts, and the code may still be good. `-32004` is a protocol version
+the runtime does not speak. A request
 whose answer was lost may still have run: reload before repeating it.
 
 ## Events
@@ -179,6 +196,10 @@ whose answer was lost may still have run: reload before repeating it.
 `topics` accepts exact names, `family.*`, and `*`. A new subscription replaces the
 last one. `sessions` limits `session.event`, which carries the transcript, to
 those sessions; other topics are not affected.
+
+`session.event` payloads also carry `speakable` (the text to read aloud, in pieces),
+`activityLabel` (what a tool call is doing), and `subagentProse` (true for a
+subagent's own text, which the main conversation leaves out).
 
 With `read`: `session.created`, `.deleted`, `.event`, `.status`, `.stats`,
 `.queue`, `agency.scaling`, `approvals.changed`, `models.changed`,

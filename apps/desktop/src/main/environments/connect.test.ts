@@ -8,7 +8,7 @@ import { internalMethod } from '../../shared/runtime-protocol'
 import { userPartition } from '../browser-host'
 import { RuntimeConnections, type HostCallbacks, type RuntimeHost } from '../runtime-connections'
 import { setRuntimeTransport } from '../runtime-link'
-import { connectEnvironment, createEnvironment, refreshEnvironments, setRuntimeEnabled, syncEnvironments } from './connect'
+import { connectEnvironment, createEnvironment, refreshEnvironments, retryRuntime, setRuntimeEnabled, syncEnvironments } from './connect'
 import { environmentsDir, pinnedHostKey } from './ssh'
 
 const data = vi.hoisted(() => ({ dir: '' }))
@@ -25,7 +25,8 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 /** Connects at once, so what is under test is which hosts exist and whether they were stopped. */
 class FakeHost {
   stopped = false
-  readonly client = { state: 'connecting', server: null as unknown, call: vi.fn(async () => null), updateClient: vi.fn(async () => {}), reconnectNow: vi.fn() }
+  readonly client = { state: 'connecting', server: null as unknown, call: vi.fn(async () => null), supports: () => true, updateClient: vi.fn(async () => {}), wake: vi.fn() }
+  readonly retry = vi.fn()
   constructor(readonly runtimeId: string, readonly connection: SavedRuntimeConnection | null, readonly callbacks: HostCallbacks) {}
   async start() {
     this.client.server = { version: '1', pid: 1, protocol: 1, instance: { owner: 'dev', host: this.runtimeId, profile: 'default', dataDir: '/data' } }
@@ -81,7 +82,8 @@ beforeEach(async () => {
     },
     saved: { get: () => store, set: (next) => { store = next } },
     localLabel: () => 'This computer',
-    text: { duplicate: (label) => `same as ${label}`, invalidTarget: () => 'invalid' },
+    text: { duplicate: (label) => `same as ${label}`, invalidTarget: () => 'invalid', unsupported: () => 'older' },
+    appVersion: '1',
     onEvent: () => {}, onConnected: () => {}, onStatus: () => {}, onChanged: () => {}, onClosed: () => {}, onRemoved: () => {},
   })
   await runtimes.startLocal()
@@ -178,6 +180,15 @@ describe('an environment that goes away', () => {
     expect(runtimes.stateOf(id)).toBe('connected')
     expect(store[1]).toMatchObject({ id, name: 'mine', enabled: true, target: 'ssh://dev@127.0.0.1:2299' })
     expect(hosts.at(-1)!.connection?.target).toBe('ssh://dev@127.0.0.1:2299')
+  })
+
+  it('looks up the current address when it is retried', async () => {
+    const { id } = await connect()
+    targets[ID] = target(ID, 2299)
+    await retryRuntime(runtimes, id)
+    await settle()
+    expect(runtimes.stateOf(id)).toBe('connected')
+    expect(store[1]).toMatchObject({ id, target: 'ssh://dev@127.0.0.1:2299' })
   })
 
   it('stays off when it is turned on while suspended', async () => {
