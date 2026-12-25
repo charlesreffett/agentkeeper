@@ -133,7 +133,7 @@ onBeforeUnmount(() => { store.draggingPane = null })
   <section ref="root" class="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background" :aria-label="t('shell.rightPanel.label')">
     <div data-session-container :style="chatStyle" :class="store.focused ? 'contents' : 'flex flex-col overflow-hidden'"><slot /></div>
     <Teleport to="body">
-      <div v-if="store.draggingPane" data-pane-drop-overlay class="fixed z-[100]" :style="dropStyle" @dragover.prevent="hoverDrop" @dragleave.self="preview = null" @drop.prevent="drop">
+      <div v-if="store.draggingPane" data-pane-drop-overlay class="fixed z-[100]" style="-webkit-app-region: no-drag" :style="dropStyle" @dragover.prevent="hoverDrop" @dragleave.self="preview = null" @drop.prevent="drop">
         <div v-if="preview" class="pointer-events-none absolute rounded-lg border-2 border-primary bg-primary/10 shadow-[inset_0_0_0_8px_hsl(var(--primary)/0.04)]" :style="previewStyle" :data-pane-drop-target="preview.id">
           <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-primary px-3 py-1 text-sm font-medium text-primary-foreground">{{ t('shell.rightPanel.moveHere') }}</span>
         </div>

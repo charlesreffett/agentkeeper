@@ -2,7 +2,7 @@
   "version": "v{version}",
   "permission": {
     "workItems": "Lire et créer des éléments de travail",
-    "secrets": "Stocker des identifiants dans le trousseau du système",
+    "secrets": "Stocker des identifiants de façon sécurisée là où le plugin s’exécute",
     "commands": "Enregistrer des commandes slash dans les sessions",
     "ui": "Ajouter des pages et de la navigation au plugin",
     "background": "Exécuter des tâches en arrière-plan",
@@ -72,7 +72,8 @@
   "remove": {
     "title": "Supprimer le plugin ?",
     "description": "{plugin} sera désinstallé et tous les fichiers associés seront supprimés. Cette action est irréversible.",
-    "confirm": "Supprimer"
+    "confirm": "Supprimer",
+    "descriptionRuntime": "{plugin} sera désinstallé de {runtime}, et ses fichiers et identifiants y seront supprimés. Cette action est irréversible."
   },
   "update": {
     "title": "Mettre à jour le plugin ?",
@@ -117,5 +118,18 @@
     "title": "Réglages de {plugin}",
     "none": "Ce plugin n’a aucun réglage configurable.",
     "enabled": "Activé"
+  },
+  "placement": {
+    "client": "S’exécute sur cet ordinateur",
+    "runtime": "S’exécute sur {runtime}",
+    "both": "S’exécute sur cet ordinateur et sur {runtime}"
+  },
+  "runtime": {
+    "missing": "Non installé sur {runtime}",
+    "older": "{runtime} a une version plus ancienne",
+    "unreachable": "{runtime} n’est pas connecté",
+    "unsupported": "{runtime} a besoin d’une version plus récente d’AgentKeeper pour exécuter des plugins",
+    "install": "Installer sur {runtime}",
+    "update": "Mettre à jour sur {runtime} vers {version}"
   }
 }

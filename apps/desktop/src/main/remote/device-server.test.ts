@@ -241,6 +241,7 @@ describe('what a device may do', () => {
       ['projects:list', () => ['p']],
       ['internal:pluginStore.get', () => 'secret'],
       ['lab.crash', () => 'boom'],
+      ['internal:plugins.invoke', () => 'plugin'],
     ]))
     const { call } = await pairWith(admin())
     expect(await call('runtime.call', { method: 'projects:list' })).toEqual(['p'])
@@ -248,7 +249,7 @@ describe('what a device may do', () => {
     expect(JSON.stringify(settings)).not.toContain('hunter2')
     await expect(call('runtime.call', { method: 'settings.update', params: [{ patch: { mcpServers: [{ env: { KEY: '[redacted]' } }] } }] })).rejects.toEqual(status(400))
     expect(update).not.toHaveBeenCalled()
-    for (const method of ['internal:pluginStore.get', 'lab.crash', 'dev:runMigrations']) {
+    for (const method of ['internal:pluginStore.get', 'internal:plugins.invoke', 'lab.crash', 'dev:runMigrations']) {
       await expect(call('runtime.call', { method })).rejects.toThrow('Method not found')
     }
     await call('sessions.create', {})
@@ -267,12 +268,14 @@ describe('what a device may do', () => {
     const full = await listen(admin())
     emit('terminal.data', { id: 't', data: 'secret' })
     emit('mobile.push', { sessionId: 's', event: {} })
+    emit('plugin.event', { event: 'plugin.activated', payload: {} })
+    emit('plugin.ui', { action: 'remove', pluginId: 'p', registrationId: 'r' })
     emit('session.event', { sessionId: 'other', agentLocalId: 'o', message: {} } as never)
     emit('session.event', { sessionId: 'mine', agentLocalId: 'm', message: {} } as never)
     emit('session.created', { sessionLocalId: 's' })
     await Promise.all([limited.call('sessions.list'), full.call('sessions.list')])
     expect(limited.topics).toEqual(['session.event', 'session.created'])
-    expect(full.topics).toEqual(['terminal.data', 'session.event', 'session.created'])
+    expect(full.topics).toEqual(['terminal.data', 'plugin.event', 'plugin.ui', 'session.event', 'session.created'])
   })
 })
 

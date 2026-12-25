@@ -2,7 +2,11 @@ import { execFile, type ChildProcess } from 'node:child_process'
 import type { PluginAuthority } from './plugin-authority.js'
 
 const MAX_OUTPUT = 10 * 1024 * 1024
-const SAFE_ENV = ['PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL'] as const
+const SAFE_ENV = [
+  'PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL',
+  // Where gh, git, and other tools find their settings and the session's keyring on a server.
+  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
+] as const
 const INJECTION_ENV = /^(?:NODE_OPTIONS|NODE_PATH|ELECTRON_RUN_AS_NODE|LD_|DYLD_|PYTHONPATH|RUBYOPT|PERL5OPT)/i
 
 export interface NativeProcessRequest {

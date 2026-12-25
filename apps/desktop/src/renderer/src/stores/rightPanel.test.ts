@@ -275,6 +275,74 @@ describe('right panel', () => {
     expect(panel.paneIds).toEqual(['browser:second'])
     expect(panel.browserPages.first).toBeUndefined()
   })
+
+  const page = (id: string, change: Partial<BrowserTab> = {}) => ({ id, sessionLocalId: 'a', title: id, url: 'http://localhost/', owner: 'user', error: null, ...change }) as BrowserTab
+
+  it('shows a pop-up in place of the page that opened it', () => {
+    const panel = launch()
+    panel.syncBrowserPanes('a', [page('first')])
+    panel.reveal('browser:first')
+    panel.syncBrowserPanes('a', [page('first'), page('popup')], 'popup')
+    expect([panel.activeTab, panel.visibleBrowserIds]).toEqual(['browser:popup', ['popup']])
+    panel.syncBrowserPanes('a', [page('first'), page('popup'), page('background')])
+    expect(panel.visibleBrowserIds).toEqual(['popup'])
+  })
+
+  it('does not let a pop-up open the panel or replace another kind of tab', () => {
+    const panel = launch()
+    panel.syncBrowserPanes('a', [page('first')])
+    panel.reveal('browser:first')
+    panel.reveal('files')
+    panel.syncBrowserPanes('a', [page('first'), page('popup')], 'popup')
+    expect([panel.activeTab, panel.visibleBrowserIds]).toEqual(['files', []])
+    panel.reveal('browser')
+    expect(panel.visibleBrowserIds).toEqual(['popup'])
+    panel.open = false
+    panel.syncBrowserPanes('a', [page('first'), page('popup'), page('later')], 'later')
+    expect(panel.open).toBe(false)
+  })
+
+  it('follows an agent to its new tab only from another agent tab', () => {
+    const panel = launch()
+    const mine = page('mine')
+    const agents = ['one', 'two', 'three'].map((id) => page(id, { owner: 'agent' }))
+    panel.syncBrowserPanes('a', [mine])
+    panel.reveal('browser:mine')
+    panel.syncBrowserPanes('a', [mine, agents[0]!], 'one')
+    expect(panel.visibleBrowserIds).toEqual(['mine'])
+    panel.reveal('browser:one')
+    panel.browserTabs['a'] = 'one'
+    panel.syncBrowserPanes('a', [mine, ...agents.slice(0, 2)], 'two')
+    expect(panel.visibleBrowserIds).toEqual(['two'])
+  })
+
+  it('returns to the neighbor when a page is closed or closes itself', () => {
+    const close = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('window', { agentkeeper: { ...window.agentkeeper, browser: { close } } })
+    const panel = launch()
+    const pages = ['first', 'second', 'third'].map((id) => page(id))
+    panel.reveal('files')
+    panel.syncBrowserPanes('a', pages)
+    panel.reveal('browser:third')
+    panel.closeTab('browser:third')
+    expect(close).toHaveBeenCalledWith('third')
+    expect([panel.activeTab, panel.visibleBrowserIds]).toEqual(['browser:second', ['second']])
+    panel.syncBrowserPanes('a', [pages[0]!])
+    expect([panel.activeTab, panel.visibleBrowserIds]).toEqual(['browser:first', ['first']])
+    panel.reveal('files')
+    panel.closeTab('browser:first')
+    expect(panel.activeTab).toBe('files')
+  })
+
+  it('hides a page that failed to load, so the pane can explain why', () => {
+    const panel = launch()
+    panel.syncBrowserPanes('a', [page('first')])
+    panel.reveal('browser:first')
+    panel.syncBrowserPanes('a', [page('first', { error: 'ERR_UNSAFE_PORT' })])
+    expect([panel.paneVisible('browser:first'), panel.visibleBrowserIds]).toEqual([true, []])
+    panel.syncBrowserPanes('a', [page('first')])
+    expect(panel.visibleBrowserIds).toEqual(['first'])
+  })
 })
 
  describe('legacy browser selections', () => {

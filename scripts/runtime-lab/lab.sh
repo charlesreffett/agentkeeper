@@ -9,6 +9,9 @@
 #   lab.sh ssh USER [--systemd] [CMD]   ssh in as alice, bob, carol, or erin
 #   lab.sh status                       show containers and per-user runtimes
 #
+# AGENTKEEPER_LAB_NAME and AGENTKEEPER_LAB_PORT run a second lab beside the
+# default one, with its own container, image tag, and port.
+#
 # --real builds without the stub harness, for real Claude/Codex logins.
 set -euo pipefail
 LAB_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -29,6 +32,10 @@ command=${1:-help}; shift || true
 
 if [ "$systemd" = 1 ]; then NAME=agentkeeper-lab-systemd; PORT=2223; IMAGE=agentkeeper-lab:systemd; PREFIX=lab-sd
 else NAME=agentkeeper-lab; PORT=2222; IMAGE=agentkeeper-lab:plain; PREFIX=lab; fi
+[ -z "${AGENTKEEPER_LAB_NAME:-}" ] || { NAME=$AGENTKEEPER_LAB_NAME; IMAGE="$NAME:${IMAGE##*:}"; }
+PORT=${AGENTKEEPER_LAB_PORT:-$PORT}
+plain_port=2222; systemd_port=2223
+if [ "$systemd" = 1 ]; then systemd_port=$PORT; else plain_port=$PORT; fi
 
 ensure_key() {
   if [ ! -f "$STATE/id_ed25519" ]; then
@@ -49,10 +56,10 @@ Host lab-erin lab-sd-erin
   User erin
 # ssh takes the first value it finds, so the systemd lab's port comes first.
 Host lab-sd-*
-  Port 2223
+  Port $systemd_port
 Host lab-*
   HostName 127.0.0.1
-  Port 2222
+  Port $plain_port
   IdentityFile $STATE/id_ed25519
   IdentitiesOnly yes
   UserKnownHostsFile $STATE/known_hosts
@@ -113,12 +120,12 @@ case "$command" in
     exec ssh -F "$STATE/ssh_config" -o BatchMode=no "$PREFIX-$user" "$@"
     ;;
   status)
-    docker ps --filter name=agentkeeper-lab --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
+    docker ps --filter "name=$NAME" --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
     for user in alice bob carol erin; do
       echo "== $user"; ssh -F "$STATE/ssh_config" "$PREFIX-$user" 'agentkeeperd status' 2>&1 | sed 's/^/   /' || true
     done
     ;;
   *)
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 esac

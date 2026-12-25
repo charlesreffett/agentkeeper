@@ -1,9 +1,7 @@
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
-import { runtimePaths } from './runtime/environment'
 import { localizeManifest, pluginLocaleChain, type PluginCatalog, type PluginManifest } from '@agentkeeper/sdk'
 import { readPluginArchiveFile } from './plugin-archive.js'
-import { getI18nState } from './i18n.js'
 
 const CATALOG_BYTES = 512 * 1024
 
@@ -31,16 +29,8 @@ async function readCatalogs(read: (relativePath: string) => Promise<string | nul
   return catalogs
 }
 
-function currentLanguage(): string {
-  return getI18nState().locale
-}
-
-export function installedPluginRoot(manifest: Pick<PluginManifest, 'id' | 'version'>, devPath: string | null): string {
-  return devPath ?? path.join(runtimePaths().userData, 'plugins', 'installed', `${manifest.id}@${manifest.version}`)
-}
-
 /** Resolves `%key%` manifest strings from an unpacked or installed plugin directory. */
-export async function localizeManifestFromDirectory(manifest: PluginManifest, root: string, language = currentLanguage()): Promise<PluginManifest> {
+export async function localizeManifestFromDirectory(manifest: PluginManifest, root: string, language: string): Promise<PluginManifest> {
   const catalogs = await readCatalogs(async (relativePath) => {
     const file = path.join(root, relativePath)
     const stat = await fsp.lstat(file)
@@ -51,7 +41,7 @@ export async function localizeManifestFromDirectory(manifest: PluginManifest, ro
 }
 
 /** Resolves `%key%` manifest strings for an install preview, straight from the `.akp`. */
-export async function localizeManifestFromArchive(manifest: PluginManifest, archivePath: string, language = currentLanguage()): Promise<PluginManifest> {
+export async function localizeManifestFromArchive(manifest: PluginManifest, archivePath: string, language: string): Promise<PluginManifest> {
   const catalogs = await readCatalogs(
     async relativePath => (await readPluginArchiveFile(archivePath, relativePath, CATALOG_BYTES)).toString('utf8'),
     language,

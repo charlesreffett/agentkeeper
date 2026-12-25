@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNetworkOriginAllowed, PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from './manifest'
+import { isNetworkOriginAllowed, pluginBackendPlacement, PluginManifestSchema, satisfiesMinimumAppVersion, UpdateManifestSchema } from './manifest'
 
 describe('plugin manifests', () => {
   it('uses min_app_version as the host compatibility contract', () => {
@@ -150,5 +150,19 @@ describe('plugin manifests', () => {
       permissions: ['environment'],
       environment: { variables: ['EXAMPLE_TOKEN'] },
     }).success).toBe(true)
+  })
+
+  it('declares where the backend runs and defaults to the desktop', () => {
+    const base = { schema_version: 1, id: 'placed', name: 'Placed', version: '1.0.0', entry: 'dist/index.js' } as const
+    const legacy = PluginManifestSchema.parse(base)
+    // Absent stays absent: hosts store and compare the manifest a user approved.
+    expect(legacy).not.toHaveProperty('backend_placement')
+    expect(pluginBackendPlacement(legacy)).toBe('client')
+    for (const placement of ['client', 'runtime', 'both'] as const) {
+      expect(pluginBackendPlacement(PluginManifestSchema.parse({ ...base, backend_placement: placement }))).toBe(placement)
+    }
+    for (const invalid of ['server', '', null, ['client', 'runtime']]) {
+      expect(PluginManifestSchema.safeParse({ ...base, backend_placement: invalid }).success).toBe(false)
+    }
   })
 })
