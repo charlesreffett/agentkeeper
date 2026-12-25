@@ -39,17 +39,19 @@ import { handleWindowTool } from './window-tools'
 import { appWebContents } from './app-web-contents'
 import { RuntimeStartupError, RuntimeSupervisor } from './runtime-process'
 import { SshRuntime } from './runtime-ssh'
-import { currentRuntimePorts, RuntimePorts, setCurrentRuntimePorts } from './runtime-ports'
+import { currentRuntimePorts, RuntimePorts, runtimePortsId, setCurrentRuntimePorts } from './runtime-ports'
 import { runtimeModule } from './runtime-link'
 import type * as ClientFacade from './runtime/client-facade'
 import { migrateClientSettings } from './client-settings'
 import { resetRuntimeRevision } from './desktop-settings'
+import { createEnvironment, prepareEnvironmentConnection } from './environments/connect'
 import { normalizeRuntimeConnection } from './settings-normalize'
 import type { LoggedEvent } from '@agentkeeper/runtime'
 import { dispatchRuntimeEvent, setRuntimeTransport } from './runtime-link'
 import type { RuntimeEvent } from './runtime/events'
 import type { BrowserToolRequest } from '../shared/browser-tools'
 import { CLIENT_CAPABILITIES, CLIENT_METHODS, type RuntimeSnapshot, type RuntimeStatus } from '../shared/runtime-protocol'
+import type { CreateEnvironmentInput } from '../shared/environments'
 import type { RuntimeConnectionInfo, RuntimeConnectionSetting } from '../shared/ipc-contract'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -172,7 +174,7 @@ function createRuntime(connection: RuntimeConnectionSetting): RuntimeHost {
     })
   // `localhost` in a remote session is that machine, not this one.
   const ports = connection.kind === 'ssh'
-    ? new RuntimePorts({ id: `ssh:${connection.target}:${connection.profile ?? ''}`, label: () => runtimeInfo().label, connection: host.client })
+    ? new RuntimePorts({ id: runtimePortsId(connection), label: () => runtimeInfo().label, connection: host.client })
     : null
   setCurrentRuntimePorts(ports)
   host.client.handle(CLIENT_METHODS.browserTool, (params, _peer, signal) => runBrowserTool((params as [BrowserToolRequest])[0], signal, ports))
@@ -265,14 +267,19 @@ function registerRuntimeIpc(): void {
   const trusted = (event: Electron.IpcMainInvokeEvent) => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized runtime IPC sender') // i18n-ignore: security guard
   }
+  const connectTo = (connection: RuntimeConnectionSetting) => {
+    switching = (switching ?? Promise.resolve(runtimeInfo())).catch(() => runtimeInfo()).then(() => switchRuntime(connection))
+    return switching
+  }
   ipcMain.handle(IPC_CHANNELS.runtimeInfo, (event) => { trusted(event); return runtimeInfo() })
   ipcMain.handle(IPC_CHANNELS.runtimeSetConnection, async (event, requested: unknown) => {
     trusted(event)
     const connection = normalizeRuntimeConnection(requested)
     if ((requested as { kind?: unknown } | null)?.kind === 'ssh' && connection.kind !== 'ssh') throw new Error(t('settings.runtime.invalidTarget'))
-    switching = (switching ?? Promise.resolve(runtimeInfo())).catch(() => runtimeInfo()).then(() => switchRuntime(connection))
-    return switching
+    return connectTo(connection)
   })
+  ipcMain.handle(IPC_CHANNELS.environmentsCreate, (event, input: CreateEnvironmentInput) => { trusted(event); return createEnvironment(input) })
+  ipcMain.handle(IPC_CHANNELS.environmentsConnect, async (event, id: string) => { trusted(event); return connectTo(await prepareEnvironmentConnection(id)) })
   clientSettings.onChanged((_settings, changed) => {
     if (changed.browser && runtime) void runtime.client.updateClient({ name: 'desktop', capabilities: clientCapabilities() }).catch(() => {})
   })

@@ -44,6 +44,7 @@ const router = createRouter({
         { path: 'links', component: () => import('../views/settings/LinksSettingsView.vue') },
         { path: 'policy', component: () => import('../views/settings/PolicySettingsView.vue') },
         { path: 'actions', component: () => import('../views/settings/ProjectActionsSettingsView.vue') },
+        { path: 'environments', component: () => import('../views/settings/EnvironmentsSettingsView.vue') },
         { path: 'worktrees', component: () => import('../views/settings/WorktreesSettingsView.vue') },
         { path: 'updates', component: () => import('../views/settings/UpdatesSettingsView.vue') },
         { path: 'data', component: () => import('../views/settings/DataSettingsView.vue') },

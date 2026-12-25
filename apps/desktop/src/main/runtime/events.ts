@@ -15,6 +15,7 @@ import type {
   UsageScanStatus,
 } from '../../shared/ipc-contract'
 
+import type { EnvironmentInfo } from '../../shared/environments'
 import type { PluginUiMessage, RelayedPluginEvent } from '../../shared/plugin-messages'
 import type { RuntimeSettingsState } from '../../shared/settings-ownership'
 
@@ -32,6 +33,7 @@ export interface RuntimeTopics {
   'projectActions.run': ActionRun
   'projectActions.notice': ProjectActionNotice
   'projectActions.output': { runId: string; chunk: string }
+  'environments.changed': EnvironmentInfo[]
   'cleanup.offer': CleanupOffer
   // An offer the user should be told about outside the app, if the client can.
   'cleanup.attention': CleanupOffer

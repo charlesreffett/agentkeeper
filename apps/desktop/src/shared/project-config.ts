@@ -1,4 +1,11 @@
 import { z } from 'zod'
+import {
+  canonicalRecipes,
+  ENVIRONMENT_ISSUE_KEYS,
+  environmentRecipeSchema,
+  type EnvironmentRecipeInput,
+  type ResolvedEnvironmentRecipe,
+} from './environments'
 
 export const PROJECT_CONFIG_DIR = '.agentkeeper'
 export const PROJECT_CONFIG_FILE = '.agentkeeper/project.json'
@@ -41,7 +48,7 @@ const PATH_ESCAPES = 'projectActions.validation.pathEscapes' // i18n-ignore: cat
 const ENV_NAME = 'projectActions.validation.envName' // i18n-ignore: catalog key
 const ACTION_ID = 'projectActions.validation.actionId' // i18n-ignore: catalog key
 const INVALID_JSON = 'projectActions.validation.invalidJson' // i18n-ignore: catalog key
-const ISSUE_KEYS = new Set([PATH_ESCAPES, ENV_NAME, ACTION_ID])
+const ISSUE_KEYS = new Set([PATH_ESCAPES, ENV_NAME, ACTION_ID, ...ENVIRONMENT_ISSUE_KEYS])
 
 const containedPath = () => z.string().refine(isContainedRelativePath, { message: PATH_ESCAPES })
 
@@ -66,15 +73,22 @@ const actionsSchema = z.record(
   projectActionSchema,
 )
 
+const environmentsSchema = z.record(
+  z.string().regex(ACTION_ID_PATTERN, ACTION_ID),
+  environmentRecipeSchema,
+)
+
 export const projectConfigSchema = z.strictObject({
   $schema: z.string().optional(),
   actions: actionsSchema,
+  environments: environmentsSchema.optional(),
 })
 
 // The local override may override a single action, so `actions` is optional.
 export const projectLocalConfigSchema = z.strictObject({
   $schema: z.string().optional(),
   actions: actionsSchema.optional(),
+  environments: environmentsSchema.optional(),
 })
 
 export interface ProjectConfigIssue {
@@ -88,7 +102,7 @@ export interface ProjectConfigIssue {
 }
 
 export type ProjectConfigParse =
-  | { ok: true; actions: Record<string, ProjectActionInput> }
+  | { ok: true; actions: Record<string, ProjectActionInput>; environments: Record<string, EnvironmentRecipeInput> }
   | { ok: false; issues: ProjectConfigIssue[] }
 
 export function parseProjectConfigText(text: string, file: 'project' | 'local'): ProjectConfigParse {
@@ -110,7 +124,7 @@ export function parseProjectConfigText(text: string, file: 'project' | 'local'):
       })),
     }
   }
-  return { ok: true, actions: result.data.actions ?? {} }
+  return { ok: true, actions: result.data.actions ?? {}, environments: result.data.environments ?? {} }
 }
 
 export interface ResolvedProjectAction {
@@ -189,8 +203,8 @@ export function mergeProjectActions(
 }
 
 /** Every field that changes what runs, in a fixed order, for trust hashing. */
-export function canonicalActionsJson(actions: ResolvedProjectAction[]): string {
-  return JSON.stringify(sortActions(actions).map((a) => ({
+export function canonicalConfigJson(actions: ResolvedProjectAction[], environments: ResolvedEnvironmentRecipe[] = []): string {
+  const canonicalActions = sortActions(actions).map((a) => ({
     id: a.id,
     command: a.command,
     cwd: a.cwd,
@@ -201,7 +215,9 @@ export function canonicalActionsJson(actions: ResolvedProjectAction[]): string {
     copy: a.copy,
     timeoutSec: a.timeoutSec,
     source: a.source,
-  })))
+  }))
+  // Configs without environments keep the hash they were trusted under.
+  return JSON.stringify(environments.length ? { actions: canonicalActions, environments: canonicalRecipes(environments) } : canonicalActions)
 }
 
 // Server output comes from a PTY; history and agents want plain text.

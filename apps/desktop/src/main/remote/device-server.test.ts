@@ -4,7 +4,7 @@ import type { TLSSocket } from 'node:tls'
 import { RpcPeer } from '@agentkeeper/runtime'
 import { WebSocket } from 'ws'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { AccessLevel, DeviceScope } from '../../shared/ipc-contract'
+import { IPC_CHANNELS, type AccessLevel, type DeviceScope } from '../../shared/ipc-contract'
 
 const dir = vi.hoisted(() => `${process.env.TMPDIR ?? '/tmp'}/ak-devices-${process.pid}`)
 const seen = vi.hoisted(() => ({ ceiling: undefined as unknown, caller: undefined as unknown }))
@@ -256,6 +256,27 @@ describe('what a device may do', () => {
     expect(seen.ceiling).toBeNull()
   })
 
+  it('keeps environments to admin devices, and creating them to the owner', async () => {
+    const channels = Object.values(IPC_CHANNELS).filter((channel) => channel.startsWith('environments:') && channel !== IPC_CHANNELS.environmentsChanged)
+    const reached = vi.fn(() => 'reached')
+    const internal = ['internal:environmentService.create', 'internal:environmentService.connectionTarget', 'internal:environmentService.activity']
+    setDeviceRuntimeHandlers(new Map([...channels, ...internal].map((method) => [method, reached])))
+    const read = await pairWith(createCode({ scopes: ['read'], maxAccess: 'read' }, 'owner').code)
+    const limited = await pairWith(control())
+    for (const { call } of [read, limited]) {
+      for (const method of channels) {
+        await expect(call('runtime.call', { method, params: ['ak-0123456789ab'] })).rejects.toEqual(status(403))
+        await expect(call(method, {})).rejects.toThrow('Method not found')
+      }
+    }
+    expect(reached).not.toHaveBeenCalled()
+    const { call } = await pairWith(admin())
+    // Creating and connecting go through the desktop, which adds its own key and pin.
+    const desktopOnly: string[] = [IPC_CHANNELS.environmentsCreate, IPC_CHANNELS.environmentsConnect]
+    for (const method of [...desktopOnly, ...internal]) await expect(call('runtime.call', { method })).rejects.toThrow('Method not found')
+    for (const method of channels.filter((channel) => !desktopOnly.includes(channel))) expect(await call('runtime.call', { method })).toBe('reached')
+  })
+
   it('lets only admin devices browse folders, and forwards ports for none', async () => {
     const browse = vi.fn(() => ({ ok: true, folders: [] }))
     setDeviceRuntimeHandlers(new Map<string, (...args: never[]) => unknown>([['projects:browse-folders', browse]]))
@@ -287,6 +308,7 @@ describe('what a device may do', () => {
     const full = await listen(admin())
     emit('terminal.data', { id: 't', data: 'secret' })
     emit('mobile.push', { sessionId: 's', event: {} })
+    emit('environments.changed', [])
     emit('plugin.event', { event: 'plugin.activated', payload: {} })
     emit('plugin.ui', { action: 'remove', pluginId: 'p', registrationId: 'r' })
     emit('session.event', { sessionId: 'other', agentLocalId: 'o', message: {} } as never)
@@ -294,7 +316,7 @@ describe('what a device may do', () => {
     emit('session.created', { sessionLocalId: 's' })
     await Promise.all([limited.call('sessions.list'), full.call('sessions.list')])
     expect(limited.topics).toEqual(['session.event', 'session.created'])
-    expect(full.topics).toEqual(['terminal.data', 'plugin.event', 'plugin.ui', 'session.event', 'session.created'])
+    expect(full.topics).toEqual(['terminal.data', 'environments.changed', 'plugin.event', 'plugin.ui', 'session.event', 'session.created'])
   })
 })
 

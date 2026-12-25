@@ -4,7 +4,7 @@ import path from 'node:path'
 import {
   PROJECT_CONFIG_FILE,
   PROJECT_LOCAL_CONFIG_FILE,
-  canonicalActionsJson,
+  canonicalConfigJson,
   isContainedRelativePath,
   mergeProjectActions,
   parseProjectConfigText,
@@ -14,6 +14,7 @@ import {
   type ProjectConfigIssue,
   type ResolvedProjectAction,
 } from '../shared/project-config'
+import { mergeRecipes, type EnvironmentRecipeInput, type ResolvedEnvironmentRecipe } from '../shared/environments'
 import { t } from './translate'
 
 export interface ProjectConfigFileState {
@@ -30,8 +31,9 @@ export interface LoadedProjectConfig {
   project: ProjectConfigFileState
   local: ProjectConfigFileState
   actions: ResolvedProjectAction[]
+  environments: ResolvedEnvironmentRecipe[]
   issues: ProjectConfigIssue[]
-  /** sha256 of the resolved actions; null when there is nothing to trust. */
+  /** sha256 of the resolved actions and environment recipes; null when there is nothing to trust. */
   hash: string | null
 }
 
@@ -43,9 +45,9 @@ export function projectLocalConfigPath(projectPath: string): string {
   return path.join(projectPath, PROJECT_LOCAL_CONFIG_FILE)
 }
 
-export function hashActions(actions: ResolvedProjectAction[]): string | null {
-  if (!actions.length) return null
-  return createHash('sha256').update(canonicalActionsJson(actions)).digest('hex')
+export function hashConfig(actions: ResolvedProjectAction[], environments: ResolvedEnvironmentRecipe[] = []): string | null {
+  if (!actions.length && !environments.length) return null
+  return createHash('sha256').update(canonicalConfigJson(actions, environments)).digest('hex')
 }
 
 // A file that fails validation contributes no actions at all: running half a
@@ -57,26 +59,28 @@ export function buildProjectConfig(input: {
   local: ProjectConfigFileState
 }): LoadedProjectConfig {
   const issues: ProjectConfigIssue[] = []
-  const read = (state: ProjectConfigFileState, file: 'project' | 'local'): Record<string, ProjectActionInput> => {
-    if (state.text === null) return {}
+  const read = (state: ProjectConfigFileState, file: 'project' | 'local'): { actions: Record<string, ProjectActionInput>; environments: Record<string, EnvironmentRecipeInput> } => {
+    if (state.text === null) return { actions: {}, environments: {} }
     const parsed = parseProjectConfigText(state.text, file)
     if (!parsed.ok) {
       issues.push(...parsed.issues)
-      return {}
+      return { actions: {}, environments: {} }
     }
-    return parsed.actions
+    return parsed
   }
-  const projectActions = read(input.project, 'project')
-  const localActions = read(input.local, 'local')
-  const actions = mergeProjectActions(projectActions, localActions, input.platform)
+  const project = read(input.project, 'project')
+  const local = read(input.local, 'local')
+  const actions = mergeProjectActions(project.actions, local.actions, input.platform)
+  const environments = mergeRecipes(project.environments, local.environments, input.platform)
   return {
     projectPath: input.projectPath,
     platform: input.platform,
     project: input.project,
     local: input.local,
     actions,
+    environments,
     issues,
-    hash: hashActions(actions),
+    hash: hashConfig(actions, environments),
   }
 }
 
