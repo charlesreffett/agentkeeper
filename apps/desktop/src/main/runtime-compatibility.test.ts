@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { RPC_ERRORS, RpcError, type RuntimeClient, type ServerHello } from '@agentkeeper/runtime'
 import { RUNTIME_METHOD_CONTRACT } from '../shared/runtime-contract'
 import { callSupported, outdatedRuntime } from './runtime-compatibility'
+import { callRuntime, RuntimeMethodMissingError, setRuntimeTransport } from './runtime-link'
 
 const hello = (methods?: string[]): ServerHello => ({ protocol: 2, pid: 1, version: '0.9.0', seq: 0, ...(methods ? { methods } : {}) })
 const explain = (version: string) => `older: ${version}`
@@ -32,4 +33,11 @@ it('replaces "Method not found" from a runtime that lists nothing, and keeps oth
   const client = (error: Error) => ({ server: hello(), supports: () => true, call: () => Promise.reject(error) }) as unknown as RuntimeClient
   await expect(callSupported(client(new RpcError(RPC_ERRORS.methodNotFound, 'Method not found: x')), 'x', [], explain)).rejects.toThrow('older: 0.9.0')
   await expect(callSupported(client(new RpcError(RPC_ERRORS.application, 'boom')), 'x', [], explain)).rejects.toThrow('boom')
+})
+
+it('keeps the error class that plugin placement falls back on', async () => {
+  const client = { server: hello([]), supports: () => false, call: vi.fn() } as unknown as RuntimeClient
+  setRuntimeTransport({ call: (method, params) => callSupported(client, method, params, explain) })
+  await expect(callRuntime('internal:plugins.list')).rejects.toBeInstanceOf(RuntimeMethodMissingError)
+  setRuntimeTransport(null)
 })
