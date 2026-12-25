@@ -20,7 +20,7 @@ import { EnvironmentManager, type EnvironmentManagerOptions } from './manager'
 import { parseInspection, SshEnvironmentRemote, type EnvironmentRemote } from './remote'
 import { processStart } from './run-command'
 import { ensureLoginKey, environmentSshOptions, HostKeyMismatchError, pinHostKey, type runSsh } from './ssh'
-import { EnvironmentStore } from './store'
+import { EnvironmentStore, ownerId } from './store'
 
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f'
 const OTHER_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP/+/fz7+vn49/b19PPy8fDv7u3s6+rp6Ofm5eTj4uHg'
@@ -166,6 +166,13 @@ describe('pinned ssh access', () => {
 })
 
 describe('state file', () => {
+  it('keeps the owner id when the records are lost', () => {
+    const owner = ownerId(dir)
+    expect(owner).toMatch(/^[0-9a-f]{16}$/)
+    fs.writeFileSync(path.join(dir, 'state.json'), 'damaged')
+    expect(ownerId(dir)).toBe(owner)
+  })
+
   it('counts revisions and refuses to replace a file it cannot read', () => {
     const file = path.join(dir, 'state.json')
     const store = new EnvironmentStore(file)

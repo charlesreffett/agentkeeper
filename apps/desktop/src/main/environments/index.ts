@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import os from 'node:os'
 import path from 'node:path'
 import { loadProjectConfig } from '../project-config'
 import { dbTrustStore, TrustRequiredError, trustStateOf } from '../project-trust'
@@ -11,7 +9,7 @@ import type { CreateEnvironmentInput } from '../../shared/environments'
 import { EnvironmentManager } from './manager'
 import { SshEnvironmentRemote } from './remote'
 import { environmentsDir } from './ssh'
-import { EnvironmentStore } from './store'
+import { EnvironmentStore, ownerId } from './store'
 
 let manager: EnvironmentManager | null = null
 
@@ -22,8 +20,7 @@ export function environments(): EnvironmentManager {
   const root = environmentsDir(userData)
   manager = new EnvironmentManager({
     root,
-    // Derived rather than stored, so it survives losing the state file it helps to rebuild.
-    owner: createHash('sha256').update(`${os.hostname()}\0${os.userInfo().uid}\0${path.resolve(userData)}`).digest('hex').slice(0, 16),
+    owner: ownerId(root),
     store: new EnvironmentStore(path.join(root, 'state.json')),
     recipes: {
       async current(projectPath, recipeId) {

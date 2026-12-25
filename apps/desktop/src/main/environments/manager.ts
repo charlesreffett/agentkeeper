@@ -36,7 +36,7 @@ export interface TrustedRecipes {
 export interface EnvironmentManagerOptions {
   /** AgentKeeper's folder for environments: state, pinned keys, results. */
   root: string
-  /** Stable per data folder, so `list` never reports another AgentKeeper's resources. */
+  /** From `ownerId`, so `list` never reports another AgentKeeper's resources. */
   owner: string
   store: EnvironmentStore
   recipes: TrustedRecipes
@@ -136,11 +136,11 @@ export class EnvironmentManager {
    * with. Either way they must be trusted right now.
    */
   private async trustedRecipe(record: EnvironmentRecord): Promise<ResolvedEnvironmentRecipe> {
-    const { recipes, store } = this.options
+    const { recipes } = this.options
     const current = await recipes.current(record.projectPath, record.recipeId)
     if (current) {
       if (!current.trusted) throw recipes.untrusted(record.projectPath, current.hash)
-      if (current.hash !== record.recipeHash) store.update(record.id, { recipe: current.recipe, recipeHash: current.hash }, this.now())
+      if (current.hash !== record.recipeHash) this.update(record.id, { recipe: current.recipe, recipeHash: current.hash })
       return current.recipe
     }
     if (!recipes.isTrusted(record.projectPath, record.recipeHash)) throw recipes.untrusted(record.projectPath, record.recipeHash)

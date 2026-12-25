@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from '../atomic-file'
@@ -39,6 +40,24 @@ interface StateFile {
   version: 1
   revision: number
   environments: EnvironmentRecord[]
+}
+
+/**
+ * Marks this AgentKeeper's machines at the provider. Kept apart from the
+ * state file so leftovers can still be found after losing that one.
+ */
+export function ownerId(root: string): string {
+  const file = path.join(root, 'owner')
+  try {
+    const saved = fs.readFileSync(file, 'utf8').trim()
+    if (/^[0-9a-f]{16}$/.test(saved)) return saved
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  const id = randomBytes(8).toString('hex')
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 })
+  writeFileAtomic(file, `${id}\n`)
+  return id
 }
 
 /**

@@ -169,7 +169,8 @@ commands the environment last ran with, if they are still trusted.
 
 State is in `<data>/environments/state.json`, written atomically with a
 revision number. If that file is damaged, AgentKeeper refuses to change it.
-Restore it, or move it away and use **Find leftovers**.
+Restore it, or move it away and use **Find leftovers**. Keep the `owner` file
+next to it: machines are labelled with that id.
 
 ## Connecting
 
