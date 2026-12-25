@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useTerminalSessions } from '@/stores/terminalSessions'
 import { exportConversation, forkPrompt } from '@/lib/conversationCopy'
 import { visibleText } from '@shared/transcript-history'
@@ -259,7 +259,10 @@ const isNoProject = computed(() => !rootSession.value?.projectPath)
 
 // ─── Session context (per-session project choice) ────────────────────────────
 
-const contextPath = computed(() => rootSession.value?.projectPath ?? null)
+/** A choice that still waits for the other machine's defaults. A choice made meanwhile builds on it and replaces it. */
+const pendingTarget = shallowRef<DraftTarget | null>(null)
+const contextPath = computed(() => (pendingTarget.value ? pendingTarget.value.projectPath : rootSession.value?.projectPath ?? null))
+const contextRuntimeId = computed(() => pendingTarget.value?.runtimeId ?? runtimeId.value)
 
 const contextScopeLabel = computed(() => sessionProjectName.value || t('sessions.live.noRepository'))
 const contextScopeColor = computed(() =>
@@ -288,7 +291,7 @@ const projectAt = (path: string | null) => projects.value.find((project) => proj
 
 const launchProjects = computed(() => groupProjects([...projects.value].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0)))
   .map(({ name, members }) => ({
-    path: preferredCopy(members[0]!, projects.value, usable).path,
+    path: preferredCopy(members.find(({ path }) => runtimeOf(path) === contextRuntimeId.value) ?? members[0]!, projects.value, usable).path,
     name,
     locations: members.map(({ path }) => [displayPath(path), runtimes.machineOf(path)].filter(Boolean).join(' · ')),
     members: members.map(({ path }) => path),
@@ -313,19 +316,29 @@ async function openContext(target: DraftTarget): Promise<void> {
       void router.push(`/sessions/${await openDraft(target)}`)
       return
     }
+    if (target.runtimeId === runtimeId.value) {
+      pendingTarget.value = null
+      store.setDraftProject(from, target.projectPath)
+      return
+    }
+    pendingTarget.value = target
     const settings = await window.agentkeeper.settings.getRuntime(target.runtimeId)
-    if (props.liveId !== from) return
+    if (props.liveId !== from || pendingTarget.value !== target) return
     // What is still in the composer moves with the draft.
     if (messageInputRef.value) store.setDraftMessage(from, messageInputRef.value.getText(), messageInputRef.value.getAttachments())
-    const localId = store.retargetDraft(from, target, {
+    const localId = store.moveDraft(from, target, {
       model: defaultModelFor(settings, settings.harnessId),
       harnessId: settings.harnessId,
       effort: settings.defaultEffort,
       useWorktree: settings.defaultUseWorktree,
     })
-    if (localId !== from) void router.replace(`/sessions/${localId}`)
+    // A route whose session is gone redirects to a fresh draft, so the old one goes last.
+    await router.replace(`/sessions/${localId}`)
+    store.dismiss(from)
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error))
+  } finally {
+    if (pendingTarget.value === target) pendingTarget.value = null
   }
 }
 
@@ -335,7 +348,7 @@ async function changeContext(path: string): Promise<void> {
 
 /** The project stays, on another machine. The next session of this project starts there too. */
 async function changeRuntime(next: RuntimeId): Promise<void> {
-  if (next === runtimeId.value) return
+  if (next === contextRuntimeId.value) return
   const project = projectAt(contextPath.value)
   const copy = launchCopies.value.find(({ path }) => runtimeOf(path) === next)
   if (project && !copy) return
@@ -1405,9 +1418,9 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
         </template>
         <template v-if="isDraft" #context>
           <SessionLaunchContext
-            :project-path="session.projectPath"
+            :project-path="contextPath"
             :projects="launchProjects"
-            :runtime-id="runtimeId"
+            :runtime-id="contextRuntimeId"
             :runtimes="launchRuntimes"
             :branch="draftCfg?.branch ?? ''"
             :use-worktree="draftCfg?.useWorktree ?? false"

@@ -1013,42 +1013,43 @@ export const useSessionStore = defineStore('sessions', () => {
     return localId
   }
 
+  /** Points a draft at another project of the same runtime; it stays the same session. */
+  function setDraftProject(localId: string, projectPath: string | null): void {
+    const s = sessions[localId]
+    if (!s?.isDraft) return
+    s.projectPath = projectPath
+    if (s.draftConfig) {
+      s.draftConfig.branch = ''
+      s.draftConfig.branchTouched = false
+      if (isGeneralProject(projectPath)) s.draftConfig.useWorktree = false
+    }
+  }
+
   /**
-   * Points a draft at another project. On the same runtime the draft stays the
-   * same session. Another runtime needs a session of its own, so the draft's
-   * text moves to a new one with that runtime's defaults. Returns the session
-   * to show.
+   * A session belongs to one runtime, so on another one the draft continues as
+   * a new session with that runtime's defaults. The caller dismisses the old
+   * one once no view shows it.
    */
-  function retargetDraft(
+  function moveDraft(
     localId: string,
     target: { runtimeId: RuntimeId; projectPath: string | null },
     defaults: { model: string; harnessId?: string; effort: RoleEffort; useWorktree: boolean },
   ): string {
     const s = sessions[localId]
-    if (!s || !s.isDraft) return localId
-    if (runtimeOf(localId) !== target.runtimeId) {
-      const next = createOrFocusDraft({
-        ...target,
-        defaultModel: defaults.model,
-        defaultHarnessId: defaults.harnessId,
-        defaultEffort: defaults.effort,
-        defaultUseWorktree: defaults.useWorktree && !isGeneralProject(target.projectPath),
-      })
-      const moved = sessions[next]!
-      if (s.draftMessage || s.draftAttachments.length) setDraftMessage(next, s.draftMessage, [...s.draftAttachments])
-      moved.responseLanguage = s.responseLanguage
-      if (moved.draftConfig && s.draftConfig) moved.draftConfig.interactionMode = s.draftConfig.interactionMode
-      dismiss(localId)
-      currentLiveId.value = next
-      return next
-    }
-    s.projectPath = target.projectPath
-    if (s.draftConfig) {
-      s.draftConfig.branch = ''
-      s.draftConfig.branchTouched = false
-      if (isGeneralProject(target.projectPath)) s.draftConfig.useWorktree = false
-    }
-    return localId
+    if (!s?.isDraft) return localId
+    const next = createOrFocusDraft({
+      ...target,
+      defaultModel: defaults.model,
+      defaultHarnessId: defaults.harnessId,
+      defaultEffort: defaults.effort,
+      defaultUseWorktree: defaults.useWorktree && !isGeneralProject(target.projectPath),
+    })
+    const moved = sessions[next]!
+    if (s.draftMessage || s.draftAttachments.length) setDraftMessage(next, s.draftMessage, [...s.draftAttachments])
+    moved.responseLanguage = s.responseLanguage
+    if (moved.draftConfig && s.draftConfig) moved.draftConfig.interactionMode = s.draftConfig.interactionMode
+    currentLiveId.value = next
+    return next
   }
 
   // Text typed while a server is away is kept here and saved when it returns.
@@ -2044,7 +2045,8 @@ export const useSessionStore = defineStore('sessions', () => {
     openPersistedAgency,
     resumeFromHistory,
     createOrFocusDraft,
-    retargetDraft,
+    setDraftProject,
+    moveDraft,
     setDraftMessage,
     promoteDraft,
     visibleSessions,
