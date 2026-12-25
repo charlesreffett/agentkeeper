@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { formatters, t } from '@/i18n'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useScheduleLifetime, useWorkflows } from '@/composables/useWorkflows'
 import { ipcErrorMessage } from '@/lib/ipcError'
@@ -21,7 +20,6 @@ const inputs = ref('{}')
 const error = ref('')
 const historyOpen = ref(false)
 const historyWorkspace = ref(props.projectPath)
-const offerOpen = ref(false)
 
 const runtimes = useRuntimesStore()
 const { overview, start, decide, cancel, configure } = useWorkflows(() => props.projectPath, () => props.sessionLocalId, open)
@@ -74,20 +72,13 @@ const decideGate = (runId: string, stepId: string, stepAttempt: number, approved
   if (!await decide.mutateAsync({ runId, stepId, attempt: stepAttempt, approved })) throw new Error(t('projectActions.workflows.gateGone'))
 })
 
-async function enable(file: Definition) {
-  const offer = hasSchedule(file) && shouldOffer.value
-  const enabled = await attempt(() => configure.mutateAsync({
-    id: file.id, options: { hash: file.hash, scope: file.scope, inputs: parsedInputs(), parentSessionId: props.sessionLocalId },
-  }))
-  if (enabled && offer) offerOpen.value = true
-}
+const enable = (file: Definition) => attempt(() => configure.mutateAsync({
+  id: file.id, options: { hash: file.hash, scope: file.scope, inputs: parsedInputs(), parentSessionId: props.sessionLocalId },
+}))
 
-// Closing the question counts as a no: it is asked once.
-async function answerOffer(keepRunning: boolean) {
-  if (!offerOpen.value) return
-  offerOpen.value = false
-  await attempt(() => answer(keepRunning))
-}
+/** The workflow whose card asks to keep agents running, until the user has answered once. */
+const offerOn = computed(() => (shouldOffer.value ? definitions.value.find((file) => hasSchedule(file) && approvals.value.has(file.id))?.id : undefined))
+const answerOffer = (keepRunning: boolean) => attempt(() => answer(keepRunning))
 </script>
 <template>
   <button class="rounded px-2 hover:bg-muted" data-testid="workflows-open" @click="open = true">{{ t('projectActions.workflows.title') }}</button>
@@ -135,7 +126,15 @@ async function answerOffer(keepRunning: boolean) {
             <p class="break-all font-mono text-xs text-muted-foreground">{{ t('projectActions.workflows.approvedInputs', { inputs: JSON.stringify(approvals.get(file.id)!.inputs) }) }}</p>
             <p v-if="approvals.get(file.id)!.error" class="text-xs text-destructive">{{ t('projectActions.workflows.lastProblem', { error: approvals.get(file.id)!.error! }) }}</p>
           </template>
-          <p v-if="hasSchedule(file) && endsWithApp" class="text-xs text-muted-foreground" data-testid="schedules-end-with-app">{{ t('projectActions.workflows.onlyWhileOpen') }}</p>
+          <div v-if="offerOn === file.id" role="group" :aria-label="t('projectActions.workflows.offer.title')" class="space-y-2 rounded-md bg-muted p-3" data-testid="keep-running-offer">
+            <p class="font-medium">{{ t('projectActions.workflows.offer.title') }}</p>
+            <p class="text-xs text-muted-foreground">{{ t('projectActions.workflows.offer.description') }} {{ t('projectActions.workflows.offer.note') }}</p>
+            <div class="flex flex-wrap gap-2">
+              <Button size="sm" data-testid="offer-accept" @click="answerOffer(true)">{{ t('projectActions.workflows.offer.accept') }}</Button>
+              <Button size="sm" variant="outline" data-testid="offer-decline" @click="answerOffer(false)">{{ t('projectActions.workflows.offer.decline') }}</Button>
+            </div>
+          </div>
+          <p v-else-if="hasSchedule(file) && endsWithApp" class="text-xs text-muted-foreground" data-testid="schedules-end-with-app">{{ t('projectActions.workflows.onlyWhileOpen') }}</p>
           <p v-if="hasEvent(file)" class="text-xs text-muted-foreground">{{ t('projectActions.workflows.eventsHint', { machine }) }}</p>
           <details v-if="!file.errors.length && (hasSchedule(file) || hasEvent(file)) && !approvals.has(file.id)">
             <summary class="cursor-pointer text-xs font-medium">{{ t('projectActions.workflows.review') }}</summary>
@@ -173,18 +172,5 @@ async function answerOffer(keepRunning: boolean) {
       </section>
     </SheetContent>
   </Sheet>
-  <Dialog :open="offerOpen" @update:open="(value: boolean) => { if (!value) void answerOffer(false) }">
-    <DialogContent class="max-w-[480px]" data-testid="keep-running-offer">
-      <DialogHeader>
-        <DialogTitle>{{ t('projectActions.workflows.offer.title') }}</DialogTitle>
-        <DialogDescription>{{ t('projectActions.workflows.offer.description') }}</DialogDescription>
-      </DialogHeader>
-      <p class="text-xs text-muted-foreground">{{ t('projectActions.workflows.offer.note') }}</p>
-      <DialogFooter>
-        <Button variant="outline" data-testid="offer-decline" @click="answerOffer(false)">{{ t('projectActions.workflows.offer.decline') }}</Button>
-        <Button data-testid="offer-accept" @click="answerOffer(true)">{{ t('projectActions.workflows.offer.accept') }}</Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
   <ActionRunHistory v-model:open="historyOpen" :project-path="projectPath" :worktree-path="historyWorkspace" :session-local-id="sessionLocalId" />
 </template>

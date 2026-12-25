@@ -150,6 +150,8 @@ returns `{ "ok": true }`.
 | `queue.update` / `queue.remove` | control | `id`, `text` / `id` |
 | `approvals.list` | read | `sessionId?` |
 | `approvals.decide` | control | `id`, `optionId`, `message?` |
+| `workflows.gates` | read | – |
+| `workflows.decide` | control | `runId`, `stepId`, `attempt`, `approved`; approving needs full access |
 | `usage.limits` | read | `refresh?` |
 | `usage.summary` | read | `rangeDays`, `groupBy` |
 | `usage.continue` / `usage.setAutoContinue` | control | `agentId` / `agentId`, `enabled` |
@@ -163,8 +165,8 @@ returns `{ "ok": true }`.
 | `runtime.call` | admin | `method`, `params` (a list) |
 
 Results have the same shape as the matching HTTP route. `runtime.call` reaches
-the channels in `RUNTIME_CHANNEL_KEYS` plus `settings.get` and
-`settings.update`. Settings come back with credentials masked, and an update that
+the channels in `RUNTIME_CHANNEL_KEYS`, except `workflows:configure`, plus
+`settings.get` and `settings.update`. Settings come back with credentials masked, and an update that
 contains a masked value is refused, so send only the keys being changed.
 
 For a device without `admin`, some results say what it may do, so that a client can

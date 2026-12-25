@@ -183,6 +183,16 @@ older-on-server, copy-settings, setup-notice, and secrets-stay. The
 last lines name the confinement the server's sandbox used. In Docker that is usually the
 Node lockdown only.
 
+Workflow schedules have one that needs a desktop build, and the lab only for its server
+part. It takes about two minutes, because the schedules wait for a real minute:
+
+```sh
+cd apps/desktop && node scripts/schedules-e2e.cjs [--target=lab-alice] [--shots=/tmp/shots]
+```
+
+Expected: `PASS` for offer-accepted, fires-without-app, edit-pauses, gate-waits,
+offer-declined, off-does-not-fire, and with `--target` fires-on-server.
+
 Device pairing has its own run, which needs a desktop build but no Docker:
 
 ```sh

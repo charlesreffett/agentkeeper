@@ -202,6 +202,9 @@ lists that refresh by themselves, reading on a phone, and a dev server that
 nobody uses. Work done in your own SSH login is not seen either, so turn idle
 suspend off if you work that way.
 
+A workflow schedule neither keeps an environment awake nor resumes it: runs that
+fall into a suspend are missed, or made up once with `catchUp: runOnce`.
+
 If AgentKeeper cannot tell, for example because `agentkeeperd` there is too old
 to say, it does not suspend. After a suspend that failed, it waits the whole time
 again.

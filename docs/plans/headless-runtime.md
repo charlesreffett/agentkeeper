@@ -85,9 +85,8 @@ pairing, token, and scope.
 "Keep agents running when AgentKeeper is closed" defaults to **off**.
 Implemented; see `docs/runtime/keep-running.md`.
 
-Still to do, as part of the scheduling work: offer to turn it on the first time
-a user enables a scheduled workflow. Schedules have no dispatcher yet
-(`docs/workflows.md`), so there is nothing to attach the offer to.
+The first schedule a user turns on for a project on this computer brings an
+offer to turn it on, once. See "Automatic workflow runs" below.
 
 ### Local runtime binary
 
@@ -821,3 +820,26 @@ its saved remotes. Changes go out as the event topic `projects.changed`
 - **Desktop plugins** see this computer's projects only.
 - **Certificate files** for a server's phone or MCP endpoint are typed as paths
   on that server; the file picker works for this computer only.
+
+## Automatic workflow runs: what landed
+
+Details: `docs/workflows.md`.
+
+- **In the runtime.** `workflowDispatcher` starts and stops with the runtime
+  (`runtime/daemon-services.ts`), so schedules fire on servers and in a local
+  runtime that keeps running, with no client. Approvals and history are rows of that
+  runtime's database (migration 022).
+- **Provider events** of plugins on either side go through
+  `runtime/provider-events.ts`, to task cleanup and to the dispatcher.
+- **Channels:** `workflows:configure` turns automatic runs on or off,
+  `workflows:gates` lists waiting gates. `configure` is the one channel besides
+  `dev:runMigrations` that `runtime.call` refuses even to admin devices.
+- **Devices:** `workflows.gates` (read) and `workflows.decide` (control). Approving
+  needs full access.
+
+### Remaining gaps
+
+- The iOS app does not show waiting gates, and nothing is pushed for one.
+- MCP and older bearer tokens cannot answer gates.
+- A schedule does not resume a suspended environment.
+- Events that happen while a plugin is not running are lost.
