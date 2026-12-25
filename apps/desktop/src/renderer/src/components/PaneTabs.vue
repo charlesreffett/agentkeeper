@@ -100,6 +100,8 @@ function startDrag(event: DragEvent, id: RailTabId) {
         <DropdownMenuItem v-for="tab in [...store.pluginTabs, ...store.closedPluginTabs]" :key="tab.tabId" @select="open(tab.tabId)">{{ tab.label || tab.id }}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <!-- Tabs drag panes, so a full strip still needs somewhere to grab the window. -->
+    <div v-if="windowDrag" data-window-drag-gap class="window-drag min-w-8 flex-1 self-stretch" />
     <button v-if="region" style="-webkit-app-region: no-drag" class="ml-auto shrink-0 rounded p-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" :aria-label="t(store.focused ? 'shell.rightPanel.restorePane' : 'shell.rightPanel.expandPane')" :title="t(store.focused ? 'shell.rightPanel.restorePane' : 'shell.rightPanel.expandPane')" :aria-pressed="store.focused && store.expandedRegion === region" @click="store.expandRegion(region)"><component :is="store.focused ? Minimize2 : Maximize2" class="size-4" /></button>
   </div>
 </template>

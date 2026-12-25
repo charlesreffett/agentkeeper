@@ -38,7 +38,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center">
+    <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center" style="-webkit-app-region: no-drag">
       <div class="fixed inset-0 bg-black/80" @click="close" />
       <div class="relative z-50 flex flex-col items-center gap-3 p-4 max-w-[90vw]">
         <button
