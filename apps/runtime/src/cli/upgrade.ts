@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DEFAULT_PROFILE, normalizeProfile, resolveInstance } from '../instance'
+import { DATA_DIR_ENV, DEFAULT_PROFILE, normalizeProfile, resolveInstance } from '../instance'
 import { launchAgentFile, launchdLabel, userUnitName } from './service'
 
 // Replaces an agentkeeperd install while accounts are using it. Nothing is
@@ -328,7 +328,9 @@ export interface UpgradeSystem {
   start(root: string, target: UpgradeTarget): void
   /** Version of the running runtime, or null while it does not answer. */
   runningVersion(root: string, target: UpgradeTarget): string | null
-  backup(target: UpgradeTarget): void
+  /** Copies the database, replacing this upgrade's earlier copy only once the new one is complete. Returns where it is. */
+  backup(target: UpgradeTarget): string
+  /** Either puts the copy back or throws. The database is not touched until the copy fits next to it. */
   restore(target: UpgradeTarget): void
   discardBackup(target: UpgradeTarget): void
   trial(stage: string): Promise<void>
@@ -350,15 +352,30 @@ function readJsonStatus(root: string, target: UpgradeTarget): { running?: boolea
   try { return JSON.parse(stdout.trim().split('\n').pop()!) as { running?: boolean; version?: string } } catch { return null }
 }
 
-/** Copies run as the account itself, inside its own data folder. */
-function databaseScript(target: UpgradeTarget, script: string): void {
+// One folder per upgrade: a copy kept after a failed restore must survive the next attempt.
+const BACKUP_DIR = `runtime/upgrade-backup-${Date.now()}`
+
+/** Runs as the account itself, inside its own data folder. */
+function databaseScript(target: UpgradeTarget, script: string): string {
   const dataDir = resolveInstance(target.profile, { env: target.env, home: target.env['HOME'] ?? account(target.uid).home }).dataDir
-  const result = asAccount(target.uid, 'sh', ['-c', script, 'sh', dataDir], { timeoutMs: 600_000 })
-  if (result.code !== 0) throw new Error(`could not copy ${target.user}'s database: ${result.stderr.trim()}`)
+  const result = asAccount(target.uid, 'sh', ['-c', `set -e; umask 077; ${script}`, 'sh', dataDir, BACKUP_DIR], { timeoutMs: 600_000 })
+  if (result.code !== 0) throw new Error(`could not copy ${target.user}'s database: ${[...new Set(result.stderr.trim().split('\n'))].join(', ')}`)
+  return path.join(dataDir, BACKUP_DIR)
 }
 
-const COPY = (from: string, to: string) => `set -e; umask 077; cd "$1"; mkdir -p "${to}"; for f in ${DATABASE} ${DATABASE}-wal ${DATABASE}-shm; do rm -f "${to}/$f"; if [ -f "${from}/$f" ]; then cp -p "${from}/$f" "${to}/$f"; fi; done`
-const BACKUP_DIR = 'runtime/upgrade-backup'
+// The -shm file is only an index of the -wal, and SQLite rebuilds it. The
+// final rename marks the copy as complete, also when there is no database yet.
+const BACKUP = `mkdir -p "$1/runtime"; cd "$1"; rm -rf "$2.new"; mkdir "$2.new"; trap 'rm -rf "$2.new"' EXIT
+for f in ${DATABASE} ${DATABASE}-wal; do if [ -f "$f" ]; then cp -p "$f" "$2.new/$f"; fi; done
+rm -rf "$2"; mv "$2.new" "$2"`
+
+const RESTORE = `cd "$1"; if [ ! -d "$2" ]; then echo "there is no complete copy in $1/$2" >&2; exit 1; fi
+trap 'rm -f ${DATABASE}.restoring ${DATABASE}-wal.restoring' EXIT
+rm -f ${DATABASE}.restoring ${DATABASE}-wal.restoring
+for f in ${DATABASE} ${DATABASE}-wal; do if [ -f "$2/$f" ]; then cp -p "$2/$f" "$f.restoring"; fi; done
+rm -f ${DATABASE}-wal ${DATABASE}-shm
+if [ -f ${DATABASE}.restoring ]; then mv -f ${DATABASE}.restoring ${DATABASE}; else rm -f ${DATABASE}; fi
+if [ -f ${DATABASE}-wal.restoring ]; then mv -f ${DATABASE}-wal.restoring ${DATABASE}-wal; fi`
 
 export const realSystem: UpgradeSystem = {
   targets: findTargets,
@@ -397,9 +414,9 @@ export const realSystem: UpgradeSystem = {
     const status = readJsonStatus(root, target)
     return status?.running ? status.version ?? null : null
   },
-  backup: (target) => databaseScript(target, COPY('.', BACKUP_DIR)),
-  restore: (target) => databaseScript(target, COPY(BACKUP_DIR, '.')),
-  discardBackup: (target) => databaseScript(target, `rm -rf "$1/${BACKUP_DIR}"`),
+  backup: (target) => databaseScript(target, BACKUP),
+  restore: (target) => { databaseScript(target, RESTORE) },
+  discardBackup: (target) => { databaseScript(target, 'rm -rf "$1/$2"') },
   trial: trialRun,
 }
 
@@ -418,6 +435,11 @@ export interface UpgradeOptions {
 export class UpgradeDeclinedError extends Error {
   override name = 'UpgradeDeclinedError'
 }
+
+const sameAccount = (a: UpgradeTarget, b: UpgradeTarget) => a.uid === b.uid && a.profile === b.profile
+/** A socket-only target has default variables, so a process of the same account can use another folder. */
+const sameData = (a: UpgradeTarget, b: UpgradeTarget) => sameAccount(a, b) && [DATA_DIR_ENV, 'XDG_DATA_HOME', 'HOME'].every((name) => a.env[name] === b.env[name])
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const nameOf = (target: UpgradeTarget) => `${target.user}${target.profile === DEFAULT_PROFILE ? '' : ` (${target.profile})`}`
 
@@ -461,24 +483,33 @@ export async function upgradeInstall(options: UpgradeOptions): Promise<{ from: s
     }
 
     let swapped = false
-    const backedUp: UpgradeTarget[] = []
-    const startAll = async (version: string) => {
-      release()
-      for (const target of targets) system.start(root, target)
-      for (const target of targets.filter((t) => t.pid !== null)) {
-        const deadline = Date.now() + (options.healthTimeoutMs ?? 60_000)
-        let running: string | null
-        while ((running = system.runningVersion(root, target)) !== version) {
-          if (Date.now() > deadline) throw new Error(`the runtime of ${nameOf(target)} ${running ? `still runs ${running}` : 'did not come back'}`)
-          await sleep(500)
-        }
-        log(`${nameOf(target)}: running ${version}`)
+    // From here on the new version can have changed any database it could reach.
+    let released = false
+    const backups: { target: UpgradeTarget; location: string }[] = []
+    const backup = (target: UpgradeTarget) => {
+      const location = system.backup(target)
+      const existing = backups.find((entry) => sameData(entry.target, target))
+      if (existing) existing.location = location
+      else backups.push({ target, location })
+    }
+    const discard = (keep: (target: UpgradeTarget) => boolean = () => false) => {
+      for (const { target } of backups) if (!keep(target)) try { system.discardBackup(target) } catch { /* harmless leftovers */ }
+    }
+    const waitUntilRunning = async (target: UpgradeTarget, version: string) => {
+      if (target.pid === null) return
+      const deadline = Date.now() + (options.healthTimeoutMs ?? 60_000)
+      let running: string | null
+      while ((running = system.runningVersion(root, target)) !== version) {
+        if (Date.now() > deadline) throw new Error(`the runtime of ${nameOf(target)} ${running ? `still runs ${running}` : 'did not come back'}`)
+        await sleep(500)
       }
+      log(`${nameOf(target)}: running ${version}`)
     }
     hold()
     try {
       for (const target of targets) { log(`stopping ${nameOf(target)}`); await system.stop(root, target) }
-      for (const target of targets.filter((t) => t.pid !== null)) { system.backup(target); backedUp.push(target) }
+      // Socket-only targets too: a client can start them on the new version before the others are healthy.
+      for (const target of targets) backup(target)
       fs.renameSync(root, previous)
       try { fs.renameSync(stage, root) } catch (error) { fs.renameSync(previous, root); throw error }
       swapped = true
@@ -486,26 +517,73 @@ export async function upgradeInstall(options: UpgradeOptions): Promise<{ from: s
       // code again before the rename; it would keep running deleted files.
       for (const late of system.targets(root).filter((target) => target.pid !== null)) {
         await system.stop(root, late)
-        if (!targets.some((t) => t.uid === late.uid && t.profile === late.profile)) targets = [...targets, late]
+        if (!targets.some((target) => sameAccount(target, late))) targets = [...targets, late]
+        // It wrote to its database after any copy made above.
+        backup(late)
       }
-      await startAll(to)
+      released = true
+      release()
+      for (const target of targets) system.start(root, target)
+      for (const target of targets) await waitUntilRunning(target, to)
     } catch (error) {
-      log(`upgrade failed: ${(error as Error).message}`)
+      const original = messageOf(error)
+      log(`upgrade failed: ${original}`)
       hold()
+      const problems: string[] = []
+      /** Accounts whose database may still be the new version's; the old one must not open it. */
+      const unsafe: UpgradeTarget[] = []
+      const isUnsafe = (target: UpgradeTarget) => unsafe.some((other) => sameAccount(other, target))
+      const giveUp = (target: UpgradeTarget, reason: string) => {
+        unsafe.push(target)
+        const kept = backups.filter((entry) => sameAccount(entry.target, target)).map((entry) => entry.location)
+        problems.push(`the database of ${nameOf(target)} was not put back (${reason}), so that runtime was not started; ${kept.length ? `its backup is in ${kept.join(' and ')}` : 'there is no backup of it'}`)
+      }
       if (swapped) {
         log(`putting ${from} back`)
-        for (const target of targets) await system.stop(root, target).catch((e: Error) => log(e.message))
-        fs.renameSync(root, stage)
-        fs.renameSync(previous, root)
-        for (const target of backedUp) system.restore(target)
+        for (const target of targets) {
+          try { await system.stop(root, target) } catch (stopError) {
+            // Replacing a database under a running process would corrupt it.
+            if (released) giveUp(target, messageOf(stopError))
+            else log(messageOf(stopError))
+          }
+        }
+        if (released) {
+          // An account that was idle until now can have connected to the new version meanwhile.
+          let newcomers: UpgradeTarget[] = []
+          try { newcomers = system.targets(root).filter((found) => found.pid !== null && !targets.some((target) => sameAccount(target, found))) } catch (e) { log(messageOf(e)) }
+          for (const target of newcomers) {
+            let reason = `it was first started during the upgrade, on ${to}`
+            try { await system.stop(root, target) } catch (stopError) { reason += `; ${messageOf(stopError)}` }
+            giveUp(target, reason)
+          }
+        }
+        try {
+          fs.renameSync(root, stage)
+          try { fs.renameSync(previous, root) } catch (e) { fs.renameSync(stage, root); throw e }
+        } catch (swapError) {
+          throw new Error(`${original}. ${from} could not be put back (${messageOf(swapError)}); it is in ${previous}, and no runtime was started.${backups.map((entry) => ` The backup of ${nameOf(entry.target)} is in ${entry.location}.`).join('')}`)
+        }
+        if (released) {
+          const stillRunning = [...unsafe]
+          for (const { target } of backups) {
+            if (stillRunning.some((other) => sameAccount(other, target))) continue
+            try { system.restore(target) } catch (restoreError) { giveUp(target, messageOf(restoreError)) }
+          }
+        }
       }
-      try { await startAll(from) } catch (restartError) {
-        throw new Error(`${(error as Error).message}. ${from} is installed again, but ${(restartError as Error).message}`)
+      release()
+      const started: UpgradeTarget[] = []
+      for (const target of targets.filter((candidate) => !isUnsafe(candidate))) {
+        try { system.start(root, target); started.push(target) } catch (startError) { problems.push(messageOf(startError)) }
       }
-      for (const target of backedUp) try { system.discardBackup(target) } catch { /* harmless leftovers */ }
-      throw new Error(`${(error as Error).message}. ${from} is installed and running again.`)
+      for (const target of started) {
+        try { await waitUntilRunning(target, from) } catch (healthError) { problems.push(messageOf(healthError)) }
+      }
+      discard(isUnsafe)
+      if (problems.length) throw new Error(`${original}. ${from} is installed again, but ${problems.join('; ')}.`)
+      throw new Error(`${original}. ${from} is installed and running again.`)
     }
-    for (const target of backedUp) try { system.discardBackup(target) } catch { /* harmless leftovers */ }
+    discard()
     fs.rmSync(previous, { recursive: true, force: true })
     return { from, to }
   } finally {

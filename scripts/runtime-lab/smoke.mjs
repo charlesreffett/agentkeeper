@@ -677,6 +677,26 @@ await check('upgrade-rolls-back', async () => {
   return `exit 1; ${before.version} runs again with its data`
 })
 
+await check('upgrade-survives-failed-restore', async () => {
+  const { dataDir: data, version: before } = status('bob')
+  const blocker = `${data}/agentkeeper.db.restoring`
+  // Only bob's start fails, and it leaves something in the way of his restore.
+  const tarball = buildPackage(nextVersion(3), `sed -i '2i case "$1:$HOME" in run:/home/bob) mkdir -p ${blocker}; exit 1;; esac' bin/agentkeeperd`)
+  try {
+    const { code, out } = dockerExec('root', `agentkeeperd upgrade ${tarball} --yes 2>&1`, { allowFail: true })
+    const backup = /the database of bob was not put back .*its backup is in (\S+?)\.?\s*$/.exec(out)?.[1]
+    assert(code === 1 && backup?.startsWith(data) && /did not come back|could not start/.test(out), `${code}: ${out}`)
+    assert(dockerExec('root', `stat -c %U ${backup}/agentkeeper.db ${data}/agentkeeper.db`).out.trim() === 'bob\nbob', 'the backup or the live database is gone')
+    assert(!status('bob').running, 'bob was started on a database that was not restored')
+    const alice = status('alice', 'work')
+    assert(alice.running && alice.version === before, `alice (work) was not started again: ${out}`)
+    return `alice (work) runs ${before} again; bob stays stopped with his backup in ${backup}`
+  } finally {
+    dockerExec('root', `rm -rf ${blocker} ${data}/runtime/upgrade-backup-*`)
+    sshExec('bob', 'agentkeeperd start', { allowFail: true })
+  }
+})
+
 await check('upgrade-rejects-bad-archives', async () => {
   dockerExec('root', `head -c 100000 /tmp/agentkeeperd-${nextVersion(1)}.tar.gz > /tmp/cut.tar.gz`)
   const cut = dockerExec('root', 'agentkeeperd upgrade /tmp/cut.tar.gz --yes 2>&1', { allowFail: true })

@@ -363,6 +363,14 @@ is in it. The command:
 6. If a runtime does not come back within a minute, it puts the old install and
    the database copies back, starts the old version, and exits with code 1.
 
+If one account's database cannot be put back, for example because the disk is full,
+the other accounts still get theirs. The error names the account and the folder with
+its backup, `runtime/upgrade-backup-<time>` in its data folder, and the upgrade leaves
+that runtime stopped. Until you restore it, a client that connects can start the old
+version on the newer database, which it refuses to open if the format changed. To
+restore it, stop the runtime, delete `agentkeeper.db`, `agentkeeper.db-wal`, and
+`agentkeeper.db-shm` from the data folder, and copy the files from the backup there.
+
 Interrupted sessions are kept and can be resumed. With `sudo`, the upgrade covers
 every account that uses the install. Root is needed when an administrator
 manages the runtime (`admin enable`). Installing an older version needs `--yes`.

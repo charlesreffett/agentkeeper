@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkArchiveEntries, compareVersions, outdatedProcess, parseEnvironment, runtimeProfile, unitFromCgroup, upgradeHold, upgradeInstall, type UpgradeSystem, type UpgradeTarget } from './upgrade'
+import { checkArchiveEntries, compareVersions, outdatedProcess, parseEnvironment, realSystem, runtimeProfile, unitFromCgroup, upgradeHold, upgradeInstall, type UpgradeSystem, type UpgradeTarget } from './upgrade'
 
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }) })
@@ -39,7 +39,7 @@ function fakeSystem(root: string, comesBack: (version: string) => boolean, overr
     stop: async () => { calls.push(`stop ${installed()}${upgradeHold(root) ? ' held' : ''}`); running = null },
     start: () => { calls.push(`start ${installed()}${upgradeHold(root) ? ' held' : ''}`); running = comesBack(installed()) ? installed() : null },
     runningVersion: () => running,
-    backup: () => { calls.push('backup') },
+    backup: () => { calls.push('backup'); return '/backup' },
     restore: () => { calls.push('restore') },
     discardBackup: () => {},
     trial: async () => { calls.push('trial') },
@@ -143,6 +143,168 @@ describe.skipIf(process.platform === 'win32')('upgradeInstall', () => {
     expect(upgradeHold(root)).toContain('being upgraded')
     fs.writeFileSync(`${root}.upgrading`, '2147483646')
     expect(upgradeHold(root)).toBeNull()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('rolling back databases', () => {
+  const bob: UpgradeTarget = { ...alice, uid: 1002, user: 'bob', pid: 11 }
+  const setup = () => writeInstall(path.join(temp(), 'agentkeeper'), '1.0.0')
+  const installed = (root: string) => fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim()
+
+  /**
+   * One database per account, holding a line for every version that opened it.
+   * `seen` lists what each look at the running processes finds; the last entry
+   * repeats. Only 1.0.0 answers.
+   */
+  function world(root: string, seen: UpgradeTarget[][], overrides: Partial<UpgradeSystem> = {}) {
+    const live: Record<string, string> = { alice: 'data', bob: 'data' }
+    const copies: Record<string, string> = {}
+    const running = new Map<string, string>()
+    const calls: string[] = []
+    const system: UpgradeSystem = {
+      targets: () => {
+        const found = seen.length > 1 ? seen.shift()! : seen[0]!
+        for (const target of found) if (!running.has(target.user)) { running.set(target.user, '1.0.0'); live[target.user] += '+1.0.0' }
+        return found
+      },
+      sessions: () => ({ open: 0, busy: 0 }),
+      stop: async (_root, { user }) => { running.delete(user) },
+      start: (_root, { user, pid }) => {
+        calls.push(`start ${user} ${installed(root)}`)
+        if (pid === null) return
+        running.set(user, installed(root))
+        live[user] += `+${installed(root)}`
+      },
+      runningVersion: (_root, { user }) => (installed(root) === '1.0.0' ? running.get(user) ?? null : null),
+      backup: ({ user }) => { calls.push(`backup ${user}`); copies[user] = live[user]!; return `/home/${user}/copy` },
+      restore: ({ user }) => { calls.push(`restore ${user}`); live[user] = copies[user]! },
+      discardBackup: ({ user }) => { delete copies[user] },
+      trial: async () => {},
+      ...overrides,
+    }
+    const upgrade = () => upgradeInstall({ tarball: pack('1.1.0'), root, log: () => {}, system, healthTimeoutMs: 0 }).then(() => 'upgraded', (error: Error) => error.message)
+    return { live, copies, calls, system, upgrade }
+  }
+
+  it('backs up a late runtime after stopping it', async () => {
+    const w = world(setup(), [[alice], [bob], []])
+    expect(await w.upgrade()).toContain('1.0.0 is installed and running again')
+    expect(w.live).toEqual({ alice: 'data+1.0.0+1.0.0', bob: 'data+1.0.0+1.0.0' })
+    expect(w.copies).toEqual({})
+  })
+
+  it('keeps what a known account wrote after its first backup', async () => {
+    const w = world(setup(), [[alice], [alice], []], {})
+    const { stop } = w.system
+    let stops = 0
+    w.system.stop = async (root, target) => { if (++stops === 2) w.live['alice'] += '+late write'; await stop(root, target) }
+    expect(await w.upgrade()).toContain('running again')
+    expect(w.live['alice']).toBe('data+1.0.0+1.0.0+late write+1.0.0')
+    expect(w.calls.filter((call) => /backup|restore/.test(call))).toEqual(['backup alice', 'backup alice', 'restore alice'])
+  })
+
+  it('backs up an account that only has its socket up', async () => {
+    const w = world(setup(), [[alice, { ...bob, pid: null }], []])
+    const { start } = w.system
+    w.system.start = (root, target) => { start(root, target); if (target.user === 'bob') w.live['bob'] += `+client on ${installed(root)}` }
+    await w.upgrade()
+    expect(w.live['bob']).toBe('data+1.0.0+client on 1.0.0')
+  })
+
+  it('leaves databases alone when the new version never started', async () => {
+    let looked = 0
+    const w = world(setup(), [[alice]])
+    const { targets } = w.system
+    w.system.targets = (root) => { if (++looked === 2) throw new Error('cannot look'); return targets(root) }
+    expect(await w.upgrade()).toContain('cannot look. 1.0.0 is installed and running again')
+    expect(w.calls).toEqual(['backup alice', 'start alice 1.0.0'])
+  })
+
+  it('restores and starts the other accounts when one restore fails', async () => {
+    const root = setup()
+    const w = world(root, [[alice, bob], []])
+    const { restore } = w.system
+    w.system.restore = (target) => { if (target.user === 'alice') throw new Error('No space left on device'); restore(target) }
+    const message = await w.upgrade()
+    expect(message).toContain('the runtime of alice did not come back')
+    expect(message).toContain('the database of alice was not put back (No space left on device)')
+    expect(message).toContain('its backup is in /home/alice/copy')
+    expect(message).not.toContain('bob')
+    expect(w.calls.filter((call) => call.endsWith('1.0.0'))).toEqual(['start bob 1.0.0'])
+    expect(w.live['bob']).toBe('data+1.0.0+1.0.0')
+    expect(Object.keys(w.copies)).toEqual(['alice'])
+    expect(installed(root)).toBe('1.0.0')
+  })
+
+  it('does not replace a database whose runtime will not stop, or start old code on one it has no copy of', async () => {
+    const w = world(setup(), [[alice], [], [bob]])
+    const { stop } = w.system
+    let stops = 0
+    w.system.stop = async (root, target) => { if (++stops === 2) throw new Error('alice does not stop'); await stop(root, target) }
+    const message = await w.upgrade()
+    expect(message).toContain('alice does not stop')
+    expect(message).toMatch(/database of bob was not put back .*there is no backup of it/)
+    expect(w.calls).toEqual(['backup alice', 'start alice 1.1.0'])
+    expect(Object.keys(w.copies)).toEqual(['alice'])
+  })
+
+  describe('real copies', () => {
+    const files = (dir: string) => Object.fromEntries(fs.readdirSync(dir).filter((name) => name.startsWith('agentkeeper.db')).sort().map((name) => [name, fs.readFileSync(path.join(dir, name), 'utf8')]))
+    const write = (dir: string, content: Record<string, string>) => { for (const name of Object.keys(files(dir))) fs.rmSync(path.join(dir, name)); for (const [name, text] of Object.entries(content)) fs.writeFileSync(path.join(dir, name), text) }
+    const self = (dir: string): UpgradeTarget => ({ ...alice, uid: process.getuid!(), user: 'me', env: { HOME: dir, AGENTKEEPER_DATA_DIR: dir } })
+    const newer = { 'agentkeeper.db': 'new', 'agentkeeper.db-shm': 'new shm', 'agentkeeper.db-wal': 'new wal' }
+
+    /** A disk that fills up while the nth file is copied. */
+    function withFullDisk(nth: number, run: () => void) {
+      const bin = temp()
+      fs.writeFileSync(path.join(bin, 'cp'), `#!/bin/sh\necho x >> '${bin}/calls'\n[ "$(wc -l < '${bin}/calls')" -lt ${nth} ] && exec /bin/cp "$@"\nfor last; do :; done\nprintf ne > "$last"\necho 'No space left on device' >&2\nexit 1\n`, { mode: 0o755 })
+      const before = process.env['PATH']
+      process.env['PATH'] = `${bin}:${before}`
+      try { run() } finally { process.env['PATH'] = before }
+    }
+
+    it('never leaves another -wal or -shm beside a restored database', () => {
+      const dir = temp()
+      const target = self(dir)
+      for (const old of <Record<string, string>[]>[{ 'agentkeeper.db': 'old' }, { 'agentkeeper.db': 'old', 'agentkeeper.db-wal': 'old wal' }, {}]) {
+        write(dir, old)
+        const location = realSystem.backup(target)
+        expect(files(location)).toEqual(old)
+        write(dir, newer)
+        realSystem.restore(target)
+        expect(files(dir)).toEqual(old)
+      }
+      realSystem.discardBackup(target)
+      expect(fs.readdirSync(path.join(dir, 'runtime'))).toEqual([])
+      write(dir, newer)
+      expect(() => realSystem.restore(target)).toThrow('no complete copy')
+      expect(files(dir)).toEqual(newer)
+    })
+
+    it.each([1, 2])('keeps the live database and the backup when copy %i of a restore fails part way', (nth) => {
+      const dir = temp()
+      const target = self(dir)
+      const old = { 'agentkeeper.db': 'old', 'agentkeeper.db-wal': 'old wal' }
+      write(dir, old)
+      const location = realSystem.backup(target)
+      write(dir, newer)
+      withFullDisk(nth, () => expect(() => realSystem.restore(target)).toThrow('No space left on device'))
+      expect(files(dir)).toEqual(newer)
+      expect(files(location)).toEqual(old)
+      realSystem.restore(target)
+      expect(files(dir)).toEqual(old)
+    })
+
+    it('keeps the earlier backup when a fresh one fails part way', () => {
+      const dir = temp()
+      const target = self(dir)
+      write(dir, { 'agentkeeper.db': 'old' })
+      const location = realSystem.backup(target)
+      write(dir, newer)
+      withFullDisk(2, () => expect(() => realSystem.backup(target)).toThrow('No space left on device'))
+      expect(files(location)).toEqual({ 'agentkeeper.db': 'old' })
+      expect(fs.readdirSync(path.join(dir, 'runtime'))).toEqual([path.basename(location)])
+    })
   })
 })
 
