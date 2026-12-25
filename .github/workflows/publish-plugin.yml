@@ -63,12 +63,14 @@ jobs:
           feed="${PLUGIN_ID}-update-manifest.json"
           PLUGIN_VERSION="$version" ARCHIVE="$archive" SHA256="$sha256" FEED="$feed" node -e '
             const fs = require("node:fs")
+            const manifest = JSON.parse(fs.readFileSync(`${process.env.PLUGIN_DIR}/manifest.json`, "utf8"))
             const data = {
               id: process.env.PLUGIN_ID,
               releases: [{
                 version: process.env.PLUGIN_VERSION,
                 url: `https://github.com/${process.env.GH_REPOSITORY}/releases/download/${process.env.RELEASE_TAG}/${process.env.ARCHIVE}`,
                 sha256: process.env.SHA256,
+                ...(manifest.min_app_version ? { min_app_version: manifest.min_app_version } : {}),
               }],
             }
             fs.writeFileSync(process.env.FEED, JSON.stringify(data, null, 2) + "\n")

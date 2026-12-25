@@ -77,7 +77,10 @@
       "title": "Install untrusted plugin?",
       "messageDev": "Unpacked plugin files are unsigned development inputs and may change after you review them.",
       "message": "Plugins are unsigned. Confirm the exact package shown in AgentKeeper before installing.",
-      "detail": "The plugin still runs within the normal sandbox, permission grants, quotas, and broker enforcement. The nativeProcess permission is a sandbox escape."
+      "detail": "The plugin still runs within the normal sandbox, permission grants, quotas, and broker enforcement. The nativeProcess permission is a sandbox escape.",
+      "runsOnClient": "It will run on this computer.",
+      "runsOnRuntime": "It will run on {runtime}, with the files, command-line tools, and sign-ins of the account there.",
+      "runsOnBoth": "It will run on this computer and on {runtime}, with the files, command-line tools, and sign-ins of the account there."
     },
     "developerMode": {
       "title": "Enable plugin developer mode?",

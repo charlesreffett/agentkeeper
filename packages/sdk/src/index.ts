@@ -113,6 +113,12 @@ export interface PluginContext<TSettings = unknown> {
   projects: ProjectRegistry
   process: NativeProcessApi
   fetch(url: string | URL, init?: RequestInit): Promise<Response>
+  /**
+   * Where this copy of the backend runs: the desktop app, or the runtime it is
+   * connected to. A plugin placed in both has one backend, with its own storage
+   * and secrets, in each.
+   */
+  readonly placement: 'client' | 'runtime'
   /** The host's current language. Read it when building text; it changes at runtime. */
   readonly locale: PluginLocale
   /** Returns an unsubscribe function. */

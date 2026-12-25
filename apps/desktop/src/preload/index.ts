@@ -502,6 +502,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.pluginsPickAkpFile) as Promise<string | null>,
     prepareAkpInstall: (opts: { filePath?: string; manifestUrl?: string }) =>
       invoke(IPC_CHANNELS.pluginsPrepareAkpInstall, opts) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
+    prepareRuntimeInstall: (pluginId: string) =>
+      invoke(IPC_CHANNELS.pluginsPrepareRuntimeInstall, pluginId) as Promise<{ manifest: import('@agentkeeper/sdk').PluginManifest; token: string }>,
     confirmAkpInstall: (token: string) =>
       invoke(IPC_CHANNELS.pluginsConfirmAkpInstall, token) as Promise<void>,
     cancelAkpInstall: (token: string) =>

@@ -14,6 +14,7 @@ The manifest is strict JSON: unknown fields and malformed values are rejected.
 | `keywords` | optional | At most 128 display strings. |
 | `homepage_url` | optional | URL, at most 2,048 characters. |
 | `min_app_version` | optional | Valid semantic version; incompatible plugins do not activate. |
+| `backend_placement` | `client` | `client`, `runtime`, or `both`: where the backend runs. See [Where the backend runs](../../plugins.md#where-the-backend-runs). |
 | `activation_events` | `['onStartup']` | At most 64 security identifiers. |
 | `permissions` | `[]` | Unique values from the permission table below. |
 | `environment.variables` | conditional | Required non-empty uppercase-name list with `environment`; forbidden without it. |
@@ -28,13 +29,13 @@ The manifest is strict JSON: unknown fields and malformed values are rejected.
 | Permission | Capability |
 | --- | --- |
 | `workItems` | Register a provider and read or update its items. |
-| `secrets` | Plugin-ID-scoped operating-system credential storage. |
+| `secrets` | Plugin-ID-scoped credential storage on the machine that runs the backend. |
 | `commands` | Register and handle plugin-scoped commands. |
 | `ui` | Declare renderer views, routes, navigation, and settings surfaces. |
 | `background` | Schedule bounded lifecycle-scoped background work. |
 | `network` | Use `ctx.fetch` for declared origins through the host broker. |
 | `projects` | Read provider-neutral registered-project descriptors. |
-| `nativeProcess` | Execute local programs with user authority; high risk. |
+| `nativeProcess` | Execute programs on the machine that runs the backend, with the account's authority; high risk. |
 | `environment` | Read only the exact declared host variable names. |
 
 Network entries are origins, not URL prefixes: scheme, canonical hostname pattern,
