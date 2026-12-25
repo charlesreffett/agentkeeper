@@ -52,6 +52,16 @@ Assignments use a shared workspace by default. Set `isolation: "worktree"` to
 create an owned worktree through the existing project setup/trust path. It starts
 at the parent's HEAD, or the supplied `baseRef`. Uncommitted changes are not
 copied. Worktrees are retained for inspection and normal cleanup if launch fails.
+Worktrees of one repository are created one at a time, waiting a few seconds for
+a Git lock held by another process. If creation itself fails, the branch and
+folder it made are removed unless the branch has commits; nothing that existed
+before is touched.
+
+An assignment that fails before its worker starts has the status `not_started`,
+and sending it again with the same `key` runs it. Every other status returns the
+existing assignment, including a follow-up whose delivery failed, because the
+work may already have run.
+
 Workers run on the local machine; linked-machine execution is not supported.
 
 ## Reviews
