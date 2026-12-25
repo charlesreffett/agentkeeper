@@ -91,6 +91,8 @@ async function runApp(site, { shots, live }) {
     const button = (name) => window.getByRole('button', { name, exact: true })
     const address = window.getByLabel('Address', { exact: true })
 
+    // The app opens a draft of its own at launch, which would replace the one made here.
+    await window.waitForFunction(() => /^#\/sessions\/.+/.test(location.hash))
     const sessionId = await pinia((repo) => {
       const store = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
       return store.createOrFocusDraft({ projectPath: repo, defaultModel: 'sonnet', defaultEffort: 'low', defaultUseWorktree: false, defaultHarnessId: 'claude-code' })
@@ -306,9 +308,10 @@ async function runApp(site, { shots, live }) {
       await address.fill(`${site.url}/`)
       await address.press('Enter')
       await until(shownView, 'shown')
-      await window.getByRole('tab', { name: 'Files' }).click()
+      await button('Open pane').click()
+      await window.getByRole('menuitem', { name: 'Files', exact: true }).click()
       await until(async () => !(await shownView()), 'hidden')
-      await window.getByRole('tab', { name: 'Browser' }).click()
+      await window.getByRole('tab', { name: 'Fixture home' }).click()
       await until(shownView, 'shown')
     })
 
@@ -317,7 +320,6 @@ async function runApp(site, { shots, live }) {
       await until(async () => !(await shownView()), 'hidden in settings')
       await window.getByLabel(/Everything else/).selectOption('ask')
       await shoot('settings')
-      await window.getByRole('button', { name: 'Save', exact: false }).last().click()
       await until(() => window.evaluate(() => window.agentkeeper.settings.get().then((s) => s.browser.links.other === 'ask')), 'saved')
       await window.evaluate((id) => { location.hash = `#/sessions/${id}` }, sessionId)
       await until(shownView, 'shown')
