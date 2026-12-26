@@ -26,6 +26,7 @@ async function until(check, description) {
   fs.mkdirSync(repo)
   fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ harnessUpdateChecks: false }))
   execFileSync('git', ['init', '-q', '-b', 'main', repo])
+  execFileSync('git', ['-C', repo, '-c', 'user.name=Layout', '-c', 'user.email=layout@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'fixture'])
   fs.writeFileSync(path.join(repo, 'fixture.txt'), 'layout regression fixture\n')
   const env = { ...process.env, AGENTKEEPER_USER_DATA_DIR: profile, AGENTKEEPER_DEBUG_PORT: '0' }
   delete env.ELECTRON_RENDERER_URL
@@ -342,6 +343,32 @@ async function until(check, description) {
       await page.mouse.up()
       assert.ok(Math.abs((await box(divider)).y - moved.y + 40) < 3, 'off-center grab does not jump')
     })
+    await check('project and branch menus open above the session', async () => {
+      await page.evaluate(async repo => {
+        await window.agentkeeper.projects.add(`local~${repo}`)
+        await document.querySelector('#app').__vue_app__._context.provides.VUE_QUERY_CLIENT.invalidateQueries()
+      }, repo)
+      await seed({ files: 'side-top' })
+      // Only started sessions show these menus; the fixture never contacts a model.
+      await page.evaluate(id => {
+        document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions').getSession(id).isDraft = false
+      }, id)
+      for (const name of [/^Working in/, /^main$/]) {
+        await page.locator('#workspace-header').getByRole('button', { name }).click()
+        const menu = page.getByRole('dialog')
+        await menu.waitFor()
+        await menu.evaluate(e => Promise.all(e.getAnimations().map(a => a.finished)))
+        const covered = await menu.evaluate(e => {
+          const r = e.getBoundingClientRect()
+          const points = [0.1, 0.5, 0.9].flatMap(x => [0.1, 0.5, 0.9].map(y => [r.x + r.width * x, r.y + r.height * y]))
+          return points.filter(([x, y]) => !e.contains(document.elementFromPoint(x, y))).length
+        })
+        assert.equal(covered, 0, name + ' menu is not covered or clipped')
+        await page.keyboard.press('Escape')
+        await menu.waitFor({ state: 'detached' })
+      }
+    })
+
     passed = true
     console.log('All layout UI regressions passed.')
   } catch (error) {

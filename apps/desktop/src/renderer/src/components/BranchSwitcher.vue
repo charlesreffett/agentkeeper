@@ -2,6 +2,7 @@
 import { displayPath } from '@shared/runtime-identity'
 import { ref, computed, watch, nextTick } from 'vue'
 import { GitBranch, ChevronDown, Star, Plus, Check, Loader2, Eye, EyeOff, ArrowDownToLine, ArrowUpFromLine, GitCommitHorizontal } from '@/components/icons/app-icons'
+import { PopoverPortal } from 'reka-ui'
 import { toast } from 'vue-sonner'
 import { formatters, t } from '@/i18n'
 import { Button } from '@/components/ui/button'
@@ -176,122 +177,124 @@ async function onCreate(): Promise<void> {
         <ChevronDown v-else class="h-3 w-3 shrink-0" />
       </Button>
     </PopoverTrigger>
-    <PopoverContent align="start" class="w-80 p-0">
-      <div class="p-1 border-b">
-        <button
-          class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors disabled:opacity-50"
-          :disabled="pulling"
-          @click="void gitPull()"
-        >
-          <Loader2 v-if="pulling" class="h-3.5 w-3.5 shrink-0 animate-spin" />
-          <ArrowDownToLine v-else class="h-3.5 w-3.5 shrink-0" />
-          {{ t('shell.branches.pull') }}
-        </button>
-        <button
-          class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors"
-          @click="openCommit"
-        >
-          <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0" />
-          {{ t('shell.branches.commit') }}
-        </button>
-        <button
-          class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors disabled:opacity-50"
-          :disabled="pushing"
-          @click="void gitPush()"
-        >
-          <Loader2 v-if="pushing" class="h-3.5 w-3.5 shrink-0 animate-spin" />
-          <ArrowUpFromLine v-else class="h-3.5 w-3.5 shrink-0" />
-          {{ t('shell.branches.push') }}
-        </button>
-        <button
-          v-if="!creating"
-          class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors"
-          @click="startCreate"
-        >
-          <Plus class="h-3.5 w-3.5 shrink-0" />
-          {{ t('shell.branches.newBranch') }}
-        </button>
-        <div v-else class="flex items-center gap-2 px-2 py-1">
-          <Plus class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <input
-            ref="newBranchInput"
-            v-model="newBranchName"
-            type="text"
-            :placeholder="t('shell.branches.namePlaceholder')"
-            class="flex-1 min-w-0 rounded border border-input bg-background px-1.5 py-0.5 text-sm focus:outline-none focus:border-ring"
-            @keydown.enter="void onCreate()"
-            @keydown.esc="creating = false"
-          />
+    <PopoverPortal>
+      <PopoverContent align="start" class="w-80 p-0">
+        <div class="p-1 border-b">
+          <button
+            class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors disabled:opacity-50"
+            :disabled="pulling"
+            @click="void gitPull()"
+          >
+            <Loader2 v-if="pulling" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+            <ArrowDownToLine v-else class="h-3.5 w-3.5 shrink-0" />
+            {{ t('shell.branches.pull') }}
+          </button>
+          <button
+            class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors"
+            @click="openCommit"
+          >
+            <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0" />
+            {{ t('shell.branches.commit') }}
+          </button>
+          <button
+            class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors disabled:opacity-50"
+            :disabled="pushing"
+            @click="void gitPush()"
+          >
+            <Loader2 v-if="pushing" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+            <ArrowUpFromLine v-else class="h-3.5 w-3.5 shrink-0" />
+            {{ t('shell.branches.push') }}
+          </button>
+          <button
+            v-if="!creating"
+            class="flex items-center gap-2 w-full px-2 py-1 text-sm rounded hover:bg-accent transition-colors"
+            @click="startCreate"
+          >
+            <Plus class="h-3.5 w-3.5 shrink-0" />
+            {{ t('shell.branches.newBranch') }}
+          </button>
+          <div v-else class="flex items-center gap-2 px-2 py-1">
+            <Plus class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <input
+              ref="newBranchInput"
+              v-model="newBranchName"
+              type="text"
+              :placeholder="t('shell.branches.namePlaceholder')"
+              class="flex-1 min-w-0 rounded border border-input bg-background px-1.5 py-0.5 text-sm focus:outline-none focus:border-ring"
+              @keydown.enter="void onCreate()"
+              @keydown.esc="creating = false"
+            />
+          </div>
         </div>
-      </div>
 
-      <div class="max-h-56 overflow-y-auto p-1">
-        <template v-for="(group, gi) in groups" :key="group.id">
-          <template v-if="group.rows.length">
-            <Separator v-if="groups.slice(0, gi).some((g) => g.rows.length)" class="my-1" />
-            <div class="px-2 py-0.5 text-xs text-muted-foreground font-medium">{{ group.label }}</div>
-            <div
-              v-for="branch in group.rows"
-              :key="branch.name"
-              class="group flex items-center gap-2 w-full px-2 py-1 text-sm rounded transition-colors"
-              :class="branch.isCurrent || branch.worktreePath
-                ? 'opacity-60'
-                : 'hover:bg-accent cursor-pointer'"
-              @click="void onSelect(branch)"
-            >
-              <span class="w-4 shrink-0 flex items-center justify-center">
-                <Check v-if="branch.isCurrent" class="h-3.5 w-3.5 text-primary" />
-                <GitBranch v-else class="h-3.5 w-3.5 text-muted-foreground" />
-              </span>
-              <span class="truncate flex-1 min-w-0" :title="branch.name">{{ branch.name }}</span>
-              <span
-                v-if="branch.isDefault"
-                class="shrink-0 text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground"
+        <div class="max-h-56 overflow-y-auto p-1">
+          <template v-for="(group, gi) in groups" :key="group.id">
+            <template v-if="group.rows.length">
+              <Separator v-if="groups.slice(0, gi).some((g) => g.rows.length)" class="my-1" />
+              <div class="px-2 py-0.5 text-xs text-muted-foreground font-medium">{{ group.label }}</div>
+              <div
+                v-for="branch in group.rows"
+                :key="branch.name"
+                class="group flex items-center gap-2 w-full px-2 py-1 text-sm rounded transition-colors"
+                :class="branch.isCurrent || branch.worktreePath
+                  ? 'opacity-60'
+                  : 'hover:bg-accent cursor-pointer'"
+                @click="void onSelect(branch)"
               >
-                {{ t('shell.branches.defaultBadge') }}
-              </span>
-              <span
-                v-if="branch.worktreePath"
-                class="shrink-0 text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground"
-                :title="t('shell.branches.checkedOutIn', { path: displayPath(branch.worktreePath) })"
-              >
-                {{ t('shell.branches.worktreeBadge') }}
-              </span>
-              <span
-                v-if="branch.ahead || branch.behind"
-                class="shrink-0 text-[10px] text-muted-foreground tabular-nums"
-                :title="t('shell.branches.aheadBehind')"
-              >
-                <template v-if="branch.ahead">↑{{ branch.ahead }}</template>
-                <template v-if="branch.behind">↓{{ branch.behind }}</template>
-              </span>
-              <span class="shrink-0 text-[10px] text-muted-foreground/70">{{ relativeTime(branch.lastCommitDate) }}</span>
-              <button
-                v-if="!branch.isRemote"
-                class="shrink-0 size-5 flex items-center justify-center rounded text-muted-foreground transition-opacity hover:text-foreground"
-                :class="pinnedSet.has(branch.name) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
-                :title="pinnedSet.has(branch.name) ? t('shell.branches.unpin') : t('shell.branches.pin')"
-                @click.stop="void togglePin(branch.name)"
-              >
-                <Star class="h-3 w-3" :class="pinnedSet.has(branch.name) ? 'fill-current' : ''" />
-              </button>
-            </div>
+                <span class="w-4 shrink-0 flex items-center justify-center">
+                  <Check v-if="branch.isCurrent" class="h-3.5 w-3.5 text-primary" />
+                  <GitBranch v-else class="h-3.5 w-3.5 text-muted-foreground" />
+                </span>
+                <span class="truncate flex-1 min-w-0" :title="branch.name">{{ branch.name }}</span>
+                <span
+                  v-if="branch.isDefault"
+                  class="shrink-0 text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground"
+                >
+                  {{ t('shell.branches.defaultBadge') }}
+                </span>
+                <span
+                  v-if="branch.worktreePath"
+                  class="shrink-0 text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground"
+                  :title="t('shell.branches.checkedOutIn', { path: displayPath(branch.worktreePath) })"
+                >
+                  {{ t('shell.branches.worktreeBadge') }}
+                </span>
+                <span
+                  v-if="branch.ahead || branch.behind"
+                  class="shrink-0 text-[10px] text-muted-foreground tabular-nums"
+                  :title="t('shell.branches.aheadBehind')"
+                >
+                  <template v-if="branch.ahead">↑{{ branch.ahead }}</template>
+                  <template v-if="branch.behind">↓{{ branch.behind }}</template>
+                </span>
+                <span class="shrink-0 text-[10px] text-muted-foreground/70">{{ relativeTime(branch.lastCommitDate) }}</span>
+                <button
+                  v-if="!branch.isRemote"
+                  class="shrink-0 size-5 flex items-center justify-center rounded text-muted-foreground transition-opacity hover:text-foreground"
+                  :class="pinnedSet.has(branch.name) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
+                  :title="pinnedSet.has(branch.name) ? t('shell.branches.unpin') : t('shell.branches.pin')"
+                  @click.stop="void togglePin(branch.name)"
+                >
+                  <Star class="h-3 w-3" :class="pinnedSet.has(branch.name) ? 'fill-current' : ''" />
+                </button>
+              </div>
+            </template>
           </template>
-        </template>
 
-        <div v-if="!visibleCount" class="px-2 py-3 text-xs text-muted-foreground text-center">
-          {{ t('shell.branches.empty') }}
+          <div v-if="!visibleCount" class="px-2 py-3 text-xs text-muted-foreground text-center">
+            {{ t('shell.branches.empty') }}
+          </div>
+
+          <button
+            v-if="worktreeCount > 0"
+            class="flex items-center gap-2 w-full px-2 py-1 mt-0.5 text-xs text-muted-foreground rounded hover:bg-accent hover:text-foreground transition-colors"
+            @click="showWorktrees = !showWorktrees"
+          >
+            <component :is="showWorktrees ? EyeOff : Eye" class="h-3 w-3 shrink-0" />
+            {{ showWorktrees ? t('shell.branches.hideWorktrees', {}, worktreeCount) : t('shell.branches.showWorktrees', {}, worktreeCount) }}
+          </button>
         </div>
-
-        <button
-          v-if="worktreeCount > 0"
-          class="flex items-center gap-2 w-full px-2 py-1 mt-0.5 text-xs text-muted-foreground rounded hover:bg-accent hover:text-foreground transition-colors"
-          @click="showWorktrees = !showWorktrees"
-        >
-          <component :is="showWorktrees ? EyeOff : Eye" class="h-3 w-3 shrink-0" />
-          {{ showWorktrees ? t('shell.branches.hideWorktrees', {}, worktreeCount) : t('shell.branches.showWorktrees', {}, worktreeCount) }}
-        </button>
-      </div>
-    </PopoverContent>
+      </PopoverContent>
+    </PopoverPortal>
   </Popover>
 </template>
