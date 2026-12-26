@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { resolve } from 'node:path'
 
 export default defineConfig({
@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // The nested runtime package runs its own tests.
+    exclude: [...configDefaults.exclude, 'runtime/**'],
     clearMocks: true,
     setupFiles: ['./src/test-setup.ts'],
   },

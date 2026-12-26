@@ -52,7 +52,19 @@ needs to be installed.
 
 ## Install
 
-Build the tarball from a checkout (Docker is needed for the Linux build):
+Desktop releases after 0.10.0 include
+`agentkeeperd-<version>-linux-<arch>.tar.gz` for x64 and arm64, each with a
+`.sha256` file. Download both files from the `desktop-v<version>` release into one folder and
+check them:
+
+```sh
+sha256sum -c agentkeeperd-<version>-linux-x64.tar.gz.sha256
+```
+
+The server has the same version number as the desktop app it was released with.
+
+For macOS, or to run unreleased code, build the tarball from a checkout (Docker
+is needed for the Linux build):
 
 ```sh
 node scripts/runtime/package-server.mjs --arch x64     # or arm64

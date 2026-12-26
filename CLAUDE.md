@@ -29,6 +29,8 @@ apps/desktop/src/main/      Node — agent driver, IPC, git worktrees, secrets
 apps/desktop/src/preload/   contextBridge — exposes typed `window.agentkeeper`
 apps/desktop/src/renderer/  Vue app (views, components, composables, stores)
 apps/desktop/src/shared/    IPC contract types — pure, no runtime imports
+apps/desktop/runtime/       @agentkeeper/runtime — agentkeeperd transport and CLI; nested so its
+                            commits count toward desktop releases, whose version the server shares
 packages/core/              shared harness abstraction (HarnessAdapter, session/event types)
 packages/sdk/               @agentkeeper/sdk — plugin contract (types-only)
 packages/cli/               CLI toolchain for plugin authors
@@ -103,7 +105,7 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `node scripts/runtime/package-server.mjs` from the repo root, then
   `node scripts/environments-e2e.cjs` from `apps/desktop` (needs Docker).
 - Keep running — an opt-in setting leaves the local runtime running after quit
-  (`main/runtime-process.ts`, `apps/runtime/src/desktop-lease.ts`). See
+  (`main/runtime-process.ts`, `apps/desktop/runtime/src/desktop-lease.ts`). See
   `docs/runtime/keep-running.md`. After building, run
   `node scripts/keep-running-e2e.cjs` from `apps/desktop`.
 - Automatic workflow runs — schedules and provider events start reviewed workflow files

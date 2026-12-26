@@ -71,7 +71,7 @@ is attached to but never stopped or replaced by the app.
 
 - `runtime.lifetime { keepRunning, pid }` tells the runtime what the setting
   says, on every connection and every change. `DesktopLease`
-  (`apps/runtime/src/desktop-lease.ts`) decides when to stop: when stdin closes
+  (`apps/desktop/runtime/src/desktop-lease.ts`) decides when to stop: when stdin closes
   for the desktop that started it, or when the connection closes and the process
   is gone for one that attached later.
 - `runtime.status` reports `desktop.keepRunning` and `work`. It and

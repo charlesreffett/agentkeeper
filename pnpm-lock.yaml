@@ -19,7 +19,7 @@ importers:
         version: link:../../packages/core
       '@agentkeeper/runtime':
         specifier: workspace:*
-        version: link:../runtime
+        version: link:runtime
       '@agentkeeper/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -223,7 +223,7 @@ importers:
         specifier: ^2.1.10
         version: 2.2.12(typescript@5.9.3)
 
-  apps/runtime:
+  apps/desktop/runtime:
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
