@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/charlesreffett/agentkeeper/compare/sdk-v0.4.0...sdk-v0.5.0) (2026-12-26)
+
+
+### Features
+
+* finish plugin setup when installing on a server ([#254](https://github.com/charlesreffett/agentkeeper/issues/254)) ([d1d3da7](https://github.com/charlesreffett/agentkeeper/commit/d1d3da72e664e1f5a296d6a87e030e4751ba41e9))
+* run plugin backends on the machine that holds the project ([#247](https://github.com/charlesreffett/agentkeeper/issues/247)) ([23f337a](https://github.com/charlesreffett/agentkeeper/commit/23f337a44fbb11f64ca491b6c7bb6e272028509f))
+
 ## [0.4.0](https://github.com/charlesreffett/agentkeeper/compare/sdk-v0.3.0...sdk-v0.4.0) (2026-12-23)
 
 

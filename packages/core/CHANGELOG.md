@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/charlesreffett/agentkeeper/compare/core-v0.4.1...core-v0.5.0) (2026-12-26)
+
+
+### Features
+
+* run the phone and MCP servers in the runtime and pair devices ([#246](https://github.com/charlesreffett/agentkeeper/issues/246)) ([c3a2576](https://github.com/charlesreffett/agentkeeper/commit/c3a2576e218ab8a3c0c3772c90e3c28d79892c80))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.5.0
+
 ## [0.4.1](https://github.com/charlesreffett/agentkeeper/compare/core-v0.4.0...core-v0.4.1) (2026-12-23)
 
 

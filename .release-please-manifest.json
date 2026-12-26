@@ -1,9 +1,9 @@
 {
-  "apps/desktop": "0.10.0",
-  "apps/ios": "0.7.0",
-  "packages/core": "0.4.1",
-  "packages/sdk": "0.4.0",
-  "packages/cli": "0.2.3",
-  "plugins/github": "0.6.0",
-  "plugins/jira": "0.4.1"
+  "apps/desktop": "0.11.0",
+  "apps/ios": "0.8.0",
+  "packages/core": "0.5.0",
+  "packages/sdk": "0.5.0",
+  "packages/cli": "0.3.0",
+  "plugins/github": "0.7.0",
+  "plugins/jira": "0.5.0"
 }

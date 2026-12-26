@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.11.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.10.0...desktop-v0.11.0) (2026-12-26)
+
+
+### Features
+
+* create and manage disposable environments from project recipes ([#245](https://github.com/charlesreffett/agentkeeper/issues/245)) ([012ace1](https://github.com/charlesreffett/agentkeeper/commit/012ace1aabea215b5a1d9222081012ecbdda3612))
+* dismiss usage limits and errors on desktop and iOS ([#258](https://github.com/charlesreffett/agentkeeper/issues/258)) ([ece94c9](https://github.com/charlesreffett/agentkeeper/commit/ece94c943a94910a8449429cd4982b1e4cbac2dd))
+* finish plugin setup when installing on a server ([#254](https://github.com/charlesreffett/agentkeeper/issues/254)) ([d1d3da7](https://github.com/charlesreffett/agentkeeper/commit/d1d3da72e664e1f5a296d6a87e030e4751ba41e9))
+* keep agents running when AgentKeeper is closed ([#253](https://github.com/charlesreffett/agentkeeper/issues/253)) ([cc4290e](https://github.com/charlesreffett/agentkeeper/commit/cc4290ed7ae54b874f84ef9b9dca6e6dac7cb48c))
+* open and drive a remote session's localhost pages in the desktop ([#244](https://github.com/charlesreffett/agentkeeper/issues/244)) ([f6fa31b](https://github.com/charlesreffett/agentkeeper/commit/f6fa31b9789e890a8ed6fa036c6f0527a6066bfa))
+* pair the iPhone app by key and save several computers ([#250](https://github.com/charlesreffett/agentkeeper/issues/250)) ([d476348](https://github.com/charlesreffett/agentkeeper/commit/d4763489236224c56859dee3e342ba06ec996c25))
+* publish Linux server packages with desktop releases ([#260](https://github.com/charlesreffett/agentkeeper/issues/260)) ([02b70e5](https://github.com/charlesreffett/agentkeeper/commit/02b70e58a5a730f59860ca95ad67f6bc0cb4b1a0))
+* run agentkeeperd as a server runtime and connect over SSH ([#241](https://github.com/charlesreffett/agentkeeper/issues/241)) ([ab16cd1](https://github.com/charlesreffett/agentkeeper/commit/ab16cd10e5d7b9abcd461cb3b4d44a0c7aacc5ee))
+* run plugin backends on the machine that holds the project ([#247](https://github.com/charlesreffett/agentkeeper/issues/247)) ([23f337a](https://github.com/charlesreffett/agentkeeper/commit/23f337a44fbb11f64ca491b6c7bb6e272028509f))
+* run the phone and MCP servers in the runtime and pair devices ([#246](https://github.com/charlesreffett/agentkeeper/issues/246)) ([c3a2576](https://github.com/charlesreffett/agentkeeper/commit/c3a2576e218ab8a3c0c3772c90e3c28d79892c80))
+* run workflows on schedules and provider events ([#256](https://github.com/charlesreffett/agentkeeper/issues/256)) ([e9d784c](https://github.com/charlesreffett/agentkeeper/commit/e9d784c5339bbb27b366eeb65cbce00b7fd3ec36))
+* work with several runtimes at once ([#251](https://github.com/charlesreffett/agentkeeper/issues/251)) ([0db3e4d](https://github.com/charlesreffett/agentkeeper/commit/0db3e4d6acbab33ce742466f6c9f02bd4dc7dfc2))
+
+
+### Bug Fixes
+
+* create concurrent worktrees safely and retry unstarted assignments ([#243](https://github.com/charlesreffett/agentkeeper/issues/243)) ([14d535a](https://github.com/charlesreffett/agentkeeper/commit/14d535a115d40cea7aa9ed1ae1aaa86dc6aaa958))
+* keep project remotes up to date on every runtime ([#255](https://github.com/charlesreffett/agentkeeper/issues/255)) ([9092f9d](https://github.com/charlesreffett/agentkeeper/commit/9092f9d88eaba81857d9a3d26f6ee30601d78c72))
+* open the project and branch menus above the session ([#259](https://github.com/charlesreffett/agentkeeper/issues/259)) ([7b3a3c4](https://github.com/charlesreffett/agentkeeper/commit/7b3a3c47fb35b9d016ea338fc2281c64b64e63b5))
+* recover runtime connections and add runtime upgrades ([#248](https://github.com/charlesreffett/agentkeeper/issues/248)) ([548502e](https://github.com/charlesreffett/agentkeeper/commit/548502ef565fa9b08d31560259a9716f69c7d5bd))
+* restore window dragging from the chat and sidebar headers ([#240](https://github.com/charlesreffett/agentkeeper/issues/240)) ([8c39f8b](https://github.com/charlesreffett/agentkeeper/commit/8c39f8b672c2ba4aee9c7dcb9fc20cbb01f754b4))
+* save MCP servers and load them in sessions ([#261](https://github.com/charlesreffett/agentkeeper/issues/261)) ([096bd1c](https://github.com/charlesreffett/agentkeeper/commit/096bd1c1e77420c47a2bdddbc7e0ea4569527c58))
+* show browser pop-ups and failed-load messages again ([#249](https://github.com/charlesreffett/agentkeeper/issues/249)) ([d27a74c](https://github.com/charlesreffett/agentkeeper/commit/d27a74cc5a5b5eb44b4a8e0e3ae84a4f6730b804))
+* suspend idle environments while a desktop is connected ([#252](https://github.com/charlesreffett/agentkeeper/issues/252)) ([8f3b8fe](https://github.com/charlesreffett/agentkeeper/commit/8f3b8fea78b9b70deb073c7759e5d4321b72e18e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/core bumped to 0.5.0
+    * @agentkeeper/sdk bumped to 0.5.0
+
 ## [0.10.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.9.0...desktop-v0.10.0) (2026-12-23)
 
 
