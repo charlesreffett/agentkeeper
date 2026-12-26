@@ -132,7 +132,7 @@ async function rawClient(protocol) {
   await request('runtime.hello', { proof: clientProof(token, nonce, challenge.nonce), protocol: protocol ?? challenge.protocol, client: { name: 'e2e', capabilities: [] } })
   return { request, close: () => socket.destroy() }
 }
-// As apps/runtime/src/auth.ts.
+// As apps/desktop/runtime/src/auth.ts.
 function clientProof(token, clientNonce, serverNonce) {
   return createHmac('sha256', token).update(`agentkeeperd/client\n${clientNonce}\n${serverNonce}`).digest('hex')
 }

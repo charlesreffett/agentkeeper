@@ -24,9 +24,9 @@ Split AgentKeeper into one headless **runtime** per machine and any number of
 ## Layout
 
 ```
-apps/desktop/  Electron client (+ spawns local runtime)
-apps/runtime/  agentkeeperd — headless runtime
-apps/ios/      iOS client
+apps/desktop/          Electron client (+ spawns local runtime)
+apps/desktop/runtime/  agentkeeperd — headless runtime
+apps/ios/              iOS client
 packages/core, sdk, cli unchanged
 ```
 
@@ -322,7 +322,7 @@ renderer contract did not change, apart from one new push channel
 
 ### Where the code lives
 
-- **`apps/runtime` (`@agentkeeper/runtime`)** holds the transport, with no
+- **`apps/desktop/runtime` (`@agentkeeper/runtime`)** holds the transport, with no
   AgentKeeper domain code: NDJSON framing (`framing.ts`), a bidirectional
   JSON-RPC 2.0 peer (`peer.ts`), the replay ring buffer (`event-log.ts`), the
   data-folder lock (`lock.ts`), socket and token-file helpers (`socket.ts`),
@@ -337,7 +337,7 @@ renderer contract did not change, apart from one new push channel
   entry is `main/runtime/daemon.ts`, bundled by electron-vite as
   `out/main/agentkeeperd.js`. That way better-sqlite3, keytar, and node-pty
   resolve from the desktop's `node_modules` with the Electron ABI. Moving
-  those files into `apps/runtime` waits for Phase 3's Node-ABI builds (see
+  those files into `apps/desktop/runtime` waits for Phase 3's Node-ABI builds (see
   Deferred).
 
 ### Process and transport
@@ -461,7 +461,7 @@ confirmed it: only the runtime pid has the database file open.
 
 ### Tests
 
-- `apps/runtime`: framing, peer, event-log (replay and snapshot-required),
+- `apps/desktop/runtime`: framing, peer, event-log (replay and snapshot-required),
   lock contention and stale reclaim, socket and directory permissions, server
   and client (handshake, auth, replay, reconnect, gap → snapshot), and the
   Electron boundary. 7 files, 49 tests.
@@ -473,7 +473,7 @@ confirmed it: only the runtime pid has the database file open.
 
 ### Deferred
 
-- **Physical move of domain modules into `apps/runtime`.** This needs
+- **Physical move of domain modules into `apps/desktop/runtime`.** This needs
   Node-ABI native builds (Phase 3). Until then the daemon is built from
   `apps/desktop/src/main`.
 - ~~Settings file~~ and ~~cancelling browser tools~~: done in the server
@@ -505,7 +505,7 @@ the desktop connects to it over SSH.
   that systemd did not hand a socket listens in `<data>/runtime/`, because
   logind deletes the other folder after logout. macOS data stays in
   `~/Library/Application Support/AgentKeeper`, shared with the app.
-  `apps/runtime/src/instance.ts` resolves both.
+  `apps/desktop/runtime/src/instance.ts` resolves both.
 - The desktop drives the local runtime and any number of servers, each
   `ssh user@host [profile] [remote command]`, all at once (Phase 4).
 
@@ -514,15 +514,15 @@ the desktop connects to it over SSH.
 - **CLI** (`main/runtime/cli.ts`, built as `out/main/agentkeeperd-cli.js`):
   `run`, `connect --stdio`, `status`, `stop`, `service
   install|uninstall|status|print`, `admin enable|disable|list`, `version`.
-  `connect --stdio` (`apps/runtime/src/bridge.ts`) starts the runtime if
+  `connect --stdio` (`apps/desktop/runtime/src/bridge.ts`) starts the runtime if
   needed (through an installed service first), proves its identity,
   authenticates, writes one `runtime.bridgeReady` frame, then pipes bytes.
 - **Handshake** (protocol 2): `runtime.challenge` → both sides prove they
-  hold the token with an HMAC over both nonces (`apps/runtime/src/auth.ts`).
+  hold the token with an HMAC over both nonces (`apps/desktop/runtime/src/auth.ts`).
   The token never crosses the wire. Any other method before authentication
   drops the connection. A version mismatch returns -32004 with both versions,
   and the client stops retrying (`failed` state).
-- **Services** (`apps/runtime/src/cli/service.ts`): systemd user units with
+- **Services** (`apps/desktop/runtime/src/cli/service.ts`): systemd user units with
   socket activation (`LISTEN_FDS`), profile templates `agentkeeperd@.service`,
   a root-installed system template with `User=%i` for `admin enable`, and a
   launchd LaunchAgent.
@@ -555,7 +555,7 @@ the desktop connects to it over SSH.
 
 ### Connection reliability and upgrades
 
-- **Reconnecting** (`apps/runtime/src/client.ts`). Four ways for an attempt to
+- **Reconnecting** (`apps/desktop/runtime/src/client.ts`). Four ways for an attempt to
   end left no retry behind: a stream that closed before the peer listened, an
   stdout EOF without a close, a state listener that threw, and a dial that
   never settled. All leave no ssh process and no further attempts, which is
@@ -576,7 +576,7 @@ the desktop connects to it over SSH.
   with (`checkCompatibility`), and `runtime/contract.test.ts` fails when the two
   drift. `RuntimeClient.supports(method)` answers for one method. Removing or
   changing a method still needs a `PROTOCOL_VERSION` bump; adding one does not.
-- **`agentkeeperd upgrade`** (`apps/runtime/src/cli/upgrade.ts`): trial run, hold
+- **`agentkeeperd upgrade`** (`apps/desktop/runtime/src/cli/upgrade.ts`): trial run, hold
   file (`<install>.upgrading`), stop, folder swap, restart, rollback with the
   database copy. As root it runs every per-account step as that account.
 
@@ -642,7 +642,7 @@ Threat model and known limits: `docs/security/runtime-access.md`.
 
 Details: `docs/runtime/remote-previews.md`.
 
-- **Streams over the connection** (`apps/runtime/src/stream-mux.ts`,
+- **Streams over the connection** (`apps/desktop/runtime/src/stream-mux.ts`,
   `forward.ts`): `forward.allow`, `forward.revoke`, and `forward.connect`
   requests, plus `forward.data|end|reset|credit|ack` notifications. They work on
   any transport that carries the RPC peer. No protocol version change: an older

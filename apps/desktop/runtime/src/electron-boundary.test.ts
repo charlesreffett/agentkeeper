@@ -13,7 +13,7 @@ function sources(dir: string): string[] {
   })
 }
 
-describe('apps/runtime does not depend on Electron', () => {
+describe('apps/desktop/runtime does not depend on Electron', () => {
   it.each(sources(ROOT).map((file) => path.relative(ROOT, file)))('%s', (file) => {
     expect(fs.readFileSync(path.join(ROOT, file), 'utf8')).not.toMatch(ELECTRON)
   })

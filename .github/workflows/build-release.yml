@@ -212,8 +212,55 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # agentkeeperd ships under the desktop version: both come from one build.
+  build-server:
+    name: Build Linux server (${{ matrix.arch }})
+    needs: [prepare-release, tests]
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.0.10
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-dev
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build server tarball
+        run: node scripts/runtime/package-server.mjs --platform linux --arch ${{ matrix.arch }}
+
+      - name: Upload server release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-server-linux-${{ matrix.arch }}
+          path: |
+            dist/runtime/*.tar.gz
+            dist/runtime/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 1
+
   publish-release:
-    needs: [build-mac, build-win]
+    needs: [build-mac, build-win, build-server]
     runs-on: ubuntu-latest
     permissions:
       contents: write

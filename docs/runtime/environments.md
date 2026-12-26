@@ -253,8 +253,10 @@ the same protocol. Otherwise it copies
 2. `<data>/runtime-packages`
 3. `dist/runtime` of the checkout, in a development build
 
-Build it with `node scripts/runtime/package-server.mjs --arch x64` (or
-`arm64`). The app does not include or download it yet. An image that already
+Desktop releases after 0.10.0 include it for Linux x64 and arm64; use the one that
+matches your desktop version. For an unreleased build, run
+`node scripts/runtime/package-server.mjs --arch x64` (or `arm64`). The app does
+not include or download it yet. An image that already
 contains `agentkeeperd` starts faster and does not need the file.
 
 ## Command line

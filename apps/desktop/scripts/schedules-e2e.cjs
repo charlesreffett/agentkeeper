@@ -151,7 +151,7 @@ class Scenario {
     try {
       const nonce = randomBytes(32).toString('hex')
       const challenge = await request('runtime.challenge', { nonce })
-      // As apps/runtime/src/auth.ts.
+      // As apps/desktop/runtime/src/auth.ts.
       const proof = createHmac('sha256', token).update(`agentkeeperd/client\n${nonce}\n${challenge.nonce}`).digest('hex')
       await request('runtime.hello', { proof, protocol: challenge.protocol, client: { name: 'e2e', capabilities: [] } })
       return await request(method, params)
