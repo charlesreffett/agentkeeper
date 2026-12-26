@@ -54,7 +54,9 @@ describe('Codex session MCP', () => {
     await expect(prepareCodexMcp({ 'a.b': { command: 'server' } })).rejects.toThrow('Invalid Codex MCP server name')
   })
 
-  it('fails explicitly for unsupported transports', async () => {
-    await expect(prepareCodexMcp({ legacy: { type: 'sse', url: 'http://localhost/sse' } })).rejects.toThrow('Unsupported Codex MCP server')
+  it('starts without a server whose transport Codex lacks', async () => {
+    const mcp = await prepareCodexMcp({ legacy: { type: 'sse', url: 'http://localhost/sse' }, local: { command: 'server' } })
+    expect(mcp.args).toHaveLength(2)
+    expect(mcp.args[1]).toMatch(/^mcp_servers\.local=.*"required" = false/)
   })
 })

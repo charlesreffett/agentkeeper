@@ -423,7 +423,7 @@ export interface StartSessionParams {
   agencyName?: string
   /** Whether this agent is the entry point (received the user's original prompt). */
   isEntryPoint?: boolean
-  /** IDs of McpServerEntry entries from AppSettings.mcpServers to activate for this session. */
+  /** IDs of McpServerEntry entries from AppSettings.mcpServers to activate for this session. Omit to use the enabled ones. */
   mcpServerIds?: string[]
   /** Reply language for a new session. Omitted = `defaultSessionLanguage`. Ignored when attaching to an existing session. */
   responseLanguage?: import('./session-language').SessionLanguageSetting
@@ -1086,11 +1086,15 @@ export interface McpServerEntry {
   args?: string[]
   /** stdio: extra environment variables for the subprocess. */
   env?: Record<string, string>
+  /** stdio: names of the runtime's own environment variables to hand to the subprocess. */
+  envPassthrough?: string[]
+  /** stdio: directory to start the command in; `~` is the runtime user's home. */
+  cwd?: string
   /** http / sse: the endpoint URL. */
   url?: string
   /** http / sse: request headers. */
   headers?: Record<string, string>
-  /** When true this server is pre-checked in the new-session panel. */
+  /** Whether sessions that do not pick their own servers use this one. */
   enabledByDefault: boolean
 }
 

@@ -6,47 +6,21 @@ import {
   steerInput,
   steerQueued,
   terminateSession,
-  type ExternalMcpConfig,
 } from '../agent'
 import { assertMayDecide } from '../approval-access'
 import { approvalBroker } from '../approvals'
+import { externalMcpServers } from '../external-mcp'
 import { generateAndPersistSessionTitle, isAgencyRuntimeActive, resumeAgency } from '../orchestrator'
 import * as sessionRegistry from '../session-registry'
 import { assertChatAvailable } from '../session-ownership'
 import { settingsStore } from '../settings'
 import type { Approval, ApprovalDecider, ApprovalDecisionInput, Attachment, StartSessionParams } from '../../shared/ipc-contract'
 
-function selectedMcpServers(ids: string[] | undefined): Record<string, ExternalMcpConfig> {
-  const servers: Record<string, ExternalMcpConfig> = {}
-  if (!ids?.length) return servers
-  const entries = settingsStore.get().mcpServers ?? []
-  for (const id of ids) {
-    const entry = entries.find((e) => e.id === id)
-    if (!entry) continue
-    if (entry.type === 'stdio' && entry.command) {
-      servers[entry.name] = {
-        type: 'stdio' as const,
-        command: entry.command,
-        ...(entry.args ? { args: entry.args } : {}),
-        ...(entry.env ? { env: entry.env } : {}),
-      }
-    } else if ((entry.type === 'http' || entry.type === 'sse') && entry.url) {
-      servers[entry.name] = {
-        type: entry.type,
-        url: entry.url,
-        ...(entry.headers ? { headers: entry.headers } : {}),
-      }
-    }
-  }
-  return servers
-}
-
 export async function startSessionWithSelections(params: StartSessionParams): Promise<string> {
-  const additionalMcpServers = selectedMcpServers(params.mcpServerIds)
   // The default MCP resolver binds the agentkeeper server to the agent id
   // startSession assigns, which progress and review tools need.
   const agentLocalId = await startSession(params, {
-    ...(Object.keys(additionalMcpServers).length > 0 ? { additionalMcpServers } : {}),
+    ...(params.mcpServerIds ? { additionalMcpServers: externalMcpServers(settingsStore.get().mcpServers, params.mcpServerIds) } : {}),
   })
   if (params.initialPrompt) {
     // Title is stored on the session row; for solo sessions agentLocalId = sessionLocalId.

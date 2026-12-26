@@ -10,7 +10,7 @@ const h = vi.hoisted(() => {
   const sessions = new Map<string, Record<string, unknown>>()
   const rows = new Map<string, unknown>()
   const assignments: Array<{ id: string; parentSessionId: string; workerSessionId: string; status: string; delivery?: string; result?: string | null }> = []
-  return { resultListener: (_id: string) => {}, assignments, sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string, orchestrationEnabled: false }
+  return { resultListener: (_id: string) => {}, assignments, sent, agents, sessions, rows, harness: null as unknown, language: 'none' as string, orchestrationEnabled: false, mcpServers: [] as unknown[] }
 })
 
 vi.mock('./session-assignments', () => ({
@@ -37,7 +37,7 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('./harness/index', () => ({ getHarness: () => h.harness }))
-vi.mock('./settings', () => ({ settingsStore: { get: () => ({ sessionOrchestrationEnabled: h.orchestrationEnabled }) } }))
+vi.mock('./settings', () => ({ settingsStore: { get: () => ({ sessionOrchestrationEnabled: h.orchestrationEnabled, mcpServers: h.mcpServers }) } }))
 vi.mock('./capabilities', () => ({ getCapabilities: async (id: string) => ({ agencies: id !== 'codex' }) }))
 vi.mock('./models', () => ({ getAvailableModels: async () => ({ models: [] }), historyBudget: async () => 40_000, validateCustomModel: async (_h: string, m: string) => m, effortForModel: async (_h: string, _m: string, e?: string) => e }))
 vi.mock('./usage/scanner', () => ({ scheduleUsageScan: () => {} }))
@@ -107,6 +107,7 @@ class FakeHarness {
   readonly received: string[] = []
   readonly cancelled: string[] = []
   readonly systemPrompts: Array<string | undefined> = []
+  readonly mcpServers: string[][] = []
   private emit: ((event: Event | null) => void) | null = null
   private backlog: Array<Event | null> = []
   private cliQueue: Msg[] = []
@@ -134,9 +135,10 @@ class FakeHarness {
     }
   }
 
-  runSession(_prompt: string, options: { messageQueue: AsyncIterable<Msg>; inputControl: { cancelQueued?: (uuid: string) => Promise<boolean> }; systemPrompt?: string }) {
+  runSession(_prompt: string, options: { messageQueue: AsyncIterable<Msg>; inputControl: { cancelQueued?: (uuid: string) => Promise<boolean> }; systemPrompt?: string; mcpServers?: Record<string, unknown> }) {
     const self = this
     this.systemPrompts.push(options.systemPrompt)
+    this.mcpServers.push(Object.keys(options.mcpServers ?? {}))
     const iterator = options.messageQueue[Symbol.asyncIterator]()
     if (this.capabilities.inputDelivery === 'next-step') {
       options.inputControl.cancelQueued = async (uuid) => {
@@ -205,6 +207,34 @@ beforeEach(() => {
   h.rows.clear()
   h.language = 'none'
   h.orchestrationEnabled = false
+  h.mcpServers = []
+})
+
+describe('external MCP servers', () => {
+  const server = { id: 'm1', name: 'Blender MCP', type: 'stdio', command: 'server', enabledByDefault: true }
+
+  it('reach new and resumed chats without being picked', async () => {
+    h.mcpServers = [server, { ...server, id: 'm2', name: 'off', enabledByDefault: false }]
+    const first = await start('next-turn', 'mcp-chat')
+    expect(first.mcpServers).toEqual([['Blender_MCP']])
+    await terminateSession('mcp-chat')
+
+    const resumed = new FakeHarness('next-turn')
+    h.harness = resumed
+    h.mcpServers = [{ ...server, name: 'renamed' }]
+    await resumeSession('mcp-chat')
+    expect(resumed.mcpServers).toEqual([['renamed']])
+    await terminateSession('mcp-chat')
+  })
+
+  it('yield to an explicit choice of none', async () => {
+    h.mcpServers = [server]
+    const harness = new FakeHarness('next-turn')
+    h.harness = harness
+    await startSession({ localId: 'mcp-none', projectPath: '/tmp/project', initialPrompt: 'first' } as never, { additionalMcpServers: {} })
+    expect(harness.mcpServers).toEqual([[]])
+    await terminateSession('mcp-none')
+  })
 })
 
 describe('session orchestration routing', () => {
