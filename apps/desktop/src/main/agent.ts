@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { externalMcpServers } from './external-mcp'
 import { getHarness } from './harness/index'
 import { getCapabilities } from './capabilities'
 import { effortForModel, validateCustomModel } from './models'
@@ -146,7 +147,8 @@ export interface InternalStartExtras {
     typeof import('@anthropic-ai/claude-agent-sdk').createSdkMcpServer
   >
   /** External MCP servers (stdio/http/sse) to activate alongside the built-in
-   *  agentkeeper server. Keys become the server names visible to the agent. */
+   *  agentkeeper server, instead of the ones enabled in settings. Keys become
+   *  the server names visible to the agent. */
   additionalMcpServers?: Record<string, ExternalMcpConfig>
   /** Called once when the stream reaches a terminal error with no reconnect
    *  scheduled, after the active-map entry has been removed. Fired in
@@ -1245,7 +1247,10 @@ async function startSessionInChat(
     ].filter(Boolean).join('\n\n')
   }
   const hasBuiltin = !!mcpServer
-  const hasExternal = extras.additionalMcpServers && Object.keys(extras.additionalMcpServers).length > 0
+  // Resolved on every start, so resumed chats, agencies, and phone sessions
+  // get the enabled servers too.
+  const externalServers = extras.additionalMcpServers ?? externalMcpServers(settingsStore.get().mcpServers)
+  const hasExternal = Object.keys(externalServers).length > 0
 
   // Agency agents never spawn their own subagents — coordination goes through
   // send_message. sessionLocalId !== agentLocalId only for agency instances.
@@ -1307,7 +1312,7 @@ async function startSessionInChat(
     settingSources: ['user', 'project'],
     includePartialMessages: true,
     ...(disallowedTools.length ? { disallowedTools } : {}),
-    ...(hasBuiltin || hasExternal ? { mcpServers: { ...(hasBuiltin ? { agentkeeper: mcpServer! } : {}), ...(extras.additionalMcpServers ?? {}) } } : {}),
+    ...(hasBuiltin || hasExternal ? { mcpServers: { ...(hasBuiltin ? { agentkeeper: mcpServer! } : {}), ...externalServers } } : {}),
   })
 
   session = {

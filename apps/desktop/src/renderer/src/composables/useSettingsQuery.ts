@@ -40,7 +40,8 @@ export function useRuntimeSettings(runtimeId: MaybeRefOrGetter<RuntimeId>) {
   // the user picks another machine lands where it was made.
   const { mutateAsync: save } = useMutation({
     mutationFn: ({ target, patch }: { target: RuntimeId; patch: Partial<RuntimeSettings> }) =>
-      window.agentkeeper.settings.setRuntime(target, patch),
+      // Entries read from the query are reactive proxies, which IPC cannot clone.
+      window.agentkeeper.settings.setRuntime(target, JSON.parse(JSON.stringify(patch)) as Partial<RuntimeSettings>),
     onSuccess: (_result, { target }) => queryClient.invalidateQueries({ queryKey: queryKeys.settings.runtime(target) }),
   })
   const saveSettings = (patch: Partial<RuntimeSettings>, target = toValue(runtimeId)) => save({ target, patch })

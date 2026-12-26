@@ -31,12 +31,16 @@ export async function prepareCodexMcp(servers: HarnessSessionOptions['mcpServers
         config = { command: server.command, ...(server.args ? { args: server.args } : {}), ...(server.env ? { env: server.env } : {}) }
       } else if (server.url && server.type !== 'sse') {
         config = { url: server.url, ...(server.headers ? { http_headers: server.headers } : {}) }
+      } else if (server.url) {
+        console.warn(`[codex] skipping MCP server ${name}: Codex has no SSE transport`)
+        continue
       } else {
         throw new InternalError(`Unsupported Codex MCP server: ${name}`)
       }
-      // Required servers must fail startup instead of leaving an agent with
-      // instructions to call tools it cannot access. Overrides stay process-local.
-      args.push('--config', `mcp_servers.${name}=${toml({ ...config, enabled: true, required: true })}`)
+      // AgentKeeper's own server must fail startup instead of leaving an agent
+      // with instructions to call tools it cannot access. One of the user's
+      // servers being down must not stop every chat. Overrides stay process-local.
+      args.push('--config', `mcp_servers.${name}=${toml({ ...config, enabled: true, required: server.type === 'sdk' })}`)
     }
     return { args, close }
   } catch (error) {

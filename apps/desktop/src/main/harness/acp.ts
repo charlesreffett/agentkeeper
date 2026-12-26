@@ -308,9 +308,11 @@ export class AcpHarnessAdapter implements HarnessAdapter {
       const connected = await this.connect(options.cwd, options.env, signal, onPermission)
       child = connected.child
       const { connection } = connected
+      const { mcpCapabilities } = (connected.initialized.agentCapabilities ?? {}) as { mcpCapabilities?: { sse?: boolean } }
+      const mcpServers = mcp.servers.filter((server) => server.type !== 'sse' || mcpCapabilities?.sse)
       const setup = await connection.request(options.resume ? 'session/load' : 'session/new', options.resume
-        ? { sessionId: options.resume, cwd: options.cwd, mcpServers: mcp.servers }
-        : { cwd: options.cwd, mcpServers: mcp.servers }) as Record<string, unknown>
+        ? { sessionId: options.resume, cwd: options.cwd, mcpServers }
+        : { cwd: options.cwd, mcpServers }) as Record<string, unknown>
       // session/load answers without a sessionId and replays the prior
       // conversation as session/update notifications before responding. That
       // history is already in the transcript, so drop it.

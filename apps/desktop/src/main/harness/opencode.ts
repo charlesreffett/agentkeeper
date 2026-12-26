@@ -231,11 +231,16 @@ export class OpenCodeHarnessAdapter implements HarnessAdapter {
                 ? { type: 'remote' as const, url: external.url, headers: external.headers, oauth: false as const }
                 : null
             if (mapped) {
-              const added = await client.mcp.add({
-                query: { directory: options.cwd },
-                body: { name: baseName, config: mapped },
-              })
-              assertOpenCodeMcpConnected(baseName, added.data)
+              // One of the user's servers being down must not stop every chat.
+              try {
+                const added = await client.mcp.add({
+                  query: { directory: options.cwd },
+                  body: { name: baseName, config: mapped },
+                })
+                assertOpenCodeMcpConnected(baseName, added.data)
+              } catch (error) {
+                console.warn('[opencode] continuing without an MCP server:', error)
+              }
             }
           }
         }
