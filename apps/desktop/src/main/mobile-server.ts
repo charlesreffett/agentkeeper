@@ -174,6 +174,7 @@ const ROUTES: Route[] = [
     },
   },
   { method: 'POST', path: /^\/api\/sessions\/([^/]+)\/interrupt$/, run: async ({ id }) => { await service.stopSession(id); return ok } },
+  { method: 'POST', path: /^\/api\/sessions\/([^/]+)\/dismiss-error$/, run: async ({ id }) => { await service.dismissError(id); return ok } },
   { method: 'GET', path: /^\/api\/sessions\/([^/]+)\/queue$/, run: ({ id }) => service.listSessionQueue(id) },
   {
     method: 'POST',

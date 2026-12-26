@@ -26,6 +26,7 @@ import {
   agentAccess,
   assertAgentAccess,
   continueAfterUsageLimit,
+  dismissSessionError,
   getActiveSessionsBySessionLocalId,
   interruptSession,
   listActiveSessions,
@@ -436,6 +437,15 @@ export function updateQueuedMessage(id: string, text: unknown): Promise<void> {
 
 export function continueUsageLimit(agentLocalId: string): Promise<void> {
   return continueAfterUsageLimit(agentLocalId)
+}
+
+/** Clears a usage limit or error without running anything. `id` is a session or one of its agents. */
+export async function dismissError(id: string): Promise<void> {
+  const session = requireSession(id)
+  const agents = sessionRegistry.listAgentsBySession(session.localId)
+  const target = agents.some((agent) => agent.localId === id) ? id : session.localId
+  for (const agent of agents) if (target === session.localId || agent.localId === target) assertAgentAccess(agent.localId)
+  await orConflict(async () => dismissSessionError(target))
 }
 
 export function setAutoContinue(agentLocalId: string, enabled: unknown): UsageLimitHold {

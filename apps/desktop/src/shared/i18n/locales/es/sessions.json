@@ -256,6 +256,12 @@
     "remove": "Eliminar de la cola",
     "sendNow": "Enviar ahora"
   },
+  "stopped": {
+    "dismiss": "Descartar",
+    "dismissHint": "Quita este aviso sin continuar. El chat sigue disponible.",
+    "dismissFailed": "No se pudo descartar",
+    "withError": "Esta sesión se detuvo por un error."
+  },
   "usageLimit": {
     "inDuration": "en {duration}",
     "resetUnknown": "Tiempo de reinicio desconocido",

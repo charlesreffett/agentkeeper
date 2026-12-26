@@ -36,6 +36,7 @@ import SessionDetailsPopover from '@/components/session/SessionDetailsPopover.vu
 import { useLinkedPlan } from '@/composables/useSessionDetails'
 import ResumeCliDialog from '@/components/session/ResumeCliDialog.vue'
 import SessionContextDialog from '@/components/session/SessionContextDialog.vue'
+import { dismissSessionError } from '@/composables/useAttentionInbox'
 import UsageLimitBanner from '@/components/session/UsageLimitBanner.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
 import type { ScopeOption } from '@/composables/usePageScope'
@@ -526,6 +527,27 @@ watch(() => props.liveId, () => {
   rewriteError.value = null
   pendingTarget.value = null
 })
+
+// The error text is not saved, so a session reopened after a restart only has its status.
+const stoppedError = computed(() => session.value?.error || promoteError.value ||
+  (session.value?.status === 'error' ? t('sessions.stopped.withError') : null))
+const dismissingError = ref(false)
+
+async function onDismissError() {
+  promoteError.value = null
+  if (isDraft.value) {
+    if (session.value) session.value.error = null
+    return
+  }
+  dismissingError.value = true
+  try {
+    await dismissSessionError(props.liveId)
+  } catch (err) {
+    toast.error(t('sessions.stopped.dismissFailed'), { description: ipcErrorMessage(err) })
+  } finally {
+    dismissingError.value = false
+  }
+}
 
 async function onSend(
   text: string,
@@ -1317,11 +1339,14 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
               </template>
             </UsageLimitBanner>
           </div>
-          <div v-else-if="session.error || promoteError" class="max-w-4xl mx-auto p-6 w-full shrink-0">
+          <div v-else-if="stoppedError" class="max-w-4xl mx-auto p-6 w-full shrink-0">
             <div
-              class="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
+              class="flex items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
             >
-              {{ session.error || promoteError }}
+              <p class="min-w-0 flex-1 break-words">{{ stoppedError }}</p>
+              <Button size="sm" variant="ghost" :disabled="offline || dismissingError" :title="t('sessions.stopped.dismissHint')" @click="onDismissError">
+                {{ t('sessions.stopped.dismiss') }}
+              </Button>
             </div>
           </div>
           <div v-if="isDraft" class="flex-1 flex flex-col items-center justify-center text-center px-6 gap-3">

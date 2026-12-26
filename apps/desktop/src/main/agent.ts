@@ -351,6 +351,57 @@ export async function continueAfterUsageLimit(agentLocalId: string): Promise<voi
   return usageLimitHolds.continueNow(agentLocalId)
 }
 
+/** Moves a stopped agent out of `error` without running it again. */
+function settleStoppedAgent(agentLocalId: string): void {
+  const agent = registry.getAgent(agentLocalId)
+  if (!agent) return
+  const { sessionLocalId } = agent
+  // The run may still be closing; it saves its own status when it ends.
+  const closing = active.get(agentLocalId)
+  if (closing) closing.status = 'suspended'
+  registry.updateAgent(agentLocalId, { status: 'suspended' })
+  registry.updateSession(sessionLocalId, {
+    status: registry.computeSessionStatus(registry.listAgentsBySession(sessionLocalId)),
+  })
+  broadcastStatus({ sessionId: sessionLocalId, agentLocalId, status: 'suspended', errorDismissed: true })
+}
+
+/** Clears a usage-limit hold or error the user does not want to act on. `id`
+ *  is one agent, or a session to clear all of its agents. */
+export function dismissSessionError(id: string): void {
+  const own = registry.getAgent(id)
+  const inSession = registry.listAgentsBySession(id)
+  const agents = inSession.length ? inSession : own ? [own] : []
+  for (const agent of agents) assertAgentAccess(agent.localId)
+  const stopped = agents.filter(({ localId, status }) =>
+    usageLimitHolds.get(localId) || (active.get(localId)?.status ?? status) === 'error')
+  // A retry already under way would bring the agent back after the dismissal.
+  if (agents.some(({ localId }) => usageLimitHolds.isRetrying(localId)) ||
+      stopped.some(({ localId }) => restartingIds.has(localId) || reconnectAttempts.has(localId))) {
+    throw new Error(t('errors.agent.thePausedTurnIsResumingTry'))
+  }
+  for (const { localId, sessionLocalId } of stopped) {
+    const replay = usageLimitHolds.payload(localId)?.replay ?? []
+    if (usageLimitHolds.get(localId)) usageLimitHolds.release(localId)
+    writeContext(localId, 'recovery', null)
+    settleStoppedAgent(localId)
+    // Otherwise the lead would wait forever for a turn nobody will continue.
+    for (const { uuid } of replay) {
+      updateAssignment(uuid, sessionLocalId, 'interrupted', 'The worker stopped at a usage limit and was not continued.')
+    }
+  }
+  if (!stopped.length) {
+    const sessionId = own?.sessionLocalId ?? id
+    if (registry.getSession(sessionId)?.status === 'error') {
+      const status = registry.computeSessionStatus(registry.listAgentsBySession(sessionId))
+      registry.updateSession(sessionId, { status })
+      broadcastStatus({ sessionId, status, errorDismissed: true })
+    } else {
+      broadcastStatus({ sessionId, errorDismissed: true })
+    }
+  }
+}
+
 // Continuation prompts the app wrote itself, as opposed to user messages
 // already shown in the transcript when they were first sent.
 const continuationTurns = new WeakSet<UserInput>()
@@ -1759,8 +1810,11 @@ export async function updateQueued(id: string, text: string): Promise<void> {
 export async function interruptSession(sessionId: string): Promise<boolean> {
   leadResults.userActivity(sessionId)
   markAssignmentDelivery(sessionId, listAssignments(sessionId).map(entry => entry.id), 'suppressed')
+  const held = usageLimitHolds.list().filter(hold => hold.agentLocalId === sessionId || hold.sessionId === sessionId)
   usageLimitHolds.release(sessionId)
   writeContext(sessionId, 'recovery', null)
+  // A held agent has no process left to stop, so nothing below clears its error.
+  for (const { agentLocalId } of held) if (!active.has(agentLocalId)) settleStoppedAgent(agentLocalId)
   const targets = [...active.values()].filter(
     s => s.agentLocalId === sessionId || s.sessionLocalId === sessionId
   )

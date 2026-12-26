@@ -89,7 +89,7 @@ import { spawnPty } from './terminal'
 import { resumeInChat, resumeInTerminal, terminalOwners } from './session-terminal'
 import { homedir } from 'node:os'
 
-import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, interruptSession, listQueued, removeQueued, sendInput, sendQueuedNow, setPermissionMode, steerInput, steerQueued, startSession, updateQueued, getActiveSession, workingSessions, broadcastStatus } from './agent'
+import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, dismissSessionError, interruptSession, listQueued, removeQueued, sendInput, sendQueuedNow, setPermissionMode, steerInput, steerQueued, startSession, updateQueued, getActiveSession, workingSessions, broadcastStatus } from './agent'
 import { subscribe as subscribeRuntimeEvents } from './runtime/events'
 import { withAccessCeiling } from './access-ceiling'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
@@ -715,6 +715,52 @@ describe('switching execution targets', () => {
     await flush()
     expect(target.received).toHaveLength(1)
     expect(target.received[0]).toMatch(/first$/)
+  })
+
+  it('dismisses a usage limit without running the session again', async () => {
+    const id = 'dismiss-limit'
+    const harness = await start('next-turn', id)
+    await sendInput(id, 'queued')
+    harness.push({ type: 'result', is_error: true, result: 'usage limit reached' })
+    await flush()
+    expect(h.agents.get(id)?.status).toBe('error')
+    h.sent.length = 0
+    dismissSessionError(id)
+    await flush()
+    expect(listUsageLimitHolds().some(hold => hold.agentLocalId === id)).toBe(false)
+    expect(h.agents.get(id)?.status).toBe('suspended')
+    expect(h.sessions.get(id)?.status).toBe('idle')
+    expect(h.sent.map(s => s.payload)).toContainEqual(expect.objectContaining({ status: 'suspended', errorDismissed: true }))
+    expect(harness.received).toEqual(['first'])
+    expect(listQueued(id).map(message => message.text)).toEqual(['queued'])
+  })
+
+  it('dismisses an error that has no usage limit behind it', () => {
+    const id = 'dismiss-error'
+    h.sessions.set(id, { localId: id, status: 'error' })
+    h.agents.set(id, { localId: id, sessionLocalId: id, status: 'error' })
+    dismissSessionError(id)
+    expect(h.agents.get(id)?.status).toBe('suspended')
+    expect(h.sessions.get(id)?.status).toBe('idle')
+  })
+
+  it('clears a saved session error that none of its agents has', () => {
+    const id = 'dismiss-stale'
+    h.sessions.set(id, { localId: id, status: 'error' })
+    h.agents.set(id, { localId: id, sessionLocalId: id, status: 'suspended' })
+    dismissSessionError(id)
+    expect(h.sessions.get(id)?.status).toBe('idle')
+    expect(h.sent.map(s => s.payload)).toContainEqual(expect.objectContaining({ status: 'idle', errorDismissed: true }))
+  })
+
+  it('clears the error when a session waiting on a usage limit is stopped', async () => {
+    const id = 'stop-limit'
+    const harness = await start('next-turn', id)
+    harness.push({ type: 'result', is_error: true, result: 'usage limit reached' })
+    await flush()
+    await interruptSession(id)
+    expect(listUsageLimitHolds().some(hold => hold.agentLocalId === id)).toBe(false)
+    expect(h.agents.get(id)?.status).toBe('suspended')
   })
 
   it('continues a limited turn once on the new harness, ahead of queued messages', async () => {

@@ -46,7 +46,8 @@ async function shell(command: string, args: string[], cwd: string): Promise<stri
  * Replies to each turn by streaming words. Prompt keywords drive the paths a
  * smoke test needs: `approval` asks for a command approval and runs `whoami`
  * when allowed, `commit` also commits a file with the account's git identity,
- * `slow` streams long enough to kill the runtime mid-turn.
+ * `slow` streams long enough to kill the runtime mid-turn, `quota` stops at a
+ * usage limit, and `badauth` stops with an error that is not retried.
  */
 export class StubHarnessAdapter implements HarnessAdapter {
   readonly id = 'stub'
@@ -71,6 +72,8 @@ export class StubHarnessAdapter implements HarnessAdapter {
     })}\n`)
     while (!signal?.aborted) {
       keep('user', turn)
+      if (/\bquota\b/i.test(turn)) throw new Error('usage limit reached') // i18n-ignore: test harness
+      if (/\bbadauth\b/i.test(turn)) throw new Error('401 unauthorized: invalid api key') // i18n-ignore: test harness
       let text = ''
       const emit = (chunk: string): HarnessEvent => {
         text += chunk

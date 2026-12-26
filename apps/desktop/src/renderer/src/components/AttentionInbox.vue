@@ -42,6 +42,23 @@ function onDecision(id: string, optionId: string, message?: string) {
   })
 }
 
+const dismissing = ref<string | null>(null)
+
+function canDismiss(item: AttentionItem) {
+  return item.section !== 'attention' || item.reason === 'limit' || item.reason === 'error'
+}
+
+async function onDismiss(item: AttentionItem) {
+  dismissing.value = item.id
+  try {
+    await dismiss(item)
+  } catch (error) {
+    toast.error(t('sessions.stopped.dismissFailed'), { description: ipcErrorMessage(error) })
+  } finally {
+    dismissing.value = null
+  }
+}
+
 async function onGate({ runId, stepId, attempt }: WorkflowGate, approved: boolean) {
   try {
     if (!await decideGate.mutateAsync({ runId, stepId, attempt, approved })) toast.error(t('projectActions.workflows.gateGone'))
@@ -129,13 +146,14 @@ async function onGate({ runId, stepId, attempt }: WorkflowGate, approved: boolea
                   <ChevronRight class="size-4 shrink-0 text-muted-foreground" />
                 </button>
                 <Button
-                  v-if="section !== 'attention' && !item.approvals.length"
+                  v-if="canDismiss(item)"
                   variant="ghost"
                   size="icon-sm"
                   class="shrink-0"
                   :aria-label="t('shell.inbox.dismiss', { title: item.title })"
                   :title="t('shell.inbox.dismiss', { title: item.title })"
-                  @click="dismiss(item)"
+                  :disabled="dismissing === item.id || (section === 'attention' && item.offline)"
+                  @click="onDismiss(item)"
                 >
                   <Check />
                 </Button>

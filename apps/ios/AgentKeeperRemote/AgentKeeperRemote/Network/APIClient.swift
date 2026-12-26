@@ -307,6 +307,11 @@ final class APIClient: @unchecked Sendable {
         try await send(Call(http: "POST", path: "/api/agents/\(agentLocalId)/usage-limit/continue", device: "usage.continue", params: ["agentId": agentLocalId]))
     }
 
+    /// Clears a usage limit or error without running anything. Takes a session or one of its agents.
+    func dismissError(id: String) async throws {
+        try await send(Call(http: "POST", path: "/api/sessions/\(id)/dismiss-error", device: "sessions.dismissError", params: ["id": id]))
+    }
+
     func setUsageLimitAutoContinue(agentLocalId: String, enabled: Bool) async throws -> UsageLimitHold {
         try await fetch(Call(
             http: "PUT", path: "/api/agents/\(agentLocalId)/usage-limit/auto-continue",

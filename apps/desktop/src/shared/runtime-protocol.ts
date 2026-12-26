@@ -100,6 +100,7 @@ export const RUNTIME_CHANNEL_KEYS = [
   'sessionsListUsageLimitHolds',
   'sessionsSetUsageLimitAutoContinue',
   'sessionsContinueAfterUsageLimit',
+  'sessionsDismissError',
   'sessionsDeleteHistorical',
   'sessionsDeleteAllHistorical',
   'sessionsDeleteAllPersisted',

@@ -256,6 +256,12 @@
     "remove": "Remove from queue",
     "sendNow": "Send now"
   },
+  "stopped": {
+    "dismiss": "Dismiss",
+    "dismissHint": "Clear this notice without continuing. The chat stays open.",
+    "dismissFailed": "Could not dismiss this",
+    "withError": "This session stopped with an error."
+  },
   "usageLimit": {
     "inDuration": "in {duration}",
     "resetUnknown": "Reset time unknown",
