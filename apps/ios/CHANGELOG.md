@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.7.0...ios-v0.8.0) (2026-12-26)
+
+
+### Features
+
+* dismiss usage limits and errors on desktop and iOS ([#258](https://github.com/charlesreffett/agentkeeper/issues/258)) ([ece94c9](https://github.com/charlesreffett/agentkeeper/commit/ece94c943a94910a8449429cd4982b1e4cbac2dd))
+* pair the iPhone app by key and save several computers ([#250](https://github.com/charlesreffett/agentkeeper/issues/250)) ([d476348](https://github.com/charlesreffett/agentkeeper/commit/d4763489236224c56859dee3e342ba06ec996c25))
+
+
+### Bug Fixes
+
+* play iOS read-aloud through the main speaker ([#257](https://github.com/charlesreffett/agentkeeper/issues/257)) ([d1ea916](https://github.com/charlesreffett/agentkeeper/commit/d1ea9164669afaebd0c03f8f712c7fddc341f7a0))
+
 ## [0.7.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.6.0...ios-v0.7.0) (2026-12-23)
 
 
