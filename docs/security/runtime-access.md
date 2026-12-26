@@ -141,6 +141,17 @@ and anything that resolves outside the workspace cannot be approved from a limit
 device. Nor can an edit whose files the harness does not name, which includes ACP
 harnesses and OpenCode.
 
+### Automatic workflow runs
+
+They act with nobody present, so no device can turn them on, not even one with
+`admin`: `workflows:configure` is not reachable through `runtime.call`, and no MCP or
+bearer-token method leads to it. The owner's desktop approves one exact file, and any
+change to it pauses the runs. Approving a waiting gate continues a run with the
+owner's rights, so a device without full access may only reject.
+
+This does not confine an `admin` device, which can open a terminal, or an agent with
+full access, which can write to the runtime's files.
+
 ## Revoking
 
 The next request fails and open connections close at once with code 4403. The

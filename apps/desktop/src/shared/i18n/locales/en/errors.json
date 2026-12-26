@@ -415,7 +415,11 @@
     "invalidTimeZone": "Invalid time zone",
     "duplicateStepId": "Duplicate step ID",
     "unknownInput": "Unknown input \"{key}\"",
-    "gateRejected": "Workflow approval was rejected"
+    "gateRejected": "Workflow approval was rejected",
+    "invalidSchedule": "Invalid schedule. Use five fields: minute, hour, day of month, month, day of week. Only numbers, *, lists, ranges, and steps are allowed.",
+    "changedSinceReview": "The workflow changed after you opened it. Review it again.",
+    "parentUnavailable": "This workflow has agent steps. Turn it on from a session you started yourself, not from an agency or a worker.",
+    "alreadyEnabled": "Automatic runs are already on for this workflow"
   },
   "runtime": {
     "unknown": "That runtime is no longer connected to this app. Add it again in Settings.",

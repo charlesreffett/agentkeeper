@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { createWorkflowDefinitionSchema, type WorkflowStep } from '../../shared/workflow'
+import { createWorkflowDefinitionSchema, type WorkflowDefinition, type WorkflowStep } from '../../shared/workflow'
+import type { WorkflowGate } from '../../shared/ipc-contract'
 import { canonicalPath } from '../canonical-path'
 import { getDb } from '../db'
 import { workflowRuns, workflowSteps } from '../db/schema'
@@ -71,6 +72,29 @@ export interface WorkflowStepContext {
 
 type Executor = (context: WorkflowStepContext) => Promise<unknown>
 
+export function workflowInputs(file: WorkflowFile, supplied: Values): string {
+  if (!file.definition) throw new Error(t('errors.workflows.invalidDefinition'))
+  const definition = file.definition
+  const inputs = Object.fromEntries(Object.entries(definition.inputs?.properties ?? {})
+    .filter(([, field]) => field.default !== undefined).map(([key, field]) => [key, field.default]))
+  for (const [key, value] of Object.entries(supplied)) {
+    Object.defineProperty(inputs, key, { value, enumerable: true, configurable: true })
+  }
+  for (const key of definition.inputs?.required ?? []) {
+    if (!Object.hasOwn(inputs, key)) throw new Error(t('errors.workflows.missingInput', { key }))
+  }
+  for (const [key, value] of Object.entries(inputs)) {
+    const field = definition.inputs?.properties[key]
+    const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
+    if (!field || !Object.hasOwn(definition.inputs!.properties, key) ||
+        (field.type === 'integer' ? !Number.isInteger(value) : field.type !== type)) {
+      throw new Error(t('errors.workflows.invalidInput', { key }))
+    }
+  }
+
+  return JSON.stringify(z.record(z.string(), z.json()).parse(inputs))
+}
+
 export class WorkflowEngine {
   private active = new Map<string, AbortController>()
 
@@ -93,27 +117,9 @@ export class WorkflowEngine {
       .orderBy(desc(workflowSteps.attempt)).all()
   }
 
-  start(projectPath: string, file: WorkflowFile, trigger: Values, supplied: Values): string {
-    if (!file.definition) throw new Error(t('errors.workflows.invalidDefinition'))
-    const definition = file.definition
-    const inputs = Object.fromEntries(Object.entries(definition.inputs?.properties ?? {})
-      .filter(([, field]) => field.default !== undefined).map(([key, field]) => [key, field.default]))
-    for (const [key, value] of Object.entries(supplied)) {
-      Object.defineProperty(inputs, key, { value, enumerable: true, configurable: true })
-    }
-    for (const key of definition.inputs?.required ?? []) {
-      if (!Object.hasOwn(inputs, key)) throw new Error(t('errors.workflows.missingInput', { key }))
-    }
-    for (const [key, value] of Object.entries(inputs)) {
-      const field = definition.inputs?.properties[key]
-      const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
-      if (!field || !Object.hasOwn(definition.inputs!.properties, key) ||
-          (field.type === 'integer' ? !Number.isInteger(value) : field.type !== type)) {
-        throw new Error(t('errors.workflows.invalidInput', { key }))
-      }
-    }
-
-    const serializedInputs = JSON.stringify(z.record(z.string(), z.json()).parse(inputs))
+  start(projectPath: string, file: WorkflowFile, trigger: Values, supplied: Values, claim?: () => void): string {
+    const serializedInputs = workflowInputs(file, supplied)
+    const definition = file.definition!
     const projectIdentity = canonicalPath(projectPath)
     if (!definition.allowOverlap) this.requireSettled(projectIdentity, file.id)
 
@@ -126,6 +132,7 @@ export class WorkflowEngine {
       )).all().some((run) => activeStatuses.some((status) => status === run.status) || ownerIsAlive(run))) {
         throw new Error(t('errors.workflows.activeRun'))
       }
+      claim?.()
       tx.insert(workflowRuns).values({
         id, projectPath, projectIdentity, workflowId: file.id, definitionHash: file.hash,
         definition: JSON.stringify(definition), trigger: JSON.stringify(trigger),
@@ -174,6 +181,23 @@ export class WorkflowEngine {
       tx.update(workflowSteps).set({ output: JSON.stringify({ ...(row.output ? JSON.parse(row.output) : {}), decision: approved, decidedAt: Date.now() }) }).where(key).run()
       return true
     }, { behavior: 'immediate' })
+  }
+
+  /** Gates of every project that wait for an answer. */
+  waitingGates(): WorkflowGate[] {
+    const rows = getDb().select({ run: workflowRuns, step: workflowSteps }).from(workflowSteps)
+      .innerJoin(workflowRuns, eq(workflowSteps.runId, workflowRuns.id))
+      .where(and(eq(workflowRuns.status, 'waiting'), eq(workflowSteps.status, 'waiting'), eq(workflowSteps.superseded, false))).all()
+    return rows.flatMap(({ run, step }) => {
+      const definition = JSON.parse(run.definition) as WorkflowDefinition
+      if (!definition.steps.some(({ id, type }) => id === step.stepId && type === 'gate')) return []
+      const output = JSON.parse(step.output ?? '{}') as { prompt?: unknown; decision?: unknown }
+      if (output.decision !== undefined) return []
+      return [{
+        runId: run.id, stepId: step.stepId, attempt: step.attempt, projectPath: run.projectPath, name: definition.name,
+        prompt: typeof output.prompt === 'string' ? output.prompt : JSON.stringify(output.prompt ?? ''), since: step.startedAt ?? 0,
+      }]
+    })
   }
 
   async retryFromStep(id: string, stepId: string): Promise<void> {
@@ -263,6 +287,7 @@ export class WorkflowEngine {
     }, run.id)
     signal.throwIfAborted()
     this.updateRun(run.id, { planId: plan.id, status: 'running', startedAt: run.startedAt ?? Date.now() })
+    const trigger = JSON.parse(run.trigger) as Values
     const inputs = JSON.parse(run.inputs) as Values
     const outputs: Values = Object.create(null)
     const attempts = this.attempts(run.id)
@@ -325,7 +350,7 @@ export class WorkflowEngine {
         let status: Attempt['status']
         try {
           signal.throwIfAborted()
-          if (condition !== undefined && !renderWorkflowValue(condition, inputs, outputs)) {
+          if (condition !== undefined && !renderWorkflowValue(condition, inputs, outputs, trigger)) {
             status = 'skipped'
             finish(status, null, null)
           } else {
@@ -334,7 +359,7 @@ export class WorkflowEngine {
               : signal
             const context: WorkflowStepContext = {
               run: { ...run, planId: plan.id }, step, attempt, outputs, signal: stepSignal,
-              parameters: renderWorkflowValue(step.with, inputs, outputs) as Values,
+              parameters: renderWorkflowValue(step.with, inputs, outputs, trigger) as Values,
               checkpoint: waiting && previous?.output != null ? JSON.parse(previous.output) : undefined,
               wait: (value) => {
                 stepSignal.throwIfAborted()

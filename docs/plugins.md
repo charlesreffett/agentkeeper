@@ -262,4 +262,5 @@ performing operations. Provider credentials stay in the plugin.
 The GitHub implementation reads up to 100 open PRs, 100 checks and 100
 review threads, with the last 20 comments per thread. It emits internal
 PR events on observed transitions. These snapshots can miss intermediate
-changes. The events do not by themselves start workflows.
+changes. Workflows can start on `pullRequest.merged`; see
+[Automatic runs](workflows.md#provider-events).

@@ -175,7 +175,63 @@
     "inputs": "Inputs (JSON)",
     "start": "Start",
     "approve": "Approve",
-    "reject": "Reject"
+    "reject": "Reject",
+    "description": "Workflow files of this project. Automatic runs stay off until you review a file and turn them on.",
+    "empty": "No workflows. Add a file to .agentkeeper/workflows in the project.",
+    "inputsHint": "Used for the next manual start, and for automatic runs when you turn them on.",
+    "enable": "Turn on automatic runs",
+    "enableHint": "Runs exactly this file with the inputs above. Agent steps use this session. If the file changes, automatic runs pause.",
+    "disable": "Turn off automatic runs",
+    "enabled": "Automatic",
+    "paused": "Paused",
+    "off": "Off",
+    "pausedHint": "The file is missing, invalid, or not the one you reviewed. Turn automatic runs off, then review the file again.",
+    "review": "Review the file",
+    "lastProblem": "Last automatic run did not start: {error}",
+    "nextRun": "Next run: {time}",
+    "approvedInputs": "Inputs: {inputs}",
+    "scope": {
+      "project": "Project",
+      "global": "All projects"
+    },
+    "trigger": {
+      "manual": "Started by hand",
+      "schedule": "Schedule {schedule} ({timeZone})",
+      "runOnce": "makes up one missed run",
+      "pullRequestMerged": "When a pull request is merged",
+      "workItemChanged": "When a linked Jira item changes status",
+      "where": "only if {conditions}"
+    },
+    "onlyWhileOpen": "Schedules run only while AgentKeeper is open.",
+    "eventsHint": "Events come from plugins on {machine}. A plugin that runs only in the desktop app sends them only while the app is open and connected.",
+    "thisComputer": "this computer",
+    "runs": "Runs",
+    "noRuns": "No runs yet",
+    "ranBy": {
+      "manual": "Started by hand",
+      "schedule": "Scheduled for {time}",
+      "pullRequest": "Pull request {repo}#{number} merged",
+      "workItem": "{id} changed to {status}"
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "waiting": "Waiting",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Canceled",
+      "skipped": "Skipped"
+    },
+    "gateWaiting": "Waits for your approval",
+    "gateFailed": "The answer was not saved",
+    "gateGone": "The workflow no longer waits for this answer",
+    "offer": {
+      "title": "Keep agents running when AgentKeeper is closed?",
+      "description": "Schedules run only while the runtime on this computer runs. By default it stops when you quit AgentKeeper, and schedules stop with it.",
+      "note": "You can change this at any time in Settings → General.",
+      "accept": "Keep running",
+      "decline": "Not now"
+    }
   },
   "port": {
     "openOn": "Open {address} on {machine}",

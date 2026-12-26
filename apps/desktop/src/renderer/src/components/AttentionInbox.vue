@@ -9,14 +9,19 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar'
 import { useAttentionInbox } from '@/composables/useAttentionInbox'
+import { useWorkflowGates } from '@/composables/useWorkflows'
 import { t } from '@/i18n'
+import { ipcErrorMessage } from '@/lib/ipcError'
+import { displayPath } from '@shared/runtime-identity'
+import type { WorkflowGate } from '@shared/ipc-contract'
 import type { AttentionItem } from '@/lib/attentionInbox'
 import { formatRelativeTime } from '@/lib/format'
 
 const { isMobile, setOpenMobile } = useSidebar()
 const open = ref(false)
 const { items, dismiss, openItem, decide } = useAttentionInbox()
-const attentionCount = computed(() => items.value.filter(item => item.section === 'attention').length)
+const { gates, decide: decideGate } = useWorkflowGates()
+const attentionCount = computed(() => items.value.filter(item => item.section === 'attention').length + gates.value.length)
 const label = computed(() => t('shell.inbox.count', { count: attentionCount.value }))
 const sections = ['attention', 'review', 'completed'] as const
 const groups = computed(() => sections.map(section => ({
@@ -35,6 +40,14 @@ function onDecision(id: string, optionId: string, message?: string) {
   decide.mutate({ id, optionId, ...(message ? { message } : {}) }, {
     onError: error => toast.error(t('sessions.approval.decideFailed'), { description: error.message }),
   })
+}
+
+async function onGate({ runId, stepId, attempt }: WorkflowGate, approved: boolean) {
+  try {
+    if (!await decideGate.mutateAsync({ runId, stepId, attempt, approved })) toast.error(t('projectActions.workflows.gateGone'))
+  } catch (error) {
+    toast.error(t('projectActions.workflows.gateFailed'), { description: ipcErrorMessage(error) })
+  }
 }
 </script>
 
@@ -61,11 +74,33 @@ function onDecision(id: string, optionId: string, message?: string) {
         <SheetTitle>{{ t('shell.inbox.title') }}</SheetTitle>
         <SheetDescription>{{ t('shell.inbox.description') }}</SheetDescription>
       </header>
-      <div v-if="!items.length" role="status" class="m-auto space-y-3 text-center text-sm text-muted-foreground">
+      <div v-if="!items.length && !gates.length" role="status" class="m-auto space-y-3 text-center text-sm text-muted-foreground">
         <Inbox class="mx-auto size-8" />
         <p>{{ t('shell.inbox.empty') }}</p>
       </div>
       <div v-else class="min-h-0 space-y-6 overflow-y-auto p-4 sm:p-5">
+        <section v-if="gates.length">
+          <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold">
+            {{ t('projectActions.workflows.title') }}
+            <span class="text-xs font-normal tabular-nums text-muted-foreground">{{ gates.length }}</span>
+          </h3>
+          <ul class="divide-y rounded-lg border bg-background">
+            <li v-for="gate in gates" :key="`${gate.runId}:${gate.stepId}:${gate.attempt}`" class="space-y-1 p-3" data-testid="inbox-gate">
+              <span class="flex items-baseline gap-2 text-xs text-muted-foreground">
+                <span class="truncate" :title="displayPath(gate.projectPath)">{{ displayPath(gate.projectPath).split(/[\\/]/).at(-1) }}</span>
+                <MachineLabel :of="gate.runId" />
+                <span class="ml-auto shrink-0">{{ formatRelativeTime(gate.since, now.getTime()) }}</span>
+              </span>
+              <span class="block break-words text-sm font-medium">{{ gate.name }}</span>
+              <span class="block text-xs font-medium text-warning">{{ t('projectActions.workflows.gateWaiting') }}</span>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ gate.prompt }}</p>
+              <div class="flex gap-2 pt-1">
+                <Button size="sm" :disabled="decideGate.isPending.value" @click="onGate(gate, true)">{{ t('projectActions.workflows.approve') }}</Button>
+                <Button size="sm" variant="outline" :disabled="decideGate.isPending.value" @click="onGate(gate, false)">{{ t('projectActions.workflows.reject') }}</Button>
+              </div>
+            </li>
+          </ul>
+        </section>
         <section v-for="{ section, entries } in groups" :key="section">
           <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold">
             {{ t(`shell.inbox.section.${section}`) }}

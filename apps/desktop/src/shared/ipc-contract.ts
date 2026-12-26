@@ -1141,6 +1141,8 @@ export interface AppSettings {
   autoOpenDiff: boolean
   /** Quitting the app leaves this computer's runtime, and the agents in it, running. Default false. */
   keepRuntimeRunning: boolean
+  /** The offer to turn that on, made with the first schedule, was answered. */
+  keepRunningOffered: boolean
   composerPredictionsEnabled: boolean
   sessionOrchestrationEnabled: boolean
   /** Delivery used by the primary send action while an agent is running. */
@@ -2259,6 +2261,10 @@ export interface AgentKeeperApi {
   }
   workflows: {
     inspect: (projectPath: string) => Promise<WorkflowOverview>
+    /** Turns automatic runs of one reviewed file on, or off with null. */
+    configure: (projectPath: string, id: string, options: WorkflowApproval | null) => Promise<void>
+    /** Gates of every project on one runtime that wait for an answer. */
+    gates: (runtimeId: RuntimeId) => Promise<WorkflowGate[]>
     decide: (runId: string, stepId: string, attempt: number, approved: boolean) => Promise<boolean>
     cancel: (runId: string) => Promise<boolean>
     start: (projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string) => Promise<string>
@@ -2653,6 +2659,8 @@ export const IPC_CHANNELS = {
   policyTest: 'policy:test',
   workflowsStart: 'workflows:start',
   workflowsInspect: 'workflows:inspect',
+  workflowsConfigure: 'workflows:configure',
+  workflowsGates: 'workflows:gates',
   workflowsDecide: 'workflows:decide',
   workflowsCancel: 'workflows:cancel',
   projectActionsGet: 'project-actions:get',
@@ -2767,7 +2775,40 @@ export const IPC_CHANNELS = {
   remoteChoosePemFile: 'remote:choosePemFile',
 } as const
 
+export interface WorkflowApproval {
+  /** What the user reviewed; a file that differs is not enabled. */
+  hash: string
+  scope: 'global' | 'project'
+  inputs: Record<string, unknown>
+  parentSessionId: string
+}
+
+export interface WorkflowGate {
+  runId: string
+  stepId: string
+  attempt: number
+  projectPath: string
+  name: string
+  prompt: string
+  since: number
+}
+
 export interface WorkflowOverview {
-  definitions: Array<{ id: string; name: string; errors: string[] }>
-  runs: Array<{ id: string; workflowId: string; status: string; planId: string | null; steps: Array<{ stepId: string; attempt: number; status: string; output: string | null; error: string | null; gate: boolean }> }>
+  definitions: Array<{
+    id: string; name: string; errors: string[]; hash: string; scope: 'global' | 'project'; source: string
+    triggers: import('./workflow').WorkflowTrigger[]
+  }>
+  approvals: Array<{
+    id: string
+    /** False while the file is missing, invalid, or not the one that was reviewed. */
+    active: boolean
+    inputs: Record<string, unknown>
+    parentSessionId?: string
+    error?: string
+    nextRunAt?: number
+  }>
+  runs: Array<{
+    id: string; workflowId: string; status: string; planId: string | null; trigger: Record<string, unknown>; startedAt: number | null
+    steps: Array<{ stepId: string; attempt: number; status: string; output: string | null; error: string | null; gate: boolean }>
+  }>
 }

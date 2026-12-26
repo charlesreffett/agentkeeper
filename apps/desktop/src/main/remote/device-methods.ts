@@ -66,6 +66,8 @@ const METHODS: Record<string, Method> = {
   'queue.remove': { scope: 'control', run: (p) => done(service.removeQueuedMessage(id(p))) },
   'approvals.list': { scope: 'read', run: (p) => service.listApprovals(optional(p.sessionId)) },
   'approvals.decide': { scope: 'control', run: (p) => service.decideApproval(id(p), p, 'mobile') },
+  'workflows.gates': { scope: 'read', run: () => service.listWorkflowGates() },
+  'workflows.decide': { scope: 'control', run: (p) => service.decideWorkflowGate(p) },
   'usage.limits': { scope: 'read', run: (p) => service.getLimits(optional(p.refresh)) },
   'usage.summary': { scope: 'read', run: (p) => service.getUsage(Number(p.rangeDays), optional(p.groupBy) ?? null) },
   'usage.continue': { scope: 'control', run: (p) => done(service.continueUsageLimit(id(p, 'agentId'))) },
@@ -115,8 +117,10 @@ export function setDeviceRuntimeHandlers(handlers: RuntimeHandlers): void {
   runtimeHandlers = handlers
 }
 
+// Automatic runs act with nobody present, so only the owner's own desktop turns them on.
+const NOT_CALLABLE: ReadonlySet<string> = new Set<(typeof RUNTIME_CHANNEL_KEYS)[number]>(['devRunMigrations', 'workflowsConfigure'])
 const CALLABLE: ReadonlySet<string> = new Set<string>([
-  ...RUNTIME_CHANNEL_KEYS.filter((key) => key !== 'devRunMigrations').map((key) => IPC_CHANNELS[key]),
+  ...RUNTIME_CHANNEL_KEYS.filter((key) => !NOT_CALLABLE.has(key)).map((key) => IPC_CHANNELS[key]),
   RUNTIME_SETTINGS_METHODS.get,
   RUNTIME_SETTINGS_METHODS.update,
 ])

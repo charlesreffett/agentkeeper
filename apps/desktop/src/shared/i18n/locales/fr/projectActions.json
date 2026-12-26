@@ -175,7 +175,63 @@
     "inputs": "Entrées (JSON)",
     "start": "Démarrer",
     "approve": "Approuver",
-    "reject": "Refuser"
+    "reject": "Refuser",
+    "description": "Fichiers de workflow de ce projet. Les exécutions automatiques restent désactivées tant que vous n’avez pas relu un fichier et ne les avez pas activées.",
+    "empty": "Aucun workflow. Ajoutez un fichier dans .agentkeeper/workflows dans le projet.",
+    "inputsHint": "Utilisées pour le prochain démarrage manuel, et pour les exécutions automatiques lorsque vous les activez.",
+    "enable": "Activer les exécutions automatiques",
+    "enableHint": "Exécute exactement ce fichier avec les entrées ci-dessus. Les étapes d’agent utilisent cette session. Si le fichier change, les exécutions automatiques sont suspendues.",
+    "disable": "Désactiver les exécutions automatiques",
+    "enabled": "Automatique",
+    "paused": "Suspendu",
+    "off": "Désactivé",
+    "pausedHint": "Le fichier est absent, non valide ou différent de celui que vous avez relu. Désactivez les exécutions automatiques, puis relisez le fichier.",
+    "review": "Relire le fichier",
+    "lastProblem": "La dernière exécution automatique n’a pas démarré : {error}",
+    "nextRun": "Prochaine exécution : {time}",
+    "approvedInputs": "Entrées : {inputs}",
+    "scope": {
+      "project": "Projet",
+      "global": "Tous les projets"
+    },
+    "trigger": {
+      "manual": "Démarrage manuel",
+      "schedule": "Planification {schedule} ({timeZone})",
+      "runOnce": "rattrape une exécution manquée",
+      "pullRequestMerged": "Lorsqu’une pull request est fusionnée",
+      "workItemChanged": "Lorsqu’un élément Jira lié change d’état",
+      "where": "seulement si {conditions}"
+    },
+    "onlyWhileOpen": "Les planifications ne s’exécutent que lorsque AgentKeeper est ouvert.",
+    "eventsHint": "Les événements proviennent des plugins sur {machine}. Un plugin qui ne s’exécute que dans l’application de bureau ne les envoie que lorsque l’application est ouverte et connectée.",
+    "thisComputer": "cet ordinateur",
+    "runs": "Exécutions",
+    "noRuns": "Aucune exécution pour l’instant",
+    "ranBy": {
+      "manual": "Démarrage manuel",
+      "schedule": "Prévue pour {time}",
+      "pullRequest": "Pull request {repo}#{number} fusionnée",
+      "workItem": "{id} est passé à {status}"
+    },
+    "status": {
+      "queued": "En file d’attente",
+      "running": "En cours",
+      "waiting": "En attente",
+      "succeeded": "Réussi",
+      "failed": "Échoué",
+      "cancelled": "Annulé",
+      "skipped": "Ignoré"
+    },
+    "gateWaiting": "Attend votre approbation",
+    "gateFailed": "La réponse n’a pas été enregistrée",
+    "gateGone": "Le workflow n’attend plus cette réponse",
+    "offer": {
+      "title": "Laisser les agents s’exécuter quand AgentKeeper est fermé ?",
+      "description": "Les planifications ne s’exécutent que tant que l’environnement de cet ordinateur fonctionne. Par défaut, il s’arrête lorsque vous quittez AgentKeeper, et les planifications avec lui.",
+      "note": "Vous pouvez modifier ce choix à tout moment dans Réglages → Général.",
+      "accept": "Laisser s’exécuter",
+      "decline": "Pas maintenant"
+    }
   },
   "port": {
     "openOn": "Ouvrir {address} sur {machine}",

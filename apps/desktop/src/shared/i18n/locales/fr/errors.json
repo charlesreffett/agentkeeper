@@ -415,7 +415,11 @@
     "invalidTimeZone": "Fuseau horaire non valide",
     "duplicateStepId": "Identifiant d’étape en double",
     "unknownInput": "Entrée inconnue « {key} »",
-    "gateRejected": "L’approbation du workflow a été refusée"
+    "gateRejected": "L’approbation du workflow a été refusée",
+    "invalidSchedule": "Planification non valide. Utilisez cinq champs : minute, heure, jour du mois, mois et jour de la semaine. Seuls les nombres, *, les listes, les plages et les pas sont autorisés.",
+    "changedSinceReview": "Le workflow a changé depuis son ouverture. Relisez-le.",
+    "parentUnavailable": "Ce workflow comporte des étapes d’agent. Activez-le depuis une session que vous avez lancée vous-même, pas depuis une agence ni un worker.",
+    "alreadyEnabled": "Les exécutions automatiques sont déjà activées pour ce workflow"
   },
   "runtime": {
     "unknown": "Ce runtime n’est plus relié à cette application. Ajoutez-le de nouveau dans les réglages.",

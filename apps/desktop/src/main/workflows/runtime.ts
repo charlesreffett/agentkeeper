@@ -1,3 +1,4 @@
+import { approvals, isApproved, nextRunAt, WorkflowDispatcher } from './automation'
 import { t } from '../translate'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
@@ -6,6 +7,8 @@ import { cancelRun, startAction } from '../project-actions'
 import { loadWorkflows } from './definitions'
 import { getAssignment, updateAssignment } from '../session-assignments'
 import * as registry from '../session-registry'
+import type { WorkflowDefinition } from '../../shared/workflow'
+import type { WorkflowOverview } from '../../shared/ipc-contract'
 import { WorkflowEngine, type WorkflowStepContext } from './engine'
 
 const actionParameters = z.object({
@@ -89,6 +92,7 @@ export async function executeWorkflowStep({ run, step, parameters, signal, wait,
 }
 
 export const workflowEngine = new WorkflowEngine(executeWorkflowStep)
+export const workflowDispatcher = new WorkflowDispatcher(workflowEngine)
 
 export async function startManualWorkflow(projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string): Promise<string> {
   if (parentSessionId && registry.getSession(parentSessionId)?.projectPath !== projectPath) throw new Error(t('errors.workflows.projectUnavailable'))
@@ -105,11 +109,28 @@ export async function startManualWorkflow(projectPath: string, id: string, input
   return workflowEngine.start(projectPath, file, { manual: true, parentSessionId, worktreePath: (parentSessionId && registry.getSession(parentSessionId)?.worktreePath) || projectPath }, inputs)
 }
 
-export async function inspectWorkflows(projectPath: string): Promise<import('../../shared/ipc-contract').WorkflowOverview> {
+export async function inspectWorkflows(projectPath: string): Promise<WorkflowOverview> {
+  const files = await loadWorkflows(projectPath)
+  const states = approvals(projectPath)
   return {
-    definitions: (await loadWorkflows(projectPath)).map(file => ({ id: file.id, name: file.definition?.name ?? file.id, errors: [...file.errors, ...(file.definition && !file.definition.triggers.some(trigger => 'manual' in trigger) ? [t('errors.workflows.manualTriggerUnavailable')] : [])] })),
-    runs: workflowEngine.list(projectPath).map(run => ({ id: run.id, workflowId: run.workflowId, status: run.status, planId: run.planId,
-      steps: workflowEngine.attempts(run.id).filter(step => !step.superseded).map(step => ({ stepId: step.stepId, attempt: step.attempt, status: step.status, output: step.output, error: step.error, gate: JSON.parse(run.definition).steps.some((item: { id: string; type: string }) => item.id === step.stepId && item.type === 'gate') })),
+    definitions: files.map((file) => ({
+      id: file.id, name: file.definition?.name ?? file.id, errors: file.errors,
+      hash: file.hash, scope: file.scope, source: file.source, triggers: file.definition?.triggers ?? [],
     })),
+    approvals: [...states].map(([id, state]) => {
+      const file = files.find((candidate) => candidate.id === id && isApproved(projectPath, candidate, state))
+      return { id, active: !!file, inputs: state.inputs, parentSessionId: state.parentSessionId, error: state.error, nextRunAt: file && nextRunAt(file) }
+    }),
+    runs: workflowEngine.list(projectPath).map((run) => {
+      const { steps } = JSON.parse(run.definition) as WorkflowDefinition
+      const { parentSessionId: _parent, worktreePath: _worktree, ...trigger } = JSON.parse(run.trigger) as Record<string, unknown>
+      return {
+        id: run.id, workflowId: run.workflowId, status: run.status, planId: run.planId, trigger, startedAt: run.startedAt,
+        steps: workflowEngine.attempts(run.id).filter((step) => !step.superseded).map((step) => ({
+          stepId: step.stepId, attempt: step.attempt, status: step.status, output: step.output, error: step.error,
+          gate: steps.some((item) => item.id === step.stepId && item.type === 'gate'),
+        })),
+      }
+    }),
   }
 }

@@ -13,7 +13,7 @@ const USE_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>([
  * stays out, or a window left open would keep a machine running.
  */
 const PERSON_CHANNEL_KEYS = [
-  'workflowsDecide', 'workflowsCancel', 'workflowsStart', 'harnessUpdatesRun',
+  'workflowsConfigure', 'workflowsDecide', 'workflowsCancel', 'workflowsStart', 'harnessUpdatesRun',
   'projectsAdd', 'projectsRemove', 'projectsReorder', 'projectsSetPinnedBranches', 'projectsRename', 'projectsUpdate', 'projectsCreate',
   'projectsBrowseFolders', 'sessionsSearchMessages', 'fsSearchFiles',
   'sessionStart', 'sessionInput', 'sessionSteerInput', 'sessionRemoveQueued', 'sessionSteerQueued', 'sessionUpdateQueued', 'sessionSendQueuedNow',

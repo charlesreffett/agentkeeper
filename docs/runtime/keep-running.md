@@ -14,7 +14,8 @@ running.
 
 Changing the setting applies to the running runtime at once, without a restart.
 
-While the app is closed, sessions, workflows, project actions, and the phone and
+While the app is closed, sessions, workflows and their
+[schedules](../workflows.md#automatic-runs), project actions, and the phone and
 MCP servers continue. Things that need the app do not hang:
 
 - In-app browser tools are not offered to new turns, and a call that was under
@@ -24,6 +25,10 @@ MCP servers continue. Things that need the app do not hang:
 - Approvals wait. Answer them from a phone or after opening the app.
 - Cleanup notifications are shown at the next launch. A finished session does
   not notify afterwards.
+
+With the setting off, schedules on this computer fire only while the app is open.
+The first one you turn on brings an offer to turn this setting on. It is made once
+(`keepRunningOffered`).
 
 The runtime does not survive a logout or a restart of the computer, and nothing
 starts it again if it crashes while the app is closed. AgentKeeper installs no

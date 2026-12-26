@@ -8,7 +8,7 @@ import type {
   QueuedMessagesUpdate, RecentProject, RemoveSkillsResult, RemoveWorktreeResult, ResetRequest, Role, RunProjectActionInput,
   RunProjectActionResult, SaveProjectConfigResult, Session, SessionActivity, SessionStatRow, SessionSummary, SessionTerminal,
   SessionTerminalOwner, SessionTranscript, Skill, SlashCommand, StartAgencyParams, StartSessionParams, UsageLimitHold,
-  UsageModelDetail, UsageModelDetailRequest, UsageSessionRow, UsageSummaryRequest, WorkflowOverview, WorktreeEvaluation, WorktreeInfo,
+  UsageModelDetail, UsageModelDetailRequest, UsageSessionRow, UsageSummaryRequest, WorkflowApproval, WorkflowGate, WorkflowOverview, WorktreeEvaluation, WorktreeInfo,
   WorktreeSafetyReason,
 } from '../shared/ipc-contract'
 import type { EnvironmentDestroyPreview, EnvironmentDestroyResult, EnvironmentInfo } from '../shared/environments'
@@ -116,8 +116,11 @@ const usageSession = obj<UsageSessionRow>({ harnessId: raw, sessionId: ref, cwd:
 export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
   workflowsInspect: byRef<Api['workflows']['inspect']>([ref], obj<WorkflowOverview>({
     definitions: raw,
-    runs: list(obj<WorkflowOverview['runs'][number]>({ id: ref, workflowId: raw, planId: ref, steps: raw })),
+    approvals: list(obj<WorkflowOverview['approvals'][number]>({ id: raw, inputs: raw, parentSessionId: ref })),
+    runs: list(obj<WorkflowOverview['runs'][number]>({ id: ref, workflowId: raw, planId: ref, trigger: raw, steps: raw })),
   })),
+  workflowsConfigure: byRef<Api['workflows']['configure']>([ref, raw, obj<WorkflowApproval>({ inputs: raw, parentSessionId: ref })], raw),
+  workflowsGates: byRuntime<Api['workflows']['gates']>([], list(obj<WorkflowGate>({ runId: ref, stepId: raw, projectPath: ref }))),
   workflowsDecide: byRef<Api['workflows']['decide']>([ref, raw, raw, raw], raw),
   workflowsCancel: byRef<Api['workflows']['cancel']>([ref], raw),
   workflowsStart: byRef<Api['workflows']['start']>([ref, raw, raw, ref], ref),

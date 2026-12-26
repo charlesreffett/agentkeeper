@@ -10,6 +10,8 @@ type ChannelKey = keyof typeof IPC_CHANNELS
  */
 export const RUNTIME_CHANNEL_KEYS = [
   'workflowsInspect',
+  'workflowsConfigure',
+  'workflowsGates',
   'workflowsDecide',
   'workflowsCancel',
   'workflowsStart',
@@ -215,6 +217,8 @@ export const RUNTIME_CHANNEL_KEYS = [
 /** Channels that only the app's own main renderer may call. */
 export const TRUSTED_RUNTIME_CHANNEL_KEYS = [
   'workflowsInspect',
+  'workflowsConfigure',
+  'workflowsGates',
   'workflowsDecide',
   'workflowsCancel',
   'workflowsStart',
