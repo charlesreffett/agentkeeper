@@ -256,6 +256,12 @@
     "remove": "Retirer de la file d’attente",
     "sendNow": "Envoyer maintenant"
   },
+  "stopped": {
+    "dismiss": "Ignorer",
+    "dismissHint": "Efface cet avis sans continuer. La discussion reste disponible.",
+    "dismissFailed": "Impossible d’ignorer cet avis",
+    "withError": "Cette session s’est arrêtée à cause d’une erreur."
+  },
   "usageLimit": {
     "inDuration": "dans {duration}",
     "resetUnknown": "Heure de réinitialisation inconnue",

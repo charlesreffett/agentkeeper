@@ -145,6 +145,7 @@ returns `{ "ok": true }`.
 | `sessions.input` | control | `id`, `text`, `attachments?`, `delivery?` (`queue` or `steer`) |
 | `sessions.target` | control | `id`, `harnessId`, `model`, `revision?` |
 | `sessions.stop`, `sessions.delete` | control | `id` |
+| `sessions.dismissError` | control | `id` (a session or one agent); clears a usage limit or error without running anything |
 | `queue.list` | read | `sessionId` |
 | `queue.sendNow` | control | `sessionId` |
 | `queue.update` / `queue.remove` | control | `id`, `text` / `id` |

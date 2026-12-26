@@ -59,6 +59,7 @@ const METHODS: Record<string, Method> = {
   },
   'sessions.target': { scope: 'control', run: (p) => service.switchSessionTarget(id(p), p) },
   'sessions.stop': { scope: 'control', run: (p) => done(service.stopSession(id(p))) },
+  'sessions.dismissError': { scope: 'control', run: (p) => done(service.dismissError(id(p))) },
   'sessions.delete': { scope: 'control', run: (p) => done(service.deleteSession(id(p))) },
   'queue.list': { scope: 'read', run: (p) => service.listSessionQueue(id(p, 'sessionId')) },
   'queue.sendNow': { scope: 'control', run: (p) => done(service.sendSessionQueueNow(id(p, 'sessionId'))) },

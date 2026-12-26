@@ -147,15 +147,7 @@ struct SessionDetailView: View {
                 Divider()
             }
 
-            if let visibleError {
-                Label(visibleError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(3)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.08))
-            }
+            stoppedBanner
 
             handoffBanners
 
@@ -330,6 +322,30 @@ struct SessionDetailView: View {
     }
 
     @ViewBuilder
+    private var stoppedBanner: some View {
+        if let visibleError {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top) {
+                    Label(visibleError, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                        .lineLimit(3)
+                    Spacer()
+                    if watchOnlyReason == nil {
+                        Button("Dismiss") { dismissError(session.localId) }
+                            .disabled(usageBusyAgent != nil)
+                            .accessibilityHint("Clears this notice without continuing")
+                    }
+                }
+                if let usageError { Text(usageError).foregroundStyle(.red) }
+            }
+            .font(.caption)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.08))
+        }
+    }
+
+    @ViewBuilder
     private var handoffBanners: some View {
         ForEach(approvals) { approval in
             ApprovalCard(
@@ -365,7 +381,8 @@ struct SessionDetailView: View {
                     runUsageAction(hold.agentLocalId) {
                         try await client.continueAfterUsageLimit(agentLocalId: hold.agentLocalId)
                     }
-                }
+                },
+                onDismiss: { hold in dismissError(hold.agentLocalId) }
             )
         }
     }
@@ -672,6 +689,18 @@ struct SessionDetailView: View {
                 usageError = error.localizedDescription
             }
             usageBusyAgent = nil
+        }
+    }
+
+    private func dismissError(_ id: String) {
+        runUsageAction(id) {
+            try await client.dismissError(id: id)
+            // The stream announces this too, but it may be reconnecting.
+            if let fresh = try? await client.getSession(id: session.localId) {
+                detail = fresh
+                applyAgents(fresh.agents)
+                usageHolds = Dictionary(uniqueKeysWithValues: (fresh.usageLimitHolds ?? []).map { ($0.agentLocalId, $0) })
+            }
         }
     }
 
@@ -1241,6 +1270,7 @@ private struct UsageLimitBanner: View {
     let error: String?
     let onToggle: (UsageLimitHold, Bool) -> Void
     let onContinue: (UsageLimitHold) -> Void
+    let onDismiss: (UsageLimitHold) -> Void
 
     var body: some View {
         // Countdowns only need minute precision.
@@ -1301,7 +1331,14 @@ private struct UsageLimitBanner: View {
                 }
             }
             .buttonStyle(.bordered)
-            .disabled(busy) }
+            .disabled(busy)
+            Button { onDismiss(hold) } label: {
+                Text("Dismiss").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.primary)
+            .disabled(busy)
+            .accessibilityHint("Clears this notice without continuing") }
         }
     }
 }

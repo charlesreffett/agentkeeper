@@ -318,6 +318,7 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsSetUsageLimitAutoContinue, agentLocalId, enabled) as Promise<UsageLimitHold | null>,
     continueAfterUsageLimit: (agentLocalId: string) =>
       invoke(IPC_CHANNELS.sessionsContinueAfterUsageLimit, agentLocalId) as Promise<void>,
+    dismissError: (id: string) => invoke(IPC_CHANNELS.sessionsDismissError, id) as Promise<void>,
     deleteHistorical: (projectPath: string | null, sessionId: string) =>
       invoke(IPC_CHANNELS.sessionsDeleteHistorical, projectPath, sessionId) as Promise<void>,
     deleteAllHistorical: (projectPath: string | null) =>

@@ -215,6 +215,7 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
   sessionsListUsageLimitHolds: byRuntime<Api['sessions']['listUsageLimitHolds']>([], list(usageHold)),
   sessionsSetUsageLimitAutoContinue: byRef<Api['sessions']['setUsageLimitAutoContinue']>([ref, raw], usageHold),
   sessionsContinueAfterUsageLimit: byRef<Api['sessions']['continueAfterUsageLimit']>([ref], raw),
+  sessionsDismissError: byRef<Api['sessions']['dismissError']>([ref], raw),
   sessionsDeleteHistorical: byRef<Api['sessions']['deleteHistorical']>([scope, ref], raw),
   sessionsDeleteAllHistorical: byRef<Api['sessions']['deleteAllHistorical']>([scope], raw),
   sessionsDeleteAllPersisted: byRef<Api['sessions']['deleteAllPersisted']>([scope], raw),

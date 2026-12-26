@@ -10,6 +10,7 @@ const agent = vi.hoisted(() => ({
   sendInput: vi.fn(async () => {}),
   steerInput: vi.fn(async () => {}),
   interruptSession: vi.fn(async () => true),
+  dismissSessionError: vi.fn(),
   removeQueued: vi.fn(async () => { throw new Error('already delivered') }),
   updateQueued: vi.fn(async () => {}),
   sendQueuedNow: vi.fn(async () => {}),
@@ -147,6 +148,14 @@ describe('sessions', () => {
     agent.running.clear()
     await service.deleteSession('s2')
     expect(service.findSession('s2')).toBeNull()
+  })
+
+  it('dismisses an error for a session or one agent', async () => {
+    await service.dismissError('s1')
+    expect(agent.dismissSessionError).toHaveBeenLastCalledWith('s1')
+    agent.dismissSessionError.mockImplementationOnce(() => { throw new Error('resuming') })
+    await expect(service.dismissError('s1')).rejects.toEqual(status(409))
+    await expect(service.dismissError('nope')).rejects.toEqual(status(404))
   })
 
   it('reports queue races as conflicts', async () => {

@@ -1712,6 +1712,10 @@ export const useSessionStore = defineStore('sessions', () => {
 
       if (update.title) s.title = update.title
       if (update.error) s.error = update.error
+      if (update.errorDismissed) {
+        if (s.status !== 'error') s.error = null
+        return
+      }
       s.lastActivityAt = Date.now()
 
       const newStatus = s.status

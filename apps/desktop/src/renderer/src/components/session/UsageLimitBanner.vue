@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Hourglass } from '@/components/icons/app-icons'
 import { formatClock } from '@/lib/usagePace'
+import { dismissSessionError } from '@/composables/useAttentionInbox'
+import { ipcErrorMessage } from '@/lib/ipcError'
 import { useSessionStore } from '@/stores/sessions'
 import type { UsageLimitHold } from '@shared/ipc-contract'
 import { formatters, t } from '@/i18n'
@@ -64,6 +66,17 @@ async function continueNow(hold: UsageLimitHold) {
     busy.value = null
   }
 }
+
+async function dismiss(hold: UsageLimitHold) {
+  busy.value = hold.agentLocalId
+  try {
+    await dismissSessionError(hold.sessionId, hold.agentLocalId)
+  } catch (err) {
+    toast.error(t('sessions.stopped.dismissFailed'), { description: ipcErrorMessage(err) })
+  } finally {
+    busy.value = null
+  }
+}
 </script>
 
 <template>
@@ -105,6 +118,15 @@ async function continueNow(hold: UsageLimitHold) {
             @click="continueNow(hold)"
           >
             {{ t('sessions.usageLimit.continueNow') }}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            :disabled="busy === hold.agentLocalId"
+            :title="t('sessions.stopped.dismissHint')"
+            @click="dismiss(hold)"
+          >
+            {{ t('sessions.stopped.dismiss') }}
           </Button>
         </div>
       </div>

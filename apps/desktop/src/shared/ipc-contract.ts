@@ -1031,6 +1031,8 @@ export interface LiveSessionStatusUpdate {
   title?: string
   /** Present = the agent's usage-limit hold changed; null = hold released. */
   usageLimit?: UsageLimitHold | null
+  /** The user cleared the error; it is not new activity and needs no notification. */
+  errorDismissed?: true
 }
 
 /** An agent stopped by a plan usage limit, waiting to be continued. */
@@ -2034,6 +2036,8 @@ export interface AgentKeeperApi {
     listUsageLimitHolds: (runtimeId: RuntimeId) => Promise<UsageLimitHold[]>
     setUsageLimitAutoContinue: (agentLocalId: string, enabled: boolean) => Promise<UsageLimitHold | null>
     continueAfterUsageLimit: (agentLocalId: string) => Promise<void>
+    /** Clears a usage-limit hold or error without running anything. Takes a session or one agent. */
+    dismissError: (id: string) => Promise<void>
     deleteHistorical: (projectPath: string | null, sessionId: string) => Promise<void>
     deleteAllHistorical: (scope: ProjectScope) => Promise<void>
     deleteAllPersisted: (scope: ProjectScope) => Promise<void>
@@ -2600,6 +2604,7 @@ export const IPC_CHANNELS = {
   sessionsListUsageLimitHolds: 'sessions:listUsageLimitHolds',
   sessionsSetUsageLimitAutoContinue: 'sessions:setUsageLimitAutoContinue',
   sessionsContinueAfterUsageLimit: 'sessions:continueAfterUsageLimit',
+  sessionsDismissError: 'sessions:dismissError',
   sessionsDeleteHistorical: 'sessions:deleteHistorical',
   sessionsDeleteAllHistorical: 'sessions:deleteAllHistorical',
   sessionsDeleteAllPersisted: 'sessions:deleteAllPersisted',

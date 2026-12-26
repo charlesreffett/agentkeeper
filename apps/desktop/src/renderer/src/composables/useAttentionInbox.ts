@@ -21,10 +21,9 @@ function readDismissals(): Map<string, number> {
 
 const dismissed = shallowRef(readDismissals())
 
-export function dismissInboxItem(item: AttentionItem) {
-  if (item.section === 'attention') return
+function rememberDismissal(id: string, at: number) {
   const next = new Map(dismissed.value)
-  next.set(item.id, item.updatedAt)
+  next.set(id, at)
   dismissed.value = next
   try {
     localStorage.setItem(storageKey, JSON.stringify([...next]))
@@ -33,8 +32,15 @@ export function dismissInboxItem(item: AttentionItem) {
   }
 }
 
+/** Clears a usage limit or error for a session, or for one of its agents. */
+export async function dismissSessionError(sessionId: string, agentLocalId = sessionId) {
+  await window.agentkeeper.sessions.dismissError(agentLocalId)
+  // The settled session would otherwise come straight back as ready for review.
+  rememberDismissal('review:' + sessionId, Date.now())
+}
+
 export function useAttentionInbox() {
-  const { unifiedSessions, open } = useUnifiedSessions()
+  const { unifiedSessions, open, invalidateAll } = useUnifiedSessions()
   const { pending, decide } = usePendingApprovals()
   const store = useSessionStore()
   const panel = useRightPanelStore()
@@ -51,5 +57,12 @@ export function useAttentionInbox() {
     }
   }
 
-  return { items, dismiss: dismissInboxItem, openItem, decide }
+  async function dismiss(item: AttentionItem) {
+    if (item.section !== 'attention') return rememberDismissal(item.id, item.updatedAt)
+    await dismissSessionError(item.sessionId)
+    // Sessions that are not open show their saved status.
+    invalidateAll()
+  }
+
+  return { items, dismiss, openItem, decide }
 }

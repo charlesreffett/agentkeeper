@@ -53,7 +53,7 @@ import { liveSessionBlocksBranchSwitch } from '../session-branch-policy'
 import { suggestCommits } from '../git-ai'
 import { findMessageMatch } from '../../shared/session-search'
 import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from '../sessions'
-import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, forgetSessionApprovals } from '../agent'
+import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, dismissSessionError, forgetSessionApprovals } from '../agent'
 import { harnessSecrets } from '../secrets'
 import * as remoteAccess from '../remote'
 import * as remoteTokens from '../remote/tokens'
@@ -773,6 +773,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.sessionsContinueAfterUsageLimit,
     (agentLocalId: string) => continueAfterUsageLimit(agentLocalId),
   )
+  handle(IPC_CHANNELS.sessionsDismissError, (id: string) => dismissSessionError(id))
   handle(IPC_CHANNELS.sessionsDeleteHistorical,
     (projectPath: string | null, sessionId: string) =>
       deleteHistoricalSession(projectPath, sessionId),

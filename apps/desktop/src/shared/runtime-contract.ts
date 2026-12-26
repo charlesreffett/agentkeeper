@@ -188,6 +188,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'sessions:deleteAllPersisted',
   'sessions:deleteHistorical',
   'sessions:deletePersisted',
+  'sessions:dismissError',
   'sessions:editAndRerun',
   'sessions:generatePrediction',
   'sessions:getAgents',
