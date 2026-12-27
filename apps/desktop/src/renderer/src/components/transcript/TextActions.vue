@@ -5,8 +5,7 @@ import { Mic, Quote, Volume2, ArrowDownToLine } from 'lucide-vue-next'
 import { speechChunks } from '@shared/speakable'
 import { player, SPEECH_LOCALE_KEY, type ReaderSource } from '@/voice/player'
 import { messageWords, textFrom, wordIndexAt } from '@/voice/readerText'
-import { insertDictation } from '@/lib/composerText'
-import { useDictation } from '@/composables/useDictation'
+import { useFieldDictation } from '@/composables/useFieldDictation'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 
@@ -20,13 +19,7 @@ const bubble = ref<HTMLElement>()
 const input = ref<HTMLTextAreaElement>()
 const editing = ref(false)
 const reply = ref('')
-const mic = useDictation(value => {
-  const field = input.value
-  if (!field || !value) return
-  insertDictation(field, value)
-  reply.value = field.value
-  field.focus()
-})
+const mic = useFieldDictation(input, reply)
 const micLabel = computed(() => mic.state.value === 'listening'
   ? t('sessions.composer.stopDictation') : t('sessions.composer.dictate'))
 

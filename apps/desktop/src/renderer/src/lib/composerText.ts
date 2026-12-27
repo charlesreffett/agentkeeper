@@ -1,8 +1,55 @@
-export function insertDictation(el: HTMLTextAreaElement, value: string) {
-  const before = el.value.slice(0, el.selectionStart)
-  const after = el.value.slice(el.selectionEnd)
-  const insertion = (/\S$/.test(before) ? ' ' : '') + value + (/^\w/.test(after) ? ' ' : '')
-  el.setRangeText(insertion, el.selectionStart, el.selectionEnd, 'end')
+/** The part of a field that live dictation owns and keeps rewriting. */
+export class DictationRange {
+  private range?: { start: number; end: number; original: string }
+
+  get active() { return this.range !== undefined }
+
+  write(el: HTMLTextAreaElement, value: string) {
+    const first = !this.range
+    const { start, end, original } = this.range ?? {
+      start: el.selectionStart,
+      end: el.selectionEnd,
+      original: el.value.slice(el.selectionStart, el.selectionEnd),
+    }
+    const insertion = (/\S$/.test(el.value.slice(0, start)) ? ' ' : '') + value +
+      (/^\w/.test(el.value.slice(end)) ? ' ' : '')
+    this.replace(el, start, end, insertion, first)
+    this.range = { start, end: start + insertion.length, original }
+  }
+
+  /** Follow an edit made outside the range. False means the edit touched it. */
+  rebase(before: string, after: string): boolean {
+    if (!this.range) return true
+    const limit = Math.min(before.length, after.length)
+    let prefix = 0
+    while (prefix < limit && before[prefix] === after[prefix]) prefix++
+    if (prefix >= this.range.end) return true
+    let suffix = 0
+    while (suffix < limit && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++
+    if (before.length - suffix > this.range.start) return false
+    const delta = after.length - before.length
+    this.range.start += delta
+    this.range.end += delta
+    return true
+  }
+
+  release() { this.range = undefined }
+
+  discard(el: HTMLTextAreaElement): boolean {
+    if (!this.range) return false
+    const { start, end, original } = this.range
+    this.replace(el, start, end, original, false)
+    this.release()
+    return true
+  }
+
+  private replace(el: HTMLTextAreaElement, start: number, end: number, value: string, toEnd: boolean) {
+    const last = start + value.length
+    const move = (at: number) => toEnd ? last : at >= end ? at + last - end : Math.min(at, start)
+    const from = move(el.selectionStart), to = move(el.selectionEnd)
+    el.setRangeText(value, start, end)
+    el.setSelectionRange(from, to)
+  }
 }
 
 export function appendQuote(draft: string, quote: string, reply: string): string {

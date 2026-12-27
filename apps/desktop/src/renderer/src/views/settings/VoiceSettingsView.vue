@@ -68,7 +68,7 @@ void refreshDevices()
 const mic = useDictation((t) => {
   sample.value = t
   void refreshDevices()
-})
+}, undefined, undefined, { preview: (t) => { sample.value = t } })
 watch(() => v.value?.sttEngineId, () => mic.cancel())
 watch(() => v.value?.ttsEngineId, () => player.stop())
 const sections = computed(() => [
