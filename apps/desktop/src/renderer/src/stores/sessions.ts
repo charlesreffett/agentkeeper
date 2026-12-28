@@ -1,3 +1,4 @@
+import { samePayload } from '@/lib/composerText'
 import {speakable} from '@shared/speakable'
 import { readAgentEvents } from '@shared/transcript-history'
 import { asSubagentEvent, isNativeSubagentCall, isSubagentEvent } from '@shared/subagents'
@@ -1075,6 +1076,13 @@ export const useSessionStore = defineStore('sessions', () => {
     void saveDraft(localId)
   }
 
+  /** Clears a draft once it was sent, unless it was edited while the send was in flight. */
+  function clearSentDraft(localId: string, text: string, attachments: Attachment[] = []): void {
+    const s = sessions[localId]
+    if (!s || !samePayload({ text: s.draftMessage, attachments: s.draftAttachments }, { text, attachments })) return
+    setDraftMessage(localId, '')
+  }
+
   /**
    * Promote a draft into a live session by sending its first message.
    * For agency drafts: dismisses the draft and registers the agency session.
@@ -2052,6 +2060,7 @@ export const useSessionStore = defineStore('sessions', () => {
     setDraftProject,
     moveDraft,
     setDraftMessage,
+    clearSentDraft,
     promoteDraft,
     visibleSessions,
     statusCounts,

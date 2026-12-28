@@ -19,7 +19,7 @@ describe('desktop mid-turn steering', () => {
     const session = source('views/LiveSessionView.vue')
 
     expect(session).toContain('@steer="onSteer"')
-    expect(session).toContain('await store.steer(props.liveId, text, attachments)')
+    expect(session).toContain('await store.steer(id, text, attachments)')
   })
 
   it('lets any queued message become steering input', () => {

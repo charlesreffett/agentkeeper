@@ -72,6 +72,22 @@ describe('sessions of several machines', () => {
     expect(store.currentLiveId).toBe(to)
   })
 
+  it('clears a sent draft, but not one edited during the send or one of another session', () => {
+    const store = useSessionStore()
+    const [sent, other] = [LOCAL, SERVER].map((runtimeId) => store.createOrFocusDraft({ ...defaults, runtimeId, projectPath: null })) as [string, string]
+    const file = { name: 'a.png', mimeType: 'image/png', content: 'AA' }
+    store.setDraftMessage(sent, 'fix it\n', [file])
+    store.setDraftMessage(other, 'fix it')
+    store.clearSentDraft(sent, 'fix it', [{ ...file }])
+    expect(store.getSession(sent)).toMatchObject({ draftMessage: '', draftAttachments: [] })
+    expect(drafts.set).toHaveBeenLastCalledWith(sent, '', [])
+    expect(store.getSession(other)!.draftMessage).toBe('fix it')
+
+    store.setDraftMessage(sent, 'fix it and test it')
+    store.clearSentDraft(sent, 'fix it')
+    expect(store.getSession(sent)!.draftMessage).toBe('fix it and test it')
+  })
+
   it('forgets the sessions of a removed machine only', async () => {
     const store = useSessionStore()
     await vi.waitFor(() => expect(listeners.has('runtime.onChanged')).toBe(true))
