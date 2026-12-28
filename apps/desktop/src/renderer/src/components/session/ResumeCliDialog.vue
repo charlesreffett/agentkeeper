@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useSessionStore } from '@/stores/sessions'
+import { stillHere } from '@/lib/stillHere'
 import { displayPath, runtimeRef, scopeRef, type RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
@@ -27,6 +28,7 @@ async function resume() {
   if (busy.value) return
   busy.value = true
   error.value = ''
+  const here = stillHere(router)
   const id = runtimeRef(props.runtimeId, crypto.randomUUID())
   try {
     await window.agentkeeper.sessions.reopen(id, {
@@ -37,7 +39,7 @@ async function resume() {
     if (!session) throw new Error(t('sessions.continuity.missing'))
     sessions.openPersisted(session)
     open.value = false
-    await router.push('/sessions/' + id)
+    if (here()) await router.push('/sessions/' + id)
   } catch (e) {
     error.value = String(e)
   } finally { busy.value = false }

@@ -7,6 +7,7 @@ import { useSessionsListQuery } from '@/composables/useSessionsListQuery'
 import { projectColor } from '@/lib/projectColor'
 import { generalTarget, openDraft, projectTarget } from '@/lib/newDraft'
 import { preferredCopy } from '@/lib/linkedProjects'
+import { stillHere } from '@/lib/stillHere'
 import { useRuntimesStore } from '@/stores/runtimes'
 import { displayPath, runtimeOf, scopeRef } from '@shared/runtime-identity'
 import { toast } from 'vue-sonner'
@@ -230,9 +231,10 @@ export function useUnifiedSessions() {
     const target = project
       ? projectTarget(preferredCopy(project, projects.value, (id) => !runtimes.isOffline(id)).path)
       : projectPath ? projectTarget(projectPath) : generalTarget()
+    const here = stillHere(router)
     try {
       const localId = await openDraft(target)
-      void router.push(`/sessions/${localId}`)
+      if (here()) void router.push(`/sessions/${localId}`)
       return localId
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))

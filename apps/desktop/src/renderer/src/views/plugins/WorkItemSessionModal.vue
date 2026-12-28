@@ -7,6 +7,7 @@ import { LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useRuntimesStore } from '@/stores/runtimes'
 import { useSessionStore } from '@/stores/sessions'
+import { stillHere } from '@/lib/stillHere'
 import { useModelsQuery } from '@/composables/useModelsQuery'
 import { useHarnessCapabilities } from '@/composables/useHarnessCapabilities'
 import { defaultModelFor } from '@/composables/useModelMemory'
@@ -97,18 +98,20 @@ async function worktree(): Promise<{ path?: string; branch?: string }> {
 async function start(): Promise<void> {
   if (!props.item || !reference.value || !projectPath.value || !prompt.value.trim()) return
   starting.value = true; error.value = ''
+  const here = stillHere(router)
   try {
     if (isAgency.value) {
       const agency = agencies.value.find(candidate => `${candidate.scope}:${candidate.id}` === agencyKey.value)
       if (!agency) throw new Error(t('plugins.workItem.agencyRequired'))
       const instance = await window.agentkeeper.agencies.start({ projectPath: projectPath.value, agencyId: agency.id, agencyScope: agency.scope, initialPrompt: prompt.value.trim(), useWorktree: useWorktree.value, branch: branch.value.trim() || undefined, model: model.value, harnessId: harnessId.value, workItem: reference.value })
       emit('close')
-      await router.push(`/sessions/${instance.instanceId}`)
+      if (here()) await router.push(`/sessions/${instance.instanceId}`)
       return
     }
     const wt = await worktree()
     const localId = await sessions.start({ projectPath: projectPath.value, worktreePath: wt.path, branch: wt.branch, initialPrompt: prompt.value.trim(), model: model.value, harnessId: harnessId.value, ...(effort.value ? { effort: effort.value } : {}), workItem: reference.value })
-    emit('close'); await router.push(`/sessions/${localId}`)
+    emit('close')
+    if (here()) await router.push(`/sessions/${localId}`)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
   finally { starting.value = false }
 }

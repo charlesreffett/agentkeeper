@@ -296,6 +296,8 @@ export const useSessionStore = defineStore('sessions', () => {
   // reactive() dict so sub-property mutations trigger updates
   const sessions = reactive<Record<string, LiveSession>>({})
   const agencyCapacities = reactive<Record<string, Record<string, AgencyRoleCapacity>>>({})
+  // Follows the open route through focus(). Starting or loading a session must not set it: that
+  // can finish after the user has moved on, and changing it empties the transcript they are reading.
   const currentLiveId = ref<string | null>(null)
   /** Agents stopped by a plan usage limit. Key = agentLocalId. */
   const usageLimitHolds = reactive<Record<string, UsageLimitHold>>({})
@@ -469,7 +471,6 @@ export const useSessionStore = defineStore('sessions', () => {
       if (d.text) s.draftMessage = d.text
       if (d.attachments.length > 0) s.draftAttachments = d.attachments
     })
-    currentLiveId.value = localId
     flushBuffer(localId)
 
     try {
@@ -747,7 +748,6 @@ export const useSessionStore = defineStore('sessions', () => {
         }
       })
     }
-    currentLiveId.value = localId
     return localId
   }
 
@@ -952,7 +952,6 @@ export const useSessionStore = defineStore('sessions', () => {
       if (existing.draftConfig && !existing.draftConfig.branchTouched) {
         existing.draftConfig.branch = ''
       }
-      currentLiveId.value = existing.localId
       return existing.localId
     }
     const localId = newSessionRef(params.runtimeId)
@@ -1001,7 +1000,6 @@ export const useSessionStore = defineStore('sessions', () => {
     }
     if (params.forkPrompt) {
       setDraftMessage(localId, params.forkPrompt)
-      currentLiveId.value = localId
       return localId
     }
     void loadDraft(localId).then((d) => {
@@ -1010,7 +1008,6 @@ export const useSessionStore = defineStore('sessions', () => {
       if (d.text) s.draftMessage = d.text
       if (d.attachments.length > 0) s.draftAttachments = d.attachments
     })
-    currentLiveId.value = localId
     return localId
   }
 
@@ -1185,7 +1182,7 @@ export const useSessionStore = defineStore('sessions', () => {
         if (s.status !== rollup) s.status = rollup
       })
       // Focus the session UUID (not an individual agent UUID)
-      currentLiveId.value = instance.instanceId
+      if (currentLiveId.value === localId) currentLiveId.value = instance.instanceId
       return instance.instanceId
     }
 

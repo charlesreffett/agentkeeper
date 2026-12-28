@@ -6,6 +6,7 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 import { X, RotateCcw, Plus } from '@/components/icons/app-icons'
 import { useTerminalStore } from '@/stores/terminalStore'
 import { useSessionStore } from '@/stores/sessions'
+import { stillHere } from '@/lib/stillHere'
 import { isGeneralProject } from '@shared/ipc-contract'
 import { t } from '@/i18n'
 import TerminalInstance from '@/components/TerminalInstance.vue'
@@ -34,7 +35,8 @@ function tabOwner(key: string | null) {
 const activeOwner = computed(() => tabOwner(activeKey.value))
 
 async function returnToChat(id: string) {
-  if (await continuity.handoff(id, true)) {
+  const here = stillHere(router)
+  if (await continuity.handoff(id, true) && here()) {
     await router.push('/sessions/' + id)
     rail.chatCollapsed = false
     if (rail.focused) rail.toggleFocus()
