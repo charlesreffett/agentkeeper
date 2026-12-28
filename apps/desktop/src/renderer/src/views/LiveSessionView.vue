@@ -44,7 +44,7 @@ import { useRightPanelStore } from '@/stores/rightPanel'
 import { useSessionStore } from '@/stores/sessions'
 import { liveSessionTitle } from '@/lib/sessionTitle'
 import { useAppHeaderPosition } from '@/composables/useAppHeaderPosition'
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { isSubagentEvent } from '@shared/subagents'
 import { provideAgentLinks } from '@/composables/useAgentLinks'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
@@ -408,6 +408,9 @@ function onConversationKeydown(event: KeyboardEvent) {
 }
 
 const isAtBottom = ref(true)
+// From opening a conversation until the reader moves in it. Messages render in steps
+// (Markdown, then highlighting), and the list stops correcting its position before slow ones finish.
+let opening = true
 const hasNewMessages = ref(false)
 const firstNewScrollHeight = ref(0)
 const firstNewEventsLength = ref(0)
@@ -421,6 +424,7 @@ const newMessageCount = computed(() =>
 )
 
 function onTranscriptScroll(offset: number) {
+  if (opening) return
   const metrics = transcriptRef.value?.getScrollMetrics()
   if (!metrics) return
   isAtBottom.value = metrics.scrollSize - offset - metrics.viewportSize < BOTTOM_THRESHOLD
@@ -438,6 +442,11 @@ async function scrollToBottom() {
 
 const transcriptArea = ref<HTMLElement | null>(null)
 useResizeObserver(transcriptArea, () => { if (isAtBottom.value) void scrollToBottom() })
+function onTranscriptResize() { if (opening) void scrollToBottom() }
+function endOpening() { opening = false }
+for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
+  useEventListener(transcriptArea, type, endOpening, { passive: true, capture: true })
+}
 // Every message reflows to the other layout's width, so the same offset is a different place.
 watch(() => props.floating, () => {
   const anchor = isAtBottom.value ? null : transcriptRef.value?.getAnchor()
@@ -499,6 +508,7 @@ watch(
       messageInputRef.value?.setAttachments(s?.draftAttachments ?? [])
     })
     // Reset scroll when switching agents.
+    opening = true
     isAtBottom.value = true
     hasNewMessages.value = false
     void scrollToBottom()
@@ -1380,6 +1390,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             @edit-submit="onEditSubmit"
             @regenerate="onRegenerate"
             @scroll="onTranscriptScroll"
+            @resize="onTranscriptResize"
+            @navigate="endOpening"
           />
         </div>
 
