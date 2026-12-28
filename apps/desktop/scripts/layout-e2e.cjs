@@ -369,6 +369,48 @@ async function until(check, description) {
       }
     })
 
+    await check('switching sessions lands on the newest message', async () => {
+      await page.evaluate(() => {
+        const sessions = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
+        const code = '\n\n```ts\n' + 'export const value = (input: string) => input.split(",").map(Number)\n'.repeat(60) + '```\n'
+        const table = '\n\n| a | b |\n|---|---|\n' + '| one | two |\n'.repeat(20)
+        for (const id of ['local~scroll-a', 'local~scroll-b']) {
+          const events = Array.from({ length: 4 }, (_, i) => ({
+            uuid: id + i, parentUuid: null, timestamp: new Date(1.8e12 + i * 1000).toISOString(),
+            kind: i % 2 ? 'assistant' : 'user', role: i % 2 ? 'assistant' : 'user', isMeta: false, isSidechain: false, model: null,
+            parentToolUseId: null, systemSubtype: null, content: [{ type: 'text', text: i % 2 ? 'answer' + (code + table).repeat(3) : 'question' }],
+          }))
+          // A running session keeps its messages when another one is opened.
+          sessions.sessions[id] = {
+            localId: id, projectPath: null, worktreePath: null, title: id, harnessId: 'claude-code', status: 'running', events, agentEvents: { [id]: events },
+            agents: [{ localId: id, isEntryPoint: true, sdkSessionId: null, harnessId: 'claude-code', roleName: null, status: 'running' }],
+            error: null, currentTurnStartedAt: null, currentTurnEndedAt: null, isDraft: false, draftConfig: null, draftMessage: '', draftAttachments: [],
+          }
+        }
+      })
+      const open = id => page.evaluate(id => { location.hash = '#/sessions/' + id }, id)
+      const atNewest = text => page.evaluate(id => {
+        const sessions = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions')
+        const list = document.querySelector('[data-conversation-transcript] > div')
+        return sessions.currentLiveId === id && list.scrollTop > 1000 && list.scrollHeight - list.scrollTop - list.clientHeight < 64
+      }, text)
+      const settles = async (id, description) => {
+        await page.waitForTimeout(3000)
+        assert.ok(await atNewest(id), description)
+      }
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+      await open('local~scroll-a')
+      await settles('local~scroll-a', 'slowly rendered messages')
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+      await page.evaluate(() => document.querySelector('[data-conversation-transcript]').dispatchEvent(new Event('conversation-find')))
+      const search = page.getByRole('textbox', { name: 'Find in conversation' })
+      await search.fill('question')
+      await open('local~scroll-b')
+      await settles('local~scroll-b', 'search left open in the previous session')
+      assert.equal(await search.count(), 0, 'search closes with its session')
+    })
+
     passed = true
     console.log('All layout UI regressions passed.')
   } catch (error) {

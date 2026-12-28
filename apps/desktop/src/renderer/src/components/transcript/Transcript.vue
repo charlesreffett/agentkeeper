@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, provide, ref, useAttrs, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { VList, type VListHandle } from 'virtua/vue'
 import type { Attachment, ContentBlock, TranscriptEvent } from '@shared/ipc-contract'
 import TextActions from './TextActions.vue'
@@ -42,6 +43,8 @@ const emit = defineEmits<{
   'edit-submit': [uuid: string, newText: string, attachments: Attachment[]]
   'regenerate': [uuid: string]
   'scroll': [offset: number]
+  'resize': []
+  'navigate': []
 }>()
 
 const hoverRewriteUuid = ref<string | null>(null)
@@ -100,6 +103,11 @@ provide('openTranscriptLightbox', openTranscriptLightbox)
 
 const listRef = ref<VListHandle | null>(null)
 const transcriptRoot = ref<HTMLElement | null>(null)
+// The list's inner element is as tall as every message together.
+useResizeObserver(
+  () => (listRef.value as unknown as { $el?: HTMLElement } | null)?.$el?.firstElementChild as HTMLElement | null | undefined,
+  () => emit('resize'),
+)
 const searchOpen = ref(false)
 const searchQuery = ref('')
 const searchInput = ref<InstanceType<typeof Input> | null>(null)
@@ -127,6 +135,7 @@ function jumpToMatch(direction: number) {
   if (!count) return
   selectedMatch.value = (selectedMatch.value + direction + count) % count
   reader.desync()
+  emit('navigate')
   listRef.value?.scrollToIndex(searchMatches.value[selectedMatch.value]!, { align: 'start' })
 }
 watch(searchQuery, () => {
@@ -173,7 +182,11 @@ defineExpose({
 })
 
 const selection = ref<{ quote: string; rect: DOMRect; range: Range }>()
-watch(() => props.agentLocalId, () => { selection.value = undefined })
+watch(() => props.agentLocalId, () => {
+  selection.value = undefined
+  // The list is reused between sessions, and an open search keeps it from going to the newest message.
+  closeSearch()
+})
 
 function captureSelection() {
   const selected = window.getSelection()
