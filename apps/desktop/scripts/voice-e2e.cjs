@@ -3,6 +3,7 @@ const { _electron } = require('playwright-core'),
   fs = require('fs')
 // Run after pnpm build from apps/desktop. No paid session or real microphone.
 const assert = require('node:assert/strict')
+delete process.env.ELECTRON_RENDERER_URL
 const root = require('node:os').tmpdir()
 const wav = Buffer.alloc(44 + 32000 * 3)
 wav.write('RIFF')
@@ -92,6 +93,17 @@ const server = http
       window.playNext = true
       const ctx = new AudioContext(),
         buffer = await ctx.decodeAudioData(Uint8Array.from(atob(wav), (x) => x.charCodeAt(0)).buffer)
+      // Audio hardware can take seconds to wake, so wait for the first captured frame.
+      const Node = AudioWorkletNode
+      window.AudioWorkletNode = class extends Node {
+        constructor(...args) {
+          super(...args)
+          this.port.addEventListener('message', () => {
+            window.playTone?.()
+            window.playTone = undefined
+          }, { once: true })
+        }
+      }
       navigator.mediaDevices.getUserMedia = async () => {
         await ctx.resume()
         const source = ctx.createBufferSource(),
@@ -101,7 +113,7 @@ const server = http
         gain.gain.value = 4
         source.connect(gain).connect(dest)
         if (playNext) {
-          source.start(0, 1, 1.6)
+          window.playTone = () => source.start(0, 1, 1.6)
           window.playNext = false
         }
         tracks.push(dest.stream.getTracks()[0])
@@ -148,7 +160,7 @@ const server = http
               type: 'assistant',
               message: {
                 role: 'assistant',
-                content: [{ type: 'text', text: sessionId + ' ' + agentLocalId + '.' }],
+                content: [{ type: 'text', text: (sessionId + ' ' + agentLocalId + '.').replaceAll('local~', '') }],
               },
             },
           })
@@ -206,6 +218,18 @@ const server = http
     await w.evaluate(() => { s.status = 'completed' })
     await w.waitForFunction(() => tracks.every(t => t.readyState === 'ended'))
     assert.equal(await w.getByText('Start voice', { exact: true }).count(), 0)
+    // Dictated words must appear while the microphone is still on.
+    await w.evaluate(() => { s.status = 'idle'; window.playNext = true })
+    const field = w.locator('textarea').first()
+    await field.fill('Note:')
+    said.push('live words')
+    await w.getByRole('button', { name: 'Dictate', exact: false }).first().click()
+    await w.waitForFunction(() => document.querySelector('textarea').value === 'Note: live words')
+    assert.equal(await w.evaluate(() => tracks.at(-1).readyState), 'live')
+    said.length = 0
+    said.push('final words', 'final words')
+    await w.getByRole('button', { name: 'Stop dictation' }).click()
+    await w.waitForFunction(() => document.querySelector('textarea').value === 'Note: final words')
     assert.deepEqual(errors, [])
     if (process.platform === 'darwin') {
       const next = app.waitForEvent('window', { timeout: 10000 })

@@ -10,7 +10,7 @@ import CommandAutocomplete from '@/components/CommandAutocomplete.vue'
 import FileMentionList from '@/components/FileMentionList.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { HintTooltip } from '@/components/ui/tooltip'
-import { appendQuote, insertDictation } from '@/lib/composerText'
+import { appendQuote } from '@/lib/composerText'
 import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
@@ -55,26 +55,13 @@ watch(() => [reviewPanel.pendingReview, props.sessionLocalId] as const, async ([
 const textarea = ref<HTMLTextAreaElement | null>(null)
 import { Mic } from 'lucide-vue-next'
 import { onUnmounted } from 'vue'
-import { useDictation } from '@/composables/useDictation'
+import { useFieldDictation } from '@/composables/useFieldDictation'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { t } from '@/i18n'
 const { settings: voiceSettings } = useSettingsQuery()
 const voice = computed(() => voiceSettings.value?.voice)
-function insertTranscript(value: string) {
-  const el = textarea.value
-  if (!el || !value) return
-  insertDictation(el, value)
-  text.value = el.value
-  el.focus()
-  syncCaret()
-}
-const mic = useDictation(insertTranscript)
+const mic = useFieldDictation(textarea, text, () => syncCaret())
 watch(() => props.voiceTarget, () => mic.cancel())
-watch(text, () => {
-  // A pending result must never replace a new draft or a selection made
-  // after the original message was sent.
-  if (mic.state.value === 'transcribing') mic.cancel()
-}, { flush: 'sync' })
 let held = false
 function releaseKey(event?: KeyboardEvent) {
   if (held && (!event || event.code === 'Space')) {
@@ -225,6 +212,11 @@ function applyInvocable(item: Invocable) {
 function deliver(mode: 'send' | 'steer') {
   const v = text.value.trim()
   if ((!v && attachments.value.length === 0) || props.disabled || sending.value) return false
+  // The preview trails speech, so sending it now would drop the last words.
+  if (mic.hasPreview()) {
+    void mic.stop()
+    return false
+  }
   mic.cancel()
   const sentAttachments = attachments.value.map(toRaw)
   sending.value = true
@@ -447,7 +439,7 @@ function addQuote(quote: string, reply: string) {
 
 defineExpose({
   addQuote,
-  send, insertTranscript, cancelMic: mic.cancel,
+  send, insertTranscript: mic.insert, cancelMic: mic.cancel,
   getText: () => text.value,
   setText: (v: string) => { text.value = v },
   getAttachments: () => attachments.value.map(toRaw),
