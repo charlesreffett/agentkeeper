@@ -15,6 +15,22 @@ on:
       feed_tag:
         required: true
         type: string
+  # Republishes an existing release tag. Re-running a failed release run reuses
+  # the workflow from its original commit, so it never picks up fixes made here.
+  workflow_dispatch:
+    inputs:
+      plugin_id:
+        required: true
+        type: string
+      plugin_dir:
+        required: true
+        type: string
+      tag_name:
+        required: true
+        type: string
+      feed_tag:
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -43,6 +59,7 @@ jobs:
           PLUGIN_DIR: ${{ inputs.plugin_dir }}
         run: |
           set -euo pipefail
+          pnpm --filter @agentkeeper/sdk build
           pnpm --filter @agentkeeper/cli build
           pnpm --filter "./${PLUGIN_DIR}" build
           pnpm --filter @agentkeeper/cli exec node dist/cli.cjs pack --dir "../../${PLUGIN_DIR}"
