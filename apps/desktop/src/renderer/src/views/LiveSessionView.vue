@@ -53,6 +53,7 @@ import ApprovalCard from '@/components/transcript/ApprovalCard.vue'
 import ProjectActionsBar from '@/components/project/ProjectActionsBar.vue'
 import { useReportUse } from '@/composables/useReportUse'
 import { ipcErrorMessage } from '@/lib/ipcError'
+import { stillHere } from '@/lib/stillHere'
 import { Button } from '@/components/ui/button'
 import { useTaskCleanup } from '@/composables/useTaskCleanup'
 import { toast } from 'vue-sonner'
@@ -328,9 +329,11 @@ const launchRuntimes = computed(() => (contextPath.value
 async function openContext(target: DraftTarget): Promise<void> {
   if (promoting.value) return
   const from = props.liveId
+  const here = stillHere(router)
   try {
     if (!rootIsDraft.value) {
-      void router.push(`/sessions/${await openDraft(target)}`)
+      const localId = await openDraft(target)
+      if (here()) void router.push(`/sessions/${localId}`)
       return
     }
     if (target.runtimeId === runtimeId.value) {
@@ -340,7 +343,7 @@ async function openContext(target: DraftTarget): Promise<void> {
     }
     pendingTarget.value = target
     const settings = await window.agentkeeper.settings.getRuntime(target.runtimeId)
-    if (props.liveId !== from || pendingTarget.value !== target) return
+    if (!here() || pendingTarget.value !== target) return
     // What is still in the composer moves with the draft.
     if (messageInputRef.value) store.setDraftMessage(from, messageInputRef.value.getText(), messageInputRef.value.getAttachments())
     const localId = store.moveDraft(from, target, {
@@ -580,6 +583,7 @@ async function onSend(
     }
     promoting.value = true
     promoteError.value = null
+    const here = stillHere(router)
     try {
       const [roles, agencies] = await Promise.all([
         window.agentkeeper.roles.list(scopeRef(runtimeId.value, session.value!.projectPath)),
@@ -588,7 +592,7 @@ async function onSend(
       const focusedId = await store.promoteDraft(id, text, { roles, agencies }, attachments)
       clearSent(id, text, attachments)
       settle(true)
-      if (focusedId !== id && props.liveId === id) {
+      if (focusedId !== id && here()) {
         void router.replace(`/sessions/${focusedId}`)
       }
     } catch (e) {
@@ -811,6 +815,7 @@ async function forkConversation() {
   const prompt = forkPrompt(agentEvents.value)
   if (!s || !prompt || !window.confirm(t('sessions.continuity.forkHint'))) return
   const harnessId = sessionHarnessId.value
+  const here = stillHere(router)
   try {
     const id = await openDraft({ runtimeId: runtimeOf(s.localId), projectPath: s.projectPath }, {
       model: s.model,
@@ -818,7 +823,7 @@ async function forkConversation() {
       ...(s.effort ? { effort: s.effort } : {}),
       forkPrompt: prompt,
     })
-    await router.push('/sessions/' + id)
+    if (here()) await router.push('/sessions/' + id)
   } catch (error) { toast.error(String(error)) }
 }
 

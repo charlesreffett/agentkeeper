@@ -17,6 +17,7 @@ import { isRuntimeRef, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-ident
 import { isGeneralProject } from '@shared/ipc-contract'
 import { useRuntimeSettings, useSettingsQuery } from '@/composables/useSettingsQuery'
 import { queryKeys } from '@/lib/queryKeys'
+import { stillHere } from '@/lib/stillHere'
 import { t } from '@/i18n'
 
 const route = useRoute()
@@ -147,11 +148,12 @@ const preparingDraft = ref(false)
 async function focusDraftForCurrentProject() {
   if (id.value) return
   preparingDraft.value = true
+  const here = stillHere(router)
   try {
     // Context is a per-session choice made in the compose header — default a
     // fresh draft to no project (it gets one from the picker when started).
     const localId = await openDraft(generalTarget())
-    void router.replace(`/sessions/${localId}`)
+    if (here()) void router.replace(`/sessions/${localId}`)
   } finally {
     preparingDraft.value = false
   }

@@ -8,6 +8,7 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { GitBranch, Plus, Loader2, ShieldCheck, TriangleAlert } from '@/components/icons/app-icons'
 import { rawOf } from '@shared/runtime-identity'
 import { agentPlan } from '@/lib/agentPlan'
+import { stillHere } from '@/lib/stillHere'
 import { useSessionStore } from '@/stores/sessions'
 import {
   jobDisplayState,
@@ -63,6 +64,7 @@ function stepTitle(id: string | null): string | null {
 async function launch() {
   launching.value = true
   launchError.value = null
+  const here = stillHere(router)
   try {
     const step = props.plan.steps.find((s) => s.id === stepId.value) ?? null
     const wt = await createJobWorktree(props.plan, step)
@@ -77,7 +79,7 @@ async function launch() {
     showForm.value = false
     stepId.value = ''
     instructions.value = ''
-    void router.push(`/sessions/${localId}`)
+    if (here()) void router.push(`/sessions/${localId}`)
   } catch (err) {
     launchError.value = err instanceof Error ? err.message : String(err)
   } finally {

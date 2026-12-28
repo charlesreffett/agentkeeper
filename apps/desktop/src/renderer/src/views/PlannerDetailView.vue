@@ -37,6 +37,7 @@ import { pluginWorkItemPath } from '@/lib/pluginMachines'
 import { useProviderWorkItems } from '@/composables/useProviderWorkItems'
 import MachineLabel from '@/components/MachineLabel.vue'
 import { agentPlan } from '@/lib/agentPlan'
+import { stillHere } from '@/lib/stillHere'
 import { displayPath, rawOf, runtimeOf } from '@shared/runtime-identity'
 import { projectColor } from '@/lib/projectColor'
 import PlanBriefPanel from '@/components/planner/PlanBriefPanel.vue'
@@ -517,6 +518,7 @@ async function launchPlanRun(prompt: string) {
   if (!agency && model) void rememberModel(runtimeId.value, model, harnessId)
   starting.value = true
   startError.value = null
+  const here = stillHere(router)
   try {
     const updated = await window.agentkeeper.plans.update(projectPath, planId.value, {
       status: 'running',
@@ -548,7 +550,7 @@ async function launchPlanRun(prompt: string) {
       })
       if (withSession) plan.value = withSession
     }
-    void router.push(`/sessions/${sessionId}`)
+    if (here()) void router.push(`/sessions/${sessionId}`)
   } catch (err) {
     console.error('Failed to start plan:', err)
     startError.value = err instanceof Error ? err.message : String(err)
@@ -591,10 +593,11 @@ async function resetToPlanned() {
 async function resumePlanSession() {
   if (!plan.value || !planProjectPath.value || !lastSessionId.value || !lastSession.value) return
   resuming.value = true
+  const here = stillHere(router)
   try {
     sessionStore.openPersisted(lastSession.value as Session)
     await window.agentkeeper.sessions.resume(lastSessionId.value)
-    void router.push(`/sessions/${lastSessionId.value}`)
+    if (here()) void router.push(`/sessions/${lastSessionId.value}`)
   } catch (err) {
     console.error('Failed to resume plan session:', err)
   } finally {

@@ -88,6 +88,15 @@ describe('sessions of several machines', () => {
     expect(store.getSession(sent)!.draftMessage).toBe('fix it and test it')
   })
 
+  it('keeps the open session in focus while another one starts or a draft is made', async () => {
+    const store = useSessionStore()
+    const open = store.createOrFocusDraft({ ...defaults, runtimeId: LOCAL, projectPath: null })
+    store.focus(open)
+    await store.start({ projectPath: `${LOCAL}~/w/app`, initialPrompt: 'go' })
+    store.createOrFocusDraft({ ...defaults, runtimeId: LOCAL, projectPath: `${LOCAL}~/w/other` })
+    expect(store.currentLiveId).toBe(open)
+  })
+
   it('forgets the sessions of a removed machine only', async () => {
     const store = useSessionStore()
     await vi.waitFor(() => expect(listeners.has('runtime.onChanged')).toBe(true))
