@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.1](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.11.0...desktop-v0.11.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* clear the sent message when the session changes mid-send ([#264](https://github.com/charlesreffett/agentkeeper/issues/264)) ([b49ff5d](https://github.com/charlesreffett/agentkeeper/commit/b49ff5d49f26ae9d74b9971922a413d34d551f5f))
+* open sessions at the newest message ([#265](https://github.com/charlesreffett/agentkeeper/issues/265)) ([6bc2db3](https://github.com/charlesreffett/agentkeeper/commit/6bc2db3e61b79b62d6f82a668ef36c4f370358c8))
+* stay on the open session when another one finishes starting ([#266](https://github.com/charlesreffett/agentkeeper/issues/266)) ([5b37d9c](https://github.com/charlesreffett/agentkeeper/commit/5b37d9c468babdab623c2e9388527b5f709b261b))
+
 ## [0.11.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.10.0...desktop-v0.11.0) (2026-12-28)
 
 
