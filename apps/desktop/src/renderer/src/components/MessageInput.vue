@@ -10,7 +10,7 @@ import CommandAutocomplete from '@/components/CommandAutocomplete.vue'
 import FileMentionList from '@/components/FileMentionList.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { HintTooltip } from '@/components/ui/tooltip'
-import { appendQuote } from '@/lib/composerText'
+import { appendQuote, samePayload } from '@/lib/composerText'
 import { deliveryShortcut } from '@/lib/messageDelivery'
 import type { Attachment, FileSearchResult, Invocable } from '../../../shared/ipc-contract'
 
@@ -220,6 +220,7 @@ function deliver(mode: 'send' | 'steer') {
   mic.cancel()
   const sentAttachments = attachments.value.map(toRaw)
   sending.value = true
+  const sentFrom = props.sessionLocalId
   const reviewBatches = stagedReview.value.filter(batch => batch.session === props.sessionLocalId && v.includes(batch.text))
   const settle = (successful: boolean) => {
     if (successful) {
@@ -229,7 +230,8 @@ function deliver(mode: 'send' | 'steer') {
           .catch(error => console.error('Failed to record review feedback delivery', error))
       }
       stagedReview.value = stagedReview.value.filter(batch => !reviewBatches.includes(batch))
-      clearIfMatches(v, sentAttachments)
+      // The composer is shared, so by now it may hold another session's draft.
+      if (props.sessionLocalId === sentFrom) clearIfMatches(v, sentAttachments)
     }
     sending.value = false
   }
@@ -259,16 +261,7 @@ function deliverOpposite() {
  * typed while a follow-up message was in flight.
  */
 function clearIfMatches(sentText: string, sentAttachments: Attachment[]) {
-  const sameAttachments =
-    attachments.value.length === sentAttachments.length &&
-    attachments.value.every((attachment, index) => {
-      const sent = sentAttachments[index]
-      return sent != null &&
-        attachment.name === sent.name &&
-        attachment.mimeType === sent.mimeType &&
-        attachment.content === sent.content
-    })
-  if (text.value.trim() !== sentText || !sameAttachments) return
+  if (!samePayload({ text: text.value, attachments: attachments.value }, { text: sentText, attachments: sentAttachments })) return
   text.value = ''
   attachments.value = []
 }

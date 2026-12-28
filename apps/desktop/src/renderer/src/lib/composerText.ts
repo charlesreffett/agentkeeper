@@ -1,3 +1,19 @@
+import type { Attachment } from '@shared/ipc-contract'
+
+interface ComposerPayload { text: string; attachments: Attachment[] }
+
+/** Sending trims the text, so surrounding whitespace does not count as an edit. */
+export function samePayload(a: ComposerPayload, b: ComposerPayload): boolean {
+  return a.text.trim() === b.text.trim() &&
+    a.attachments.length === b.attachments.length &&
+    a.attachments.every((attachment, index) => {
+      const other = b.attachments[index]!
+      return attachment.name === other.name &&
+        attachment.mimeType === other.mimeType &&
+        attachment.content === other.content
+    })
+}
+
 /** The part of a field that live dictation owns and keeps rewriting. */
 export class DictationRange {
   private range?: { start: number; end: number; original: string }

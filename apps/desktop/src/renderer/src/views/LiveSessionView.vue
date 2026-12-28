@@ -549,11 +549,27 @@ async function onDismissError() {
   }
 }
 
+/** The user may have moved to another session during the send, so `id` is where it started. */
+function clearSent(id: string, text: string, attachments: Attachment[]) {
+  if (props.liveId === id && messageInputRef.value) store.setDraftMessage(id, '')
+  else store.clearSentDraft(id, text, attachments)
+}
+
+// A view reopened during a send restored the draft and gets no settle call of its own.
+watch(
+  () => ({ id: props.liveId, text: rootSession.value?.draftMessage ?? '', attachments: rootSession.value?.draftAttachments ?? [] }),
+  (now, before) => {
+    if (now.id !== before.id || now.text || now.attachments.length) return
+    messageInputRef.value?.clearIfMatches(before.text.trim(), before.attachments)
+  },
+)
+
 async function onSend(
   text: string,
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
+  const id = props.liveId
   // Until the move is done the draft is still on the previous machine, and would start there.
   if (terminalBusy.value || offline.value || pendingTarget.value) { settle(false); return }
   clearPrediction()
@@ -569,14 +585,17 @@ async function onSend(
         window.agentkeeper.roles.list(scopeRef(runtimeId.value, session.value!.projectPath)),
         window.agentkeeper.agencies.list(scopeRef(runtimeId.value, session.value!.projectPath)),
       ])
-      const focusedId = await store.promoteDraft(props.liveId, text, { roles, agencies }, attachments)
-      store.setDraftMessage(props.liveId, '')
+      const focusedId = await store.promoteDraft(id, text, { roles, agencies }, attachments)
+      clearSent(id, text, attachments)
       settle(true)
-      if (focusedId && focusedId !== props.liveId) {
+      if (focusedId !== id && props.liveId === id) {
         void router.replace(`/sessions/${focusedId}`)
       }
     } catch (e) {
-      promoteError.value = e instanceof Error ? e.message : String(e)
+      const message = e instanceof Error ? e.message : String(e)
+      const sent = store.getSession(id)
+      if (props.liveId === id) promoteError.value = message
+      else if (sent) sent.error = message
       settle(false)
     } finally {
       promoting.value = false
@@ -585,8 +604,8 @@ async function onSend(
   }
   try {
     conversation.working()
-    await store.send(props.liveId, text, attachments)
-    store.setDraftMessage(props.liveId, '')
+    await store.send(id, text, attachments)
+    clearSent(id, text, attachments)
     settle(true)
   } catch {
     conversation.exit()
@@ -601,6 +620,7 @@ async function onSteer(
   attachments: Attachment[],
   settle: (successful: boolean) => void,
 ) {
+  const id = props.liveId
   if (terminalBusy.value || offline.value) { settle(false); return }
   clearPrediction()
   if (isDraft.value) {
@@ -608,8 +628,8 @@ async function onSteer(
     return
   }
   try {
-    await store.steer(props.liveId, text, attachments)
-    store.setDraftMessage(props.liveId, '')
+    await store.steer(id, text, attachments)
+    clearSent(id, text, attachments)
     settle(true)
   } catch {
     conversation.exit()
