@@ -175,7 +175,14 @@
     "queue": "Cola",
     "steer": "Redirigir",
     "attentionOnly": "Notificar solo cuando se necesite atención",
-    "attentionOnlyHint": "Silenciar las finalizaciones rutinarias. Mantener las notificaciones de sesiones bloqueadas y errores."
+    "attentionOnlyHint": "Silenciar las finalizaciones rutinarias. Mantener las notificaciones de preguntas, aprobaciones, límites de uso y errores.",
+    "badge": "Mostrar el número de la bandeja en el icono de la aplicación",
+    "badgeHint": "El indicador del icono en el Dock o la barra de tareas es el número de elementos de la bandeja de entrada que requieren tu atención. Windows muestra un punto en lugar del número.",
+    "muted": "Proyectos y máquinas silenciados",
+    "mutedHint": "Sus sesiones no envían notificaciones, sonidos ni avisos en la aplicación, pero siguen apareciendo en la bandeja de entrada y en su recuento. Silencia un proyecto desde su menú en la barra lateral de sesiones, o una máquina en la lista de máquinas.",
+    "unmute": "Reactivar",
+    "unmuteItem": "Reactivar las notificaciones de {name}",
+    "muteMachine": "Silenciar las notificaciones de {label}"
   },
   "updates": {
     "source": {
@@ -742,13 +749,16 @@
     "outdatedLocal": "El entorno de este ordenador sigue en la versión {version}, anterior a la actualización de esta aplicación ({app}). Las funciones que le faltan muestran un error hasta que salgas deteniendo los agentes y vuelvas a abrir AgentKeeper."
   },
   "background": {
-    "title": "Cuando AgentKeeper está cerrado",
+    "title": "Agentes en este ordenador",
     "keepRunning": "Mantener los agentes en ejecución al cerrar AgentKeeper",
     "keepRunningHint": "Después de salir, continúan las sesiones, los flujos de trabajo y el acceso desde el teléfono en este ordenador. El navegador integrado, los complementos de escritorio y las notificaciones necesitan la aplicación abierta. Los agentes no continúan después de cerrar la sesión del sistema o reiniciar el ordenador.",
     "stateKeeps": "Los agentes siguen en ejecución al salir. En ejecución desde {since} (proceso {pid}).",
     "stateStops": "Los agentes se detienen al salir. En ejecución desde {since} (proceso {pid}).",
     "stateUnmanaged": "El entorno se inició fuera de esta aplicación, así que salir nunca lo detiene. En ejecución desde {since} (proceso {pid}).",
     "stateUnknown": "El entorno de este ordenador no está conectado.",
-    "quitAndStop": "Salir y detener los agentes"
+    "quitAndStop": "Salir y detener los agentes",
+    "keepAwake": "Mantener este ordenador activo mientras trabajan los agentes",
+    "keepAwakeHint": "Evita la suspensión por inactividad mientras se ejecuta un turno, una tarea en segundo plano, una acción del proyecto o un flujo de trabajo. No cuentan la espera de tu aprobación, los terminales abiertos ni los servidores de desarrollo. La pantalla puede apagarse y cerrar la tapa de un portátil aún puede suspenderlo.",
+    "keepAwakeUnavailable": "No disponible en este momento. Este ordenador puede suspenderse mientras trabajan los agentes."
   }
 }

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { GitPullRequest, RefreshCw, Unlink } from 'lucide-vue-next'
-import { linkOf, links, usePullRequestTargets } from '@/composables/usePullRequests'
+import { GitPullRequest, GitPullRequestCreate, RefreshCw, Unlink } from 'lucide-vue-next'
+import { linkOf, links, usePullRequestCreationTargets, usePullRequestTargets } from '@/composables/usePullRequests'
 import { feedbackQuery, listPRs } from '@/lib/prFeedback'
 import { queryKeys } from '@/lib/queryKeys'
 import { runtimeOf } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import type { LiveSession } from '@/stores/sessions'
+import PullRequestCreate from './PullRequestCreate.vue'
 import PullRequestReview from './PullRequestReview.vue'
 
 const props = defineProps<{ session: LiveSession; workspace: string }>()
@@ -20,6 +21,13 @@ const link = computed(() => {
   return saved && repos.value.some(t => t.provider === saved.provider && t.repo === saved.repo) ? saved : undefined
 })
 const picking = ref(false)
+const creationTargets = usePullRequestCreationTargets()
+const creatable = computed(() => creationTargets(props.session.projectPath))
+const creating = ref(false)
+function toggle(section: 'link' | 'create') {
+  picking.value = section === 'link' && !picking.value
+  creating.value = section === 'create' && !creating.value
+}
 const list = useQuery(computed(() => {
   const repo = target.value
   return {
@@ -38,15 +46,21 @@ const detail = useQuery(computed(() => ({
   enabled: !!link.value,
 })))
 function unlink() {
+  creating.value = false
   delete links.value[props.session.localId]
 }
 </script>
 
 <template>
-  <section v-if="repos.length" class="mb-3 space-y-2 border-b pb-3 text-xs">
+  <section v-if="repos.length || creatable.length" class="mb-3 space-y-2 border-b pb-3 text-xs">
     <header class="flex items-center gap-2">
       <GitPullRequest class="size-4" />
-      <button v-if="!link" class="font-semibold hover:underline" :aria-expanded="picking" @click="picking = !picking">{{ t('shell.pr.link') }}</button>
+      <div v-if="!link" class="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+        <button v-if="repos.length" class="font-semibold hover:underline" :aria-expanded="picking" @click="toggle('link')">{{ t('shell.pr.link') }}</button>
+        <button v-if="creatable.length" class="flex items-center gap-1 font-semibold hover:underline" :aria-expanded="creating" @click="toggle('create')">
+          <GitPullRequestCreate class="size-4" />{{ t('shell.pr.create.open') }}
+        </button>
+      </div>
       <template v-else>
         <span class="flex-1 truncate font-semibold">{{ link.repo }} #{{ link.number }}</span>
         <button :title="t('shell.pr.refresh')" :aria-label="t('shell.pr.refresh')" @click="detail.refetch()"><RefreshCw class="size-4" :class="detail.isFetching.value && 'animate-spin'" /></button>
@@ -65,6 +79,7 @@ function unlink() {
         <span class="block truncate text-muted-foreground">{{ pr.headBranch }} → {{ pr.baseBranch }}</span>
       </button>
     </template>
+    <PullRequestCreate v-if="!link && creating && creatable.length" :targets="creatable" :session-id="session.localId" :workspace="workspace" />
     <template v-if="link">
       <p v-if="detail.isError.value" role="alert" class="break-words text-destructive">{{ detail.error.value?.message }}</p>
       <PullRequestReview v-else-if="detail.data.value" :key="JSON.stringify(link)" :link="link" :pr="detail.data.value"

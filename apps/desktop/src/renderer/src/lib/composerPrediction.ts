@@ -3,8 +3,8 @@ import type {
   ComposerPredictionRequest,
   TranscriptEvent,
 } from '@shared/ipc-contract'
+import { isQuestionTool } from '@shared/question-tools'
 
-const CHOICE_TOOL_NAMES = new Set(['askuserquestion', 'request_user_input'])
 const MAX_EVENTS = 24
 const MAX_BLOCK_CHARS = 4_000
 
@@ -13,7 +13,7 @@ function eventText(event: TranscriptEvent): string {
   for (const block of event.content) {
     if (block.type === 'text' && block.text.trim()) {
       parts.push(block.text.trim().slice(0, MAX_BLOCK_CHARS))
-    } else if (block.type === 'tool_use' && CHOICE_TOOL_NAMES.has(block.name.toLowerCase())) {
+    } else if (block.type === 'tool_use' && isQuestionTool(block.name)) {
       const input = JSON.stringify(block.input)
       parts.push(`[Choice requested: ${input.slice(0, MAX_BLOCK_CHARS)}]`)
     }

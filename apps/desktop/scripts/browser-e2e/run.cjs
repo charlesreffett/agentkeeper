@@ -1,6 +1,7 @@
 // Exercises the in-app browser in real Electron. Run from apps/desktop:
 //   node scripts/browser-e2e/run.cjs [--only=tools|app] [--live] [--shots=<dir>] [--verbose]
 // The app part needs `pnpm build` first. --live starts a real Claude session.
+require('../background.cjs')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')

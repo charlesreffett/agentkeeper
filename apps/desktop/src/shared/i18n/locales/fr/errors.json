@@ -271,7 +271,16 @@
     "pushFailed": "Échec de git push",
     "pullFailed": "Échec de git pull",
     "switchFailed": "Échec de git switch",
-    "branchExists": "La branche « {branch} » existe déjà"
+    "branchExists": "La branche « {branch} » existe déjà",
+    "pullRequest": {
+      "unknownBase": "La branche de base {base} est introuvable dans ce dépôt. Récupérez-la ou choisissez-en une autre.",
+      "noCommits": "Il n’y a aucun commit que {base} ne contienne déjà.",
+      "detached": "Aucune branche n’est extraite (HEAD détachée). Passez d’abord sur une branche.",
+      "branchChanged": "L’arbre de travail est passé de {expected} à {branch}. Vérifiez le formulaire et réessayez.",
+      "defaultBranch": "{branch} est la branche par défaut ou la branche de base. Créez la demande depuis une autre branche.",
+      "noRemote": "Ce dépôt n’a aucun dépôt distant vers lequel pousser.",
+      "unreadableDraft": "L’agent n’a pas renvoyé de suggestion exploitable. Réessayez ou rédigez votre propre texte."
+    }
   },
   "harness": {
     "usageLimitReached": "Limite d’utilisation atteinte — {detail}",

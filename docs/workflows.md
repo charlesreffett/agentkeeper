@@ -98,6 +98,8 @@ exactly one place.
 | This computer, with [**Keep agents running**](runtime/keep-running.md) on | Also after you quit AgentKeeper, until logout or restart |
 | This computer, with it off | Only while AgentKeeper is open |
 
+A schedule does not wake a sleeping computer.
+
 The first time you turn on a schedule on this computer, the panel offers to turn
 that setting on. It asks once.
 

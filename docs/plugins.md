@@ -250,12 +250,35 @@ keep their usual Git controls.
   manually after a push to inspect new results. Closed or merged PRs leave
   the Inbox but stay linked until removed.
 
+### Creating a pull request
+
+Choose **Create pull request** in **Git Changes** when the session has no linked PR.
+Base branch, title, description, and draft state are editable.
+
+* The base starts as the branch the worktree was created from, else the default branch.
+  The form refuses the default branch and a detached HEAD, and says how many
+  uncommitted files stay out of the PR.
+* **Suggest title and description** sends the commits, the linked work item's reference
+  and title, and at most 40,000 characters of the diff to the session's agent, without
+  tools. The answer fills empty fields; text you typed is replaced only when you ask.
+* **Push and create** pushes the branch under its own name, sets its upstream if it has
+  none or tracks its base, and never forces. The remote is `branch.<name>.pushRemote`,
+  `remote.pushDefault`, the branch's own upstream, or `origin`, in that order. As with the
+  other push buttons, your click is the approval: `review_push` gates agents only.
+* After a failed push or request the text stays, and the button can be used again. The
+  text is kept until AgentKeeper's window closes or reloads.
+* Git and the plugin run on the project's machine. When the GitHub plugin there is
+  missing, off, or too old, the panel says so. The desktop never calls GitHub itself.
+
 ### Provider contract
 
 Implement the SDK's `PullRequestProvider` methods as commands named
 `<pluginId>.pullRequestProvider.<method>`. The desktop matches the remote's
 provider ID to an active plugin registering `list` and `get`. The other
-commands are `logs`, `reply`, `resolve`, and `requestReview`. Providers
+commands are `logs`, `reply`, `resolve`, `requestReview`, and the optional
+`create`; without it the panel asks for a plugin update. `create` gets a branch
+that is already pushed, with `headRepo` when that is in another repository, and
+must emit `pullRequest.opened` once. Providers
 must validate repository and PR identity, revision and target IDs before
 performing operations. Provider credentials stay in the plugin.
 

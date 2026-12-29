@@ -1,3 +1,4 @@
+require('./background.cjs')
 const { _electron } = require('playwright-core')
 const fs = require('node:fs')
 const os = require('node:os')

@@ -24,7 +24,7 @@ import {
 } from '@agentkeeper/runtime'
 import { RUNTIME_ENV, RUNTIME_STDOUT, type RuntimeFatal } from './runtime/daemon-env'
 import { RUNTIME_METHOD_CONTRACT } from '../shared/runtime-contract'
-import type { HostStatus, RuntimeSnapshot } from '../shared/runtime-protocol'
+import { CLIENT_METHODS, type HostStatus, type RuntimeSnapshot } from '../shared/runtime-protocol'
 
 export class RuntimeStartupError extends Error {
   override name = 'RuntimeStartupError'
@@ -65,6 +65,7 @@ export interface RuntimeSupervisorOptions {
   builtAt?: number
   /** The setting, or false once the user asked to stop the runtime with the app. */
   keepRunning: () => boolean
+  keepAwake: () => boolean
   /** Asks the user; never called for a runtime with nothing running. */
   onConflict: (conflict: RuntimeConflict) => Promise<ConflictChoice>
   onChanged: () => void
@@ -136,6 +137,7 @@ export class RuntimeSupervisor {
       onStateChange: (state, detail) => this.onConnectionState(state, detail?.error),
       backoff: { initialMs: 100, maxMs: 3_000 },
     })
+    this.client.onNotification(CLIENT_METHODS.lifetimeChanged, () => { void this.updateLifetime() })
   }
 
   get pid(): number | null {
@@ -161,7 +163,7 @@ export class RuntimeSupervisor {
   /** Tells the running runtime what the setting says now. */
   async updateLifetime(): Promise<void> {
     if (this.client.state !== 'connected') return
-    const params: DesktopLifetimeParams = { keepRunning: this.options.keepRunning(), pid: process.pid }
+    const params: DesktopLifetimeParams = { keepRunning: this.options.keepRunning(), keepAwake: this.options.keepAwake(), pid: process.pid }
     try {
       this.lifetime = await this.client.request(RUNTIME_METHODS.lifetime, params, { timeoutMs: 5_000 }) as DesktopLifetimeResult
     } catch (error) {

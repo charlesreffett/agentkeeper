@@ -108,6 +108,8 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   (`main/runtime-process.ts`, `apps/desktop/runtime/src/desktop-lease.ts`). See
   `docs/runtime/keep-running.md`. After building, run
   `node scripts/keep-running-e2e.cjs` from `apps/desktop`.
+  Blocking idle sleep during work is `main/runtime/keep-awake.ts`; test it on macOS with
+  `node scripts/keep-awake-e2e.cjs`.
 - Automatic workflow runs — schedules and provider events start reviewed workflow files
   (`main/workflows/automation.ts`, `shared/cron.ts`) in the runtime, with or without a
   window. Only the owner's desktop turns them on; keep `workflows:configure` out of
@@ -143,6 +145,12 @@ pnpm build        # full production build
 
 All three commands run from the repo root and operate on the full monorepo.
 Typecheck and build before every commit.
+
+**Test in the background.** When you launch the app yourself, set
+`AGENTKEEPER_BACKGROUND=1` (or run the `dev-background` project action) so it never
+shows a window or takes focus from the user (`main/background-mode.ts`). It still
+renders, so CDP, Playwright, and page screenshots work. New e2e scripts start with
+`require('./background.cjs')`. Launch it visibly only when the user asks to see it.
 
 ## IPC data-flow pattern
 

@@ -2,7 +2,7 @@ import type {
   PluginContext, PullRequestEventPayload, PullRequestFeedback, PullRequestProvider, PullRequestSummary,
 } from '@agentkeeper/sdk'
 import { resolveCredential } from './accounts.js'
-import { listPRs, mapPRState } from './github-cli.js'
+import { createPR, listPRs, mapPRState } from './github-cli.js'
 import { t } from './l10n.js'
 import { GitHubRequestError } from './pull-request-watch.js'
 
@@ -72,6 +72,13 @@ function summary(pr: PullRequestSummary): PullRequestSummary {
   return { repo, number, headBranch, baseBranch, headSha, title, url }
 }
 
+const repoName = /^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/
+
+/** Stricter than `git check-ref-format` needs: `owner:branch` must stay unambiguous. */
+function validBranch(name: unknown): name is string {
+  return typeof name === 'string' && name.length > 0 && name.length <= 255 && !/[\s\x00-\x1f\x7f~^:?*[\\]|\.\.|@\{|^[-/]|[/.]$|\/\/|\.lock$/.test(name)
+}
+
 function checksOf(pr: Snapshot): string {
   const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup
   if (!rollup) return ''
@@ -91,7 +98,7 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
   const newest = new Map<string, number>()
 
   function repository(repo: string) {
-    if (typeof repo !== 'string' || !/^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/.test(repo) || repo.length >= 300) {
+    if (typeof repo !== 'string' || !repoName.test(repo) || repo.length >= 300) {
       throw new Error(t('feedback.repository'))
     }
     return requireRepo(repo)
@@ -270,6 +277,23 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
       }
       const { token } = await current(input)
       await api(token, `/repos/${repo}/pulls/${number}/requested_reviewers`, { reviewers })
+    },
+    async create({ repo, headRepo = repo, headBranch, baseBranch, title, body, draft }) {
+      repository(repo)
+      if (typeof headRepo !== 'string' || !repoName.test(headRepo) || headRepo.length >= 300) throw new Error(t('feedback.repository'))
+      const fork = headRepo.toLowerCase() !== repo.toLowerCase()
+      if (!validBranch(headBranch) || !validBranch(baseBranch) || (!fork && headBranch === baseBranch)) throw new Error(t('create.branches'))
+      if (typeof title !== 'string' || !title.trim() || title.length > 256) throw new Error(t('create.title'))
+      if (typeof body !== 'string' || body.length > 65536) throw new Error(t('create.body'))
+      if (typeof draft !== 'boolean') throw new Error(t('create.draft'))
+      const listed = newest.has(repo)
+      const pr = await createPR(repo, {
+        repo, title: title.trim(), body, base: baseBranch, draft, head: fork ? `${headRepo.split('/')[0]}:${headBranch}` : headBranch,
+      })
+      const payload = { repo, number: pr.number, headBranch: pr.headRef, baseBranch: pr.baseRef, headSha: pr.headSha }
+      // A list() that ran meanwhile has already reported it.
+      if (!listed || newest.get(repo)! < pr.number) opened(payload)
+      return { ...payload, title: pr.title, url: pr.url }
     },
     async logs(input) {
       const { token, feedback } = await current(input)

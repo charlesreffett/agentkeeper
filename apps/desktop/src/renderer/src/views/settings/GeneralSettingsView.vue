@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
 import RuntimeSettings from '@/components/settings/RuntimeSettings.vue'
 import SessionDefaultsSection from '@/components/settings/SessionDefaultsSection.vue'
+import MutedNotifications from '@/components/settings/MutedNotifications.vue'
 import LanguageSettingsSection from '@/components/settings/LanguageSettingsSection.vue'
 import BackgroundRuntimeSection from '@/components/settings/BackgroundRuntimeSection.vue'
 import RuntimeConnectionSection from '@/components/settings/RuntimeConnectionSection.vue'
@@ -15,7 +16,7 @@ import { NOTIFICATION_SOUND_VALUES, playNotificationSound } from '@/lib/notifica
 import { t } from '@/i18n'
 
 type GeneralDraft = Pick<ClientSettings,
-  'notificationAttentionOnly' | 'notifications' | 'notificationSound' | 'autoOpenDiff' | 'midTurnDelivery'>
+  'notificationAttentionOnly' | 'notificationBadge' | 'notifications' | 'notificationSound' | 'autoOpenDiff' | 'midTurnDelivery'>
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<GeneralDraft | null>(null)
@@ -30,6 +31,7 @@ function selectGeneral(settings: ClientSettings): GeneralDraft {
     notifications: settings.notifications,
     notificationAttentionOnly: settings.notificationAttentionOnly,
     notificationSound: settings.notificationSound,
+    notificationBadge: settings.notificationBadge,
     autoOpenDiff: settings.autoOpenDiff,
     midTurnDelivery: settings.midTurnDelivery,
   }
@@ -66,6 +68,11 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
             <div class="min-w-0 flex-1"><p class="text-sm font-medium" :data-setting-key="'settings.general.sound'">{{ t('settings.general.sound') }}</p><p class="mt-0.5 text-xs text-muted-foreground">{{ t('settings.general.soundHint') }}</p></div>
             <div class="flex gap-2"><select v-model="draft.notificationSound" :aria-label="t('settings.general.sound')" class="min-w-36 rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><option v-for="sound in NOTIFICATION_SOUND_VALUES" :key="sound" :value="sound">{{ t(`settings.general.sounds.${sound}`) }}</option></select><Button size="sm" variant="outline" @click="playNotificationSound(draft.notificationSound)">{{ t('settings.common.preview') }}</Button></div>
           </div>
+          <label class="flex items-center gap-4 px-4 py-3">
+            <span class="min-w-0 flex-1"><span class="block text-sm font-medium" :data-setting-key="'settings.general.badge'">{{ t('settings.general.badge') }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.badgeHint') }}</span></span>
+            <Switch v-model="draft.notificationBadge" :aria-label="t('settings.general.badge')" />
+          </label>
+          <MutedNotifications />
         </div>
       </section>
 

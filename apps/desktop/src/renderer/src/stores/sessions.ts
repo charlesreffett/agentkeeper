@@ -26,6 +26,9 @@ import { isGeneralProject } from '@shared/ipc-contract'
 import { hasSuccessfulFileEdit } from '@/lib/successfulFileEdit'
 import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from '@/lib/sdk-normalize'
 import { playNotificationSound } from '@/lib/notificationSound'
+import { createSessionAlerts } from '@/lib/sessionAlerts'
+import { isQuestionTool } from '@shared/question-tools'
+import { isMuted, needsAttention, type NotificationReason } from '@shared/notifications'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
@@ -62,6 +65,8 @@ export interface LiveSession extends Session {
   error: string | null
   agencyPrompt: string | null
   interruptedAt: number | null
+  /** A question tool holds the turn open. The status stays `running`, so the turn can still be stopped. */
+  awaitsAnswer?: boolean
   currentTurnStartedAt: number | null
   currentTurnEndedAt: number | null
   isDraft: boolean
@@ -168,21 +173,22 @@ interface TokenStats {
   cacheCreationCostUsd: number
 }
 
-async function triggerSessionNotification(sessionLocalId: string, title: string, attention = false) {
+async function notifySession(session: Pick<Session, 'localId' | 'projectPath'>, title: string, reason: NotificationReason) {
   const settings = await window.agentkeeper.settings.get()
   const pref = settings.notifications ?? 'all'
-  if (pref === 'disabled' || (settings.notificationAttentionOnly && !attention)) return
+  if (pref === 'disabled' || (settings.notificationAttentionOnly && !needsAttention(reason))) return
+  if (isMuted(settings.notificationMutes, session)) return
 
   if (pref === 'sound-only' || pref === 'all') {
     playNotificationSound(settings.notificationSound ?? 'chime')
   }
 
   if (pref === 'toast') {
-    toast(t('sessions.store.ready'), {
+    toast(t(`native.notification.${reason}`), {
       description: title,
       action: {
         label: t('sessions.store.open'),
-        onClick: () => { void router.push(`/sessions/${sessionLocalId}`) },
+        onClick: () => { void router.push(`/sessions/${session.localId}`) },
       },
       duration: 8000,
     })
@@ -191,7 +197,7 @@ async function triggerSessionNotification(sessionLocalId: string, title: string,
 
   if (pref === 'all' || pref === 'notification-only') {
     const silent = pref === 'all'
-    await window.agentkeeper.notifications?.trigger(sessionLocalId, title, silent)
+    await window.agentkeeper.notifications?.trigger(session.localId, title, reason, silent)
   }
 }
 
@@ -318,6 +324,27 @@ export const useSessionStore = defineStore('sessions', () => {
   function usageLimitHoldsFor(sessionId: string): UsageLimitHold[] {
     return Object.values(usageLimitHolds).filter((h) => h.sessionId === sessionId)
   }
+
+  const alerts = createSessionAlerts({
+    session(id) {
+      const s = sessions[id]
+      return s ? { status: s.status, limited: usageLimitHoldsFor(id).length > 0, agency: s.agents.length > 1, lastUserMessageAt: s.lastUserMessageAt } : null
+    },
+    listApprovals: async (id) => (await window.agentkeeper.approvals.list(runtimeOf(id), { sessionLocalId: id })).map(({ id, request }) => ({
+      id, questionId: isQuestionTool(request.toolName) && !request.subagent ? request.id : null,
+    })),
+    waiting(id, on) {
+      const s = sessions[id]
+      if (s) s.awaitsAnswer = on
+    },
+    deliver(id, reason) {
+      const s = sessions[id]
+      if (s) void notifySession(s, notificationTitle(s), reason)
+    },
+  })
+  onScopeDispose(window.agentkeeper.approvals.onChanged(({ sessionLocalId, approvalId, status }) => {
+    alerts.approval(sessionLocalId, approvalId, status === 'pending')
+  }))
 
   /** A draft keeps the choice for launch; a started session hears about it on its next turn. */
   async function setResponseLanguage(id: string, language: ResponseLanguage) {
@@ -571,6 +598,7 @@ export const useSessionStore = defineStore('sessions', () => {
       }
     }
     delete sessions[id]
+    alerts.forget(id)
     delete sessionTokens[id]
     delete sessionTurns[id]
     delete sessionRunTokens[id]
@@ -1320,6 +1348,16 @@ export const useSessionStore = defineStore('sessions', () => {
   const latestSuccessfulEdit = ref<{ id: string; live: boolean }>()
   const latestSubagentLaunch = ref<{ sessionId: string }>()
 
+  function followQuestions(s: LiveSession, event: TranscriptEvent, synthetic = false) {
+    if (event.kind === 'user' && !synthetic && !event.content.some((block) => block.type === 'tool_result')) alerts.replied(s.localId)
+    // Anything that arrives while the session is not working is history.
+    if (s.status !== 'running' && s.status !== 'starting' && s.status !== 'blocked') return
+    for (const block of event.content) {
+      if (block.type === 'tool_use' && isQuestionTool(block.name)) alerts.question(s.localId, block.id)
+      else if (block.type === 'tool_result') alerts.returned(s.localId, block.tool_use_id)
+    }
+  }
+
   function reportFileEdit(id: string, event: TranscriptEvent, earlier: readonly TranscriptEvent[]) {
     if (hasSuccessfulFileEdit(event, earlier)) latestSuccessfulEdit.value = { id, live: true }
   }
@@ -1368,7 +1406,10 @@ export const useSessionStore = defineStore('sessions', () => {
           agentEvts.push(providerEvent)
           s.events.push(providerEvent)
         }
-        if (mainAgent && typeof raw['parent_tool_use_id'] !== 'string') reportFileEdit(sessionId, providerEvent, agentEvts)
+        if (mainAgent && typeof raw['parent_tool_use_id'] !== 'string') {
+          reportFileEdit(sessionId, providerEvent, agentEvts)
+          followQuestions(s, providerEvent)
+        }
         s.lastActivityAt = Date.now()
         return
       }
@@ -1509,6 +1550,7 @@ export const useSessionStore = defineStore('sessions', () => {
     if (s) {
       if (!s.agentEvents[agentKey]) s.agentEvents[agentKey] = []
       const agentEvts = s.agentEvents[agentKey]!
+      if (mainAgent && !evt.isSidechain) followQuestions(s, evt, raw['isSynthetic'] === true)
 
       // If the initial broadcast arrived after promoteDraft's IPC promise, swap
       // it for the local fallback instead of rendering the opening prompt twice.
@@ -1571,15 +1613,6 @@ export const useSessionStore = defineStore('sessions', () => {
       }
       s.lastActivityAt = Date.now()
       if (newSubagent) latestSubagentLaunch.value = { sessionId }
-      if (evt.role === 'assistant') {
-        const hasAskUser = evt.content.some(
-          (b) => b.type === 'tool_use' && b.name.toLowerCase().replace(/[_-]/g, '') === 'askuser',
-        )
-        if (hasAskUser && s.status !== 'blocked') {
-          s.status = 'blocked'
-          void triggerSessionNotification(s.localId, notificationTitle(s), true)
-        }
-      }
     } else {
       const events = ensureBuffer(sessionId).events
       if (mainAgent && evt.content.some(block => block.type === 'tool_result')) {
@@ -1645,6 +1678,10 @@ export const useSessionStore = defineStore('sessions', () => {
     }
     const s = sessions[update.sessionId]
     if (s) {
+      const entry = s.agents.find(agent => agent.isEntryPoint)
+      if (update.status != null && update.status !== 'running' && (!update.agentLocalId || !entry || update.agentLocalId === entry.localId)) {
+        alerts.release(s.localId)
+      }
       const prevStatus = s.status
       if (update.target) {
         const { harnessId, model, effort, permissionMode, sdkSessionId, transcriptHistory } = update.target
@@ -1725,14 +1762,14 @@ export const useSessionStore = defineStore('sessions', () => {
 
       const newStatus = s.status
       if ((newStatus === 'blocked' || newStatus === 'error') && newStatus !== prevStatus) {
-        void triggerSessionNotification(s.localId, notificationTitle(s), true)
+        alerts.status(s.localId, newStatus === 'error' ? 'failed' : 'blocked')
       }
       if (
         (newStatus === 'idle' || newStatus === 'completed') &&
-        newStatus !== prevStatus &&
-        prevStatus !== 'idle' && prevStatus !== 'completed'
+        // A session that is only opened again goes from starting to idle.
+        (prevStatus === 'running' || prevStatus === 'blocked')
       ) {
-        void triggerSessionNotification(s.localId, notificationTitle(s))
+        alerts.status(s.localId, 'finished')
       }
     } else {
       const buf = ensureBuffer(update.sessionId)

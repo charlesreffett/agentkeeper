@@ -32,6 +32,8 @@ import { openGlobalSearch } from '@/composables/useGlobalSearch'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
 import { usePendingApprovals } from '@/composables/useApprovals'
+import { useNotificationMutes } from '@/composables/useNotificationMutes'
+import { Bell, BellOff } from 'lucide-vue-next'
 import { groupProjects } from '@/lib/linkedProjects'
 import { useRuntimesStore } from '@/stores/runtimes'
 import { t } from '@/i18n'
@@ -66,6 +68,7 @@ const router = useRouter()
 const { countBySession: approvalCounts } = usePendingApprovals()
 const { projects, reorder, remove: removeProject } = useProjectsQuery()
 const runtimes = useRuntimesStore()
+const { mutes, setMuted } = useNotificationMutes()
 const { unifiedSessions, open, remove, createNewSession } = useUnifiedSessions()
 const sessionToDelete = ref<UnifiedSession | null>(null)
 const projectToEdit = ref<RecentProject | null>(null)
@@ -507,6 +510,10 @@ function handleProjectDragEnd() {
                       <DropdownMenuItem :disabled="runtimes.isRefOffline(member.path)" @click="projectToEdit = member">
                         <Settings class="mr-2 size-4" />
                         {{ memberAction(t('sessions.sidebar.editProject'), item.value, member) }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem data-testid="project-mute" @click="setMuted('projects', member.path, !mutes.projects.includes(member.path))">
+                        <component :is="mutes.projects.includes(member.path) ? Bell : BellOff" class="mr-2 size-4" />
+                        {{ memberAction(t(mutes.projects.includes(member.path) ? 'sessions.sidebar.unmuteNotifications' : 'sessions.sidebar.muteNotifications'), item.value, member) }}
                       </DropdownMenuItem>
                       <DropdownMenuItem class="text-destructive focus:text-destructive" :disabled="runtimes.isRefOffline(member.path)" @click="projectToRemove = member">
                         <Trash2 class="mr-2 size-4" />

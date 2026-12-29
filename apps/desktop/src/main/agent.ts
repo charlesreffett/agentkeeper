@@ -2308,6 +2308,15 @@ export function workingSessionCount(): number {
   return new Set(working.map((s) => s.sessionLocalId)).size
 }
 
+/**
+ * Whether an agent has a turn or a background task under way. One that waits
+ * for an approval or for another agent does not count; that other agent does.
+ */
+export function hasActiveTurn(): boolean {
+  const waiting = new Set(approvalBroker.listPending().map((approval) => approval.agentLocalId))
+  return [...active.values()].some((s) => !waiting.has(s.agentLocalId) && (s.backgroundParked || s.status === 'starting' || s.status === 'running'))
+}
+
 export async function editAndRerun(
   agentLocalId: string,
   truncateFromUuid: string,

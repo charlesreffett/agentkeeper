@@ -3,14 +3,21 @@ import { processAlive } from './lock'
 export interface DesktopLifetimeParams {
   /** Stay up when the desktop is gone. */
   keepRunning: boolean
+  /** Block idle sleep while work runs; absent from an older desktop. */
+  keepAwake?: boolean
   /** The desktop's process, to tell one that died from one that reconnects. */
   pid: number
 }
+
+/** `unavailable`: wanted, but this runtime cannot do it. */
+export type KeepAwakeState = 'off' | 'on' | 'unavailable'
 
 export interface DesktopLifetimeResult {
   /** False for a runtime no desktop started; it decides for itself when to stop. */
   managed: boolean
   keepRunning: boolean
+  /** Absent from an older runtime. */
+  keepAwake?: KeepAwakeState
   startedAt: number
 }
 

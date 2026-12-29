@@ -159,7 +159,8 @@ and running agents stay on the server.
   it started on.
 - **Settings** that belong to a machine (models, command policy, worktrees,
   MCP servers, and others) have a **Settings for** menu. Appearance, language,
-  notifications, and voice belong to this computer.
+  notifications, and voice belong to this computer. One machine or project can
+  be muted: see [Notifications](../notifications.md).
 - **A disconnected server** keeps showing what was last known, marked as
   disconnected and read-only. Agents there can keep running.
 - **Phone access and the MCP endpoint** belong to a machine too. **Sharing &

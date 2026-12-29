@@ -41,7 +41,7 @@ async function main() {
     if (!msg.id) continue
     if (msg.method === 'turn/start') {
       send({ id: msg.id, result: { turn: { id: 'turn-1' } } })
-      send({ method: 'item/completed', params: { item: { type: 'agentMessage', id: 'm1', text: prefix + 'echo:' + msg.params.input[0].text } } })
+      send({ method: 'item/completed', params: { item: { type: 'agentMessage', id: 'm1', text: prefix + 'echo:' + msg.params.input[0].text, questions: msg.params.input[0].text === 'ask' ? [{ title: 'Which?', options: ['A', 'B'] }] : null } } })
       send({ method: 'turn/completed', params: { turn: { status: 'completed' } } })
     } else send({ id: msg.id, result: { thread: { id: 'thread-1' } } })
   }
@@ -110,5 +110,18 @@ describe.each(['0', '1'])('Codex MCP with app-server=%s', appServer => {
     }
     expect(results).toEqual(['ak-session:echo:first', 'ak-session:echo:second'])
     expect(adapter.capabilities.mcpServers).toBe(true)
+  })
+})
+
+describe('Codex question that does not wait', () => {
+  it('reports the app-server question as the tool call codex exec reports', async () => {
+    vi.stubEnv('AGENTKEEPER_CODEX_APP_SERVER', '1')
+    const tools: unknown[] = []
+    for (const prompt of ['ask', 'work']) {
+      for await (const event of new CodexHarnessAdapter().runSession(prompt, { cwd: fakeCodexDir })) {
+        if (event.type === 'stream_event') tools.push(event.event)
+      }
+    }
+    expect(tools).toEqual([{ type: 'item.completed', item: { id: 'm1:question', type: 'tool_call', tool: 'request_user_input_async' } }])
   })
 })

@@ -201,6 +201,8 @@
     "projectActions": "Действия для {name}",
     "revealInFinder": "Показать в Finder",
     "editProject": "Редактировать проект",
+    "muteNotifications": "Отключить уведомления",
+    "unmuteNotifications": "Включить уведомления",
     "removeProject": "Удалить локальный проект",
     "newSessionIn": "Новая сессия в {name}",
     "deleteItem": "Удалить {title}",
@@ -502,7 +504,6 @@
     }
   },
   "store": {
-    "ready": "Сессия готова",
     "open": "Открыть",
     "notFound": "Сеанс {id} не найден",
     "interrupted": "Прервано.",

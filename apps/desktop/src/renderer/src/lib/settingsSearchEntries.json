@@ -153,6 +153,10 @@
   },
   {
     "path": "/settings/general",
+    "key": "settings.background.keepAwake"
+  },
+  {
+    "path": "/settings/general",
     "key": "settings.general.notifications"
   },
   {
@@ -166,6 +170,14 @@
   {
     "path": "/settings/general",
     "key": "settings.general.sound"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.badge"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.muted"
   },
   {
     "path": "/settings/general",

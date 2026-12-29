@@ -1,4 +1,5 @@
 // POSIX smoke test after building desktop. Uses a disposable profile and fake CLI.
+require('./background.cjs')
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')

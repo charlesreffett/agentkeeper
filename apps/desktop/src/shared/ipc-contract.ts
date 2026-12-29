@@ -172,6 +172,28 @@ export interface BranchInfo {
   recentRank: number | null
 }
 
+/** What the pull request form starts from. */
+export interface PullRequestContext {
+  /** null on a detached HEAD. */
+  branch: string | null
+  defaultBranch: string | null
+  /** The branch the work started from, else the default branch. */
+  baseBranch: string | null
+  branches: string[]
+  uncommitted: number
+}
+
+export interface PushedBranch {
+  branch: string
+  /** `owner/name` it was pushed to; null when the remote's host is unknown. */
+  repository: string | null
+}
+
+export interface PullRequestSuggestion {
+  title: string
+  body: string
+}
+
 export interface SwitchBranchOptions {
   /** Push through the dirty-tree soft-reject. Changes are carried over, never discarded. */
   allowDirty?: boolean
@@ -1147,6 +1169,8 @@ export interface AppSettings {
   autoOpenDiff: boolean
   /** Quitting the app leaves this computer's runtime, and the agents in it, running. Default false. */
   keepRuntimeRunning: boolean
+  /** This computer's runtime blocks idle sleep while work runs. Default false. */
+  keepComputerAwake: boolean
   /** The offer to turn that on, made with the first schedule, was answered. */
   keepRunningOffered: boolean
   composerPredictionsEnabled: boolean
@@ -1178,6 +1202,9 @@ export interface AppSettings {
   notifications: 'all' | 'notification-only' | 'sound-only' | 'toast' | 'disabled'
   notificationAttentionOnly: boolean
   notificationSound: 'chime' | 'bell' | 'ping' | 'ding' | 'pulse'
+  /** Show the Inbox count on the Dock or taskbar icon. Default true. */
+  notificationBadge: boolean
+  notificationMutes: import('./notifications').NotificationMutes
   /** User-configured external MCP servers available to sessions. */
   mcpServers: McpServerEntry[]
   /** Active harness adapter id. Defaults to 'claude-code' when undefined. */
@@ -1763,6 +1790,8 @@ export interface PluginRecord {
   /** With `older`: the version this desktop can install on the runtime. */
   availableVersion?: string
   pullRequestProvider?: boolean
+  /** Whether the running plugin can open pull requests. Absent from a runtime too old to say. */
+  pullRequestCreate?: boolean
   status: PluginStatus
   unhealthyReason?: string
   manifest: PluginManifest
@@ -1935,7 +1964,7 @@ export interface RuntimeInfo {
     protocol: number
   }
   /** Local runtime only. `managed` is false when something other than this app started it, so quitting never stops it. */
-  background?: { managed: boolean; keepRunning: boolean; startedAt: number }
+  background?: { managed: boolean; keepRunning: boolean; keepAwake?: 'off' | 'on' | 'unavailable'; startedAt: number }
 }
 
 export interface AgentKeeperApi {
@@ -2155,7 +2184,8 @@ export interface AgentKeeperApi {
     onChanged: (callback: (runtimeId: RuntimeId) => void) => () => void
   }
   notifications: {
-    trigger: (sessionLocalId: string, sessionTitle: string, silent: boolean) => Promise<void>
+    trigger: (sessionLocalId: string, sessionTitle: string, reason: import('./notifications').NotificationReason, silent: boolean) => Promise<void>
+    setBadge: (count: number) => Promise<void>
     onNavigate: (callback: (sessionLocalId: string) => void) => () => void
   }
   reset: {
@@ -2238,6 +2268,10 @@ export interface AgentKeeperApi {
     switchBranch: (projectPath: string, name: string, opts?: SwitchBranchOptions) => Promise<SwitchResult>
     switchBranchCreate: (projectPath: string, name: string, from?: string) => Promise<SwitchResult>
     suggestCommits: (projectPath: string) => Promise<CommitSuggestion>
+    pullRequestContext: (worktree: string) => Promise<PullRequestContext>
+    /** Pushes `branch` under its own name, never by force, and refuses when the worktree has moved to another branch. */
+    pushForPullRequest: (worktree: string, branch: string, baseBranch: string, provider: string) => Promise<PushedBranch>
+    suggestPullRequest: (worktree: string, sessionLocalId: string, baseBranch: string) => Promise<PullRequestSuggestion>
     onStatusChanged: (cb: (event: GitStatusChangedEvent) => void) => () => void
     onBranchChanged: (cb: (event: GitBranchChangedEvent) => void) => () => void
   }
@@ -2645,6 +2679,9 @@ export const IPC_CHANNELS = {
   gitSwitchBranch: 'git:switchBranch',
   gitSwitchBranchCreate: 'git:switchBranchCreate',
   gitSuggestCommits: 'git:suggestCommits',
+  gitPullRequestContext: 'git:pullRequestContext',
+  gitPushForPullRequest: 'git:pushForPullRequest',
+  gitSuggestPullRequest: 'git:suggestPullRequest',
   fsListDirectory: 'fs:listDirectory',
   fsReadFile: 'fs:readFile',
   fsSearchFiles: 'fs:searchFiles',
@@ -2753,6 +2790,7 @@ export const IPC_CHANNELS = {
   statsImportLegacy: 'stats:importLegacy',
   devRunMigrations: 'dev:runMigrations',
   notificationsTrigger: 'notifications:trigger',
+  notificationsSetBadge: 'notifications:setBadge',
   notificationsNavigate: 'notifications:navigate',
   terminalCreate: 'terminal:create',
   terminalAttach: 'terminal:attach',

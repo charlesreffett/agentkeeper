@@ -175,7 +175,14 @@
     "queue": "Queue",
     "steer": "Steer",
     "attentionOnly": "Only notify when attention is needed",
-    "attentionOnlyHint": "Mute routine completions. Keep notifications for blocked sessions and errors."
+    "attentionOnlyHint": "Mute routine completions. Keep notifications for questions, approvals, usage limits, and errors.",
+    "badge": "Show Inbox count on the app icon",
+    "badgeHint": "The badge on the Dock or taskbar icon is the number of Inbox items that need you. Windows shows a dot instead of the number.",
+    "muted": "Muted projects and machines",
+    "mutedHint": "Their sessions send no notifications, sounds, or toasts, but still appear in the Inbox and its count. Mute a project from its menu in the sessions sidebar, or a machine in the Machines list.",
+    "unmute": "Unmute",
+    "unmuteItem": "Unmute {name}",
+    "muteMachine": "Mute notifications from {label}"
   },
   "updates": {
     "source": {
@@ -742,13 +749,16 @@
     "outdatedLocal": "The runtime on this computer is still {version}, from before this app ({app}) was updated. Features it lacks show an error until you quit and stop agents, then open AgentKeeper again."
   },
   "background": {
-    "title": "When AgentKeeper is closed",
+    "title": "Agents on this computer",
     "keepRunning": "Keep agents running when AgentKeeper is closed",
     "keepRunningHint": "After you quit, sessions, workflows, and phone access on this computer continue. The in-app browser, desktop plugins, and notifications need the app to be open. Agents do not continue after you log out or restart the computer.",
     "stateKeeps": "Agents keep running after you quit. Running since {since} (process {pid}).",
     "stateStops": "Agents stop when you quit. Running since {since} (process {pid}).",
     "stateUnmanaged": "The runtime was started outside this app, so quitting never stops it. Running since {since} (process {pid}).",
     "stateUnknown": "The runtime on this computer is not connected.",
-    "quitAndStop": "Quit and stop agents"
+    "quitAndStop": "Quit and stop agents",
+    "keepAwake": "Keep this computer awake while agents work",
+    "keepAwakeHint": "Prevents sleep from inactivity while a turn, background task, project action, or workflow runs. Waiting for your approval, open terminals, and dev servers do not count. The display can still turn off, and closing a laptop’s lid can still put it to sleep.",
+    "keepAwakeUnavailable": "Not available right now. This computer can go to sleep while agents work."
   }
 }

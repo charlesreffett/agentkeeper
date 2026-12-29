@@ -121,6 +121,12 @@ export class WorkflowEngine {
     return this.active.size > 0
   }
 
+  /** Unlike isRunning(), false while every run waits: for a gate, a time, or a session, which counts by itself. */
+  isWorking(): boolean {
+    return this.active.size > 0 && !!getDb().select({ id: workflowRuns.id }).from(workflowRuns)
+      .where(and(inArray(workflowRuns.id, [...this.active.keys()]), inArray(workflowRuns.status, ['queued', 'running']))).get()
+  }
+
   get(id: string): Run | undefined {
     return getDb().select().from(workflowRuns).where(eq(workflowRuns.id, id)).get()
   }

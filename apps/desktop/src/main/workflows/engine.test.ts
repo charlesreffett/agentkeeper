@@ -219,7 +219,9 @@ steps:
   let calls = 0
   const engine = new WorkflowEngine(async () => { calls++ })
   const id = engine.start('/project', gate, {}, {})
+  expect(engine.isWorking()).toBe(true)
   await vi.waitFor(() => expect(engine.get(id)?.status).toBe('waiting'))
+  expect([engine.isRunning(), engine.isWorking()]).toEqual([true, false])
   expect(engine.decideGate(id, 'approval', 1, false)).toBe(true)
   await vi.waitFor(() => expect(engine.get(id)?.status).toBe('failed'))
   expect(calls).toBe(0)

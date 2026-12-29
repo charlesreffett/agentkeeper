@@ -1,5 +1,6 @@
 // Exercises the right panel in the built app. Run from apps/desktop after `pnpm build`:
 //   node scripts/rail-e2e.cjs [--shots=<dir>]
+require('./background.cjs')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')

@@ -201,6 +201,8 @@
     "projectActions": "Actions pour {name}",
     "revealInFinder": "Afficher dans le Finder",
     "editProject": "Modifier le projet",
+    "muteNotifications": "Mettre les notifications en sourdine",
+    "unmuteNotifications": "Réactiver les notifications",
     "removeProject": "Retirer le projet local",
     "newSessionIn": "Nouvelle session dans {name}",
     "deleteItem": "Supprimer {title}",
@@ -502,7 +504,6 @@
     }
   },
   "store": {
-    "ready": "Session prête",
     "open": "Ouvrir",
     "notFound": "Session {id} introuvable",
     "interrupted": "Interrompu.",

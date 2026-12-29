@@ -39,6 +39,14 @@ function fixture() {
     fetch: async (url: string, init: RequestInit) => {
       assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + token)
       if (url.includes('/pulls?')) return Response.json(rows)
+      if (url.endsWith('/repos/team/project/pulls')) {
+        const body = JSON.parse(String(init.body))
+        writes.push(body)
+        if (body.title === 'Duplicate') return Response.json({ message: 'Validation Failed', errors: [{ message: 'A pull request already exists' }, { field: 'base', code: 'invalid' }] }, { status: 422 })
+        const row = { number: 9, title: body.title, html_url: 'https://github.com/team/project/pull/9', head: { sha: target.headSha, ref: body.head.split(':').at(-1) }, base: { ref: body.base } }
+        rows.push(row)
+        return Response.json(row, { status: 201 })
+      }
       if (url.endsWith('/actions/jobs/33')) return Response.json(job)
       if (url.endsWith('/check-runs/77')) return Response.json({ node_id: 'check' })
       const body = JSON.parse(String(init.body))
@@ -147,6 +155,40 @@ test('logs validate job, bound output, and keep credentials out of results and f
   await assert.rejects(provider.logs(input), /Actions logs unavailable/)
   job.head_sha = 'different'
   await assert.rejects(provider.logs(input), /does not match/)
+})
+
+test('creates a pull request and reports it once', async () => {
+  for (const listed of [true, false]) {
+    const { provider, writes, events } = fixture()
+    if (listed) await provider.list(target)
+    const input = { repo: target.repo, headBranch: 'feat/a', baseBranch: 'main', title: ' Title ', body: 'Body', draft: true }
+    assert.deepEqual(await provider.create!(input), {
+      repo: target.repo, number: 9, title: 'Title', url: 'https://github.com/team/project/pull/9', headBranch: 'feat/a', baseBranch: 'main', headSha: target.headSha,
+    })
+    await provider.list(target)
+    assert.deepEqual(writes, [{ title: 'Title', body: 'Body', head: 'feat/a', base: 'main', draft: true }])
+    assert.deepEqual(events, ['pullRequest.opened'])
+  }
+})
+
+test('creates from a fork and explains a refusal', async () => {
+  const { provider, writes, events } = fixture()
+  const input = { repo: target.repo, headRepo: 'alex/project', headBranch: 'main', baseBranch: 'main', title: 'Fork', body: '', draft: false }
+  await provider.create!(input)
+  assert.equal((writes[0] as { head: string }).head, 'alex:main')
+  events.length = 0
+  await assert.rejects(provider.create!({ ...input, title: 'Duplicate' }), /422: Validation Failed\. A pull request already exists\. base invalid$/)
+  assert.deepEqual(events, [])
+})
+
+test('rejects malformed creation input before sending it', async () => {
+  const { provider, writes } = fixture()
+  const input = { repo: target.repo, headBranch: 'feat', baseBranch: 'main', title: 'T', body: '', draft: false }
+  for (const bad of [
+    { repo: 'team/..' }, { headRepo: 'alex' }, { headBranch: 'main' }, { headBranch: 'other:feat' }, { baseBranch: '' }, { baseBranch: 'a..b' }, { headBranch: '-x' },
+    { title: ' ' }, { title: 'x'.repeat(257) }, { body: 'x'.repeat(65537) }, { body: undefined }, { draft: 'yes' },
+  ]) await assert.rejects(provider.create!({ ...input, ...bad } as typeof input), JSON.stringify(bad))
+  assert.deepEqual(writes, [])
 })
 
 const sent = (events: string[], payloads: Array<Record<string, unknown>>) =>

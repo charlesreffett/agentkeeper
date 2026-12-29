@@ -1,6 +1,7 @@
 import './electron-runtime-environment'
 import './log-capture'
 import { allowPermission } from './renderer-security-policy'
+import { configureBackgroundMode, revealWindow } from './background-mode'
 import { systemPreferences, app, powerMonitor, BrowserWindow, dialog, ipcMain } from 'electron'
 // DEV ONLY: enable CDP for agent-browser testing. NODE_ENV is commonly unset in
 // packaged apps, so use Electron's packaged-state flag as the source of truth.
@@ -11,6 +12,7 @@ if (!app.isPackaged) {
     process.env['AGENTKEEPER_DEBUG_PORT'] ?? '9223',
   )
 }
+configureBackgroundMode()
 app.name = 'AgentKeeper'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,6 +33,7 @@ import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
 import { onAppZoom, setAppZoom, stepUiFontSize } from './ui-scale'
 import { getI18nState, initLocale, onLocaleChanged, t } from './i18n'
 import { buildAppMenu } from './app-menu'
+import { attachInboxBadge } from './inbox-badge'
 import { initialWindowAppearance } from './window-appearance'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 import { runBrowserTool } from './browser-tools'
@@ -133,6 +136,7 @@ function createHost(runtimeId: RuntimeId, connection: SavedRuntimeConnection | n
       packaged: app.isPackaged,
       ...(app.isPackaged ? {} : { builtAt: fs.statSync(runtimeScript).mtimeMs }),
       keepRunning: keepRuntimeRunning,
+      keepAwake: () => clientSettings.get().keepComputerAwake,
       onConflict: askAboutRunningRuntime,
       ...options,
     })
@@ -223,10 +227,8 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.environmentsConnect, (ref: string) => connectEnvironment(runtimes, ref))
   clientSettings.onChanged((_settings, changed) => {
     if (changed.browser) runtimes.updateCapabilities(clientCapabilities)
-    if (changed.keepRuntimeRunning !== undefined) {
-      buildAppMenu()
-      void runtimes.updateLifetime()
-    }
+    if (changed.keepRuntimeRunning !== undefined) buildAppMenu()
+    if (changed.keepRuntimeRunning !== undefined || changed.keepComputerAwake !== undefined) void runtimes.updateLifetime()
   })
   onLocaleChanged(() => {
     for (const runtimeId of runtimes.connectedIds()) announceLocale(runtimeId)
@@ -308,6 +310,7 @@ function createWindow(): BrowserWindow {
   })
 
   browserHost.attachWindow(win)
+  attachInboxBadge(win)
   onAppZoom(() => browserHost.applyZoom())
   blockBrowserHost(rendererEntryUrl)
   const debugPort = app.commandLine.getSwitchValue('remote-debugging-port')
@@ -340,10 +343,10 @@ function createWindow(): BrowserWindow {
       void systemPreferences.askForMediaAccess('microphone').then(callback, () => callback(false))
     else callback(true)
   })
-  win.on('ready-to-show', () => win.show())
+  win.on('ready-to-show', () => revealWindow(win))
   win.webContents.on('did-finish-load', () => {
     setAppZoom(win.webContents, clientSettings.get().uiFontSize)
-    if (!win.isVisible()) win.show()
+    revealWindow(win)
   })
   win.webContents.on('zoom-changed', (_event, direction) => {
     stepUiFontSize(direction === 'in' ? 1 : -1)
@@ -408,9 +411,7 @@ app.on('second-instance', (_event, argv) => {
   const akp = argv.find((a) => a.endsWith('.akp'))
   const win = BrowserWindow.getAllWindows()[0]
   if (win) {
-    if (win.isMinimized()) win.restore()
-    if (!win.isVisible()) win.show()
-    win.focus()
+    revealWindow(win, { focus: true })
     if (akp) win.webContents.send('plugin:open-file', akp)
   }
 })

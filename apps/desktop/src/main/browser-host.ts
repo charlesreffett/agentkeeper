@@ -4,6 +4,7 @@ import path from 'node:path'
 import { app, dialog, session, systemPreferences, type BrowserWindow, type WebContents, type WebPreferences } from 'electron'
 import type { BrowserAgentAction, BrowserAgentClick, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabOwner, BrowserTabsChanged } from '../shared/browser'
 import { loopbackPort } from '../shared/browser'
+import { inBackground } from './background-mode'
 import { excludeFromBroadcasts } from './app-web-contents'
 import { isAllowedBrowserNavigation, isAllowedBrowserRequest } from './navigation-policy'
 import type { RuntimePorts } from './runtime-ports'
@@ -312,7 +313,7 @@ export class BrowserHost {
     if (tab.owner !== 'user') throw new Error(t('errors.browser.agentDevTools'))
     const contents = this.contents(tabId)
     if (contents.isDevToolsOpened()) contents.closeDevTools()
-    else contents.openDevTools({ mode: 'detach' })
+    else contents.openDevTools({ mode: 'detach', activate: !inBackground })
   }
 
   /** Records which page the panel is showing. Layout itself is the renderer's. */

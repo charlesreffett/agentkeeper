@@ -50,7 +50,8 @@ import { refreshProjectRemotesSoon } from '../project-remotes'
 import { detectProjectRemotes, recentProjectsStore } from '../store'
 import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitRepo, listBranches, pull, push, stageFiles, switchBranch, switchBranchCreate, unstageFiles } from '../git'
 import { liveSessionBlocksBranchSwitch } from '../session-branch-policy'
-import { suggestCommits } from '../git-ai'
+import { suggestCommits, suggestPullRequest } from '../git-ai'
+import { pullRequestContext, pushForPullRequest } from '../pull-request-git'
 import { findMessageMatch } from '../../shared/session-search'
 import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from '../sessions'
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, dismissSessionError, forgetSessionApprovals } from '../agent'
@@ -61,7 +62,7 @@ import { settingsStore } from '../settings'
 import { RUNTIME_SETTINGS_METHODS, type RuntimeSettingsUpdate } from '../../shared/settings-ownership'
 import { InternalError, t } from '../translate'
 import { browseFolders, checkProjectFolder, requireProjectFolder } from '../project-folder'
-import { createWorktree, gitDiffStat, listWorktrees, removeWorktree } from '../worktrees'
+import { createWorktree, getWorktreeRecord, gitDiffStat, listWorktrees, removeWorktree } from '../worktrees'
 import { dismissCleanupOffer, executeCleanup, listCleanupOffers, listCleanupRuns, listManagedWorktrees, previewCleanup } from '../task-cleanup'
 import type { CleanupOptions, CleanupScope } from '../../shared/ipc-contract'
 import { readFileWithin } from '../file-reader'
@@ -976,6 +977,15 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   )
   handle(IPC_CHANNELS.gitSuggestCommits, (projectPath: string) => {
     return suggestCommits(projectPath)
+  })
+  handle(IPC_CHANNELS.gitPullRequestContext, (worktree: string) => {
+    return pullRequestContext(worktree, getWorktreeRecord(worktree)?.baseRef)
+  })
+  handle(IPC_CHANNELS.gitPushForPullRequest, (worktree: string, branch: string, baseBranch: string, provider: string) => {
+    return pushForPullRequest(worktree, branch, baseBranch, provider)
+  })
+  handle(IPC_CHANNELS.gitSuggestPullRequest, (worktree: string, sessionLocalId: string, baseBranch: string) => {
+    return suggestPullRequest(worktree, sessionLocalId, baseBranch)
   })
   handle(IPC_CHANNELS.fsListDirectory, async (dirPath: string) => {
     const EXCLUDED = new Set(['.git', 'node_modules', '.DS_Store', 'dist', '.next', 'build'])

@@ -18,6 +18,10 @@
   "feedback.jobHead": "Завдання Actions не відповідає пул-реквесту",
   "feedback.jobCheck": "Завдання Actions не відповідає перевірці",
   "feedback.logs": "Журнали Actions недоступні. Перевірте встановлення GitHub CLI, права на читання Actions і термін зберігання журналів.",
+  "create.branches": "Виберіть дві різні допустимі гілки",
+  "create.title": "Введіть заголовок пул-реквесту до 256 символів",
+  "create.body": "Опис пул-реквесту задовгий",
+  "create.draft": "Укажіть, чи є пул-реквест чернеткою",
 
   "error.providerUnavailable": "Постачальник недоступний",
   "error.noToken": "Додати токени GitHub в налаштуваннях GitHub.",
