@@ -41,6 +41,9 @@ import {
   type SwitchBranchOptions,
   type SwitchResult,
   type CommitSuggestion,
+  type PullRequestContext,
+  type PullRequestSuggestion,
+  type PushedBranch,
   type FileContent,
   type GitStatus,
   type IssueTransition,
@@ -601,6 +604,12 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.gitSwitchBranchCreate, projectPath, name, from) as Promise<SwitchResult>,
     suggestCommits: (projectPath: string) =>
       invoke(IPC_CHANNELS.gitSuggestCommits, projectPath) as Promise<CommitSuggestion>,
+    pullRequestContext: (worktree: string) =>
+      invoke(IPC_CHANNELS.gitPullRequestContext, worktree) as Promise<PullRequestContext>,
+    pushForPullRequest: (worktree: string, branch: string, baseBranch: string, provider: string) =>
+      invoke(IPC_CHANNELS.gitPushForPullRequest, worktree, branch, baseBranch, provider) as Promise<PushedBranch>,
+    suggestPullRequest: (worktree: string, sessionLocalId: string, baseBranch: string) =>
+      invoke(IPC_CHANNELS.gitSuggestPullRequest, worktree, sessionLocalId, baseBranch) as Promise<PullRequestSuggestion>,
     onStatusChanged: (cb: (event: GitStatusChangedEvent) => void) =>
       onChannel<GitStatusChangedEvent>(IPC_CHANNELS.gitStatusChanged, cb),
     onBranchChanged: (cb: (event: GitBranchChangedEvent) => void) =>

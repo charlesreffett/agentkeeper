@@ -19,6 +19,10 @@
   "feedback.jobHead": "Actions job does not match pull request",
   "feedback.jobCheck": "Actions job does not match check",
   "feedback.logs": "Actions logs unavailable. Check GitHub CLI installation, Actions read access and log retention.",
+  "create.branches": "Choose two different, valid branches",
+  "create.title": "Enter a pull request title of up to 256 characters",
+  "create.body": "The pull request description is too long",
+  "create.draft": "Choose whether the pull request is a draft",
 
   "error.providerUnavailable": "Provider not available",
   "error.noToken": "Add a GitHub access token in GitHub settings.",

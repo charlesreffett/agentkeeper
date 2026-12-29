@@ -18,6 +18,10 @@
   "feedback.jobHead": "La tâche Actions ne correspond pas à la pull request",
   "feedback.jobCheck": "La tâche Actions ne correspond pas à la vérification",
   "feedback.logs": "Journaux Actions indisponibles. Vérifiez l’installation de GitHub CLI, les droits de lecture sur Actions et la durée de conservation des journaux.",
+  "create.branches": "Choisissez deux branches valides et différentes",
+  "create.title": "Saisissez un titre de 256 caractères au maximum pour la demande",
+  "create.body": "La description de la demande est trop longue",
+  "create.draft": "Indiquez si la demande est un brouillon",
 
   "error.providerUnavailable": "Fournisseur indisponible",
   "error.noToken": "Ajoutez un jeton d’accès GitHub dans les réglages GitHub.",

@@ -585,6 +585,7 @@ export class PluginEngine {
         source: row.source as PluginSource,
         placement: pluginBackendPlacement(manifest),
         pullRequestProvider: host?.supportsPullRequests(row.id) ?? false,
+        pullRequestCreate: host?.hasCommand(`${row.id}.pullRequestProvider.create`) ?? false,
         status: host ? 'active' : 'inactive',
         manifest: await localizeManifestFromDirectory(manifest, this.root(row), language).catch(() => manifest),
         actionRequired: row.action_required === 1,

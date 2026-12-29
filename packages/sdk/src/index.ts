@@ -210,6 +210,17 @@ export interface PullRequestFeedback extends PullRequestSummary {
 type PullRequestTarget = Pick<PullRequestSummary, 'repo' | 'number'>
 type PullRequestHead = PullRequestTarget & { headSha: string }
 
+export interface PullRequestCreateInput {
+  repo: string
+  /** The repository that has `headBranch`, when it is not `repo`, such as a fork. */
+  headRepo?: string
+  headBranch: string
+  baseBranch: string
+  title: string
+  body: string
+  draft: boolean
+}
+
 /** Expose each method as a command named <pluginId>.pullRequestProvider.<method>. */
 export interface PullRequestProvider {
   list(input: { repo: string }): Promise<PullRequestSummary[]>
@@ -218,6 +229,8 @@ export interface PullRequestProvider {
   reply(input: PullRequestHead & { threadId: string; body: string }): Promise<void>
   resolve(input: PullRequestHead & { threadId: string }): Promise<void>
   requestReview(input: PullRequestHead & { reviewers: string[] }): Promise<void>
+  /** Opens a pull request for a branch that is already pushed. Providers without it cannot create pull requests. */
+  create?(input: PullRequestCreateInput): Promise<PullRequestSummary>
 }
 
 export type PullRequestEventPayload = Omit<PullRequestSummary, 'title' | 'url'>

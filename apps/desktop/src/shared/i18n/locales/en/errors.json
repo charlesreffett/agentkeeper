@@ -271,7 +271,16 @@
     "pushFailed": "git push failed",
     "pullFailed": "git pull failed",
     "switchFailed": "git switch failed",
-    "branchExists": "Branch \"{branch}\" already exists"
+    "branchExists": "Branch \"{branch}\" already exists",
+    "pullRequest": {
+      "unknownBase": "The base branch {base} was not found in this repository. Fetch it or choose another one.",
+      "noCommits": "There are no commits that {base} does not already have.",
+      "detached": "No branch is checked out (detached HEAD). Switch to a branch first.",
+      "branchChanged": "The worktree moved from {expected} to {branch}. Check the form and try again.",
+      "defaultBranch": "{branch} is the default or base branch. Create the pull request from another branch.",
+      "noRemote": "This repository has no remote to push to.",
+      "unreadableDraft": "The agent did not return a usable suggestion. Try again or write your own text."
+    }
   },
   "harness": {
     "usageLimitReached": "Usage limit reached — {detail}",
