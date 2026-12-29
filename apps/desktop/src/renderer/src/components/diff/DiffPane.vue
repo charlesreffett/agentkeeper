@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { withShortcut } from '@/composables/useShortcuts'
+import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
 import { VList, type VListHandle } from 'virtua/vue'
 import type { DiffLine, DiffFile, DiffSource } from '@shared/diffs'
 import { useDiff, useDiffTurns, useDiffCommits, useRevertTurn } from '@/composables/useDiff'
@@ -66,7 +67,6 @@ async function sendNotes() {
 const split = ref(false)
 const collapsed = ref(new Set<string>())
 const search = ref('')
-const searchInput = ref<HTMLInputElement>()
 const list = ref<VListHandle>()
 const selectedSource = computed({
   get: () => JSON.stringify(source.value),
@@ -129,16 +129,7 @@ function findNext() {
   const index = found.find(index => index > lastMatch.value) ?? found[0]
   if (index !== undefined) { lastMatch.value = index; list.value?.scrollToIndex(index, { align: 'center' }) }
 }
-function keydown(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && visible.value) {
-    event.preventDefault(); searchInput.value?.focus()
-  }
-}
-onMounted(() => window.addEventListener('keydown', keydown))
-onBeforeUnmount(() => {
-  unmounted = true
-  window.removeEventListener('keydown', keydown)
-})
+onBeforeUnmount(() => { unmounted = true })
 watch(source, () => { previewRevert.value = false; selection.value = null; collapsed.value = new Set() })
 watch(() => props.worktree, () => { store.diffSource = { kind: 'uncommitted' }; undo.value = null; revert.reset() })
 // The panel remembers its source for longer than turn snapshots are kept.
@@ -196,7 +187,7 @@ watch(() => Math.max(0, ...(turns.data.value ?? []).map(turn => turn.endedAt ?? 
         <button class="border rounded px-2" @click="diff.refetch()">{{ t('shell.diff.refresh') }}</button>
       </div>
       <div class="flex gap-2 items-center">
-        <input ref="searchInput" v-model="search" class="min-w-0 flex-1 border rounded p-1.5 bg-background" :placeholder="t('shell.diff.find')" @keydown.enter="findNext" />
+        <input data-diff-find v-model="search" class="min-w-0 flex-1 border rounded p-1.5 bg-background" :placeholder="withShortcut(t('shell.diff.find'), 'find')" @keydown.enter="findNext" />
         <label class="flex gap-1"><input v-model="split" type="checkbox" />{{ t('shell.diff.split') }}</label>
       </div>
       <div v-if="source.kind === 'turn'" class="space-y-2">

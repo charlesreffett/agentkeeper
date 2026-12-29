@@ -227,7 +227,8 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.environmentsConnect, (ref: string) => connectEnvironment(runtimes, ref))
   clientSettings.onChanged((_settings, changed) => {
     if (changed.browser) runtimes.updateCapabilities(clientCapabilities)
-    if (changed.keepRuntimeRunning !== undefined) buildAppMenu()
+    if (changed.shortcuts !== undefined) sendToRenderer(IPC_CHANNELS.settingsChanged, LOCAL_RUNTIME_ID)
+    if (changed.keepRuntimeRunning !== undefined || changed.shortcuts !== undefined) buildAppMenu()
     if (changed.keepRuntimeRunning !== undefined || changed.keepComputerAwake !== undefined) void runtimes.updateLifetime()
   })
   onLocaleChanged(() => {

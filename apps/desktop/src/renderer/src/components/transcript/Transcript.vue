@@ -145,13 +145,6 @@ watch(searchQuery, () => {
 watch(searchMatches, () => {
   if (selectedMatch.value >= searchMatches.value.length) selectedMatch.value = 0
 })
-function onFindKey(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
-    event.preventDefault()
-    event.stopPropagation()
-    void openSearch()
-  }
-}
 
 defineExpose({
   openSearch,
@@ -206,7 +199,7 @@ function captureSelection() {
 </script>
 
 <template>
-  <div ref="transcriptRoot" v-bind="attrs" class="h-full min-h-0 relative flex flex-col" data-conversation-transcript tabindex="0" @keydown="onFindKey" @conversation-find="openSearch"
+  <div ref="transcriptRoot" v-bind="attrs" class="h-full min-h-0 relative flex flex-col" data-conversation-transcript tabindex="0" @conversation-find="openSearch"
     @mouseup="captureSelection" @keyup.shift="captureSelection"
   >
     <TextActions v-if="selection" :selection="selection" :add-quote="addQuote" @close="selection = undefined" />

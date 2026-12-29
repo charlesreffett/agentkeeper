@@ -1,22 +1,8 @@
-interface DeliveryShortcutInput {
-  key: string
-  metaKey: boolean
-  ctrlKey: boolean
-  altKey: boolean
-  shiftKey: boolean
-  isRunning: boolean
-  platformModifier: 'meta' | 'ctrl'
-}
+import { matchShortcut, type KeyPress, type ShortcutOverrides } from '@shared/shortcuts'
 
-export function deliveryShortcut(input: DeliveryShortcutInput): 'default' | 'opposite' | null {
-  if (input.key !== 'Enter') return null
-  // Shift+Enter is always the textarea's native newline action.
-  if (input.shiftKey) return null
-
-  const platformModifierPressed = input.platformModifier === 'meta' ? input.metaKey : input.ctrlKey
-  const unsupportedModifierPressed = input.altKey
-    || (input.platformModifier === 'meta' ? input.ctrlKey : input.metaKey)
-  if (unsupportedModifierPressed) return null
-  if (platformModifierPressed) return input.isRunning ? 'opposite' : 'default'
-  return 'default'
+export function deliveryShortcut(input: KeyPress, mac: boolean, isRunning: boolean, changes?: ShortcutOverrides): 'default' | 'opposite' | null {
+  if (input.isComposing) return null
+  if (input.key === 'Enter' && !input.shift && !input.control && !input.meta && !input.alt) return 'default'
+  if (matchShortcut(input, mac, changes) !== 'delivery') return null
+  return isRunning ? 'opposite' : 'default'
 }

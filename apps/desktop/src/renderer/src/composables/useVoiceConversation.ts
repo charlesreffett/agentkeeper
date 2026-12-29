@@ -1,6 +1,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { useDictation } from './useDictation'
+import { eventShortcut, shortcutLabel } from './useShortcuts'
 import { useSettingsQuery } from './useSettingsQuery'
 import { useSpeechOutput } from './useSpeechOutput'
 import { player } from '@/voice/player'
@@ -25,7 +26,7 @@ export function useVoiceConversation(
     epoch = 0,
     reply: string[] = [],
     review = ''
-  let held = false
+  let held = ''
   const running = () => ['running', 'starting'].includes(status() ?? '')
   const backgrounded = () => document.hidden || !document.hasFocus()
   function listen() {
@@ -41,7 +42,7 @@ export function useVoiceConversation(
   }
   function exit() {
     epoch++
-    held = false
+    held = ''
     // Leaving a session also lands here; reading the user started outside a conversation keeps going.
     const was = active.value
     phase.value = 'off'
@@ -145,7 +146,7 @@ export function useVoiceConversation(
     mic.cancel()
     player.stop()
     review = ''
-    held = false
+    held = ''
     phase.value = 'working'
     silence = voiced = 0
     void mic.start()
@@ -168,7 +169,7 @@ export function useVoiceConversation(
   function focus() {
     if (!active.value) return
     const away = backgrounded()
-    if (away) held = false
+    if (away) held = ''
     if (config.value?.backgroundConversation) return
     if (away) {
       mic.cancel()
@@ -187,12 +188,10 @@ export function useVoiceConversation(
   function key(e: KeyboardEvent) {
     if (!active.value) return
     if (e.key === 'Escape') return exit()
-    if (e.code !== 'Space') return
-    const modifier = config.value?.pushToTalkShortcut === 'Control+Space' ? e.ctrlKey : e.altKey
     if (e.type === 'keydown') {
-      if (!modifier && !held) return
+      if (eventShortcut(e) !== 'pushToTalk') return
       if (!e.repeat && mic.state.value === 'listening') {
-        held = true
+        held = e.code || e.key
         // A deliberate interruption must invalidate the old playback completion.
         if (phase.value === 'speaking') {
           epoch++
@@ -201,8 +200,8 @@ export function useVoiceConversation(
         }
       }
     } else {
-      if (!held) return
-      held = false
+      if (!held || held !== (e.code || e.key)) return
+      held = ''
       if (mic.state.value === 'listening' && mic.hasAudio()) void mic.stop()
     }
     e.preventDefault()
@@ -228,7 +227,7 @@ export function useVoiceConversation(
     mic.state.value === 'transcribing'
       ? t('sessions.voice.transcribing')
       : phase.value === 'review'
-        ? t('sessions.voice.review')
+        ? t('sessions.voice.review', { shortcut: shortcutLabel('delivery') || t('shell.keys.enter') })
         : phase.value === 'working'
           ? t('sessions.voice.working')
           : phase.value,

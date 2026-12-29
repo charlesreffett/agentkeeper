@@ -12,7 +12,6 @@ export interface VoiceSettings {
   ttsEngineId: string
   engines: Record<string, EngineConfig>
   inputDeviceId: string | null
-  pushToTalkShortcut: string
   autoSendTranscripts: boolean
   backgroundConversation: boolean
   autoReadReplies: boolean

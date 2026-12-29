@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shortcutLabel } from '@/composables/useShortcuts'
 import { player, systemVoices } from '@/voice/player'
 import { computed, ref, onUnmounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -244,17 +245,10 @@ const engineKinds = ['os', 'self-hosted', 'cloud'] as const
               </option>
             </select></label
           >
-          <label
-            >{{ t('settings.voice.holdToTalk') }}<select
-              :value="v.pushToTalkShortcut"
-              @change="save({ pushToTalkShortcut: ($event.target as HTMLSelectElement).value })"
-            >
-              <!-- i18n-ignore: accelerator -->
-              <option>Alt+Space</option>
-              <!-- i18n-ignore: accelerator -->
-              <option>Control+Space</option>
-            </select></label
-          >
+          <RouterLink to="/settings/shortcuts" class="flex items-center justify-between gap-2 hover:underline">
+            {{ t('settings.voice.holdToTalk') }}
+            <kbd>{{ shortcutLabel('pushToTalk') || t('settings.shortcuts.unassigned') }}</kbd>
+          </RouterLink>
           <button :disabled="mic.state.value === 'transcribing'" @click="mic.toggle">
             {{
               mic.state.value === 'idle'

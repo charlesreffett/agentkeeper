@@ -20,7 +20,10 @@ export function useSettingsQuery() {
 
   const { mutateAsync: saveSettings } = useMutation({
     mutationFn: (settings: Partial<ClientSettings>) => window.agentkeeper.settings.set(settings),
-    onSuccess: invalidateAll,
+    onSuccess: (saved, patch) => {
+      if (patch.shortcuts !== undefined) queryClient.setQueryData(queryKeys.settings.client(), saved)
+      invalidateAll()
+    },
   })
 
   return { settings, isLoading, invalidateAll, saveSettings }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Keyboard } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -23,7 +24,7 @@ const route = useRoute()
 const { isMobile, setOpenMobile } = useSidebar()
 const { merged: plugins } = usePluginLists()
 const iconMap: Record<string, Component> = {
-  ServerIcon, Settings2, Bot, Palette, Puzzle, Radio, GitBranch, GitPullRequest, Globe, Layers, Plug, Download, RotateCcw, ShieldCheck, Wrench,
+  Keyboard, ServerIcon, Settings2, Bot, Palette, Puzzle, Radio, GitBranch, GitPullRequest, Globe, Layers, Plug, Download, RotateCcw, ShieldCheck, Wrench,
 }
 
 const NAV_PAGES = ['sessions', 'planner', 'agencies', 'roles', 'skills', 'commands', 'usage'] as const

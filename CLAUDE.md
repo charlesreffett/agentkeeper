@@ -180,6 +180,12 @@ host-owned routes. Plugin pages are declared in the plugin manifest and rendered
 the generic `/plugins/:pluginId/:pathMatch(.*)*` host route; do not add provider-specific
 routes to the desktop router.
 
+## Keyboard shortcuts
+
+Register desktop commands in `apps/desktop/src/shared/shortcuts.ts`. Use the
+shared matcher for input and the current binding for hints. See
+[docs/shortcuts.md](docs/shortcuts.md) for contexts, layouts and tests.
+
 ## Plugin settings architecture
 
 Plugin settings pages are renderer views declared by `contributes.settings` and

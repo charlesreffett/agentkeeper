@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { withShortcut } from '@/composables/useShortcuts'
 import { t } from '@/i18n'
 import type { HTMLAttributes } from "vue"
 import { PanelLeft } from "lucide-vue-next"
@@ -16,6 +17,7 @@ const { toggleSidebar } = useSidebar()
 <template>
   <Button
     data-sidebar="trigger"
+    :title="withShortcut(t('shell.sidebar.toggle'), 'sidebar')"
     variant="ghost"
     size="icon"
     :class="cn('h-7 w-7', props.class)"

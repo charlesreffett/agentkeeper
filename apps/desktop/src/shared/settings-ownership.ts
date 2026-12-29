@@ -12,6 +12,7 @@ export type SettingsOwner = 'runtime' | 'client'
 export const SETTINGS_OWNERS = {
   runtimeConnections: 'client',
   browser: 'client',
+  shortcuts: 'client',
   voice: 'client',
   locale: 'client',
   localeChosen: 'client',

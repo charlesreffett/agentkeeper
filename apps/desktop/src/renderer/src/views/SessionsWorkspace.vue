@@ -9,7 +9,7 @@ import RightPanel from '@/components/RightPanel.vue'
 import SessionsSidebar from '@/components/session/SessionsSidebar.vue'
 import SessionsWelcome from '@/views/SessionsWelcome.vue'
 import { useRightPanelStore } from '@/stores/rightPanel'
-import { useRailShortcuts } from '@/composables/useRailShortcuts'
+import { useShortcut } from '@/composables/useShortcuts'
 import { useSessionStore } from '@/stores/sessions'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { generalTarget, openDraft } from '@/lib/newDraft'
@@ -29,15 +29,15 @@ const repositoryPath = computed(() => {
   const path = sessionStore.currentSession?.worktreePath ?? sessionStore.currentSession?.projectPath
   return path && !isGeneralProject(path) ? path : ''
 })
-useRailShortcuts((action) => {
-  if (!sessionExists.value) return false
-  if (action === 'toggle') rightPanel.open = !rightPanel.open
-  else if (action === 'focus') rightPanel.toggleFocus()
-  else if (action !== 'close') rightPanel.reveal(action)
-  else if (rightPanel.open && rightPanel.canCloseActiveTab) rightPanel.closeTab(rightPanel.activeTab)
-  else return false
-  return true
-})
+for (const action of ['toggle', 'focus', 'files', 'diff', 'close'] as const) {
+  useShortcut(action, () => {
+    if (!sessionExists.value) return
+    if (action === 'toggle') rightPanel.open = !rightPanel.open
+    else if (action === 'focus') rightPanel.toggleFocus()
+    else if (action !== 'close') rightPanel.reveal(action)
+    else if (rightPanel.open && rightPanel.canCloseActiveTab) rightPanel.closeTab(rightPanel.activeTab)
+  })
+}
 const { invalidateAll, unifiedSessions } = useUnifiedSessions()
 
 const id = computed(() => (route.params.id as string) ?? '')

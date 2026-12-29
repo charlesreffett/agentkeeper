@@ -18,8 +18,9 @@ and private addresses default to `http`.
 - **Agent tabs** have a robot icon and show the agent's last action. You can watch and
   click in them, but you can't type an address.
 - The **More** menu has find, zoom, developer tools, and opening the page in the
-  system browser. `Cmd/Ctrl+F` and `Cmd/Ctrl+L` also work while the page has focus.
+  system browser. By default, `Cmd/Ctrl+F` and `Cmd/Ctrl+L` also work while the page has focus.
   So do the right panel's shortcuts, including `Cmd/Ctrl+W` to close the page.
+  Change these keys in [Settings → Shortcuts](shortcuts.md).
 - Reloading AgentKeeper's window loads each tab's address again. Text typed into a page is
   lost, and so is its back history.
 

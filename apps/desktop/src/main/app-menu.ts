@@ -3,6 +3,7 @@ import { checkForAppUpdate } from './app-updater'
 import { t } from './i18n'
 import { clientSettings } from './client-settings'
 import { quitAndStopRuntime } from './runtime-background'
+import { binding } from '../shared/shortcuts'
 import { stepUiFontSize } from './ui-scale'
 
 const VOICE_STOP_ID = 'voice-stop'
@@ -42,6 +43,12 @@ function editMenu(isMac: boolean): MenuItemConstructorOptions {
 // Replaces the stock viewMenu so zoom shortcuts drive the uiFontSize setting
 // instead of an untracked Chromium zoom level.
 function viewMenu(): MenuItemConstructorOptions {
+  // Dispatch in the focused renderer so terminal and recording rules also
+  // apply to zoom. The native menu still shows the current accelerator.
+  const keys = (id: 'actualSize' | 'zoomIn' | 'zoomOut') => ({
+    accelerator: binding(id, clientSettings.shortcuts()).replace(/^Mod\+/, 'CmdOrCtrl+') || undefined,
+    registerAccelerator: false,
+  })
   return {
     label: t('native.menu.view.title'),
     submenu: [
@@ -49,11 +56,9 @@ function viewMenu(): MenuItemConstructorOptions {
       { role: 'forceReload', label: t('native.menu.view.forceReload') },
       { role: 'toggleDevTools', label: t('native.menu.view.toggleDevTools') },
       { type: 'separator' },
-      { label: t('native.menu.view.actualSize'), accelerator: 'CmdOrCtrl+0', click: () => stepUiFontSize('reset') },
-      { label: t('native.menu.view.zoomIn'), accelerator: 'CmdOrCtrl+=', click: () => stepUiFontSize(1) },
-      // Shift+= on most layouts; hidden so the menu shows one Zoom In entry.
-      { label: t('native.menu.view.zoomIn'), accelerator: 'CmdOrCtrl+Plus', visible: false, click: () => stepUiFontSize(1) },
-      { label: t('native.menu.view.zoomOut'), accelerator: 'CmdOrCtrl+-', click: () => stepUiFontSize(-1) },
+      { label: t('native.menu.view.actualSize'), ...keys('actualSize'), click: () => stepUiFontSize('reset') },
+      { label: t('native.menu.view.zoomIn'), ...keys('zoomIn'), click: () => stepUiFontSize(1) },
+      { label: t('native.menu.view.zoomOut'), ...keys('zoomOut'), click: () => stepUiFontSize(-1) },
       { type: 'separator' },
       { role: 'togglefullscreen', label: t('native.menu.view.toggleFullScreen') },
     ],

@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { shortcutLabel, withShortcut } from '@/composables/useShortcuts'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { connectionKind, loopbackPort, type BrowserCommand, type BrowserTab } from '@shared/browser'
 import { runtimeOf } from '@shared/runtime-identity'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, ArrowRight, Bot, ChevronDown, ChevronUp, Code2, ExternalLink, Globe, Lock, LockOpen, MoreHorizontal, RefreshCw, Search, ServerIcon, SquareMousePointer, SquarePen, X } from '@/components/icons/app-icons'
 import AnnotationDialog from '@/components/browser/AnnotationDialog.vue'
 import { useBrowserTabs } from '@/composables/useBrowserTabs'
@@ -171,10 +172,10 @@ onBeforeUnmount(() => {
   <p v-if="!session" class="p-4 text-sm text-muted-foreground">{{ t('shell.browser.noSession') }}</p>
   <div v-else class="flex h-full min-h-0 flex-col">
     <div class="flex items-center gap-0.5 border-b p-2">
-      <Button variant="ghost" size="icon" class="size-7" :disabled="!active?.canGoBack" :title="t('shell.browser.back')" :aria-label="t('shell.browser.back')" @click="act('back')"><ArrowLeft /></Button>
-      <Button variant="ghost" size="icon" class="size-7" :disabled="!active?.canGoForward" :title="t('shell.browser.forward')" :aria-label="t('shell.browser.forward')" @click="act('forward')"><ArrowRight /></Button>
+      <Button variant="ghost" size="icon" class="size-7" :disabled="!active?.canGoBack" :title="isAgentTab ? t('shell.browser.back') : withShortcut(t('shell.browser.back'), 'back')" :aria-label="t('shell.browser.back')" @click="act('back')"><ArrowLeft /></Button>
+      <Button variant="ghost" size="icon" class="size-7" :disabled="!active?.canGoForward" :title="isAgentTab ? t('shell.browser.forward') : withShortcut(t('shell.browser.forward'), 'forward')" :aria-label="t('shell.browser.forward')" @click="act('forward')"><ArrowRight /></Button>
       <Button v-if="active?.loading" variant="ghost" size="icon" class="size-7" :title="t('shell.browser.stop')" :aria-label="t('shell.browser.stop')" @click="act('stop')"><X /></Button>
-      <Button v-else variant="ghost" size="icon" class="size-7" :disabled="!active" :title="t('shell.browser.reload')" :aria-label="t('shell.browser.reload')" @click="act('reload')"><RefreshCw /></Button>
+      <Button v-else variant="ghost" size="icon" class="size-7" :disabled="!active" :title="isAgentTab ? t('shell.browser.reload') : withShortcut(t('shell.browser.reload'), 'reload')" :aria-label="t('shell.browser.reload')" @click="act('reload')"><RefreshCw /></Button>
 
       <form class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-background px-2 focus-within:ring-2 focus-within:ring-ring" @submit.prevent="submitAddress">
         <span v-if="connection" role="img" class="flex shrink-0" :title="connectionLabel" :aria-label="connectionLabel">
@@ -191,6 +192,7 @@ onBeforeUnmount(() => {
           spellcheck="false"
           class="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none placeholder:font-sans placeholder:text-muted-foreground"
           :readonly="isAgentTab"
+          :title="isAgentTab ? undefined : withShortcut(t('shell.browser.address'), 'address')"
           :aria-label="t('shell.browser.address')"
           :placeholder="t('shell.browser.addressPlaceholder')"
           @focus="editing = true; addressInput?.select()"
@@ -213,12 +215,12 @@ onBeforeUnmount(() => {
         </DropdownMenuTrigger>
         <DropdownMenuContent v-if="active" align="end">
           <DropdownMenuItem @select="openExternal(active)"><ExternalLink class="size-4" />{{ t('shell.browser.openExternal') }}</DropdownMenuItem>
-          <DropdownMenuItem @select="openFind"><Search class="size-4" />{{ t('shell.browser.find') }}</DropdownMenuItem>
+          <DropdownMenuItem @select="openFind"><Search class="size-4" />{{ t('shell.browser.find') }}<DropdownMenuShortcut v-if="!isAgentTab" aria-hidden="true">{{ shortcutLabel('find') }}</DropdownMenuShortcut></DropdownMenuItem>
           <DropdownMenuItem @select="act('devtools')"><Code2 class="size-4" />{{ t('shell.browser.devTools') }}</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem @select="act('zoomIn')">{{ t('shell.browser.zoomIn') }}</DropdownMenuItem>
-          <DropdownMenuItem @select="act('zoomOut')">{{ t('shell.browser.zoomOut') }}</DropdownMenuItem>
-          <DropdownMenuItem @select="act('zoomReset')">{{ t('shell.browser.zoomReset', { percent: `${Math.round(active.zoom * 100)}%` }) }}</DropdownMenuItem>
+          <DropdownMenuItem @select="act('zoomIn')">{{ t('shell.browser.zoomIn') }}<DropdownMenuShortcut v-if="!isAgentTab" aria-hidden="true">{{ shortcutLabel('zoomIn') }}</DropdownMenuShortcut></DropdownMenuItem>
+          <DropdownMenuItem @select="act('zoomOut')">{{ t('shell.browser.zoomOut') }}<DropdownMenuShortcut v-if="!isAgentTab" aria-hidden="true">{{ shortcutLabel('zoomOut') }}</DropdownMenuShortcut></DropdownMenuItem>
+          <DropdownMenuItem @select="act('zoomReset')">{{ t('shell.browser.zoomReset', { percent: `${Math.round(active.zoom * 100)}%` }) }}<DropdownMenuShortcut v-if="!isAgentTab" aria-hidden="true">{{ shortcutLabel('actualSize') }}</DropdownMenuShortcut></DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

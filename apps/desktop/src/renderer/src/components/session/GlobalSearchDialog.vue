@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useEventListener } from '@vueuse/core'
+import { useShortcut } from '@/composables/useShortcuts'
 import { Search, MessageSquare, Plus, X } from '@/components/icons/app-icons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { globalSearchOpen } from '@/composables/useGlobalSearch'
@@ -48,15 +48,19 @@ function trapFocus(event: KeyboardEvent) {
   event.preventDefault()
   nodes[(index + (event.shiftKey ? -1 : 1) + nodes.length) % nodes.length]?.focus()
 }
-useEventListener(window, 'keydown', event => {
-  if (event.defaultPrevented || event.altKey || !(event.metaKey || event.ctrlKey)) return
-  if (event.key.toLowerCase() === 'k') {
-    event.preventDefault(); globalSearchOpen.value = !globalSearchOpen.value
-  } else if (event.key.toLowerCase() === 'f' && !globalSearchOpen.value) {
-    const transcripts = [...document.querySelectorAll<HTMLElement>('[data-conversation-transcript]')].filter(node => node.getClientRects().length)
-    const target = transcripts.find(node => node.contains(document.activeElement)) ?? transcripts[0]
-    if (target) { event.preventDefault(); target.dispatchEvent(new Event('conversation-find')) }
-  }
+useShortcut('search', () => { globalSearchOpen.value = !globalSearchOpen.value })
+useShortcut('newSession', () => {
+  globalSearchOpen.value = false
+  void createNewSession()
+})
+useShortcut('find', () => {
+  if (globalSearchOpen.value) return
+  const transcripts = [...document.querySelectorAll<HTMLElement>('[data-conversation-transcript]')].filter(node => node.getClientRects().length)
+  const chat = document.activeElement?.closest('[data-chat]')
+  const target = transcripts.find(node => node.contains(document.activeElement) || chat?.contains(node))
+  const diff = [...document.querySelectorAll<HTMLInputElement>('[data-diff-find]')].find(node => node.getClientRects().length)
+  if (!target && diff) diff.focus()
+  else (target ?? transcripts[0])?.dispatchEvent(new Event('conversation-find'))
 })
 </script>
 

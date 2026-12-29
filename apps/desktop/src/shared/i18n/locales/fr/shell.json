@@ -261,7 +261,7 @@
     "turn": "Tour {n}",
     "otherWriters": "Autres auteurs",
     "refresh": "Actualiser",
-    "find": "Rechercher dans les différences (⌘/Ctrl+F)",
+    "find": "Rechercher dans les différences",
     "split": "Vue divisée",
     "files": "fichiers",
     "truncated": "Du contenu a été omis en raison des limites de taille.",

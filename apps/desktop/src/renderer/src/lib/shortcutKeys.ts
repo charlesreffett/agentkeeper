@@ -13,6 +13,12 @@ export function shortcutKeys(shortcut: string, mac: boolean): string[] {
     .map((key) => keyCap(key, mac))
 }
 
+export function spokenShortcut(shortcut: string, mac: boolean): string {
+  return shortcut.split('+').filter(Boolean).map(key =>
+    mac && key === 'Mod' ? t('sessions.composer.keyCommand') : keyCap(key, false),
+  ).join(' + ')
+}
+
 const MAC_SYMBOLS: Record<string, string> = {
   mod: '⌘',
   meta: '⌘',

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { normalizeShortcuts } from '../shared/shortcuts'
 import { normalizeVoice } from '../shared/voice-settings'
 import { normalizeBrowserSettings, DEFAULT_BROWSER_SETTINGS } from '../shared/browser'
 import { ENVIRONMENT_ID } from '../shared/environments'
@@ -13,6 +14,7 @@ import { CODE_FONT_SIZE, DEFAULT_THEMES, UI_FONT_SIZE, clampFontSize, normalizeT
 
 export const DEFAULTS: AppSettings = {
   runtimeConnections: [],
+  shortcuts: {},
   voice: normalizeVoice(),
   browser: DEFAULT_BROWSER_SETTINGS,
   locale: DEFAULT_LOCALE,
@@ -118,6 +120,8 @@ export function normalizeRuntimeConnections(value: unknown, legacy?: unknown): S
 /** Fills defaults and repairs stale or hand-edited values. */
 export function normalizeSettings(parsed: Partial<AppSettings>, packaged: boolean): AppSettings {
   const merged = { ...DEFAULTS, ...parsed }
+  const legacy = (parsed.voice as { pushToTalkShortcut?: unknown } | undefined)?.pushToTalkShortcut
+  merged.shortcuts = normalizeShortcuts(parsed.shortcuts ?? (legacy === 'Control+Space' ? { pushToTalk: legacy } : {}), process.platform === 'darwin')
   merged.voice = normalizeVoice(parsed.voice)
   merged.browser = normalizeBrowserSettings(parsed.browser)
   // Developer mode is enabled only by the dedicated, native-confirmed setter.

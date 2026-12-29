@@ -1150,6 +1150,7 @@ export interface AppSettings {
   runtimeConnections: SavedRuntimeConnection[]
   /** In-app browser: where links open, and whether agents get browser tools. */
   browser: import('./browser').BrowserSettings
+  shortcuts: import('./shortcuts').ShortcutOverrides
   voice: import('./voice').VoiceSettings
   /** UI catalog. Seeded from the system language until `localeChosen`. */
   locale: import('./i18n/locales').UiLocale
@@ -2178,6 +2179,7 @@ export interface AgentKeeperApi {
     /** Settings a runtime owns; each runtime has its own. */
     getRuntime: (runtimeId: RuntimeId) => Promise<RuntimeSettings>
     setRuntime: (runtimeId: RuntimeId, partial: Partial<RuntimeSettings>) => Promise<RuntimeSettings>
+    stepFontSize: (step: 1 | -1 | 'reset') => Promise<void>
     /** Fires when the main process changes uiFontSize (View menu zoom, Ctrl/Cmd+scroll). */
     onUiFontSizeChanged: (callback: (size: number) => void) => () => void
     /** A runtime's settings changed outside this window: another client, or the runtime itself. */
@@ -2584,6 +2586,7 @@ export const IPC_CHANNELS = {
   settingsSet: 'settings:set',
   settingsGetRuntime: 'settings:get-runtime',
   settingsSetRuntime: 'settings:set-runtime',
+  settingsStepFontSize: 'settings:step-font-size',
   settingsUiFontSizeChanged: 'settings:uiFontSizeChanged',
   resetExecute: 'reset:execute',
   workItemsList: 'workItems:list',

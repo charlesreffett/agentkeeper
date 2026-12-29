@@ -27,7 +27,8 @@ import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vu
 import SidebarSessionRow from '@/components/session/SidebarSessionRow.vue'
 import SidebarSessionGroup from '@/components/session/SidebarSessionGroup.vue'
 import { groupSidebarSessions, type SessionNode, type GroupNode } from '@/lib/sidebarSessionGroups'
-import { isMacPlatform } from '@/lib/shortcutKeys'
+import { shortcutLabel, useShortcut, withShortcut } from '@/composables/useShortcuts'
+import { sessionAttention } from '@/lib/sessionAttention'
 import { openGlobalSearch } from '@/composables/useGlobalSearch'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
@@ -63,7 +64,6 @@ function readExpandedProjects(): string[] | null {
   }
 }
 
-const searchShortcut = isMacPlatform ? '⌘K' : 'Ctrl+K'
 const router = useRouter()
 const { countBySession: approvalCounts } = usePendingApprovals()
 const { projects, reorder, remove: removeProject } = useProjectsQuery()
@@ -179,6 +179,24 @@ watch(expandedProjects, (keys, previousKeys) => {
 })
 
 const recentSessions = computed(() => groupSidebarSessions(sortedSessions.value.filter((session) => !session.projectPath), props.sessionOrchestrationEnabled === true))
+
+function cycle(direction: 1 | -1, urgent = false) {
+  const expanded = new Set(expandedProjects.value)
+  const rows = projectNodes.value.flatMap(project => {
+    if (urgent) return groupSidebarSessions(project.sessions, props.sessionOrchestrationEnabled === true)
+    if (!expanded.has('section:projects') || !expanded.has(project.key)) return []
+    return project.children.filter(row => row.type !== 'show-more')
+  })
+  const sessions = [...rows, ...recentSessions.value].flatMap(row => row.type === 'group' ? row.sessions : [row.session])
+  if (direction < 0) sessions.reverse()
+  const start = sessions.findIndex(session => session.localId === props.activeId) + 1
+  const next = [...sessions.slice(start), ...sessions.slice(0, start)].find(session =>
+    session.localId !== props.activeId && (!urgent || sessionAttention([session], approvalCounts.value).count))
+  if (next) open(next)
+}
+useShortcut('nextSession', () => cycle(1))
+useShortcut('previousSession', () => cycle(-1))
+useShortcut('attention', () => cycle(1, true))
 
 function treeChildren(node: TreeNode): TreeNode[] | undefined {
   if (node.type === 'section') return node.children
@@ -414,7 +432,7 @@ function handleProjectDragEnd() {
 
   <div v-else class="w-[260px] shrink-0 flex flex-col border-r border-border overflow-hidden bg-background">
     <div class="flex gap-2 p-2 shrink-0 border-b border-border">
-      <Button class="min-w-0 flex-1 gap-1.5" @click="handleNew()">
+      <Button class="min-w-0 flex-1 gap-1.5" :title="withShortcut(t('sessions.sidebar.newSession'), 'newSession')" @click="handleNew()">
         <Plus class="size-3.5" />
         {{ t('sessions.sidebar.newSession') }}
       </Button>
@@ -432,7 +450,7 @@ function handleProjectDragEnd() {
 
     <div class="px-2 pt-2">
       <button class="flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs text-muted-foreground hover:bg-accent" @click="openGlobalSearch">
-        <span>{{ t('sessions.search.placeholder') }}</span><kbd>{{ searchShortcut }}</kbd>
+        <span>{{ t('sessions.search.placeholder') }}</span><kbd v-if="shortcutLabel('search')">{{ shortcutLabel('search') }}</kbd>
       </button>
     </div>
     <div class="flex-1 overflow-y-auto px-2 py-3">
