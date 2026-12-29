@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { withShortcut } from '@/composables/useShortcuts'
 import { computed, onMounted, onBeforeUnmount, nextTick, ref } from 'vue'
 import { useTerminalSessions } from '@/stores/terminalSessions'
 import { useRouter } from 'vue-router'
@@ -190,7 +191,7 @@ function stopResize() {
           </div>
           <button
             class="px-2 flex items-center shrink-0 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-            :title="t('sessions.terminal.newTab')"
+            :title="withShortcut(t('sessions.terminal.newTab'), 'newTab')"
             @click="newTab"
           >
             <Plus class="h-3.5 w-3.5" />

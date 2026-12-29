@@ -200,3 +200,14 @@ it('drops obsolete dictation settings and secret fields', () => {
   expect(voice).not.toHaveProperty('dictationEnabled')
   expect(JSON.stringify(voice)).not.toContain('secret')
 })
+
+it('migrates the client hold-to-talk choice once and stores only changed shortcuts', () => {
+  fs.writeFileSync(runtimeFile(), JSON.stringify({ voice: { pushToTalkShortcut: 'Control+Space' } }))
+  expect(migrateClientSettings()).toBe(true)
+  expect(clientSettings.get().shortcuts).toEqual({ pushToTalk: 'Control+Space' })
+  expect(clientSettings.get().voice).not.toHaveProperty('pushToTalkShortcut')
+  clientSettings.set({ shortcuts: { search: 'Mod+K', details: null, find: 'Mod+Q' } })
+  expect(JSON.parse(fs.readFileSync(clientFile(), 'utf8')).shortcuts).toEqual({ details: null })
+  expect(clientSettings.shortcuts()).toEqual({ details: null })
+  expect(settingsStore.state().settings).not.toHaveProperty('shortcuts')
+})

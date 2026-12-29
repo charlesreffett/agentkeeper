@@ -8,7 +8,7 @@ import {
 import { Button } from '@/components/ui/button'
 import ReaderControls from '@/components/ReaderControls.vue'
 import { HintTooltip } from '@/components/ui/tooltip'
-import { RAIL_SHORTCUTS } from '@shared/rail-shortcuts'
+import { shortcut, useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { useRightPanelStore } from '@/stores/rightPanel'
 import { useTerminalStore } from '@/stores/terminalStore'
@@ -23,6 +23,14 @@ const route = useRoute()
 const isMacOS = computed(() => navigator.userAgent.includes('Macintosh'))
 const isSettings = computed(() => isSettingsRoute(route.path))
 const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.sessionId)
+
+function toggleTerminal() {
+  if (isSettings.value) return
+  if (!hasRightPanel.value) return terminalStore.toggle()
+  if (rightPanel.paneVisible('terminal')) rightPanel.closeTab('terminal')
+  else rightPanel.reveal('terminal')
+}
+useShortcut('terminal', toggleTerminal)
 </script>
 
 <template>
@@ -42,12 +50,13 @@ const hasRightPanel = computed(() => isSessionRoute(route.path) && !!rightPanel.
         :aria-label="t('shell.header.toggleTerminal')"
         :class="cn('h-7 w-7', (hasRightPanel ? rightPanel.paneVisible('terminal') : terminalStore.isOpen) && 'bg-accent text-accent-foreground')"
         style="-webkit-app-region: no-drag"
-        @click="hasRightPanel ? (rightPanel.paneIds.includes('terminal') ? rightPanel.closeTab('terminal') : rightPanel.reveal('terminal')) : terminalStore.toggle()"
+        :title="withShortcut(t('shell.header.toggleTerminal'), 'terminal')"
+        @click="toggleTerminal"
       >
         <SquareTerminal class="h-4 w-4" />
       </Button>
       <!-- Right panel toggle -->
-      <HintTooltip v-if="hasRightPanel" :label="t('shell.header.toggleRightPanel')" :shortcut="RAIL_SHORTCUTS.toggle" side="bottom" align="end">
+      <HintTooltip v-if="hasRightPanel" :label="t('shell.header.toggleRightPanel')" :shortcut="shortcut('toggle')" side="bottom" align="end">
         <Button
           variant="ghost"
           size="icon"

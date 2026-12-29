@@ -47,10 +47,15 @@ export function migrateClientSettings(): boolean {
   return true
 }
 
+let cachedShortcuts: ClientSettings['shortcuts'] | undefined
 let listeners: Array<(settings: ClientSettings, changed: Partial<ClientSettings>) => void> = []
 
 /** Settings that belong to this desktop, whichever runtime it is connected to. */
 export const clientSettings = {
+  // Native key events must not read and normalize the settings file on each press.
+  shortcuts() {
+    return cachedShortcuts ??= this.get().shortcuts
+  },
   get(): ClientSettings {
     return view(readJson(filePath()) ?? {})
   },
@@ -58,6 +63,7 @@ export const clientSettings = {
     const changes = pickSettings(partial, CLIENT_SETTING_KEYS)
     const next = view({ ...this.get(), ...changes })
     write(next)
+    cachedShortcuts = next.shortcuts
     for (const listener of listeners) listener(next, changes)
     return next
   },
@@ -70,5 +76,7 @@ export const clientSettings = {
   },
   reset(): void {
     fs.rmSync(filePath(), { force: true })
+    cachedShortcuts = undefined
+    for (const listener of listeners) listener(this.get(), { shortcuts: {} })
   },
 }

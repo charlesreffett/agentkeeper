@@ -224,6 +224,10 @@
     "key": "settings.policy.testTitle"
   },
   {
+    "path": "/settings/shortcuts",
+    "key": "settings.shortcuts.search"
+  },
+  {
     "path": "/settings/voice",
     "key": "settings.voice.conversation"
   },

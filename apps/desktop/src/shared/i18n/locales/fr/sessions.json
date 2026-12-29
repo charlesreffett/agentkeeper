@@ -367,7 +367,7 @@
   "terminal": {
     "title": "Terminal",
     "closeTab": "Fermer l’onglet (arrête le shell)",
-    "newTab": "Nouvel onglet de terminal (⌘T)",
+    "newTab": "Nouvel onglet de terminal",
     "restart": "Arrêter et redémarrer l’onglet actif",
     "closePanel": "Fermer le panneau (les terminaux continuent de tourner)"
   },
@@ -546,7 +546,7 @@
     "checkMicrophone": "Vérifiez votre microphone et vos réglages vocaux.",
     "checkSession": "Vérifiez la session.",
     "transcribing": "Transcription…",
-    "review": "Vérification · Dites « envoyer » ou appuyez sur ⌘↩",
+    "review": "Vérification · Dites « envoyer » ou appuyez sur {shortcut}",
     "working": "En cours…",
     "settings": "Réglages vocaux",
     "micDisconnected": "Microphone déconnecté",

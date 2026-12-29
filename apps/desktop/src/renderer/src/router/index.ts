@@ -38,6 +38,7 @@ const router = createRouter({
         { path: 'models', component: ModelsSettingsView },
         { path: 'appearance', component: AppearanceSettingsView },
         { path: 'plugins', component: () => import('../views/settings/PluginsSettingsView.vue') },
+        { path: 'shortcuts', component: () => import('../views/settings/ShortcutsSettingsView.vue') },
         { path: 'voice', component: () => import('../views/settings/VoiceSettingsView.vue') },
         { path: 'remote', component: () => import('../views/settings/RemoteSettingsView.vue') },
         { path: 'mcp', component: () => import('../views/settings/McpSettingsView.vue') },

@@ -168,7 +168,7 @@
     "switchHarness": "Conmutar entorno de ejecución"
   },
   "composer": {
-    "keyEnter": "Entrar",
+    "keyEnter": "Intro",
     "keyCommand": "Comando",
     "keyControl": "Control",
     "steer": "Mensaje de dirección",
@@ -367,7 +367,7 @@
   "terminal": {
     "title": "Terminal",
     "closeTab": "Cerrar pestaña (mata la cáscara)",
-    "newTab": "Nueva pestaña de terminal (T)",
+    "newTab": "Nueva pestaña de terminal",
     "restart": "& Reiniciar la pestaña activa",
     "closePanel": "Cerrar panel (terminales siguen funcionando)"
   },
@@ -546,7 +546,7 @@
     "checkMicrophone": "Por favor, comprueba la configuración del micrófono y la voz.",
     "checkSession": "Por favor, comprueba la sesión.",
     "transcribing": "Transcribir…",
-    "review": "Revisión · Diga “enviar” o presione",
+    "review": "Revisión · Diga “enviar” o presione {shortcut}",
     "working": "Trabajando…",
     "settings": "Configuración de voz",
     "micDisconnected": "Micrófono desconectado",

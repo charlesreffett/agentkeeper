@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { useShortcut, useShortcutDispatcher } from '@/composables/useShortcuts'
 import { onMounted, onBeforeUnmount } from 'vue'
 import { t } from '@/i18n'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
+import { openSettings } from '@/lib/settingsNavigation'
+import { globalSearchOpen } from '@/composables/useGlobalSearch'
 import Sidebar from '@/components/Sidebar.vue'
 import SettingsSidebar from '@/components/SettingsSidebar.vue'
 import AppHeader from '@/components/AppHeader.vue'
@@ -51,16 +54,18 @@ const activeProjectPath = computed(() => {
 })
 const activeProjectName = computed(() => activeProjectPath.value.split('/').pop() || t('shell.terminal.title'))
 
-function onKeydown(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 't' || e.key === 'T')) {
-    if (!terminalStore.focused) return
-    e.preventDefault()
-    terminalStore.addTab(activeProjectName.value)
-  }
+const router = useRouter()
+useShortcutDispatcher()
+useShortcut('newTab', () => terminalStore.addTab(activeProjectName.value))
+for (const id of ['settings', 'shortcuts'] as const) {
+  useShortcut(id, () => {
+    globalSearchOpen.value = false
+    void openSettings(router, route, id === 'settings' ? '/settings/general' : '/settings/shortcuts')
+  })
 }
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+useShortcut('zoomIn', () => window.agentkeeper.settings.stepFontSize(1))
+useShortcut('zoomOut', () => window.agentkeeper.settings.stepFontSize(-1))
+useShortcut('actualSize', () => window.agentkeeper.settings.stepFontSize('reset'))
 </script>
 
 <template>

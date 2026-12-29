@@ -261,7 +261,7 @@
     "turn": "Turno {n}",
     "otherWriters": "Otros autores",
     "refresh": "Actualizar",
-    "find": "Buscar en diferencias (⌘/Ctrl+F)",
+    "find": "Buscar en diferencias",
     "split": "Vista dividida",
     "files": "archivos",
     "truncated": "Se omitió contenido por los límites de tamaño.",

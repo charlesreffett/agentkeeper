@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isMacPlatform, spokenShortcut } from '@/lib/shortcutKeys'
+import { shortcut, eventShortcut, keyPress } from '@/composables/useShortcuts'
 import { useRightPanelStore } from '@/stores/rightPanel'
 import { useReviewNotes } from '@/composables/useReviewNotes'
 import { ref, nextTick, watch, computed, toRaw } from 'vue'
@@ -62,16 +64,16 @@ const { settings: voiceSettings } = useSettingsQuery()
 const voice = computed(() => voiceSettings.value?.voice)
 const mic = useFieldDictation(textarea, text, () => syncCaret())
 watch(() => props.voiceTarget, () => mic.cancel())
-let held = false
+let held = ''
 function releaseKey(event?: KeyboardEvent) {
-  if (held && (!event || event.code === 'Space')) {
-    held = false
+  if (held && (!event || (event.code || event.key) === held)) {
+    held = ''
     void mic.stop()
   }
 }
 window.addEventListener('keyup', releaseKey)
 const blur = () => {
-  held = false
+  held = ''
   mic.cancel()
 }
 window.addEventListener('blur', blur)
@@ -107,18 +109,17 @@ const { projects } = useProjectsQuery()
 // Context is the session's own project — no app-wide focus fallback.
 const resolvedProjectPath = computed(() => props.projectPath ?? '')
 
-const isMac = /Mac/i.test(navigator.platform)
 const defaultMidTurnDelivery = computed(() => props.midTurnDelivery ?? 'queue')
 const oppositeMidTurnDelivery = computed<'queue' | 'steer'>(() =>
   defaultMidTurnDelivery.value === 'queue' ? 'steer' : 'queue',
 )
 
 const defaultShortcutLabel = computed(() => t('sessions.composer.keyEnter'))
-const oppositeShortcutLabel = computed(() => `${isMac ? t('sessions.composer.keyCommand') : t('sessions.composer.keyControl')}+${t('sessions.composer.keyEnter')}`)
+const oppositeShortcutLabel = computed(() => spokenShortcut(shortcut('delivery'), isMacPlatform))
 const deliveryLabel = (mode: 'queue' | 'steer') => mode === 'steer' ? t('sessions.composer.steer') : t('sessions.composer.queue')
 const runningSendHints = computed(() => [
   { label: deliveryLabel(defaultMidTurnDelivery.value), shortcut: 'Enter' },
-  { label: deliveryLabel(oppositeMidTurnDelivery.value), shortcut: 'Mod+Enter' }, // i18n-ignore: shortcut
+  { label: deliveryLabel(oppositeMidTurnDelivery.value), shortcut: shortcut('delivery') },
 ])
 
 const ac = useCommandAutocomplete(text, resolvedProjectPath, computed(() => props.harnessId))
@@ -280,12 +281,11 @@ function onKeyDown(event: KeyboardEvent) {
   if (
     !props.conversation &&
     voice.value &&
-    event.code === 'Space' &&
-    (voice.value.pushToTalkShortcut === 'Control+Space' ? event.ctrlKey : event.altKey)
+    eventShortcut(event) === 'pushToTalk'
   ) {
     event.preventDefault()
     if (!event.repeat && mic.state.value === 'idle') {
-      held = true
+      held = event.code || event.key
       void mic.start()
     }
     return
@@ -316,7 +316,7 @@ function onKeyDown(event: KeyboardEvent) {
         return
       }
     }
-    if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       const item = ac.selectIndex(ac.selectedIndex.value)
       if (item) {
         event.preventDefault()
@@ -338,17 +338,10 @@ function onKeyDown(event: KeyboardEvent) {
     emit('suggestionDismissed')
     return
   }
-  const shortcut = deliveryShortcut({
-    key: event.key,
-    metaKey: event.metaKey,
-    ctrlKey: event.ctrlKey,
-    altKey: event.altKey,
-    shiftKey: event.shiftKey,
-    isRunning: props.isRunning ?? false,
-    platformModifier: isMac ? 'meta' : 'ctrl',
-  })
+  const shortcut = deliveryShortcut(keyPress(event), isMacPlatform, props.isRunning ?? false, voiceSettings.value?.shortcuts)
   if (!shortcut) return
   event.preventDefault()
+  if (event.repeat) return
   if (shortcut === 'opposite') deliverOpposite()
   else deliverDefault()
 }
@@ -431,6 +424,7 @@ function addQuote(quote: string, reply: string) {
 }
 
 defineExpose({
+  focus: () => textarea.value?.focus(),
   addQuote,
   send, insertTranscript: mic.insert, cancelMic: mic.cancel,
   getText: () => text.value,
@@ -570,7 +564,7 @@ defineExpose({
                 <span v-else-if="mic.state.value!=='idle'" class="text-xs">{{ t(`sessions.composer.micState.${mic.state.value}`) }}</span>
                 <HintTooltip
                   :label="mic.state.value === 'listening' ? t('sessions.composer.stopDictation') : t('sessions.composer.dictate')"
-                  :rows="[{ label: t('sessions.composer.holdToTalk'), shortcut: voice.pushToTalkShortcut }]"
+                  :rows="[{ label: t('sessions.composer.holdToTalk'), shortcut: shortcut('pushToTalk') }]"
                 >
                   <button
                     type="button"
@@ -585,7 +579,7 @@ defineExpose({
                   </button>
                 </HintTooltip>
               </template>
-              <HintTooltip v-if="props.isRunning" :label="t('sessions.composer.stopAgent')">
+              <HintTooltip v-if="props.isRunning" :label="t('sessions.composer.stopAgent')" :shortcut="shortcut('stop')">
                 <button
                   type="button"
                   class="rounded p-1 text-destructive hover:text-destructive/80 hover:bg-destructive/10 transition-colors"
@@ -601,7 +595,7 @@ defineExpose({
                   v-show="text.trim() || attachments.length > 0"
                   type="button"
                   class="flex items-center gap-1 rounded bg-primary px-1.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
-                  :aria-label="t('sessions.composer.deliveryAria', { action: deliveryLabel(defaultMidTurnDelivery), shortcut: defaultShortcutLabel, alternative: deliveryLabel(oppositeMidTurnDelivery), alternativeShortcut: oppositeShortcutLabel })"
+                  :aria-label="!oppositeShortcutLabel ? deliveryLabel(defaultMidTurnDelivery) : t('sessions.composer.deliveryAria', { action: deliveryLabel(defaultMidTurnDelivery), shortcut: defaultShortcutLabel, alternative: deliveryLabel(oppositeMidTurnDelivery), alternativeShortcut: oppositeShortcutLabel })"
                   :disabled="disabled || sending"
                   @mousedown.prevent
                   @click="deliverDefault"

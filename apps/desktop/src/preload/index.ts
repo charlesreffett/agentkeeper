@@ -467,6 +467,7 @@ const api: AgentKeeperApi = {
     set: (partial) => invoke(IPC_CHANNELS.settingsSet, partial) as Promise<never>,
     getRuntime: (runtimeId) => invoke(IPC_CHANNELS.settingsGetRuntime, runtimeId) as Promise<never>,
     setRuntime: (runtimeId, partial) => invoke(IPC_CHANNELS.settingsSetRuntime, runtimeId, partial) as Promise<never>,
+    stepFontSize: (step) => invoke(IPC_CHANNELS.settingsStepFontSize, step) as Promise<void>,
     onUiFontSizeChanged: (callback: (size: number) => void) =>
       onChannel<number>(IPC_CHANNELS.settingsUiFontSizeChanged, callback),
     onChanged: (callback) => onChannel<RuntimeId>(IPC_CHANNELS.settingsChanged, callback),

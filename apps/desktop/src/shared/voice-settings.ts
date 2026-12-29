@@ -33,7 +33,6 @@ export function normalizeVoice(v?: Partial<VoiceSettings>): VoiceSettings {
     backgroundConversation: v?.backgroundConversation === true,
     autoReadReplies: v?.autoReadReplies === true,
     inputDeviceId: typeof v?.inputDeviceId === 'string' ? v.inputDeviceId : null,
-    pushToTalkShortcut: v?.pushToTalkShortcut === 'Control+Space' ? 'Control+Space' : 'Alt+Space',
     sttEngineId: typeof v?.sttEngineId === 'string' ? v.sttEngineId : 'local-whisper',
     ttsEngineId: typeof v?.ttsEngineId === 'string' ? v.ttsEngineId : 'os-speech',
   }

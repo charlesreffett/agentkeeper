@@ -261,7 +261,7 @@
     "turn": "Turn {n}",
     "otherWriters": "Other writers",
     "refresh": "Refresh",
-    "find": "Find in diff (⌘/Ctrl+F)",
+    "find": "Find in diff",
     "split": "Split view",
     "files": "files",
     "truncated": "Some content was omitted because of size limits.",

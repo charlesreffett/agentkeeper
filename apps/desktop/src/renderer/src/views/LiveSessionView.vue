@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useTerminalSessions } from '@/stores/terminalSessions'
 import { exportConversation, forkPrompt } from '@/lib/conversationCopy'
@@ -402,13 +403,13 @@ interface TranscriptExpose {
 
 const transcriptRef = ref<TranscriptExpose | null>(null)
 const searchPanelHost = ref<HTMLElement | null>(null)
-function onConversationKeydown(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && transcriptRef.value) {
-    event.preventDefault()
-    event.stopPropagation()
-    void transcriptRef.value.openSearch()
-  }
-}
+useShortcut('stop', () => {
+  if (!isDraft.value && !offline.value && session.value?.status === 'running') void onStop()
+})
+useShortcut('composer', () => {
+  if (rightPanel.chatCollapsed) rightPanel.chatCollapsed = false
+  void nextTick(() => messageInputRef.value?.focus())
+})
 
 const isAtBottom = ref(true)
 // From opening a conversation until the reader moves in it. Messages render in steps
@@ -1114,7 +1115,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
 </script>
 
 <template>
-  <div v-if="session" class="h-full flex overflow-hidden" @keydown="onConversationKeydown">
+  <div v-if="session" class="h-full flex overflow-hidden" data-chat>
 
     <!-- ── Center column: Chat ────────────────────────────────────────────── -->
     <div ref="chatColumn" class="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -1298,7 +1299,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             <Minus class="size-3.5" />
           </button>
         </div>
-        <button v-if="!isDraft" type="button" class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" :title="t('sessions.search.inSession')" :aria-label="t('sessions.search.inSession')" :disabled="!transcriptRef" @click="transcriptRef?.openSearch()">
+        <button v-if="!isDraft" type="button" class="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" :title="withShortcut(t('sessions.search.inSession'), 'find')" :aria-label="t('sessions.search.inSession')" :disabled="!transcriptRef" @click="transcriptRef?.openSearch()">
           <Search class="size-3.5" />
         </button>
       </header>

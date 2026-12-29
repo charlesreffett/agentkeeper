@@ -2,13 +2,14 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { openBrowserTab } from '@/composables/useBrowserTabs'
 import { useSessionStore } from '@/stores/sessions'
+import { shortcutLabel, withShortcut } from '@/composables/useShortcuts'
 import { usePaneOptions } from '@/composables/usePaneOptions'
 import { useRightPanelStore } from '@/stores/rightPanel'
 import { PANE_REGIONS, type PaneRegion, type RailTabId } from '@/lib/sessionRail'
 import { t } from '@/i18n'
 import { Plus, X, Maximize2, Minimize2 } from '@/components/icons/app-icons'
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 const props = defineProps<{ ids: RailTabId[]; active?: RailTabId; name: (id: RailTabId) => string; focus?: boolean; region?: PaneRegion; windowDrag?: boolean }>()
 const store = useRightPanelStore()
 const options = usePaneOptions()
@@ -89,19 +90,25 @@ function startDrag(event: DragEvent, id: RailTabId) {
       <ContextMenuContent @close-auto-focus.prevent>
         <ContextMenuItem v-for="target in PANE_REGIONS" :key="target" :disabled="target === region" @select="move(id, target)">{{ t(`shell.rightPanel.${target}`) }}</ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem @select="close(id)">{{ t('shell.file.closeTab', { name: name(id) }) }}</ContextMenuItem>
+        <ContextMenuItem @select="close(id)">
+          {{ t('shell.file.closeTab', { name: name(id) }) }}
+          <span v-if="id === store.activeTab" class="ml-auto pl-4 text-xs text-muted-foreground" aria-hidden="true">{{ shortcutLabel('close') }}</span>
+        </ContextMenuItem>
       </ContextMenuContent>
       </ContextMenu>
     </div>
     <DropdownMenu>
       <DropdownMenuTrigger as-child><button style="-webkit-app-region: no-drag" class="shrink-0 rounded p-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" :aria-label="t('shell.rightPanel.openPane')" :title="t('shell.rightPanel.openPane')"><Plus class="size-4" /></button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem v-for="option in options" :key="option.id" @select="open(option.id)">{{ option.name }}</DropdownMenuItem>
+        <DropdownMenuItem v-for="option in options" :key="option.id" @select="open(option.id)">
+          {{ option.name }}
+          <DropdownMenuShortcut v-if="option.id === 'files' || option.id === 'diff' || option.id === 'terminal'" aria-hidden="true">{{ shortcutLabel(option.id) }}</DropdownMenuShortcut>
+        </DropdownMenuItem>
         <DropdownMenuItem v-for="tab in [...store.pluginTabs, ...store.closedPluginTabs]" :key="tab.tabId" @select="open(tab.tabId)">{{ tab.label || tab.id }}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     <!-- Tabs drag panes, so a full strip still needs somewhere to grab the window. -->
     <div v-if="windowDrag" data-window-drag-gap class="window-drag min-w-8 flex-1 self-stretch" />
-    <button v-if="region" style="-webkit-app-region: no-drag" class="ml-auto shrink-0 rounded p-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" :aria-label="t(store.focused ? 'shell.rightPanel.restorePane' : 'shell.rightPanel.expandPane')" :title="t(store.focused ? 'shell.rightPanel.restorePane' : 'shell.rightPanel.expandPane')" :aria-pressed="store.focused && store.expandedRegion === region" @click="store.expandRegion(region)"><component :is="store.focused ? Minimize2 : Maximize2" class="size-4" /></button>
+    <button v-if="region" style="-webkit-app-region: no-drag" class="ml-auto shrink-0 rounded p-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" :aria-label="t(store.focused ? 'shell.rightPanel.restorePane' : 'shell.rightPanel.expandPane')" :title="withShortcut(t(store.focused ? 'shell.rightPanel.restorePane' : 'shell.rightPanel.expandPane'), 'focus')" :aria-pressed="store.focused && store.expandedRegion === region" @click="store.expandRegion(region)"><component :is="store.focused ? Minimize2 : Maximize2" class="size-4" /></button>
   </div>
 </template>

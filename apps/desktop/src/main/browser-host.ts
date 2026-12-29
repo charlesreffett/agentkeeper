@@ -9,7 +9,8 @@ import { excludeFromBroadcasts } from './app-web-contents'
 import { isAllowedBrowserNavigation, isAllowedBrowserRequest } from './navigation-policy'
 import type { RuntimePorts } from './runtime-ports'
 import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
-import { matchRailShortcut } from '../shared/rail-shortcuts'
+import { canRepeat, matchShortcut, shortcutCandidates } from '../shared/shortcuts'
+import { clientSettings } from './client-settings'
 import { t } from './translate'
 
 const MAX_TABS = { user: 20, agent: 8 } as const
@@ -575,29 +576,26 @@ export class BrowserHost {
     }
     contents.on('zoom-changed', (_event, direction) => this.setZoom(tab.id, direction === 'in' ? 1 : -1))
     contents.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || input.alt || !(process.platform === 'darwin' ? input.meta : input.control)) return
-      const rail = matchRailShortcut(input, process.platform === 'darwin')
-      if (rail) {
-        event.preventDefault()
-        if (!input.isAutoRepeat) this.events.shortcut({ tabId: tab.id, action: rail })
+      if (input.type !== 'keyDown' || input.isComposing) return
+      const mac = process.platform === 'darwin'
+      if (!input.control && !input.meta && !input.alt) return
+      const action = matchShortcut(input, mac, clientSettings.shortcuts(), 'browser')
+      if (!action) {
+        // Clearing page reload must never turn it into an app reload.
+        if (shortcutCandidates(input, mac).includes('Mod+R')) event.preventDefault()
         return
       }
-      // Unhandled, these reach the app menu and reload or zoom AgentKeeper itself.
-      const actions: Record<string, () => void> = {
-        r: () => this.reload(tab.id),
-        f: () => this.events.shortcut({ tabId: tab.id, action: 'find' }),
-        l: () => this.events.shortcut({ tabId: tab.id, action: 'address' }),
-        '[': () => this.back(tab.id),
-        ']': () => this.forward(tab.id),
-        '0': () => this.setZoom(tab.id, 0),
-        '=': () => this.setZoom(tab.id, 1),
-        '+': () => this.setZoom(tab.id, 1),
-        '-': () => this.setZoom(tab.id, -1),
-      }
-      const action = actions[input.key.toLowerCase()]
-      if (!action) return
       event.preventDefault()
-      action()
+      if (input.isAutoRepeat && !canRepeat(action)) return
+      switch (action) {
+        case 'reload': return this.reload(tab.id)
+        case 'back': return this.back(tab.id)
+        case 'forward': return this.forward(tab.id)
+        case 'actualSize': return this.setZoom(tab.id, 0)
+        case 'zoomIn': return this.setZoom(tab.id, 1)
+        case 'zoomOut': return this.setZoom(tab.id, -1)
+        default: this.events.shortcut({ tabId: tab.id, action })
+      }
     })
   }
 

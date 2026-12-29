@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { withShortcut } from '@/composables/useShortcuts'
 import { computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { usePluginLists } from '@/composables/usePluginLists'
@@ -253,7 +254,7 @@ function openAppSettings() {
         <SidebarMenuItem>
           <SidebarMenuButton
             size="sm"
-            :tooltip="t('shell.nav.settings')"
+            :tooltip="withShortcut(t('shell.nav.settings'), 'settings')"
             :aria-label="t('shell.nav.settings')"
             @click="openAppSettings"
           >

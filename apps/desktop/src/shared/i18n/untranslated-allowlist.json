@@ -1,5 +1,13 @@
 {
   "ru": [
+    "sessions.composer.keyEnter",
+    "sessions.composer.keyCommand",
+    "sessions.composer.keyControl",
+    "shell.keys.win",
+    "shell.keys.alt",
+    "shell.keys.shift",
+    "shell.keys.enter",
+    "shell.keys.tab",
     "agencies.addRolePanel.devOps",
     "planner.detail.estimatedTime",
     "plugins.version",
@@ -20,6 +28,14 @@
     "shell.projects.remoteFolder.placeholder"
   ],
   "uk": [
+    "sessions.composer.keyEnter",
+    "sessions.composer.keyCommand",
+    "sessions.composer.keyControl",
+    "shell.keys.win",
+    "shell.keys.alt",
+    "shell.keys.shift",
+    "shell.keys.enter",
+    "shell.keys.tab",
     "agencies.addRolePanel.devOps",
     "agencies.agencyDetailPanel.id",
     "agencies.newAgencyModal.id",
@@ -42,6 +58,7 @@
     "shell.projects.remoteFolder.placeholder"
   ],
   "es": [
+    "settings.shortcuts.general",
     "agencies.addRolePanel.devOps",
     "agencies.addRolePanel.roles",
     "agencies.agencyDetailPanel.global",
@@ -101,6 +118,7 @@
     "settings.runtime.remoteCommandPlaceholder"
   ],
   "fr": [
+    "settings.shortcuts.sessions",
     "agencies.addRolePanel.devOps",
     "agencies.agencyDetailPanel.description",
     "agencies.agencyDetailPanel.global",

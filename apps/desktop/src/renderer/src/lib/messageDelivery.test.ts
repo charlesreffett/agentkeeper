@@ -6,13 +6,12 @@ const press = (
   settings: Partial<{ isRunning: boolean; platformModifier: 'meta' | 'ctrl' }> = {},
 ) => deliveryShortcut({
   key: keys.key ?? 'Enter',
-  metaKey: keys.metaKey ?? false,
-  ctrlKey: keys.ctrlKey ?? false,
-  altKey: keys.altKey ?? false,
-  shiftKey: keys.shiftKey ?? false,
-  isRunning: settings.isRunning ?? true,
-  platformModifier: settings.platformModifier ?? 'meta',
-})
+  code: 'Enter',
+  meta: keys.metaKey ?? false,
+  control: keys.ctrlKey ?? false,
+  alt: keys.altKey ?? false,
+  shift: keys.shiftKey ?? false,
+}, settings.platformModifier !== 'ctrl', settings.isRunning ?? true)
 
 describe('message delivery shortcuts', () => {
   it('uses Enter for the default and platform modifier+Enter for the opposite', () => {

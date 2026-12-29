@@ -1,4 +1,4 @@
-import type { RailShortcut } from './rail-shortcuts'
+import type { ShortcutId } from './shortcuts'
 import type { RuntimeId } from './runtime-identity'
 
 export type BrowserTabOwner = 'user' | 'agent'
@@ -71,7 +71,7 @@ export interface BrowserFindResult {
 /** A keyboard shortcut pressed while a page had focus, for the panel to handle. */
 export interface BrowserShortcut {
   tabId: string
-  action: 'find' | 'address' | RailShortcut
+  action: ShortcutId
 }
 
 export const BROWSER_COMMANDS = ['back', 'forward', 'reload', 'stop', 'devtools', 'zoomIn', 'zoomOut', 'zoomReset', 'focus'] as const

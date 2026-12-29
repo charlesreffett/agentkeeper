@@ -11,7 +11,7 @@ import {
   type WorkItemStatus,
 } from '../shared/ipc-contract'
 import { RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../shared/runtime-protocol'
-import { setAppZoom } from './ui-scale'
+import { setAppZoom, stepUiFontSize } from './ui-scale'
 import { applyWindowAppearance } from './window-appearance'
 import { pluginBackendPlacement, type PluginBackendPlacement } from '@agentkeeper/sdk'
 import { copyPluginSettings, offerPluginSettings, pluginInstallTarget, pluginsOn, replayPluginUi, stopAllDevPlugins } from './desktop-plugins'
@@ -91,6 +91,10 @@ export function registerIpcHandlers(mainWebContents: Electron.WebContents, runti
   ipcMain.handle(IPC_CHANNELS.settingsSetRuntime, (event, runtimeId: unknown, partial: Partial<RuntimeSettings>) => {
     assertTrustedMainRenderer(event)
     return writeRuntimeSettings(requireRuntimeId(runtimeId), partial ?? {})
+  })
+  ipcMain.handle(IPC_CHANNELS.settingsStepFontSize, (event, step: unknown) => {
+    assertTrustedMainRenderer(event)
+    if (step === 1 || step === -1 || step === 'reset') stepUiFontSize(step)
   })
   ipcMain.handle(IPC_CHANNELS.settingsSet, (event, partial: Partial<ClientSettings>) => {
     assertTrustedMainRenderer(event)

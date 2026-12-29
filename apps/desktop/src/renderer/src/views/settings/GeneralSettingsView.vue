@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shortcutLabel } from '@/composables/useShortcuts'
 import { computed, ref, watch } from 'vue'
 import type { ClientSettings } from '@shared/settings-ownership'
 import { Button } from '@/components/ui/button'
@@ -20,11 +21,7 @@ type GeneralDraft = Pick<ClientSettings,
 
 const { settings: storedSettings, saveSettings } = useSettingsQuery()
 const draft = ref<GeneralDraft | null>(null)
-const isMac = /Mac/i.test(navigator.platform)
-
-const alternateDeliveryShortcut = computed(() => {
-  return `${isMac ? t('sessions.composer.keyCommand') : t('sessions.composer.keyControl')}+${t('sessions.composer.keyEnter')}`
-})
+const alternateDeliveryShortcut = computed(() => shortcutLabel('delivery'))
 
 function selectGeneral(settings: ClientSettings): GeneralDraft {
   return {
@@ -84,7 +81,7 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
             <legend class="sr-only">{{ t('settings.general.deliveryLegend') }}</legend>
             <span class="min-w-0 flex-1">
               <span class="block text-sm font-medium" :data-setting-key="'settings.general.whileWorking'">{{ t('settings.general.whileWorking') }}</span>
-              <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.whileWorkingHint', { shortcut: alternateDeliveryShortcut }) }}</span>
+              <span v-if="alternateDeliveryShortcut" class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.general.whileWorkingHint', { shortcut: alternateDeliveryShortcut }) }}</span>
             </span>
             <div class="grid w-full grid-cols-2 gap-2 sm:w-auto">
               <label class="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm focus-within:ring-2 focus-within:ring-ring">
