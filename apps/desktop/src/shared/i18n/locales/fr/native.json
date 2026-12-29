@@ -131,7 +131,11 @@
     }
   },
   "notification": {
-    "sessionComplete": "Mise à jour de la session"
+    "finished": "Session terminée",
+    "failed": "Échec de la session",
+    "question": "Une question vous attend",
+    "approval": "Approbation requise",
+    "limit": "Limite d’utilisation atteinte"
   },
   "remote": {
     "migratedToken": "Téléphone associé avant les jetons"

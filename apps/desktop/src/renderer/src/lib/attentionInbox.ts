@@ -14,6 +14,11 @@ export interface AttentionItem {
   offline: boolean
 }
 
+/** What the Inbox shows as waiting for the user; the Dock and taskbar badge is the same number. */
+export function attentionCount(items: AttentionItem[], gates: readonly unknown[]): number {
+  return items.filter(item => item.section === 'attention').length + gates.length
+}
+
 const order = { attention: 0, review: 1, completed: 2 }
 
 export function attentionItems(

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Bell, BellOff } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Pencil, Plus, RefreshCw, X } from '@/components/icons/app-icons'
+import { useNotificationMutes } from '@/composables/useNotificationMutes'
 import { useRuntimeConnections } from '@/composables/useRuntimes'
 import { ipcErrorMessage } from '@/lib/ipcError'
 import { runtimeFailureText } from '@/lib/runtimeFailure'
@@ -13,6 +15,7 @@ import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
 const runtimes = useRuntimesStore()
+const { mutes, setMuted } = useNotificationMutes()
 const { save, remove, setEnabled, reconnect } = useRuntimeConnections()
 
 interface Form { id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string; environment: boolean }
@@ -104,11 +107,14 @@ const dotClass = (runtime: RuntimeInfo) =>
             </p>
           </div>
         </div>
-        <div v-if="runtime.connection" class="flex shrink-0 items-center gap-1">
+        <div class="flex shrink-0 items-center gap-1">
+          <Button size="icon" variant="ghost" class="size-7" data-testid="runtime-mute" :aria-pressed="mutes.runtimes.includes(runtime.id)" :title="t('settings.general.muteMachine', { label: runtime.label })" :aria-label="t('settings.general.muteMachine', { label: runtime.label })" @click="setMuted('runtimes', runtime.id, !mutes.runtimes.includes(runtime.id))"><component :is="mutes.runtimes.includes(runtime.id) ? BellOff : Bell" class="size-3.5" /></Button>
+          <template v-if="runtime.connection">
           <Button v-if="runtime.state === 'failed' || runtime.state === 'reconnecting'" size="icon" variant="ghost" class="size-7" data-testid="runtime-retry" :title="t('settings.runtime.retry')" :aria-label="t('settings.runtime.retry')" @click="run(reconnect.mutateAsync(runtime.id))"><RefreshCw class="size-3.5" /></Button>
           <Button size="icon" variant="ghost" class="size-7" data-testid="runtime-edit" :title="t('settings.runtime.edit', { label: runtime.label })" :aria-label="t('settings.runtime.edit', { label: runtime.label })" @click="edit(runtime)"><Pencil class="size-3.5" /></Button>
           <Button size="icon" variant="ghost" class="size-7 hover:text-destructive" data-testid="runtime-remove" :title="t('settings.runtime.remove', { label: runtime.label })" :aria-label="t('settings.runtime.remove', { label: runtime.label })" @click="removeRuntime(runtime)"><X class="size-3.5" /></Button>
           <Switch class="ml-1" data-testid="runtime-enabled" :model-value="runtime.connection.enabled" :aria-label="t('settings.runtime.enabled', { label: runtime.label })" @update:model-value="(enabled: boolean) => run(setEnabled.mutateAsync({ id: runtime.id, enabled }))" />
+          </template>
         </div>
       </li>
     </ul>

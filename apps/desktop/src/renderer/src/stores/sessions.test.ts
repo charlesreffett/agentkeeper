@@ -1,6 +1,9 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'vue-sonner'
+import { playNotificationSound } from '@/lib/notificationSound'
+import { ALERT_SETTLE_MS } from '@/lib/sessionAlerts'
 import type { QueuedMessage, RuntimeInfo } from '@shared/ipc-contract'
 import { useSessionStore } from './sessions'
 
@@ -106,5 +109,102 @@ describe('sessions of several machines', () => {
     await nextTick()
     expect(store.getSession(here!)).toBeTruthy()
     expect(store.getSession(there!)).toBeFalsy()
+  })
+})
+
+describe('session alerts', () => {
+  const settings = { notifications: 'all', notificationAttentionOnly: false, notificationSound: 'bell', notificationMutes: { projects: [] as string[], runtimes: [] as string[] } }
+  const trigger = vi.fn(async () => {})
+  const known: Record<string, object> = {
+    drafts, runtime: { list: async () => [runtime(LOCAL)] }, notifications: { trigger }, settings: { get: async () => settings },
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.assign(settings, { notifications: 'all', notificationAttentionOnly: false, notificationMutes: { projects: [], runtimes: [] } })
+    vi.stubGlobal('window', { agentkeeper: new Proxy({}, { get: (_, name: string) => bridge(name, known[name] as Record<string, unknown>) }) })
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  function running() {
+    const store = useSessionStore()
+    const id = store.createOrFocusDraft({ ...defaults, runtimeId: LOCAL, projectPath: `${LOCAL}~/w/app` })
+    Object.assign(store.sessions[id]!, { isDraft: false, status: 'running', title: 'Fix it' })
+    return { id, status: (update: object) => listeners.get('sessions.onStatus')!({ sessionId: id, ...update }) }
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(ALERT_SETTLE_MS)
+
+  it('passes the reason to the desktop with the session name', async () => {
+    const { id, status } = running()
+    status({ status: 'idle' })
+    await settle()
+    expect(trigger.mock.calls).toEqual([[id, 'Fix it', 'finished', true]])
+    expect(playNotificationSound).toHaveBeenCalledWith('bell')
+  })
+
+  it('reads the usage limit that follows an error, and an approval from its event', async () => {
+    const { id, status } = running()
+    // Connecting loads the holds the runtime has: none here.
+    await settle()
+    status({ agentLocalId: id, status: 'error' })
+    status({ status: 'error' })
+    status({ agentLocalId: id, usageLimit: { sessionId: id, agentLocalId: id } })
+    await settle()
+    listeners.get('approvals.onChanged')!({ sessionLocalId: id, approvalId: 'a', status: 'pending' })
+    await settle()
+    expect(trigger.mock.calls.map((call) => (call as unknown[])[2])).toEqual(['limit', 'approval'])
+  })
+
+  it('alerts once for a question tool and the blocked status after it', async () => {
+    const { id, status } = running()
+    listeners.get('sessions.onEvent')!({
+      sessionId: id, message: { type: 'assistant', uuid: 'e', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tool', name: 'ask_user', input: {} }] } },
+    })
+    status({ status: 'running' })
+    await settle()
+    status({ status: 'blocked' })
+    await settle()
+    expect(trigger.mock.calls.map((call) => (call as unknown[])[2])).toEqual(['question'])
+  })
+
+  it('does not call a reopened session finished', async () => {
+    const { status } = running()
+    status({ status: 'inactive' })
+    status({ status: 'starting' })
+    status({ status: 'idle' })
+    await settle()
+    expect(trigger).not.toHaveBeenCalled()
+  })
+
+  it('titles the toast with the reason', async () => {
+    settings.notifications = 'toast'
+    const { status } = running()
+    status({ status: 'error' })
+    await settle()
+    expect(toast).toHaveBeenCalledWith('Session failed', expect.objectContaining({ description: 'Fix it' }))
+    expect(trigger).not.toHaveBeenCalled()
+  })
+
+  it.each(['all', 'toast'])('stays silent for a muted project or machine (%s)', async (mode) => {
+    settings.notifications = mode
+    const { status } = running()
+    for (const mutes of [{ projects: [`${LOCAL}~/w/app`], runtimes: [] }, { projects: [], runtimes: [LOCAL] }]) {
+      settings.notificationMutes = mutes
+      status({ status: 'running' })
+      status({ status: 'error' })
+      await settle()
+    }
+    for (const alert of [trigger, toast, playNotificationSound]) expect(alert).not.toHaveBeenCalled()
+  })
+
+  it('keeps everything but a completion when only attention matters', async () => {
+    settings.notificationAttentionOnly = true
+    const { status } = running()
+    status({ status: 'idle' })
+    await settle()
+    status({ status: 'running' })
+    status({ status: 'error' })
+    await settle()
+    expect(trigger.mock.calls.map((call) => (call as unknown[])[2])).toEqual(['failed'])
   })
 })

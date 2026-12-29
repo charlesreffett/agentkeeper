@@ -26,6 +26,8 @@ export const SETTINGS_OWNERS = {
   notifications: 'client',
   notificationAttentionOnly: 'client',
   notificationSound: 'client',
+  notificationBadge: 'client',
+  notificationMutes: 'client',
   autoOpenDiff: 'client',
   keepRuntimeRunning: 'client',
   keepRunningOffered: 'client',

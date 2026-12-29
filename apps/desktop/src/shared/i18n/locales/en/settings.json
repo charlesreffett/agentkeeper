@@ -175,7 +175,14 @@
     "queue": "Queue",
     "steer": "Steer",
     "attentionOnly": "Only notify when attention is needed",
-    "attentionOnlyHint": "Mute routine completions. Keep notifications for blocked sessions and errors."
+    "attentionOnlyHint": "Mute routine completions. Keep notifications for questions, approvals, usage limits, and errors.",
+    "badge": "Show Inbox count on the app icon",
+    "badgeHint": "The badge on the Dock or taskbar icon is the number of Inbox items that need you. Windows shows a dot instead of the number.",
+    "muted": "Muted projects and machines",
+    "mutedHint": "Their sessions send no notifications, sounds, or toasts, but still appear in the Inbox and its count. Mute a project from its menu in the sessions sidebar, or a machine in the Machines list.",
+    "unmute": "Unmute",
+    "unmuteItem": "Unmute {name}",
+    "muteMachine": "Mute notifications from {label}"
   },
   "updates": {
     "source": {

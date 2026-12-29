@@ -14,15 +14,15 @@ import { t } from '@/i18n'
 import { ipcErrorMessage } from '@/lib/ipcError'
 import { displayPath } from '@shared/runtime-identity'
 import type { WorkflowGate } from '@shared/ipc-contract'
-import type { AttentionItem } from '@/lib/attentionInbox'
+import { attentionCount, type AttentionItem } from '@/lib/attentionInbox'
 import { formatRelativeTime } from '@/lib/format'
 
 const { isMobile, setOpenMobile } = useSidebar()
 const open = ref(false)
 const { items, dismiss, openItem, decide } = useAttentionInbox()
 const { gates, decide: decideGate } = useWorkflowGates()
-const attentionCount = computed(() => items.value.filter(item => item.section === 'attention').length + gates.value.length)
-const label = computed(() => t('shell.inbox.count', { count: attentionCount.value }))
+const count = computed(() => attentionCount(items.value, gates.value))
+const label = computed(() => t('shell.inbox.count', { count: count.value }))
 const sections = ['attention', 'review', 'completed'] as const
 const groups = computed(() => sections.map(section => ({
   section,
@@ -75,15 +75,15 @@ async function onGate({ runId, stepId, attempt }: WorkflowGate, approved: boolea
         <span class="relative flex w-8 shrink-0 justify-center">
           <Inbox class="size-5" />
           <span
-            v-if="attentionCount"
+            v-if="count"
             class="absolute -right-1 -top-1 hidden rounded-full bg-primary px-1 text-[10px] leading-3 text-primary-foreground group-data-[collapsible=icon]:block"
-          >{{ attentionCount }}</span>
+          >{{ count }}</span>
         </span>
         <span class="font-medium">{{ t('shell.inbox.title') }}</span>
         <span
-          v-if="attentionCount"
+          v-if="count"
           class="ml-auto rounded-full bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground group-data-[collapsible=icon]:hidden"
-        >{{ attentionCount }}</span>
+        >{{ count }}</span>
       </SidebarMenuButton>
     </SheetTrigger>
     <SheetContent class="flex w-full flex-col gap-0 p-0 sm:max-w-xl">

@@ -26,6 +26,8 @@ import { isGeneralProject } from '@shared/ipc-contract'
 import { hasSuccessfulFileEdit } from '@/lib/successfulFileEdit'
 import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from '@/lib/sdk-normalize'
 import { playNotificationSound } from '@/lib/notificationSound'
+import { createSessionAlerts } from '@/lib/sessionAlerts'
+import { isMuted, needsAttention, type NotificationReason } from '@shared/notifications'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { t } from '@/i18n'
@@ -168,21 +170,22 @@ interface TokenStats {
   cacheCreationCostUsd: number
 }
 
-async function triggerSessionNotification(sessionLocalId: string, title: string, attention = false) {
+async function notifySession(session: Pick<Session, 'localId' | 'projectPath'>, title: string, reason: NotificationReason) {
   const settings = await window.agentkeeper.settings.get()
   const pref = settings.notifications ?? 'all'
-  if (pref === 'disabled' || (settings.notificationAttentionOnly && !attention)) return
+  if (pref === 'disabled' || (settings.notificationAttentionOnly && !needsAttention(reason))) return
+  if (isMuted(settings.notificationMutes, session)) return
 
   if (pref === 'sound-only' || pref === 'all') {
     playNotificationSound(settings.notificationSound ?? 'chime')
   }
 
   if (pref === 'toast') {
-    toast(t('sessions.store.ready'), {
+    toast(t(`native.notification.${reason}`), {
       description: title,
       action: {
         label: t('sessions.store.open'),
-        onClick: () => { void router.push(`/sessions/${sessionLocalId}`) },
+        onClick: () => { void router.push(`/sessions/${session.localId}`) },
       },
       duration: 8000,
     })
@@ -191,7 +194,7 @@ async function triggerSessionNotification(sessionLocalId: string, title: string,
 
   if (pref === 'all' || pref === 'notification-only') {
     const silent = pref === 'all'
-    await window.agentkeeper.notifications?.trigger(sessionLocalId, title, silent)
+    await window.agentkeeper.notifications?.trigger(session.localId, title, reason, silent)
   }
 }
 
@@ -318,6 +321,21 @@ export const useSessionStore = defineStore('sessions', () => {
   function usageLimitHoldsFor(sessionId: string): UsageLimitHold[] {
     return Object.values(usageLimitHolds).filter((h) => h.sessionId === sessionId)
   }
+
+  const alerts = createSessionAlerts({
+    session(id) {
+      const s = sessions[id]
+      return s ? { status: s.status, limited: usageLimitHoldsFor(id).length > 0, agency: s.agents.length > 1, lastUserMessageAt: s.lastUserMessageAt } : null
+    },
+    listApprovals: async (id) => (await window.agentkeeper.approvals.list(runtimeOf(id), { sessionLocalId: id })).map((approval) => approval.id),
+    deliver(id, reason) {
+      const s = sessions[id]
+      if (s) void notifySession(s, notificationTitle(s), reason)
+    },
+  })
+  onScopeDispose(window.agentkeeper.approvals.onChanged(({ sessionLocalId, approvalId, status }) => {
+    alerts.approval(sessionLocalId, approvalId, status === 'pending')
+  }))
 
   /** A draft keeps the choice for launch; a started session hears about it on its next turn. */
   async function setResponseLanguage(id: string, language: ResponseLanguage) {
@@ -571,6 +589,7 @@ export const useSessionStore = defineStore('sessions', () => {
       }
     }
     delete sessions[id]
+    alerts.forget(id)
     delete sessionTokens[id]
     delete sessionTurns[id]
     delete sessionRunTokens[id]
@@ -1572,12 +1591,10 @@ export const useSessionStore = defineStore('sessions', () => {
       s.lastActivityAt = Date.now()
       if (newSubagent) latestSubagentLaunch.value = { sessionId }
       if (evt.role === 'assistant') {
-        const hasAskUser = evt.content.some(
-          (b) => b.type === 'tool_use' && b.name.toLowerCase().replace(/[_-]/g, '') === 'askuser',
-        )
-        if (hasAskUser && s.status !== 'blocked') {
+        for (const block of evt.content) {
+          if (block.type !== 'tool_use' || block.name.toLowerCase().replace(/[_-]/g, '') !== 'askuser') continue
           s.status = 'blocked'
-          void triggerSessionNotification(s.localId, notificationTitle(s), true)
+          alerts.question(s.localId, block.id)
         }
       }
     } else {
@@ -1725,14 +1742,14 @@ export const useSessionStore = defineStore('sessions', () => {
 
       const newStatus = s.status
       if ((newStatus === 'blocked' || newStatus === 'error') && newStatus !== prevStatus) {
-        void triggerSessionNotification(s.localId, notificationTitle(s), true)
+        alerts.status(s.localId, newStatus === 'error' ? 'failed' : 'blocked')
       }
       if (
         (newStatus === 'idle' || newStatus === 'completed') &&
-        newStatus !== prevStatus &&
-        prevStatus !== 'idle' && prevStatus !== 'completed'
+        // A session that is only opened again goes from starting to idle.
+        (prevStatus === 'running' || prevStatus === 'blocked')
       ) {
-        void triggerSessionNotification(s.localId, notificationTitle(s))
+        alerts.status(s.localId, 'finished')
       }
     } else {
       const buf = ensureBuffer(update.sessionId)

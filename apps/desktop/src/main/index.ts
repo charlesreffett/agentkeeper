@@ -31,6 +31,7 @@ import { RENDERER_SECURITY_WEB_PREFERENCES } from './renderer-security-policy'
 import { onAppZoom, setAppZoom, stepUiFontSize } from './ui-scale'
 import { getI18nState, initLocale, onLocaleChanged, t } from './i18n'
 import { buildAppMenu } from './app-menu'
+import { attachInboxBadge } from './inbox-badge'
 import { initialWindowAppearance } from './window-appearance'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
 import { runBrowserTool } from './browser-tools'
@@ -308,6 +309,7 @@ function createWindow(): BrowserWindow {
   })
 
   browserHost.attachWindow(win)
+  attachInboxBadge(win)
   onAppZoom(() => browserHost.applyZoom())
   blockBrowserHost(rendererEntryUrl)
   const debugPort = app.commandLine.getSwitchValue('remote-debugging-port')

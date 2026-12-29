@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Approval, UsageLimitHold } from '@shared/ipc-contract'
 import type { UnifiedSession } from '@/composables/useUnifiedSessions'
-import { attentionItems } from './attentionInbox'
+import { attentionCount, attentionItems } from './attentionInbox'
 
 function session(localId: string, status: UnifiedSession['status'], extra: Partial<UnifiedSession> = {}) {
   return {
@@ -65,6 +65,13 @@ describe('attention inbox', () => {
     expect(items.map(({ sessionId, offline, approvals }) => [sessionId, offline, approvals.map(({ id }) => id)])).toEqual([
       ['local~a', false, ['local~1']], ['rt-aaaaaaaa~a', true, ['rt-aaaaaaaa~1']],
     ])
+  })
+
+  it('counts what needs the user: attention items and waiting workflow steps', () => {
+    const items = attentionItems([session('a', 'error'), session('b', 'blocked'), session('c', 'idle'), session('d', 'completed')], [], [], new Map())
+    expect(items).toHaveLength(4)
+    expect(attentionCount(items, [{}])).toBe(3)
+    expect(attentionCount([], [])).toBe(0)
   })
 
   it('dismisses only the current update and never suppresses attention', () => {

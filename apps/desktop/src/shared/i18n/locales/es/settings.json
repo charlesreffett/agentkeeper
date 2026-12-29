@@ -175,7 +175,14 @@
     "queue": "Cola",
     "steer": "Redirigir",
     "attentionOnly": "Notificar solo cuando se necesite atención",
-    "attentionOnlyHint": "Silenciar las finalizaciones rutinarias. Mantener las notificaciones de sesiones bloqueadas y errores."
+    "attentionOnlyHint": "Silenciar las finalizaciones rutinarias. Mantener las notificaciones de preguntas, aprobaciones, límites de uso y errores.",
+    "badge": "Mostrar el número de la bandeja en el icono de la aplicación",
+    "badgeHint": "El indicador del icono en el Dock o la barra de tareas es el número de elementos de la bandeja de entrada que requieren tu atención. Windows muestra un punto en lugar del número.",
+    "muted": "Proyectos y máquinas silenciados",
+    "mutedHint": "Sus sesiones no envían notificaciones, sonidos ni avisos en la aplicación, pero siguen apareciendo en la bandeja de entrada y en su recuento. Silencia un proyecto desde su menú en la barra lateral de sesiones, o una máquina en la lista de máquinas.",
+    "unmute": "Reactivar",
+    "unmuteItem": "Reactivar las notificaciones de {name}",
+    "muteMachine": "Silenciar las notificaciones de {label}"
   },
   "updates": {
     "source": {
