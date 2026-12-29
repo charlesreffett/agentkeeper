@@ -42,6 +42,16 @@ describe('plugin event policy', () => {
     },
   )
 
+  it('names the review only in review events', () => {
+    const payload = { repo: 'org/repo', number: 1, headBranch: 'a', baseBranch: 'b', headSha: 'a'.repeat(40) }
+    const reviewed = { ...payload, reviewId: 'PRR_kwDO-_1=' }
+    for (const event of ['pullRequest.reviewReceived', 'pullRequest.changesRequested']) {
+      expect(normalizePluginEmittedEvent('github', event, reviewed).payload).toEqual(reviewed)
+      for (const reviewId of ['', 7, null, 'a b', 'a'.repeat(300)]) expect(() => normalizePluginEmittedEvent('github', event, { ...payload, reviewId })).toThrow()
+    }
+    expect(normalizePluginEmittedEvent('github', 'pullRequest.checksFailed', reviewed).payload).toEqual(payload)
+  })
+
   it('delivers settings changes only to their owning plugin', () => {
     const own = { pluginId: 'jira', config: { project: 'APP' } }
     expect(filterPluginSubscription('jira', 'settings.changed', own)).toBe(own)

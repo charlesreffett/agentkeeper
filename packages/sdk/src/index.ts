@@ -220,7 +220,10 @@ export interface PullRequestProvider {
   requestReview(input: PullRequestHead & { reviewers: string[] }): Promise<void>
 }
 
-export type PullRequestEventPayload = Omit<PullRequestSummary, 'title' | 'url'>
+export type PullRequestEventPayload = Omit<PullRequestSummary, 'title' | 'url'> & {
+  /** Which review `reviewReceived` and `changesRequested` are about. Hosts use it to handle each review once. */
+  reviewId?: string
+}
 
 export type EventMap = {
   'pullRequest.merged': PullRequestEventPayload

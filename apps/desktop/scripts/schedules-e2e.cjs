@@ -12,6 +12,7 @@ const readline = require('node:readline')
 // real minute, so the scenarios run side by side, each in its own app.
 //   on      "keep agents running" accepted from the offer: fires with no app, waits at its gate, pauses after an edit
 //   off     offer declined, asked once: nothing fires; the next launch skips or makes up the missed run
+//   precheck a failing precheck leaves a skipped run in the panel, starts no agent, and does not repeat after a restart
 //   server  --target=<lab host> only: fires on a server with no desktop connected
 // --shots=<dir> keeps screenshots.
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -257,6 +258,48 @@ async function stopsWithApp() {
   await until('the runtime to stop', () => !alive(it.pid), 10_000)
 }
 
+async function precheckSkips() {
+  const it = new Scenario('precheck')
+  const agent = "  - id: work\n    type: agent\n    with: {assignment: 'Never started'}"
+  const events = ['opened', 'checksFailed', 'reviewReceived', 'changesRequested'].map((name) => `  - event: pullRequest.${name}`).join('\n')
+  const withPrecheck = (name) => workflow(name, 'skip', agent).replace('steps:', `${events}\nprecheck: ${name}\nsteps:`)
+  for (const name of ['quiet', 'missing']) fs.writeFileSync(it.file(name), withPrecheck(name))
+  fs.writeFileSync(path.join(it.project, '.agentkeeper/project.json'), JSON.stringify({ actions: { quiet: { run: 'echo nothing to do && exit 3' } } }))
+  const page = await it.launch()
+  const ref = `local~${it.project}`
+  await it.openPanel(ref)
+  await page.evaluate(async (project) => window.agentkeeper.projectActions.trust(project, (await window.agentkeeper.projectActions.get(project)).hash), ref)
+  for (const name of ['quiet', 'missing']) await it.enable(name)
+  const sessions = () => page.getByTestId('session-row').count()
+  const before = await sessions()
+  inTime()
+  await waitUntilTime(due)
+  const overview = await until('both runs to end', async () => {
+    const found = await it.overview(ref)
+    return ['quiet', 'missing'].every((id) => runsOf(found, id)[0]?.steps[0]?.error) && found
+  }, 30_000)
+  const [skipped] = runsOf(overview, 'quiet')
+  assert.equal(skipped.status, 'skipped')
+  assert.equal(skipped.steps.length, 1)
+  assert.match(skipped.steps[0].error, /exit code 3[\s\S]*nothing to do/)
+  assert.equal(runsOf(overview, 'missing')[0].status, 'failed')
+  assert.equal(await sessions(), before, 'an agent was started')
+  const shown = page.locator('[data-run="quiet"]')
+  await shown.filter({ hasText: 'Skipped' }).filter({ hasText: 'exit code 3' }).waitFor({ timeout: 10_000 })
+  await it.shot('cards')
+  await shown.scrollIntoViewIfNeeded()
+  await it.shot('skipped')
+  pass('precheck-skips', 'exit code 3 left one skipped run with the reason, a missing action a failed one, and no agent started')
+  await it.quit()
+  await until('the runtime to stop', () => !alive(it.pid), 10_000)
+  await it.launch()
+  const again = await it.overview(ref)
+  assert.deepEqual(['quiet', 'missing'].map((id) => runsOf(again, id).length), [1, 1])
+  pass('precheck-restart', 'both runs are still in the history after a restart, and neither was repeated')
+  await it.quit()
+  await until('the runtime to stop', () => !alive(it.pid), 10_000)
+}
+
 async function firesOnServer() {
   const it = new Scenario('server')
   const home = onServer('echo $HOME').trim()
@@ -300,7 +343,7 @@ async function firesOnServer() {
 
 async function main() {
   console.log(`everything is scheduled for ${dueText}`)
-  const results = await Promise.allSettled([keepsRunning(), stopsWithApp(), ...(target ? [firesOnServer()] : [])])
+  const results = await Promise.allSettled([keepsRunning(), stopsWithApp(), precheckSkips(), ...(target ? [firesOnServer()] : [])])
   const failed = results.filter(({ status }) => status === 'rejected')
   for (const { reason } of failed) console.error('FAIL', reason)
   if (failed.length) process.exitCode = 1

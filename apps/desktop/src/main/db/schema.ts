@@ -414,7 +414,7 @@ export const workflowRuns = sqliteTable('workflow_runs', {
   definition: text('definition').notNull(),
   trigger: text('trigger').notNull(),
   inputs: text('inputs').notNull(),
-  status: text('status', { enum: ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled'] }).notNull(),
+  status: text('status', { enum: ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'skipped'] }).notNull(),
   planId: text('plan_id').references(() => plans.id, { onDelete: 'set null' }),
   startedAt: integer('started_at'),
   endedAt: integer('ended_at'),

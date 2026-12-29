@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { IPC_CHANNELS, type PluginSettingsOffer, type RecentProject, type RemoteSource } from '../shared/ipc-contract'
 import { RELAYED_PLUGIN_EVENTS, relayedPluginPayload, type PluginUiMessage } from '../shared/plugin-messages'
+import { PROVIDER_EVENTS, type ProviderEvent } from '../shared/workflow'
 import { appWebContents } from './app-web-contents'
 import { clientSettings } from './client-settings'
 import { getI18nState, onLocaleChanged } from './i18n'
@@ -130,16 +131,15 @@ export async function replayPluginUi(): Promise<void> {
 }
 
 /** Every runtime matches the event against its own repositories and sessions. */
-function tellRuntimes(event: 'pullRequest.merged' | 'workItem.statusChanged', payload: unknown): void {
+function tellRuntimes(event: ProviderEvent, payload: unknown): void {
   for (const runtimeId of connectedRuntimes()) {
     void runtimeModule<typeof ClientFacade>('clientFacade', runtimeId).pluginEvent(event, payload).catch(console.error)
   }
 }
 
 for (const event of RELAYED_PLUGIN_EVENTS) events.on(event, (payload) => send(IPC_CHANNELS.pluginEvent, event, relayedPluginPayload(event, payload), null))
-// Task cleanup runs in the runtime, which owns worktrees and sessions.
-events.on('pullRequest.merged', (event) => tellRuntimes('pullRequest.merged', event))
-events.on('workItem.statusChanged', (event) => tellRuntimes('workItem.statusChanged', event))
+// Task cleanup and workflows run in the runtime, which owns worktrees and sessions.
+for (const name of PROVIDER_EVENTS) events.on(name, (event) => tellRuntimes(name, event))
 onLocaleChanged(() => engine.localeChanged())
 onRuntimeEvent((event, runtimeId) => {
   if (event.topic === 'plugin.ui') pluginsOn(runtimeId).noteRuntimeUi(event.payload)

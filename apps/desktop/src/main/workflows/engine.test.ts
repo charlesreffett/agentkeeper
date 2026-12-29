@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getRawSqlite, initDb } from '../db'
 import { parseWorkflow } from './definitions'
-import { WorkflowEngine } from './engine'
+import { WorkflowEngine, type WorkflowPrecheck } from './engine'
 
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
 
@@ -223,4 +223,74 @@ steps:
   expect(engine.decideGate(id, 'approval', 1, false)).toBe(true)
   await vi.waitFor(() => expect(engine.get(id)?.status).toBe('failed'))
   expect(calls).toBe(0)
+})
+
+describe('precheck', () => {
+  const file = (id: string) => parseWorkflow(definition.source.replace('steps:', 'precheck: ready\nsteps:'), { ...definition, id })
+  const automatic = { event: 'pullRequest.merged' }
+  const done = (engine: WorkflowEngine, id: string) => vi.waitFor(() => expect(engine.get(id)?.ownerPid).toBeNull())
+
+  it('goes on when it passes, and is not asked for a run by hand', async () => {
+    const precheck = vi.fn<WorkflowPrecheck>(async () => ({ passed: true, output: { exitCode: 0 } }))
+    const engine = new WorkflowEngine(async () => 1, precheck)
+    const id = engine.start('/project', file('pre-pass'), automatic, {})
+    await done(engine, id)
+    expect(engine.get(id)?.status).toBe('succeeded')
+    expect(engine.attempts(id).map(({ stepId, status }) => `${stepId} ${status}`).sort()).toEqual(['$precheck succeeded', 'first succeeded', 'second succeeded'])
+    const manual = engine.start('/project', file('pre-pass'), { manual: true }, {})
+    await done(engine, manual)
+    expect(engine.get(manual)?.status).toBe('succeeded')
+    expect(precheck).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['skipped', async () => ({ passed: false, reason: 'exit code 3', output: { exitCode: 3 } })],
+    ['failed', async () => { throw new Error('exit code 3') }],
+  ] as const)('leaves a %s run with the reason and starts nothing', async (status, precheck) => {
+    const execute = vi.fn()
+    const engine = new WorkflowEngine(execute, precheck)
+    const id = engine.start('/project', file(`pre-${status}`), automatic, {})
+    await done(engine, id)
+    expect(engine.get(id)).toMatchObject({ status, planId: null, startedAt: expect.any(Number), endedAt: expect.any(Number) })
+    expect(engine.attempts(id)).toMatchObject([{ stepId: '$precheck', status, error: 'exit code 3' }])
+    await new WorkflowEngine(execute, precheck).recover()
+    expect(engine.attempts(id)).toHaveLength(1)
+    expect(execute).not.toHaveBeenCalled()
+    expect(engine.list('/project').some((run) => run.id === id)).toBe(true)
+  })
+
+  it('counts as an active run, and can be cancelled', async () => {
+    const execute = vi.fn()
+    const engine = new WorkflowEngine(execute, (_run, _action, signal) => new Promise((_, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })))
+    const id = engine.start('/project', file('pre-cancel'), automatic, {})
+    expect(engine.get(id)?.status).toBe('running')
+    expect(() => engine.start('/project', file('pre-cancel'), automatic, {})).toThrow('active run')
+    const other = engine.start('/project', file('pre-other'), automatic, {})
+    expect(engine.cancel(id) && engine.cancel(other)).toBe(true)
+    await done(engine, id)
+    expect(engine.get(id)?.status).toBe('cancelled')
+    expect(engine.attempts(id)).toMatchObject([{ status: 'cancelled' }])
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('asks again when the runtime stopped before the answer', async () => {
+    const execute = vi.fn(async () => 1)
+    let stopAction = () => {}
+    const stopped = new WorkflowEngine(execute, () => new Promise((_, reject) => { stopAction = () => reject(new Error('cancelled')) }))
+    const id = stopped.start('/project', file('pre-restart'), automatic, {})
+    stopped.stop()
+    stopAction()
+    await done(stopped, id)
+    expect(stopped.get(id)?.status).toBe('running')
+    expect(execute).not.toHaveBeenCalled()
+    const precheck = vi.fn<WorkflowPrecheck>(async () => ({ passed: true, output: {} }))
+    const next = new WorkflowEngine(execute, precheck)
+    await next.resume(id)
+    expect(next.get(id)?.status).toBe('succeeded')
+    expect(precheck).toHaveBeenCalledTimes(1)
+    expect(next.attempts(id).filter(({ stepId }) => stepId === '$precheck')).toMatchObject([
+      { attempt: 2, status: 'succeeded', superseded: false }, { attempt: 1, status: 'failed', error: 'interrupted', superseded: true },
+    ])
+  })
 })

@@ -1,7 +1,8 @@
 import { liveServerUrls as projectLiveServerUrls } from '../project-actions'
 import { setRuntimeLocale } from './locale'
 import { pluginLocaleChanged } from './plugin-service'
-import { providerEvent, type ProviderEvent } from './provider-events'
+import type { ProviderEvent } from '../../shared/workflow'
+import { providerEvent } from './provider-events'
 
 export function liveServerUrls(): string[] {
   return projectLiveServerUrls()

@@ -14,6 +14,7 @@ import {
   testConnectionWith,
 } from './github-cli.js'
 import { createPullRequestProvider } from './pull-request-provider.js'
+import { createPullRequestWatch, WATCH_INTERVAL_MS } from './pull-request-watch.js'
 import { GitHubWorkItemProvider } from './github-provider.js'
 import { setLocale, t } from './l10n.js'
 
@@ -24,22 +25,24 @@ let pluginCtx: PluginContext | null = null
 let activeSource: GitHubWorkItemProvider | null = null
 let knownRepos = new Set<string>()
 const seenMerged = new Set<string>()
-let mergedPrimed = false
+const mergedPrimed = new Set<string>()
+let watch: ReturnType<typeof createPullRequestWatch> | null = null
 
 async function refreshMergedPullRequests(ctx: PluginContext): Promise<void> {
-  const rows = await Promise.allSettled([...knownRepos].map(async (repo) => listPRs(repo, { state: 'merged' })))
-  for (const row of rows) {
+  const repos = [...knownRepos]
+  const rows = await Promise.allSettled(repos.map(async (repo) => listPRs(repo, { state: 'merged' })))
+  for (const [index, row] of rows.entries()) {
     if (row.status !== 'fulfilled') continue
     for (const pr of row.value) {
       const key = `${pr.repo}#${pr.number}`
       if (seenMerged.has(key)) continue
       seenMerged.add(key)
-      if (mergedPrimed) ctx.events.emit('pullRequest.merged', {
+      if (mergedPrimed.has(repos[index]!)) ctx.events.emit('pullRequest.merged', {
         repo: pr.repo, number: pr.number, headBranch: pr.headRef, baseBranch: pr.baseRef, headSha: pr.headSha,
       })
     }
+    mergedPrimed.add(repos[index]!)
   }
-  if (rows.some((row) => row.status === 'fulfilled')) mergedPrimed = true
 }
 
 async function listGitHubProjects(ctx: PluginContext): Promise<GitHubProject[]> {
@@ -57,18 +60,18 @@ async function restartWorkItems(ctx: PluginContext): Promise<void> {
   cancelPolling = null
   ctx.workItems.unregister('github')
   const repos = (await listGitHubProjects(ctx)).map((project) => project.repo)
-  if (!repos.length) {
-    activeSource = null
-    ctx.logger.info('github plugin active (no GitHub projects registered)')
-    return
-  }
-  const source = new GitHubWorkItemProvider(repos)
-  activeSource = source
-  ctx.workItems.register(source)
+  activeSource = repos.length ? new GitHubWorkItemProvider(repos) : null
+  if (activeSource) ctx.workItems.register(activeSource)
   await refreshMergedPullRequests(ctx)
-  cancelPolling = ctx.background.every(5 * 60 * 1000, async () => {
-    await source.refresh()
+  watch?.reset()
+  // Not awaited: activation must not wait for every repository.
+  void watch?.run(repos)
+  cancelPolling = ctx.background.every(WATCH_INTERVAL_MS, async () => {
+    await activeSource?.refresh()
+    // Projects may have been added since, with no window open that would list them.
+    await listGitHubProjects(ctx).catch((error) => ctx.logger.warn('github projects unavailable', String(error)))
     await refreshMergedPullRequests(ctx)
+    await watch?.run(knownRepos)
   })
   ctx.logger.info(`github plugin active (${repos.length} project repositories)`)
 }
@@ -88,7 +91,8 @@ const githubPlugin: Plugin = {
     })
     const configure = () => configureGitHubApi(ctx.fetch, undefined, (repo) => resolveCredential(ctx, repo))
     configure()
-    const { provider, opened } = createPullRequestProvider(ctx, requireRepo)
+    const { provider, opened, poll } = createPullRequestProvider(ctx, requireRepo)
+    watch = createPullRequestWatch(poll, (repo, error) => ctx.logger.warn(`github pull requests of ${repo} not checked`, String(error)))
     for (const [method, handler] of Object.entries(provider)) {
       ctx.commands.register({
         id: `github.pullRequestProvider.${method}`,
@@ -187,7 +191,8 @@ const githubPlugin: Plugin = {
     activeSource = null
     knownRepos.clear()
     seenMerged.clear()
-    mergedPrimed = false
+    mergedPrimed.clear()
+    watch = null
     pluginCtx = null
   },
 }

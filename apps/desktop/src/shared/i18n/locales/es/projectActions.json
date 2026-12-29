@@ -190,6 +190,8 @@
     "lastProblem": "La última ejecución automática no se inició: {error}",
     "nextRun": "Próxima ejecución: {time}",
     "approvedInputs": "Entradas: {inputs}",
+    "precheck": "Antes de una ejecución automática: {action}. Si falla, la ejecución se omite.",
+    "precheckStep": "Comprobación previa",
     "scope": {
       "project": "Proyecto",
       "global": "Todos los proyectos"
@@ -199,6 +201,10 @@
       "schedule": "Horario {schedule} ({timeZone})",
       "runOnce": "recupera una ejecución perdida",
       "pullRequestMerged": "Cuando se fusiona una pull request",
+      "pullRequestOpened": "Cuando se abre una pull request",
+      "checksFailed": "Cuando falla una comprobación de una pull request",
+      "reviewReceived": "Cuando una pull request recibe una revisión",
+      "changesRequested": "Cuando una revisión solicita cambios",
       "workItemChanged": "Cuando un elemento de Jira vinculado cambia de estado",
       "where": "solo si {conditions}"
     },
@@ -211,6 +217,10 @@
       "manual": "Inicio manual",
       "schedule": "Programada para {time}",
       "pullRequest": "Pull request {repo}#{number} fusionada",
+      "pullRequestOpened": "Pull request {repo}#{number} abierta",
+      "checksFailed": "Fallaron las comprobaciones de la pull request {repo}#{number}",
+      "reviewReceived": "Revisión recibida en la pull request {repo}#{number}",
+      "changesRequested": "Cambios solicitados en la pull request {repo}#{number}",
       "workItem": "{id} cambió a {status}"
     },
     "status": {

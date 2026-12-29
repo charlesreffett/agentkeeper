@@ -4,6 +4,7 @@ import type {
 import { resolveCredential } from './accounts.js'
 import { listPRs, mapPRState } from './github-cli.js'
 import { t } from './l10n.js'
+import { GitHubRequestError } from './pull-request-watch.js'
 
 type Target = Parameters<PullRequestProvider['get']>[0]
 type Head = Target & { headSha: string }
@@ -13,31 +14,45 @@ type Thread = Omit<PullRequestFeedback['threads'][number], 'comments'> & {
 }
 type Snapshot = Omit<PullRequestSummary, 'repo'> & {
   state: string
+  author: { login: string } | null
   reviewDecision: string | null
-  reviews: { nodes: Array<{ id: string }> }
-  reviewThreads: { nodes: Thread[] }
+  reviews: { nodes: Array<{ id: string; state: string; submittedAt: string; author: { login: string } | null }> }
   commits: { nodes: Array<{ commit: { oid: string; statusCheckRollup: { state: string; contexts: { nodes: Context[]; pageInfo: { hasNextPage: boolean } } } | null } }> }
 }
+
+// The pull requests of a repository that are watched for changes: those updated last.
+const WATCHED = 30
+
+const snapshotFields = `
+      number title url state headBranch:headRefName baseBranch:baseRefName headSha:headRefOid
+      author { login }
+      reviewDecision
+      reviews(last:20, states:[APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id state submittedAt author { login } } }
+      commits(last:1) { nodes { commit { oid statusCheckRollup {
+        state contexts(first:100) { pageInfo { hasNextPage } nodes {
+          ... on CheckRun { id name status conclusion url:detailsUrl }
+          ... on StatusContext { id name:context state url:targetUrl }
+        } }
+      } } } }`
+
+const openQuery = `query OpenPullRequests($owner:String!, $name:String!) {
+  repository(owner:$owner, name:$name) {
+    latest: pullRequests(first:1, orderBy:{field:CREATED_AT, direction:DESC}) { nodes { number } }
+    open: pullRequests(first:${WATCHED}, states:OPEN, orderBy:{field:UPDATED_AT, direction:DESC}) { nodes {${snapshotFields}
+    } }
+  }
+}`
 
 const query = `query Feedback($owner:String!, $name:String!, $number:Int!) {
   repository(owner:$owner, name:$name) {
     nameWithOwner
-    pullRequest(number:$number) {
-      number title url state headBranch:headRefName baseBranch:baseRefName headSha:headRefOid
-      reviewDecision
-      reviews(last:1, states:[APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id } }
+    pullRequest(number:$number) {${snapshotFields}
       reviewThreads(last:100) {
         nodes {
           id path line resolved:isResolved outdated:isOutdated
           comments(last:20) { nodes { author { login } body } }
         }
       }
-      commits(last:1) { nodes { commit { oid statusCheckRollup {
-        state contexts(first:100) { pageInfo { hasNextPage } nodes {
-          ... on CheckRun { id name status conclusion url:detailsUrl }
-          ... on StatusContext { id name:context state url:targetUrl }
-        } }
-      } } } }
     }
   }
 }`
@@ -57,7 +72,19 @@ function summary(pr: PullRequestSummary): PullRequestSummary {
   return { repo, number, headBranch, baseBranch, headSha, title, url }
 }
 
-type Observation = { sha: string; state: string; review?: string; decision: string | null; checks: string }
+function checksOf(pr: Snapshot): string {
+  const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup
+  if (!rollup) return ''
+  // A partial page of green checks must never imply that the entire run passed.
+  if (rollup.contexts.pageInfo.hasNextPage) return checkState({ state: rollup.state })
+  const states = rollup.contexts.nodes.map(checkState)
+  if (states.includes('fail')) return 'fail'
+  return states.includes('pass') && !states.includes('pending') ? 'pass' : ''
+}
+
+type Observation = { sha: string; state: string; decision: string | null; checks: string; reviews: string[]; reviewedAt: string }
+const UNSEEN: Observation = { sha: '', state: 'OPEN', decision: null, checks: '', reviews: [], reviewedAt: '' }
+const MAX_OBSERVED = 5000
 
 export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo: unknown) => string) {
   const observed = new Map<string, Observation>()
@@ -70,18 +97,23 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
     return requireRepo(repo)
   }
 
-  async function api<T>(token: string, path: string, body?: unknown): Promise<T> {
+  async function send(token: string, path: string, body?: unknown): Promise<Response> {
     const response = await ctx.fetch(`https://api.github.com${path}`, {
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
       ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
     })
-    if (!response.ok) throw new Error(t('feedback.request', { status: response.status }))
-    return response.json() as Promise<T>
+    if (!response.ok) throw new GitHubRequestError(t('feedback.request', { status: response.status }), response)
+    return response
+  }
+
+  async function api<T>(token: string, path: string, body?: unknown): Promise<T> {
+    return (await send(token, path, body)).json() as Promise<T>
   }
 
   async function graphql<T>(token: string, query: string, variables: object): Promise<T> {
-    const result = await api<{ data?: T; errors?: unknown[] }>(token, '/graphql', { query, variables })
-    if (!result.data || result.errors?.length) throw new Error(t('feedback.graphql'))
+    const response = await send(token, '/graphql', { query, variables })
+    const result = await response.json() as { data?: T; errors?: unknown[] }
+    if (!result.data || result.errors?.length) throw new GitHubRequestError(t('feedback.graphql'), response)
     return result.data
   }
 
@@ -90,7 +122,7 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
     if (!Number.isSafeInteger(number) || number <= 0) throw new Error(t('feedback.number'))
     const [owner, name] = repo.split('/')
     const token = await resolveCredential(ctx, repo)
-    const data = await graphql<{ repository: { nameWithOwner: string; pullRequest: Snapshot } }>(
+    const data = await graphql<{ repository: { nameWithOwner: string; pullRequest: Snapshot & { reviewThreads: { nodes: Thread[] } } } }>(
       token, query, { owner, name, number },
     )
     const pr = data.repository?.pullRequest
@@ -136,29 +168,36 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
     return token
   }
 
+  function remember(key: string, observation: Observation) {
+    observed.delete(key)
+    if (observed.size >= MAX_OBSERVED) observed.delete(observed.keys().next().value!)
+    observed.set(key, observation)
+  }
+
   function opened(payload: PullRequestEventPayload) {
-    newest.set(payload.repo, Math.max(newest.get(payload.repo) ?? 0, payload.number))
+    const { repo, number } = payload
+    newest.set(repo, Math.max(newest.get(repo) ?? 0, number))
+    // Checks that fail before anything reads the new pull request still count as a change.
+    if (!observed.has(`${repo}#${number}`)) remember(`${repo}#${number}`, UNSEEN)
     ctx.events.emit('pullRequest.opened', payload)
   }
 
-  function observe(pr: Snapshot, feedback: PullRequestFeedback) {
-    const { repo, number, headBranch, baseBranch, headSha, checks } = feedback
+  /** `known` is the newest pull request at an earlier look, if there was one. */
+  function observe(repo: string, pr: Snapshot, known: number | undefined) {
+    const { number, headBranch, baseBranch, headSha } = pr
     const payload = { repo, number, headBranch, baseBranch, headSha }
     const key = `${repo}#${number}`
+    if (pr.state === 'OPEN' && known !== undefined && number > known && !observed.has(key)) opened(payload)
+    // The two differ for a moment after a push; the next look has the new commit.
+    if (pr.commits.nodes[0]?.commit.oid !== headSha) return
     const previous = observed.get(key)
-    const next = {
-      sha: headSha, state: pr.state, decision: pr.reviewDecision, review: pr.reviews.nodes.at(-1)?.id,
-      checks: checks.some(c => c.state === 'fail') ? 'fail'
-        : checks.some(c => c.state === 'pass') && checks.every(c => c.state !== 'pending') ? 'pass' : '',
+    const reviews = pr.reviews.nodes
+    const next: Observation = {
+      sha: headSha, state: pr.state, decision: pr.reviewDecision, checks: checksOf(pr),
+      reviews: reviews.map(review => review.id),
+      reviewedAt: reviews.reduce((latest, review) => (review.submittedAt > latest ? review.submittedAt : latest), previous?.reviewedAt ?? ''),
     }
-    // A partial page of green checks must never imply that the entire run passed.
-    const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup
-    if (rollup?.contexts.pageInfo.hasNextPage) {
-      next.checks = checkState({ state: rollup.state })
-    }
-    observed.delete(key)
-    if (observed.size >= 500) observed.delete(observed.keys().next().value!)
-    observed.set(key, next)
+    remember(key, next)
     if (!previous) return
     if (next.state !== 'OPEN') {
       if (next.state === 'CLOSED' && previous.state === 'OPEN') ctx.events.emit('pullRequest.closed', payload)
@@ -169,11 +208,26 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
       if (next.checks === 'fail') ctx.events.emit('pullRequest.checksFailed', payload)
       if (next.checks === 'pass') ctx.events.emit('pullRequest.checksPassed', payload)
     }
-    if (next.review && next.review !== previous.review) ctx.events.emit('pullRequest.reviewReceived', payload)
-    if (next.decision !== previous.decision) {
-      if (next.decision === 'APPROVED') ctx.events.emit('pullRequest.approved', payload)
-      if (next.decision === 'CHANGES_REQUESTED') ctx.events.emit('pullRequest.changesRequested', payload)
+    for (const { id, state, submittedAt, author } of reviews) {
+      // Dismissing a review can bring an older one back into the page.
+      if (previous.reviews.includes(id) || submittedAt < previous.reviewedAt) continue
+      // GitHub records an author's replies as reviews. Reporting them would let an agent that replies trigger itself.
+      if (author && author.login === pr.author?.login) continue
+      ctx.events.emit('pullRequest.reviewReceived', { ...payload, reviewId: id })
+      if (state === 'CHANGES_REQUESTED') ctx.events.emit('pullRequest.changesRequested', { ...payload, reviewId: id })
     }
+    if (next.decision !== previous.decision && next.decision === 'APPROVED') ctx.events.emit('pullRequest.approved', payload)
+  }
+
+  /** One request per repository: reports what changed on its open pull requests since the last look. */
+  async function poll(repo: string): Promise<void> {
+    const [owner, name] = repository(repo).split('/')
+    const { repository: found } = await graphql<{ repository: { latest: { nodes: Array<{ number: number }> }; open: { nodes: Snapshot[] } } }>(
+      await resolveCredential(ctx, repo), openQuery, { owner, name },
+    )
+    const known = newest.get(repo)
+    newest.set(repo, Math.max(known ?? 0, found.latest.nodes[0]?.number ?? 0))
+    for (const pr of found.open.nodes) observe(repo, pr, known)
   }
 
   const provider: PullRequestProvider = {
@@ -189,7 +243,7 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
     },
     async get(input) {
       const { pr, feedback } = await read(input)
-      observe(pr, feedback)
+      observe(input.repo, pr, newest.get(input.repo))
       return feedback
     },
     async reply(input) {
@@ -240,5 +294,5 @@ export function createPullRequestProvider(ctx: PluginContext, requireRepo: (repo
       }
     },
   }
-  return { provider, opened }
+  return { provider, opened, poll }
 }

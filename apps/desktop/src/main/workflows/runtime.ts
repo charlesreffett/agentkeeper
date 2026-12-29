@@ -3,13 +3,13 @@ import { t } from '../translate'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { recentProjectsStore } from '../store'
-import { cancelRun, startAction } from '../project-actions'
+import { cancelRun, requireTrustedAction, startAction } from '../project-actions'
 import { loadWorkflows } from './definitions'
 import { getAssignment, updateAssignment } from '../session-assignments'
 import * as registry from '../session-registry'
-import type { WorkflowDefinition } from '../../shared/workflow'
+import { PRECHECK_STEP_ID, type WorkflowDefinition } from '../../shared/workflow'
 import type { WorkflowOverview } from '../../shared/ipc-contract'
-import { WorkflowEngine, type WorkflowStepContext } from './engine'
+import { WorkflowEngine, type WorkflowPrecheck, type WorkflowStepContext } from './engine'
 
 const actionParameters = z.object({
   actionId: z.string().min(1),
@@ -91,7 +91,31 @@ export async function executeWorkflowStep({ run, step, parameters, signal, wait,
   }
 }
 
-export const workflowEngine = new WorkflowEngine(executeWorkflowStep)
+const PRECHECK_TAIL = 2_000
+
+/** Only an exit code or a timeout is an answer; anything else means the question could not be asked. */
+export const runPrecheck: WorkflowPrecheck = async ({ projectPath }, actionId, signal) => {
+  const { action } = await requireTrustedAction(projectPath, actionId)
+  if (action.kind !== 'task') throw new Error(t('errors.workflows.precheckNotTask', { actionId }))
+  signal.throwIfAborted()
+  const { run, settled } = await startAction({ projectPath, worktreePath: projectPath, actionId, trigger: 'feature' })
+  const cancel = () => { cancelRun(run.id) }
+  signal.addEventListener('abort', cancel, { once: true })
+  if (signal.aborted) cancel()
+  try {
+    const { id, status, exitCode, worktreePath, revision, outputTail } = await settled
+    const tail = outputTail.slice(-PRECHECK_TAIL)
+    const output = { actionRunId: id, worktreePath, revision, exitCode }
+    if (status === 'succeeded') return { passed: true, output }
+    if (status === 'timed_out') return { passed: false, output, reason: t('errors.workflows.precheckTimedOut', { actionId, tail }) }
+    if (status === 'failed' && exitCode !== null) return { passed: false, output, reason: t('errors.workflows.precheckFailed', { actionId, exitCode, tail }) }
+    throw new Error(t('errors.workflows.actionFailed', { actionId, status, exitCode: exitCode ?? t('errors.workflows.exitCodeUnavailable'), tail }))
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+export const workflowEngine = new WorkflowEngine(executeWorkflowStep, runPrecheck)
 export const workflowDispatcher = new WorkflowDispatcher(workflowEngine)
 
 export async function startManualWorkflow(projectPath: string, id: string, inputs: Record<string, unknown>, parentSessionId?: string): Promise<string> {
@@ -115,7 +139,7 @@ export async function inspectWorkflows(projectPath: string): Promise<WorkflowOve
   return {
     definitions: files.map((file) => ({
       id: file.id, name: file.definition?.name ?? file.id, errors: file.errors,
-      hash: file.hash, scope: file.scope, source: file.source, triggers: file.definition?.triggers ?? [],
+      hash: file.hash, scope: file.scope, source: file.source, triggers: file.definition?.triggers ?? [], precheck: file.definition?.precheck,
     })),
     approvals: [...states].map(([id, state]) => {
       const file = files.find((candidate) => candidate.id === id && isApproved(projectPath, candidate, state))
@@ -129,6 +153,7 @@ export async function inspectWorkflows(projectPath: string): Promise<WorkflowOve
         steps: workflowEngine.attempts(run.id).filter((step) => !step.superseded).map((step) => ({
           stepId: step.stepId, attempt: step.attempt, status: step.status, output: step.output, error: step.error,
           gate: steps.some((item) => item.id === step.stepId && item.type === 'gate'),
+          precheck: step.stepId === PRECHECK_STEP_ID,
         })),
       }
     }),

@@ -6,6 +6,8 @@ const pullRequestEvents = [
   'pullRequest.changesRequested', 'pullRequest.approved',
 ] as const satisfies readonly (keyof EventMap)[]
 
+const reviewEvents: readonly string[] = ['pullRequest.reviewReceived', 'pullRequest.changesRequested']
+
 export type PluginEmittedEvent =
   | { event: typeof pullRequestEvents[number]; payload: PullRequestEventPayload }
   | { event: 'workItem.statusChanged'; payload: { workItemId: string; statusCategory: 'todo' | 'in-progress' | 'done' } }
@@ -25,7 +27,9 @@ export function normalizePluginEmittedEvent(
       && p.repo.length < 300 && /^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/.test(p.repo)
       && p.headBranch.length > 0 && p.baseBranch.length > 0 && p.headBranch.length < 300 && p.baseBranch.length < 300
       && typeof p.headSha === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(p.headSha)) {
-      return { event: prEvent, payload: { repo: p.repo, number: p.number, headBranch: p.headBranch, baseBranch: p.baseBranch, headSha: p.headSha } }
+      const base = { repo: p.repo, number: p.number, headBranch: p.headBranch, baseBranch: p.baseBranch, headSha: p.headSha }
+      if (!reviewEvents.includes(prEvent) || p.reviewId === undefined) return { event: prEvent, payload: base }
+      if (typeof p.reviewId === 'string' && /^[\w+/=-]{1,299}$/.test(p.reviewId)) return { event: prEvent, payload: { ...base, reviewId: p.reviewId } }
     }
   }
   if (pluginId === 'jira' && event === 'workItem.statusChanged') {

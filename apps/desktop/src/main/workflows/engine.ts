@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { createWorkflowDefinitionSchema, type WorkflowDefinition, type WorkflowStep } from '../../shared/workflow'
+import { createWorkflowDefinitionSchema, PRECHECK_STEP_ID, type WorkflowDefinition, type WorkflowStep } from '../../shared/workflow'
 import type { WorkflowGate } from '../../shared/ipc-contract'
 import { canonicalPath } from '../canonical-path'
 import { getDb } from '../db'
@@ -72,6 +72,9 @@ export interface WorkflowStepContext {
 
 type Executor = (context: WorkflowStepContext) => Promise<unknown>
 
+/** Throws when the precheck could not be done at all, which fails the run instead of skipping it. */
+export type WorkflowPrecheck = (run: Run, actionId: string, signal: AbortSignal) => Promise<{ passed: boolean; reason?: string; output: Values }>
+
 export function workflowInputs(file: WorkflowFile, supplied: Values): string {
   if (!file.definition) throw new Error(t('errors.workflows.invalidDefinition'))
   const definition = file.definition
@@ -98,7 +101,17 @@ export function workflowInputs(file: WorkflowFile, supplied: Values): string {
 export class WorkflowEngine {
   private active = new Map<string, AbortController>()
 
-  constructor(private readonly execute: Executor) {}
+  private stopping = false
+
+  constructor(
+    private readonly execute: Executor,
+    private readonly precheck: WorkflowPrecheck = async () => { throw new Error(t('errors.workflows.executorUnavailable', { step: 'precheck' })) },
+  ) {}
+
+  /** Stopping the runtime also stops its actions, which must not count as the answer of a precheck. */
+  stop(): void {
+    this.stopping = true
+  }
 
   get activeCount(): number {
     return this.active.size
@@ -276,9 +289,41 @@ export class WorkflowEngine {
     getDb().update(workflowRuns).set(patch).where(eq(workflowRuns.id, id)).run()
   }
 
+  /** Whether the run may go on. Otherwise it has ended, or the next start of the runtime asks again. */
+  private async passesPrecheck(run: Run, actionId: string, signal: AbortSignal): Promise<boolean> {
+    const db = getDb()
+    const [previous] = this.attempts(run.id).filter(({ stepId }) => stepId === PRECHECK_STEP_ID)
+    if (previous?.status === 'succeeded') return true
+    const attempt = (previous?.attempt ?? 0) + 1
+    const key = and(eq(workflowSteps.runId, run.id), eq(workflowSteps.stepId, PRECHECK_STEP_ID))
+    const startedAt = Date.now()
+    db.transaction((tx) => {
+      tx.update(workflowSteps).set({ status: 'failed', error: 'interrupted', endedAt: startedAt, superseded: true }).where(key).run()
+      tx.insert(workflowSteps).values({ runId: run.id, stepId: PRECHECK_STEP_ID, attempt, status: 'running', startedAt }).run()
+      tx.update(workflowRuns).set({ status: 'running', startedAt: run.startedAt ?? startedAt }).where(eq(workflowRuns.id, run.id)).run()
+    })
+    const finish = (status: 'succeeded' | 'skipped' | 'failed', output: Values | null, error: string | null): boolean => {
+      // A cancelled run already has its final state.
+      if (signal.aborted || this.stopping) return false
+      const endedAt = Date.now()
+      db.transaction((tx) => {
+        tx.update(workflowSteps).set({ status, output: output && JSON.stringify(output), error, endedAt }).where(and(key, eq(workflowSteps.attempt, attempt))).run()
+        if (status !== 'succeeded') tx.update(workflowRuns).set({ status, endedAt }).where(eq(workflowRuns.id, run.id)).run()
+      })
+      return status === 'succeeded'
+    }
+    try {
+      const { passed, reason, output } = await this.precheck(run, actionId, signal)
+      return finish(passed ? 'succeeded' : 'skipped', output, reason ?? null)
+    } catch (error) {
+      return finish('failed', null, error instanceof Error ? error.message : String(error))
+    }
+  }
+
   private async run(run: Run, signal: AbortSignal): Promise<void> {
     const db = getDb()
     const definition = workflowDefinitionSchema.parse(JSON.parse(run.definition))
+    if (definition.precheck && !JSON.parse(run.trigger).manual && !await this.passesPrecheck(run, definition.precheck, signal)) return
     const plan = (run.planId && await getPlan(run.projectPath, run.planId)) || await createPlan(run.projectPath, {
       title: definition.name, status: 'running', estimatedMinutes: 0,
       steps: definition.steps.map((step) => ({
@@ -286,7 +331,7 @@ export class WorkflowEngine {
       })),
     }, run.id)
     signal.throwIfAborted()
-    this.updateRun(run.id, { planId: plan.id, status: 'running', startedAt: run.startedAt ?? Date.now() })
+    this.updateRun(run.id, { planId: plan.id, status: 'running', startedAt: this.get(run.id)?.startedAt ?? Date.now() })
     const trigger = JSON.parse(run.trigger) as Values
     const inputs = JSON.parse(run.inputs) as Values
     const outputs: Values = Object.create(null)

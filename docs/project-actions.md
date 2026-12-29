@@ -13,7 +13,8 @@ They run from four places:
   a menu with custom actions and the run history.
 - **Agents.** The MCP tools `list_project_actions` and
   `run_project_action(id)` are available in solo sessions and agency members.
-- **Features.** `review_push` runs `check` before the reviewer.
+- **Features.** `review_push` runs `check` before the reviewer. Workflows run
+  actions as steps, and as a [precheck](workflows.md#precheck) of automatic runs.
 
 ## Files
 

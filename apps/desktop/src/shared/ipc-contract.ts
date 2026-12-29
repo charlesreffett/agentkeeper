@@ -2806,6 +2806,8 @@ export interface WorkflowOverview {
   definitions: Array<{
     id: string; name: string; errors: string[]; hash: string; scope: 'global' | 'project'; source: string
     triggers: import('./workflow').WorkflowTrigger[]
+    /** The project action that decides whether an automatic run goes on. */
+    precheck?: string
   }>
   approvals: Array<{
     id: string
@@ -2818,6 +2820,6 @@ export interface WorkflowOverview {
   }>
   runs: Array<{
     id: string; workflowId: string; status: string; planId: string | null; trigger: Record<string, unknown>; startedAt: number | null
-    steps: Array<{ stepId: string; attempt: number; status: string; output: string | null; error: string | null; gate: boolean }>
+    steps: Array<{ stepId: string; attempt: number; status: string; output: string | null; error: string | null; gate: boolean; precheck?: boolean }>
   }>
 }
