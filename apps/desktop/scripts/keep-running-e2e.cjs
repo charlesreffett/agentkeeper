@@ -1,3 +1,4 @@
+require('./background.cjs')
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const { execFileSync, spawn } = require('node:child_process')
@@ -58,7 +59,8 @@ async function environment(extra = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|npm_|AGENTKEEPER_)/.test(k)))
   return {
     ...env, AGENTKEEPER_USER_DATA_DIR: userData, AGENTKEEPER_DEBUG_PORT: String(await freePort()),
-    AGENTKEEPER_STUB_HARNESS: '1', AGENTKEEPER_STUB_DELAY_MS: '25', AGENTKEEPER_LAB_METHODS: '1', ...extra,
+    AGENTKEEPER_STUB_HARNESS: '1', AGENTKEEPER_STUB_DELAY_MS: '25', AGENTKEEPER_LAB_METHODS: '1',
+    AGENTKEEPER_BACKGROUND: process.env.AGENTKEEPER_BACKGROUND, ...extra,
   }
 }
 

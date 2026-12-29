@@ -16,6 +16,11 @@
       "run": "pnpm dev",
       "kind": "server"
     },
+    "dev-background": {
+      "label": "Dev app (background)",
+      "run": "AGENTKEEPER_BACKGROUND=1 pnpm dev",
+      "kind": "server"
+    },
     "test": {
       "label": "Tests",
       "run": "pnpm --filter desktop test",

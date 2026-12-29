@@ -1,3 +1,4 @@
+require('./background.cjs')
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -19,7 +20,7 @@ async function main() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|npm_|AGENTKEEPER_)/.test(k)))
   const app = await _electron.launch({
     executablePath: require('electron'), timeout: 60_000, args: [root],
-    env: { ...env, AGENTKEEPER_USER_DATA_DIR: userData, AGENTKEEPER_DEBUG_PORT: String(await freePort()), AGENTKEEPER_STUB_HARNESS: '1' },
+    env: { ...env, AGENTKEEPER_BACKGROUND: process.env.AGENTKEEPER_BACKGROUND, AGENTKEEPER_USER_DATA_DIR: userData, AGENTKEEPER_DEBUG_PORT: String(await freePort()), AGENTKEEPER_STUB_HARNESS: '1' },
   })
   let page
   try {

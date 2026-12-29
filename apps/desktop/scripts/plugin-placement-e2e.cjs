@@ -1,3 +1,4 @@
+require('./background.cjs')
 const { _electron } = require('playwright-core')
 const AdmZip = require('adm-zip')
 const assert = require('node:assert/strict')

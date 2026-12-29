@@ -1,3 +1,4 @@
+require('./background.cjs')
 const { _electron } = require('playwright-core'),
   http = require('http'),
   fs = require('fs')

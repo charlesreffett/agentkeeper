@@ -1,3 +1,4 @@
+require('../background.cjs')
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const { execFileSync, spawn } = require('node:child_process')

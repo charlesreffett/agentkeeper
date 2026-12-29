@@ -82,7 +82,8 @@ async function runApp(site, { shots, live }) {
     const shoot = async (name) => {
       if (!shots) return
       await new Promise((resolve) => setTimeout(resolve, 400))
-      // A page screenshot leaves native views out; only the system sees both.
+      // A page screenshot leaves native views out; only the system sees both,
+      // and only with AGENTKEEPER_BACKGROUND=0.
       const id = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getMediaSourceId().split(':')[1])
       const file = path.join(shots, `app-${name}.png`)
       try { execFileSync('screencapture', ['-x', '-o', `-l${id}`, file], { stdio: 'ignore' }) } catch { await window.screenshot({ path: file }) }

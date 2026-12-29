@@ -144,6 +144,12 @@ pnpm build        # full production build
 All three commands run from the repo root and operate on the full monorepo.
 Typecheck and build before every commit.
 
+**Test in the background.** When you launch the app yourself, set
+`AGENTKEEPER_BACKGROUND=1` (or run the `dev-background` project action) so it never
+shows a window or takes focus from the user (`main/background-mode.ts`). It still
+renders, so CDP, Playwright, and page screenshots work. New e2e scripts start with
+`require('./background.cjs')`. Launch it visibly only when the user asks to see it.
+
 ## IPC data-flow pattern
 
 Every new feature that spans main ↔ renderer follows this four-file path:
