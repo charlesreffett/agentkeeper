@@ -1,3 +1,4 @@
+require('./background.cjs')
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
@@ -83,7 +84,7 @@ class Scenario {
       executablePath, timeout: 60_000,
       args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', root],
       env: {
-        ...env, ...(extraPath ? { PATH: `${extraPath}:${env.PATH}` } : {}), AGENTKEEPER_USER_DATA_DIR: this.userData,
+        ...env, ...(extraPath ? { PATH: `${extraPath}:${env.PATH}` } : {}), AGENTKEEPER_BACKGROUND: process.env.AGENTKEEPER_BACKGROUND, AGENTKEEPER_USER_DATA_DIR: this.userData,
         AGENTKEEPER_DEBUG_PORT: String(await freePort()), AGENTKEEPER_STUB_HARNESS: '1',
       },
     })

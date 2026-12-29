@@ -6,6 +6,7 @@ import { app, BrowserWindow, nativeImage } from 'electron'
 import { approvalBroker } from '../../src/main/approvals'
 import { browserHost, closeSessionTabs } from '../../src/main/browser'
 import { decodeFrame, encodeFrame } from '@agentkeeper/runtime'
+import { configureBackgroundMode, revealWindow } from '../../src/main/background-mode'
 import { runBrowserTool } from '../../src/main/browser-tools'
 import { buildBrowserAgentTools } from '../../src/main/runtime/browser-agent-tools'
 import type { BrowserToolRequest } from '../../src/shared/browser-tools'
@@ -74,10 +75,13 @@ function mountPages(win: BrowserWindow): void {
   }, 20)
 }
 
+configureBackgroundMode()
+
 async function main(): Promise<void> {
   await app.whenReady()
   await initDb(profile, '0.0.0')
-  const win = new BrowserWindow({ width: 1000, height: 700, show: process.env.FIXTURE_HIDDEN !== '1', webPreferences: { webviewTag: true } })
+  const win = new BrowserWindow({ width: 1000, height: 700, show: false, webPreferences: { webviewTag: true } })
+  if (process.env.FIXTURE_HIDDEN !== '1') revealWindow(win)
   browserHost.attachWindow(win)
   await win.loadURL('data:text/html,<input id="typing" autofocus><button id="approve" onclick="window.approved = true">Approve</button>')
   mountPages(win)

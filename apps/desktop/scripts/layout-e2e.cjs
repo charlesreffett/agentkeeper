@@ -2,6 +2,7 @@
 // Built app: pnpm --filter desktop test:layout
 // Running dev renderer (without overwriting dev build artifacts):
 // pnpm --filter desktop test:layout --renderer-url=http://localhost:5174
+require('./background.cjs')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')

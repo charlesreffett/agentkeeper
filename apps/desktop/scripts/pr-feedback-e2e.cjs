@@ -1,4 +1,5 @@
 // Run after building the desktop app with node scripts/pr-feedback-e2e.cjs.
+require('./background.cjs')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
