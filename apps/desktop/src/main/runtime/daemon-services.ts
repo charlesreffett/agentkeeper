@@ -173,6 +173,7 @@ export async function startRuntime(userData: string): Promise<void> {
 
 export async function stopRuntime(): Promise<void> {
   workflowDispatcher.stop()
+  workflowEngine.stop()
   await stopRemoteAccess()
   pruneExpiredIfEnabled()
   flushCostLedger()

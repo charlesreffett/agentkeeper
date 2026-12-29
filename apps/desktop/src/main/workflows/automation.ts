@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { MINUTE_MS, nextOccurrence } from '../../shared/cron'
 import type { WorkflowApproval } from '../../shared/ipc-contract'
-import { changedWorkItem, mergedPullRequest, type WorkflowTrigger } from '../../shared/workflow'
+import { providerDelivery, type ProviderDelivery as Delivery, type WorkflowTrigger } from '../../shared/workflow'
 import { canonicalPath } from '../canonical-path'
 import { getDb } from '../db'
 import { workflowAutomation as table } from '../db/schema'
@@ -20,11 +20,9 @@ const TICK_MS = 15_000
 // could stop a schedule for years.
 const CLOCK_CORRECTION_MS = 60 * MINUTE_MS
 
-const eventSchema = z.discriminatedUnion('event', [
-  z.object({ event: z.literal('pullRequest.merged'), payload: mergedPullRequest }),
-  z.object({ event: z.literal('workItem.statusChanged'), payload: changedWorkItem }),
-])
-type Delivery = z.infer<typeof eventSchema>
+// Providers report changes once, so only recent occurrences can come again.
+const MAX_SEEN = 500
+
 type Schedule = Extract<WorkflowTrigger, { schedule: string }>
 
 interface Approval {
@@ -37,7 +35,7 @@ interface Approval {
   parentSessionId?: string
   /** The last minute whose schedules were considered. */
   cursor: number
-  /** The last state seen of each pull request and work item. */
+  /** Occurrences already handled, and the last state seen of each work item. Oldest first. */
   seen: Record<string, string>
   error?: string
 }
@@ -52,20 +50,37 @@ export function due(schedule: Schedule, cursor: number, now: number): number | u
   return nextOccurrence(schedule.schedule, schedule.tz, schedule.catchUp === 'skip' ? now - MINUTE_MS : cursor, now)
 }
 
+/** What tells one occurrence of an event from the next, as a key and value of `Approval.seen`. */
+function occurrence({ event, payload }: Delivery): [string, string] {
+  if (event === 'workItem.statusChanged') return [`jira:${payload.workItemId}`, payload.statusCategory]
+  const pr = `${payload.repo.toLowerCase()}#${payload.number}`
+  switch (event) {
+    // Approvals stored before the other events existed have this key.
+    case 'pullRequest.merged': return [`pr:${pr}`, 'merged']
+    case 'pullRequest.opened': return [`opened:${pr}`, 'seen']
+    case 'pullRequest.checksFailed': return [`checksFailed:${pr}@${payload.headSha.toLowerCase()}`, 'seen']
+    case 'pullRequest.reviewReceived': return [`reviewReceived:${pr}@${payload.reviewId ?? payload.headSha}`, 'seen']
+    case 'pullRequest.changesRequested': return [`changesRequested:${pr}@${payload.reviewId ?? payload.headSha}`, 'seen']
+  }
+}
+
 function matchingEvent(file: WorkflowFile, approval: Approval, delivery: Delivery): Delivery | undefined {
   const { event, payload } = delivery
-  const id = event === 'pullRequest.merged' ? `pr:${payload.repo.toLowerCase()}#${payload.number}` : `jira:${payload.workItemId}`
-  const status = event === 'pullRequest.merged' ? 'merged' : payload.statusCategory
+  const [id, status] = occurrence(delivery)
   if (approval.seen[id] === status) return undefined
-  // Also records states no trigger wants, so coming back to a wanted one counts as new.
-  approval.seen[id] = status
   const wanted = file.definition!.triggers.some((trigger) => 'event' in trigger && trigger.event === event
     && Object.entries(trigger.where ?? {}).every(([name, value]) => Reflect.get(payload, name) === value))
+  // A work item also records states no trigger wants, so coming back to a wanted one counts as new.
+  if (wanted || event === 'workItem.statusChanged') {
+    delete approval.seen[id]
+    approval.seen[id] = status
+    for (const oldest of Object.keys(approval.seen).slice(0, -MAX_SEEN)) delete approval.seen[oldest]
+  }
   return wanted ? delivery : undefined
 }
 
 async function concerns(path: string, delivery: Delivery): Promise<boolean> {
-  if (delivery.event === 'pullRequest.merged') {
+  if (delivery.event !== 'workItem.statusChanged') {
     const repo = delivery.payload.repo.toLowerCase()
     return recentProjectsStore.list().some((project) => project.path === path
       && project.remotes.some((remote) => remote.provider === 'github' && remote.repository?.toLowerCase() === repo))
@@ -148,7 +163,7 @@ export class WorkflowDispatcher {
   }
 
   async dispatch(event?: unknown, now = minute(Date.now()), generation = this.generation): Promise<void> {
-    const delivery = event === undefined ? undefined : eventSchema.parse(event)
+    const delivery = event === undefined ? undefined : providerDelivery.parse(event)
     const projects = getDb().selectDistinct({ path: table.projectPath }).from(table).all()
     for (const { path } of projects) {
       try {

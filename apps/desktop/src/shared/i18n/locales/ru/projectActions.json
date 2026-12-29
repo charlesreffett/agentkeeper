@@ -190,6 +190,8 @@
     "lastProblem": "Последний автоматический запуск не начался: {error}",
     "nextRun": "Следующий запуск: {time}",
     "approvedInputs": "Входные данные: {inputs}",
+    "precheck": "Перед автоматическим запуском: {action}. Если действие завершится ошибкой, запуск будет пропущен.",
+    "precheckStep": "Предварительная проверка",
     "scope": {
       "project": "Проект",
       "global": "Все проекты"
@@ -199,6 +201,10 @@
       "schedule": "Расписание {schedule} ({timeZone})",
       "runOnce": "восполняет один пропущенный запуск",
       "pullRequestMerged": "Когда запрос на слияние объединён",
+      "pullRequestOpened": "Когда открыт запрос на слияние",
+      "checksFailed": "Когда проверка запроса на слияние завершилась ошибкой",
+      "reviewReceived": "Когда запрос на слияние получил рецензию",
+      "changesRequested": "Когда рецензент запросил изменения",
       "workItemChanged": "Когда связанная задача Jira меняет статус",
       "where": "только если {conditions}"
     },
@@ -211,6 +217,10 @@
       "manual": "Ручной запуск",
       "schedule": "По расписанию на {time}",
       "pullRequest": "Запрос на слияние {repo}#{number} объединён",
+      "pullRequestOpened": "Запрос на слияние {repo}#{number} открыт",
+      "checksFailed": "Ошибка проверок в запросе на слияние {repo}#{number}",
+      "reviewReceived": "Получена рецензия на запрос на слияние {repo}#{number}",
+      "changesRequested": "Запрошены изменения в запросе на слияние {repo}#{number}",
       "workItem": "{id}: новый статус {status}"
     },
     "status": {

@@ -190,6 +190,8 @@
     "lastProblem": "Last automatic run did not start: {error}",
     "nextRun": "Next run: {time}",
     "approvedInputs": "Inputs: {inputs}",
+    "precheck": "Before an automatic run: {action}. If it fails, the run is skipped.",
+    "precheckStep": "Precheck",
     "scope": {
       "project": "Project",
       "global": "All projects"
@@ -199,6 +201,10 @@
       "schedule": "Schedule {schedule} ({timeZone})",
       "runOnce": "makes up one missed run",
       "pullRequestMerged": "When a pull request is merged",
+      "pullRequestOpened": "When a pull request is opened",
+      "checksFailed": "When a check of a pull request fails",
+      "reviewReceived": "When a pull request gets a review",
+      "changesRequested": "When a review requests changes",
       "workItemChanged": "When a linked Jira item changes status",
       "where": "only if {conditions}"
     },
@@ -211,6 +217,10 @@
       "manual": "Started by hand",
       "schedule": "Scheduled for {time}",
       "pullRequest": "Pull request {repo}#{number} merged",
+      "pullRequestOpened": "Pull request {repo}#{number} opened",
+      "checksFailed": "Checks failed on pull request {repo}#{number}",
+      "reviewReceived": "Review received on pull request {repo}#{number}",
+      "changesRequested": "Changes requested on pull request {repo}#{number}",
       "workItem": "{id} changed to {status}"
     },
     "status": {

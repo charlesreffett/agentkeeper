@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { WorkItemReference } from '@agentkeeper/sdk'
 import type { PluginRecord, PluginUpdateResult } from '../../shared/ipc-contract'
 import { RELAYED_PLUGIN_EVENTS, relayedPluginPayload } from '../../shared/plugin-messages'
+import { PROVIDER_EVENTS } from '../../shared/workflow'
 import { detectRemoteSources } from '../git'
 import { PluginEngine, type PluginInstallOptions } from '../plugin-engine'
 import { NodePluginSandbox } from '../plugin-node-sandbox'
@@ -43,7 +44,7 @@ const engine = new PluginEngine({
 })
 
 const logFailure = (error: unknown) => console.error('[plugins] event handling failed:', error)
-for (const name of ['pullRequest.merged', 'workItem.statusChanged'] as const) {
+for (const name of PROVIDER_EVENTS) {
   events.on(name, (event) => { void providerEvent(name, event).catch(logFailure) })
 }
 for (const event of RELAYED_PLUGIN_EVENTS) events.on(event, (payload) => { emit('plugin.event', { event, payload: relayedPluginPayload(event, payload) }) })

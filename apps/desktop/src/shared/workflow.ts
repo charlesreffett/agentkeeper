@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { parseCron } from './cron'
 import type { bindTranslate } from './i18n/messages'
+import { ACTION_ID_PATTERN } from './project-config'
 
 export const supportedWorkflowSteps = ['action', 'wait', 'agent', 'gate'] as const
 
@@ -10,17 +11,39 @@ const values = z.record(z.string(), z.unknown())
 const field = z.string().trim().min(1).max(299)
 
 /** What providers send. Every value comes from outside and is only ever compared or shown. */
-export const mergedPullRequest = z.object({
+export const pullRequestPayload = z.object({
   repo: field.regex(/^[\w.-]+\/[\w.-]+$/),
   number: z.number().int().positive(),
   headBranch: field,
   baseBranch: field,
   headSha: field.regex(/^[a-f0-9]{40,64}$/i),
 }).strict()
+/** `reviewId` is missing from GitHub plugins that predate it. */
+export const reviewedPullRequest = pullRequestPayload.extend({
+  reviewId: field.regex(/^[\w+/=-]+$/).optional(),
+}).strict()
 export const changedWorkItem = z.object({
   workItemId: field,
   statusCategory: z.enum(['todo', 'in-progress', 'done']),
 }).strict()
+
+const plainPullRequestEvents = ['pullRequest.merged', 'pullRequest.opened', 'pullRequest.checksFailed'] as const
+const reviewEvents = ['pullRequest.reviewReceived', 'pullRequest.changesRequested'] as const
+const pullRequestEvents = [...plainPullRequestEvents, ...reviewEvents] as const
+
+/** Provider events that runtimes receive, from plugins on either side. */
+export const PROVIDER_EVENTS = [...pullRequestEvents, 'workItem.statusChanged'] as const
+export type ProviderEvent = (typeof PROVIDER_EVENTS)[number]
+
+export const providerDelivery = z.discriminatedUnion('event', [
+  z.object({ event: z.enum(plainPullRequestEvents), payload: pullRequestPayload }),
+  z.object({ event: z.enum(reviewEvents), payload: reviewedPullRequest }),
+  z.object({ event: z.literal('workItem.statusChanged'), payload: changedWorkItem }),
+])
+export type ProviderDelivery = z.infer<typeof providerDelivery>
+
+/** Recorded beside the steps of a run. No step can have this ID. */
+export const PRECHECK_STEP_ID = '$precheck'
 
 export function createWorkflowDefinitionSchema(t: ReturnType<typeof bindTranslate>) {
   const workflowTriggerSchema = z.union([
@@ -38,7 +61,7 @@ export function createWorkflowDefinitionSchema(t: ReturnType<typeof bindTranslat
       }),
       catchUp: z.enum(['skip', 'runOnce']).default('skip'),
     }).strict(),
-    z.object({ event: z.literal('pullRequest.merged'), where: mergedPullRequest.partial().optional() }).strict(),
+    z.object({ event: z.enum(pullRequestEvents), where: pullRequestPayload.partial().optional() }).strict(),
     z.object({ event: z.literal('workItem.statusChanged'), where: changedWorkItem.partial().optional() }).strict(),
   ])
 
@@ -67,6 +90,7 @@ export function createWorkflowDefinitionSchema(t: ReturnType<typeof bindTranslat
       }).strict()),
       required: z.array(identifier).optional(),
     }).strict().optional(),
+    precheck: z.string().regex(ACTION_ID_PATTERN).optional(),
     steps: z.array(workflowStepSchema).min(1),
     allowOverlap: z.boolean().default(false),
   }).strict().superRefine((definition, context) => {

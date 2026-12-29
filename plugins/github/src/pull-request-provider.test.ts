@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import type { PluginContext } from '@agentkeeper/sdk'
 import { createPullRequestProvider } from './pull-request-provider.js'
+import { createPullRequestWatch, WATCH_INTERVAL_MS } from './pull-request-watch.js'
 import { configureGitHubApi } from './github-cli.js'
 
 const target = { repo: 'team/project', number: 4, headSha: 'a'.repeat(40) }
 const thread = { ...target, threadId: 'review' }
 const token = 'secret-token'
 
+const review = (id: string, state: string, submittedAt: string, login = 'alex') => ({ id, state, submittedAt, author: { login } })
+
 function fixture() {
   const check = { id: 'check', name: 'CI', conclusion: 'FAILURE', url: 'https://github.com/team/project/actions/runs/22/job/33' }
   const pr = {
     ...target, headBranch: 'fix', baseBranch: 'main', title: 'Fix', url: 'https://github.com/team/project/pull/4',
-    state: 'OPEN', reviewDecision: 'REVIEW_REQUIRED', reviews: { nodes: [{ id: 'initial' }] },
+    state: 'OPEN', reviewDecision: 'REVIEW_REQUIRED', author: { login: 'author' }, reviews: { nodes: [review('initial', 'COMMENTED', '2026-01-01T00:00:00Z')] },
     commits: { nodes: [{ commit: { oid: target.headSha, statusCheckRollup: { state: 'FAILURE', contexts: { pageInfo: { hasNextPage: false }, nodes: [
       check, { id: 'status', name: 'External', state: 'PENDING' },
     ] } } } }] },
@@ -22,13 +25,17 @@ function fixture() {
     }] },
   }
   const events: string[] = []
+  const payloads: Array<Record<string, unknown>> = []
+  const others: unknown[] = []
+  const latest = { number: target.number }
+  const github = { status: 200, headers: {} as Record<string, string>, requests: 0 }
   const writes: unknown[] = []
   const job = { head_sha: target.headSha, check_run_url: 'https://api.github.com/repos/team/project/check-runs/77' }
   const rows: unknown[] = []
   const ctx = {
     storage: { get: async () => undefined },
     secrets: { get: async () => token },
-    events: { emit: (name: string) => events.push(name) },
+    events: { emit: (name: string, payload: Record<string, unknown>) => { events.push(name); payloads.push(payload) } },
     fetch: async (url: string, init: RequestInit) => {
       assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + token)
       if (url.includes('/pulls?')) return Response.json(rows)
@@ -43,6 +50,11 @@ function fixture() {
       if (url.endsWith('/actions/jobs/33')) return Response.json(job)
       if (url.endsWith('/check-runs/77')) return Response.json({ node_id: 'check' })
       const body = JSON.parse(String(init.body))
+      if (url.endsWith('/graphql') && body.query.startsWith('query OpenPullRequests')) {
+        github.requests++
+        assert.deepEqual(body.variables, { owner: 'team', name: 'project' })
+        return Response.json({ data: { repository: { latest: { nodes: [latest] }, open: { nodes: [...others, pr] } } } }, github)
+      }
       if (url.endsWith('/graphql') && body.query.startsWith('query')) {
         assert.deepEqual(body.variables, { owner: 'team', name: 'project', number: 4 })
         return Response.json({ data: { repository: { nameWithOwner: target.repo, pullRequest: pr } } })
@@ -58,11 +70,11 @@ function fixture() {
     } },
   } as unknown as PluginContext
   configureGitHubApi(ctx.fetch, token)
-  const { provider } = createPullRequestProvider(ctx, repo => {
+  const { provider, poll } = createPullRequestProvider(ctx, repo => {
     assert.equal(repo, target.repo)
     return target.repo
   })
-  return { provider, pr, check, events, writes, job, rows, ctx }
+  return { provider, poll, pr, check, events, payloads, others, latest, github, writes, job, rows, ctx }
 }
 
 test('returns the pull request state for Inbox filtering', async () => {
@@ -89,15 +101,16 @@ test('maps checks, threads and emits only observed transitions', async () => {
   assert.deepEqual(events, [])
   page.hasNextPage = false
   pr.reviewDecision = 'APPROVED'
-  pr.reviews.nodes.push({ id: 'new' })
+  pr.reviews.nodes.push(review('new', 'APPROVED', '2026-01-02T00:00:00Z'))
   await provider.get(target)
   check.conclusion = 'FAILURE'
   pr.reviewDecision = 'CHANGES_REQUESTED'
+  pr.reviews.nodes.push(review('changes', 'CHANGES_REQUESTED', '2026-01-03T00:00:00Z'))
   await provider.get(target)
   pr.state = 'CLOSED'
   await provider.get(target)
   await provider.get(target)
-  assert.deepEqual(events, ['checksPassed', 'reviewReceived', 'approved', 'checksFailed', 'changesRequested', 'closed'].map(e => 'pullRequest.' + e))
+  assert.deepEqual(events, ['checksPassed', 'reviewReceived', 'approved', 'checksFailed', 'reviewReceived', 'changesRequested', 'closed'].map(e => 'pullRequest.' + e))
 })
 
 test('list primes quietly and reports new PRs once', async () => {
@@ -176,4 +189,119 @@ test('rejects malformed creation input before sending it', async () => {
     { title: ' ' }, { title: 'x'.repeat(257) }, { body: 'x'.repeat(65537) }, { body: undefined }, { draft: 'yes' },
   ]) await assert.rejects(provider.create!({ ...input, ...bad } as typeof input), JSON.stringify(bad))
   assert.deepEqual(writes, [])
+})
+
+const sent = (events: string[], payloads: Array<Record<string, unknown>>) =>
+  events.map((name, index) => [name.replace('pullRequest.', ''), payloads[index]?.reviewId ?? String(payloads[index]?.headSha).slice(0, 1)].join(' '))
+
+test('polling alone reports each failed commit and review once, together with renderer reads', async () => {
+  const { provider, poll, pr, check, events, payloads, github } = fixture()
+  await poll(target.repo)
+  await poll(target.repo)
+  assert.deepEqual(events, [], 'the first look only primes')
+  assert.equal(github.requests, 2, 'one request per round')
+
+  const commit = pr.commits.nodes[0]!.commit
+  pr.headSha = commit.oid = 'b'.repeat(40)
+  check.conclusion = 'SUCCESS'
+  await poll(target.repo)
+  assert.deepEqual(events, [], 'one check is still pending')
+  check.conclusion = 'FAILURE'
+  await provider.get({ ...target })
+  await poll(target.repo)
+  pr.headSha = commit.oid = 'c'.repeat(40)
+  pr.reviews.nodes.push(review('r1', 'COMMENTED', '2026-01-02T00:00:00Z'), review('r2', 'CHANGES_REQUESTED', '2026-01-02T00:00:00Z'))
+  await poll(target.repo)
+  await provider.get({ ...target })
+  assert.deepEqual(sent(events, payloads), ['checksFailed b', 'checksFailed c', 'reviewReceived r1', 'reviewReceived r2', 'changesRequested r2'])
+})
+
+test('does not report reviews of the author, or older ones that a dismissal brings back', async () => {
+  const { poll, pr, events } = fixture()
+  await poll(target.repo)
+  pr.reviews.nodes = [review('older', 'CHANGES_REQUESTED', '2025-01-01T00:00:00Z')]
+  await poll(target.repo)
+  pr.reviews.nodes.push(review('own', 'COMMENTED', '2026-01-02T00:00:00Z', 'author'))
+  await poll(target.repo)
+  assert.deepEqual(events, [])
+})
+
+test('reports a pull request opened between rounds with what already happened to it', async () => {
+  const { provider, poll, pr, others, latest, rows, events, payloads } = fixture()
+  await poll(target.repo)
+  const added = (number: number) => {
+    latest.number = number
+    others.unshift({ ...structuredClone(pr), number, headBranch: 'new' })
+  }
+  added(5)
+  await poll(target.repo)
+  // The renderer lists the next one first, which must not hide its failed check.
+  added(6)
+  rows.push({ number: 6, head: { sha: target.headSha, ref: 'new' }, base: { ref: 'main' } })
+  await provider.list(target)
+  await poll(target.repo)
+  assert.deepEqual(events.map((name, index) => `${name} ${payloads[index]?.number}`), [
+    'pullRequest.opened 5', 'pullRequest.checksFailed 5', 'pullRequest.reviewReceived 5',
+    'pullRequest.opened 6', 'pullRequest.checksFailed 6', 'pullRequest.reviewReceived 6',
+  ])
+})
+
+test('a new pull request keeps its events when its commit is not there yet', async () => {
+  const { poll, pr, others, latest, events } = fixture()
+  await poll(target.repo)
+  const fresh = { ...structuredClone(pr), number: 5 }
+  fresh.commits.nodes[0]!.commit.oid = 'f'.repeat(40)
+  others.push(fresh)
+  latest.number = 5
+  await poll(target.repo)
+  assert.deepEqual(events, ['pullRequest.opened'])
+  fresh.commits.nodes[0]!.commit.oid = fresh.headSha
+  await poll(target.repo)
+  assert.deepEqual(events.slice(0, 2), ['pullRequest.opened', 'pullRequest.checksFailed'])
+})
+
+test('an older pull request that is updated again is not a new one', async () => {
+  const { poll, pr, others, latest, events } = fixture()
+  latest.number = 90
+  await poll(target.repo)
+  others.push({ ...structuredClone(pr), number: 80 })
+  await poll(target.repo)
+  assert.deepEqual(events, [])
+})
+
+test('a failing repository backs off without holding up the others', async () => {
+  let now = Date.parse('2026-01-01T00:00:00Z')
+  const clock = mock.method(Date, 'now', () => now)
+  try {
+    const { poll, github } = fixture()
+    const polled: string[] = []
+    const errors: string[] = []
+    let healthy = false
+    const watch = createPullRequestWatch(async (repo) => {
+      polled.push(repo)
+      if (repo === 'team/limited') return poll(target.repo)
+      if (repo === 'team/broken' && !healthy) throw new Error('down')
+    }, (repo) => errors.push(repo))
+    const round = async () => {
+      polled.length = 0
+      await watch.run(['team/limited', 'team/broken', 'team/fine'])
+      now += WATCH_INTERVAL_MS
+      return polled.map(repo => repo.replace('team/', '')).join(' ')
+    }
+    github.status = 403
+    github.headers = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(now / 1000 + 22 * 60) }
+    assert.equal(await round(), 'limited broken fine')
+    github.status = 200
+    assert.equal(await round(), 'broken fine')
+    assert.equal(await round(), 'fine')
+    healthy = true
+    assert.equal(await round(), 'broken fine')
+    assert.equal(await round(), 'broken fine')
+    assert.equal(await round(), 'limited broken fine', 'after the time GitHub gave')
+    assert.deepEqual(errors, ['team/limited', 'team/broken', 'team/broken'])
+    watch.reset()
+    assert.equal(await round(), 'limited broken fine')
+  } finally {
+    clock.mock.restore()
+  }
 })

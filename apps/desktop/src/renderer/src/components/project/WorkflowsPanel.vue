@@ -119,6 +119,7 @@ const answerOffer = (keepRunning: boolean) => attempt(() => answer(keepRunning))
           <ul class="text-xs text-muted-foreground">
             <li v-for="(trigger, index) in file.triggers" :key="index">{{ triggerText(trigger) }}</li>
           </ul>
+          <p v-if="file.precheck" class="break-words text-xs text-muted-foreground">{{ t('projectActions.workflows.precheck', { action: file.precheck }) }}</p>
           <p v-for="issue in file.errors" :key="issue" class="break-words text-xs text-destructive">{{ issue }}</p>
           <template v-if="approvals.get(file.id)">
             <p v-if="!approvals.get(file.id)!.active" class="text-xs text-warning">{{ t('projectActions.workflows.pausedHint') }}</p>
@@ -160,10 +161,10 @@ const answerOffer = (keepRunning: boolean) => attempt(() => answer(keepRunning))
         <RouterLink v-if="run.planId" :to="`/planner/${encodeURIComponent(run.planId)}`" class="break-all font-mono text-xs underline">{{ run.planId }}</RouterLink>
         <Button v-if="['queued', 'running', 'waiting'].includes(run.status)" size="sm" variant="outline" class="mt-2 block" @click="attempt(() => cancel.mutateAsync(run.id))">{{ t('common.action.cancel') }}</Button>
         <div v-for="step in run.steps" :key="`${step.stepId}:${step.attempt}`" class="mt-2 border-t pt-2">
-          <p>{{ step.stepId }} · {{ workflowStatusText(step.status) }}</p>
+          <p>{{ step.precheck ? t('projectActions.workflows.precheckStep') : step.stepId }} · {{ workflowStatusText(step.status) }}</p>
           <RouterLink v-if="output(step.output).sessionId" :to="`/sessions/${encodeURIComponent(`${runtimeOf(run.id)}~${output(step.output).sessionId}`)}`" class="block break-all font-mono text-xs underline">{{ output(step.output).sessionId }}</RouterLink>
           <button v-if="output(step.output).actionRunId" class="font-mono text-xs underline" @click="showReceipt(step.output)">{{ output(step.output).actionRunId }}</button>
-          <pre class="whitespace-pre-wrap break-all text-xs">{{ step.gate && step.status === 'waiting' ? output(step.output).prompt : step.output || step.error }}</pre>
+          <pre class="whitespace-pre-wrap break-all text-xs">{{ step.gate && step.status === 'waiting' ? output(step.output).prompt : step.precheck ? step.error : step.output || step.error }}</pre>
           <div v-if="step.gate && step.status === 'waiting' && run.status === 'waiting'" class="mt-2 flex gap-2">
             <Button size="sm" :disabled="decide.isPending.value" @click="decideGate(run.id, step.stepId, step.attempt, true)">{{ t('projectActions.workflows.approve') }}</Button>
             <Button size="sm" variant="outline" :disabled="decide.isPending.value" @click="decideGate(run.id, step.stepId, step.attempt, false)">{{ t('projectActions.workflows.reject') }}</Button>

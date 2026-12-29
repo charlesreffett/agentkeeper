@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { getRawSqlite, initDb } from '../db'
+import { normalizePluginEmittedEvent } from '../plugin-event-policy'
 import { approvals, configureAutomation, due, WorkflowDispatcher } from './automation'
 import { parseWorkflow } from './definitions'
 import { WorkflowEngine } from './engine'
@@ -68,7 +69,7 @@ it('explains invalid triggers', () => {
   expect(errors('0 9 * * 1-5', '0 24 * * *')).toMatch(/^triggers\.0\.schedule: Invalid schedule/)
   expect(errors('America/New_York', 'Bad/Zone')).toMatch(/^triggers\.0\.tz: /)
   expect(errors('statusCategory: done', 'statusCategory: bogus')).toMatch(/^triggers\.2\.where\.statusCategory: /)
-  expect(errors('event: pullRequest.merged', 'event: pullRequest.opened')).toMatch(/^triggers\.1: /)
+  expect(errors('event: pullRequest.merged', 'event: pullRequest.closed')).toMatch(/^triggers\.1: /)
 })
 
 it('rejects invalid zones, fields and category values', () => {
@@ -136,6 +137,77 @@ it('scopes and filters real event shapes, deduplicates, observes Jira re-entry a
   await dispatcher.dispatch({ ...merge, payload: { ...merge.payload, number: 25 } })
   expect(approvals(project).size).toBe(0)
   expect(engine.list(project)).toHaveLength(count + 3)
+})
+
+describe('pull request events', () => {
+  const events = ['pullRequest.merged', 'pullRequest.opened', 'pullRequest.checksFailed', 'pullRequest.reviewReceived', 'pullRequest.changesRequested']
+  const text = source.replace(/triggers:[\s\S]*inputs:/, `triggers:\n${events.map(event => `  - event: ${event}\n    where: {baseBranch: main}\n`).join('')}inputs:`)
+  let project: string
+  let before: Set<string>
+  /** As a plugin sends it, through the check of the host. A new dispatcher each time stands for a restart. */
+  const send = (name: string, payload: Record<string, unknown> = {}) => new WorkflowDispatcher(engine).dispatch(
+    normalizePluginEmittedEvent('github', `pullRequest.${name}`, { repo: 'acme/one', number: 50, headSha: 'a'.repeat(40), headBranch: 'fix', baseBranch: 'main', ...payload }))
+  const started = () => engine.list(project).filter(run => !before.has(run.id)).map(run => JSON.parse(run.trigger).event.replace('pullRequest.', '')).sort()
+
+  beforeEach(async () => {
+    project = projects[0]!.path
+    await fs.writeFile(filename(project), text)
+    await configureAutomation(project, 'test', { ...options, hash: parseWorkflow(text, meta).hash })
+    before = new Set(engine.list(project).map(run => run.id))
+  })
+  afterEach(async () => {
+    await configureAutomation(project, 'test', null)
+    await fs.writeFile(filename(project), source)
+  })
+
+  it('starts one run for each failed commit, also after a restart', async () => {
+    await send('checksFailed')
+    await Promise.all([send('checksFailed'), send('checksFailed', { repo: 'Acme/One' })])
+    expect(started()).toEqual(['checksFailed'])
+    await send('checksFailed', { headSha: 'b'.repeat(40) })
+    await send('checksFailed')
+    expect(started()).toEqual(['checksFailed', 'checksFailed'])
+    await send('checksFailed', { headSha: 'c'.repeat(40), baseBranch: 'dev' })
+    await send('checksFailed', { headSha: 'c'.repeat(40), repo: 'acme/two' })
+    expect(started()).toHaveLength(2)
+  })
+
+  it('keeps the events of one pull request apart, and each review', async () => {
+    for (const name of ['opened', 'checksFailed', 'merged']) { await send(name); await send(name, { headSha: name === 'checksFailed' ? 'a'.repeat(40) : 'd'.repeat(40) }) }
+    for (const reviewId of ['R_1', 'R_1', 'R_2']) await send('reviewReceived', { reviewId })
+    await send('changesRequested', { reviewId: 'R_2' })
+    await send('checksFailed')
+    expect(started()).toEqual(['changesRequested', 'checksFailed', 'merged', 'opened', 'reviewReceived', 'reviewReceived'])
+    // From a plugin that does not name the review.
+    await send('reviewReceived')
+    await send('reviewReceived')
+    expect(started()).toHaveLength(7)
+  })
+
+  it('keeps what an approval from an earlier version has seen, and stays bounded', async () => {
+    const state = { ...approvals(project).get('test')!, seen: { 'pr:acme/one#50': 'merged', 'jira:ABC-2': 'done' } as Record<string, string> }
+    const store = () => getRawSqlite().prepare('UPDATE workflow_automation SET state = ? WHERE project_path = ?').run(JSON.stringify(state), project)
+    store()
+    await send('merged')
+    expect(started()).toEqual([])
+    for (let index = 0; index < 600; index++) state.seen[`checksFailed:acme/one#${index}@x`] = 'seen'
+    store()
+    await send('checksFailed')
+    const { seen } = approvals(project).get('test')!
+    expect(Object.keys(seen)).toHaveLength(500)
+    expect(Object.keys(seen).at(-1)).toBe(`checksFailed:acme/one#50@${'a'.repeat(40)}`)
+    await send('checksFailed')
+    expect(started()).toEqual(['checksFailed'])
+  })
+
+  it('rejects values that are not what the event promises', async () => {
+    const payload = { repo: 'acme/one', number: 50, headSha: 'a'.repeat(40), headBranch: 'fix', baseBranch: 'main' }
+    for (const bad of [{ headSha: 'main; rm -rf /' }, { reviewId: '$(id)' }, { extra: 'x' }, { number: '50' }]) {
+      await expect(dispatcher.dispatch({ event: 'pullRequest.reviewReceived', payload: { ...payload, ...bad } })).rejects.toThrow()
+    }
+    await expect(dispatcher.dispatch({ event: 'pullRequest.closed', payload })).rejects.toThrow()
+    expect(started()).toEqual([])
+  })
 })
 
 it('retains the gate and overlap policy for event runs', async () => {

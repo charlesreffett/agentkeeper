@@ -190,6 +190,8 @@
     "lastProblem": "Останній автоматичний запуск не почався: {error}",
     "nextRun": "Наступний запуск: {time}",
     "approvedInputs": "Вхідні дані: {inputs}",
+    "precheck": "Перед автоматичним запуском: {action}. Якщо дія завершиться помилкою, запуск буде пропущено.",
+    "precheckStep": "Попередня перевірка",
     "scope": {
       "project": "Проєкт",
       "global": "Усі проєкти"
@@ -199,6 +201,10 @@
       "schedule": "Розклад {schedule} ({timeZone})",
       "runOnce": "надолужує один пропущений запуск",
       "pullRequestMerged": "Коли запит на злиття об’єднано",
+      "pullRequestOpened": "Коли відкрито запит на злиття",
+      "checksFailed": "Коли перевірка запиту на злиття завершилася помилкою",
+      "reviewReceived": "Коли запит на злиття отримав рецензію",
+      "changesRequested": "Коли рецензент запросив зміни",
       "workItemChanged": "Коли пов’язане завдання Jira змінює статус",
       "where": "лише якщо {conditions}"
     },
@@ -211,6 +217,10 @@
       "manual": "Ручний запуск",
       "schedule": "За розкладом на {time}",
       "pullRequest": "Запит на злиття {repo}#{number} об’єднано",
+      "pullRequestOpened": "Запит на злиття {repo}#{number} відкрито",
+      "checksFailed": "Помилка перевірок у запиті на злиття {repo}#{number}",
+      "reviewReceived": "Отримано рецензію на запит на злиття {repo}#{number}",
+      "changesRequested": "Запрошено зміни в запиті на злиття {repo}#{number}",
       "workItem": "{id}: новий статус {status}"
     },
     "status": {
