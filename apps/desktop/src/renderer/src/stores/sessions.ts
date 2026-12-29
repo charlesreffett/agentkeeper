@@ -27,6 +27,7 @@ import { hasSuccessfulFileEdit } from '@/lib/successfulFileEdit'
 import { harnessStreamToTranscriptEvent, mergeThinkingChunk, sdkMessageToTranscriptEvent, stampCompletion } from '@/lib/sdk-normalize'
 import { playNotificationSound } from '@/lib/notificationSound'
 import { createSessionAlerts } from '@/lib/sessionAlerts'
+import { isQuestionTool } from '@shared/question-tools'
 import { isMuted, needsAttention, type NotificationReason } from '@shared/notifications'
 import { queryClient } from '@/lib/queryClient'
 import { queryKeys } from '@/lib/queryKeys'
@@ -64,6 +65,8 @@ export interface LiveSession extends Session {
   error: string | null
   agencyPrompt: string | null
   interruptedAt: number | null
+  /** A question tool holds the turn open. The status stays `running`, so the turn can still be stopped. */
+  awaitsAnswer?: boolean
   currentTurnStartedAt: number | null
   currentTurnEndedAt: number | null
   isDraft: boolean
@@ -327,7 +330,13 @@ export const useSessionStore = defineStore('sessions', () => {
       const s = sessions[id]
       return s ? { status: s.status, limited: usageLimitHoldsFor(id).length > 0, agency: s.agents.length > 1, lastUserMessageAt: s.lastUserMessageAt } : null
     },
-    listApprovals: async (id) => (await window.agentkeeper.approvals.list(runtimeOf(id), { sessionLocalId: id })).map((approval) => approval.id),
+    listApprovals: async (id) => (await window.agentkeeper.approvals.list(runtimeOf(id), { sessionLocalId: id })).map(({ id, request }) => ({
+      id, questionId: isQuestionTool(request.toolName) && !request.subagent ? request.id : null,
+    })),
+    waiting(id, on) {
+      const s = sessions[id]
+      if (s) s.awaitsAnswer = on
+    },
     deliver(id, reason) {
       const s = sessions[id]
       if (s) void notifySession(s, notificationTitle(s), reason)
@@ -1339,6 +1348,16 @@ export const useSessionStore = defineStore('sessions', () => {
   const latestSuccessfulEdit = ref<{ id: string; live: boolean }>()
   const latestSubagentLaunch = ref<{ sessionId: string }>()
 
+  function followQuestions(s: LiveSession, event: TranscriptEvent, synthetic = false) {
+    if (event.kind === 'user' && !synthetic && !event.content.some((block) => block.type === 'tool_result')) alerts.replied(s.localId)
+    // Anything that arrives while the session is not working is history.
+    if (s.status !== 'running' && s.status !== 'starting' && s.status !== 'blocked') return
+    for (const block of event.content) {
+      if (block.type === 'tool_use' && isQuestionTool(block.name)) alerts.question(s.localId, block.id)
+      else if (block.type === 'tool_result') alerts.returned(s.localId, block.tool_use_id)
+    }
+  }
+
   function reportFileEdit(id: string, event: TranscriptEvent, earlier: readonly TranscriptEvent[]) {
     if (hasSuccessfulFileEdit(event, earlier)) latestSuccessfulEdit.value = { id, live: true }
   }
@@ -1387,7 +1406,10 @@ export const useSessionStore = defineStore('sessions', () => {
           agentEvts.push(providerEvent)
           s.events.push(providerEvent)
         }
-        if (mainAgent && typeof raw['parent_tool_use_id'] !== 'string') reportFileEdit(sessionId, providerEvent, agentEvts)
+        if (mainAgent && typeof raw['parent_tool_use_id'] !== 'string') {
+          reportFileEdit(sessionId, providerEvent, agentEvts)
+          followQuestions(s, providerEvent)
+        }
         s.lastActivityAt = Date.now()
         return
       }
@@ -1528,6 +1550,7 @@ export const useSessionStore = defineStore('sessions', () => {
     if (s) {
       if (!s.agentEvents[agentKey]) s.agentEvents[agentKey] = []
       const agentEvts = s.agentEvents[agentKey]!
+      if (mainAgent && !evt.isSidechain) followQuestions(s, evt, raw['isSynthetic'] === true)
 
       // If the initial broadcast arrived after promoteDraft's IPC promise, swap
       // it for the local fallback instead of rendering the opening prompt twice.
@@ -1590,13 +1613,6 @@ export const useSessionStore = defineStore('sessions', () => {
       }
       s.lastActivityAt = Date.now()
       if (newSubagent) latestSubagentLaunch.value = { sessionId }
-      if (evt.role === 'assistant') {
-        for (const block of evt.content) {
-          if (block.type !== 'tool_use' || block.name.toLowerCase().replace(/[_-]/g, '') !== 'askuser') continue
-          s.status = 'blocked'
-          alerts.question(s.localId, block.id)
-        }
-      }
     } else {
       const events = ensureBuffer(sessionId).events
       if (mainAgent && evt.content.some(block => block.type === 'tool_result')) {
@@ -1662,6 +1678,10 @@ export const useSessionStore = defineStore('sessions', () => {
     }
     const s = sessions[update.sessionId]
     if (s) {
+      const entry = s.agents.find(agent => agent.isEntryPoint)
+      if (update.status != null && update.status !== 'running' && (!update.agentLocalId || !entry || update.agentLocalId === entry.localId)) {
+        alerts.release(s.localId)
+      }
       const prevStatus = s.status
       if (update.target) {
         const { harnessId, model, effort, permissionMode, sdkSessionId, transcriptHistory } = update.target

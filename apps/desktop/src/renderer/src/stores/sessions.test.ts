@@ -150,21 +150,97 @@ describe('session alerts', () => {
     status({ status: 'error' })
     status({ agentLocalId: id, usageLimit: { sessionId: id, agentLocalId: id } })
     await settle()
+    known.approvals = { list: async () => [{ id: 'a', request: { id: 'c', toolName: 'Bash' } }] }
     listeners.get('approvals.onChanged')!({ sessionLocalId: id, approvalId: 'a', status: 'pending' })
     await settle()
+    delete known.approvals
     expect(trigger.mock.calls.map((call) => (call as unknown[])[2])).toEqual(['limit', 'approval'])
   })
 
-  it('alerts once for a question tool and the blocked status after it', async () => {
-    const { id, status } = running()
-    listeners.get('sessions.onEvent')!({
-      sessionId: id, message: { type: 'assistant', uuid: 'e', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tool', name: 'ask_user', input: {} }] } },
+  describe('question tools', () => {
+    const reasons = () => trigger.mock.calls.map((call) => (call as unknown[])[2])
+    const send = (id: string, message: object, more: object = {}) => listeners.get('sessions.onEvent')!({ sessionId: id, message, ...more })
+    const say = (type: string, content: object[], more: object = {}) => ({ type, uuid: crypto.randomUUID(), message: { role: type, content }, ...more })
+    const call = (name = 'question') => ({ type: 'tool_use', id: 'q', name, input: {} })
+    const result = { type: 'tool_result', tool_use_id: 'q', content: '' }
+
+    it('alerts while an OpenCode question waits, and marks the session until the answer', async () => {
+      const { id, status } = running()
+      const session = useSessionStore().sessions[id]!
+      send(id, say('assistant', [call()], { uuid: 'part' }))
+      send(id, say('assistant', [call()], { uuid: 'part' }))
+      expect(session.awaitsAnswer).toBeFalsy()
+      await settle()
+      expect([reasons(), session.awaitsAnswer, session.status]).toEqual([['question'], true, 'running'])
+      send(id, say('user', [result]))
+      expect(session.awaitsAnswer).toBe(false)
+      status({ status: 'idle' })
+      await settle()
+      expect(reasons()).toEqual(['question', 'finished'])
     })
-    status({ status: 'running' })
-    await settle()
-    status({ status: 'blocked' })
-    await settle()
-    expect(trigger.mock.calls.map((call) => (call as unknown[])[2])).toEqual(['question'])
+
+    it('waits no more when a waiting turn is stopped', async () => {
+      const { id, status } = running()
+      send(id, say('assistant', [call()]))
+      await settle()
+      status({ status: 'idle' })
+      expect(useSessionStore().sessions[id]!.awaitsAnswer).toBe(false)
+    })
+
+    it('names the end of a Claude turn whose question got no answer', async () => {
+      const { id, status } = running()
+      send(id, say('assistant', [call('AskUserQuestion')]))
+      send(id, say('user', [{ ...result, is_error: true }]))
+      send(id, say('assistant', [{ type: 'text', text: 'Which one?' }]))
+      await settle()
+      expect(reasons()).toEqual([])
+      status({ status: 'idle' })
+      await settle()
+      expect(reasons()).toEqual(['question'])
+    })
+
+    it('names the end of a Codex turn that asked and went on, unless the user replied', async () => {
+      const { id, status } = running()
+      const item = (more: object) => ({ type: 'stream_event', provider: 'codex', event: { type: 'item.completed', item: more } })
+      for (const reply of [false, true]) {
+        status({ status: 'running' })
+        send(id, item({ id: 'item_1', type: 'tool_call', tool: 'request_user_input_async' }))
+        await settle()
+        send(id, item({ id: 'item_2', type: 'command_execution', command: 'ls', exit_code: 0 }))
+        if (reply) send(id, say('user', [{ type: 'text', text: 'B' }]))
+        await settle()
+        expect(reasons()).toEqual(reply ? ['question'] : [])
+        status({ status: 'idle' })
+        await settle()
+        if (!reply) send(id, say('user', [{ type: 'text', text: 'next' }]))
+      }
+      expect(reasons()).toEqual(['question', 'finished'])
+    })
+
+    it('ignores subagents, other agents and history', async () => {
+      const { id, status } = running()
+      send(id, say('assistant', [call()], { parent_tool_use_id: 'task' }))
+      send(id, say('assistant', [call()]), { agentLocalId: 'worker', isEntryPoint: false })
+      await settle()
+      status({ status: 'idle' })
+      await settle()
+      send(id, say('assistant', [call()]))
+      await settle()
+      expect(reasons()).toEqual(['finished'])
+    })
+
+    it('calls the approval behind AskUserQuestion a question, and a subagent\'s an approval', async () => {
+      const { id } = running()
+      await settle()
+      const request = { id: 'q', toolName: 'AskUserQuestion' }
+      for (const [approvalId, subagent] of [['a', undefined], ['b', 'explorer']]) {
+        known.approvals = { list: async () => [{ id: approvalId, request: { ...request, subagent } }] }
+        listeners.get('approvals.onChanged')!({ sessionLocalId: id, approvalId, status: 'pending' })
+        await settle()
+      }
+      delete known.approvals
+      expect(reasons()).toEqual(['question', 'approval'])
+    })
   })
 
   it('does not call a reopened session finished', async () => {

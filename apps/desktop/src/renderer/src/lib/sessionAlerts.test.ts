@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ALERT_SETTLE_MS, createSessionAlerts, type AlertSession } from './sessionAlerts'
+import { ALERT_SETTLE_MS, createSessionAlerts, type AlertApproval, type AlertSession } from './sessionAlerts'
 
 const ID = 'local~s'
 let session: AlertSession | null
-let listed: string[]
+let listed: AlertApproval[]
+let waiting: ReturnType<typeof vi.fn>
 let deliver: ReturnType<typeof vi.fn>
 let listApprovals: ReturnType<typeof vi.fn>
 let alerts: ReturnType<typeof createSessionAlerts>
@@ -13,8 +14,9 @@ beforeEach(() => {
   session = { status: 'running', limited: false, agency: false, lastUserMessageAt: 1 }
   listed = []
   deliver = vi.fn()
+  waiting = vi.fn()
   listApprovals = vi.fn(async () => listed)
-  alerts = createSessionAlerts({ session: () => session, listApprovals: listApprovals as never, deliver: deliver as never })
+  alerts = createSessionAlerts({ session: () => session, listApprovals: listApprovals as never, deliver: deliver as never, waiting: waiting as never })
 })
 afterEach(() => { vi.useRealTimers() })
 
@@ -24,8 +26,8 @@ function change(status: AlertSession['status'], kind: 'finished' | 'failed' | 'b
   session!.status = status
   alerts.status(ID, kind)
 }
-function ask(id: string) {
-  listed.push(id)
+function ask(id: string, questionId: string | null = null) {
+  listed.push({ id, questionId })
   alerts.approval(ID, id, true)
 }
 
@@ -71,7 +73,7 @@ describe('reason', () => {
   })
 
   it('finds an approval this window got no event for', async () => {
-    listed = ['a']
+    listed = [{ id: 'a', questionId: null }]
     change('blocked', 'blocked')
     await settle()
     expect(reasons()).toEqual(['approval'])
@@ -131,5 +133,97 @@ describe('one alert per event', () => {
     alerts.forget(ID)
     await settle()
     expect(reasons()).toEqual([])
+  })
+})
+
+describe('question tools', () => {
+  const end = async () => { change('idle', 'finished'); await settle() }
+
+  it('alerts when the turn waits for the answer, then reports the end as usual', async () => {
+    alerts.question(ID, 'q')
+    await settle()
+    expect(reasons()).toEqual(['question'])
+    expect(waiting.mock.calls).toEqual([[ID, true]])
+    alerts.returned(ID, 'q')
+    expect(waiting.mock.calls.at(-1)).toEqual([ID, false])
+    await end()
+    expect(reasons()).toEqual(['question', 'finished'])
+  })
+
+  it('stops waiting when the turn is stopped', async () => {
+    alerts.question(ID, 'q')
+    await settle()
+    alerts.release(ID)
+    alerts.release(ID)
+    expect(waiting.mock.calls).toEqual([[ID, true], [ID, false]])
+  })
+
+  it('stops waiting when the user writes instead of answering', async () => {
+    alerts.question(ID, 'q')
+    await settle()
+    session!.lastUserMessageAt = 2
+    alerts.returned(ID, 'q')
+    expect(waiting.mock.calls.at(-1)).toEqual([ID, false])
+  })
+
+  it('names the end of the turn after a tool that returned at once', async () => {
+    alerts.question(ID, 'q')
+    alerts.returned(ID, 'q')
+    await end()
+    await end()
+    expect(reasons()).toEqual(['question', 'finished'])
+    expect(waiting).not.toHaveBeenCalled()
+  })
+
+  it('stays silent while the agent carries on, and asks once at the end', async () => {
+    alerts.question(ID, 'q')
+    alerts.returned(ID, 'q')
+    await settle()
+    alerts.returned(ID, 'other work')
+    await settle()
+    expect(reasons()).toEqual([])
+    await end()
+    expect(reasons()).toEqual(['question'])
+  })
+
+  it.each(['here', 'on another device'])('drops a question answered %s', async (where) => {
+    alerts.question(ID, 'q')
+    alerts.returned(ID, 'q')
+    if (where === 'here') session!.lastUserMessageAt = 2
+    else alerts.replied(ID)
+    await end()
+    expect(reasons()).toEqual(['finished'])
+  })
+
+  it('reports the failure of a turn that asked, and not the question later', async () => {
+    alerts.question(ID, 'q')
+    alerts.returned(ID, 'q')
+    change('error', 'failed')
+    await settle()
+    session!.status = 'running'
+    await end()
+    expect(reasons()).toEqual(['failed', 'finished'])
+  })
+
+  it.each(['call first', 'approval first', 'approval later'])('calls an approval for a question a question, once: %s', async (order) => {
+    if (order !== 'approval first') alerts.question(ID, 'q')
+    if (order === 'approval later') await settle()
+    ask('a', 'q')
+    await settle()
+    alerts.question(ID, 'q')
+    await settle()
+    expect(reasons()).toEqual(['question'])
+    listed = []
+    alerts.approval(ID, 'a', false)
+    alerts.returned(ID, 'q')
+    await end()
+    expect(reasons()).toEqual(['question', 'finished'])
+  })
+
+  it('still calls an ordinary approval an approval', async () => {
+    ask('a', 'q')
+    ask('b')
+    await settle()
+    expect(reasons()).toEqual(['approval'])
   })
 })

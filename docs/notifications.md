@@ -13,7 +13,7 @@ is more than one.
 | `finished` | Session finished | A running session became idle or completed |
 | `failed` | Session failed | It stopped with an error |
 | `limit` | Usage limit reached | The error is a plan limit, and the session is on hold |
-| `question` | Question for you | The agent called an ask-user tool, or is blocked with no approval pending |
+| `question` | Question for you | The agent asked with a question tool and waits, or its turn ended without an answer from you |
 | `approval` | Approval needed | An approval is waiting |
 
 **Only notify when attention is needed** drops `finished` and keeps the rest.
@@ -22,10 +22,36 @@ that sends alerts.
 
 One event reaches the window as several messages in no fixed order, so
 `renderer/src/lib/sessionAlerts.ts` waits 300 ms and then picks one reason. That
-also merges a question with the blocked status after it, and drops an alert when
-the session has already gone on or the approval was answered. Pending approvals
+also drops an alert when the session has already gone on or the approval was
+answered. Pending approvals
 come from the runtime's approval list, not from the status. Agents of an agency
 that wait for each other do not alert.
+
+### Questions
+
+`shared/question-tools.ts` lists the tool names. Harnesses differ in what happens
+after the call:
+
+| Harness | After the call | Alert |
+| --- | --- | --- |
+| OpenCode `question` | The turn waits | When asked. AgentKeeper cannot answer it yet: stop the turn and write instead |
+| Claude Code `AskUserQuestion`, in modes that ask | The turn waits for an approval | When asked, as `question` instead of `approval` |
+| Claude Code `AskUserQuestion`, full access | Not offered; a call fails at once | At the end of the turn |
+| Codex `request_user_input_async` | Returns at once and the agent goes on | At the end of the turn |
+| Codex `request_user_input` | Fails at once in Codex's default mode | At the end of the turn, with `codex exec` only |
+
+A tool that returns at once causes no alert while the agent goes on. If the turn
+ends and you have not written since, the alert is `question` instead of
+`finished`. Each question alerts once. Questions of subagents and replayed
+history do not count.
+
+While a turn waits, the session is under *Needs you* in the Inbox, and its status
+stays `running` so that it can be stopped.
+
+Not covered: a question written as plain text ends as `finished`. Cursor and Grok
+ask through their own protocol requests, which AgentKeeper does not answer; they
+alert only if the harness also reports a tool call with one of the known names. What
+Copilot does after `ask_user` has not been tested.
 
 Waiting workflow steps and pull request feedback appear in the Inbox but do not
 alert.

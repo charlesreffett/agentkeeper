@@ -34,6 +34,11 @@ describe('attention inbox', () => {
     expect(items[1]).toMatchObject({ detail: 'lead · Designer', reason: 'blocked' })
   })
 
+  it('lists a running session that waits for an answer', () => {
+    const items = attentionItems([session('asks', 'running', { awaitsAnswer: true }), session('busy', 'running')], [], [], new Map())
+    expect(items).toMatchObject([{ sessionId: 'asks', section: 'attention', reason: 'blocked' }])
+  })
+
   it('orders by urgency then recency and ignores history and sessions without a finished turn', () => {
     const items = attentionItems([
       session('done', 'completed'), session('answer', 'idle'), session('issue', 'error'),

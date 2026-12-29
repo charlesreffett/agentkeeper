@@ -76,8 +76,31 @@ async function checkAlerts(app, page, folder) {
   assert.deepEqual(await alertFor(status('idle')), ['Session finished: Alert fixture'])
   assert.deepEqual(await alertFor(status('running'), status('error')), ['Session failed: Alert fixture'])
   if (badged) await until(badge, 2, 'badge follows a new error')
-  assert.deepEqual(await alertFor(status('running'), ['approvals:changed', { approvalId: 'local~a', status: 'pending' }]), ['Approval needed: Alert fixture'])
-  await send(['approvals:changed', { approvalId: 'local~a', status: 'allowed' }])
+  // The window reads what is pending from the runtime, which has no approval for this fixture.
+  const pendingFor = toolName => app.evaluate(({ ipcMain }, { id, toolName }) => {
+    globalThis.listApprovals ??= ipcMain._invokeHandlers.get('approvals:list')
+    ipcMain.removeHandler('approvals:list')
+    ipcMain.handle('approvals:list', toolName
+      ? () => [{ id: 'local~' + toolName, sessionLocalId: id, agentLocalId: id, agentLabel: null, status: 'pending', createdAt: Date.now(), request: { id: 'call-' + toolName, kind: 'other', title: toolName, toolName, options: [] } }]
+      : globalThis.listApprovals)
+  }, { id, toolName })
+  for (const [toolName, title] of [['Bash', 'Approval needed'], ['AskUserQuestion', 'Question for you']]) {
+    await pendingFor(toolName)
+    assert.deepEqual(await alertFor(status('running'), ['approvals:changed', { approvalId: 'local~' + toolName, status: 'pending' }]), [title + ': Alert fixture'])
+    await pendingFor(null)
+    await send(['approvals:changed', { approvalId: 'local~' + toolName, status: 'allowed' }])
+  }
+
+  const says = (type, content) => ['session:event', { message: { type, message: { role: type, content } } }]
+  const asks = (id, name) => says('assistant', [{ type: 'tool_use', id, name, input: {} }])
+  const returns = id => says('user', [{ type: 'tool_result', tool_use_id: id, content: '' }])
+  assert.deepEqual(await alertFor(asks('waits', 'question')), ['Question for you: Alert fixture'])
+  if (badged) await until(badge, 2, 'a waiting question counts')
+  assert.deepEqual(await alertFor(returns('waits'), status('idle')), ['Session finished: Alert fixture'])
+  if (badged) await until(badge, 1, 'an answered question does not')
+  assert.deepEqual(await alertFor(status('running'), asks('returns', 'request_user_input_async'), returns('returns')), [])
+  assert.deepEqual(await alertFor(status('idle')), ['Question for you: Alert fixture'])
+  await send(status('running'))
   await assert.rejects(page.evaluate(id => window.agentkeeper.notifications.trigger(id, 'x', 'nonsense', true), id), /Unknown notification reason/)
   console.log('Alerts name their reason')
 

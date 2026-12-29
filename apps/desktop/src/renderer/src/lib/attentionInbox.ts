@@ -49,7 +49,7 @@ export function attentionItems(
     if (approvals.length) reason = 'approval'
     else if (limited.has(localId)) reason = 'limit'
     else if (status === 'error') reason = 'error'
-    else if (status === 'blocked' || attentionRoles?.length) reason = 'blocked'
+    else if (status === 'blocked' || session.awaitsAnswer || attentionRoles?.length) reason = 'blocked'
     else if (pullRequests.has(localId)) reason = 'pullRequest'
     else if (status === 'completed') reason = 'completed'
     else if (status === 'idle' && hasReply) reason = 'review'
