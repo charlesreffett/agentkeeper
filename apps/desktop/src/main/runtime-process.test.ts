@@ -49,13 +49,13 @@ function fixture(options: { methods?: readonly string[]; sessions?: number; prot
 }
 
 function supervisor({ keep = true, version = '2', choice = 'use' as ConflictChoice } = {}) {
-  const settings = { keep }
+  const settings = { keep, awake: false }
   const events: string[] = []
   const conflicts: RuntimeConflict[] = []
   const statuses: string[] = []
   const subject = new RuntimeSupervisor({
     script: path.join(built, 'agentkeeperd.cjs'), electronBinary: process.execPath, userData, temp: os.tmpdir(), version, packaged: false,
-    capabilities: [], topics: ['*'], keepRunning: () => settings.keep,
+    capabilities: [], topics: ['*'], keepRunning: () => settings.keep, keepAwake: () => settings.awake,
     onConflict: async (conflict) => { conflicts.push(conflict); return choice },
     onChanged: () => {}, onEvent: (event) => events.push(event.topic), onSnapshot: () => {}, onStatus: ({ state }) => statuses.push(state),
   })
@@ -106,7 +106,10 @@ describe('quitting', () => {
     const { subject, settings, pid } = await started({ keep: false })
     settings.keep = true
     await subject.updateLifetime()
-    expect(subject.background).toMatchObject({ managed: true, keepRunning: true })
+    expect(subject.background).toMatchObject({ managed: true, keepRunning: true, keepAwake: 'off' })
+    settings.awake = true
+    await subject.updateLifetime()
+    expect(subject.background).toMatchObject({ keepRunning: true, keepAwake: 'unavailable' })
     expect(subject.pid).toBe(pid)
     await subject.stop()
     expect(processAlive(pid)).toBe(true)

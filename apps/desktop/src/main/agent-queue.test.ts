@@ -89,7 +89,8 @@ import { spawnPty } from './terminal'
 import { resumeInChat, resumeInTerminal, terminalOwners } from './session-terminal'
 import { homedir } from 'node:os'
 
-import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, dismissSessionError, interruptSession, listQueued, removeQueued, sendInput, sendQueuedNow, setPermissionMode, steerInput, steerQueued, startSession, updateQueued, getActiveSession, workingSessions, broadcastStatus } from './agent'
+import { resumeSession, terminateSession, previewContext, setResponseLanguage, setTeamResolver, setModel, listUsageLimitHolds, dismissSessionError, interruptSession, listActiveSessions, listQueued, removeQueued, sendInput, sendQueuedNow, setPermissionMode, steerInput, steerQueued, startSession, updateQueued, getActiveSession, hasActiveTurn, workingSessions, broadcastStatus } from './agent'
+import { approvalBroker } from './approvals'
 import { subscribe as subscribeRuntimeEvents } from './runtime/events'
 import { withAccessCeiling } from './access-ceiling'
 import { forwardRuntimeEvent } from './runtime-event-forwarding'
@@ -509,6 +510,7 @@ describe('orphaned background task on resume', () => {
     await flush()
     expect(getActiveSession('orphan-2')!.backgroundParked).toBe(true)
     expect(workingSessions().has('orphan-2')).toBe(true)
+    expect(hasActiveTurn()).toBe(true)
     harness.push({ type: 'system', subtype: 'task_notification' })
     harness.push({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'task done' }] } })
     harness.push({ type: 'result', subtype: 'success', result: 'task done', num_turns: 1, origin: { kind: 'task-notification' } })
@@ -524,6 +526,24 @@ describe('orphaned background task on resume', () => {
     expect(session.input.isClosed).toBe(true)
     expect(resultEvents()).toHaveLength(1)
   })
+})
+
+it('does not count an agent as active while it waits for an approval or another agent', async () => {
+  const harness = await start('next-turn', 'approval-1')
+  const session = getActiveSession('approval-1')!
+  const others = listActiveSessions().map((s) => s.agentLocalId).filter((id) => id !== 'approval-1')
+  const pending = vi.spyOn(approvalBroker, 'listPending')
+  const waiting = (ids: string[]) => pending.mockReturnValue(ids.map((agentLocalId) => ({ agentLocalId })) as never)
+  waiting(others)
+  expect(hasActiveTurn()).toBe(true)
+  session.status = 'blocked'
+  expect(hasActiveTurn()).toBe(false)
+  session.status = 'running'
+  waiting([...others, 'approval-1'])
+  expect(hasActiveTurn()).toBe(false)
+  pending.mockRestore()
+  harness.endTurn()
+  await flush()
 })
 
 describe('preparation failures', () => {

@@ -742,13 +742,16 @@
     "outdatedLocal": "The runtime on this computer is still {version}, from before this app ({app}) was updated. Features it lacks show an error until you quit and stop agents, then open AgentKeeper again."
   },
   "background": {
-    "title": "When AgentKeeper is closed",
+    "title": "Agents on this computer",
     "keepRunning": "Keep agents running when AgentKeeper is closed",
     "keepRunningHint": "After you quit, sessions, workflows, and phone access on this computer continue. The in-app browser, desktop plugins, and notifications need the app to be open. Agents do not continue after you log out or restart the computer.",
     "stateKeeps": "Agents keep running after you quit. Running since {since} (process {pid}).",
     "stateStops": "Agents stop when you quit. Running since {since} (process {pid}).",
     "stateUnmanaged": "The runtime was started outside this app, so quitting never stops it. Running since {since} (process {pid}).",
     "stateUnknown": "The runtime on this computer is not connected.",
-    "quitAndStop": "Quit and stop agents"
+    "quitAndStop": "Quit and stop agents",
+    "keepAwake": "Keep this computer awake while agents work",
+    "keepAwakeHint": "Prevents sleep from inactivity while a turn, background task, project action, or workflow runs. Waiting for your approval, open terminals, and dev servers do not count. The display can still turn off, and closing a laptop’s lid can still put it to sleep.",
+    "keepAwakeUnavailable": "Not available right now. This computer can go to sleep while agents work."
   }
 }

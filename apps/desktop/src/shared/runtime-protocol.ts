@@ -277,6 +277,8 @@ export const CLIENT_METHODS = {
   workItems: 'client.workItems',
   windowTool: 'client.windowTool',
   voice: 'client.voice',
+  /** Notification: ask for the lifetime again, its result changed. */
+  lifetimeChanged: 'client.lifetimeChanged',
 } as const
 
 export type DesktopWindowOp = 'appState' | 'screenshot' | 'logs'

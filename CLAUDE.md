@@ -108,6 +108,8 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   (`main/runtime-process.ts`, `apps/desktop/runtime/src/desktop-lease.ts`). See
   `docs/runtime/keep-running.md`. After building, run
   `node scripts/keep-running-e2e.cjs` from `apps/desktop`.
+  Blocking idle sleep during work is `main/runtime/keep-awake.ts`; test it on macOS with
+  `node scripts/keep-awake-e2e.cjs`.
 - Automatic workflow runs — schedules and provider events start reviewed workflow files
   (`main/workflows/automation.ts`, `shared/cron.ts`) in the runtime, with or without a
   window. Only the owner's desktop turns them on; keep `workflows:configure` out of

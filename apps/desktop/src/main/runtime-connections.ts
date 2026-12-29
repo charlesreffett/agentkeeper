@@ -234,7 +234,7 @@ export class RuntimeConnections implements RuntimeDirectory {
     for (const { id, host } of this.entries.values()) void host?.client.updateClient({ name: 'desktop', capabilities: capabilitiesFor(id) }).catch(() => {})
   }
 
-  /** The setting that keeps the local runtime running changed. */
+  /** A setting that the local runtime is told about changed. */
   async updateLifetime(): Promise<void> {
     await this.entries.get(LOCAL_RUNTIME_ID)!.host?.updateLifetime?.()
   }

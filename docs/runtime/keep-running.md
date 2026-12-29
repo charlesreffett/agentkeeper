@@ -34,6 +34,49 @@ The runtime does not survive a logout or a restart of the computer, and nothing
 starts it again if it crashes while the app is closed. AgentKeeper installs no
 login item. For an always-on runtime, use a [server](running-a-server.md).
 
+## Keeping the computer awake
+
+Settings → General → **Keep this computer awake while agents work**. Off by
+default. While work runs, the runtime on this computer blocks sleep from
+inactivity, and it does so with the app closed too, if agents keep running then.
+The block ends about 20 seconds after the last work, so that back-to-back turns do
+not toggle it, and at once when you turn the setting off or the runtime ends.
+
+| Keeps the computer awake | Does not |
+| --- | --- |
+| A running turn, including one that reconnects | A session that waits for your approval, also when it has background tasks |
+| A background task the agent waits for (10 minutes at most after its turn) | A session that waits for a usage limit to reset |
+| A project action that finishes, such as setup or check | A dev server started as a project action |
+| A workflow run that does something | A workflow run that waits at a gate or for a time |
+| Creating, suspending, or destroying an environment | An open terminal, including a session resumed in one |
+
+The left column ends by itself. Anything on the right can go on for days, and
+AgentKeeper cannot tell whether a program in a terminal is busy.
+
+What it does not do:
+
+- The display can still turn off, and the computer can lock.
+- Closing a laptop's lid, choosing Sleep, or an empty battery can still put the
+  computer to sleep.
+- It does not wake a sleeping computer. [Schedules](../workflows.md#automatic-runs)
+  that come due during sleep follow their catch-up rule afterwards.
+- It covers only the runtime this app started on this computer. Servers and
+  disposable environments are never kept awake, and work in them does not keep this
+  computer awake.
+
+The runtime starts a helper program for as long as it needs the block. The helper
+ends by itself if the runtime crashes.
+
+| System | Helper |
+| --- | --- |
+| macOS | `caffeinate -i -w <runtime pid>` |
+| Linux | `systemd-inhibit --what=idle`. A desktop environment with its own inactivity timer may ignore it |
+| Windows | Windows PowerShell calling `SetThreadExecutionState`. On battery, a computer with Modern Standby may still sleep |
+
+If the helper is missing or fails, agents go on working, the runtime log says so
+once, and the setting shows that it is not available. The runtime tries again
+after a minute if there is work.
+
 ## Stopping it
 
 - **Quit and stop agents** in the same settings section, or **Quit and Stop
@@ -74,6 +117,10 @@ is attached to but never stopped or replaced by the app.
   (`apps/desktop/runtime/src/desktop-lease.ts`) decides when to stop: when stdin closes
   for the desktop that started it, or when the connection closes and the process
   is gone for one that attached later.
+- The same message carries `keepAwake`. `KeepAwake` (`main/runtime/keep-awake.ts`)
+  checks `isWorking()` (`main/runtime/work.ts`) every two seconds while the setting
+  is on, and owns the helper. When the helper fails or recovers, the runtime sends
+  `client.lifetimeChanged` and the app asks again.
 - `runtime.status` reports `desktop.keepRunning` and `work`. It and
   `runtime.shutdown` work before `runtime.hello`, so an app that speaks another
   protocol can still ask and stop the runtime cleanly.
@@ -82,4 +129,5 @@ is attached to but never stopped or replaced by the app.
 - Per-session totals are kept by the desktop window. While no desktop is
   connected, the runtime counts finished turns itself (`main/stats.ts`).
 
-Test it with `node scripts/keep-running-e2e.cjs` from `apps/desktop` after a build.
+Test it with `node scripts/keep-running-e2e.cjs` and, on macOS,
+`node scripts/keep-awake-e2e.cjs` from `apps/desktop` after a build.

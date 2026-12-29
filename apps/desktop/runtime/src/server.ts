@@ -1,6 +1,6 @@
 import net from 'node:net'
 import { clientProof, newNonce, sameSecret, serverProof } from './auth'
-import type { DesktopLease, DesktopLifetimeParams, DesktopLifetimeResult } from './desktop-lease'
+import type { DesktopLease, DesktopLifetimeParams, DesktopLifetimeResult, KeepAwakeState } from './desktop-lease'
 import type { EventLog, LoggedEvent } from './event-log'
 import { serveForwarding } from './forward'
 import { attachPeer, RPC_ERRORS, RpcError, type RequestOptions, type RpcPeer } from './peer'
@@ -48,6 +48,8 @@ export interface RuntimeServerOptions {
   onShutdownRequest?: () => void
   /** Present when a desktop started this runtime. */
   desktop?: DesktopLease
+  /** Applies the desktop's wish to keep this computer awake while work runs. */
+  keepAwake?: (enabled: boolean) => KeepAwakeState
   work?: () => RuntimeWork
   /** Data went through a port a client opened, in either direction. */
   onForwardedTraffic?: () => void
@@ -227,7 +229,9 @@ export class RuntimeServer {
     if (typeof params?.keepRunning !== 'boolean' || !Number.isInteger(params.pid)) throw new RpcError(RPC_ERRORS.invalidParams, 'Lifetime needs keepRunning and pid')
     const { desktop } = this.options
     desktop?.renew(connection, params)
-    return { managed: !!desktop, keepRunning: !desktop || desktop.keepRunning, startedAt: this.startedAt }
+    const wanted = params.keepAwake === true
+    const keepAwake = this.options.keepAwake?.(wanted) ?? (wanted ? 'unavailable' : 'off')
+    return { managed: !!desktop, keepRunning: !desktop || desktop.keepRunning, keepAwake, startedAt: this.startedAt }
   }
 
   private serverHello(): ServerHello {
