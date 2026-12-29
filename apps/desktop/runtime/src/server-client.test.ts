@@ -464,10 +464,11 @@ describe('a runtime a desktop started', () => {
   it('takes its lifetime from the desktop and reports it', async () => {
     const expired: string[] = []
     const desktop = new DesktopLease({ keepRunning: false, onExpired: () => expired.push('expired') })
-    const { socketPath } = await startServer(undefined, undefined, { desktop, work: () => ({ sessions: 2, tasks: 1 }) })
+    const { socketPath } = await startServer(undefined, undefined, { desktop, keepAwake: (enabled) => (enabled ? 'on' : 'off'), work: () => ({ sessions: 2, tasks: 1 }) })
     const { client } = startClient(socketPath)
     await client.start()
-    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: true, pid: process.pid })).resolves.toMatchObject({ managed: true, keepRunning: true })
+    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: true, pid: process.pid })).resolves.toMatchObject({ managed: true, keepRunning: true, keepAwake: 'off' })
+    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: true, keepAwake: true, pid: process.pid })).resolves.toMatchObject({ keepAwake: 'on' })
     await expect(client.request(RUNTIME_METHODS.status, undefined)).resolves.toMatchObject({ desktop: { keepRunning: true }, work: { sessions: 2, tasks: 1 } })
     await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: 'yes' })).rejects.toThrow('keepRunning')
     desktop.parentGone()
@@ -478,7 +479,7 @@ describe('a runtime a desktop started', () => {
     const { socketPath } = await startServer()
     const { client } = startClient(socketPath)
     await client.start()
-    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: false, pid: process.pid })).resolves.toMatchObject({ managed: false, keepRunning: true })
+    await expect(client.request(RUNTIME_METHODS.lifetime, { keepRunning: false, keepAwake: true, pid: process.pid })).resolves.toMatchObject({ managed: false, keepRunning: true, keepAwake: 'unavailable' })
   })
 
   it('answers status and shutdown across protocol versions, but only to someone with the token', async () => {

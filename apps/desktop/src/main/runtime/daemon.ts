@@ -26,6 +26,7 @@ import { outliveOutputPipes } from './detached-output'
 import { withRequestSignal } from './request-context'
 import { readDaemonConfig, RUNTIME_ENV, RUNTIME_STDOUT, type RuntimeFatal } from './daemon-env'
 import { configureRuntimeEnvironment } from './environment'
+import { CLIENT_METHODS } from '../../shared/runtime-protocol'
 import { FORKED_WORKER_ENV } from './worker-port'
 import { setWorkerLauncher, type RuntimeWorker } from './workers'
 
@@ -149,6 +150,15 @@ async function main(): Promise<void> {
   const desktop = config.localDesktop
     ? new DesktopLease({ keepRunning: config.keepRunning, onExpired: () => { void shutdown(0) } })
     : null
+  // Only for a desktop's own runtime: a server decides about its sleep itself.
+  const keepAwake = desktop
+    ? new services.KeepAwake({
+      working: services.isWorking,
+      onChanged: () => {
+        for (const connection of server.connections()) if (connection.client?.name === 'desktop') connection.notify(CLIENT_METHODS.lifetimeChanged)
+      },
+    })
+    : null
   const server = new RuntimeServer({
     token,
     log,
@@ -166,6 +176,7 @@ async function main(): Promise<void> {
       throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`) // i18n-ignore: protocol error
     }),
     ...(desktop ? { desktop } : {}),
+    ...(keepAwake ? { keepAwake: (enabled: boolean) => keepAwake.set(enabled) } : {}),
     work: services.runtimeWork,
     onShutdownRequest: () => { void shutdown(0) },
     onForwardedTraffic: services.noteUse,
@@ -182,6 +193,7 @@ async function main(): Promise<void> {
   async function shutdown(code: number): Promise<void> {
     stopping ??= (async () => {
       console.log('[runtime] shutting down')
+      keepAwake?.set(false)
       try {
         await services.stopRuntime()
       } catch (error) {

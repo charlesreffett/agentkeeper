@@ -153,6 +153,10 @@
   },
   {
     "path": "/settings/general",
+    "key": "settings.background.keepAwake"
+  },
+  {
+    "path": "/settings/general",
     "key": "settings.general.notifications"
   },
   {

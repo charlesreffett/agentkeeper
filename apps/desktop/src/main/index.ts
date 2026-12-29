@@ -133,6 +133,7 @@ function createHost(runtimeId: RuntimeId, connection: SavedRuntimeConnection | n
       packaged: app.isPackaged,
       ...(app.isPackaged ? {} : { builtAt: fs.statSync(runtimeScript).mtimeMs }),
       keepRunning: keepRuntimeRunning,
+      keepAwake: () => clientSettings.get().keepComputerAwake,
       onConflict: askAboutRunningRuntime,
       ...options,
     })
@@ -223,10 +224,8 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   handle(IPC_CHANNELS.environmentsConnect, (ref: string) => connectEnvironment(runtimes, ref))
   clientSettings.onChanged((_settings, changed) => {
     if (changed.browser) runtimes.updateCapabilities(clientCapabilities)
-    if (changed.keepRuntimeRunning !== undefined) {
-      buildAppMenu()
-      void runtimes.updateLifetime()
-    }
+    if (changed.keepRuntimeRunning !== undefined) buildAppMenu()
+    if (changed.keepRuntimeRunning !== undefined || changed.keepComputerAwake !== undefined) void runtimes.updateLifetime()
   })
   onLocaleChanged(() => {
     for (const runtimeId of runtimes.connectedIds()) announceLocale(runtimeId)

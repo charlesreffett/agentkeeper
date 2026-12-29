@@ -1147,6 +1147,8 @@ export interface AppSettings {
   autoOpenDiff: boolean
   /** Quitting the app leaves this computer's runtime, and the agents in it, running. Default false. */
   keepRuntimeRunning: boolean
+  /** This computer's runtime blocks idle sleep while work runs. Default false. */
+  keepComputerAwake: boolean
   /** The offer to turn that on, made with the first schedule, was answered. */
   keepRunningOffered: boolean
   composerPredictionsEnabled: boolean
@@ -1935,7 +1937,7 @@ export interface RuntimeInfo {
     protocol: number
   }
   /** Local runtime only. `managed` is false when something other than this app started it, so quitting never stops it. */
-  background?: { managed: boolean; keepRunning: boolean; startedAt: number }
+  background?: { managed: boolean; keepRunning: boolean; keepAwake?: 'off' | 'on' | 'unavailable'; startedAt: number }
 }
 
 export interface AgentKeeperApi {

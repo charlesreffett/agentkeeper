@@ -23,8 +23,8 @@ const state = computed(() => {
   return background.keepRunning ? t('settings.background.stateKeeps', values) : t('settings.background.stateStops', values)
 })
 
-async function setKeepRunning(keepRuntimeRunning: boolean) {
-  try { await saveSettings({ keepRuntimeRunning }) } catch (error) { toast.error(ipcErrorMessage(error)) }
+async function save(patch: Parameters<typeof saveSettings>[0]) {
+  try { await saveSettings(patch) } catch (error) { toast.error(ipcErrorMessage(error)) }
 }
 </script>
 
@@ -37,12 +37,20 @@ async function setKeepRunning(keepRuntimeRunning: boolean) {
           <span class="block text-sm font-medium" :data-setting-key="'settings.background.keepRunning'">{{ t('settings.background.keepRunning') }}</span>
           <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.background.keepRunningHint') }}</span>
         </span>
-        <Switch data-testid="keep-running" :model-value="settings.keepRuntimeRunning" :aria-label="t('settings.background.keepRunning')" @update:model-value="setKeepRunning" />
+        <Switch data-testid="keep-running" :model-value="settings.keepRuntimeRunning" :aria-label="t('settings.background.keepRunning')" @update:model-value="(keepRuntimeRunning: boolean) => save({ keepRuntimeRunning })" />
       </label>
       <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
         <p class="min-w-0 flex-1 text-xs text-muted-foreground" role="status" data-testid="background-state">{{ state }}</p>
         <Button v-if="local?.background?.managed && local.background.keepRunning" size="sm" variant="outline" class="shrink-0" data-testid="quit-and-stop" @click="quitAndStop.mutate()">{{ t('settings.background.quitAndStop') }}</Button>
       </div>
+      <label class="flex items-center gap-4 px-4 py-3">
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-medium" :data-setting-key="'settings.background.keepAwake'">{{ t('settings.background.keepAwake') }}</span>
+          <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('settings.background.keepAwakeHint') }}</span>
+          <span v-if="settings.keepComputerAwake && local?.background?.keepAwake === 'unavailable'" class="mt-1 block text-xs text-destructive" role="status" data-testid="keep-awake-unavailable">{{ t('settings.background.keepAwakeUnavailable') }}</span>
+        </span>
+        <Switch data-testid="keep-awake" :model-value="settings.keepComputerAwake" :aria-label="t('settings.background.keepAwake')" @update:model-value="(keepComputerAwake: boolean) => save({ keepComputerAwake })" />
+      </label>
     </div>
   </section>
 </template>

@@ -24,6 +24,7 @@ export const DEFAULTS: AppSettings = {
   defaultUseWorktree: false,
   autoOpenDiff: true,
   keepRuntimeRunning: false,
+  keepComputerAwake: false,
   keepRunningOffered: false,
   composerPredictionsEnabled: false,
   sessionOrchestrationEnabled: false,
@@ -154,6 +155,7 @@ export function normalizeSettings(parsed: Partial<AppSettings>, packaged: boolea
   merged.pointerCursors = merged.pointerCursors !== false
   merged.autoOpenDiff = parsed.autoOpenDiff !== false
   merged.keepRuntimeRunning = parsed.keepRuntimeRunning === true
+  merged.keepComputerAwake = parsed.keepComputerAwake === true
   merged.keepRunningOffered = parsed.keepRunningOffered === true
   merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
   merged.sessionOrchestrationEnabled = parsed.sessionOrchestrationEnabled === true
