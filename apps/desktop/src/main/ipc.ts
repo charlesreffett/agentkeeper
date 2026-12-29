@@ -24,10 +24,12 @@ import { getI18nState, setLocale, setRegionalFormat, t } from './i18n'
 import { startWatching, stopWatching } from './watcher.js'
 import { checkForAppUpdate, downloadAppUpdate, getAppUpdateState, installAppUpdate } from './app-updater'
 import { InternalError } from './translate'
+import { setInboxBadge } from './inbox-badge'
 import { requireRuntimeId, routeRuntimeCall, runtimeLabel } from './runtime-router'
 import type { RuntimeConnections } from './runtime-connections'
 import { LOCAL_RUNTIME_ID, rawOf, runtimeOf, runtimeRef, type RuntimeId } from '../shared/runtime-identity'
 import type { ClientSettings, RuntimeSettings } from '../shared/settings-ownership'
+import { isNotificationReason } from '../shared/notifications'
 
 async function pickProject(): Promise<RecentProject | null> {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -445,12 +447,14 @@ export function registerIpcHandlers(mainWebContents: Electron.WebContents, runti
   )
   ipcMain.handle(
     IPC_CHANNELS.notificationsTrigger,
-    (_event, sessionLocalId: string, sessionTitle: string, silent: boolean) => {
+    (event, sessionLocalId: string, sessionTitle: string, reason: unknown, silent: boolean) => {
+      assertTrustedMainRenderer(event)
+      if (!isNotificationReason(reason)) throw new InternalError('Unknown notification reason')
       if (!Notification.isSupported()) return
       const win = BrowserWindow.getAllWindows()[0]
       if (!win) return
       const n = new Notification({
-        title: t('native.notification.sessionComplete'),
+        title: t(`native.notification.${reason}`),
         body: sessionTitle || sessionLocalId,
         silent,
       })
@@ -462,6 +466,10 @@ export function registerIpcHandlers(mainWebContents: Electron.WebContents, runti
       n.show()
     },
   )
+  ipcMain.handle(IPC_CHANNELS.notificationsSetBadge, (event, count: unknown) => {
+    assertTrustedMainRenderer(event)
+    setInboxBadge(count)
+  })
   ipcMain.handle(IPC_CHANNELS.remoteChoosePemFile, async (event) => {
     assertTrustedMainRenderer(event)
     const win = BrowserWindow.fromWebContents(event.sender)

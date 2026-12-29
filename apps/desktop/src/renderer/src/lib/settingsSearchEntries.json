@@ -173,6 +173,14 @@
   },
   {
     "path": "/settings/general",
+    "key": "settings.general.badge"
+  },
+  {
+    "path": "/settings/general",
+    "key": "settings.general.muted"
+  },
+  {
+    "path": "/settings/general",
     "key": "settings.general.messageSending"
   },
   {

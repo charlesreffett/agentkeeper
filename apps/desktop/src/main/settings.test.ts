@@ -32,6 +32,12 @@ describe('settings ownership', () => {
     expect([...RUNTIME_SETTING_KEYS, ...CLIENT_SETTING_KEYS].sort()).toEqual(Object.keys(SETTINGS_OWNERS).sort())
   })
 
+  it('keeps notification mutes, and shows the badge unless it is turned off', () => {
+    expect(clientSettings.get()).toMatchObject({ notificationBadge: true, notificationMutes: { projects: [], runtimes: [] } })
+    clientSettings.set({ notificationBadge: false, notificationMutes: { projects: ['local~/w/app'], runtimes: ['rt-aaaaaaaa'] } })
+    expect(clientSettings.get()).toMatchObject({ notificationBadge: false, notificationMutes: { projects: ['local~/w/app'], runtimes: ['rt-aaaaaaaa'] } })
+  })
+
   it('keeps each store to its own keys', () => {
     settingsStore.update({ theme: 'light', defaultModel: 'opus' })
     clientSettings.set({ theme: 'light', defaultModel: 'opus' })

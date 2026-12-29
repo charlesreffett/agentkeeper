@@ -4,6 +4,7 @@ import { normalizeBrowserSettings, DEFAULT_BROWSER_SETTINGS } from '../shared/br
 import { ENVIRONMENT_ID } from '../shared/environments'
 import { isEffortId, type AppSettings, type SavedRuntimeConnection, type SshConnectionInput } from '../shared/ipc-contract'
 import { isRuntimeId, LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
+import { normalizeMutes } from '../shared/notifications'
 import { DEFAULT_LOCALE, MATCH_SYSTEM_FORMAT, isValidFormatTag } from '../shared/i18n/locales'
 import { isUiLocale } from '../shared/i18n/messages'
 import { DEFAULT_SESSION_LANGUAGE, isSessionLanguageSetting } from '../shared/session-language'
@@ -43,6 +44,8 @@ export const DEFAULTS: AppSettings = {
   notifications: 'all',
   notificationAttentionOnly: false,
   notificationSound: 'chime',
+  notificationBadge: true,
+  notificationMutes: { projects: [], runtimes: [] },
   mcpServers: [],
   harnessId: 'claude-code',
   harnessBins: {},
@@ -160,6 +163,8 @@ export function normalizeSettings(parsed: Partial<AppSettings>, packaged: boolea
   merged.composerPredictionsEnabled = parsed.composerPredictionsEnabled === true
   merged.sessionOrchestrationEnabled = parsed.sessionOrchestrationEnabled === true
   merged.notificationAttentionOnly = parsed.notificationAttentionOnly === true
+  merged.notificationBadge = parsed.notificationBadge !== false
+  merged.notificationMutes = normalizeMutes(parsed.notificationMutes)
   merged.harnessUpdateChecks = parsed.harnessUpdateChecks !== false
   if (!NOTIFICATIONS_VALUES.includes(merged.notifications)) {
     merged.notifications = DEFAULTS.notifications

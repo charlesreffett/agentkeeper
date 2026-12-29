@@ -9,6 +9,7 @@ import { toast } from 'vue-sonner'
 import ProjectActionNotices from '@/components/project/ProjectActionNotices.vue'
 import TaskCleanupDialog from '@/components/project/TaskCleanupDialog.vue'
 import { useTaskCleanup } from '@/composables/useTaskCleanup'
+import { useInboxBadge } from '@/composables/useAttentionInbox'
 import AppLayout from '@/components/AppLayout.vue'
 import { Toaster } from '@/components/ui/sonner'
 import QueryDevtools from '@/components/QueryDevtools.vue'
@@ -29,6 +30,7 @@ const layoutStore = useLayoutStore()
 const uiStore = useUIContributionsStore()
 const queryClient = useQueryClient()
 const taskCleanup = useTaskCleanup()
+useInboxBadge()
 let cleanupOfferListener: (() => void) | null = null
 let cleanupRuntimeStatus: (() => void) | null = null
 let cleanupSettingsChanged: (() => void) | null = null

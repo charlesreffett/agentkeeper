@@ -14,6 +14,11 @@ export interface AttentionItem {
   offline: boolean
 }
 
+/** What the Inbox shows as waiting for the user; the Dock and taskbar badge is the same number. */
+export function attentionCount(items: AttentionItem[], gates: readonly unknown[]): number {
+  return items.filter(item => item.section === 'attention').length + gates.length
+}
+
 const order = { attention: 0, review: 1, completed: 2 }
 
 export function attentionItems(
@@ -44,7 +49,7 @@ export function attentionItems(
     if (approvals.length) reason = 'approval'
     else if (limited.has(localId)) reason = 'limit'
     else if (status === 'error') reason = 'error'
-    else if (status === 'blocked' || attentionRoles?.length) reason = 'blocked'
+    else if (status === 'blocked' || session.awaitsAnswer || attentionRoles?.length) reason = 'blocked'
     else if (pullRequests.has(localId)) reason = 'pullRequest'
     else if (status === 'completed') reason = 'completed'
     else if (status === 'idle' && hasReply) reason = 'review'

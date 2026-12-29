@@ -201,6 +201,8 @@
     "projectActions": "Actions for {name}",
     "revealInFinder": "Reveal in Finder",
     "editProject": "Edit project",
+    "muteNotifications": "Mute notifications",
+    "unmuteNotifications": "Unmute notifications",
     "removeProject": "Remove local project",
     "newSessionIn": "New session in {name}",
     "deleteItem": "Delete {title}",
@@ -502,7 +504,6 @@
     }
   },
   "store": {
-    "ready": "Session ready",
     "open": "Open",
     "notFound": "Session {id} not found",
     "interrupted": "Interrupted.",

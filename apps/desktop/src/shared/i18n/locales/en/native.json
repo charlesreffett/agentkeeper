@@ -131,7 +131,11 @@
     }
   },
   "notification": {
-    "sessionComplete": "Session update"
+    "finished": "Session finished",
+    "failed": "Session failed",
+    "question": "Question for you",
+    "approval": "Approval needed",
+    "limit": "Usage limit reached"
   },
   "remote": {
     "migratedToken": "Phone paired before tokens"

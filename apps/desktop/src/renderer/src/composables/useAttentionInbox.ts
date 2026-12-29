@@ -1,10 +1,11 @@
 import { usePullRequestAttention } from './usePullRequests'
 import { useRightPanelStore } from '@/stores/rightPanel'
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useSessionStore } from '@/stores/sessions'
-import { attentionItems, type AttentionItem } from '@/lib/attentionInbox'
+import { attentionCount, attentionItems, type AttentionItem } from '@/lib/attentionInbox'
 import { useUnifiedSessions } from './useUnifiedSessions'
 import { usePendingApprovals } from './useApprovals'
+import { useWorkflowGates } from './useWorkflows'
 
 const storageKey = 'agentkeeper.inbox.dismissed.v1'
 
@@ -65,4 +66,13 @@ export function useAttentionInbox() {
   }
 
   return { items, dismiss, openItem, decide }
+}
+
+/** Keeps the app icon's badge current. Runs for the whole window: settings pages have no Inbox button. */
+export function useInboxBadge() {
+  const { items } = useAttentionInbox()
+  const { gates } = useWorkflowGates()
+  watch(() => attentionCount(items.value, gates.value), (count) => {
+    void window.agentkeeper.notifications.setBadge(count).catch(() => {})
+  }, { immediate: true })
 }

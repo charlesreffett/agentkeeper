@@ -175,7 +175,14 @@
     "queue": "File d’attente",
     "steer": "Réorienter",
     "attentionOnly": "Notifier uniquement lorsqu’une intervention est nécessaire",
-    "attentionOnlyHint": "Désactiver les notifications de fin habituelles. Conserver celles des sessions bloquées et des erreurs."
+    "attentionOnlyHint": "Désactiver les notifications de fin habituelles. Conserver celles des questions, des approbations, des limites d’utilisation et des erreurs.",
+    "badge": "Afficher le nombre d’éléments à traiter sur l’icône de l’application",
+    "badgeHint": "La pastille de l’icône dans le Dock ou la barre des tâches indique le nombre d’éléments de la boîte de réception qui requièrent votre attention. Windows affiche un point à la place du nombre.",
+    "muted": "Projets et ordinateurs en sourdine",
+    "mutedHint": "Leurs sessions n’envoient ni notification, ni son, ni message dans l’application, mais restent visibles dans la boîte de réception et dans son compteur. Mettez un projet en sourdine depuis son menu dans la barre latérale des sessions, ou un ordinateur dans la liste des ordinateurs et serveurs.",
+    "unmute": "Réactiver",
+    "unmuteItem": "Réactiver les notifications de {name}",
+    "muteMachine": "Mettre en sourdine les notifications de {label}"
   },
   "updates": {
     "source": {

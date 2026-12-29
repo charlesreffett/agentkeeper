@@ -1202,6 +1202,9 @@ export interface AppSettings {
   notifications: 'all' | 'notification-only' | 'sound-only' | 'toast' | 'disabled'
   notificationAttentionOnly: boolean
   notificationSound: 'chime' | 'bell' | 'ping' | 'ding' | 'pulse'
+  /** Show the Inbox count on the Dock or taskbar icon. Default true. */
+  notificationBadge: boolean
+  notificationMutes: import('./notifications').NotificationMutes
   /** User-configured external MCP servers available to sessions. */
   mcpServers: McpServerEntry[]
   /** Active harness adapter id. Defaults to 'claude-code' when undefined. */
@@ -2181,7 +2184,8 @@ export interface AgentKeeperApi {
     onChanged: (callback: (runtimeId: RuntimeId) => void) => () => void
   }
   notifications: {
-    trigger: (sessionLocalId: string, sessionTitle: string, silent: boolean) => Promise<void>
+    trigger: (sessionLocalId: string, sessionTitle: string, reason: import('./notifications').NotificationReason, silent: boolean) => Promise<void>
+    setBadge: (count: number) => Promise<void>
     onNavigate: (callback: (sessionLocalId: string) => void) => () => void
   }
   reset: {
@@ -2786,6 +2790,7 @@ export const IPC_CHANNELS = {
   statsImportLegacy: 'stats:importLegacy',
   devRunMigrations: 'dev:runMigrations',
   notificationsTrigger: 'notifications:trigger',
+  notificationsSetBadge: 'notifications:setBadge',
   notificationsNavigate: 'notifications:navigate',
   terminalCreate: 'terminal:create',
   terminalAttach: 'terminal:attach',

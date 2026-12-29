@@ -324,6 +324,10 @@ export async function* runCodexAppServerSession(run: CodexAppServerRun): AsyncIt
             if (message.method === 'item/completed' && execItem.type === 'agent_message') {
               finalText = String(execItem.text ?? '')
               yield { type: 'assistant', session_id: threadId, message: { role: 'assistant', content: [{ type: 'text', text: finalText }], model: options.model } }
+              // `codex exec` reports the question tool next to its text; the app-server only marks the text.
+              if (Array.isArray(item.questions) && item.questions.length) {
+                yield { type: 'stream_event', provider: 'codex', event: { type: 'item.completed', item: { id: `${String(item.id)}:question`, type: 'tool_call', tool: 'request_user_input_async' } } }
+              }
             } else {
               yield { type: 'stream_event', provider: 'codex', event: { type: message.method === 'item/started' ? 'item.started' : 'item.completed', item: execItem } }
             }

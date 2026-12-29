@@ -201,6 +201,8 @@
     "projectActions": "Дії для {name}",
     "revealInFinder": "Ревекція в Finder",
     "editProject": "Редагування проекту",
+    "muteNotifications": "Вимкнути сповіщення",
+    "unmuteNotifications": "Увімкнути сповіщення",
     "removeProject": "Видалити локальний проект",
     "newSessionIn": "Нова сесія в {name}",
     "deleteItem": "Видалити {title}",
@@ -502,7 +504,6 @@
     }
   },
   "store": {
-    "ready": "Засідання готової",
     "open": "Відкрито",
     "notFound": "Сесія {id} не знайдено",
     "interrupted": "Перерваний.",

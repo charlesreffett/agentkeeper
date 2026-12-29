@@ -472,8 +472,9 @@ const api: AgentKeeperApi = {
     onChanged: (callback) => onChannel<RuntimeId>(IPC_CHANNELS.settingsChanged, callback),
   },
   notifications: {
-    trigger: (sessionLocalId: string, sessionTitle: string, silent: boolean) =>
-      invoke(IPC_CHANNELS.notificationsTrigger, sessionLocalId, sessionTitle, silent) as Promise<void>,
+    trigger: (sessionLocalId, sessionTitle, reason, silent) =>
+      invoke(IPC_CHANNELS.notificationsTrigger, sessionLocalId, sessionTitle, reason, silent) as Promise<void>,
+    setBadge: (count) => invoke(IPC_CHANNELS.notificationsSetBadge, count) as Promise<void>,
     onNavigate: (callback: (sessionLocalId: string) => void): () => void => {
       const handler = (_event: IpcRendererEvent, sessionLocalId: string) => callback(sessionLocalId)
       ipcRenderer.on(IPC_CHANNELS.notificationsNavigate, handler)
