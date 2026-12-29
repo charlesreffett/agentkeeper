@@ -271,7 +271,16 @@
     "pushFailed": "Falló el empuje de git",
     "pullFailed": "Falló la tracción de git",
     "switchFailed": "Falló el interruptor git",
-    "branchExists": "La rama \"{branch}\" ya existe"
+    "branchExists": "La rama \"{branch}\" ya existe",
+    "pullRequest": {
+      "unknownBase": "No se encontró la rama base {base} en este repositorio. Descárgala o elige otra.",
+      "noCommits": "No hay confirmaciones que {base} no tenga ya.",
+      "detached": "No hay ninguna rama activa (HEAD desacoplado). Cambia primero a una rama.",
+      "branchChanged": "El árbol de trabajo pasó de {expected} a {branch}. Revisa el formulario y vuelve a intentarlo.",
+      "defaultBranch": "{branch} es la rama predeterminada o la rama base. Crea la solicitud desde otra rama.",
+      "noRemote": "Este repositorio no tiene ningún remoto al que subir cambios.",
+      "unreadableDraft": "El agente no devolvió una sugerencia utilizable. Inténtalo de nuevo o escribe tu propio texto."
+    }
   },
   "harness": {
     "usageLimitReached": "Límite de uso alcanzado — {detail}",

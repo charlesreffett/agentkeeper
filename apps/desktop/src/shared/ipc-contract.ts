@@ -172,6 +172,28 @@ export interface BranchInfo {
   recentRank: number | null
 }
 
+/** What the pull request form starts from. */
+export interface PullRequestContext {
+  /** null on a detached HEAD. */
+  branch: string | null
+  defaultBranch: string | null
+  /** The branch the work started from, else the default branch. */
+  baseBranch: string | null
+  branches: string[]
+  uncommitted: number
+}
+
+export interface PushedBranch {
+  branch: string
+  /** `owner/name` it was pushed to; null when the remote's host is unknown. */
+  repository: string | null
+}
+
+export interface PullRequestSuggestion {
+  title: string
+  body: string
+}
+
 export interface SwitchBranchOptions {
   /** Push through the dirty-tree soft-reject. Changes are carried over, never discarded. */
   allowDirty?: boolean
@@ -1765,6 +1787,8 @@ export interface PluginRecord {
   /** With `older`: the version this desktop can install on the runtime. */
   availableVersion?: string
   pullRequestProvider?: boolean
+  /** Whether the running plugin can open pull requests. Absent from a runtime too old to say. */
+  pullRequestCreate?: boolean
   status: PluginStatus
   unhealthyReason?: string
   manifest: PluginManifest
@@ -2240,6 +2264,10 @@ export interface AgentKeeperApi {
     switchBranch: (projectPath: string, name: string, opts?: SwitchBranchOptions) => Promise<SwitchResult>
     switchBranchCreate: (projectPath: string, name: string, from?: string) => Promise<SwitchResult>
     suggestCommits: (projectPath: string) => Promise<CommitSuggestion>
+    pullRequestContext: (worktree: string) => Promise<PullRequestContext>
+    /** Pushes `branch` under its own name, never by force, and refuses when the worktree has moved to another branch. */
+    pushForPullRequest: (worktree: string, branch: string, baseBranch: string, provider: string) => Promise<PushedBranch>
+    suggestPullRequest: (worktree: string, sessionLocalId: string, baseBranch: string) => Promise<PullRequestSuggestion>
     onStatusChanged: (cb: (event: GitStatusChangedEvent) => void) => () => void
     onBranchChanged: (cb: (event: GitBranchChangedEvent) => void) => () => void
   }
@@ -2647,6 +2675,9 @@ export const IPC_CHANNELS = {
   gitSwitchBranch: 'git:switchBranch',
   gitSwitchBranchCreate: 'git:switchBranchCreate',
   gitSuggestCommits: 'git:suggestCommits',
+  gitPullRequestContext: 'git:pullRequestContext',
+  gitPushForPullRequest: 'git:pushForPullRequest',
+  gitSuggestPullRequest: 'git:suggestPullRequest',
   fsListDirectory: 'fs:listDirectory',
   fsReadFile: 'fs:readFile',
   fsSearchFiles: 'fs:searchFiles',

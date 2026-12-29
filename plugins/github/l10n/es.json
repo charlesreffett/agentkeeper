@@ -18,6 +18,10 @@
   "feedback.jobHead": "El trabajo de Actions no corresponde a la solicitud de extracción",
   "feedback.jobCheck": "El trabajo de Actions no corresponde a la comprobación",
   "feedback.logs": "Los registros de Actions no están disponibles. Comprueba la instalación de GitHub CLI, el acceso de lectura a Actions y la retención de registros.",
+  "create.branches": "Elige dos ramas válidas y distintas",
+  "create.title": "Escribe un título de hasta 256 caracteres para la solicitud",
+  "create.body": "La descripción de la solicitud es demasiado larga",
+  "create.draft": "Indica si la solicitud es un borrador",
 
   "error.providerUnavailable": "El proveedor no está disponible",
   "error.noToken": "Añade un token de acceso de GitHub en sus ajustes.",

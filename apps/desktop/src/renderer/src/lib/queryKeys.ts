@@ -143,6 +143,7 @@ export const queryKeys = {
   },
   pullRequests: {
     open: (runtimeId: RuntimeId, provider?: string, repo?: string) => [runtimeId, 'openPullRequests', provider, repo] as const,
+    context: (worktree: string) => of(worktree, 'pullRequestContext', worktree),
     feedback: (runtimeId: RuntimeId, provider: string, repo: string, number: number) => [runtimeId, 'pullRequestFeedback', provider, repo, number] as const,
   },
 }

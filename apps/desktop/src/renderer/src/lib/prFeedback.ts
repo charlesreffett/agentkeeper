@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { RuntimeId } from '@shared/runtime-identity'
 import { queryKeys } from '@/lib/queryKeys'
-import type { PullRequestFeedback, PullRequestSummary } from '@agentkeeper/sdk'
+import type { PullRequestCreateInput, PullRequestFeedback, PullRequestSummary } from '@agentkeeper/sdk'
 
 export const feedbackComposers = new Map<string, (quote: string, task: string) => boolean>()
 
@@ -23,12 +23,18 @@ const feedback = summary.extend({
   })),
 })
 
-export function invoke(target: Target, method: 'get' | 'list' | 'logs' | 'reply' | 'resolve' | 'requestReview', args: Record<string, unknown> = {}) {
+export function invoke(target: Target, method: 'get' | 'list' | 'logs' | 'reply' | 'resolve' | 'requestReview' | 'create', args: Record<string, unknown> = {}) {
   return window.agentkeeper.plugins.invoke(target.runtimeId, target.provider, target.provider + '.pullRequestProvider.' + method, { repo: target.repo, ...args })
 }
 
 export async function listPRs(target: Target): Promise<PullRequestSummary[]> {
   return summary.array().parse(await invoke(target, 'list')).filter(pr => pr.repo === target.repo)
+}
+
+export async function createPR(target: Target, input: Omit<PullRequestCreateInput, 'repo'>): Promise<PullRequestSummary> {
+  const pr = summary.parse(await invoke(target, 'create', { ...input }))
+  if (pr.repo !== target.repo) throw new Error('Mismatched pull request') // i18n-ignore: protocol error
+  return pr
 }
 
 export async function readPR(link: Link): Promise<PullRequestFeedback> {

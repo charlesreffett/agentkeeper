@@ -1,6 +1,7 @@
 import { computed, type Ref } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { useQueries } from '@tanstack/vue-query'
+import { creationTargets, type CreationTarget } from '@/lib/prCreation'
 import { closed, feedbackQuery, pendingFeedback, type Link, type Target } from '@/lib/prFeedback'
 import { runtimeOf } from '@shared/runtime-identity'
 import { usePluginLists } from './usePluginLists'
@@ -25,6 +26,16 @@ export function usePullRequestTargets() {
       provider && repository && lists.value.get(runtimeId)?.some(p => p.id === provider && p.pullRequestProvider)
         ? [{ runtimeId, provider, repo: repository }] : [])
     return targets.filter((t, i) => targets.findIndex(x => x.provider === t.provider && x.repo === t.repo) === i)
+  }
+}
+
+export function usePullRequestCreationTargets() {
+  const { projects } = useProjectsQuery()
+  const { lists } = usePluginLists()
+  return (path: string | null): CreationTarget[] => {
+    const plugins = path ? lists.value.get(runtimeOf(path)) : undefined
+    if (!path || !plugins) return []
+    return creationTargets(projects.value.find(p => p.path === path)?.remotes ?? [], plugins, runtimeOf(path))
   }
 }
 

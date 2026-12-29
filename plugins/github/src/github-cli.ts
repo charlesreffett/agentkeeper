@@ -33,6 +33,18 @@ export function githubCredentialsPresent(): boolean {
   return Boolean(githubFetch && (githubToken || credentialResolver))
 }
 
+/** GitHub's `errors` say what `message` ("Validation Failed") leaves out. */
+function errorDetail(text: string): string {
+  try {
+    const { message, errors } = JSON.parse(text) as { message?: unknown; errors?: unknown }
+    const reasons = (Array.isArray(errors) ? errors : []).map((error: { message?: string; field?: string; code?: string }) =>
+      error?.message ?? [error?.field, error?.code].filter(Boolean).join(' '))
+    return [message, ...reasons].filter(Boolean).join('. ') || text
+  } catch {
+    return text
+  }
+}
+
 async function githubRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!githubCredentialsPresent()) throw new Error(t('error.noToken'))
   const repo = /^\/repos\/([^/]+\/[^/?]+)/.exec(path)?.[1] ?? ''
@@ -48,7 +60,7 @@ async function githubRequest<T>(path: string, init: RequestInit = {}): Promise<T
     },
   })
   if (!response.ok) {
-    const detail = (await response.text()).slice(0, 500)
+    const detail = errorDetail(await response.text()).slice(0, 500)
     throw new Error(t('error.api', { status: response.status, detail: detail || response.statusText }))
   }
   if (response.status === 204) return undefined as T

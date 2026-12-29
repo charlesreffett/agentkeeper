@@ -26,7 +26,7 @@ const PERSON_CHANNEL_KEYS = [
   'sessionsSetModel', 'sessionsSetResponseLanguage', 'sessionsSetEffort', 'sessionsSetPermissionMode',
   'sessionsSetUsageLimitAutoContinue', 'sessionsContinueAfterUsageLimit', 'sessionsDismissError', 'sessionsAddAgent', 'sessionsReconnectMcp', 'sessionsEditAndRerun', 'sessionsUndoEditAndRerun',
   'reviewNotesAdd', 'reviewNotesStatus', 'reviewNotesCompose', 'diffsRevert',
-  'gitStageFiles', 'gitUnstageFiles', 'gitCommit', 'gitPush', 'gitPull', 'gitCreateBranch', 'gitSwitchBranch', 'gitSwitchBranchCreate', 'gitSuggestCommits',
+  'gitStageFiles', 'gitUnstageFiles', 'gitCommit', 'gitPush', 'gitPull', 'gitCreateBranch', 'gitSwitchBranch', 'gitSwitchBranchCreate', 'gitSuggestCommits', 'gitPushForPullRequest', 'gitSuggestPullRequest',
   'plansCreate', 'plansUpdate', 'plansDelete', 'policySave', 'policyAddRule', 'policyTest',
   'projectActionsSaveFile', 'projectActionsTrust', 'projectActionsRevokeTrust', 'projectActionsRun', 'projectActionsCancel',
   'approvalsDecide', 'terminalCreate', 'terminalSendInput', 'terminalKill',
