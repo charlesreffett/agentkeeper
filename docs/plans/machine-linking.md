@@ -1,8 +1,8 @@
 # Machine linking for cross-machine delegation
 
-**Status** — Phases 1 and 2 implemented. See the [operator guide](../runtime/running-a-server.md#linked-machines)
+**Status** — All three phases implemented. See the [operator guide](../runtime/running-a-server.md#linked-machines)
 and [cross-machine delegation](../session-orchestration.md#cross-machine-delegation).
-Reports return through each parent. Phase 3 will add Git transfer.
+Reports and commits return through each parent.
 
 ## Goal
 
@@ -26,7 +26,7 @@ MacBook desktop ── existing desktop connection ──► Mac Mini runtime
 
 Only the Mini needs a link to Linux. The Mini owns the assignment. Linux
 owns the child session, checkout, and harness login. The Mini collects the
-report. In Phase 3 it will also receive Git changes over the same link. Alice can close the laptop and
+report and any commits over the same link. Alice can close the laptop and
 return later. The resulting checkout is on the Mini. To open a PR from the
 MacBook's local checkout, Alice must also bring those changes to that runtime.
 
@@ -138,6 +138,11 @@ matching and restricted execution remain out of scope.
   cancellation. Never report a cancellation without confirmation.
 
 ## Phase 3 — Return code with the result
+
+Implemented in [session orchestration](../session-orchestration.md#code). Transfers
+need an existing clone that shares history, committed inputs, and an isolated
+worktree. An execution grant covers them. Provisioning a repository and sending
+uncommitted files remain out of scope.
 
 A report can arrive before the code. Show transfer and integration separately
 from worker completion.

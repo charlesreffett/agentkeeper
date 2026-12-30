@@ -74,9 +74,11 @@ commands.
 1. Call `delegation_capabilities` for local harnesses and linked destinations.
    The destination advertises cached models and verifies availability at launch.
 2. Pass `destination: { linkId, projectId }` to `assign_sessions` using the IDs
-   returned by discovery. The destination needs an existing Git clone at the
-   parent’s HEAD. Shared checkouts must be clean. Choose `isolation: "worktree"`
-   for a separate checkout without setup commands. Local edits stay on the source.
+   returned by discovery. The destination needs an existing clone of the project.
+   Choose `isolation: "worktree"` to exchange code. The worker starts from the
+   parent's HEAD in its own checkout, without setup commands. A shared checkout
+   must already be clean and at that HEAD, and returns only a report.
+   Uncommitted files stay on the source.
 3. To authorize a second hop, set `allowDelegation: true` on the first assignment.
    The middle runtime must have its own execution link to the last machine.
    Each parent collects its immediate worker’s report via `assignment_results`
@@ -85,9 +87,33 @@ commands.
    permissions and checkout. After a disconnect, wait for reconciliation. Only
    a confirmed `not_started` permits a retry with the same key.
 
-Reports travel back automatically. Git changes remain on the worker machine.
-The [next phase](plans/machine-linking.md#phase-3--return-code-with-the-result)
-covers returning commits.
+### Code
+
+Commits move over the link in both directions, so no machine in the chain
+needs GitHub access and nothing is pushed.
+
+- **To the worker.** If the destination lacks the parent's HEAD, AgentKeeper
+  sends the missing commits before launch. The two clones must share an
+  ancestor. Otherwise nothing is sent and the assignment is `not_started`.
+- **Back to the parent.** When the worker's turn ends, its commits are verified
+  and saved under `refs/agentkeeper/assignments/<assignment id>` in the parent's
+  repository. No branch, index, or checkout changes. The report and the commits
+  normally arrive together. If the link drops, the report arrives first and the
+  transfer resumes later.
+- **`code.state`** in `assignment_results` is `ready`, `transferring`, `none`, or
+  `failed`. After a failure the commits are still on the worker's branch.
+  `dirty` means the worker left uncommitted files, which are not transferred.
+- **Review.** Open the **Agents** panel and choose **Review changes** for the
+  complete diff.
+- **Integrate.** `integrate_assignments` merges results in order into a new
+  worktree at the parent's HEAD. It stops at the first conflict and leaves it
+  there to resolve. Rerun checks in that worktree before publishing.
+- **Second hop.** The middle worker merges its own workers' `code.ref` into its
+  worktree, and those commits return with its own.
+
+A transfer is limited to 256 MB. Submodule contents and Git LFS objects are not
+included. Private dependencies need their own credentials on the worker. Refs
+are kept until you remove them with `git update-ref -d <ref>`.
 
 ## Reviews
 

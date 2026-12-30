@@ -4,7 +4,7 @@ import { Socket } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { RemoteContext, RemoteDispatch, RemoteReply, RemoteRequest } from '../../shared/remote-assignment'
+import type { RemoteContext, RemoteDispatch, RemoteGitRequest, RemoteReply, RemoteRequest } from '../../shared/remote-assignment'
 import { certificateFingerprint } from '../remote/certificate'
 import { PeerEngine } from './engine'
 import * as transport from './transport'
@@ -36,11 +36,12 @@ async function setup() {
     } finally { socket.destroy() }
   })
   const handleRemote = vi.fn(async (_context: RemoteContext, _request: RemoteRequest) => reply)
+  const handleGit = vi.fn(async (_context: RemoteContext, request: RemoteGitRequest) => ({ id: request.id, have: [] }))
   const policy = { enabled: true, projects: [project, privateProject] }
   const open = (owner: string) => PeerEngine.open({
     dir: path.join(dir, owner), host: { owner, host: 'machine', profile: 'default' },
     suggestedEndpoint: 'https://example.com:4433', projects: () => policy.projects,
-    harnesses: async () => harnesses, executionEnabled: () => policy.enabled, handleRemote,
+    harnesses: async () => harnesses, executionEnabled: () => policy.enabled, handleRemote, handleGit,
   })
   const a = await open('source')
   const b = await open('destination')
@@ -65,7 +66,7 @@ async function setup() {
     assignment: 'review', title: 'Review', isolation: 'shared', permissionMode: null,
     allowDelegation: false, harnessId: 'stub', route: [source.peerId], followUp: false,
   }
-  return { a, b, pair, send, handleRemote, source, destination, policy, dispatch }
+  return { a, b, pair, send, handleRemote, handleGit, source, destination, policy, dispatch }
 }
 
 it('rejects execution without a project, destination policy or matching approval', async () => {
@@ -126,4 +127,23 @@ it('rejects mismatched responses and stops access during an in-flight revocation
   await expect(a.exchangeRemote(linkId, status)).rejects.toThrow(/revoked/)
   expect(await a.remoteTargets()).toEqual([])
   expect(handleRemote).toHaveBeenCalledTimes(2)
+})
+
+it('moves commits only with an execution grant, inside its project scope', async () => {
+  const offer = { kind: 'offer' as const, id: ids.id, projectId: project.id, commits: ['a'.repeat(40)] }
+  const inert = await setup()
+  const discovery = await inert.pair(false)
+  await expect(inert.a.exchangeGit(discovery, offer)).rejects.toThrow()
+  const [endpoint, pin, tls, health] = inert.send.mock.calls.at(-1)!
+  await expect(transport.send(endpoint, pin, tls, { ...health, method: 'git', git: offer })).rejects.toThrow()
+  expect(inert.handleGit).not.toHaveBeenCalled()
+
+  const { a, b, pair, handleGit } = await setup()
+  const linkId = await pair()
+  expect(await a.exchangeGit(linkId, offer)).toEqual({ id: ids.id, have: [] })
+  await expect(a.exchangeGit(linkId, { ...offer, projectId: privateProject.id })).rejects.toThrow()
+  await expect(a.exchangeGit(linkId, { ...offer, commits: ['--upload-pack=x'] })).rejects.toThrow()
+  await b.request({ kind: 'revoke', linkId })
+  await expect(a.exchangeGit(linkId, offer)).rejects.toThrow(/revoked/)
+  expect(handleGit).toHaveBeenCalledTimes(1)
 })

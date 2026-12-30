@@ -40,7 +40,15 @@
       "interrupted": "Interrupted"
     },
     "activeCount": "{count} active",
-    "waitingCount": "{count} waiting"
+    "waitingCount": "{count} waiting",
+    "code": {
+      "transferring": "Receiving commits…",
+      "ready": "Commits returned: {count}",
+      "none": "No commits returned",
+      "failed": "Commits could not be returned",
+      "review": "Review changes",
+      "dirty": "Uncommitted files remain on the worker machine"
+    }
   },
   "live": {
     "suspended": "{machine} is suspended. You see the last known state of this session. Resume the environment to continue.",

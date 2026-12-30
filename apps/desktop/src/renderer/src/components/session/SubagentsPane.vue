@@ -77,6 +77,11 @@ const workers = computed(() => sessions.currentSession ? sessionSubagents(sessio
           <span>{{ t(`sessions.delegation.assignmentStatus.${worker.status}`) }}</span>
         </div>
         <p class="break-all text-muted-foreground">{{ worker.remote?.host }} · {{ worker.remote?.profile }} · {{ worker.remote?.harnessId }}</p>
+        <div v-if="worker.remote?.code" class="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+          <span>{{ t(`sessions.delegation.code.${worker.remote.code.state}`, { count: worker.remote.code.commits ?? 0 }) }}</span>
+          <button v-if="worker.remote.code.state === 'ready'" type="button" class="text-foreground underline-offset-2 hover:underline" :title="worker.remote.code.ref" @click="panel.openDiff({ kind: 'range', base: worker.remote.code.base!, head: worker.remote.code.head! })">{{ t('sessions.delegation.code.review') }}</button>
+          <span v-if="worker.remote.code.dirty" class="text-amber-600 dark:text-amber-400">{{ t('sessions.delegation.code.dirty') }}</span>
+        </div>
         <details v-for="entry in activity.data.value?.filter(r => r.workerSessionId === worker.workerSessionId && r.result)" :key="entry.id">
           <summary class="cursor-pointer">{{ t(`sessions.delegation.assignmentStatus.${entry.status}`) }} · {{ new Date(entry.createdAt).toLocaleString() }}</summary>
           <p class="whitespace-pre-wrap break-words">{{ entry.result }}</p>

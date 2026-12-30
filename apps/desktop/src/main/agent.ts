@@ -1,5 +1,5 @@
 import { inboundAssignment, updateInboundAssignment } from './remote-workers'
-import { remoteAssignment, cancelRemoteAssignment } from './remote-assignments'
+import { awaitingCode, remoteAssignment, returnedCode, cancelRemoteAssignment } from './remote-assignments'
 import { assertChatAvailable, nativeKey, withChatWriter } from './session-ownership'
 import { LeadResultScheduler, pendingLeadResults, leadResultMessage } from './lead-result-scheduler'
 import { onAssignmentResult, markAssignmentDelivery, listAssignments, updateAssignment } from './session-assignments'
@@ -248,6 +248,9 @@ type UserInput = { type: 'user'; message: { role: 'user'; content: unknown }; uu
 
 const inputQueue = new InputQueueStore(queuePersistence, broadcastQueue)
 
+const reportedAssignments = (id: string) => pendingLeadResults(listAssignments(id))
+  .filter(entry => !awaitingCode(entry.id)).map(entry => ({ ...entry, code: returnedCode(entry.id) }))
+
 const leadResults = new LeadResultScheduler(async (id, current) => {
   const eligible = () => {
     const parent = registry.getSession(id)
@@ -259,10 +262,10 @@ const leadResults = new LeadResultScheduler(async (id, current) => {
       (!live || (['idle', 'suspended', 'completed'].includes(live.status) && !live.interrupted && !live.turnMessage)) &&
       !inputQueue.listForAgent(id).length
   }
-  if (!eligible() || !pendingLeadResults(listAssignments(id)).length) return
+  if (!eligible() || !reportedAssignments(id).length) return
   const session = await ensureSession(id, true)
   if (!eligible()) return
-  const entries = pendingLeadResults(listAssignments(id))
+  const entries = reportedAssignments(id)
   if (!entries.length) return
   const text = leadResultMessage(entries)
   const message = await prepareEntry(session, text, undefined)

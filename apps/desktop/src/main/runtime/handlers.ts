@@ -1,5 +1,5 @@
 import { inboundAssignment } from '../remote-workers'
-import { remoteAssignment, remoteChildrenByParent } from '../remote-assignments'
+import { remoteAssignment, remoteChildrenByParent, returnedCode } from '../remote-assignments'
 import { environments } from '../environments'
 import { environmentHandlers } from '../environments/handlers'
 import { terminalWorkspaces, withChatWriter } from '../session-ownership'
@@ -659,7 +659,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
       return {
         id, workerSessionId, status: status === 'not_started' ? 'failed' : status, delivery, result, createdAt,
         ...(target ? { remote: { title: target.dispatch.title, host: target.peer.host,
-          profile: target.peer.profile, harnessId: target.dispatch.harnessId } } : {}),
+          profile: target.peer.profile, harnessId: target.dispatch.harnessId, code: returnedCode(id) } } : {}),
       }
     }),
   )

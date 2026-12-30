@@ -51,3 +51,12 @@ it('reports where the worktree sits in its repository', async () => {
   expect(await getDiff(cwd, { kind: 'uncommitted' })).toMatchObject({ prefix: '' })
   expect(await getDiff(join(cwd, 'apps', 'web'), { kind: 'uncommitted' })).toMatchObject({ prefix: 'apps/web/', files: [{ file: 'apps/web/a.ts' }] })
 })
+
+it('shows everything between two commits that no branch holds', async () => {
+  const cwd = repo(); const base = git(cwd, 'rev-parse', 'HEAD')
+  writeFileSync(join(cwd, 'first'), 'a\n'); git(cwd, 'add', '.'); git(cwd, 'commit', '-m', 'first')
+  writeFileSync(join(cwd, 'second'), 'b\n'); git(cwd, 'add', '.'); git(cwd, 'commit', '-m', 'second')
+  const head = git(cwd, 'rev-parse', 'HEAD')
+  git(cwd, 'update-ref', 'refs/agentkeeper/assignments/x', head); git(cwd, 'reset', '--hard', base)
+  expect((await getDiff(cwd, { kind: 'range', base, head })).files.map(file => file.file)).toEqual(['first', 'second'])
+})

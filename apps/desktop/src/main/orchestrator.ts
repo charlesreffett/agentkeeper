@@ -1,7 +1,9 @@
 import type { RemoteOutbound } from '../shared/remote-assignment'
 import { remoteTargets } from './peers'
+import { integrateAssignments } from './integrate-assignments'
+import { shareRevision } from './remote-git'
 import { canLead, inboundAssignment, updateInboundAssignment } from './remote-workers'
-import { remoteAssignment, startRemoteAssignment, cancelRemoteAssignment } from './remote-assignments'
+import { awaitingCode, remoteAssignment, returnedCode, startRemoteAssignment, cancelRemoteAssignment } from './remote-assignments'
 import { stripSessionNote } from '../shared/session-language'
 import { readContext, imageBlocks } from './context-store'
 import { readAgentEvents, visibleText } from '../shared/transcript-history'
@@ -1272,10 +1274,15 @@ async function dispatchLinked(
   if (request.baseRef || isGeneralProject(parent.projectPath)) {
     throw new Error('Linked workers require a Git project and use the parent HEAD.') // i18n-ignore: MCP result
   }
-  const revision = previous?.dispatch.revision ?? await worktreeHead(parent.worktreePath ?? parent.projectPath)
-  if (!authorized() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
+  const checkout = parent.worktreePath ?? parent.projectPath
+  const revision = previous?.dispatch.revision ?? await worktreeHead(checkout)
+  const wanted = () => !!authorized() && getAssignment(id)?.status === 'queued'
+  // A shared checkout stays at its own HEAD, so only a new worktree can use
+  // commits the destination lacks.
+  if (!previous && request.isolation === 'worktree') await shareRevision(target.linkId, { id, projectId }, checkout, revision, wanted)
+  if (!wanted()) throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
   await startRemoteAssignment({
-    linkId: target.linkId, peer: target.peer,
+    linkId: target.linkId, peer: target.peer, projectPath: parent.projectPath,
     dispatch: {
       id, parentSessionId: parent.localId, workerSessionId, followUp: !!previous,
       ...(previous && { attemptId: randomUUID() }),
@@ -1303,7 +1310,7 @@ const assignmentView = (entry: ReturnType<typeof listAssignments>[number]) => {
   if (remote) return {
     id: entry.id, sessionId: entry.workerSessionId, title: remote.dispatch.title,
     harnessId: remote.dispatch.harnessId, machine: remote.peer.host, linkId: remote.linkId,
-    status: entry.status, result: entry.result,
+    status: entry.status, result: entry.result, code: returnedCode(entry.id),
   }
   const worker = registry.getSession(entry.workerSessionId)
   return {
@@ -1487,7 +1494,7 @@ export function createProjectMcp(
     }))
     tools.push(tool(
       'assign_sessions',
-      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. An assignment with status not_started never ran, so sending it again with the same key starts it; any other status returns the existing assignment. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. For a linked worker set destination using delegation_capabilities. The target clone must have the same HEAD. Set allowDelegation only when explicitly authorizing one further linked hop. Child sessions must not delegate unless explicitly authorized by their assignment.',
+      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. An assignment with status not_started never ran, so sending it again with the same key starts it; any other status returns the existing assignment. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. For a linked worker set destination using delegation_capabilities. With isolation worktree, committed history the target lacks is sent to it, and commits the worker makes come back to this repository without a push. With isolation shared the target clone must already have the same HEAD and no code returns. Set allowDelegation only when explicitly authorizing one further linked hop. Child sessions must not delegate unless explicitly authorized by their assignment.',
       { assignments: z.array(z.object({
         destination: z.object({ linkId: z.string().uuid(), projectId: z.string().regex(/^[0-9a-f]{64}$/) }).strict().optional(),
         allowDelegation: z.boolean().optional(),
@@ -1509,7 +1516,7 @@ export function createProjectMcp(
     ))
     tools.push(tool(
       'assignment_results',
-      'Read assignment results for this chat. Use a short wait for results you need before proceeding. Pending assignments keep their IDs and continue running after the wait.',
+      'Read assignment results for this chat. Use a short wait for results you need before proceeding. Pending assignments keep their IDs and continue running after the wait. For linked workers, code shows commits returned to this repository: ready means code.ref holds them locally, transferring means they are still arriving, failed means they remain only on the worker machine, and dirty means the worker left uncommitted files there.',
       { ids: z.array(z.string().uuid()).min(1).max(12).optional(), waitSeconds: z.number().int().min(0).max(25).default(0) },
       async ({ ids, waitSeconds }) => {
         const parent = parentSession()
@@ -1517,13 +1524,26 @@ export function createProjectMcp(
         const snapshot = () => listAssignments(parent.localId).filter((entry) => !ids || ids.includes(entry.id))
         const deadline = Date.now() + waitSeconds * 1000
         let entries = snapshot()
-        while (Date.now() < deadline && entries.some((entry) => entry.status === 'queued' || entry.status === 'running')) {
+        while (Date.now() < deadline && entries.some((entry) => entry.status === 'queued' || entry.status === 'running' || awaitingCode(entry.id))) {
           await delay(400)
           if (!parentSession()) return errorResult('The parent chat stopped waiting. Assignments remain available.')
           entries = snapshot()
         }
         markAssignmentDelivery(parent.localId, entries.filter(entry => entry.status !== 'queued' && entry.status !== 'running').map(entry => entry.id), 'collected')
         return json(entries.map(assignmentView))
+      },
+    ))
+    // A linked worker returns its own checkout, so it merges there instead.
+    if (!isGeneralProject(projectPath) && !inboundAssignment(callerId)) tools.push(tool(
+      'integrate_assignments',
+      'Merge commits returned by linked workers into a new worktree at this chat’s HEAD, leaving the current checkout unchanged. Merges in the given order and stops at the first conflict, which stays in the worktree for you to resolve and commit before merging the remaining refs with git merge. Review the diff from base to head and rerun checks there before publishing.',
+      { ids: z.array(z.string().uuid()).min(1).max(12) },
+      async ({ ids }) => {
+        const parent = parentSession()
+        if (!parent?.projectPath) return denied
+        try {
+          return json(await integrateAssignments({ ...parent, projectPath: parent.projectPath }, ids))
+        } catch (error) { return errorResult(error) }
       },
     ))
   }

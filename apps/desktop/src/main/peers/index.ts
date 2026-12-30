@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { PeerRequest, PeerResponse } from '../../shared/machine-links'
-import type { RemoteRequest, RemoteReply, RemoteTarget } from '../../shared/remote-assignment'
+import type { RemoteGitReply, RemoteGitRequest, RemoteRequest, RemoteReply, RemoteTarget } from '../../shared/remote-assignment'
 import { settingsStore } from '../settings'
 import { cachedHarnessModels } from '../models'
 import { remoteHost } from '../remote/host'
@@ -36,6 +36,11 @@ function engine(): Promise<PeerEngine> {
         if (!context.authorized()) throw new PeerError('revoked')
         return handleRemoteRequest(context, request)
       },
+      handleGit: async (context, request) => {
+        const { handleRemoteGit } = await import('../remote-git')
+        if (!context.authorized()) throw new PeerError('revoked')
+        return handleRemoteGit(context, request)
+      },
       harnesses: async () => cachedHarnessModels(),
     }).catch(error => { current = undefined; throw error })
   }
@@ -58,6 +63,10 @@ export async function peerRequest(request: PeerRequest): Promise<PeerResponse> {
 
 export async function exchangeRemote(linkId: string, request: RemoteRequest): Promise<RemoteReply> {
   return (await engine()).exchangeRemote(linkId, request)
+}
+
+export async function exchangeGit(linkId: string, request: RemoteGitRequest): Promise<RemoteGitReply> {
+  return (await engine()).exchangeGit(linkId, request)
 }
 
 export async function remoteTargets(): Promise<RemoteTarget[]> {

@@ -1,26 +1,28 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteOutbound, RemoteReply } from '../shared/remote-assignment'
 import { getRawSqlite, initDb } from './db'
-import { exchangeRemote } from './peers'
+import { bundleCommits } from './git-bundles'
+import { exchangeGit, exchangeRemote } from './peers'
 import {
-  cancelRemoteAssignment, remoteAssignment, restoreRemoteAssignments,
+  awaitingCode, cancelRemoteAssignment, remoteAssignment, returnedCode, restoreRemoteAssignments,
   startRemoteAssignment, startRemotePolling, stopRemotePolling,
 } from './remote-assignments'
 import { configureRuntimeEnvironment } from './runtime/environment'
 import {
   getAssignment, interruptRunningAssignments, onAssignmentResult, queueAssignment,
-  requeueUnstartedAssignment,
+  markAssignmentDelivery, requeueUnstartedAssignment,
 } from './session-assignments'
 
-vi.mock('./peers', () => ({ exchangeRemote: vi.fn() }))
+vi.mock('./peers', () => ({ exchangeRemote: vi.fn(), exchangeGit: vi.fn() }))
 
 const exchange = vi.mocked(exchangeRemote)
 const result = vi.fn()
 const entry: RemoteOutbound = {
-  linkId: 'link',
+  linkId: 'link', projectPath: '',
   peer: { peerId: 'destination', owner: 'owner', host: 'server', profile: 'default' },
   dispatch: {
     id: 'first', parentSessionId: 'parent', workerSessionId: 'worker', followUp: false,
@@ -161,4 +163,99 @@ it('never retries dispatch after cancellation and keeps a completion that won th
   await tick()
   expect(getAssignment('first')).toMatchObject({ status: 'completed', result: 'Verified' })
   expect(requests()).toEqual(['dispatch', 'cancel', 'cancel', 'cancel', 'ack'])
+})
+
+describe('returned commits', () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-C', cwd, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { encoding: 'utf8' }).trim()
+
+  // Real Git needs real I/O, which fake timers do not advance.
+  async function worker() {
+    vi.useRealTimers()
+    stopRemotePolling()
+    const [project, clone] = [join(dir, 'project'), join(dir, 'clone')]
+    git(dir, 'init', '-q', '-b', 'main', project)
+    git(project, 'commit', '-q', '--allow-empty', '-m', 'initial')
+    git(dir, 'clone', '-q', project, clone)
+    const base = git(clone, 'rev-parse', 'HEAD')
+    writeFileSync(join(clone, 'result.txt'), 'made elsewhere')
+    git(clone, 'add', '.')
+    git(clone, 'commit', '-q', '-m', 'work')
+    const bundle = join(dir, 'worker.bundle')
+    const code = await bundleCommits(clone, base, bundle)
+    const outbound = { ...entry, projectPath: project, dispatch: { ...entry.dispatch, revision: base, isolation: 'worktree' as const } }
+    const bytes = readFileSync(bundle)
+    // Small pieces, so a transfer takes several requests.
+    const serve = async (_: string, request: { id: string; offset?: number }) => ({
+      id: request.id, data: bytes.subarray(request.offset, request.offset! + 100).toString('base64'),
+    })
+    return { project, clone, code, outbound, serve }
+  }
+  const download = vi.mocked(exchangeGit)
+  beforeEach(() => { download.mockReset() })
+
+  it('holds the wake-up until the commits are here, then leaves the checkout alone', async () => {
+    const { project, code, outbound, serve } = await worker()
+    download.mockImplementation(async (link, request) => {
+      expect(getAssignment('first')?.status).toBe('completed')
+      expect(awaitingCode('first')).toBe(true)
+      return serve(link, request as never)
+    })
+    exchange.mockResolvedValue({ ...reply('completed'), code })
+    await startRemoteAssignment(outbound)
+    expect(requests()).toEqual(['dispatch', 'ack'])
+    expect(awaitingCode('first')).toBe(false)
+    const returned = returnedCode('first')!
+    expect(returned).toEqual({ state: 'ready', ref: 'refs/agentkeeper/assignments/first', base: code.base, head: code.head, commits: 1, dirty: false })
+    expect(git(project, 'show', `${returned.ref}:result.txt`)).toBe('made elsewhere')
+    expect(git(project, 'rev-parse', 'HEAD')).toBe(code.base)
+    expect(git(project, 'status', '--porcelain')).toBe('')
+    expect(git(project, 'branch', '--format=%(refname:short)')).toBe('main')
+  })
+
+  it('reports without the commits when the link drops, then resumes and wakes the parent again', async () => {
+    const { code, outbound, serve } = await worker()
+    download.mockImplementationOnce(serve as never).mockRejectedValueOnce(new Error('offline')).mockImplementation(serve as never)
+    exchange.mockResolvedValue({ ...reply('completed'), code })
+    await startRemoteAssignment(outbound)
+    expect(requests()).toEqual(['dispatch'])
+    expect(returnedCode('first')?.state).toBe('transferring')
+    expect(awaitingCode('first')).toBe(false)
+    markAssignmentDelivery('parent', ['first'], 'dispatched')
+    result.mockClear()
+    stopRemotePolling()
+    restoreRemoteAssignments()
+    startRemotePolling()
+    await vi.waitFor(() => expect(requests()).toEqual(['dispatch', 'status', 'ack']), 5_000)
+    expect(download.mock.calls.map(([, request]) => (request as { offset: number }).offset).slice(0, 3)).toEqual([0, 100, 100])
+    expect(returnedCode('first')?.state).toBe('ready')
+    expect(getAssignment('first')?.delivery).toBe('pending')
+    expect(result).toHaveBeenCalledWith('parent')
+  })
+
+  it('imports once when the acknowledgement is lost', async () => {
+    const { code, outbound, serve } = await worker()
+    download.mockImplementation(serve as never)
+    exchange.mockResolvedValueOnce({ ...reply('completed'), code }).mockRejectedValueOnce(new Error('lost ack'))
+    await startRemoteAssignment(outbound)
+    const transfers = download.mock.calls.length
+    exchange.mockResolvedValue({ ...reply('completed') })
+    stopRemotePolling()
+    restoreRemoteAssignments()
+    startRemotePolling()
+    await vi.waitFor(() => expect(requests()).toEqual(['dispatch', 'ack', 'ack']), 5_000)
+    expect(download).toHaveBeenCalledTimes(transfers)
+    expect(returnedCode('first')?.state).toBe('ready')
+  })
+
+  it.each(['digest', 'base'])('refuses commits with the wrong %s but keeps the report', async field => {
+    const { project, code, outbound, serve } = await worker()
+    download.mockImplementation(serve as never)
+    const wrong = field === 'digest' ? { sha256: '0'.repeat(64) } : { base: code.head }
+    exchange.mockResolvedValue({ ...reply('completed'), code: { ...code, ...wrong } })
+    await startRemoteAssignment(outbound)
+    expect(returnedCode('first')?.state).toBe('failed')
+    expect(getAssignment('first')).toMatchObject({ status: 'completed', result: 'Verified' })
+    expect(git(project, 'for-each-ref', 'refs/agentkeeper')).toBe('')
+  })
 })

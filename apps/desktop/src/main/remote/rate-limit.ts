@@ -20,4 +20,10 @@ export class RateLimiter {
     this.windows.set(key, { start: now, count: 1 })
     return true
   }
+
+  /** Forgets one attempt that proved legitimate. */
+  refund(key: string): void {
+    const current = this.windows.get(key)
+    if (current && current.count > 0) current.count--
+  }
 }

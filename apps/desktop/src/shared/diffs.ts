@@ -1,4 +1,4 @@
-export type DiffSource = { kind: 'turn'; agent: string; turn: number } | { kind: 'uncommitted' } | { kind: 'branch'; base?: string } | { kind: 'commit'; sha: string }
+export type DiffSource = { kind: 'turn'; agent: string; turn: number } | { kind: 'uncommitted' } | { kind: 'branch'; base?: string } | { kind: 'commit'; sha: string } | { kind: 'range'; base: string; head: string }
 export interface DiffLine { kind: 'context' | 'add' | 'delete'; text: string; oldLine: number | null; newLine: number | null }
 export interface DiffHunk { header: string; lines: DiffLine[] }
 export interface DiffFile { file: string; oldFile: string | null; status: string; renamed: boolean; binary: boolean; additions: number; deletions: number; truncated: boolean; hunks: DiffHunk[] }

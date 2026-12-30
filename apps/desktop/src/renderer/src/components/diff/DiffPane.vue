@@ -182,6 +182,7 @@ watch(() => Math.max(0, ...(turns.data.value ?? []).map(turn => turn.endedAt ?? 
           <option v-for="turn in turns.data.value" :key="`${turn.agentLocalId}:${turn.turn}`" :value="JSON.stringify({ kind: 'turn', agent: turn.agentLocalId, turn: turn.turn })">
             {{ t('shell.diff.turn', { n: turn.turn }) }} · {{ new Date(turn.startedAt).toLocaleString() }} {{ turn.otherWritersDetected ? '· ' + t('shell.diff.otherWriters') : '' }}
           </option>
+          <option v-if="source.kind === 'range'" :value="selectedSource">{{ source.base.slice(0, 7) }}..{{ source.head.slice(0, 7) }}</option>
           <option v-for="commit in commits.data.value" :key="commit.sha" :value="JSON.stringify({ kind: 'commit', sha: commit.sha })">{{ commit.sha.slice(0, 7) }} {{ commit.subject }}</option>
         </select>
         <button class="border rounded px-2" @click="diff.refetch()">{{ t('shell.diff.refresh') }}</button>

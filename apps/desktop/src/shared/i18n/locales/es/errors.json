@@ -462,6 +462,11 @@
     "canceled": "El chat principal canceló esta tarea.",
     "invalid": "Tarea o ámbito del proyecto no válido.",
     "busy": "El ID de tarea o agente ya está en uso.",
-    "before": "El chat principal canceló la tarea antes de iniciarla."
+    "before": "El chat principal canceló la tarea antes de iniciarla.",
+    "code": "Los commits devueltos no están disponibles.",
+    "missing": "Falta el commit solicitado en el destino.",
+    "unrelated": "El clon de destino no comparte historial con este proyecto.",
+    "moved": "HEAD cambió durante el envío de commits. Inténtalo de nuevo.",
+    "import": "El destino no pudo importar los commits."
   }
 }
