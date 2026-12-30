@@ -30,6 +30,7 @@ import type {
 import { isGeneralProject } from '../shared/ipc-contract'
 import { listAgencies } from './agencies'
 import { listRoles } from './roles'
+import { sessionNames } from './session-names'
 import { createWorktree, setWorktreeOwner, worktreeHead } from './worktrees'
 import {
   broadcastAgencyScaling,
@@ -1760,10 +1761,17 @@ export async function startAgency(
 
   let worktreePath: string | null = null
   let branch: string | null = null
+  let generatedTitle: string | undefined
   if (params.useWorktree && (params.baseBranch || params.branch) && !isGeneralProject(params.projectPath)) {
+    let branchRequest = params.branch
+    if (!branchRequest) {
+      const names = await sessionNames(params.initialPrompt, params.harnessId)
+      generatedTitle = names.title
+      branchRequest = names.branchRequest
+    }
     const wt = await createWorktree(params.projectPath, {
       baseRef: params.baseBranch,
-      branchRequest: params.branch ?? `agentkeeper/${Date.now()}`,
+      branchRequest,
     })
     worktreePath = wt.path
     branch = wt.branch
@@ -1789,7 +1797,7 @@ export async function startAgency(
     agencyName: agency.name,
     agencyId: agency.id,
     agencyScope: agency.scope,
-    title: null,
+    title: generatedTitle ?? null,
     workItem: params.workItem ?? null,
     status: 'starting',
     startedAt: sessionNow,
@@ -1950,7 +1958,7 @@ export async function startAgency(
     }
   }
 
-  void generateAndPersistSessionTitle(instanceId, params.initialPrompt)
+  if (!generatedTitle) void generateAndPersistSessionTitle(instanceId, params.initialPrompt)
 
   for (const roleId of runtime.roleSlots.keys()) emitCapacity(runtime, roleId)
 
@@ -1961,6 +1969,7 @@ export async function startAgency(
     projectPath: params.projectPath,
     worktreePath,
     branch,
+    generatedTitle,
     sessions: sessionsMeta,
   }
 }

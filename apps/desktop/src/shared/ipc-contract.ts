@@ -396,6 +396,7 @@ export interface Session {
 }
 
 export interface StartSessionParams {
+  generatedTitle?: string
   /**
    * Caller-supplied agent id. For solo sessions this is also the session id.
    * If omitted, main generates one — the value returned from start() is authoritative.
@@ -467,6 +468,11 @@ export interface AddAgentParams {
 }
 
 // ─── Worktrees ──────────────────────────────────────────────────────────────
+
+export type WorktreeRequest = { baseRef?: string } & (
+  | { branchRequest: string }
+  | { sessionPrompt: string; harnessId?: string }
+)
 
 export interface WorktreeInfo {
   path: string
@@ -1003,6 +1009,7 @@ export interface AgencyInstanceSession {
 }
 
 export interface AgencyInstance {
+  generatedTitle?: string
   instanceId: string
   agencyId: string
   agencyName: string
@@ -2091,7 +2098,7 @@ export interface AgentKeeperApi {
   }
   worktrees: {
     list: (projectPath: string) => Promise<WorktreeInfo[]>
-    create: (projectPath: string, options: { baseRef?: string; branchRequest: string }) => Promise<WorktreeInfo>
+    create: (projectPath: string, options: WorktreeRequest) => Promise<WorktreeInfo & { generatedTitle?: string }>
     /** Runs worktree.removing actions first; a failure stops removal unless `ignoreCleanupFailure`. */
     remove: (projectPath: string, worktreePath: string, options?: { force?: boolean; ignoreCleanupFailure?: boolean }) => Promise<RemoveWorktreeResult>
     gitDiffStat: (worktreePath: string, baseBranch?: string) => Promise<GitDiffStatFile[]>

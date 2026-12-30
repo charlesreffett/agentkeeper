@@ -92,6 +92,7 @@ import {
   type SlashCommand,
   type StartAgencyParams,
   type StartSessionParams,
+  type WorktreeRequest,
   type CreateProjectParams,
   type RecentProject,
   type WorkItemCreateParams,
@@ -349,7 +350,7 @@ const api: AgentKeeperApi = {
   worktrees: {
     list: (projectPath: string) =>
       invoke(IPC_CHANNELS.worktreesList, projectPath) as Promise<never>,
-    create: (projectPath: string, options: { baseRef?: string; branchRequest: string }) =>
+    create: (projectPath: string, options: WorktreeRequest) =>
       invoke(IPC_CHANNELS.worktreesCreate, projectPath, options) as Promise<never>,
     remove: (projectPath: string, worktreePath: string, options?: { force?: boolean; ignoreCleanupFailure?: boolean }) =>
       invoke(IPC_CHANNELS.worktreesRemove, projectPath, worktreePath, options ?? {}) as Promise<RemoveWorktreeResult>,
