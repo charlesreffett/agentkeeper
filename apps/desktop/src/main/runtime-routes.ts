@@ -9,7 +9,7 @@ import type {
   RunProjectActionResult, SaveProjectConfigResult, Session, SessionActivity, SessionStatRow, SessionSummary, SessionTerminal,
   SessionTerminalOwner, SessionTranscript, Skill, SlashCommand, StartAgencyParams, StartSessionParams, UsageLimitHold,
   UsageModelDetail, UsageModelDetailRequest, UsageSessionRow, UsageSummaryRequest, WorkflowApproval, WorkflowGate, WorkflowOverview, WorktreeEvaluation, WorktreeInfo,
-  WorktreeSafetyReason,
+  WorktreeSafetyReason, SearchHit, SearchTarget,
 } from '../shared/ipc-contract'
 import type { EnvironmentDestroyPreview, EnvironmentDestroyResult, EnvironmentInfo } from '../shared/environments'
 import type { DiffSource, NewReviewNote, ReviewNote, TurnSnapshot } from '../shared/diffs'
@@ -143,10 +143,11 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
   projectsCreate: byRef<Api['projects']['create']>([obj<CreateProjectParams>({ parentDir: ref })], project),
   projectRecentList: byRuntime<Api['project']['recent']['list']>([], list(project)),
   projectRecentRemove: byRef<Api['project']['recent']['remove']>([ref], raw),
+  sessionsSearchBatch: byRef<Api['sessions']['searchBatch']>([list(obj<SearchTarget>({ sessionId: ref, projectPath: scope, harnessId: raw })), raw], list(obj<SearchHit>({ sessionId: ref, agentId: ref }))),
   sessionsSearchMessages: byRef<Api['sessions']['searchMessages']>([scope, ref, raw, raw], raw),
   sessionsList: byRef<Api['sessions']['list']>([scope], list(obj<SessionSummary>({ harnessId: raw, id: ref, path: ref }))),
-  sessionsRead: byRef<Api['sessions']['read']>([scope, ref, raw], obj<SessionTranscript>({
-    id: ref, path: ref, projectPath: ref, versions: raw, events: raw,
+  sessionsRead: byRef<Api['sessions']['read']>([scope, ref, raw, raw], obj<SessionTranscript>({
+    id: ref, path: ref, projectPath: ref, versions: raw, events: raw, matches: raw,
   })),
   sessionsReadSubagent: byRef<Api['sessions']['readSubagent']>([scope, ref, raw, raw], raw),
   sessionStart: byRef<Api['sessions']['start']>([startSession], ref),

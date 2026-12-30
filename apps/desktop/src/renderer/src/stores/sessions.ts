@@ -1,6 +1,6 @@
 import { samePayload } from '@/lib/composerText'
 import {speakable} from '@shared/speakable'
-import { readAgentEvents } from '@shared/transcript-history'
+import { historyCursor, readOlder, type Cursor } from '@/lib/transcriptPages'
 import { asSubagentEvent, isNativeSubagentCall, isSubagentEvent } from '@shared/subagents'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref, toRaw, watch } from 'vue'
@@ -56,7 +56,8 @@ export interface DraftSessionConfig {
 export interface LiveSession extends Session {
   historical?: boolean
   // Runtime-only — not persisted, not IPC-transferable
-  /** All events in chronological order. */
+  older?: Record<string, Cursor | undefined>
+  /** Loaded events in chronological order. */
   events: TranscriptEvent[]
   /** Per-agent event streams. Key = agentLocalId. */
   agentEvents: Record<string, TranscriptEvent[]>
@@ -720,9 +721,9 @@ export const useSessionStore = defineStore('sessions', () => {
       // The harness keys transcripts by the cwd it ran in, which is the
       // worktree when there is one — not the parent project.
       const agent = s.agents.find(a => a.localId === agentLocalId)
-      const events = await readAgentEvents({
+      const { events, cursor } = await readOlder(historyCursor({
         sdkSessionId, harnessId: agent?.harnessId ?? s.harnessId, transcriptHistory: agent?.transcriptHistory,
-      }, s.worktreePath ?? projectPath, window.agentkeeper.sessions.read)
+      }, s.worktreePath ?? projectPath))
       if (!events.length) return
       if ((agent?.isEntryPoint ?? agentLocalId === sessionLocalId) &&
         events.some((event, index) => hasSuccessfulFileEdit(event, events, index))) {
@@ -732,11 +733,24 @@ export const useSessionStore = defineStore('sessions', () => {
       const s2 = sessions[sessionLocalId]
       if (!s2 || (s2.agentEvents[agentLocalId]?.length ?? 0) > 0) return
       if (!s2.agentEvents[agentLocalId]) s2.agentEvents[agentLocalId] = []
+      s2.older ??= {}
+      s2.older[agentLocalId] = cursor
       s2.agentEvents[agentLocalId].push(...events)
       s2.events.push(...events)
     } catch {
       // Non-fatal — JSONL may not exist for a session that never ran.
     }
+  }
+
+  async function prependHistory(id: string, agentId: string) {
+    const session = sessions[id]
+    const cursor = session?.older?.[agentId]
+    if (!session || !cursor) return
+    const page = await readOlder(cursor)
+    if (sessions[id] !== session || session.older?.[agentId] !== cursor) return
+    session.older[agentId] = page.cursor
+    session.agentEvents[agentId]?.unshift(...page.events)
+    session.events.unshift(...page.events)
   }
 
   function openPersisted(persisted: Session): string {
@@ -1979,7 +1993,9 @@ export const useSessionStore = defineStore('sessions', () => {
     if (localId !== currentLiveId.value && !s.events.length) return
     for (const agent of agentList) {
       const seen = new Set((s.agentEvents[agent.localId] ?? []).map((event) => event.uuid))
-      const events = await readAgentEvents(agent, s.worktreePath ?? s.projectPath, window.agentkeeper.sessions.read)
+      const { events, cursor } = await readOlder(historyCursor(agent, s.worktreePath ?? s.projectPath))
+      s.older ??= {}
+      s.older[agent.localId] = cursor
       if (!events.length) continue
       const saved = new Set(events.map((event) => event.uuid))
       const streamed = (s.agentEvents[agent.localId] ?? []).filter((event) => !seen.has(event.uuid) && !saved.has(event.uuid))
@@ -2042,6 +2058,7 @@ export const useSessionStore = defineStore('sessions', () => {
       // An offline server could not send the transcript again.
       if (runtimes.isRefOffline(id)) continue
       s.events = []
+      s.older = {}
       for (const key of Object.keys(s.agentEvents)) {
         s.agentEvents[key] = []
       }
@@ -2076,6 +2093,7 @@ export const useSessionStore = defineStore('sessions', () => {
     currentLiveId,
     currentSession,
     getSession,
+    prependHistory,
     start,
     send,
     steer,

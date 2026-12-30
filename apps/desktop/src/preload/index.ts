@@ -251,12 +251,13 @@ const api: AgentKeeperApi = {
     },
   },
   sessions: {
+    searchBatch: (targets, query) => invoke(IPC_CHANNELS.sessionsSearchBatch, targets, query) as ReturnType<AgentKeeperApi['sessions']['searchBatch']>,
     searchMessages: (projectPath: string | null, sessionId: string, query: string, harnessId?: string) =>
       invoke(IPC_CHANNELS.sessionsSearchMessages, projectPath, sessionId, query, harnessId) as Promise<string | null>,
     list: (projectPath: string | null) =>
       invoke(IPC_CHANNELS.sessionsList, projectPath) as Promise<never>,
-    read: (projectPath: string | null, sessionId: string, harnessId?: string) =>
-      invoke(IPC_CHANNELS.sessionsRead, projectPath, sessionId, harnessId) as Promise<never>,
+    read: (projectPath: string | null, sessionId: string, harnessId?: string, request?: import('../shared/ipc-contract').TranscriptRequest) =>
+      invoke(IPC_CHANNELS.sessionsRead, projectPath, sessionId, harnessId, request) as Promise<never>,
     readSubagent: (projectPath: string | null, sessionId: string, toolUseId: string, harnessId: string) =>
       invoke(IPC_CHANNELS.sessionsReadSubagent, projectPath, sessionId, toolUseId, harnessId) as Promise<never>,
     start: (params: StartSessionParams) =>

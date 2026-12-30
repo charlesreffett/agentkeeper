@@ -609,6 +609,8 @@
     "searching": "Searching…",
     "empty": "No matching sessions or messages.",
     "error": "Search failed. Try again.",
+    "older": "Load earlier messages",
+    "historyError": "Could not load history. Try again.",
     "inSession": "Find in conversation",
     "previous": "Previous matching message",
     "next": "Next matching message",

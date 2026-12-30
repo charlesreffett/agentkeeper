@@ -8,7 +8,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { getHarness } from './harness/index'
 import { readOpenCodeTranscript } from './harness/opencode-transcript'
-import { readCodexTranscript } from './harness/codex-transcript'
+import { findRollout, readCodexTranscript } from './harness/codex-transcript'
 import { AcpHarnessAdapter } from './harness/acp'
 import { acpTranscript } from './harness/acp-transcript'
 import { isGeneralProject } from '../shared/ipc-contract'
@@ -101,7 +101,7 @@ function classify(type: string): EventKind {
   }
 }
 
-function normalizeEvent(raw: unknown): TranscriptEvent | null {
+export function normalizeEvent(raw: unknown): TranscriptEvent | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const type = typeof r['type'] === 'string' ? (r['type'] as string) : 'other'
@@ -403,6 +403,12 @@ export async function readSubagent(
     return events.length ? events.map((event) => asSubagentEvent({ ...event, parentToolUseId: toolUseId })) : null
   }
   return null
+}
+
+export async function transcriptFile(projectPath: string | null, sessionId: string, harnessId?: string) {
+  if (harnessId === 'opencode' || (harnessId && getHarness(harnessId) instanceof AcpHarnessAdapter)) return undefined
+  if (harnessId === 'codex') return findRollout(claudeProjectsRoot(harnessId), sessionId)
+  return path.join(projectDir(projectPath, harnessId), `${sessionId}.jsonl`)
 }
 
 export async function readSession(

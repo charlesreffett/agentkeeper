@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { Check, ChevronRight, Copy, Loader2 } from '@/components/icons/app-icons'
 import { type ActivityItem, activityLabel, describeActivity, displayCommand } from '@shared/transcript-grouping'
-import { formatElapsed, toolResultText } from '@/lib/toolResultText'
+import { useToolOutput } from '@/composables/useToolOutput'
+import { formatElapsed } from '@/lib/toolResultText'
 import FileLink from './FileLink.vue'
 import { useAgentLinks } from '@/composables/useAgentLinks'
 import { useFileLinks } from '@/composables/useFileLinks'
@@ -40,7 +41,7 @@ const rightPanel = useRightPanelStore()
 const agentLinks = useAgentLinks()
 const agents = computed(() => agentLinks.find(props.item))
 
-const output = computed(() => props.item.result ? toolResultText(props.item.result) : '')
+const output = useToolOutput(() => props.item.result, () => open.value)
 const exitCode = computed(() => props.item.result?.exit_code ?? null)
 const failed = computed(() => !!props.item.result?.is_error)
 

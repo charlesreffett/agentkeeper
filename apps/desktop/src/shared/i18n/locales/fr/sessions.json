@@ -609,6 +609,8 @@
     "searching": "Recherche…",
     "empty": "Aucune session ni aucun message correspondant.",
     "error": "La recherche a échoué. Réessayez.",
+    "older": "Charger les messages précédents",
+    "historyError": "Impossible de charger l’historique. Réessayez.",
     "inSession": "Rechercher dans la conversation",
     "previous": "Message correspondant précédent",
     "next": "Message correspondant suivant",

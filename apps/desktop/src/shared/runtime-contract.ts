@@ -210,6 +210,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'sessions:resumeInChat',
   'sessions:resumeInTerminal',
   'sessions:saveContext',
+  'sessions:searchBatch',
   'sessions:searchMessages',
   'sessions:setEffort',
   'sessions:setModel',

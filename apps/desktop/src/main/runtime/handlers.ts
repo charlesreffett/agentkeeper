@@ -56,7 +56,8 @@ import { commit, createBranch, detectRemoteSources, getBranch, getStatus, isGitR
 import { liveSessionBlocksBranchSwitch } from '../session-branch-policy'
 import { suggestCommits, suggestPullRequest } from '../git-ai'
 import { pullRequestContext, pushForPullRequest } from '../pull-request-git'
-import { findMessageMatch } from '../../shared/session-search'
+import { searchTranscript, readTranscriptPage } from '../transcript-pages'
+import type { SearchTarget, TranscriptRequest } from '../../shared/ipc-contract'
 import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from '../sessions'
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, dismissSessionError, forgetSessionApprovals } from '../agent'
 import { harnessSecrets } from '../secrets'
@@ -290,28 +291,37 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.projectRecentRemove, (p: string) => {
     recentProjectsStore.remove(p)
   })
-  handle(IPC_CHANNELS.sessionsSearchMessages, async (projectPath: string | null, sessionId: string, query: string, harnessId?: string) => {
+  async function searchMessages(projectPath: string | null, sessionId: string, query: string, harnessId?: string) {
     const needle = query.trim().toLowerCase()
-    if (!needle || needle.length > 1000) return null
+    if (needle.length > 1000) return null
     const session = sessionRegistry.getSession(sessionId)
     const targets = session
       ? sessionRegistry.listAgentsBySession(sessionId).flatMap(agent => [
-          ...(agent.transcriptHistory ?? []),
-          ...(agent.sdkSessionId ? [{ sdkSessionId: agent.sdkSessionId, harnessId: agent.harnessId ?? session.harnessId }] : []),
+          ...(agent.transcriptHistory ?? []).map(segment => ({ ...segment, agentId: agent.localId })),
+          ...(agent.sdkSessionId ? [{ agentId: agent.localId, sdkSessionId: agent.sdkSessionId, harnessId: agent.harnessId ?? session.harnessId }] : []),
         ])
-      : [{ sdkSessionId: sessionId, harnessId }]
+      : [{ sdkSessionId: sessionId, harnessId, agentId: undefined }]
     for (const target of targets) {
-      const transcript = await readSession(session?.worktreePath ?? session?.projectPath ?? projectPath, target.sdkSessionId, target.harnessId)
-      const match = transcript ? findMessageMatch(transcript.events, needle) : null
-      if (match) return match
+      const match = await searchTranscript(session?.worktreePath ?? session?.projectPath ?? projectPath, target.sdkSessionId, target.harnessId, needle)
+      if (match) return { sessionId, snippet: match, agentId: target.agentId }
     }
     return null
+  }
+  handle(IPC_CHANNELS.sessionsSearchMessages, async (...args: Parameters<typeof searchMessages>) => (await searchMessages(...args))?.snippet ?? null)
+  handle(IPC_CHANNELS.sessionsSearchBatch, async (targets: SearchTarget[], query: string) => {
+    const matches = []
+    for (const target of targets) {
+      const hit = await searchMessages(target.projectPath, target.sessionId, query, target.harnessId).catch(() => null)
+      if (hit) matches.push(hit)
+    }
+    return matches
   })
   handle(IPC_CHANNELS.sessionsList, (projectPath: string | null) =>
     listSessions(projectPath),
   )
   handle(IPC_CHANNELS.sessionsRead,
-    (projectPath: string | null, sessionId: string, harnessId?: string) => readSession(projectPath, sessionId, harnessId),
+    (projectPath: string | null, sessionId: string, harnessId?: string, request?: TranscriptRequest) =>
+      request ? readTranscriptPage(projectPath, sessionId, harnessId, request) : readSession(projectPath, sessionId, harnessId),
   )
   handle(IPC_CHANNELS.sessionsReadSubagent,
     (projectPath: string | null, sessionId: string, toolUseId: string, harnessId: string) => readSubagent(projectPath, sessionId, toolUseId, harnessId),

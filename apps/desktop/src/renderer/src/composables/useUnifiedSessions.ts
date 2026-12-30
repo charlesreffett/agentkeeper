@@ -196,16 +196,17 @@ export function useUnifiedSessions() {
 
   /** Open a session in the chat. The session carries its own project context —
    *  no app-wide focus to set. */
-  function open(entry: UnifiedSession): void {
+  function open(entry: UnifiedSession): string | undefined {
     switch (entry.source) {
       case 'live':
         void router.push(`/sessions/${entry.localId}`)
-        break
+        return entry.localId
       case 'persisted': {
         const persisted = persistedSessions.value.find((p) => p.localId === entry.localId)
         if (persisted) {
           sessionStore.openPersisted(persisted)
           void router.push(`/sessions/${entry.localId}`)
+          return entry.localId
         }
         break
       }
@@ -217,6 +218,7 @@ export function useUnifiedSessions() {
           // won't match the store and we fall through to a blank draft.
           const localId = sessionStore.openHistorical(hist.projectPath, hist.summary)
           void router.push(`/sessions/${localId}`)
+          return localId
         }
         break
       }

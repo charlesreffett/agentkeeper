@@ -3,6 +3,8 @@ import { useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useTerminalSessions } from '@/stores/terminalSessions'
 import { exportConversation, forkPrompt } from '@/lib/conversationCopy'
+import { readOlder } from '@/lib/transcriptPages'
+import { pendingSearch } from '@/composables/useGlobalSearch'
 import { visibleText } from '@shared/transcript-history'
 import { useRouter } from 'vue-router'
 import {
@@ -393,7 +395,8 @@ async function pickContextProject(): Promise<void> {
 // ─── Scroll tracking ────────────────────────────────────────────────────────
 
 interface TranscriptExpose {
-  openSearch: () => Promise<void>
+  prepending: boolean
+  openSearch: (query?: string) => Promise<void>
   scrollToEnd: () => void
   scrollTo: (offset: number) => void
   getAnchor: () => { index: number; share: number } | null
@@ -402,6 +405,16 @@ interface TranscriptExpose {
 }
 
 const transcriptRef = ref<TranscriptExpose | null>(null)
+watch([pendingSearch, rootSession, transcriptRef, selectedAgentLocalId, agentEvents], ([target, root, transcript, agentId, events]) => {
+  if (!target || target.sessionId !== root?.localId || !transcript) return
+  if (target.agentId && target.agentId !== agentId && root.agents.some(a => a.localId === target.agentId)) {
+    selectedAgentLocalId.value = target.agentId
+    return
+  }
+  if (!events.length) return
+  pendingSearch.value = null
+  void transcript.openSearch(target.query)
+}, { flush: 'post' })
 const searchPanelHost = ref<HTMLElement | null>(null)
 useShortcut('stop', () => {
   if (!isDraft.value && !offline.value && session.value?.status === 'running') void onStop()
@@ -470,6 +483,7 @@ function goToNewMessages() {
 watch(
   () => agentEvents.value.length,
   (newLen, oldLen) => {
+    if (transcriptRef.value?.prepending) return
     if (isAtBottom.value) {
       void scrollToBottom()
     } else if (!hasNewMessages.value) {
@@ -818,16 +832,30 @@ const canUseTerminal = computed(() => {
     ['idle', 'inactive', 'suspended'].includes(s.status) && !pendingApprovals.value.length &&
     !usageLimitHolds.value.length && !conversation.active.value && !switchingTarget.value
 })
-const canCopy = computed(() => agentEvents.value.some(event => !!visibleText(event)))
+const canCopy = computed(() => !!rootSession.value?.older?.[selectedAgentLocalId.value] || agentEvents.value.some(event => !!visibleText(event)))
+
+// Copy operations need all visible messages. Keep older pages out of the live
+// list so exporting does not move the reader or load tool outputs.
+async function conversationMessages() {
+  let cursor = rootSession.value?.older?.[selectedAgentLocalId.value]
+  const pages = [agentEvents.value.filter(visibleText)]
+  while (cursor) {
+    const page = await readOlder(cursor)
+    pages.push(page.events.filter(visibleText))
+    cursor = page.cursor
+  }
+  return pages.reverse().flat()
+}
 
 async function forkConversation() {
   actionsMenuOpen.value = false
   const s = session.value
-  const prompt = forkPrompt(agentEvents.value)
-  if (!s || !prompt || !window.confirm(t('sessions.continuity.forkHint'))) return
+  if (!s || !window.confirm(t('sessions.continuity.forkHint'))) return
   const harnessId = sessionHarnessId.value
   const here = stillHere(router)
   try {
+    const prompt = forkPrompt(await conversationMessages())
+    if (!prompt || !here()) return
     const id = await openDraft({ runtimeId: runtimeOf(s.localId), projectPath: s.projectPath }, {
       model: s.model,
       ...(harnessId ? { harnessId } : {}),
@@ -840,9 +868,9 @@ async function forkConversation() {
 
 async function downloadConversation() {
   actionsMenuOpen.value = false
-  const text = exportConversation(agentEvents.value)
-  if (!text) return
   try {
+    const text = exportConversation(await conversationMessages())
+    if (!text) return
     await window.agentkeeper.sessions.exportMarkdown(text)
   } catch (error) { toast.error(String(error)) }
 }
@@ -1400,6 +1428,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             ref="transcriptRef"
             :search-container="searchPanelHost"
             :events="agentEvents"
+            :history-session="rootSession?.localId" :older="rootSession?.older?.[selectedAgentLocalId]"
             :runtime-id="runtimeId"
             :add-quote="messageInputRef?.addQuote"
             :agent-local-id="selectedAgentLocalId"

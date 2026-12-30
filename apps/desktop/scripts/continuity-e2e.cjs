@@ -21,7 +21,12 @@ const { _electron } = require('playwright-core')
   let app
   try {
     fs.mkdirSync(day, { recursive: true })
-    fs.writeFileSync(file, record('session_meta', { id: sdk, cwd: repo }) + msg('Original fixture'))
+    fs.writeFileSync(file, record('session_meta', { id: sdk, cwd: repo }) + msg('Original fixture') +
+      msg('An older searchable needle') + Array.from({ length: 20 }, (_, i) => msg('Recent fixture ' + i)).join('') +
+      record('event_msg', { type: 'item_completed', item: {
+        type: 'CommandExecution', id: 'fixture', command: ['echo', 'lazy-output'], exit_code: 0,
+        aggregated_output: 'deferred marker ' + 'a'.repeat(6000),
+      } }))
     fs.writeFileSync(bin, `#!/bin/sh
 [ "$1" = resume ] && [ "$2" = "${sdk}" ] || exit 1
 pwd > "$CODEX_HOME/where"
@@ -53,7 +58,23 @@ read input
     await dialog.waitFor({ state: 'hidden' })
     const id = await page.evaluate(() => location.hash.split('/').pop())
     assert.notEqual(id, draft)
-    await page.getByText('Original fixture', { exact: true }).first().waitFor()
+    await page.getByText('Recent fixture 19', { exact: true }).first().waitFor()
+    const loaded = () => page.evaluate(id => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions').getSession(id).events.length, id)
+    assert.equal(await loaded(), 11)
+    const transcript = page.locator('[data-conversation-transcript]').first()
+    await transcript.getByRole('button', { name: /^Worked/ }).first().click()
+    await transcript.getByRole('button', { name: /lazy-output/ }).first().click()
+    await transcript.locator('pre').filter({ hasText: 'deferred marker' }).first().waitFor()
+    await page.keyboard.press('ControlOrMeta+k')
+    const search = page.getByRole('combobox', { name: 'Search sessions and messages' })
+    await search.fill('nonmatching')
+    await search.fill('searchable needle')
+    await page.getByRole('option').filter({ hasText: 'An older searchable needle' }).first().click()
+    await page.locator('[data-search-match="selected"]').filter({ hasText: 'An older searchable needle' }).waitFor()
+    assert.equal(await loaded(), 11)
+    await button('Close message search').click()
+    await button('Load earlier messages').click()
+    await page.waitForFunction(id => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sessions').getSession(id).events.length > 11, id)
     await button('Session actions').click()
     await button('Resume in terminal').click()
     await button('Show terminal').waitFor()
@@ -71,11 +92,12 @@ read input
     await button('Export conversation').click()
     for (let i = 0; i < 60 && !fs.existsSync(output); i++) await page.waitForTimeout(50)
     assert.ok(fs.readFileSync(output, 'utf8').includes('From native CLI'))
+    assert.ok(fs.readFileSync(output, 'utf8').includes('Original fixture'))
     await button('Session actions').click()
     await button('Fork conversation').click()
     await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(el => el.value.includes('From native CLI')))
     assert.ok(!page.url().includes(id))
-    console.log('Native PTY handoff, transcript refresh, export and fork passed')
+    console.log('History paging, deferred output, search, PTY handoff, export and fork passed')
   } finally {
     await app?.close()
     fs.rmSync(profile, { recursive: true, force: true })
