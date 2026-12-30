@@ -72,6 +72,10 @@ export class StubHarnessAdapter implements HarnessAdapter {
     })}\n`)
     while (!signal?.aborted) {
       keep('user', turn)
+      if (process.env.AGENTKEEPER_STUB_CHAIN === '1' && /^ak-chain-test:[012]:\w+$/m.test(turn)) {
+        const { stubDelegation } = await import('./stub-delegation')
+        turn = await stubDelegation(turn, options)
+      }
       if (/\bquota\b/i.test(turn)) throw new Error('usage limit reached') // i18n-ignore: test harness
       if (/\bbadauth\b/i.test(turn)) throw new Error('401 unauthorized: invalid api key') // i18n-ignore: test harness
       let text = ''

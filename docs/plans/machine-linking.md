@@ -1,9 +1,8 @@
 # Machine linking for cross-machine delegation
 
-**Status** — Phase 1 implemented. See the [operator guide](../runtime/running-a-server.md#linked-machines). Phases 2 and 3 are proposed. Today
-[managed assignments](../session-orchestration.md) execute on the parent's
-runtime. This plan separates linking, delegation, and code transfer so each
-can be tested independently.
+**Status** — Phases 1 and 2 implemented. See the [operator guide](../runtime/running-a-server.md#linked-machines)
+and [cross-machine delegation](../session-orchestration.md#cross-machine-delegation).
+Reports return through each parent. Phase 3 will add Git transfer.
 
 ## Goal
 
@@ -27,7 +26,7 @@ MacBook desktop ── existing desktop connection ──► Mac Mini runtime
 
 Only the Mini needs a link to Linux. The Mini owns the assignment. Linux
 owns the child session, checkout, and harness login. The Mini collects the
-report and any Git changes over the same link. Alice can close the laptop and
+report. In Phase 3 it will also receive Git changes over the same link. Alice can close the laptop and
 return later. The resulting checkout is on the Mini. To open a PR from the
 MacBook's local checkout, Alice must also bring those changes to that runtime.
 
@@ -110,6 +109,11 @@ SSH connections do not establish that route. See the
   phone pairing, and local assignments must continue working unchanged.
 
 ## Phase 2 — Remote managed assignments
+
+Implemented in [session orchestration](../session-orchestration.md#cross-machine-delegation).
+The first version uses explicit project selection, cached discovery with live
+validation on launch, full-access grants and at most two hops. Automatic clone
+matching and restricted execution remain out of scope.
 
 - Extend `delegation_capabilities` to return authorized targets and live
   harness and model availability from each destination's adapters. Resolve

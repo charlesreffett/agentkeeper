@@ -1,3 +1,5 @@
+import { inboundAssignment } from '../remote-workers'
+import { remoteAssignment, remoteChildrenByParent } from '../remote-assignments'
 import { environments } from '../environments'
 import { environmentHandlers } from '../environments/handlers'
 import { terminalWorkspaces, withChatWriter } from '../session-ownership'
@@ -652,12 +654,27 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     detectRemoteSources(projectPath),
   )
   handle(IPC_CHANNELS.sessionsAssignmentActivity,
-    (parentId: string) => listAssignments(parentId).map(({ id, workerSessionId, status, delivery, result, createdAt }) =>
-      // Only a retry of the dispatch cares that the worker never started.
-      ({ id, workerSessionId, status: status === 'not_started' ? 'failed' : status, delivery, result, createdAt })),
+    (parentId: string) => listAssignments(parentId).map(({ id, workerSessionId, status, delivery, result, createdAt }) => {
+      const target = remoteAssignment(id)
+      return {
+        id, workerSessionId, status: status === 'not_started' ? 'failed' : status, delivery, result, createdAt,
+        ...(target ? { remote: { title: target.dispatch.title, host: target.peer.host,
+          profile: target.peer.profile, harnessId: target.dispatch.harnessId } } : {}),
+      }
+    }),
   )
   handle(IPC_CHANNELS.sessionsListPersisted,
-    (projectPath: string | null) => sessionRegistry.listSessions(projectPath),
+    (projectPath: string | null) => {
+      const children = remoteChildrenByParent()
+      return sessionRegistry.listSessions(projectPath).map(session => {
+        const inbound = inboundAssignment(session.localId)
+        return {
+          ...session,
+          remoteChildren: children.get(session.localId),
+          remoteParent: inbound ? { assignmentId: inbound.id, parentId: inbound.parentSessionId } : undefined,
+        }
+      })
+    },
   )
   handle(IPC_CHANNELS.sessionsGetByLocalId,
     (localId: string) => sessionRegistry.getSession(localId) ?? null,

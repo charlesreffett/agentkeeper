@@ -444,5 +444,24 @@
   "runtime": {
     "unknown": "Ese entorno de ejecución ya no está conectado a esta aplicación. Vuelve a añadirlo en Ajustes.",
     "offline": "{label} no está conectado. Inténtalo de nuevo cuando vuelva."
+  },
+  "remoteWorker": {
+    "restart": "El destino se reinició. Revisa el chat del agente antes de reintentar.",
+    "storage": "Almacenamiento remoto no disponible.",
+    "revision": "El HEAD de destino difiere del commit solicitado.",
+    "dirty": "Hay cambios locales en el destino.",
+    "disabled": "Ejecución remota no disponible.",
+    "followUp": "Las continuaciones deben conservar el origen, destino, permisos y espacio de trabajo.",
+    "route": "Ruta o profundidad de delegación no válida.",
+    "project": "Proyecto de destino no disponible.",
+    "permission": "Se requiere acceso total a la cuenta.",
+    "harness": "Agente o modelo no disponible.",
+    "worker": "ID de agente no disponible.",
+    "changed": "El agente no está disponible o su configuración cambió.",
+    "launch": "No se pudo preparar o iniciar el agente.",
+    "canceled": "El chat principal canceló esta tarea.",
+    "invalid": "Tarea o ámbito del proyecto no válido.",
+    "busy": "El ID de tarea o agente ya está en uso.",
+    "before": "El chat principal canceló la tarea antes de iniciarla."
   }
 }

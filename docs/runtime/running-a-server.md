@@ -152,8 +152,9 @@ and running agents stay on the server.
 ### Linked Machines
 
 A link lets one runtime check another runtime's availability and discover
-harnesses, model IDs, and selected project names. Links cannot start agents
-or transfer files. Your desktop can still connect to servers without linking
+harnesses, model IDs, and selected project names. Links start with discovery access only. Granting execution
+lets the source run workers as the destination OS account. Links do not
+automatically transfer Git changes. Your desktop can still connect to servers without linking
 them to each other.
 
 1. Connect to both runtimes as owner. Open **Settings → General → Machines**
@@ -166,6 +167,11 @@ them to each other.
 3. Select the destination projects to disclose. Leaving all unchecked shares
    no projects. Harness and model discovery still works. Enable the reverse
    direction only if the destination should also contact the source.
+   For [remote assignments](../session-orchestration.md#cross-machine-delegation),
+   enable Session orchestration on both runtimes and select at least one project.
+   Check **Allow remote assignments** only for a source you trust with full
+   account access. Each direction requires a separate grant. Revoke and recreate
+   a discovery link to change its permissions.
 4. Confirm the addresses and choose **Link machine**. Use **Test connection**
    on an outbound link to update its status. Last contact reflects the last
    successful request. Discovery only reports models already cached by the destination runtime. It never launches a provider.

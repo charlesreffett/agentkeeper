@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
+import { rawOf, runtimeOf } from '@shared/runtime-identity'
 import { computed } from 'vue'
 import { useAssignmentActivity } from '@/composables/useAssignmentActivity'
 import { assignmentActivitySummary } from '@/lib/assignmentActivity'
@@ -15,7 +16,14 @@ const { unifiedSessions, open } = useUnifiedSessions()
 const sessions = useSessionStore()
 const leadId = computed(() => sessions.currentSession?.parentSessionId ?? sessions.currentSession?.localId)
 const lead = computed(() => unifiedSessions.value.find(session => session.localId === leadId.value))
-const children = computed(() => unifiedSessions.value.filter(child => child.parentSessionId === leadId.value))
+const children = computed(() => unifiedSessions.value.filter(child => child.parentSessionId === leadId.value && runtimeOf(child.localId) === runtimeOf(leadId.value!)))
+function linkedChat(workerId: string) {
+  return unifiedSessions.value.find(child => child.parentSessionId === leadId.value && rawOf(child.localId) === rawOf(workerId))
+}
+function openLinked(workerId: string) {
+  const child = linkedChat(workerId)
+  if (child) open(child)
+}
 const activity = useAssignmentActivity(leadId)
 const summary = computed(() => assignmentActivitySummary(
   activity.data.value ?? [],
@@ -32,6 +40,7 @@ const latestAssignment = computed(() => {
   }
   return rows
 })
+const linked = computed(() => [...latestAssignment.value.values()].filter(row => row.remote))
 const panel = useRightPanelStore()
 const { pending } = usePendingApprovals()
 const workers = computed(() => sessions.currentSession ? sessionSubagents(sessions.currentSession, pending.value) : [])
@@ -61,6 +70,17 @@ const workers = computed(() => sessions.currentSession ? sessionSubagents(sessio
           <span class="min-w-0 flex-1 truncate" :title="worker.name">{{ worker.name }}</span>
           <span class="shrink-0 text-xs text-muted-foreground">{{ t(`sessions.status.${worker.status}`) }}</span>
         </button>
+      </li>
+      <li v-for="worker in linked" :key="worker.workerSessionId" class="space-y-1 px-2 py-2 text-xs">
+        <div class="flex items-center gap-2">
+          <button type="button" class="min-w-0 flex-1 truncate text-left text-sm enabled:hover:underline" :disabled="!linkedChat(worker.workerSessionId)" :title="worker.remote?.title" @click="openLinked(worker.workerSessionId)">{{ worker.remote?.title }}</button>
+          <span>{{ t(`sessions.delegation.assignmentStatus.${worker.status}`) }}</span>
+        </div>
+        <p class="break-all text-muted-foreground">{{ worker.remote?.host }} · {{ worker.remote?.profile }} · {{ worker.remote?.harnessId }}</p>
+        <details v-for="entry in activity.data.value?.filter(r => r.workerSessionId === worker.workerSessionId && r.result)" :key="entry.id">
+          <summary class="cursor-pointer">{{ t(`sessions.delegation.assignmentStatus.${entry.status}`) }} · {{ new Date(entry.createdAt).toLocaleString() }}</summary>
+          <p class="whitespace-pre-wrap break-words">{{ entry.result }}</p>
+        </details>
       </li>
       <li v-for="child in children" :key="child.localId">
         <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm hover:bg-muted" @click="open(child)">

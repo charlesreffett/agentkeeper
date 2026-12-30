@@ -444,5 +444,24 @@
   "runtime": {
     "unknown": "That runtime is no longer connected to this app. Add it again in Settings.",
     "offline": "{label} is not connected. Try again once it is back."
+  },
+  "remoteWorker": {
+    "restart": "Destination restarted. Inspect the worker chat before retrying.",
+    "storage": "Remote worker storage unavailable.",
+    "revision": "Destination HEAD differs from the requested commit.",
+    "dirty": "Destination checkout has local changes.",
+    "disabled": "Remote execution is unavailable.",
+    "followUp": "Follow-ups must retain the original parent, target, permissions and workspace.",
+    "route": "Invalid delegation route or depth.",
+    "project": "Destination project is unavailable.",
+    "permission": "Only full account access is supported.",
+    "harness": "Requested harness or model is unavailable.",
+    "worker": "Worker ID is unavailable.",
+    "changed": "Worker is unavailable or its settings changed.",
+    "launch": "Destination could not prepare or start the worker.",
+    "canceled": "The parent canceled this assignment.",
+    "invalid": "Invalid assignment or project scope.",
+    "busy": "Assignment or worker ID is already in use.",
+    "before": "The parent canceled before launch."
   }
 }

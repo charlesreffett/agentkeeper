@@ -755,7 +755,12 @@
   },
   "machineLinks": {
     "title": "Linked Machines",
-    "access": "Links allow connection checks and capability discovery for selected projects. They cannot start work or transfer files.",
+    "access": "New links allow discovery by default. To change access, revoke the link and create a new one.",
+    "execute": "Allow remote assignments with full access as {account}",
+    "disabled": "Enable Session orchestration on the destination and refresh both machines. Both runtimes must support remote assignments.",
+    "warning": "Select at least one project. Agents can run commands and access files and credentials anywhere {account} can, including outside the selected projects.",
+    "execution": "Full account access",
+    "discovery": "Discovery only",
     "source": "Source",
     "destination": "Destination",
     "link": "Link machine",

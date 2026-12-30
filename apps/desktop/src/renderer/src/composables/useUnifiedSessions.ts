@@ -9,7 +9,7 @@ import { generalTarget, openDraft, projectTarget } from '@/lib/newDraft'
 import { preferredCopy } from '@/lib/linkedProjects'
 import { stillHere } from '@/lib/stillHere'
 import { useRuntimesStore } from '@/stores/runtimes'
-import { displayPath, runtimeOf, scopeRef } from '@shared/runtime-identity'
+import { displayPath, rawOf, runtimeOf, scopeRef } from '@shared/runtime-identity'
 import { toast } from 'vue-sonner'
 import { liveSessionTitle } from '@/lib/sessionTitle'
 import type { LiveSessionStatus } from '@shared/ipc-contract'
@@ -171,7 +171,25 @@ export function useUnifiedSessions() {
         }
       })
 
-    return [...live, ...previous, ...historical].sort(
+    const parents = new Map<string, string>()
+    for (const session of persistedSessions.value) {
+      for (const child of session.remoteChildren ?? []) {
+        parents.set(JSON.stringify([rawOf(session.localId), child.assignmentId, child.workerId]), session.localId)
+      }
+    }
+    const remoteParents = new Map<string, string>()
+    for (const session of persistedSessions.value) {
+      const link = session.remoteParent
+      if (!link) continue
+      const parent = parents.get(JSON.stringify([link.parentId, link.assignmentId, rawOf(session.localId)]))
+      if (parent && runtimeOf(parent) !== runtimeOf(session.localId)) remoteParents.set(session.localId, parent)
+    }
+    const chats = [...live, ...previous]
+    for (const chat of chats) {
+      const parent = remoteParents.get(chat.localId)
+      if (parent) chat.parentSessionId = parent
+    }
+    return [...chats, ...historical].sort(
       (a, b) => (b.lastUserMessageAt ?? b.lastActivityAt) - (a.lastUserMessageAt ?? a.lastActivityAt),
     )
   })
@@ -246,6 +264,7 @@ export function useUnifiedSessions() {
 
   return {
     unifiedSessions,
+    persistedSessions,
     isLoading,
     invalidateAll,
     open,

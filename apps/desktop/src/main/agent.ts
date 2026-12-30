@@ -1,3 +1,5 @@
+import { inboundAssignment, updateInboundAssignment } from './remote-workers'
+import { remoteAssignment, cancelRemoteAssignment } from './remote-assignments'
 import { assertChatAvailable, nativeKey, withChatWriter } from './session-ownership'
 import { LeadResultScheduler, pendingLeadResults, leadResultMessage } from './lead-result-scheduler'
 import { onAssignmentResult, markAssignmentDelivery, listAssignments, updateAssignment } from './session-assignments'
@@ -273,6 +275,10 @@ const leadResults = new LeadResultScheduler(async (id, current) => {
   session.input.push(message)
   markRunning(session)
 })
+function recordWorkerStatus(...args: Parameters<typeof updateAssignment>) {
+  if (!updateAssignment(...args)) updateInboundAssignment(...args)
+}
+
 onAssignmentResult(id => leadResults.schedule(id))
 
 function broadcastQueue(agentLocalId: string, sessionLocalId: string): void {
@@ -389,7 +395,7 @@ export function dismissSessionError(id: string): void {
     settleStoppedAgent(localId)
     // Otherwise the lead would wait forever for a turn nobody will continue.
     for (const { uuid } of replay) {
-      updateAssignment(uuid, sessionLocalId, 'interrupted', 'The worker stopped at a usage limit and was not continued.')
+      recordWorkerStatus(uuid, sessionLocalId, 'interrupted', 'The worker stopped at a usage limit and was not continued.')
     }
   }
   if (!stopped.length) {
@@ -661,7 +667,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
             // so it is what a crash would need to replay.
             if (session.turnMessage === null && entry.message) {
               session.turnMessage = entry.message
-              if (session.acceptsAssignments) updateAssignment(entry.message.uuid, session.sessionLocalId, 'running')
+              if (session.acceptsAssignments) recordWorkerStatus(entry.message.uuid, session.sessionLocalId, 'running')
               session.turnProgressed = false
               await beginRecording(session)
             }
@@ -721,7 +727,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
         const resultFailure = harnessResultFailure(msg)
         if (resultFailure) throw new Error(resultFailure)
         if (session.acceptsAssignments && session.turnMessage?.uuid) {
-          updateAssignment(session.turnMessage.uuid, session.sessionLocalId, 'failed',
+          recordWorkerStatus(session.turnMessage.uuid, session.sessionLocalId, 'failed',
             'The worker finished its turn without reporting an assignment result.')
         }
         session.turnMessage = null
@@ -916,7 +922,7 @@ async function consumeStream(session: ActiveSession): Promise<void> {
     // reconnect replays it instead.
     if (!restartScheduled && (isStillOwner || !active.has(session.agentLocalId))) {
       if (session.acceptsAssignments && session.turnMessage?.uuid) {
-        updateAssignment(session.turnMessage.uuid, session.sessionLocalId, session.interrupted ? 'interrupted' : 'failed',
+        recordWorkerStatus(session.turnMessage.uuid, session.sessionLocalId, session.interrupted ? 'interrupted' : 'failed',
           'The worker stopped before reporting an assignment result.')
       }
       inputQueue.holdAll(session.agentLocalId)
@@ -1138,7 +1144,7 @@ async function startSessionInChat(
       })
     }
     session.turnMessage = message
-    if (session.acceptsAssignments && message.uuid) updateAssignment(message.uuid, session.sessionLocalId, 'running')
+    if (session.acceptsAssignments && message.uuid) recordWorkerStatus(message.uuid, session.sessionLocalId, 'running')
     session.turnProgressed = false
     if (queued) markDelivered(session, queued)
     await beginRecording(session)
@@ -1230,12 +1236,13 @@ async function startSessionInChat(
     extras.mcpFactory ??
     defaultMcpFactoryResolver?.({ projectPath: params.projectPath, agentLocalId, isAgency })
   const mcpServer = extras.mcpServer ?? mcpFactory?.()
+  const inbound = inboundAssignment(sessionLocalId)
   if (mcpServer) {
     const canAssignSessions = settingsStore.get().sessionOrchestrationEnabled
       && (harnessId === 'claude-code' || harnessId === 'codex' || harnessId === 'opencode')
       && agentLocalId === sessionLocalId
       && !params.agencyId && !params.agencyName && !storedSession?.agencyId && !storedSession?.agencyName
-      && !extras.parentSessionId && !storedSession?.parentSessionId
+      && !extras.parentSessionId && !storedSession?.parentSessionId && !inbound
     systemPromptAppend = [systemPromptAppend,
       // i18n-ignore: model-facing session identity
       isAgency ? `You are running inside AgentKeeper. Your AgentKeeper session ID is ${sessionLocalId}; your agent ID is ${agentLocalId}; your harness is ${harnessId}. AgentKeeper supplies session tools through the agentkeeper MCP server.` : 'You are running inside AgentKeeper. Use the agentkeeper MCP session_context tool when you need session identity, workspace, or capabilities; tools infer the caller.',
@@ -1243,7 +1250,8 @@ async function startSessionInChat(
       'For development servers and smoke-test apps that should remain available after your reply, use list_project_actions and run_project_action with a server action such as dev when defined. These processes are owned by AgentKeeper and survive your turn. Shell-tool background processes may be cleaned up by the harness when the turn or session ends. Verify the app is still running before reporting it ready.',
       // i18n-ignore: model-facing delegation instructions
       canAssignSessions ? 'Session orchestration is enabled. Use AgentKeeper assign_sessions as the default for useful independent subtasks so workers appear as grouped child chats in the Sessions sidebar. When a task asks for independent assessments of multiple areas, start a named assignment for each area before doing the combined review, then collect assignment_results and synthesize a prioritized report. Do not complete those independent assessments entirely in the lead chat. Keep trivial or indivisible work here. Use native subagents only when the user requests them or managed sessions are unsuitable; native workers do not create grouped child chats. Preserve user constraints in every assignment, including read-only restrictions; do not create worktrees for a read-only review unless requested. Follow the tool contract, respect user preferences against delegation, and avoid overlapping edits.' : undefined,
-      (extras.parentSessionId ?? storedSession?.parentSessionId) ? 'You are a delegated child session. Complete your assignment yourself and do not start subagents unless the assignment explicitly authorizes further delegation.' : undefined,
+      inbound?.allowDelegation ? 'You are a remote worker. Only delegate when explicitly requested. You may use one further linked destination via delegation_capabilities. Collect its outcome before reporting to your parent.' : undefined,
+      (extras.parentSessionId ?? storedSession?.parentSessionId ?? (inbound && !inbound.allowDelegation)) ? 'You are a delegated child session. Complete your assignment yourself and do not start subagents unless the assignment explicitly authorizes further delegation.' : undefined,
     ].filter(Boolean).join('\n\n')
   }
   const hasBuiltin = !!mcpServer
@@ -1343,7 +1351,7 @@ async function startSessionInChat(
     backgroundParkTimer: null,
     interrupted: false,
     turnCount: costLedger.getAgentTurnCount(agentLocalId),
-    acceptsAssignments: !!(extras.parentSessionId ?? storedSession?.parentSessionId),
+    acceptsAssignments: !!(extras.parentSessionId ?? storedSession?.parentSessionId ?? inbound),
     turnMessage: initialUserMsg,
     turnProgressed: false,
     limitRejection: null,
@@ -1823,16 +1831,21 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
   const targets = [...active.values()].filter(
     s => s.agentLocalId === sessionId || s.sessionLocalId === sessionId
   )
-  const workers = [...new Set(listAssignments(sessionId).filter(entry => entry.status === 'queued' || entry.status === 'running').map(entry => entry.workerSessionId))]
-  await Promise.all(workers.map(worker => interruptSession(worker)))
-  for (const entry of listAssignments(sessionId)) {
+  const workers = listAssignments(sessionId).filter(entry => entry.status === 'queued' || entry.status === 'running')
+  const localWorkers = new Set(workers.filter(entry => !remoteAssignment(entry.id)).map(entry => entry.workerSessionId))
+  for (const entry of workers) {
+    if (remoteAssignment(entry.id)) void cancelRemoteAssignment(entry.id).catch(() => console.error('[remote-assignments] cancellation pending'))
+  }
+  await Promise.all([...localWorkers].map(worker => interruptSession(worker)))
+  for (const entry of workers) {
+    if (remoteAssignment(entry.id)) continue
     if (entry.status === 'queued' && listQueued(entry.workerSessionId).some(message => message.id === entry.id)) await removeQueued(entry.id)
-    updateAssignment(entry.id, entry.workerSessionId, 'interrupted', 'The parent chat was stopped.')
+    recordWorkerStatus(entry.id, entry.workerSessionId, 'interrupted', 'The parent chat was stopped.')
   }
   if (targets.length === 0) return workers.length > 0
   await Promise.all(targets.map(async s => {
     s.interrupted = true
-    if (s.acceptsAssignments && s.turnMessage?.uuid) updateAssignment(s.turnMessage.uuid, s.sessionLocalId, 'interrupted', 'The worker was stopped.')
+    if (s.acceptsAssignments && s.turnMessage?.uuid) recordWorkerStatus(s.turnMessage.uuid, s.sessionLocalId, 'interrupted', 'The worker was stopped.')
     writeContext(s.agentLocalId, 'recovery', null)
     // Kept, not sent: the user stopped the run and decides what goes next.
     inputQueue.holdAll(s.agentLocalId)

@@ -26,7 +26,7 @@ import SessionManagerDialog from '@/components/session/SessionManagerDialog.vue'
 import SessionAttentionBadge from '@/components/session/SessionAttentionBadge.vue'
 import SidebarSessionRow from '@/components/session/SidebarSessionRow.vue'
 import SidebarSessionGroup from '@/components/session/SidebarSessionGroup.vue'
-import { groupSidebarSessions, type SessionNode, type GroupNode } from '@/lib/sidebarSessionGroups'
+import { groupSidebarSessions, rootSession, type SessionNode, type GroupNode } from '@/lib/sidebarSessionGroups'
 import { shortcutLabel, useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { sessionAttention } from '@/lib/sessionAttention'
 import { openGlobalSearch } from '@/composables/useGlobalSearch'
@@ -91,11 +91,13 @@ const sortedSessions = computed(() =>
 
 const projectNodes = computed<ProjectNode[]>(() => {
   const sessionsByPath = new Map<string, UnifiedSession[]>()
+  const byId = new Map(sortedSessions.value.map(session => [session.localId, session]))
   for (const session of sortedSessions.value) {
-    if (!session.projectPath) continue
-    const sessions = sessionsByPath.get(session.projectPath) ?? []
+    const path = (props.sessionOrchestrationEnabled ? rootSession(session, byId) : session).projectPath
+    if (!path) continue
+    const sessions = sessionsByPath.get(path) ?? []
     sessions.push(session)
-    sessionsByPath.set(session.projectPath, sessions)
+    sessionsByPath.set(path, sessions)
   }
 
   const knownPaths = new Set(projects.value.map((project) => project.path))

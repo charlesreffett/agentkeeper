@@ -25,6 +25,14 @@ describe('sidebar session grouping', () => {
     ])
   })
 
+  it('groups a two-hop assignment once under its originating session', () => {
+    const relay = session('relay', parent.localId)
+    const leaf = session('leaf', relay.localId)
+    expect(groupSidebarSessions([leaf, parent, relay], true)).toEqual([
+      { type: 'group', key: 'group:parent', sessions: [parent, leaf, relay] },
+    ])
+  })
+
   it('keeps unrelated chats separate and orders a group by its most recent member', () => {
     expect(groupSidebarSessions([workers[0]!, unrelated, parent, ...workers.slice(1)], true)).toEqual([
       { type: 'group', key: 'group:parent', sessions: [parent, ...workers] },

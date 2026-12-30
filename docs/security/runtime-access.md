@@ -6,6 +6,15 @@ network, what each may do, and what enforces it. [Remote
 access](../remote-access.md) covers use; the [device
 protocol](../runtime/device-protocol.md) is the wire format.
 
+## Linked runtimes
+
+An execution grant lets the source run full-access workers as this OS account.
+The project list restricts which checkout can be selected at launch. A worker
+can still access other files and credentials available to that account. Use
+separate OS accounts for collaborators who should have different access.
+Revoking a link blocks further peer requests. Check the destination’s sessions
+and stop any active workers there if necessary.
+
 ## Assets
 
 | Asset | Why it matters |

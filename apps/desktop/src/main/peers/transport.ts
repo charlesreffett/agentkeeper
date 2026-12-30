@@ -11,26 +11,52 @@ export const VERSION = 1
 export const operations = ['health', 'discover', 'unlink'] as const
 export const fingerprint = z.string().regex(/^[a-f0-9]{64}$/)
 const project = z.strictObject({ id: fingerprint, name: z.string().max(1024) })
+const basic = [z.literal('health'), z.literal('discover'), z.literal('unlink')] as const
 export const grant = z.strictObject({
   version: z.literal(VERSION),
   id: z.uuid(),
   source: fingerprint,
   destination: fingerprint,
   projects: z.array(project).max(128),
-  operations: z.tuple([z.literal('health'), z.literal('discover'), z.literal('unlink')]),
+  operations: z.union([z.tuple(basic), z.tuple([...basic, z.literal('assignment')])]),
+}).refine(value => value.operations.length === operations.length || value.projects.length > 0)
+
+const identifier = z.string().min(1).max(1024)
+const assignment = { id: z.uuid(), workerSessionId: identifier, attemptId: z.uuid().optional() }
+const remoteRequest = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('dispatch'),
+    dispatch: z.strictObject({
+      ...assignment, parentSessionId: identifier, followUp: z.boolean(),
+      title: z.string(), assignment: z.string().min(1), projectId: fingerprint,
+      revision: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+      harnessId: identifier, model: identifier.optional(), permissionMode: identifier.nullable(),
+      isolation: z.enum(['shared', 'worktree']), allowDelegation: z.boolean(),
+      route: z.array(fingerprint).min(1).max(2),
+    }),
+  }),
+  z.strictObject({ kind: z.enum(['status', 'cancel', 'ack']), ...assignment }),
+])
+const remoteReply = z.strictObject({
+  ...assignment,
+  status: z.enum(['queued', 'running', 'completed', 'blocked', 'failed', 'interrupted', 'not_started', 'unknown']),
+  result: z.string().nullable(),
 })
-const message = z.strictObject({
+export const message = z.strictObject({
   version: z.number(),
   id: z.uuid(),
-  method: z.enum(['handshake', ...operations]),
+  method: z.enum(['handshake', ...operations, 'assignment']),
+  request: remoteRequest.optional(),
   credential: fingerprint,
   code: fingerprint.optional(),
 })
 export type Message = z.infer<typeof message>
 const envelope = z.strictObject({ cert: z.string().max(2048), signature: z.string().max(128), body: z.string() })
-const reply = z.strictObject({
+export const reply = z.strictObject({
   grant,
+  response: remoteReply.optional(),
   capabilities: z.strictObject({
+    executionEnabled: z.boolean().optional(),
     projects: z.array(project).max(128),
     harnesses: z.array(z.strictObject({ id: z.string(), models: z.array(z.string()) })),
   }).optional(),
@@ -52,12 +78,12 @@ export function origin(endpoint: string): URL {
   return url
 }
 
-async function read(stream: IncomingMessage): Promise<unknown> {
+async function read(stream: IncomingMessage, limit = 65536): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of stream) {
     size += chunk.length
-    if (size > 65536) throw new Error('Peer message too large') // i18n-ignore: wire protocol
+    if (size > limit) throw new Error('Peer message too large') // i18n-ignore: wire protocol
     chunks.push(chunk)
   }
   return JSON.parse(Buffer.concat(chunks).toString())
@@ -84,7 +110,8 @@ export function send(endpoint: string, pin: string, identity: TlsIdentity, reque
         reject(new PeerError(status === 410 ? 'revoked' : 'incompatible'))
         return
       }
-      void read(response).then(value => {
+      // A completed assignment can carry a longer report than the request.
+      void read(response, request.method === 'assignment' ? 1024 * 1024 : undefined).then(value => {
         const parsed = reply.safeParse(value)
         if (!parsed.success) throw new PeerError('incompatible')
         resolve(parsed.data)

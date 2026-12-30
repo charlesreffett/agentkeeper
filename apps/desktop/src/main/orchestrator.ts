@@ -1,3 +1,7 @@
+import type { RemoteOutbound } from '../shared/remote-assignment'
+import { remoteTargets } from './peers'
+import { canLead, inboundAssignment, updateInboundAssignment } from './remote-workers'
+import { remoteAssignment, startRemoteAssignment, cancelRemoteAssignment } from './remote-assignments'
 import { stripSessionNote } from '../shared/session-language'
 import { readContext, imageBlocks } from './context-store'
 import { readAgentEvents, visibleText } from '../shared/transcript-history'
@@ -1238,9 +1242,53 @@ function buildJobTools(callerId: string): SdkMcpToolDefinition<any>[] {
     ),
   ]
 }
+async function eligibleTargets(parent: NonNullable<ReturnType<typeof registry.getSession>>) {
+  const inbound = inboundAssignment(parent.localId)
+  if (accessCeiling() || !canLead(parent.localId)) return []
+  const harness = parent.harnessId ?? getHarness().id
+  if (harness === 'stub' ? process.env.AGENTKEEPER_STUB_HARNESS !== '1' || parent.permissionMode !== 'bypassPermissions'
+    : !await unrestrictedDelegation(harness, parent.permissionMode)) return []
+  const targets = await remoteTargets()
+  return targets.filter(target => !inbound?.route.includes(target.peer.peerId))
+}
 
+async function dispatchLinked(
+  parent: NonNullable<ReturnType<typeof registry.getSession>>,
+  request: ManagedAssignmentRequest, id: string, workerSessionId: string,
+  previous: RemoteOutbound | undefined, authorized: () => unknown,
+) {
+  const linkId = previous?.linkId ?? request.destination?.linkId
+  const projectId = previous?.dispatch.projectId ?? request.destination?.projectId
+  const target = (await eligibleTargets(parent)).find(t => t.linkId === linkId)
+  if (!target || !projectId || !target.projects.some(p => p.id === projectId)) {
+    throw new Error('No authorized linked target for this project and permission mode.') // i18n-ignore: MCP result
+  }
+  const inbound = inboundAssignment(parent.localId)
+  const route = [...(inbound?.route ?? []), target.sourceId]
+  const allowDelegation = previous?.dispatch.allowDelegation ?? request.allowDelegation ?? false
+  if (allowDelegation && route.length >= 2) throw new Error('Delegation depth exceeded.') // i18n-ignore: MCP result
+  const harnessId = previous?.dispatch.harnessId ?? request.harnessId ?? parent.harnessId ?? getHarness().id
+  const model = previous?.dispatch.model ?? request.model
+  if (request.baseRef || isGeneralProject(parent.projectPath)) {
+    throw new Error('Linked workers require a Git project and use the parent HEAD.') // i18n-ignore: MCP result
+  }
+  const revision = previous?.dispatch.revision ?? await worktreeHead(parent.worktreePath ?? parent.projectPath)
+  if (!authorized() || getAssignment(id)?.status !== 'queued') throw new Error(t('errors.orchestrator.assignmentCanceledBeforeDispatch'))
+  await startRemoteAssignment({
+    linkId: target.linkId, peer: target.peer,
+    dispatch: {
+      id, parentSessionId: parent.localId, workerSessionId, followUp: !!previous,
+      ...(previous && { attemptId: randomUUID() }),
+      title: request.title, assignment: request.assignment, projectId, revision, harnessId, model,
+      permissionMode: harnessId === parent.harnessId ? parent.permissionMode ?? null : null,
+      isolation: previous?.dispatch.isolation ?? request.isolation, allowDelegation, route,
+    },
+  })
+}
 
 export interface ManagedAssignmentRequest {
+  destination?: { linkId: string; projectId: string }
+  allowDelegation?: boolean
   key: string
   title: string
   assignment: string
@@ -1250,25 +1298,46 @@ export interface ManagedAssignmentRequest {
   isolation: 'shared' | 'worktree'
   baseRef?: string
 }
-const assignmentView = (entry: ReturnType<typeof listAssignments>[number]) => ({
-  id: entry.id, sessionId: entry.workerSessionId, title: registry.getSession(entry.workerSessionId)?.title,
-  harnessId: registry.getSession(entry.workerSessionId)?.harnessId,
-  worktreePath: registry.getSession(entry.workerSessionId)?.worktreePath,
-  status: entry.status, result: entry.result,
-})
+const assignmentView = (entry: ReturnType<typeof listAssignments>[number]) => {
+  const remote = remoteAssignment(entry.id)
+  if (remote) return {
+    id: entry.id, sessionId: entry.workerSessionId, title: remote.dispatch.title,
+    harnessId: remote.dispatch.harnessId, machine: remote.peer.host, linkId: remote.linkId,
+    status: entry.status, result: entry.result,
+  }
+  const worker = registry.getSession(entry.workerSessionId)
+  return {
+    id: entry.id, sessionId: entry.workerSessionId, title: worker?.title,
+    harnessId: worker?.harnessId, worktreePath: worker?.worktreePath,
+    status: entry.status, result: entry.result,
+  }
+}
 
 /** Shared managed dispatch for chat tools and user-started workflows. */
 export async function dispatchSessionAssignments(parentId: string, assignments: ManagedAssignmentRequest[], authorized: () => boolean = () => true) {
   const parent = registry.getSession(parentId)
-  if (!settingsStore.get().sessionOrchestrationEnabled || !parent || parent.parentSessionId || parent.agencyId || parent.agencyName || !authorized()) throw new Error(t('errors.workflows.executorUnavailable', { step: 'agent' }))
+  if (!settingsStore.get().sessionOrchestrationEnabled || !parent || !canLead(parentId) || parent.parentSessionId || parent.agencyId || parent.agencyName || !authorized()) throw new Error(t('errors.workflows.executorUnavailable', { step: 'agent' }))
   const parentSession = () => authorized() && registry.getSession(parentId)
-  const results = await Promise.all(assignments.map(async ({ key, title, assignment, sessionId, harnessId, model, isolation, baseRef }) => {
+  const results = await Promise.all(assignments.map(async request => {
+    const { key, title, assignment, sessionId, harnessId, model, isolation, baseRef } = request
     // Stable across a retry. Scope the dispatch key to its originating chat.
     const hash = createHash('sha256').update(parent.localId).update('\0').update(key).digest('hex')
     const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
     const existing = getAssignment(id)
     if (existing && existing.status !== 'not_started') return { ...assignmentView(existing), reused: true }
-    if (sessionId && registry.getSession(sessionId)?.parentSessionId !== parent.localId) {
+    const previous = sessionId ? listAssignments(parentId).filter(a => a.workerSessionId === sessionId && a.status !== 'not_started')
+      .map(a => remoteAssignment(a.id)).find(Boolean) : undefined
+    const retry = existing && remoteAssignment(existing.id)
+    if (retry && (retry.linkId !== (previous?.linkId ?? request.destination?.linkId) ||
+        retry.dispatch.projectId !== (previous?.dispatch.projectId ?? request.destination?.projectId) ||
+        retry.dispatch.followUp !== !!previous || (previous && sessionId !== retry.dispatch.workerSessionId))) {
+      return { key, status: 'rejected', result: 'Retry with the original destination or use a new key.' }
+    }
+    const remote = !!previous || !!request.destination
+    if (sessionId && (request.destination || request.allowDelegation) || !remote && (request.allowDelegation || inboundAssignment(parentId))) {
+      return { key, status: 'rejected', result: 'Use an explicit linked destination on a new assignment. Follow-ups retain the original grant.' }
+    }
+    if (sessionId && !previous && registry.getSession(sessionId)?.parentSessionId !== parent.localId) {
       return { key, status: 'rejected', result: 'Choose a worker launched from this chat.' }
     }
     const pending = listAssignments(parent.localId).filter((entry) => entry.status === 'queued' || entry.status === 'running')
@@ -1281,6 +1350,10 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
     let sent = false
     const brief = `AgentKeeper assignment ${id} from the parent chat.\n\n${assignment}\n\nBefore ending this turn, call the AgentKeeper report_assignment tool with ID ${id}, an outcome of completed or blocked, and a concise result with evidence. Then give your usual reply in this chat.`
     try {
+      if (remote) {
+        await dispatchLinked(parent, request, id, workerId, previous, parentSession)
+        return assignmentView(getAssignment(id)!)
+      }
       const targetHarness = harnessId ?? (sessionId ? registry.getSession(sessionId)?.harnessId : parent.harnessId) ?? getHarness().id
       if (targetHarness !== parent.harnessId && !(await unrestrictedDelegation(parent.harnessId ?? undefined, parent.permissionMode))) {
         throw new Error(t('errors.orchestrator.restrictedDelegationTarget'))
@@ -1334,6 +1407,7 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
     } catch (error) {
       // Decided now, not on retry: a worker chat deleted later must not make
       // work that ran look like it never started.
+      if (remote && remoteAssignment(id)?.dispatch.workerSessionId === workerId) return assignmentView(getAssignment(id)!)
       const started = sessionId ? sent : !!registry.getSession(workerId)
       updateAssignment(id, workerId, started ? 'failed' : 'not_started', error instanceof Error ? error.message : String(error))
     }
@@ -1360,7 +1434,7 @@ export function createProjectMcp(
   }
   const parentSession = () => {
     const session = registry.getSession(callerId)
-    return settingsStore.get().sessionOrchestrationEnabled && currentCaller() && session && !session.agencyId && !session.agencyName && !session.parentSessionId ? session : null
+    return settingsStore.get().sessionOrchestrationEnabled && currentCaller() && session && canLead(callerId) && !session.agencyId && !session.agencyName && !session.parentSessionId ? session : null
   }
   const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   tools.push(tool('session_context', 'Read current AgentKeeper session identity, workspace, reply language, and delegation availability. No session ID argument is needed: the caller is bound by the server.', {}, async () => {
@@ -1374,29 +1448,37 @@ export function createProjectMcp(
   }))
 
 
-  if (registry.getSession(callerId)?.parentSessionId) {
+  if (registry.getSession(callerId)?.parentSessionId || inboundAssignment(callerId)) {
     tools.push(tool(
       'report_assignment',
       'Report the outcome of the specific AgentKeeper assignment delivered in this turn. Include evidence or the blocker.',
       { id: z.string().uuid(), outcome: z.enum(['completed', 'blocked']), result: z.string().trim().min(1).max(6000) },
       async ({ id, outcome, result }) => {
         const caller = currentCaller()
-        if (caller?.turnMessage?.uuid !== id || !updateAssignment(id, callerId, outcome, result)) {
+        if (caller?.turnMessage?.uuid !== id || !(updateAssignment(id, callerId, outcome, result) || updateInboundAssignment(id, callerId, outcome, result))) {
           return errorResult('This turn has no matching open assignment. Continue the conversation normally.')
         }
         return json({ id, status: outcome })
       },
     ))
-  } else if (settingsStore.get().sessionOrchestrationEnabled) {
-    tools.push(tool('delegation_capabilities', 'Discover available delegation harnesses and models before choosing another target. Workers run locally; linked-machine execution is unavailable.', {}, async () => {
+  }
+  if (!registry.getSession(callerId)?.parentSessionId && canLead(callerId) && settingsStore.get().sessionOrchestrationEnabled) {
+    tools.push(tool('delegation_capabilities', 'Discover available delegation harnesses and models before choosing another target. Linked destinations require an execution grant. Use the returned linkId and project id. Model lists on peers reflect their cache.', {}, async () => {
       if (!parentSession()) return denied
-      return json(await Promise.all(['claude-code', 'codex', 'opencode'].map(async harnessId => (await getAvailableModels(harnessId)))))
+      const parent = parentSession()!
+      const harnesses = parent.harnessId === 'stub' ? ['stub'] : ['claude-code', 'codex', 'opencode']
+      const local = inboundAssignment(callerId) ? [] : await Promise.all(harnesses.map(id => getAvailableModels(id)))
+      return json({ local, destinations: await eligibleTargets(parent) })
     }))
     tools.push(tool('cancel_assignments', 'Stop unnecessary delegated work owned by this chat. Completed results are preserved.', { ids: z.array(z.string().uuid()).min(1).max(12) }, async ({ ids }) => {
       const parent = parentSession()
       if (!parent) return denied
       const entries = listAssignments(parent.localId).filter(entry => ids.includes(entry.id) && (entry.status === 'queued' || entry.status === 'running'))
       for (const entry of entries) {
+        if (remoteAssignment(entry.id)) {
+          await cancelRemoteAssignment(entry.id)
+          continue
+        }
         await interruptSession(entry.workerSessionId)
         if (listQueued(entry.workerSessionId).some(message => message.id === entry.id)) await removeQueued(entry.id)
         updateAssignment(entry.id, entry.workerSessionId, 'interrupted', 'The parent canceled this assignment.')
@@ -1405,8 +1487,10 @@ export function createProjectMcp(
     }))
     tools.push(tool(
       'assign_sessions',
-      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. An assignment with status not_started never ran, so sending it again with the same key starts it; any other status returns the existing assignment. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. Child sessions must not delegate unless explicitly authorized by their assignment.',
+      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. An assignment with status not_started never ran, so sending it again with the same key starts it; any other status returns the existing assignment. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. For a linked worker set destination using delegation_capabilities. The target clone must have the same HEAD. Set allowDelegation only when explicitly authorizing one further linked hop. Child sessions must not delegate unless explicitly authorized by their assignment.',
       { assignments: z.array(z.object({
+        destination: z.object({ linkId: z.string().uuid(), projectId: z.string().regex(/^[0-9a-f]{64}$/) }).strict().optional(),
+        allowDelegation: z.boolean().optional(),
         key: z.string().trim().min(1).max(100),
         title: z.string().trim().min(1).max(100),
         assignment: z.string().trim().min(1).max(8000),
@@ -1415,7 +1499,7 @@ export function createProjectMcp(
         model: z.string().trim().min(1).optional(),
         isolation: z.enum(['shared', 'worktree']).default('shared'),
         baseRef: z.string().trim().min(1).optional(),
-      })).min(1).max(4) },
+      }).strict()).min(1).max(4) },
       async ({ assignments }) => {
         const parent = parentSession()
         if (!parent) return errorResult('Assignments require the Session orchestration preview and an active top-level solo chat.')

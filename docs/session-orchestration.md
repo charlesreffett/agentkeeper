@@ -62,8 +62,32 @@ and sending it again with the same `key` runs it. Every other status returns the
 existing assignment, including a follow-up whose delivery failed, because the
 work may already have run.
 
-Workers run on the same runtime as the parent session. Cross-machine
-delegation is described in the proposed [machine linking plan](plans/machine-linking.md).
+## Cross-machine delegation
+
+New workers run locally unless the lead specifies a destination. To enable
+remote work, [link the runtimes](runtime/running-a-server.md#linked-machines)
+with execution access and enable Session orchestration on each runtime.
+Existing discovery links stay discovery-only. Remote work requires full
+access. A project selection sets the starting directory and does not sandbox
+commands.
+
+1. Call `delegation_capabilities` for local harnesses and linked destinations.
+   The destination advertises cached models and verifies availability at launch.
+2. Pass `destination: { linkId, projectId }` to `assign_sessions` using the IDs
+   returned by discovery. The destination needs an existing Git clone at the
+   parent’s HEAD. Shared checkouts must be clean. Choose `isolation: "worktree"`
+   for a separate checkout without setup commands. Local edits stay on the source.
+3. To authorize a second hop, set `allowDelegation: true` on the first assignment.
+   The middle runtime must have its own execution link to the last machine.
+   Each parent collects its immediate worker’s report via `assignment_results`
+   and reports back up the chain. The first and last machines need no direct link.
+4. Use the returned session ID for follow-ups. The worker keeps its destination,
+   permissions and checkout. After a disconnect, wait for reconciliation. Only
+   a confirmed `not_started` permits a retry with the same key.
+
+Reports travel back automatically. Git changes remain on the worker machine.
+The [next phase](plans/machine-linking.md#phase-3--return-code-with-the-result)
+covers returning commits.
 
 ## Reviews
 

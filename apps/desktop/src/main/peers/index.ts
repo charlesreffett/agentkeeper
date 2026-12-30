@@ -2,11 +2,14 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { PeerRequest, PeerResponse } from '../../shared/machine-links'
+import type { RemoteRequest, RemoteReply, RemoteTarget } from '../../shared/remote-assignment'
+import { settingsStore } from '../settings'
 import { cachedHarnessModels } from '../models'
 import { remoteHost } from '../remote/host'
 import { lanInterfaces } from '../remote/listener'
 import { runtimePaths } from '../runtime/environment'
 import { recentProjectsStore } from '../store'
+import { PeerError } from './transport'
 import { PeerEngine } from './engine'
 
 let current: Promise<PeerEngine> | undefined
@@ -27,6 +30,12 @@ function engine(): Promise<PeerEngine> {
         id: createHash('sha256').update(project.path).digest('hex'),
         name: project.name,
       })),
+      executionEnabled: () => settingsStore.get().sessionOrchestrationEnabled,
+      handleRemote: async (context, request) => {
+        const { handleRemoteRequest } = await import('../remote-workers')
+        if (!context.authorized()) throw new PeerError('revoked')
+        return handleRemoteRequest(context, request)
+      },
       harnesses: async () => cachedHarnessModels(),
     }).catch(error => { current = undefined; throw error })
   }
@@ -45,4 +54,13 @@ export async function stopPeers(): Promise<void> {
 
 export async function peerRequest(request: PeerRequest): Promise<PeerResponse> {
   return (await engine()).request(request)
+}
+
+export async function exchangeRemote(linkId: string, request: RemoteRequest): Promise<RemoteReply> {
+  return (await engine()).exchangeRemote(linkId, request)
+}
+
+export async function remoteTargets(): Promise<RemoteTarget[]> {
+  if (!current && !fs.existsSync(path.join(directory(), 'links.json'))) return []
+  return (await engine()).remoteTargets()
 }
