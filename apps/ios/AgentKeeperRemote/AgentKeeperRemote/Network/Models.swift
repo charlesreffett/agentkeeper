@@ -4,7 +4,7 @@ struct SessionSummary: Codable, Identifiable {
     let localId: String
     let projectPath: String?
     let title: String?
-    let initialPrompt: String?
+    var initialPrompt: String?
     let model: String?
     let status: String
     let harnessId: String?
@@ -259,6 +259,11 @@ struct MessageBody: Codable {
             guard block.type == "image", let b64 = block.source?.data else { return nil }
             return Data(base64Encoded: b64)
         }
+    }
+
+    var imageCount: Int {
+        guard case .blocks(let blocks) = content else { return 0 }
+        return blocks.filter { $0.type == "image" }.count
     }
 }
 

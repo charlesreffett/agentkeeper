@@ -39,6 +39,9 @@ struct SetupView: View {
                     Toggle("Keep conversation running in background",isOn:$backgroundVoice)
                     Toggle("Read replies automatically",isOn:$autoRead)
                 }
+                Section("Offline") {
+                    NavigationLink("Storage") { SessionCacheSettingsView() }
+                }
                 if let client {
                     Section("Kokoro on desktop") {
                         Text("Requires Docker running on your computer. Setup downloads the CPU image. Audio plays on this phone using the desktop server.")

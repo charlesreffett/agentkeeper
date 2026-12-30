@@ -190,10 +190,24 @@ final class PairingE2ETests: XCTestCase {
         app.buttons["Cancel"].tap()
         passed("second computer saved, and a used code refused")
 
-        // The session list notices the outage and comes back by itself.
+        text("full access on home").tap()
+        see(text("stub reply as"), "the reply to keep offline")
+        back()
+
+        // Restart while disconnected so only the on-disk snapshot can supply the list and reply.
         _ = try await ask("stop-home")
         see(text("Can't reach"), "that the computer is away", timeout: 40)
         shot("14 unreachable")
+        app.terminate()
+        app.launch()
+        see(text("full access on home"), "the saved session after a cold start")
+        XCTAssertFalse(text("full access on work").exists)
+        text("full access on home").tap()
+        see(text("stub reply as"), "the saved conversation while offline")
+        XCTAssertFalse(app.buttons["Send"].exists && app.buttons["Send"].isEnabled)
+        back()
+        see(text("Can't reach"), "the offline list", timeout: 40)
+        passed("read a cached conversation after relaunching offline")
         _ = try await ask("start-home")
         XCTAssertTrue(text("Can't reach").waitForNonExistence(timeout: 60))
         see(text("full access on home"), "its sessions again")

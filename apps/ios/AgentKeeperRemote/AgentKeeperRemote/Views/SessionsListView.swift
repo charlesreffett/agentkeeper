@@ -8,6 +8,7 @@ struct SessionsListView: View {
     @State private var isLoading = false
     @State private var error: String? = nil
     @State private var connectionFailed = false
+    @State private var isOnline = false
     @State private var showingSetup = false
     @State private var showingNewSession = false
     @State private var editingDraft: SessionDraft? = nil
@@ -17,17 +18,24 @@ struct SessionsListView: View {
     @AppStorage("dismissedPairingUpgrade") private var dismissedUpgrade = ""
     @State private var showingHarnessUpdates = false
     @StateObject private var harnessUpdates = HarnessUpdatesStore()
+    private let sessionCache = SessionCacheStore.shared
+    @State private var lastSync: Date?
 
     private var drafts: [SessionDraft] { client.access.canControl ? draftStore.drafts(for: client.runtime) : [] }
     private var isEmpty: Bool { sessions.isEmpty && drafts.isEmpty }
 
     var body: some View {
         List {
-            if connectionFailed && !isEmpty {
+            if !isOnline && !isEmpty && (connectionFailed || lastSync != nil) {
                 Section {
-                    Label("Can't reach \(client.runtime.name)", systemImage: "wifi.slash")
+                    Label(connectionFailed ? "Can't reach \(client.runtime.name)" : "Showing saved sessions",
+                          systemImage: connectionFailed ? "wifi.slash" : "clock")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if let synced = lastSync {
+                        Text("Saved \(synced.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             if canUpgradePairing, dismissedUpgrade != client.runtime.id {
@@ -77,7 +85,7 @@ struct SessionsListView: View {
                         SessionRowView(session: session)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        if client.access.canDrive(session.access) {
+                        if client.access.canDrive(session.access) && isOnline {
                             Button(role: .destructive) {
                                 Task { await deleteSession(session) }
                             } label: {
@@ -193,6 +201,7 @@ struct SessionsListView: View {
     }
 
     private func deleteSession(_ session: SessionSummary) async {
+        guard isOnline else { return }
         // Optimistic removal so the row animates out with the swipe; restore on failure.
         let removed = sessions
         withAnimation(.easeOut(duration: 0.2)) {
@@ -200,6 +209,7 @@ struct SessionsListView: View {
         }
         do {
             try await client.deleteSession(id: session.localId)
+            SessionCacheStore.shared.removeSession(session.localId, for: client.runtime)
         } catch let e as APIError {
             sessions = removed
             if case .serverError(409) = e {
@@ -214,16 +224,28 @@ struct SessionsListView: View {
     }
 
     private func loadSessions() async {
+        if sessions.isEmpty, let cached = sessionCache.sessions(for: client.runtime) {
+            sessions = cached.sessions
+            lastSync = cached.savedAt
+        }
         isLoading = true
         error = nil
         do {
-            sessions = try await client.listSessions()
+            let authorized = try await client.listSessions()
+            sessions = authorized
+            let synced = Date()
+            lastSync = synced
+            sessionCache.saveSessions(authorized, for: client.runtime, at: synced)
+            sessionCache.reconcileSessions(Set(authorized.map(\.localId)), runtime: client.runtime)
             connectionFailed = false
+            isOnline = true
         } catch let e as APIError {
             connectionFailed = e.isConnectionFailure
+            isOnline = false
             self.error = e.errorDescription
         } catch {
             connectionFailed = false
+            isOnline = false
             self.error = error.localizedDescription
         }
         isLoading = false
@@ -241,10 +263,12 @@ struct SessionsListView: View {
                 }
                 if Task.isCancelled { return }
                 connectionFailed = true
+                isOnline = false
                 self.error = "Disconnected. Showing saved sessions; reconnecting…"
             } catch let failure as APIError {
                 self.error = failure.errorDescription
                 connectionFailed = failure.isConnectionFailure
+                if failure.isConnectionFailure { isOnline = false }
                 if !failure.isConnectionFailure { return }
             } catch { self.error = error.localizedDescription }
             await backoff.wait()

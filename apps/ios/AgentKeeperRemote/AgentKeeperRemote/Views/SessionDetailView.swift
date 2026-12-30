@@ -27,6 +27,8 @@ struct SessionDetailView: View {
     @State private var error: String? = nil
     @State private var didInitialScroll = false
     @State private var hasMoreOlder = false
+    @State private var cachedPartial = false
+    @State private var hasCachedHistory = false
     @State private var loadingOlder = false
     @State private var suppressBottomScroll = false
     @State private var agentStatuses: [String: SessionStatus] = [:]
@@ -121,11 +123,19 @@ struct SessionDetailView: View {
                 .frame(maxWidth: .infinity)
                 .background(Color.yellow.opacity(0.15))
             } else if wsState == .disconnected {
-                HStack {
-                    Text("Disconnected").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Text("Showing saved state")
-                        .font(.caption)
+                VStack(spacing: 3) {
+                    HStack {
+                        Text("Disconnected").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("Showing saved state").font(.caption)
+                    }
+                    if cachedPartial {
+                        Text("Some older messages are not saved offline.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    } else if !hasCachedHistory {
+                        Text("No conversation history is saved on this phone.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity)
@@ -171,7 +181,7 @@ struct SessionDetailView: View {
                             .font(.caption)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 4)
-                            .disabled(loadingOlder)
+                            .disabled(loadingOlder || wsState != .connected)
                         }
                         ForEach(visibleEvents) { event in
                             if let activity = event.activity {
@@ -332,7 +342,7 @@ struct SessionDetailView: View {
                     Spacer()
                     if watchOnlyReason == nil {
                         Button("Dismiss") { dismissError(session.localId) }
-                            .disabled(usageBusyAgent != nil)
+                            .disabled(usageBusyAgent != nil || wsState != .connected)
                             .accessibilityHint("Clears this notice without continuing")
                     }
                 }
@@ -353,21 +363,21 @@ struct SessionDetailView: View {
                 agentLabel: approval.agentLabel ?? agentLabel(approval.agentLocalId),
                 busy: approvalBusyId == approval.id,
                 error: approvalError,
-                canDecide: client.access.canControl,
-                canExplain: watchOnlyReason == nil,
+                canDecide: client.access.canControl && wsState == .connected,
+                canExplain: watchOnlyReason == nil && wsState == .connected,
                 onDecide: { option, reason in decideApproval(approval, option: option, reason: reason) }
             )
         }
         if let solo = detail?.agents.first(where: { $0.handoff?.solo == true }) {
             Button("Team paused · \(solo.roleName ?? "Solo") · \(solo.harnessId ?? "Switch harness")") { targetAgent = solo }
                 .font(.caption)
-                .disabled(isRunning || watchOnlyReason != nil)
+                .disabled(isRunning || watchOnlyReason != nil || wsState != .connected)
         }
         if !usageHolds.isEmpty {
             UsageLimitBanner(
                 holds: usageHolds.values.sorted { $0.agentLocalId < $1.agentLocalId },
                 agentLabel: agentLabel,
-                canAct: watchOnlyReason == nil,
+                canAct: watchOnlyReason == nil && wsState == .connected,
                 onSwitch: usageSwitchAction,
                 busyAgent: usageBusyAgent,
                 error: usageError,
@@ -402,7 +412,7 @@ struct SessionDetailView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                if watchOnlyReason == nil, queuedMessages.contains(where: { $0.isHeld }) {
+                if watchOnlyReason == nil, wsState == .connected, queuedMessages.contains(where: { $0.isHeld }) {
                     Button("Send now") {
                         runQueueAction("send-now") { try await client.sendQueuedNow(sessionId: session.localId) }
                     }
@@ -419,7 +429,7 @@ struct SessionDetailView: View {
                 QueuedMessageRow(
                     message: message,
                     busy: queueBusyId == message.id,
-                    canChange: watchOnlyReason == nil,
+                    canChange: watchOnlyReason == nil && wsState == .connected,
                     onEdit: {
                         editText = message.text
                         editingQueued = message
@@ -448,6 +458,7 @@ struct SessionDetailView: View {
     // The resulting queue arrives over the WebSocket, so success needs no local
     // bookkeeping; only the error is surfaced here.
     private func runQueueAction(_ id: String, _ action: @escaping () async throws -> Void) {
+        guard wsState == .connected else { return }
         queueBusyId = id
         queueError = nil
         Task {
@@ -618,7 +629,7 @@ struct SessionDetailView: View {
                             Task { await reloadCommands() }
                         }
                     }
-                if isRunning {
+                if isRunning && wsState == .connected {
                     Button(action: { Task { try? await client.interrupt(sessionId: session.localId) } }) {
                         Image(systemName: "stop.circle.fill")
                             .font(.title2)
@@ -630,7 +641,7 @@ struct SessionDetailView: View {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.title2)
                     }
-                    .disabled(!hasDraft)
+                    .disabled(!hasDraft || wsState != .connected)
                     .accessibilityLabel(isRunning ? "Choose how to send" : "Send")
                     .accessibilityHint(isRunning ? "Choose whether to steer the current turn or queue the message" : "")
                 }
@@ -649,13 +660,14 @@ struct SessionDetailView: View {
                 panelButton(.worktree, systemImage: "arrow.triangle.branch", highlighted: detail?.worktreePath != nil)
                 panelButton(.more, systemImage: "ellipsis.circle", highlighted: false)
             }
+            .disabled(wsState != .connected)
             .font(.title3)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let panel = activePanel {
+            if let panel = activePanel, wsState == .connected {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
@@ -680,6 +692,7 @@ struct SessionDetailView: View {
     }
 
     private func runUsageAction(_ agentLocalId: String, _ action: @escaping () async throws -> Void) {
+        guard wsState == .connected else { return }
         usageBusyAgent = agentLocalId
         usageError = nil
         Task {
@@ -693,6 +706,7 @@ struct SessionDetailView: View {
     }
 
     private func dismissError(_ id: String) {
+        guard wsState == .connected else { return }
         runUsageAction(id) {
             try await client.dismissError(id: id)
             // The stream announces this too, but it may be reconnecting.
@@ -824,6 +838,11 @@ struct SessionDetailView: View {
     }
 
     private func loadDetail() async {
+        if events.isEmpty, let cached = SessionCacheStore.shared.conversation(for: session.localId, runtime: client.runtime) {
+            events = cached.events.compactMap(\.asLiveEvent)
+            cachedPartial = cached.partial
+            hasCachedHistory = !cached.events.isEmpty
+        }
         do {
             detail = try await client.getSession(id: session.localId)
             applyAgents(detail?.agents ?? [])
@@ -833,8 +852,11 @@ struct SessionDetailView: View {
         }
         if let history = try? await client.getEvents(id: session.localId, limit: Self.pageSize) {
             events = history
+            hasCachedHistory = !history.isEmpty
             // A full page back implies there may be more older history to pull.
             hasMoreOlder = history.count >= Self.pageSize
+            cachedPartial = hasMoreOlder
+            SessionCacheStore.shared.saveConversation(events, sessionID: session.localId, runtime: client.runtime, partial: hasMoreOlder)
         }
         await reloadQueue()
         await reloadPlan()
@@ -853,6 +875,8 @@ struct SessionDetailView: View {
         let known = Set(kept.map(\.id))
         kept.append(contentsOf: latest.filter { !known.contains($0.id) })
         events = kept
+        cachedPartial = hasMoreOlder || events.count > SessionCacheStore.messageLimit
+        SessionCacheStore.shared.saveConversation(events, sessionID: session.localId, runtime: client.runtime, partial: hasMoreOlder)
     }
 
     private func reloadApprovals() async {
@@ -861,6 +885,7 @@ struct SessionDetailView: View {
     }
 
     private func decideApproval(_ approval: Approval, option: ApprovalRequest.Option, reason: String) {
+        guard wsState == .connected else { return }
         approvalBusyId = approval.id
         approvalError = nil
         Task {
@@ -914,6 +939,8 @@ struct SessionDetailView: View {
         guard !older.isEmpty else { return }
         suppressBottomScroll = true
         events.insert(contentsOf: older, at: 0)
+        cachedPartial = hasMoreOlder || events.count > SessionCacheStore.messageLimit
+        SessionCacheStore.shared.saveConversation(events, sessionID: session.localId, runtime: client.runtime, partial: true)
         Task { @MainActor in
             if let anchorId { proxy.scrollTo(anchorId, anchor: .top) }
             // Hold the suppression until after onChange has had a chance to fire on
@@ -1019,6 +1046,8 @@ struct SessionDetailView: View {
             }
             if events.contains(where: { $0.dedupKey == event.dedupKey }) { continue }
             events.append(event)
+            cachedPartial = hasMoreOlder || events.count > SessionCacheStore.messageLimit
+            SessionCacheStore.shared.saveConversation(events, sessionID: session.localId, runtime: client.runtime, partial: hasMoreOlder)
         }
         wsState = .disconnected
     }
@@ -1033,6 +1062,7 @@ struct SessionDetailView: View {
     }
 
     private func sendInput(delivery: InputDelivery = .queue) {
+        guard wsState == .connected else { return }
         let text = inputText.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty || !attachments.isEmpty else { return }
         let toSend = attachments

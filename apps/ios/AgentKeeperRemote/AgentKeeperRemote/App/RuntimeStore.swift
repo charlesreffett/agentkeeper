@@ -79,6 +79,7 @@ final class RuntimeStore: ObservableObject {
     private func report(_ problem: APIError?, id: String, credential: SavedRuntime.Credential) {
         // A connection made with an older pairing has nothing to say about this one.
         guard runtimes.contains(where: { $0.id == id && $0.credential == credential }) else { return }
+        if case .deviceRevoked = problem, let runtime = runtimes.first(where: { $0.id == id }) { SessionCacheStore.shared.forget(runtime: runtime) }
         if problem != nil || problems[id] != nil { problems[id] = problem }
     }
 
@@ -110,6 +111,7 @@ final class RuntimeStore: ObservableObject {
         clients.removeValue(forKey: id)?.stop()
         problems[id] = nil
         DraftStore.shared.deleteAll(runtimeID: id)
+        SessionCacheStore.shared.forget(runtime: runtime)
         OptionsStore.shared.forget(runtimeID: id)
         if currentID == id {
             currentID = runtimes.first?.id
@@ -196,9 +198,15 @@ final class RuntimeStore: ObservableObject {
     }
 
     private func keep(_ runtime: SavedRuntime) -> Bool {
+        let previous = runtimes.first { $0.id == runtime.id }
         var list = runtimes
         if let index = list.firstIndex(where: { $0.id == runtime.id }) { list[index] = runtime } else { list.append(runtime) }
         guard save(list) else { return false }
+        if let previous {
+            if previous.credential != runtime.credential || previous.fingerprint != runtime.fingerprint {
+                SessionCacheStore.shared.forget(runtime: previous)
+            }
+        }
         clients.removeValue(forKey: runtime.id)?.stop()
         problems[runtime.id] = nil
         select(runtime.id)
