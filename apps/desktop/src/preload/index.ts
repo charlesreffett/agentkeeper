@@ -28,6 +28,7 @@ import {
   type UsageModelDetail,
   type UsageModelDetailRequest,
   type UsageLimitsRefresh,
+  type DatabaseStorage,
   type UsageRetentionInfo,
   type UsageScanStatus,
   type UsageSummary,
@@ -770,6 +771,7 @@ const api: AgentKeeperApi = {
       onChannel<ProgressUpdatedEvent>(IPC_CHANNELS.progressUpdated, cb),
   },
   usage: {
+    storage: (runtimeId, action) => invoke(IPC_CHANNELS.usageStorage, runtimeId, action) as Promise<DatabaseStorage>,
     getSummary: (runtimeId: RuntimeId, request: UsageSummaryRequest) =>
       invoke(IPC_CHANNELS.usageGetSummary, runtimeId, request) as Promise<UsageSummary>,
     getScanStatus: (runtimeId: RuntimeId) =>

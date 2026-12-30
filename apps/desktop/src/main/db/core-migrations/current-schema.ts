@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 export const CURRENT_SCHEMA_EPOCH = 1
 export const OLDEST_SUPPORTED_SCHEMA_EPOCH = 0
 export const CURRENT_EPOCH_BASELINE_REVISION = 8
-export const CURRENT_SCHEMA_REVISION = 22
+export const CURRENT_SCHEMA_REVISION = 23
 export const MAX_ACTIVE_MIGRATIONS = 25
 export const SUPPORTED_PREVIOUS_EPOCHS = 2
 
@@ -138,6 +138,7 @@ CREATE TABLE session_images (
   mime TEXT NOT NULL,
   data TEXT NOT NULL,
   source TEXT NOT NULL,
+  bytes BLOB,
   PRIMARY KEY (agent_id, digest)
 );
 

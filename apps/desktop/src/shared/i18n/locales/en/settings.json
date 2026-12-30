@@ -1,4 +1,23 @@
 {
+  "storage": {
+    "invalid": "Invalid storage action",
+    "lowSpace": "Insufficient disk space for database maintenance",
+    "size": "{size} MiB",
+    "title": "Database storage",
+    "refresh": "Refresh",
+    "database": "Database",
+    "images": "Session images",
+    "usage": "Usage tracking",
+    "actions": "Action runs",
+    "free": "Reusable space",
+    "wal": "Write-ahead log",
+    "backups": "Migration backups",
+    "hint": "Reclaim unused pages in short passes. Sessions and images are preserved.",
+    "pending": "Scheduled for the next runtime shutdown.",
+    "upgrade": "Enable automatic cleanup when the runtime next stops. Large databases may take longer to close.",
+    "reclaim": "Reclaim space",
+    "trim": "Clear action output older than 30 days, keeping the latest 100 completed outputs per project. Cleared output cannot be restored."
+  },
   "language": {
     "heading": "Language and region",
     "language": "Language",

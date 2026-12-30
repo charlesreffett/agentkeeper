@@ -166,6 +166,14 @@
       "checksum": "bc229bb1da3b17c193fc1c8dbee2cd19a7781a6eb16487245d72657fda47683a",
       "file": "core-migrations/022_workflow_automation.ts",
       "sha256": "4e55eb961186df479a94c7a7d40c2c218deb92f5cfc5c7c1473ad3265908d341"
+    },
+    {
+      "id": 23,
+      "name": "binary-session-images",
+      "epoch": 1,
+      "checksum": "dce3475764d29818cda53f0ca73c3e63cae862fe56d171b24f0c20139e9bafee",
+      "file": "core-migrations/023_binary_session_images.ts",
+      "sha256": "73c3c810ef46c12f8acce5ab5c40dcf595579d015fdb382735265e386f075f17"
     }
   ],
   "bridges": [

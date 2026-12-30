@@ -1,4 +1,23 @@
 {
+  "storage": {
+    "invalid": "Action de stockage non valide",
+    "lowSpace": "Espace disque insuffisant pour la maintenance de la base de données",
+    "size": "{size} Mio",
+    "title": "Stockage de la base de données",
+    "refresh": "Actualiser",
+    "database": "Base de données",
+    "images": "Images des sessions",
+    "usage": "Suivi de l’utilisation",
+    "actions": "Exécutions d’actions",
+    "free": "Espace réutilisable",
+    "wal": "Journal WAL",
+    "backups": "Sauvegardes de migration",
+    "hint": "Libérez les pages inutilisées par petites étapes. Les sessions et les images sont conservées.",
+    "pending": "Prévu au prochain arrêt du moteur.",
+    "upgrade": "Activer le nettoyage automatique au prochain arrêt du moteur. La fermeture des bases volumineuses peut prendre du temps.",
+    "reclaim": "Libérer de l’espace",
+    "trim": "Effacer les sorties de plus de 30 jours en conservant les 100 dernières par projet. Cette opération est irréversible."
+  },
   "language": {
     "heading": "Langue et région",
     "language": "Langue",

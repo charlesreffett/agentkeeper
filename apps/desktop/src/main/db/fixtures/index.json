@@ -160,6 +160,12 @@
       "epoch": 1,
       "revision": 21,
       "source": "commit:cc4290ed7ae5"
+    },
+    {
+      "file": "releases/commit-7d427645dae6.sql",
+      "epoch": 1,
+      "revision": 22,
+      "source": "commit:7d427645dae6"
     }
   ]
 }

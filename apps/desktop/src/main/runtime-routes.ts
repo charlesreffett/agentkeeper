@@ -306,6 +306,7 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
     [obj<UsageModelDetailRequest>({ harnessId: raw, projectPath: ref })],
     obj<UsageModelDetail>({ totals: raw, costByType: raw, topProjects: raw, sessions: list(usageSession) }),
   ),
+  usageStorage: byRuntime<Api['usage']['storage']>([raw], raw),
   usageGetRetention: byRuntime<Api['usage']['getRetention']>([], raw),
   usageSetRetention: byRuntime<Api['usage']['setRetention']>([raw], raw),
   usageRescan: byRuntime<Api['usage']['rescan']>([], raw),
