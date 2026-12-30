@@ -261,6 +261,10 @@
   },
   {
     "path": "/settings/data",
+    "key": "settings.storage.title"
+  },
+  {
+    "path": "/settings/data",
     "key": "settings.retention.title"
   },
   {

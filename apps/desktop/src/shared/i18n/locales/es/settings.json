@@ -1,4 +1,23 @@
 {
+  "storage": {
+    "invalid": "Acción de almacenamiento no válida",
+    "lowSpace": "Espacio en disco insuficiente para el mantenimiento de la base de datos",
+    "size": "{size} MiB",
+    "title": "Almacenamiento de la base de datos",
+    "refresh": "Actualizar",
+    "database": "Base de datos",
+    "images": "Imágenes de sesiones",
+    "usage": "Seguimiento de uso",
+    "actions": "Ejecuciones de acciones",
+    "free": "Espacio reutilizable",
+    "wal": "Registro WAL",
+    "backups": "Copias de migración",
+    "hint": "Libera páginas sin usar en pasos breves. Se conservan las sesiones e imágenes.",
+    "pending": "Programado para el próximo cierre del motor.",
+    "upgrade": "Activa la limpieza automática al cerrar el motor. Las bases grandes pueden tardar en cerrarse.",
+    "reclaim": "Liberar espacio",
+    "trim": "Borrar las salidas de acciones de hace más de 30 días, conservando las últimas 100 por proyecto. No se pueden recuperar."
+  },
   "language": {
     "heading": "Idioma y región",
     "language": "Idioma",

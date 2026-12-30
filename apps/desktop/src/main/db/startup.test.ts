@@ -162,6 +162,22 @@ describe('database startup compatibility', () => {
     expect(fs.existsSync(path.join(directory, 'backups'))).toBe(false)
   })
 
+  it('preserves the new backup even if an oversized older backup has a future timestamp', async () => {
+    const directory = userDataDirectory()
+    const backups = path.join(directory, 'backups')
+    fs.mkdirSync(backups)
+    const oversized = path.join(backups, 'agentkeeper-before-migration-2999-01-01.db')
+    fs.writeFileSync(oversized, '')
+    fs.truncateSync(oversized, 512 * 1024 * 1024)
+    const fixture = new Database(path.join(directory, 'agentkeeper.db'))
+    fixture.exec(readFixtureSql('epoch-0/revision-3.sql'))
+    fixture.close()
+    const { sqlite } = await prepareDatabase({ userDataPath: directory, appVersion: 'test' })
+    sqlite.close()
+    expect(fs.existsSync(oversized)).toBe(false)
+    expect(fs.readdirSync(backups)).toHaveLength(1)
+  })
+
   it('backs up a released database on disk before upgrading it and keeps five backups', async () => {
     const directory = userDataDirectory()
     const backups = path.join(directory, 'backups')

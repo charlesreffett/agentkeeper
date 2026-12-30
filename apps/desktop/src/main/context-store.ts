@@ -48,17 +48,27 @@ export function digest(data: string) {
   return createHash('sha256').update(data).digest('hex')
 }
 
+// Keep unusual legacy encodings verbatim. Digests are over the original text.
+export function imageBytes(data: string): Buffer | null {
+  const bytes = Buffer.from(data, 'base64')
+  return bytes.toString('base64') === data ? bytes : null
+}
+
 export function captureImages(id: string, source: string, attachments?: Attachment[]) {
   for (const a of attachments ?? []) {
     if (typeof a.mimeType !== 'string' || typeof a.content !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(a.mimeType) || !a.content || a.content.length > 12_000_000 ||
       !/^[a-zA-Z0-9+/]+={0,2}$/.test(a.content)) continue
-    getRawSqlite().prepare(`INSERT OR IGNORE INTO session_images(agent_id,digest,name,mime,data,source)
-      SELECT local_id,?,?,?,?,? FROM agents WHERE local_id=?`).run(digest(a.content), a.name, a.mimeType, a.content, source, id)
+    const key = digest(a.content)
+    const db = getRawSqlite()
+    if (db.prepare('SELECT 1 FROM session_images WHERE agent_id=? AND digest=?').get(id, key)) continue
+    const bytes = imageBytes(a.content)
+    db.prepare(`INSERT OR IGNORE INTO session_images(agent_id,digest,name,mime,data,source,bytes)
+      SELECT local_id,?,?,?,?,?,? FROM agents WHERE local_id=?`).run(key, a.name, a.mimeType, bytes ? '' : a.content, source, bytes, id)
   }
 }
 
 export function storedImages(id: string): ContextPreview['images'] {
-  return getRawSqlite().prepare('SELECT digest,name,mime,length(data) AS size,source FROM session_images WHERE agent_id=? ORDER BY rowid DESC')
+  return getRawSqlite().prepare('SELECT digest,name,mime,coalesce(4*((length(bytes)+2)/3),length(data)) AS size,source FROM session_images WHERE agent_id=? ORDER BY rowid DESC')
     .all(id) as ContextPreview['images']
 }
 
@@ -69,10 +79,11 @@ export function imageIds(content: unknown): string[] {
 }
 
 export function imageBlocks(id: string, ids: string[]) {
-  const find = getRawSqlite().prepare('SELECT data,mime FROM session_images WHERE agent_id=? AND digest=?')
+  const find = getRawSqlite().prepare('SELECT data,bytes,mime FROM session_images WHERE agent_id=? AND digest=?')
   return ids.map(key => {
-    const row = find.get(id, key) as { data: string; mime: string } | undefined
-    if (!row || digest(row.data) !== key) throw new Error(t('errors.contextStore.aSelectedImageIsMissingOr'))
-    return { type: 'image', source: { type: 'base64', media_type: row.mime, data: row.data } }
+    const row = find.get(id, key) as { data: string; bytes: Buffer | null; mime: string } | undefined
+    const data = row?.bytes?.toString('base64') ?? row?.data
+    if (!row || !data || digest(data) !== key) throw new Error(t('errors.contextStore.aSelectedImageIsMissingOr'))
+    return { type: 'image', source: { type: 'base64', media_type: row.mime, data } }
   })
 }

@@ -38,7 +38,8 @@ import {
 } from '../../shared/ipc-contract'
 import { getDraft, setDraft, clearDraft } from '../drafts'
 import { getAllStats, upsertStats, markStatsImported, isStatsImported, flushInProgressTokens } from '../stats'
-import { runMigrations } from '../db/index'
+import { manageStorage } from '../db/storage'
+import { getRawSqlite, runMigrations } from '../db/index'
 import type { WorkflowApproval } from '../../shared/ipc-contract'
 import type { SessionStatRow, UsageModelDetail, UsageModelDetailRequest, UsageLimitsEntry, UsageLimitsRefresh, UsageRetentionInfo, UsageScanStatus, UsageSummary, UsageSummaryRequest } from '../../shared/ipc-contract'
 import { getAllPricing, refreshFromLiteLLM } from '../pricing'
@@ -1128,6 +1129,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(IPC_CHANNELS.usageGetModelDetail, (request: UsageModelDetailRequest): UsageModelDetail =>
     getUsageModelDetail(request),
   )
+  handle(IPC_CHANNELS.usageStorage, (action: unknown) => manageStorage(getRawSqlite(), action))
   handle(IPC_CHANNELS.usageGetRetention, (): UsageRetentionInfo => getUsageRetention())
   handle(IPC_CHANNELS.usageSetRetention, (days: unknown): UsageRetentionInfo => {
     if (days !== null && !(typeof days === 'number' && Number.isInteger(days) && days > 0)) {

@@ -112,7 +112,7 @@ async function main(): Promise<void> {
   // paths and settings as they load.
   const { initRuntimeLocale } = await import('./locale')
   initRuntimeLocale()
-  const { initDb } = await import('../db/index')
+  const { initDb, getRawSqlite } = await import('../db/index')
   try {
     await initDb(config.userData, config.version)
   } catch (error) {
@@ -122,6 +122,8 @@ async function main(): Promise<void> {
     if (failure) fatal({ kind: 'database', title: failure.title, detail: failure.detail }, 2)
     fatal({ kind: 'startup', detail: error instanceof Error ? error.stack ?? error.message : String(error) }, 1)
   }
+  const { startStorageMaintenance, upgradeStorageOnStop } = await import('../db/storage')
+  const stopMaintenance = startStorageMaintenance(getRawSqlite())
   const services = await import('./daemon-services')
   const log = new EventLog({
     capacity: config.eventBuffer ?? DEFAULT_EVENT_LOG_CAPACITY,
@@ -193,6 +195,7 @@ async function main(): Promise<void> {
   async function shutdown(code: number): Promise<void> {
     stopping ??= (async () => {
       console.log('[runtime] shutting down')
+      stopMaintenance()
       keepAwake?.set(false)
       try {
         await services.stopRuntime()
@@ -201,6 +204,11 @@ async function main(): Promise<void> {
       }
       log.flush()
       await server.close().catch(() => {})
+      try {
+        upgradeStorageOnStop(getRawSqlite())
+      } catch (error) {
+        console.warn('[db] storage upgrade deferred', error)
+      }
       fs.rmSync(path.join(dir, TOKEN_FILE), { force: true })
       lock.release()
       console.log('[runtime] stopped')

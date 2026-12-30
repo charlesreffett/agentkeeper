@@ -251,6 +251,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'usage:getSummary',
   'usage:rescan',
   'usage:setRetention',
+  'usage:storage',
   'workflows:cancel',
   'workflows:configure',
   'workflows:decide',

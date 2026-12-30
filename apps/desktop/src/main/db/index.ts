@@ -30,19 +30,27 @@ async function backupBeforeMigration(sqlite: InstanceType<typeof Database>, user
   const backupDirectory = path.join(userDataPath, 'backups')
   fs.mkdirSync(backupDirectory, { recursive: true })
   const stamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-')
-  await sqlite.backup(path.join(backupDirectory, `agentkeeper-before-migration-${stamp}.db`))
+  const latest = `agentkeeper-before-migration-${stamp}.db`
+  await sqlite.backup(path.join(backupDirectory, latest))
 
   const backups = fs.readdirSync(backupDirectory)
-    .filter((name) => name.startsWith('agentkeeper-before-migration-') && name.endsWith('.db'))
+    .filter((name) => name !== latest && name.startsWith('agentkeeper-before-migration-') && name.endsWith('.db'))
     .sort()
-  for (const old of backups.slice(0, Math.max(0, backups.length - 5))) {
-    fs.unlinkSync(path.join(backupDirectory, old))
+  // Always retain the new recovery point, even when it alone exceeds the budget.
+  backups.push(latest)
+  let total = 0
+  for (const [index, name] of backups.reverse().entries()) {
+    const file = path.join(backupDirectory, name)
+    total += fs.statSync(file).size
+    if (index > 0 && (index >= 5 || total > 512 * 1024 * 1024)) fs.unlinkSync(file)
   }
 }
 
 function openConfigured(databasePath: string): InstanceType<typeof Database> {
+  const fresh = !fs.existsSync(databasePath) || fs.statSync(databasePath).size === 0
   const sqlite = new Database(databasePath)
   try {
+    if (fresh) sqlite.pragma('auto_vacuum = INCREMENTAL')
     sqlite.pragma('journal_mode = WAL')
     sqlite.pragma('foreign_keys = ON')
     sqlite.pragma('busy_timeout = 5000')

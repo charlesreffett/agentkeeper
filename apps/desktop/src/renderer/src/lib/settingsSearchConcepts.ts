@@ -10,7 +10,7 @@ export const settingsSearchConcepts: { termsKey: MessageKey; keys: string[] }[] 
   { termsKey: 'settings.searchTerms.sound', keys: ['settings.general.sound', 'settings.general.sessionNotifications', 'settings.general.muted'] },
   { termsKey: 'settings.searchTerms.language', keys: ['settings.language.language', 'settings.language.sessionLanguage'] },
   { termsKey: 'settings.searchTerms.region', keys: ['settings.language.regionalFormat'] },
-  { termsKey: 'settings.searchTerms.cleanup', keys: ['settings.general.autoDelete', 'settings.general.ageLimit', 'settings.retention.keep', 'settings.retention.title'] },
+  { termsKey: 'settings.searchTerms.cleanup', keys: ['settings.general.autoDelete', 'settings.general.ageLimit', 'settings.retention.keep', 'settings.retention.title', 'settings.storage.title'] },
   { termsKey: 'settings.searchTerms.models', keys: ['settings.models.harnessAndModel', 'settings.models.available'] },
   { termsKey: 'settings.searchTerms.reasoning', keys: ['settings.models.defaultEffort'] },
   { termsKey: 'settings.searchTerms.worktree', keys: ['settings.general.useWorktree'] },

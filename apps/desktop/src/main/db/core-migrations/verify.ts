@@ -9,7 +9,7 @@ const requiredSchema: Readonly<Record<string, readonly string[]>> = {
   agents: ['local_id', 'session_local_id', 'sdk_session_id', 'transcript_history', 'handoff', 'harness_id', 'model', 'is_entry_point', 'status'],
   agency_handoffs: ['id', 'agency_instance_id', 'role_id', 'instance_index', 'summary', 'created_at'],
   session_context: ['agent_id', 'notes', 'checkpoint', 'pending', 'recovery'],
-  session_images: ['agent_id', 'digest', 'name', 'mime', 'data', 'source'],
+  session_images: ['agent_id', 'digest', 'name', 'mime', 'data', 'source', 'bytes'],
   app_state: ['key', 'value'],
   cost_entries: ['key', 'input_tokens', 'output_tokens', 'cost_usd', 'recorded_at'],
   drafts: ['session_local_id', 'text', 'attachments', 'updated_at'],

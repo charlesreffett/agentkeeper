@@ -1647,6 +1647,19 @@ export interface UsageTaskRow {
   sessions: number
 }
 
+export interface DatabaseStorage {
+  database: number
+  images: number
+  usage: number
+  actions: number
+  free: number
+  backups: number
+  wal: number
+  incremental: boolean
+  scheduled: boolean
+  trim: boolean
+}
+
 export interface UsageRetentionInfo {
   /** null = keep forever. */
   retentionDays: number | null
@@ -2429,6 +2442,7 @@ export interface AgentKeeperApi {
     onUpdated: (cb: (data: ProgressUpdatedEvent) => void) => () => void
   }
   usage: {
+    storage: (runtimeId: RuntimeId, action: 'inspect' | 'reclaim' | 'trim' | 'keep') => Promise<DatabaseStorage>
     getSummary: (runtimeId: RuntimeId, request: UsageSummaryRequest) => Promise<UsageSummary>
     getScanStatus: (runtimeId: RuntimeId) => Promise<UsageScanStatus>
     /** Starts an incremental transcript scan; resolves when it finishes. */
@@ -2794,6 +2808,7 @@ export const IPC_CHANNELS = {
   usageGetScanStatus: 'usage:getScanStatus',
   usageRescan: 'usage:rescan',
   usageScanProgress: 'usage:scanProgress',
+  usageStorage: 'usage:storage',
   usageGetRetention: 'usage:getRetention',
   usageGetLimits: 'usage:getLimits',
   usageGetModelDetail: 'usage:getModelDetail',

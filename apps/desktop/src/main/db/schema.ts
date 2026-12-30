@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { blob, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 export const sessions = sqliteTable('sessions', {
   localId: text('local_id').primaryKey(),
@@ -72,6 +72,7 @@ export const sessionImages = sqliteTable('session_images', {
   name: text('name').notNull(),
   mime: text('mime').notNull(),
   data: text('data').notNull(),
+  bytes: blob('bytes', { mode: 'buffer' }),
   source: text('source').notNull(),
 }, t => [primaryKey({ columns: [t.agentId, t.digest] })])
 

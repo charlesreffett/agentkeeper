@@ -178,6 +178,7 @@ export const RUNTIME_CHANNEL_KEYS = [
   'usageGetScanStatus',
   'usageGetLimits',
   'usageGetModelDetail',
+  'usageStorage',
   'usageGetRetention',
   'usageSetRetention',
   'usageRescan',
