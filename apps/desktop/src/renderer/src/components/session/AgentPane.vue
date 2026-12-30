@@ -56,6 +56,7 @@ useResizeObserver(area, follow)
         ref="transcript"
         :search-container="searchPanelHost"
         :events="events"
+        :history-session="session?.localId" :older="tab.subagent ? undefined : session?.older?.[tab.agentLocalId]"
         :runtime-id="runtimeOf(tab.agentLocalId)"
         :agent-local-id="tab.subagent ? undefined : tab.agentLocalId"
         :worktree-path="session?.worktreePath ?? session?.projectPath ?? undefined"

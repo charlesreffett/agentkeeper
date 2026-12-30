@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useShortcut } from '@/composables/useShortcuts'
 import { Search, MessageSquare, Plus, X } from '@/components/icons/app-icons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { globalSearchOpen } from '@/composables/useGlobalSearch'
+import { globalSearchOpen, pendingSearch } from '@/composables/useGlobalSearch'
 import { useUnifiedSessions } from '@/composables/useUnifiedSessions'
 import { useSessionSearch } from '@/composables/useSessionSearch'
 import { t } from '@/i18n'
@@ -14,7 +14,7 @@ const input = ref<HTMLInputElement | null>(null)
 const selected = ref(0)
 const scope = ref<'all' | 'chats' | 'actions'>('all')
 const { matches, searching, error } = useSessionSearch(query, unifiedSessions)
-const chats = computed(() => scope.value === 'actions' ? [] : query.value.trim() ? (searching.value ? [] : matches.value) : unifiedSessions.value.slice(0, 8).map(session => ({ session, snippet: null })))
+const chats = computed(() => scope.value === 'actions' ? [] : query.value.trim() ? matches.value : unifiedSessions.value.slice(0, 8).map(session => ({ session, snippet: null, agentId: undefined })))
 const showAction = computed(() => scope.value !== 'chats' && (!query.value.trim() || t('sessions.sidebar.newSession').toLowerCase().includes(query.value.trim().toLowerCase())))
 const count = computed(() => chats.value.length + Number(showAction.value))
 let previousFocus: HTMLElement | null = null
@@ -23,9 +23,20 @@ watch(globalSearchOpen, async value => {
     previousFocus = document.activeElement as HTMLElement | null
     query.value = ''; scope.value = 'all'; selected.value = 0
     await nextTick(); input.value?.focus()
-  } else previousFocus?.focus()
+  } else {
+    query.value = ''
+    previousFocus?.focus()
+  }
 })
-watch([query, scope, count], () => { selected.value = 0 })
+watch([query, scope], () => { selected.value = 0 })
+// A later batch may insert a more recent chat ahead of the keyboard selection.
+watch(chats, (items, previous) => {
+  if (!selected.value) return
+  const offset = Number(showAction.value)
+  const id = previous[selected.value - offset]?.session.localId
+  const next = items.findIndex(item => item.session.localId === id)
+  selected.value = next < 0 ? 0 : next + offset
+})
 function move(direction: number) {
   if (!count.value) return
   selected.value = (selected.value + direction + count.value) % count.value
@@ -36,7 +47,8 @@ function choose(index = selected.value) {
   else {
     const match = chats.value[index - Number(showAction.value)]
     if (!match) return
-    open(match.session)
+    const sessionId = open(match.session)
+    pendingSearch.value = sessionId && match.snippet ? { sessionId, agentId: match.agentId, query: query.value.trim() } : null
   }
   globalSearchOpen.value = false
 }

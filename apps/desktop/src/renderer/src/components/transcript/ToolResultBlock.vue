@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronRight, TriangleAlert } from '@/components/icons/app-icons'
 import type { ContentBlock } from '@shared/ipc-contract'
-import { toolResultText } from '@/lib/toolResultText'
+import { useToolOutput } from '@/composables/useToolOutput'
 import { t } from '@/i18n'
 
 const props = defineProps<{
   block: Extract<ContentBlock, { type: 'tool_result' }>
 }>()
 
-const rendered = computed(() => toolResultText(props.block))
+const expanded = ref(false)
+const rendered = useToolOutput(() => props.block, () => expanded.value)
 
 // One-line summary shown in the collapsed header.
 const summary = computed(() => {
@@ -22,6 +23,7 @@ const lineCount = computed(() => rendered.value.split('\n').length)
 
 <template>
   <details
+    @toggle="expanded = ($event.target as HTMLDetailsElement).open"
     class="group rounded-lg border text-sm overflow-hidden"
     :class="
       block.is_error
@@ -45,7 +47,7 @@ const lineCount = computed(() => rendered.value.split('\n').length)
       >
         {{ summary || (block.is_error ? t('sessions.blocks.toolError') : t('sessions.blocks.result')) }}
       </span>
-      <span class="ml-auto text-[10px] text-muted-foreground/50 tabular-nums shrink-0">
+      <span v-if="!block.deferred || expanded" class="ml-auto text-[10px] text-muted-foreground/50 tabular-nums shrink-0">
         {{ lineCount }} {{ lineCount === 1 ? 'line' : 'lines' }}
       </span>
     </summary>

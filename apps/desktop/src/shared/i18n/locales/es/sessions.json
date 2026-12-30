@@ -609,6 +609,8 @@
     "searching": "Buscando…",
     "empty": "No se encontraron sesiones ni mensajes coincidentes.",
     "error": "La búsqueda falló. Inténtalo de nuevo.",
+    "older": "Cargar mensajes anteriores",
+    "historyError": "No se pudo cargar el historial. Vuelve a intentarlo.",
     "inSession": "Buscar en la conversación",
     "previous": "Mensaje coincidente anterior",
     "next": "Mensaje coincidente siguiente",

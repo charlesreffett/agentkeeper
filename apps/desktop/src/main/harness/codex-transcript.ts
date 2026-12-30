@@ -189,7 +189,7 @@ export function normalizeCodexTranscriptEvent(raw: unknown, fallbackId: string):
   return blocks.length ? transcriptEvent(line, fallbackId, 'assistant', blocks) : null
 }
 
-async function findRollout(root: string, sessionId: string): Promise<string | null> {
+export async function findRollout(root: string, sessionId: string): Promise<string | null> {
   if (!/^[a-zA-Z0-9-]+$/.test(sessionId)) return null
   const suffix = `-${sessionId}.jsonl`
   async function visit(dir: string, depth: number): Promise<string | null> {

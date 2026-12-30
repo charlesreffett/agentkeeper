@@ -256,6 +256,7 @@ export type ContentBlock =
   | {
       type: 'tool_result'
       tool_use_id: string
+      deferred?: { position: number; block: number; uuid: string }
       content: unknown
       is_error?: boolean
       /** Set when the harness reports it (Codex command executions). */
@@ -281,7 +282,16 @@ export interface TranscriptEvent {
   systemSubtype: string | null
 }
 
+export interface SearchHit { sessionId: string; agentId?: string; snippet: string }
+export interface SearchTarget { sessionId: string; projectPath: string | null; harnessId?: string }
+export type TranscriptRequest =
+  | { kind: 'page'; before?: number }
+  | { kind: 'find'; query: string }
+  | { kind: 'tool'; position: number; block: number; uuid: string }
+
 export interface SessionTranscript {
+  before?: number
+  matches?: { position: number; uuid: string }[]
   id: string
   path: string
   projectPath: string | null
@@ -2045,12 +2055,14 @@ export interface AgentKeeperApi {
     resumeInTerminal: (sessionId: string) => Promise<SessionTerminal>
     terminalOwners: (runtimeId: RuntimeId) => Promise<SessionTerminalOwner[]>
     resumeInChat: (sessionId: string) => Promise<void>
+    searchBatch: (targets: SearchTarget[], query: string) => Promise<SearchHit[]>
     searchMessages: (projectPath: string | null, sessionId: string, query: string, harnessId?: string) => Promise<string | null>
     list: (scope: ProjectScope) => Promise<SessionSummary[]>
     read: (
       projectPath: string | null,
       sessionId: string,
       harnessId?: string,
+      request?: TranscriptRequest,
     ) => Promise<SessionTranscript | null>
     /** The saved work of the subagent started by one `Agent` call, or null when there is none. */
     readSubagent: (projectPath: string | null, sessionId: string, toolUseId: string, harnessId: string) => Promise<TranscriptEvent[] | null>
@@ -2550,6 +2562,7 @@ export const IPC_CHANNELS = {
   projectPick: 'project:pick',
   projectRecentList: 'project:recent:list',
   projectRecentRemove: 'project:recent:remove',
+  sessionsSearchBatch: 'sessions:searchBatch',
   sessionsSearchMessages: 'sessions:searchMessages',
   sessionsList: 'sessions:list',
   sessionsRead: 'sessions:read',

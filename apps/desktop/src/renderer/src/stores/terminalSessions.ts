@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { runtimeOf } from '@shared/runtime-identity'
 import { toast } from 'vue-sonner'
-import { readAgentEvents } from '@shared/transcript-history'
+import { historyCursor, readOlder } from '@/lib/transcriptPages'
 import { t } from '@/i18n'
 import { useRuntimesStore } from './runtimes'
 import { useSessionStore } from './sessions'
@@ -37,14 +37,14 @@ export const useTerminalSessions = defineStore('terminalSessions', () => {
     if (!s || !agent?.sdkSessionId || s.agents.length !== 1) return
     const id = agent.sdkSessionId
     const count = s.events.length
-    let incomplete = false
-    const events = await readAgentEvents(agent, s.worktreePath ?? s.projectPath,
-      window.agentkeeper.sessions.read, () => { incomplete = true })
+    const page = await readOlder(historyCursor(agent, s.worktreePath ?? s.projectPath)).catch(() => null)
     if (owner(o.sessionId) || agent.sdkSessionId !== id || s.status === 'running' || s.events.length !== count) return
-    if (incomplete || !events.length) {
+    if (!page?.events.length) {
       toast.warning(t('sessions.continuity.missing'))
       return
     }
+    const { events, cursor } = page
+    s.older = { [agent.localId]: cursor }
     s.agentEvents[agent.localId] = events
     s.events = [...events]
     s.lastActivityAt = Date.now()
