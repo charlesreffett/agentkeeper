@@ -444,5 +444,24 @@
   "runtime": {
     "unknown": "Ce runtime n’est plus relié à cette application. Ajoutez-le de nouveau dans les réglages.",
     "offline": "{label} n’est pas connecté. Réessayez quand il sera de retour."
+  },
+  "remoteWorker": {
+    "restart": "La destination a redémarré. Vérifiez la conversation avant de réessayer.",
+    "storage": "Stockage distant indisponible.",
+    "revision": "Le HEAD distant diffère du commit demandé.",
+    "dirty": "La copie distante contient des modifications locales.",
+    "disabled": "Exécution distante indisponible.",
+    "followUp": "Conservez le parent, la destination, les autorisations et l’espace de travail pour poursuivre.",
+    "route": "Chemin ou profondeur de délégation invalide.",
+    "project": "Projet distant indisponible.",
+    "permission": "Un accès complet au compte est requis.",
+    "harness": "Agent ou modèle indisponible.",
+    "worker": "Identifiant d’agent indisponible.",
+    "changed": "Agent indisponible ou paramètres modifiés.",
+    "launch": "La destination n’a pas pu préparer ou lancer l’agent.",
+    "canceled": "La conversation parente a annulé cette tâche.",
+    "invalid": "Tâche ou périmètre de projet invalide.",
+    "busy": "Identifiant de tâche ou d’agent déjà utilisé.",
+    "before": "La conversation parente a annulé la tâche avant le lancement."
   }
 }

@@ -81,6 +81,7 @@ const agent = obj<Agent>({
   handoff: raw, transcriptHistory: history, localId: ref, sessionLocalId: ref, sdkSessionId: ref, harnessId: raw, roleId: raw,
 })
 const session = obj<Session>({
+  remoteParent: raw, remoteChildren: raw,
   localId: ref, parentSessionId: ref, projectPath: ref, worktreePath: ref, harnessId: raw, agencyId: raw, workItem: raw,
   planState: raw,
 })
@@ -195,7 +196,7 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
   commandsRemove: byRef<Api['commands']['remove']>([ref, command], raw),
   commandsAdopt: byRef<Api['commands']['adopt']>([ref, command], raw),
   remotesDetect: byRef<Api['remotes']['detect']>([ref], raw),
-  sessionsAssignmentActivity: byRef<Api['sessions']['assignmentActivity']>([ref], list(obj<AssignmentActivity>({ id: ref, workerSessionId: ref }))),
+  sessionsAssignmentActivity: byRef<Api['sessions']['assignmentActivity']>([ref], list(obj<AssignmentActivity>({ id: ref, workerSessionId: ref, remote: raw }))),
   sessionsListPersisted: byRef<Api['sessions']['listPersisted']>([scope], list(session)),
   sessionsGetByLocalId: byRef<Api['sessions']['getByLocalId']>([ref], session),
   sessionsResumeInTerminal: byRef<Api['sessions']['resumeInTerminal']>([ref], sessionTerminal),

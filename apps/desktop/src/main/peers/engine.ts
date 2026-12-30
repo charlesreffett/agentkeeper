@@ -5,6 +5,7 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { PeerCapabilities, PeerIdentity, PeerLink, PeerProject, PeerRequest, PeerResponse, PeerState } from '../../shared/machine-links'
+import type { RemoteContext, RemoteReply, RemoteRequest, RemoteTarget } from '../../shared/remote-assignment'
 import { writeFileAtomic } from '../atomic-file'
 import { certificateFingerprint, createSelfSignedIdentity, identityMatches, type TlsIdentity } from '../remote/certificate'
 import { registerSecret } from '../remote/redact'
@@ -15,6 +16,7 @@ import { fingerprint, grant, listen, operations, origin, PeerError, send, VERSIO
 const invitation = z.strictObject({
   grant, endpoint: z.string(), code: fingerprint, expires: z.number(),
 })
+const executable = (scope: Reply['grant']) => scope.operations.some(method => method === 'assignment')
 const lifetime = 5 * 60_000
 const secret = () => randomBytes(32).toString('hex')
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -50,6 +52,8 @@ export interface PeerOptions {
   host: Omit<PeerIdentity, 'peerId'>
   suggestedEndpoint: string
   projects: () => PeerProject[]
+  executionEnabled?: () => boolean
+  handleRemote?: (context: RemoteContext, request: RemoteRequest) => Promise<RemoteReply>
   harnesses: () => Promise<PeerCapabilities['harnesses']>
 }
 
@@ -142,8 +146,9 @@ export class PeerEngine {
       projects: this.options.projects(),
       endpoint: this.data.endpoint,
       listening: !!this.close,
+      executionEnabled: this.executionEnabled(),
       links: this.data.links.map(({ grant, peer, direction, status, lastContactAt }) => ({
-        id: grant.id, peer, direction, status, lastContactAt, projects: grant.projects,
+        id: grant.id, peer, direction, status, lastContactAt, projects: grant.projects, execution: executable(grant),
       })),
     }
   }
@@ -221,8 +226,11 @@ export class PeerEngine {
     const scope = z.array(fingerprint).max(128).parse(projectIds)
     const projects = this.options.projects().filter(project => scope.includes(project.id))
     if (projects.length !== scope.length) throw new Error('Unknown project scope') // i18n-ignore: pairing protocol error translated by desktop
+    const execute = request.execution === true
+    if (execute && (!projects.length || !this.executionEnabled())) throw new PeerError('incompatible')
     const approved = grant.parse({
-      version: VERSION, id: randomUUID(), source: source.peerId, destination: destinationId, projects, operations,
+      version: VERSION, id: randomUUID(), source: source.peerId, destination: destinationId, projects,
+      operations: execute ? [...operations, 'assignment'] : operations,
     })
     const code = secret()
     const expires = Date.now() + lifetime
@@ -253,6 +261,7 @@ export class PeerEngine {
     } catch { throw new Error('Invalid or incompatible machine invitation') } // i18n-ignore: pairing protocol error translated by desktop
     if (sourceId !== this.identity.peerId || sourceId !== offer.grant.source ||
         destination.peerId !== offer.grant.destination || sourceId === destination.peerId) throw new Error('Wrong machine invitation') // i18n-ignore: pairing protocol error translated by desktop
+    if (executable(offer.grant) !== (request.execution === true)) throw new PeerError('incompatible')
     let link = this.data.links.find(item => item.grant.id === offer.grant.id)
     const retry = !!link
     if (link) {
@@ -299,24 +308,77 @@ export class PeerEngine {
     this.contact(link)
   }
 
-  private async call(link: Outbound, method: Message['method']): Promise<Reply> {
+  private executionEnabled(): boolean {
+    return !!this.options.handleRemote && this.options.executionEnabled?.() === true
+  }
+
+  private canExecute(link: Link): link is Outbound {
+    return link.direction === 'outbound' && !link.expires && link.status !== 'revoked' &&
+      executable(link.grant) && this.data.links.includes(link)
+  }
+
+  async remoteTargets(): Promise<RemoteTarget[]> {
+    const targets = await Promise.all(this.data.links.filter(link => this.canExecute(link)).map(async link => {
+      try {
+        const { capabilities } = await this.call(link, 'discover')
+        if (!this.canExecute(link)) return []
+        if (!capabilities || capabilities.projects.some(p => !link.grant.projects.some(allowed => p.id === allowed.id))) {
+          throw new PeerError('incompatible')
+        }
+        this.contact(link)
+        if (!capabilities.executionEnabled || !capabilities.projects.length) return []
+        return [{
+          linkId: link.grant.id, sourceId: this.identity.peerId, peer: link.peer,
+          projects: capabilities.projects, harnesses: capabilities.harnesses,
+        }]
+      } catch (error) {
+        if (this.canExecute(link)) this.failed(link, error)
+        return []
+      }
+    }))
+    return targets.flat()
+  }
+
+  async exchangeRemote(linkId: string, request: RemoteRequest): Promise<RemoteReply> {
+    const link = this.data.links.find(item => item.grant.id === linkId)
+    if (!link || link.status === 'revoked') throw new PeerError('revoked')
+    if (!this.canExecute(link)) throw new PeerError('incompatible')
+    const expected = request.kind === 'dispatch' ? request.dispatch : request
+    try {
+      const { response } = await this.call(link, 'assignment', request)
+      if (!this.canExecute(link)) throw new PeerError('revoked')
+      if (!response || response.id !== expected.id || response.workerSessionId !== expected.workerSessionId) {
+        throw new PeerError('incompatible')
+      }
+      this.contact(link)
+      return response
+    } catch (error) {
+      if (this.canExecute(link)) this.failed(link, error)
+      throw error instanceof PeerError ? error : new PeerError('offline')
+    }
+  }
+
+  private async call(link: Outbound, method: Message['method'], request?: RemoteRequest): Promise<Reply> {
     const stored = await this.vault.get(link.credentialRef)
     if (!stored) throw new PeerError('incompatible')
+    if (link.status === 'revoked' || !this.data.links.includes(link)) throw new PeerError('revoked')
     const { credential, code } = JSON.parse(stored)
     registerSecret(credential)
     const result = await send(link.endpoint, link.peer.peerId, this.tls, {
-      version: VERSION, id: link.grant.id, method, credential, code: method === 'handshake' ? code : undefined,
+      version: VERSION, id: link.grant.id, method, request, credential, code: method === 'handshake' ? code : undefined,
     })
     if (!isDeepStrictEqual(result.grant, link.grant)) throw new PeerError('incompatible')
     return result
   }
 
   private failed(link: Link, error: unknown): void {
+    if (link.status === 'revoked') return
     link.status = error instanceof PeerError ? error.status : 'offline'
     this.save()
   }
 
   private contact(link: Link): void {
+    if (link.status === 'revoked') throw new PeerError('revoked')
     link.status = 'online'
     link.lastContactAt = Date.now()
     link.expires = null
@@ -338,6 +400,7 @@ export class PeerEngine {
         link.grant.destination !== this.identity.peerId || link.grant.version !== VERSION) throw new PeerError('incompatible')
     if (req.method === 'handshake') {
       if (!link.codeHash || !req.code || !matches(req.code, link.codeHash)) throw new PeerError('incompatible')
+      if (executable(link.grant) && !this.executionEnabled()) throw new PeerError('incompatible')
       // No await between validation and durable consumption. Until the first
       // authenticated health check this grant still expires with its invitation.
       delete link.codeHash
@@ -346,7 +409,7 @@ export class PeerEngine {
       return { grant: link.grant }
     }
     if (!link.credentialHash || !matches(req.credential, link.credentialHash) ||
-        !link.grant.operations.includes(req.method)) throw new PeerError('incompatible')
+        !link.grant.operations.some(method => method === req.method)) throw new PeerError('incompatible')
     if (link.status === 'revoked') throw new PeerError('revoked')
     this.active.set(socket, link)
     socket.once('close', () => this.active.delete(socket))
@@ -354,11 +417,28 @@ export class PeerEngine {
     else if (req.method === 'health') this.contact(link)
     else {
       if (link.expires) throw new PeerError('incompatible')
+      const scopedProjects = () => this.options.projects().filter(project => link.grant.projects.some(p => p.id === project.id))
+      if (req.method === 'assignment') {
+        const { request } = req
+        const dispatch = request?.kind === 'dispatch' ? request.dispatch : undefined
+        const authorized = () => link.status !== 'revoked' && this.data.links.includes(link) && this.executionEnabled() &&
+          (!dispatch || scopedProjects().some(p => p.id === dispatch.projectId))
+        if (!request || !this.options.handleRemote || !authorized()) throw new PeerError('incompatible')
+        if (dispatch && (dispatch.route.at(-1) !== source || dispatch.route.includes(this.identity.peerId) ||
+            new Set(dispatch.route).size !== dispatch.route.length)) throw new PeerError('incompatible')
+        const response = await this.options.handleRemote({
+          linkId: link.grant.id, source: link.peer, destination: this.identity, projects: scopedProjects(), authorized,
+        }, request)
+        if (!authorized() || socket.destroyed) throw new PeerError('incompatible')
+        this.contact(link)
+        return { grant: link.grant, response }
+      }
       const harnesses = await this.options.harnesses()
       if (socket.destroyed || !this.data.links.includes(link) || !this.active.has(socket)) throw new PeerError('revoked')
-      const projects = this.options.projects().filter(project => link.grant.projects.some(p => p.id === project.id))
+      const projects = scopedProjects()
+      const policy = executable(link.grant) ? { executionEnabled: this.executionEnabled() } : {}
       this.contact(link)
-      return { grant: link.grant, capabilities: { projects, harnesses } }
+      return { grant: link.grant, capabilities: { projects, harnesses, ...policy } }
     }
     return { grant: link.grant }
   }

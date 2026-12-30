@@ -72,6 +72,22 @@ it('brokers the opposite scope separately and refreshes the source after both ac
   ])
 })
 
+it('requires destination support and forwards execution approval only for its direction', async () => {
+  const execute = { ...link, reverse: true, destination: { ...destination, execution: true } }
+  await expect(requestMachineLink(execute)).rejects.toThrow()
+  expect(calls.every(([, request]) => request.kind === 'list')).toBe(true)
+  serve(source, () => ({ state: { ...state(source), executionEnabled: false }, invitation }))
+  serve(destination, () => ({ state: { ...state(destination), executionEnabled: true }, invitation }))
+  await expect(requestMachineLink({ ...execute, destination: { ...execute.destination, projectIds: [] } })).rejects.toThrow()
+  calls.length = 0
+  await requestMachineLink(execute)
+  expect(calls.slice(2, 6)).toMatchObject([
+    ['b', { kind: 'invite', execution: true }], ['a', { kind: 'accept', execution: true }],
+    ['a', { kind: 'invite' }], ['b', { kind: 'accept' }],
+  ])
+  for (const [, request] of calls.slice(4)) expect(request).not.toHaveProperty('execution')
+})
+
 it('preserves forward success if the reverse connection fails', async () => {
   serve(destination, request => {
     if (request.kind === 'accept') throw new Error(invitation)

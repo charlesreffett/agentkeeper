@@ -1,0 +1,129 @@
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import { Socket } from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { RemoteContext, RemoteDispatch, RemoteReply, RemoteRequest } from '../../shared/remote-assignment'
+import { certificateFingerprint } from '../remote/certificate'
+import { PeerEngine } from './engine'
+import * as transport from './transport'
+
+const project = { id: 'a'.repeat(64), name: 'allowed' }
+const privateProject = { id: 'b'.repeat(64), name: 'private' }
+const harnesses = [{ id: 'stub', models: ['cached'] }]
+const ids = { id: randomUUID(), workerSessionId: randomUUID() }
+const reply: RemoteReply = { ...ids, status: 'running', result: null }
+const cleanup: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  for (const stop of cleanup.splice(0)) await stop()
+})
+
+async function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-remote-'))
+  let receive: Parameters<typeof transport.listen>[2]
+  vi.spyOn(transport, 'listen').mockImplementation(async (_, __, handle) => {
+    receive = handle
+    return async () => {}
+  })
+  const send = vi.spyOn(transport, 'send').mockImplementation(async (_, __, tls, request) => {
+    const socket = new Socket()
+    try {
+      const message = transport.message.parse(JSON.parse(JSON.stringify(request)))
+      return transport.reply.parse(await receive(message, certificateFingerprint(tls.cert), socket))
+    } finally { socket.destroy() }
+  })
+  const handleRemote = vi.fn(async (_context: RemoteContext, _request: RemoteRequest) => reply)
+  const policy = { enabled: true, projects: [project, privateProject] }
+  const open = (owner: string) => PeerEngine.open({
+    dir: path.join(dir, owner), host: { owner, host: 'machine', profile: 'default' },
+    suggestedEndpoint: 'https://example.com:4433', projects: () => policy.projects,
+    harnesses: async () => harnesses, executionEnabled: () => policy.enabled, handleRemote,
+  })
+  const a = await open('source')
+  const b = await open('destination')
+  cleanup.push(async () => {
+    await Promise.all([a.stop(), b.stop()])
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const source = (await a.request({ kind: 'list' })).state.identity
+  const { identity: destination, endpoint } = (await b.request({ kind: 'list' })).state
+  async function pair(execution = true, projectIds = [project.id], accept = execution) {
+    const { invitation } = await b.request({
+      kind: 'invite', source, destinationId: destination.peerId, endpoint, projectIds, execution,
+    })
+    const { state } = await a.request({
+      kind: 'accept', sourceId: source.peerId, destination, invitation: invitation!, execution: accept,
+    })
+    expect(state.links[0]?.execution).toBe(execution)
+    return state.links[0]!.id
+  }
+  const dispatch: RemoteDispatch = {
+    ...ids, projectId: project.id, revision: 'a'.repeat(40), parentSessionId: 'parent',
+    assignment: 'review', title: 'Review', isolation: 'shared', permissionMode: null,
+    allowDelegation: false, harnessId: 'stub', route: [source.peerId], followUp: false,
+  }
+  return { a, b, pair, send, handleRemote, source, destination, policy, dispatch }
+}
+
+it('rejects execution without a project, destination policy or matching approval', async () => {
+  const { pair, policy } = await setup()
+  await expect(pair(true, [])).rejects.toThrow()
+  policy.enabled = false
+  await expect(pair()).rejects.toThrow()
+  policy.enabled = true
+  await expect(pair(true, [project.id], false)).rejects.toThrow()
+})
+
+it('keeps discovery grants inert even with an authenticated assignment message', async () => {
+  const { a, pair, send, handleRemote } = await setup()
+  const id = await pair(false)
+  expect(await a.remoteTargets()).toEqual([])
+  const request = { ...ids, kind: 'status' } as const
+  await expect(a.exchangeRemote(id, request)).rejects.toThrow()
+  const [endpoint, pin, tls, health] = send.mock.calls.at(-1)!
+  await expect(transport.send(endpoint, pin, tls, { ...health, method: 'assignment', request })).rejects.toThrow()
+  expect(handleRemote).not.toHaveBeenCalled()
+})
+
+it('discovers only active scoped targets and binds each operation to its authenticated link', async () => {
+  const { a, b, pair, handleRemote, source, destination, policy, dispatch } = await setup()
+  const linkId = await pair()
+  expect(await b.remoteTargets()).toEqual([])
+  expect(await a.remoteTargets()).toEqual([{ linkId, peer: destination, sourceId: source.peerId, projects: [project], harnesses }])
+  expect(await a.exchangeRemote(linkId, { kind: 'dispatch', dispatch })).toEqual(reply)
+  expect(handleRemote.mock.calls[0]?.[0]).toMatchObject({ linkId, source, destination, projects: [project] })
+  for (const kind of ['status', 'cancel', 'ack'] as const) {
+    expect(await a.exchangeRemote(linkId, { kind, ...ids })).toEqual(reply)
+  }
+  for (const invalid of [{ projectId: privateProject.id }, { route: [destination.peerId] }, { extra: true }]) {
+    await expect(a.exchangeRemote(linkId, { kind: 'dispatch', dispatch: { ...dispatch, ...invalid } })).rejects.toThrow()
+  }
+  policy.projects = [privateProject]
+  expect(await a.remoteTargets()).toEqual([])
+  policy.projects = [project]
+  policy.enabled = false
+  expect(await a.remoteTargets()).toEqual([])
+  await expect(a.exchangeRemote(linkId, { kind: 'status', ...ids })).rejects.toThrow()
+  expect(handleRemote).toHaveBeenCalledTimes(4)
+})
+
+it('rejects mismatched responses and stops access during an in-flight revocation', async () => {
+  const { a, b, pair, handleRemote } = await setup()
+  const linkId = await pair()
+  const status = { kind: 'status', ...ids } as const
+  handleRemote.mockResolvedValueOnce({ ...reply, workerSessionId: randomUUID() })
+  await expect(a.exchangeRemote(linkId, status)).rejects.toThrow()
+  handleRemote.mockImplementationOnce(async context => {
+    expect(context.authorized()).toBe(true)
+    await b.request({ kind: 'revoke', linkId })
+    expect(context.authorized()).toBe(false)
+    return reply
+  })
+  await expect(a.exchangeRemote(linkId, status)).rejects.toThrow()
+  await expect(a.exchangeRemote(linkId, status)).rejects.toThrow(/revoked/)
+  expect(await a.remoteTargets()).toEqual([])
+  expect(handleRemote).toHaveBeenCalledTimes(2)
+})

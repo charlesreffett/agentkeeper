@@ -9,6 +9,8 @@ import { useRuntimesStore } from '@/stores/runtimes'
 const runtimes = useRuntimesStore()
 const connected = computed(() => runtimes.connected.map(runtime => runtime.id))
 const links = reactive(useMachineLinks(connected))
+const supportsExecution = computed(() => links.source.state?.executionEnabled !== undefined &&
+  links.destination.state?.executionEnabled !== undefined)
 const grants = computed(() => links.reverse ? [links.destination, links.source] : [links.destination])
 
 function identity(peer: PeerIdentity) {
@@ -71,6 +73,14 @@ function remove(kind: 'forget' | 'revoke', link: PeerLink) {
                   </label>
                   <p v-if="!grant.projectIds.length">{{ t('settings.machineLinks.none') }}</p>
                 </fieldset>
+                <label class="flex items-start gap-2">
+                  <input v-model="grant.execution" type="checkbox" :disabled="!supportsExecution || !grant.state.executionEnabled" />
+                  {{ t('settings.machineLinks.execute', { account: identity(grant.state.identity) }) }}
+                </label>
+                <p v-if="!supportsExecution || !grant.state.executionEnabled" class="text-muted-foreground">{{ t('settings.machineLinks.disabled') }}</p>
+                <p v-else-if="grant.execution" role="alert" class="text-destructive">
+                  {{ t('settings.machineLinks.warning', { account: identity(grant.state.identity) }) }}
+                </p>
               </template>
             </div>
             <label class="flex items-start gap-2">
@@ -91,6 +101,7 @@ function remove(kind: 'forget' | 'revoke', link: PeerLink) {
       <ul v-else class="divide-y rounded-lg border">
         <li v-for="link in links.source.state.links" :key="link.id" class="space-y-2 break-words px-4 py-3">
           <p class="font-medium">{{ t(`settings.machineLinks.${link.direction}`) }} · {{ identity(link.peer) }}</p>
+          <p>{{ link.execution ? t('settings.machineLinks.execution') : t('settings.machineLinks.discovery') }}</p>
           <p role="status">
             {{ t(`settings.machineLinks.${link.status}`) }} · {{ link.lastContactAt ? t('settings.machineLinks.last', { when: formatters.relative(link.lastContactAt) }) : t('settings.machineLinks.never') }}
           </p>

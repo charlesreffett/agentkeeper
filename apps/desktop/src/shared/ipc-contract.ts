@@ -35,6 +35,7 @@ export function isGeneralProject(projectPath: string | null | undefined): projec
 }
 
 export interface AssignmentActivity {
+  remote?: { title: string; host: string; profile: string; harnessId: string }
   id: string
   workerSessionId: string
   status: 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted'
@@ -360,6 +361,9 @@ export interface Agent {
 }
 
 export interface Session {
+  /** Raw peer assignment IDs. Only join chats when both runtimes report the relationship. */
+  remoteParent?: { assignmentId: string; parentId: string }
+  remoteChildren?: { assignmentId: string; workerId: string; host: string }[]
   localId: string
   /** The standalone session that launched this one, if any. */
   parentSessionId?: string | null

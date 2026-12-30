@@ -755,7 +755,12 @@
   },
   "machineLinks": {
     "title": "Machines liées",
-    "access": "Les liens permettent de tester la connexion et de connaître les capacités des projets sélectionnés. Ils ne permettent ni de lancer des tâches ni de transférer des fichiers.",
+    "access": "Par défaut, les nouveaux liens permettent uniquement la découverte. Pour modifier les accès, révoquez le lien et créez-en un autre.",
+    "execute": "Autoriser les tâches à distance avec tous les droits de {account}",
+    "disabled": "Activez l’orchestration des sessions sur la machine de destination et actualisez les deux machines. Les deux environnements doivent prendre en charge les tâches à distance.",
+    "warning": "Sélectionnez au moins un projet. Les agents peuvent exécuter des commandes et accéder aux fichiers et identifiants partout où {account} le peut, y compris hors des projets sélectionnés.",
+    "execution": "Accès complet au compte",
+    "discovery": "Découverte uniquement",
     "source": "Machine source",
     "destination": "Machine cible",
     "link": "Lier une machine",

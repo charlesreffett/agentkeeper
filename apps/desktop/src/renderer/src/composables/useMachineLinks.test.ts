@@ -6,7 +6,7 @@ import { useMachineLinks } from './useMachineLinks'
 function peer(id: string): PeerState {
   return {
     identity: { peerId: id, owner: 'owner', host: id, profile: 'work' },
-    endpoint: `https://${id}:4200`, listening: false, links: [],
+    endpoint: `https://${id}:4200`, listening: false, executionEnabled: true, links: [],
     projects: [{ id: id + '-project', name: 'Example' }],
   }
 }
@@ -41,6 +41,31 @@ describe('Linked Machines settings', () => {
       destination: { runtimeId: 'two', peerId: 'two', endpoint: 'https://two:4200', projectIds: ['two-project'] },
     })
     expect(links.notice).toBe('linked')
+    stop()
+  })
+
+  it('requires a project and fresh approval for each execution direction', async () => {
+    const { links, request, stop } = setup()
+    links.destinationId = 'two'
+    await nextTick()
+    links.reverse = true
+    links.approved = true
+    links.destination.execution = true
+    expect(links.approved).toBe(false)
+    links.approved = true
+    expect(links.canLink).toBe(false)
+    links.destination.projectIds = ['two-project']
+    links.source.execution = true
+    links.reverse = false
+    links.reverse = true
+    expect(links.source.execution).toBe(false)
+    expect(links.destination.execution).toBe(true)
+    links.approved = true
+    await links.link()
+    const input = request.mock.calls.at(-1)![0]
+    expect(input).toMatchObject({ reverse: true, destination: { execution: true } })
+    expect(input.kind === 'link' && input.source.execution).toBeUndefined()
+    expect(links.destination.execution).toBe(false)
     stop()
   })
 

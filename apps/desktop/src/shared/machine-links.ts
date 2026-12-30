@@ -18,6 +18,7 @@ export interface PeerLink {
   direction: 'inbound' | 'outbound'
   status: 'online' | 'offline' | 'incompatible' | 'revoked' | 'pending'
   projects: PeerProject[]
+  execution?: boolean
   lastContactAt: number | null
 }
 
@@ -28,6 +29,7 @@ export interface PeerState {
   /** Suggested reachable HTTPS origin, including port. */
   endpoint: string
   listening: boolean
+  executionEnabled?: boolean
 }
 
 export interface PeerCapabilities {
@@ -45,6 +47,7 @@ export interface LinkTarget {
   /** Explicit owner opt-in to listening at this address. */
   endpoint: string
   projectIds: string[]
+  execution?: boolean
 }
 
 export type MachineLinkRequest =
@@ -62,8 +65,8 @@ export interface MachineLinkResponse {
 // Owner RPC only. The desktop brokers one direction at a time, verifies both
 // peer IDs against the selected runtimes, and returns source state to the UI.
 export type PeerRequest = PeerAction
-  | { kind: 'invite'; source: PeerIdentity; destinationId: string; endpoint: string; projectIds: string[] }
-  | { kind: 'accept'; sourceId: string; destination: PeerIdentity; invitation: string }
+  | { kind: 'invite'; source: PeerIdentity; destinationId: string; endpoint: string; projectIds: string[]; execution?: boolean }
+  | { kind: 'accept'; sourceId: string; destination: PeerIdentity; invitation: string; execution?: boolean }
 
 export interface PeerResponse extends MachineLinkResponse {
   invitation?: string

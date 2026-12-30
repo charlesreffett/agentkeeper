@@ -15,6 +15,7 @@ import * as pluginStore from '../plugin-store'
 import { initPricing } from '../pricing'
 import { markInterruptedRuns, stopAllRuns } from '../project-actions'
 import { startPeers, stopPeers } from '../peers'
+import { restoreRemoteAssignments, startRemotePolling, stopRemotePolling } from '../remote-assignments'
 import { startRemoteAccess, stopRemoteAccess } from '../remote'
 import { setDesktopLookup } from '../remote/desktop-port'
 import { interruptRunningAssignments } from '../session-assignments'
@@ -144,7 +145,7 @@ export function installClientPorts(server: RuntimeServer): void {
 /** What the desktop's main process used to do at launch for runtime state. */
 export async function startRuntime(userData: string): Promise<void> {
   setRuntimeDataFolder(userData)
-  interruptRunningAssignments()
+  interruptRunningAssignments(restoreRemoteAssignments())
   // Legacy sessions are imported without their ambiguous provider references.
   runLegacyImport(userData)
   pruneOrphanedDrafts()
@@ -170,12 +171,14 @@ export async function startRuntime(userData: string): Promise<void> {
   initializeHarnessUpdates()
   environmentModule.startEnvironments()
   try { await startPeers() } catch { console.error('[peers] startup failed') }
+  startRemotePolling()
   await startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
 }
 
 export async function stopRuntime(): Promise<void> {
   workflowDispatcher.stop()
   workflowEngine.stop()
+  stopRemotePolling()
   try { await stopPeers() } catch { console.error('[peers] shutdown failed') }
   await stopRemoteAccess()
   pruneExpiredIfEnabled()

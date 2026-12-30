@@ -755,7 +755,12 @@
   },
   "machineLinks": {
     "title": "Máquinas vinculadas",
-    "access": "Los vínculos permiten probar la conexión y consultar las capacidades de los proyectos seleccionados. No permiten iniciar tareas ni transferir archivos.",
+    "access": "Los enlaces nuevos solo permiten la detección de forma predeterminada. Para cambiar el acceso, revoca el enlace y crea otro.",
+    "execute": "Permitir tareas remotas con acceso total como {account}",
+    "disabled": "Activa la orquestación de sesiones en el destino y actualiza ambos equipos. Ambos entornos deben admitir tareas remotas.",
+    "warning": "Selecciona al menos un proyecto. Los agentes pueden ejecutar comandos y acceder a archivos y credenciales donde pueda hacerlo {account}, incluso fuera de los proyectos seleccionados.",
+    "execution": "Acceso total a la cuenta",
+    "discovery": "Solo detección",
     "source": "Origen",
     "destination": "Destino",
     "link": "Vincular máquina",

@@ -18,6 +18,7 @@ vi.mock('./project-actions', () => ({
   runWorktreeRemovingHooks: async () => ({ outcome: 'none' }),
 }))
 
+import { configureRuntimeEnvironment } from './runtime/environment'
 import { getRawSqlite, initDb } from './db/index'
 import { dispatchSessionAssignments, type ManagedAssignmentRequest } from './orchestrator'
 
@@ -38,6 +39,7 @@ function addSession(id: string, parentId: string | null = null): void {
 }
 
 beforeAll(async () => {
+  configureRuntimeEnvironment({ paths: { userData: root, temp: root }, info: { version: 'test', packaged: false } })
   fs.mkdirSync(path.join(root, 'db'))
   await initDb(path.join(root, 'db'), 'test')
   const origin = path.join(root, 'origin')

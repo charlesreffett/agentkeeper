@@ -8,6 +8,7 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
   const error = ref('')
   const endpoint = ref('')
   const projectIds = ref<string[]>([])
+  const execution = ref(false)
   const refresh = ref(0)
 
   watch([runtimeId, refresh], async ([id], _, onCleanup) => {
@@ -17,6 +18,7 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
     error.value = ''
     endpoint.value = ''
     projectIds.value = []
+    execution.value = false
     if (!id) return
     try {
       const result = await window.agentkeeper.machineLinks.request({ kind: 'list', runtimeId: id })
@@ -33,11 +35,13 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
       runtimeId: runtimeId.value,
       peerId: peer.identity.peerId,
       endpoint: grant ? endpoint.value.trim() : peer.endpoint,
+      ...(grant && execution.value ? { execution: true } : {}),
       projectIds: grant ? [...projectIds.value] : [],
     }
   }
 
-  return { state, error, endpoint, projectIds, target, reload: () => refresh.value++ }
+  const ready = computed(() => !!endpoint.value.trim() && (!execution.value || (state.value?.executionEnabled && projectIds.value.length > 0)))
+  return { state, error, endpoint, projectIds, execution, ready, target, reload: () => refresh.value++ }
 }
 
 export function useMachineLinks(connected: Ref<RuntimeId[]>) {
@@ -65,16 +69,19 @@ export function useMachineLinks(connected: Ref<RuntimeId[]>) {
   watch(destinationId, () => {
     reverse.value = false
     source.projectIds.value = []
+    source.execution.value = false
     source.endpoint.value = source.state.value?.endpoint ?? ''
     error.value = notice.value = ''
   }, { flush: 'sync' })
 
-  watch([source.state, destination.state, reverse, source.endpoint, destination.endpoint,
+  watch(reverse, () => { source.execution.value = false }, { flush: 'sync' })
+
+  watch([source.execution, destination.execution, source.state, destination.state, reverse, source.endpoint, destination.endpoint,
     source.projectIds, destination.projectIds], () => { approved.value = false }, { deep: true, flush: 'sync' })
 
   const samePeer = computed(() => !!source.state.value && source.state.value.identity.peerId === destination.state.value?.identity.peerId)
   const canLink = computed(() => !!source.state.value && !!destination.state.value && !samePeer.value
-    && !!destination.endpoint.value.trim() && (!reverse.value || !!source.endpoint.value.trim())
+    && destination.ready.value && (!reverse.value || source.ready.value)
     && approved.value && !busy.value)
 
   async function run(request: MachineLinkRequest) {
