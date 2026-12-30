@@ -40,7 +40,15 @@
     },
     "title": "Agentes",
     "activeCount": "{count} en curso",
-    "waitingCount": "{count} en espera"
+    "waitingCount": "{count} en espera",
+    "code": {
+      "transferring": "Recibiendo commits…",
+      "ready": "Commits devueltos: {count}",
+      "none": "No se devolvieron commits",
+      "failed": "No se pudieron devolver los commits",
+      "review": "Revisar cambios",
+      "dirty": "Quedan archivos sin confirmar en la máquina del agente"
+    }
   },
   "live": {
     "suspended": "{machine} está suspendido. Ves el último estado conocido de esta sesión. Reanuda el entorno para continuar.",

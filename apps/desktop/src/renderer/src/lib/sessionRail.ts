@@ -199,6 +199,7 @@ function parseDiffSource(value: unknown): DiffSource | null {
   switch (source['kind']) {
     case 'uncommitted': return { kind: 'uncommitted' }
     case 'branch': return typeof source['base'] === 'string' ? { kind: 'branch', base: source['base'] } : { kind: 'branch' }
+    case 'range': return typeof source['base'] === 'string' && typeof source['head'] === 'string' ? { kind: 'range', base: source['base'], head: source['head'] } : null
     case 'commit': return typeof source['sha'] === 'string' ? { kind: 'commit', sha: source['sha'] } : null
     case 'turn': return typeof source['agent'] === 'string' && typeof source['turn'] === 'number' ? { kind: 'turn', agent: source['agent'], turn: source['turn'] } : null
     default: return null

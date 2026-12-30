@@ -32,6 +32,7 @@ export async function diffRange(worktree: string, source: DiffSource): Promise<s
     try { parent = await commit(worktree, `${sha}^`) } catch { parent = EMPTY_TREE }
     return [parent, sha]
   }
+  if (source.kind === 'range') return [await commit(worktree, source.base), await commit(worktree, source.head)]
   if (source.kind === 'uncommitted') {
     const current = await snapshot(worktree)
     if (!current.commit) throw new Error(current.reason ?? t('errors.diffs.snapshotFailed'))

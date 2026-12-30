@@ -5,7 +5,7 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { PeerCapabilities, PeerIdentity, PeerLink, PeerProject, PeerRequest, PeerResponse, PeerState } from '../../shared/machine-links'
-import type { RemoteContext, RemoteReply, RemoteRequest, RemoteTarget } from '../../shared/remote-assignment'
+import type { RemoteContext, RemoteGitReply, RemoteGitRequest, RemoteReply, RemoteRequest, RemoteTarget } from '../../shared/remote-assignment'
 import { writeFileAtomic } from '../atomic-file'
 import { certificateFingerprint, createSelfSignedIdentity, identityMatches, type TlsIdentity } from '../remote/certificate'
 import { registerSecret } from '../remote/redact'
@@ -54,6 +54,7 @@ export interface PeerOptions {
   projects: () => PeerProject[]
   executionEnabled?: () => boolean
   handleRemote?: (context: RemoteContext, request: RemoteRequest) => Promise<RemoteReply>
+  handleGit?: (context: RemoteContext, request: RemoteGitRequest) => Promise<RemoteGitReply>
   harnesses: () => Promise<PeerCapabilities['harnesses']>
 }
 
@@ -345,7 +346,7 @@ export class PeerEngine {
     if (!this.canExecute(link)) throw new PeerError('incompatible')
     const expected = request.kind === 'dispatch' ? request.dispatch : request
     try {
-      const { response } = await this.call(link, 'assignment', request)
+      const { response } = await this.call(link, 'assignment', { request })
       if (!this.canExecute(link)) throw new PeerError('revoked')
       if (!response || response.id !== expected.id || response.workerSessionId !== expected.workerSessionId) {
         throw new PeerError('incompatible')
@@ -358,14 +359,30 @@ export class PeerEngine {
     }
   }
 
-  private async call(link: Outbound, method: Message['method'], request?: RemoteRequest): Promise<Reply> {
+  /** Moves commits for assignments. An execution grant already covers it. */
+  async exchangeGit(linkId: string, request: RemoteGitRequest): Promise<RemoteGitReply> {
+    const link = this.data.links.find(item => item.grant.id === linkId)
+    if (!link || link.status === 'revoked') throw new PeerError('revoked')
+    if (!this.canExecute(link)) throw new PeerError('incompatible')
+    try {
+      const { git } = await this.call(link, 'git', { git: request })
+      if (!this.canExecute(link)) throw new PeerError('revoked')
+      if (!git || git.id !== request.id) throw new PeerError('incompatible')
+      return git
+    } catch (error) {
+      if (this.canExecute(link)) this.failed(link, error)
+      throw error instanceof PeerError ? error : new PeerError('offline')
+    }
+  }
+
+  private async call(link: Outbound, method: Message['method'], payload: Pick<Message, 'request' | 'git'> = {}): Promise<Reply> {
     const stored = await this.vault.get(link.credentialRef)
     if (!stored) throw new PeerError('incompatible')
     if (link.status === 'revoked' || !this.data.links.includes(link)) throw new PeerError('revoked')
     const { credential, code } = JSON.parse(stored)
     registerSecret(credential)
     const result = await send(link.endpoint, link.peer.peerId, this.tls, {
-      version: VERSION, id: link.grant.id, method, request, credential, code: method === 'handshake' ? code : undefined,
+      version: VERSION, id: link.grant.id, method, ...payload, credential, code: method === 'handshake' ? code : undefined,
     })
     if (!isDeepStrictEqual(result.grant, link.grant)) throw new PeerError('incompatible')
     return result
@@ -409,7 +426,7 @@ export class PeerEngine {
       return { grant: link.grant }
     }
     if (!link.credentialHash || !matches(req.credential, link.credentialHash) ||
-        !link.grant.operations.some(method => method === req.method)) throw new PeerError('incompatible')
+        !link.grant.operations.some(method => method === (req.method === 'git' ? 'assignment' : req.method))) throw new PeerError('incompatible')
     if (link.status === 'revoked') throw new PeerError('revoked')
     this.active.set(socket, link)
     socket.once('close', () => this.active.delete(socket))
@@ -418,6 +435,17 @@ export class PeerEngine {
     else {
       if (link.expires) throw new PeerError('incompatible')
       const scopedProjects = () => this.options.projects().filter(project => link.grant.projects.some(p => p.id === project.id))
+      if (req.method === 'git') {
+        const { git } = req
+        const authorized = () => link.status !== 'revoked' && this.data.links.includes(link) && this.executionEnabled() &&
+          (!git || git.kind === 'download' || scopedProjects().some(p => p.id === git.projectId))
+        if (!git || !this.options.handleGit || !authorized()) throw new PeerError('incompatible')
+        const response = await this.options.handleGit({
+          linkId: link.grant.id, source: link.peer, destination: this.identity, projects: scopedProjects(), authorized,
+        }, git)
+        if (!authorized() || socket.destroyed) throw new PeerError('incompatible')
+        return { grant: link.grant, git: response }
+      }
       if (req.method === 'assignment') {
         const { request } = req
         const dispatch = request?.kind === 'dispatch' ? request.dispatch : undefined

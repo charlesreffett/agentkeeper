@@ -35,7 +35,7 @@ export function isGeneralProject(projectPath: string | null | undefined): projec
 }
 
 export interface AssignmentActivity {
-  remote?: { title: string; host: string; profile: string; harnessId: string }
+  remote?: { title: string; host: string; profile: string; harnessId: string; code?: import('./remote-assignment').ReturnedCode }
   id: string
   workerSessionId: string
   status: 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted'

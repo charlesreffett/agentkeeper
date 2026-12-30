@@ -12,6 +12,12 @@ An execution grant lets the source run full-access workers as this OS account.
 The project list restricts which checkout can be selected at launch. A worker
 can still access other files and credentials available to that account. Use
 separate OS accounts for collaborators who should have different access.
+
+The same grant moves commits for assignments. The source sends history only to a
+clone that shares an ancestor with it. Returned commits are untrusted: Git checks
+every object, they land under a private ref, and nothing is checked out until
+someone integrates them. Review them before running or merging them.
+
 Revoking a link blocks further peer requests. Check the destination’s sessions
 and stop any active workers there if necessary.
 

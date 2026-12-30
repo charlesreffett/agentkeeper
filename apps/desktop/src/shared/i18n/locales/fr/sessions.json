@@ -40,7 +40,15 @@
     },
     "title": "Agents délégués",
     "activeCount": "{count} en cours",
-    "waitingCount": "{count} en attente"
+    "waitingCount": "{count} en attente",
+    "code": {
+      "transferring": "Réception des commits…",
+      "ready": "Commits reçus : {count}",
+      "none": "Aucun commit reçu",
+      "failed": "Impossible de récupérer les commits",
+      "review": "Examiner les modifications",
+      "dirty": "Des fichiers non validés restent sur la machine de l’agent"
+    }
   },
   "live": {
     "suspended": "{machine} est en veille. Vous voyez le dernier état connu de cette session. Reprenez l’environnement pour continuer.",

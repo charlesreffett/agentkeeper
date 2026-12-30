@@ -462,6 +462,11 @@
     "canceled": "La conversation parente a annulé cette tâche.",
     "invalid": "Tâche ou périmètre de projet invalide.",
     "busy": "Identifiant de tâche ou d’agent déjà utilisé.",
-    "before": "La conversation parente a annulé la tâche avant le lancement."
+    "before": "La conversation parente a annulé la tâche avant le lancement.",
+    "code": "Les commits renvoyés sont indisponibles.",
+    "missing": "Le commit demandé est absent de la destination.",
+    "unrelated": "Le clone distant ne partage aucun historique avec ce projet.",
+    "moved": "HEAD a changé pendant l’envoi des commits. Réessayez.",
+    "import": "La destination n’a pas pu importer les commits."
   }
 }

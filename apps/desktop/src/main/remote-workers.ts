@@ -3,11 +3,13 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import { z } from 'zod'
-import type { RemoteContext, RemoteDispatch, RemoteReply, RemoteRequest } from '../shared/remote-assignment'
+import type { RemoteCode, RemoteContext, RemoteDispatch, RemoteGitReply, RemoteGitRequest, RemoteReply, RemoteRequest } from '../shared/remote-assignment'
 import { getActiveSession, interruptSession, listQueued, removeQueued, sendInput, startSession } from './agent'
 import { writeFileAtomic } from './atomic-file'
+import { bundleCommits, knownCommits, readChunk, releaseIncoming } from './git-bundles'
 import { refreshAvailableModels } from './models'
 import { permissionModeFor, unrestrictedDelegation } from './permission-modes'
 import { runtimePaths } from './runtime/environment'
@@ -37,6 +39,7 @@ interface Inbound {
   acknowledged?: boolean
   launched?: boolean
   worktreePath?: string
+  code?: RemoteCode | 'failed'
 }
 
 const pending = (row: Inbound) => row.status === 'queued' || row.status === 'running'
@@ -102,6 +105,51 @@ export function updateInboundAssignment(
   return true
 }
 
+function bundleFile({ dispatch: { id, attemptId } }: Inbound): string {
+  return path.join(runtimePaths().userData, 'runtime', 'peers', 'bundles', `${attemptId ?? id}.bundle`)
+}
+
+const captures = new Map<Inbound, Promise<void>>()
+
+/** Freezes what the worker committed, so later edits cannot change it. */
+function captureCode(row: Inbound): Promise<void> {
+  if (row.code || !row.launched || !row.worktreePath || pending(row)) return Promise.resolve()
+  let run = captures.get(row)
+  if (!run) {
+    run = bundleCommits(row.worktreePath, row.dispatch.revision, bundleFile(row))
+      .catch(error => { console.error('[remote-workers] could not bundle commits', error); return 'failed' as const })
+      .then(code => save(row, { code }))
+      .finally(() => captures.delete(row))
+    captures.set(row, run)
+  }
+  return run
+}
+
+async function codeFor(row: Inbound): Promise<RemoteReply['code']> {
+  if (!row.launched || !row.worktreePath || pending(row)) return
+  if (row.code) return row.code
+  // Workers report mid-turn and may still commit before the turn ends.
+  if (getActiveSession(row.dispatch.workerSessionId)?.turnMessage?.uuid === row.dispatch.id) return 'pending'
+  // A large bundle must not outlast the parent's request.
+  await Promise.race([captureCode(row), delay(2_000)])
+  return row.code ?? 'pending'
+}
+
+export async function readWorkerCode(context: RemoteContext, request: Extract<RemoteGitRequest, { kind: 'download' }>): Promise<RemoteGitReply> {
+  const { id, workerSessionId, attemptId, offset } = request
+  const row = records().find(item => item.dispatch.id === id && item.dispatch.workerSessionId === workerSessionId && item.dispatch.attemptId === attemptId)
+  if (!row || !owns(context, row) || !row.code || row.code === 'failed' || offset >= row.code.size) {
+    return { id, error: t('errors.remoteWorker.code') }
+  }
+  try {
+    return { id, data: (await readChunk(bundleFile(row), offset)).toString('base64') }
+  } catch { return { id, error: t('errors.remoteWorker.code') } }
+}
+
+export function remoteProjectPath(projectId: string): string | undefined {
+  return recentProjectsStore.list().find(project => createHash('sha256').update(project.path).digest('hex') === projectId)?.path
+}
+
 const git = promisify(execFile)
 class Rejected extends Error {}
 
@@ -144,8 +192,7 @@ async function launch(context: RemoteContext, row: Inbound, previous: Inbound | 
       throw new Rejected(t('errors.remoteWorker.route'))
     }
     if (d.followUp) checkFollowUp(context, d, previous)
-    const projectPath = recentProjectsStore.list().find(project =>
-      createHash('sha256').update(project.path).digest('hex') === d.projectId)?.path
+    const projectPath = remoteProjectPath(d.projectId)
     if (!projectPath) throw new Rejected(t('errors.remoteWorker.project'))
     if (harnessId === 'stub' ? process.env.AGENTKEEPER_STUB_HARNESS !== '1' || d.permissionMode !== 'bypassPermissions'
       : !(await unrestrictedDelegation(harnessId, d.permissionMode))) {
@@ -162,15 +209,21 @@ async function launch(context: RemoteContext, row: Inbound, previous: Inbound | 
     }
     let worktreePath = previous?.worktreePath
     if (!d.followUp && d.isolation === 'worktree') {
-      await checkCheckout(projectPath, revision, false)
+      if (!(await knownCommits(projectPath, [revision])).length) throw new Rejected(t('errors.remoteWorker.missing'))
       checkAccess(context, row)
       const wt = await createWorktree(projectPath, {
         baseRef: revision, branchRequest: `agentkeeper/delegate-${workerSessionId.slice(0, 8)}`, skipSetup: true,
       })
       worktreePath = wt.path
       setWorktreeOwner(worktreePath, workerSessionId)
+      await releaseIncoming(projectPath, revision)
     }
-    await checkCheckout(worktreePath ?? projectPath, revision, !d.followUp || !worktreePath)
+    if (d.followUp && worktreePath) {
+      // The worker's own commits moved this checkout. Keep the last result
+      // separate from what the follow-up adds.
+      await worktreeHead(worktreePath)
+      await captureCode(previous!)
+    } else await checkCheckout(worktreePath ?? projectPath, revision, true)
     checkAccess(context, row)
     const session = getSession(workerSessionId)
     if (d.followUp) {
@@ -179,8 +232,12 @@ async function launch(context: RemoteContext, row: Inbound, previous: Inbound | 
           (d.model && session.model !== d.model)) throw new Rejected(t('errors.remoteWorker.changed'))
     } else if (session || getAgent(workerSessionId)) throw new Rejected(t('errors.remoteWorker.worker'))
 
+    // i18n-ignore: model-facing commit instructions
+    let returning = worktreePath ? 'Commit any file changes in this worktree. AgentKeeper sends the commits to the parent, so do not push. Uncommitted files stay on this machine.\n\n' : ''
+    // i18n-ignore: model-facing commit instructions
+    if (worktreePath && d.allowDelegation) returning += 'To pass on commits from your own workers, merge the code.ref shown by assignment_results into this worktree.\n\n'
     // i18n-ignore: model-facing reporting instructions
-    const brief = `AgentKeeper assignment ${id} from the parent chat.\n\n${d.assignment}\n\nBefore ending this turn, call the AgentKeeper report_assignment tool with ID ${id}, an outcome of completed or blocked, and a concise result with evidence. Then give your usual reply in this chat.`
+    const brief = `AgentKeeper assignment ${id} from the parent chat.\n\n${d.assignment}\n\n${returning}Before ending this turn, call the AgentKeeper report_assignment tool with ID ${id}, an outcome of completed or blocked, and a concise result with evidence. Then give your usual reply in this chat.`
     save(row, { launched: true, worktreePath })
     if (d.followUp) await sendInput(workerSessionId, brief, undefined, { inputUuid: id })
     else await startSession({
@@ -247,6 +304,10 @@ export async function handleRemoteRequest(context: RemoteContext, request: Remot
   if (pending(row)) await launching.get(id)
   if (!context.authorized() || !owns(context, row)) return unknown
   if (request.kind === 'cancel' && pending(row)) await cancel(row)
-  if (request.kind === 'ack' && !pending(row) && !row.acknowledged) save(row, { acknowledged: true })
-  return context.authorized() ? { id, workerSessionId, status: row.status, result: row.result } : unknown
+  if (request.kind === 'ack' && !pending(row) && !row.acknowledged) {
+    save(row, { acknowledged: true })
+    fs.rmSync(bundleFile(row), { force: true })
+  }
+  const code = request.kind === 'ack' ? undefined : await codeFor(row)
+  return context.authorized() ? { id, workerSessionId, status: row.status, result: row.result, ...(code && { code }) } : unknown
 }

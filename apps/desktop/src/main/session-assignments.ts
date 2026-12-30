@@ -50,6 +50,15 @@ export function updateAssignment(
   return changed
 }
 
+/** Wakes the parent again. With `news`, also when it already has the report. */
+export function announceAssignment(id: string, news: boolean): void {
+  if (news) getDb().update(sessionAssignments).set({ delivery: 'pending' }).where(and(
+    eq(sessionAssignments.id, id), inArray(sessionAssignments.delivery, ['collected', 'dispatched']),
+  )).run()
+  const row = getAssignment(id)
+  if (row) resultListener(row.parentSessionId)
+}
+
 export function markAssignmentDelivery(parentId: string, ids: string[], delivery: SessionAssignment['delivery']): void {
   if (!ids.length) return
   getDb().update(sessionAssignments).set({ delivery }).where(and(

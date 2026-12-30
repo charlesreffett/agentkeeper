@@ -462,6 +462,11 @@
     "canceled": "The parent canceled this assignment.",
     "invalid": "Invalid assignment or project scope.",
     "busy": "Assignment or worker ID is already in use.",
-    "before": "The parent canceled before launch."
+    "before": "The parent canceled before launch.",
+    "code": "Returned commits are unavailable.",
+    "missing": "Destination is missing the requested commit.",
+    "unrelated": "The destination clone shares no history with this project.",
+    "moved": "HEAD moved while sending commits. Try again.",
+    "import": "Destination could not import the commits."
   }
 }

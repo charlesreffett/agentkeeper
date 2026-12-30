@@ -153,8 +153,8 @@ and running agents stay on the server.
 
 A link lets one runtime check another runtime's availability and discover
 harnesses, model IDs, and selected project names. Links start with discovery access only. Granting execution
-lets the source run workers as the destination OS account. Links do not
-automatically transfer Git changes. Your desktop can still connect to servers without linking
+lets the source run workers as the destination OS account. Commits for
+those workers [travel over the link](../session-orchestration.md#code). Your desktop can still connect to servers without linking
 them to each other.
 
 1. Connect to both runtimes as owner. Open **Settings → General → Machines**

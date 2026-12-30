@@ -11,12 +11,14 @@ const mocks = vi.hoisted(() => ({
   removeQueued: vi.fn(), listQueued: vi.fn(), getSession: vi.fn(), getAgent: vi.fn(), getAssignment: vi.fn(),
   worktreeHead: vi.fn(), createWorktree: vi.fn(), setWorktreeOwner: vi.fn(), status: vi.fn(),
   unrestrictedDelegation: vi.fn(), refreshAvailableModels: vi.fn(),
+  knownCommits: vi.fn(), bundleCommits: vi.fn(), readChunk: vi.fn(), releaseIncoming: vi.fn(),
 }))
 vi.mock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: mocks.userData }) }))
 vi.mock('./agent', () => mocks)
 vi.mock('./session-registry', () => mocks)
 vi.mock('./session-assignments', () => mocks)
 vi.mock('./worktrees', () => mocks)
+vi.mock('./git-bundles', () => mocks)
 vi.mock('./models', () => mocks)
 vi.mock('./permission-modes', () => ({ ...mocks, permissionModeFor: async () => 'full' }))
 vi.mock('./settings', () => ({ settingsStore: { get: () => ({ sessionOrchestrationEnabled: mocks.enabled }) } }))
@@ -42,6 +44,7 @@ const dispatch: RemoteDispatch = {
   allowDelegation: false, route: ['source'],
 }
 const { id, workerSessionId } = dispatch
+const code = { base: dispatch.revision, head: 'c'.repeat(40), commits: 2, dirty: false, size: 10, sha256: 'd'.repeat(64) }
 let workers: typeof import('./remote-workers')
 const run = (changes: Partial<RemoteDispatch> = {}) =>
   workers.handleRemoteRequest(context, { kind: 'dispatch', dispatch: { ...dispatch, ...changes } })
@@ -59,6 +62,8 @@ beforeEach(async () => {
   mocks.listQueued.mockReturnValue([])
   mocks.status.mockReturnValue('')
   mocks.worktreeHead.mockResolvedValue(dispatch.revision)
+  mocks.knownCommits.mockImplementation(async (_repo: string, commits: string[]) => commits)
+  mocks.bundleCommits.mockResolvedValue(code)
   mocks.unrestrictedDelegation.mockResolvedValue(true)
   mocks.refreshAvailableModels.mockResolvedValue({ status: 'ready', harnessId: 'codex', models: [{ value: 'example' }] })
   await restart()
@@ -130,7 +135,7 @@ it('checks the pinned isolated checkout, skips setup and keeps explicit delegati
   mocks.createWorktree.mockResolvedValue({ path: '/isolated' })
   await run(options)
   expect(mocks.createWorktree).toHaveBeenCalledWith('/repo', expect.objectContaining({ baseRef: dispatch.revision, skipSetup: true }))
-  expect(mocks.worktreeHead.mock.calls).toEqual([['/repo'], ['/isolated']])
+  expect(mocks.worktreeHead.mock.calls).toEqual([['/isolated']])
   expect(mocks.setWorktreeOwner).toHaveBeenCalledWith('/isolated', workerSessionId)
   expect(workers.canLead(workerSessionId)).toBe(true)
   workers.updateInboundAssignment(id, workerSessionId, 'completed', 'ready')
@@ -139,7 +144,7 @@ it('checks the pinned isolated checkout, skips setup and keeps explicit delegati
   mocks.getSession.mockReturnValue({ ...dispatch, projectPath: '/repo', worktreePath: '/isolated' })
   const follow = { ...options, followUp: true, id: randomUUID() }
   expect((await run({ ...follow, id: randomUUID(), parentSessionId: 'other' })).status).toBe('not_started')
-  mocks.worktreeHead.mockResolvedValueOnce('0'.repeat(40))
+  mocks.worktreeHead.mockRejectedValueOnce(new Error('worktree removed'))
   expect((await run(follow)).status).toBe('not_started')
   const retry = { ...follow, attemptId: randomUUID() }
   expect((await run(retry)).status).toBe('queued')
@@ -222,4 +227,57 @@ it('recognizes a retry with an omitted model after a restart', async () => {
   await restart()
   expect((await run({ model: undefined })).status).toBe('completed')
   expect(mocks.startSession).toHaveBeenCalledTimes(1)
+})
+
+it('returns committed work once the turn ends and serves it only to its own link', async () => {
+  mocks.createWorktree.mockResolvedValue({ path: '/isolated' })
+  await run({ isolation: 'worktree' })
+  expect(mocks.startSession.mock.calls[0]![0].initialPrompt).toContain('Commit any file changes')
+  mocks.getActiveSession.mockReturnValue({ turnMessage: { uuid: id } })
+  workers.updateInboundAssignment(id, workerSessionId, 'completed', 'done')
+  expect(await request('status')).toMatchObject({ status: 'completed', code: 'pending' })
+  expect(mocks.bundleCommits).not.toHaveBeenCalled()
+  mocks.getActiveSession.mockReturnValue({ turnMessage: null })
+  expect(await request('status')).toMatchObject({ status: 'completed', code })
+  await restart()
+  expect(await request('status')).toMatchObject({ code })
+  expect(mocks.bundleCommits).toHaveBeenCalledTimes(1)
+
+  mocks.readChunk.mockResolvedValue(Buffer.from('bundle'))
+  const download = { kind: 'download', id, workerSessionId, offset: 0 } as const
+  expect(await workers.readWorkerCode(context, download)).toEqual({ id, data: Buffer.from('bundle').toString('base64') })
+  for (const other of [{ linkId: 'other' }, { source: peer('other') }, { projects: [] }]) {
+    expect(await workers.readWorkerCode({ ...context, ...other }, download)).not.toHaveProperty('data')
+  }
+  expect(await workers.readWorkerCode(context, { ...download, offset: code.size })).not.toHaveProperty('data')
+})
+
+it('keeps the report when commits cannot be bundled, and returns no code from a shared checkout', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  mocks.createWorktree.mockResolvedValue({ path: '/isolated' })
+  mocks.bundleCommits.mockRejectedValue(new Error('rewritten history'))
+  await run({ isolation: 'worktree' })
+  workers.updateInboundAssignment(id, workerSessionId, 'completed', 'done')
+  expect(await request('status')).toMatchObject({ status: 'completed', result: 'done', code: 'failed' })
+  const shared = { id: randomUUID(), workerSessionId: randomUUID() }
+  await run(shared)
+  workers.updateInboundAssignment(shared.id, shared.workerSessionId, 'completed', 'done')
+  expect(await workers.handleRemoteRequest(context, { kind: 'status', ...shared })).not.toHaveProperty('code')
+})
+
+it('freezes the previous result before a follow-up builds on it', async () => {
+  mocks.createWorktree.mockResolvedValue({ path: '/isolated' })
+  await run({ isolation: 'worktree' })
+  workers.updateInboundAssignment(id, workerSessionId, 'completed', 'done')
+  mocks.getSession.mockReturnValue({ ...dispatch, projectPath: '/repo', worktreePath: '/isolated' })
+  mocks.worktreeHead.mockResolvedValue(code.head)
+  mocks.sendInput.mockImplementation(() => { expect(mocks.bundleCommits).toHaveBeenCalledTimes(1) })
+  expect((await run({ isolation: 'worktree', followUp: true, id: randomUUID() })).status).toBe('queued')
+  expect(mocks.sendInput).toHaveBeenCalledTimes(1)
+})
+
+it('does not launch when the requested commit never arrived', async () => {
+  mocks.knownCommits.mockResolvedValue([])
+  expect((await run({ isolation: 'worktree' })).status).toBe('not_started')
+  expect(mocks.createWorktree).not.toHaveBeenCalled()
 })
