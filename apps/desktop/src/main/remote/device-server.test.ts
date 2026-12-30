@@ -4,6 +4,7 @@ import type { TLSSocket } from 'node:tls'
 import { RpcPeer } from '@agentkeeper/runtime'
 import { WebSocket } from 'ws'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { PEER_REQUEST_METHOD } from '../../shared/runtime-protocol'
 import { IPC_CHANNELS, type AccessLevel, type DeviceScope } from '../../shared/ipc-contract'
 
 const dir = vi.hoisted(() => `${process.env.TMPDIR ?? '/tmp'}/ak-devices-${process.pid}`)
@@ -240,6 +241,7 @@ describe('what a device may do', () => {
       ['settings.update', update as never],
       ['projects:list', () => ['p']],
       ['internal:pluginStore.get', () => 'secret'],
+      [PEER_REQUEST_METHOD, () => 'invitation'],
       ['lab.crash', () => 'boom'],
       ['internal:plugins.invoke', () => 'plugin'],
     ]))
@@ -249,7 +251,7 @@ describe('what a device may do', () => {
     expect(JSON.stringify(settings)).not.toContain('hunter2')
     await expect(call('runtime.call', { method: 'settings.update', params: [{ patch: { mcpServers: [{ env: { KEY: '[redacted]' } }] } }] })).rejects.toEqual(status(400))
     expect(update).not.toHaveBeenCalled()
-    for (const method of ['internal:pluginStore.get', 'internal:plugins.invoke', 'lab.crash', 'dev:runMigrations']) {
+    for (const method of [PEER_REQUEST_METHOD, 'internal:pluginStore.get', 'internal:plugins.invoke', 'lab.crash', 'dev:runMigrations']) {
       await expect(call('runtime.call', { method })).rejects.toThrow('Method not found')
     }
     await call('sessions.create', {})

@@ -19,6 +19,7 @@ import path from 'node:path'
 import * as net from 'node:net'
 import * as fsp from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { requestMachineLink } from './machine-links'
 import { registerIpcHandlers } from './ipc'
 import { clientSettings } from './client-settings'
 import type { WorkItemRegistryFull } from './plugins'
@@ -214,6 +215,7 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
       return run(...args as never[])
     })
   }
+  handle(IPC_CHANNELS.machineLinksRequest, requestMachineLink)
   handle(IPC_CHANNELS.runtimesList, () => runtimes.list())
   handle(IPC_CHANNELS.runtimesAdd, (input: SshConnectionInput) => runtimes.add(input))
   handle(IPC_CHANNELS.runtimesUpdate, (runtimeId: RuntimeId, input: SshConnectionInput) => runtimes.update(runtimeId, input))

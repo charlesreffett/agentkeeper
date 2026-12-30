@@ -1,0 +1,97 @@
+import { z } from 'zod'
+import type { LinkTarget, MachineLinkRequest, MachineLinkResponse, PeerIdentity, PeerRequest } from '../shared/machine-links'
+import { isRuntimeId, type RuntimeId } from '../shared/runtime-identity'
+import { PEER_REQUEST_METHOD } from '../shared/runtime-protocol'
+import { callRuntime } from './runtime-link'
+import { requireRuntimeId, runtimeLabel, runtimeState, RuntimeOfflineError } from './runtime-router'
+import { t } from './translate'
+
+const id = z.string().min(1)
+const runtimeId = z.string().refine(isRuntimeId)
+const target = z.strictObject({ runtimeId, peerId: id, endpoint: z.string(), projectIds: z.array(id) })
+const requestSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('list'), runtimeId }),
+  z.strictObject({ kind: z.enum(['test', 'forget', 'revoke']), runtimeId, linkId: id }),
+  z.strictObject({ kind: z.literal('link'), source: target, destination: target, reverse: z.boolean() }),
+])
+
+// Keep only public fields at every level, even when a newer runtime sends more.
+const identity = z.object({ peerId: id, owner: z.string(), host: z.string(), profile: z.string() })
+const projects = z.array(z.object({ id, name: z.string() }))
+const publicResponse = z.object({
+  state: z.object({
+    identity, projects, endpoint: z.string(), listening: z.boolean(),
+    links: z.array(z.object({
+      id, peer: identity, projects, lastContactAt: z.number().nullable(),
+      direction: z.enum(['inbound', 'outbound']),
+      status: z.enum(['online', 'offline', 'incompatible', 'revoked', 'pending']),
+    })),
+  }),
+  capabilities: z.object({
+    projects, harnesses: z.array(z.object({ id, models: z.array(z.string()) })),
+  }).optional(),
+  revocationUnconfirmed: z.boolean().optional(),
+})
+const offer = z.object({ invitation: id, state: z.object({ identity }) })
+
+async function ownerCall(runtimeId: RuntimeId, request: PeerRequest): Promise<unknown> {
+  requireRuntimeId(runtimeId)
+  if (runtimeState(runtimeId) !== 'connected') throw new RuntimeOfflineError(t('errors.runtime.offline', { label: runtimeLabel(runtimeId) }))
+  return callRuntime(runtimeId, PEER_REQUEST_METHOD, [request])
+}
+
+async function inspect(target: LinkTarget): Promise<PeerIdentity> {
+  const { state } = publicResponse.parse(await ownerCall(target.runtimeId, { kind: 'list' }))
+  if (state.identity.peerId !== target.peerId) throw new Error(t('errors.machineLinks.changed'))
+  return state.identity
+}
+
+async function pair(source: LinkTarget, from: PeerIdentity, destination: LinkTarget, to: PeerIdentity): Promise<MachineLinkResponse> {
+  try {
+    const { state, invitation } = offer.parse(await ownerCall(destination.runtimeId, {
+      kind: 'invite', source: from, destinationId: to.peerId,
+      endpoint: destination.endpoint, projectIds: destination.projectIds,
+    }))
+    if (state.identity.peerId !== to.peerId) throw new Error()
+    const accepted = publicResponse.parse(await ownerCall(source.runtimeId, {
+      kind: 'accept', sourceId: from.peerId, destination: to, invitation,
+    }))
+    if (accepted.state.identity.peerId !== from.peerId) throw new Error()
+    return accepted
+  } catch (error) {
+    // Never forward an RPC error that may quote the invitation.
+    switch (error instanceof Error && error.message) {
+      case 'Machine link offline': throw new Error(t('errors.machineLinks.offline'))
+      case 'Machine link incompatible': throw new Error(t('errors.machineLinks.incompatible'))
+      case 'Duplicate machine link': throw new Error(t('errors.machineLinks.duplicate'))
+      default: throw new Error(t('errors.machineLinks.pairing'))
+    }
+  }
+}
+
+export async function requestMachineLink(input: MachineLinkRequest): Promise<MachineLinkResponse> {
+  const request = requestSchema.parse(input)
+  if (request.kind !== 'link') {
+    const { runtimeId, ...action } = request
+    return publicResponse.parse(await ownerCall(runtimeId, action))
+  }
+
+  const { source, destination, reverse } = request
+  if (source.runtimeId === destination.runtimeId || source.peerId === destination.peerId) {
+    throw new Error(t('errors.machineLinks.self'))
+  }
+  const [from, to] = await Promise.all([inspect(source), inspect(destination)])
+  const forward = await pair(source, from, destination, to)
+  if (!reverse) return forward
+  try {
+    await pair(destination, to, source, from)
+  } catch {
+    return { ...forward, reverseFailed: true }
+  }
+  // A failed refresh after both acknowledgements must not imply pairing failed.
+  try {
+    const refreshed = publicResponse.parse(await ownerCall(source.runtimeId, { kind: 'list' }))
+    if (refreshed.state.identity.peerId === from.peerId) return refreshed
+  } catch { /* Keep the acknowledged forward state until the next refresh. */ }
+  return forward
+}

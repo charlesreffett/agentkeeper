@@ -14,6 +14,7 @@ import { warmAvailableModels } from '../models'
 import * as pluginStore from '../plugin-store'
 import { initPricing } from '../pricing'
 import { markInterruptedRuns, stopAllRuns } from '../project-actions'
+import { startPeers, stopPeers } from '../peers'
 import { startRemoteAccess, stopRemoteAccess } from '../remote'
 import { setDesktopLookup } from '../remote/desktop-port'
 import { interruptRunningAssignments } from '../session-assignments'
@@ -168,12 +169,14 @@ export async function startRuntime(userData: string): Promise<void> {
   void workflowEngine.recover().catch((error) => console.error('[workflows] Startup recovery failed:', error))
   initializeHarnessUpdates()
   environmentModule.startEnvironments()
+  try { await startPeers() } catch { console.error('[peers] startup failed') }
   await startRemoteAccess().catch((error: unknown) => console.error('[remote] startup failed:', error))
 }
 
 export async function stopRuntime(): Promise<void> {
   workflowDispatcher.stop()
   workflowEngine.stop()
+  try { await stopPeers() } catch { console.error('[peers] shutdown failed') }
   await stopRemoteAccess()
   pruneExpiredIfEnabled()
   flushCostLedger()

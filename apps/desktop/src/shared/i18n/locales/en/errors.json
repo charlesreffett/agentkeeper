@@ -433,6 +433,14 @@
     "parentUnavailable": "This workflow has agent steps. Turn it on from a session you started yourself, not from an agency or a worker.",
     "alreadyEnabled": "Automatic runs are already on for this workflow"
   },
+  "machineLinks": {
+    "self": "A machine cannot link to itself.",
+    "changed": "Machine identity changed. Refresh and review the link again.",
+    "offline": "The source cannot reach the destination directly. Check the HTTPS address, then refresh and test the connection.",
+    "incompatible": "The machines use incompatible link protocols or credentials.",
+    "duplicate": "This direction already has a link. Refresh to test or revoke it.",
+    "pairing": "Pairing failed. Check the HTTPS address and project access."
+  },
   "runtime": {
     "unknown": "That runtime is no longer connected to this app. Add it again in Settings.",
     "offline": "{label} is not connected. Try again once it is back."

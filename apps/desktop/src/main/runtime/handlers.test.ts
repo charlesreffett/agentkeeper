@@ -1,7 +1,7 @@
 import os from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { IPC_CHANNELS } from '../../shared/ipc-contract'
-import { RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../../shared/runtime-protocol'
+import { PEER_REQUEST_METHOD, RUNTIME_CHANNEL_KEYS, TRUSTED_RUNTIME_CHANNEL_KEYS } from '../../shared/runtime-protocol'
 import { RUNTIME_SETTINGS_METHODS } from '../../shared/settings-ownership'
 import { createRuntimeHandlers } from './handlers'
 
@@ -13,8 +13,8 @@ vi.mock('./environment', () => ({
 describe('runtime handlers', () => {
   const handlers = createRuntimeHandlers()
 
-  it('serve exactly the channels the desktop forwards', () => {
-    const forwarded = [...RUNTIME_CHANNEL_KEYS.map((key) => IPC_CHANNELS[key]), ...Object.values(RUNTIME_SETTINGS_METHODS)].sort()
+  it('serve only forwarded channels and explicit owner methods', () => {
+    const forwarded = [...RUNTIME_CHANNEL_KEYS.map((key) => IPC_CHANNELS[key]), ...Object.values(RUNTIME_SETTINGS_METHODS), PEER_REQUEST_METHOD].sort()
     expect([...handlers.keys()].sort()).toEqual(forwarded)
   })
 

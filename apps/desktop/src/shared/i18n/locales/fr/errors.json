@@ -433,6 +433,14 @@
     "parentUnavailable": "Ce workflow comporte des étapes d’agent. Activez-le depuis une session que vous avez lancée vous-même, pas depuis une agence ni un worker.",
     "alreadyEnabled": "Les exécutions automatiques sont déjà activées pour ce workflow"
   },
+  "machineLinks": {
+    "self": "Une machine ne peut pas se lier à elle-même.",
+    "changed": "L’identité de la machine a changé. Actualisez et vérifiez à nouveau la liaison.",
+    "offline": "La source ne peut pas joindre directement la destination. Vérifiez l’adresse HTTPS, puis actualisez et testez la connexion.",
+    "incompatible": "Les protocoles de liaison ou les identifiants des machines sont incompatibles.",
+    "duplicate": "Une liaison existe déjà dans ce sens. Actualisez pour la tester ou la révoquer.",
+    "pairing": "Échec du jumelage. Vérifiez l’adresse HTTPS et l’accès au projet."
+  },
   "runtime": {
     "unknown": "Ce runtime n’est plus relié à cette application. Ajoutez-le de nouveau dans les réglages.",
     "offline": "{label} n’est pas connecté. Réessayez quand il sera de retour."

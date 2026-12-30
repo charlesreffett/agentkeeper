@@ -8,6 +8,7 @@ import type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, W
 export type { IssueTransition, StatusCategory, WorkItem, WorkItemCreateParams, WorkItemReference, WorkItemStatus }
 import type { PluginBackendPlacement, PluginManifest, PluginPermission } from '@agentkeeper/sdk'
 import type { ProjectScope, RuntimeId } from './runtime-identity'
+import type { MachineLinkRequest, MachineLinkResponse } from './machine-links'
 import type { ClientSettings, RuntimeSettings } from './settings-ownership'
 export type { ProjectScope, RuntimeId } from './runtime-identity'
 import type { ThemePreference, ThemeSettings } from './theme'
@@ -2384,6 +2385,9 @@ export interface AgentKeeperApi {
     /** Main routed a link of no particular machine in-app; the renderer knows which session to use. */
     onOpenInApp: (cb: (url: string) => void) => () => void
   }
+  machineLinks: {
+    request: (request: MachineLinkRequest) => Promise<MachineLinkResponse>
+  }
   runtime: {
     /** Every connection, `local` first. */
     list: () => Promise<RuntimeInfo[]>
@@ -2763,6 +2767,7 @@ export const IPC_CHANNELS = {
   approvalsDecide: 'approvals:decide',
   approvalsChanged: 'approvals:changed',
   runtimeStatus: 'runtime:status',
+  machineLinksRequest: 'machineLinks:request',
   runtimesList: 'runtime:list',
   runtimesChanged: 'runtime:changed',
   runtimesAdd: 'runtime:add',

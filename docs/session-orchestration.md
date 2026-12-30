@@ -62,7 +62,8 @@ and sending it again with the same `key` runs it. Every other status returns the
 existing assignment, including a follow-up whose delivery failed, because the
 work may already have run.
 
-Workers run on the local machine; linked-machine execution is not supported.
+Workers run on the same runtime as the parent session. Cross-machine
+delegation is described in the proposed [machine linking plan](plans/machine-linking.md).
 
 ## Reviews
 

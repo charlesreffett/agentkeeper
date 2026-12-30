@@ -1,0 +1,174 @@
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { LinkTarget, MachineLinkRequest, PeerRequest, PeerResponse } from '../shared/machine-links'
+import { PEER_REQUEST_METHOD } from '../shared/runtime-protocol'
+import { requestMachineLink } from './machine-links'
+import { PeerEngine } from './peers/engine'
+import { setRuntimeTransport } from './runtime-link'
+import { setRuntimeDirectory } from './runtime-router'
+
+const source = { runtimeId: 'local', peerId: 'a', endpoint: 'https://a:1234', projectIds: ['one'] }
+const destination = { runtimeId: 'rt-bbbbbbbb', peerId: 'b', endpoint: 'https://b:1234', projectIds: ['two'] }
+const link = { kind: 'link', source, destination, reverse: false } as const
+const invitation = 'never-render-this'
+const calls: [string, PeerRequest][] = []
+const connected = new Set<string>()
+
+function state({ peerId, endpoint }: LinkTarget) {
+  return {
+    identity: { peerId, owner: 'alice', host: 'same-host', profile: peerId },
+    projects: [], links: [], endpoint, listening: false,
+  }
+}
+
+function serve(target: LinkTarget, respond: (request: PeerRequest) => PeerResponse = () => ({ state: state(target), invitation })) {
+  setRuntimeTransport(target.runtimeId, {
+    async call(method, params) {
+      expect(method).toBe(PEER_REQUEST_METHOD)
+      expect(params).toHaveLength(1)
+      const request = params[0] as PeerRequest
+      calls.push([target.peerId, request])
+      return respond(request)
+    },
+  })
+}
+
+beforeEach(() => {
+  calls.length = 0
+  for (const target of [source, destination]) {
+    connected.add(target.runtimeId)
+    serve(target)
+  }
+  setRuntimeDirectory({
+    stateOf: id => connected.has(id) ? 'connected' : 'reconnecting',
+    labelOf: id => id,
+    connectedIds: () => [...connected],
+  })
+})
+
+afterEach(() => {
+  setRuntimeDirectory(null)
+  for (const target of [source, destination]) setRuntimeTransport(target.runtimeId, null)
+})
+
+it('uses verified identities and asks only the destination to listen for a one-way grant', async () => {
+  expect(await requestMachineLink(link)).toEqual({ state: state(source) })
+  expect(calls).toEqual([
+    ['a', { kind: 'list' }], ['b', { kind: 'list' }],
+    ['b', { kind: 'invite', source: state(source).identity, destinationId: 'b', endpoint: destination.endpoint, projectIds: ['two'] }],
+    ['a', { kind: 'accept', destination: state(destination).identity, sourceId: 'a', invitation }],
+  ])
+})
+
+it('brokers the opposite scope separately and refreshes the source after both acknowledgements', async () => {
+  expect(await requestMachineLink({ ...link, reverse: true })).toEqual({ state: state(source) })
+  expect(calls.slice(4)).toEqual([
+    ['a', { kind: 'invite', source: state(destination).identity, destinationId: 'a', endpoint: source.endpoint, projectIds: ['one'] }],
+    ['b', { kind: 'accept', destination: state(source).identity, sourceId: 'b', invitation }],
+    ['a', { kind: 'list' }],
+  ])
+})
+
+it('preserves forward success if the reverse connection fails', async () => {
+  serve(destination, request => {
+    if (request.kind === 'accept') throw new Error(invitation)
+    return { state: state(destination), invitation }
+  })
+  expect(await requestMachineLink({ ...link, reverse: true })).toEqual({ state: state(source), reverseFailed: true })
+})
+
+it('rejects renderer attempts to send owner RPCs or inject credentials', async () => {
+  for (const kind of ['invite', 'accept', 'list']) {
+    await expect(requestMachineLink({ kind, runtimeId: 'local', invitation } as unknown as MachineLinkRequest)).rejects.toThrow()
+  }
+  expect(calls).toEqual([])
+})
+
+it('rejects aliases, stale selections and disconnected owners before issuing any invitation', async () => {
+  for (const peerId of ['a', 'changed']) {
+    await expect(requestMachineLink({ ...link, destination: { ...destination, peerId } })).rejects.toThrow()
+  }
+  connected.delete(source.runtimeId)
+  await expect(requestMachineLink(link)).rejects.toThrow()
+  expect(calls.every(([, request]) => request.kind === 'list')).toBe(true)
+})
+
+it('does not send an invitation returned by an unexpected identity', async () => {
+  serve(destination, request => ({ state: state(request.kind === 'invite' ? source : destination), invitation }))
+  await expect(requestMachineLink(link)).rejects.toThrow('Pairing failed')
+  expect(calls.some(([, request]) => request.kind === 'accept')).toBe(false)
+})
+
+it('reports an unreachable direct route without exposing the invitation', async () => {
+  serve(source, request => {
+    if (request.kind === 'accept') throw new Error('Machine link offline')
+    return { state: state(source) }
+  })
+  await expect(requestMachineLink(link)).rejects.toThrow('cannot reach the destination directly')
+})
+
+it('discards pairing errors quoting the invitation', async () => {
+  serve(source, request => {
+    if (request.kind === 'accept') throw new Error(JSON.stringify(request))
+    return { state: state(source) }
+  })
+  await expect(requestMachineLink(link)).rejects.toThrow(/^Pairing failed\.[^.]+\.$/)
+})
+
+it.each(['list', 'test', 'forget', 'revoke'] as const)('forwards only the %s action and public response fields', async kind => {
+  const action = kind === 'list' ? { kind } : { kind, linkId: 'raw-id' }
+  const response = { state: state(destination), capabilities: { projects: [], harnesses: [] }, revocationUnconfirmed: true }
+  serve(destination, () => ({ ...response, invitation, state: { ...response.state, invitation } }))
+  expect(await requestMachineLink({ runtimeId: destination.runtimeId, ...action })).toEqual(response)
+  expect(calls).toEqual([['b', action]])
+})
+
+it('pairs two real engines over loopback and returns only the scoped capabilities to the desktop', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-link-broker-'))
+  const engines: PeerEngine[] = []
+  const projects = [{ id: 'a'.repeat(64), name: 'allowed' }, { id: 'b'.repeat(64), name: 'private' }]
+  const port = await new Promise<number>((resolve, reject) => {
+    const server = net.createServer().listen(0, '127.0.0.1', () => {
+      const port = (server.address() as net.AddressInfo).port
+      server.close(() => resolve(port))
+    })
+    server.on('error', reject)
+  })
+  async function open(runtimeId: string) {
+    const engine = await PeerEngine.open({
+      dir: path.join(dir, runtimeId),
+      host: { owner: 'alice', host: 'same-host', profile: runtimeId },
+      suggestedEndpoint: `https://127.0.0.1:${port}`,
+      projects: () => projects,
+      harnesses: async () => [],
+    })
+    engines.push(engine)
+    setRuntimeTransport(runtimeId, {
+      call: async (method, [request]) => {
+        expect(method).toBe(PEER_REQUEST_METHOD)
+        return engine.request(request as PeerRequest)
+      },
+    })
+    const { state } = await requestMachineLink({ kind: 'list', runtimeId })
+    return { runtimeId, peerId: state.identity.peerId, endpoint: state.endpoint, projectIds: [projects[0]!.id] }
+  }
+  try {
+    const a = await open(source.runtimeId)
+    const b = await open(destination.runtimeId)
+    const result = await requestMachineLink({ kind: 'link', source: a, destination: b, reverse: false })
+    expect(JSON.stringify(result)).not.toContain('akp_')
+    expect(result.state.listening).toBe(false)
+    const linkId = result.state.links[0]!.id
+    const tested = await requestMachineLink({ kind: 'test', runtimeId: a.runtimeId, linkId })
+    expect(tested.capabilities?.projects).toEqual([projects[0]])
+    await requestMachineLink({ kind: 'revoke', runtimeId: b.runtimeId, linkId })
+    const revoked = await requestMachineLink({ kind: 'test', runtimeId: a.runtimeId, linkId })
+    expect(revoked.state.links[0]?.status).toBe('revoked')
+  } finally {
+    await Promise.all(engines.map(engine => engine.stop()))
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

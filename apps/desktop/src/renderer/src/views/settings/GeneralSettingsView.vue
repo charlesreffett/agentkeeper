@@ -11,6 +11,7 @@ import MutedNotifications from '@/components/settings/MutedNotifications.vue'
 import LanguageSettingsSection from '@/components/settings/LanguageSettingsSection.vue'
 import BackgroundRuntimeSection from '@/components/settings/BackgroundRuntimeSection.vue'
 import RuntimeConnectionSection from '@/components/settings/RuntimeConnectionSection.vue'
+import LinkedMachinesSection from '@/components/settings/LinkedMachinesSection.vue'
 import { useSettingsQuery } from '@/composables/useSettingsQuery'
 import { useSettingsAutosave } from '@/composables/useSettingsAutosave'
 import { NOTIFICATION_SOUND_VALUES, playNotificationSound } from '@/lib/notificationSound'
@@ -45,6 +46,7 @@ useSettingsAutosave(draft, (value) => saveSettings({ ...value }))
 <template>
   <SettingsPage :title="t('settings.sections.general')" :description="t('settings.general.description')">
     <RuntimeConnectionSection />
+    <LinkedMachinesSection />
     <BackgroundRuntimeSection />
     <LanguageSettingsSection />
     <template v-if="draft">
