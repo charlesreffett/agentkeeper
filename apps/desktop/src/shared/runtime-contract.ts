@@ -115,6 +115,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'internal:plugins.workItems',
   'models:list',
   'models:refresh',
+  'peers:request',
   'plans:create',
   'plans:delete',
   'plans:get',

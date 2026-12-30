@@ -149,6 +149,34 @@ switch next to a server turns its connection off without forgetting it.
 Removing a server only removes it from this desktop: its sessions, projects,
 and running agents stay on the server.
 
+### Linked Machines
+
+A link lets one runtime check another runtime's availability and discover
+harnesses, model IDs, and selected project names. Links cannot start agents
+or transfer files. Your desktop can still connect to servers without linking
+them to each other.
+
+1. Connect to both runtimes as owner. Open **Settings → General → Machines**
+   and choose the **Source** under **Linked Machines**.
+2. Choose **Link machine** and select the destination. Check the account and
+   profile. The destination must be able to listen on the displayed HTTPS
+   address and the source must be able to reach it directly. Use a reachable
+   private interface and a free port (default 48736). Give each listening
+   profile on the same address its own port.
+3. Select the destination projects to disclose. Leaving all unchecked shares
+   no projects. Harness and model discovery still works. Enable the reverse
+   direction only if the destination should also contact the source.
+4. Confirm the addresses and choose **Link machine**. Use **Test connection**
+   on an outbound link to update its status. Last contact reflects the last
+   successful request. Discovery only reports models already cached by the destination runtime. It never launches a provider.
+
+Both runtimes must be running. Closing the desktop is fine when the runtimes
+[keep running](keep-running.md). Removing a desktop connection leaves peer
+links intact. **Revoke** each direction separately. If the destination was
+offline, revoke its inbound grant there when it returns. **Forget** on the
+source removes local credentials without confirming remote revocation.
+Forget revoked inbound grants to stop listening when no other inbound grants remain.
+
 ### Working with several machines
 
 - **Sessions, Inbox, and Usage** cover every machine, and each entry names the

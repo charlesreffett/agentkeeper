@@ -433,6 +433,14 @@
     "parentUnavailable": "Este flujo de trabajo tiene pasos de agente. Actívalo desde una sesión que hayas iniciado tú, no desde una agencia ni un trabajador.",
     "alreadyEnabled": "Las ejecuciones automáticas ya están activadas para este flujo de trabajo"
   },
+  "machineLinks": {
+    "self": "Una máquina no puede vincularse a sí misma.",
+    "changed": "La identidad de la máquina cambió. Actualiza y revisa el vínculo de nuevo.",
+    "offline": "El origen no puede conectarse directamente al destino. Comprueba la dirección HTTPS, actualiza y prueba la conexión.",
+    "incompatible": "Las máquinas usan protocolos de vínculo o credenciales incompatibles.",
+    "duplicate": "Ya hay un vínculo en esta dirección. Actualiza para probarlo o revocarlo.",
+    "pairing": "No se pudo completar la vinculación. Comprueba la dirección HTTPS y el acceso al proyecto."
+  },
   "runtime": {
     "unknown": "Ese entorno de ejecución ya no está conectado a esta aplicación. Vuelve a añadirlo en Ajustes.",
     "offline": "{label} no está conectado. Inténtalo de nuevo cuando vuelva."

@@ -56,6 +56,8 @@ import { findMessageMatch } from '../../shared/session-search'
 import { listSessions, readSession, readSubagent, deleteHistoricalSession, deleteAllHistoricalSessions } from '../sessions'
 import { broadcastStatus, setTeamResolver, previewContext, saveContext, resumeSession, startSession, setModel, setEffort, setResponseLanguage, setPermissionMode, isSessionActive, reconnectSessionMcp, setDefaultMcpFactoryResolver, editAndRerun, undoEditAndRerun, listQueued, removeQueued, updateQueued, listUsageLimitHolds, setUsageLimitAutoContinue, continueAfterUsageLimit, dismissSessionError, forgetSessionApprovals } from '../agent'
 import { harnessSecrets } from '../secrets'
+import { peerRequest } from '../peers'
+import { PEER_REQUEST_METHOD } from '../../shared/runtime-protocol'
 import * as remoteAccess from '../remote'
 import * as remoteTokens from '../remote/tokens'
 import { settingsStore } from '../settings'
@@ -346,6 +348,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     if (result.appSettingsCleared) await remoteAccess.resetRemoteAccess()
     return result
   }))
+  handle(PEER_REQUEST_METHOD, peerRequest)
   handle(IPC_CHANNELS.remoteGetState, () => remoteAccess.getRemoteAccessState())
   handle(IPC_CHANNELS.remoteConfigure, (client: RemoteClient, settings: RemoteEndpointSettings) => remoteAccess.configureEndpoint(client, settings))
   handle(IPC_CHANNELS.remoteRegenerateCertificate, () => remoteAccess.regenerateCertificate())

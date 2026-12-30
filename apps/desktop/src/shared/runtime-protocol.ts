@@ -1,5 +1,8 @@
 import type { Agent, Approval, IPC_CHANNELS, QueuedMessage, RuntimeStatus, Session } from './ipc-contract'
 
+// Owner socket only. Forwarded channels are also available to admin devices.
+export const PEER_REQUEST_METHOD = 'peers:request'
+
 type ChannelKey = keyof typeof IPC_CHANNELS
 
 /**

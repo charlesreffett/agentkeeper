@@ -1,4 +1,5 @@
 import type { BrowserAgentClick, BrowserCommand, BrowserFindResult, BrowserPage, BrowserShortcut, BrowserTab, BrowserTabsChanged, ForwardedPort, ForwardsChanged, OpenLinkInput, PickedElement } from '../shared/browser'
+import type { MachineLinkResponse } from '../shared/machine-links'
 import type { CreateEnvironmentInput, EnvironmentDestroyPreview, EnvironmentDestroyResult, EnvironmentInfo } from '../shared/environments'
 import type { ReviewNote, NewReviewNote } from '../shared/diffs'
 import type { DiffSource, DiffResult, DiffCommit, TurnSnapshot } from '../shared/diffs'
@@ -736,6 +737,9 @@ const api: AgentKeeperApi = {
     open: (input: OpenLinkInput) => invoke(IPC_CHANNELS.linksOpen, input) as Promise<'in-app' | 'handled'>,
     openExternal: (runtimeId: RuntimeId, url: string) => invoke(IPC_CHANNELS.linksOpenExternal, runtimeId, url) as Promise<void>,
     onOpenInApp: (cb: (url: string) => void) => onChannel<string>(IPC_CHANNELS.linksOpenInApp, cb),
+  },
+  machineLinks: {
+    request: (request) => invoke(IPC_CHANNELS.machineLinksRequest, request) as Promise<MachineLinkResponse>,
   },
   runtime: {
     onStatus: (cb: (status: RuntimeStatus) => void) =>

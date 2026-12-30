@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 vi.mock('./harness', () => ({ getHarness: () => adapter }))
 vi.mock('./settings', () => ({ settingsStore: { get: () => settings } }))
 
-import { effortForModel, getAvailableModels, historyBudget, refreshAvailableModels, resetModelSnapshotsForTest } from './models'
+import { cachedHarnessModels, effortForModel, getAvailableModels, historyBudget, refreshAvailableModels, resetModelSnapshotsForTest } from './models'
 
 describe('model snapshots', () => {
   beforeEach(() => {
@@ -24,6 +24,15 @@ describe('model snapshots', () => {
     adapter.getSupportedModels.mockReset()
     adapter.capabilities.customModels = false
     send.mockReset()
+  })
+
+  it('reads peer capabilities without starting a provider or refreshing its models', async () => {
+    expect(cachedHarnessModels()).toEqual([])
+    expect(adapter.getSupportedModels).not.toHaveBeenCalled()
+    adapter.getSupportedModels.mockResolvedValue([{ value: 'example' }])
+    await getAvailableModels('test')
+    expect(cachedHarnessModels()).toEqual([{ id: 'test', models: ['example'] }])
+    expect(adapter.getSupportedModels).toHaveBeenCalledTimes(1)
   })
 
   it('deduplicates concurrent discovery', async () => {

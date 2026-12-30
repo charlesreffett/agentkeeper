@@ -64,6 +64,14 @@ function startRefresh(id: string): Promise<HarnessModelSnapshot> {
   return promise
 }
 
+/** Peer connection checks must never start provider processes. */
+export function cachedHarnessModels(): { id: string; models: string[] }[] {
+  return [...snapshots.values()].flatMap(snapshot =>
+    snapshot.status === 'ready' || snapshot.status === 'cached'
+      ? [{ id: snapshot.harnessId, models: snapshot.models.map(model => model.value) }]
+      : [])
+}
+
 export async function getAvailableModels(harnessId?: string): Promise<HarnessModelSnapshot> {
   const id = harnessIdFor(harnessId)
   const snapshot = snapshots.get(id)
