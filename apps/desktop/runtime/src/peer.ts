@@ -1,5 +1,5 @@
 import type { Duplex } from 'node:stream'
-import { decodeFrame, encodeFrame, LineDecoder, UNDEFINED_RESULT } from './framing'
+import { decodeFrame, encodeFrame, LineDecoder, MAX_FRAME_BYTES, UNDEFINED_RESULT } from './framing'
 
 export const RPC_ERRORS = {
   parse: -32700,
@@ -12,6 +12,7 @@ export const RPC_ERRORS = {
   connectionClosed: -32002,
   timeout: -32003,
   protocolMismatch: -32004,
+  tooLarge: -32005,
   settingsConflict: -32010,
   /** LSP's RequestCancelled. */
   cancelled: -32800,
@@ -37,11 +38,23 @@ export class RpcError extends Error {
 
 type Id = number | string
 
-interface RequestMessage { jsonrpc: '2.0'; id: Id; method: string; params?: unknown }
-interface NotificationMessage { jsonrpc: '2.0'; method: string; params?: unknown }
-interface ResponseMessage { jsonrpc: '2.0'; id: Id | null; result?: unknown; error?: { code: number; message: string; data?: RpcErrorData } }
+// Opt in per request so a pre-chunking client never mistakes the first
+// piece for a complete result. Older servers ignore the extra field.
+const MAX_RESPONSE_BYTES = 256 * 1024 * 1024
+// A JSON string can expand to six bytes per UTF-16 code unit when escaped.
+const CHUNK_CHARS = 4 * 1024 * 1024
+const MAX_CHUNKS = MAX_RESPONSE_BYTES / CHUNK_CHARS
 
-interface PendingEntry { resolve: (value: unknown) => void; reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> }
+interface RequestMessage { chunkedResponses?: boolean; jsonrpc: '2.0'; id: Id; method: string; params?: unknown }
+interface NotificationMessage { jsonrpc: '2.0'; method: string; params?: unknown }
+interface ResponseMessage { chunk?: { index: number; count: number }; jsonrpc: '2.0'; id: Id | null; result?: unknown; error?: { code: number; message: string; data?: RpcErrorData } }
+
+interface PendingEntry {
+  partial?: { parts: string[]; count: number }
+  resolve: (value: unknown) => void
+  reject: (error: Error) => void
+  timer?: ReturnType<typeof setTimeout>
+}
 
 export type RpcHandler = (params: unknown, peer: RpcPeer, signal: AbortSignal) => unknown
 export type NotificationHandler = (params: unknown, peer: RpcPeer) => void
@@ -121,7 +134,12 @@ export class RpcPeer {
       }
       this.pending.set(id, entry)
       signal?.addEventListener('abort', onAbort, { once: true })
-      this.send({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) })
+      try {
+        this.writeFrame({ jsonrpc: '2.0', id, method, chunkedResponses: true, ...(params === undefined ? {} : { params }) })
+      } catch (error) {
+        this.finish(id)
+        entry.reject(error instanceof Error ? error : new Error(String(error)))
+      }
     })
   }
 
@@ -185,11 +203,47 @@ export class RpcPeer {
     this.send({ jsonrpc: '2.0', id, error: { code: RPC_ERRORS.cancelled, message: 'Request cancelled' } })
   }
 
-  private send(message: RequestMessage | NotificationMessage | ResponseMessage): void {
+  private writeFrame(message: RequestMessage | NotificationMessage | ResponseMessage): void {
+    const frame = encodeFrame(message)
+    if (Buffer.byteLength(frame) - 1 > MAX_FRAME_BYTES) {
+      throw new RpcError(RPC_ERRORS.tooLarge, 'RPC message exceeds the frame limit')
+    }
+    this.write(frame)
+  }
+
+  private respond(request: RequestMessage, result: unknown): void {
+    const { id } = request
+    const frame = encodeFrame({ jsonrpc: '2.0', id, result: result === undefined ? UNDEFINED_RESULT : result })
+    const bytes = Buffer.byteLength(frame) - 1 // exclude the newline
+    if (bytes <= MAX_FRAME_BYTES) return this.write(frame)
+    if (request.chunkedResponses !== true || bytes > MAX_RESPONSE_BYTES) {
+      const limit = request.chunkedResponses === true ? MAX_RESPONSE_BYTES : MAX_FRAME_BYTES
+      throw new RpcError(RPC_ERRORS.tooLarge, `${request.method} response exceeds ${limit} bytes`)
+    }
+    // Split the encoded envelope so even a single huge event can travel intact.
+    const payload = frame.slice(0, -1)
+    const count = Math.ceil(payload.length / CHUNK_CHARS)
+    for (let index = 0; index < count; index++) {
+      const result = payload.slice(index * CHUNK_CHARS, (index + 1) * CHUNK_CHARS)
+      this.writeFrame({ jsonrpc: '2.0', id, chunk: { index, count }, result })
+    }
+  }
+
+  private send(message: NotificationMessage | ResponseMessage): void {
     if (this.closed && !('result' in message || 'error' in message)) return
     try {
-      this.write(encodeFrame(message))
+      this.writeFrame(message)
     } catch (error) {
+      // Handler errors can themselves contain large messages or attached data.
+      if ('error' in message && error instanceof RpcError && error.code === RPC_ERRORS.tooLarge) {
+        try {
+          this.writeFrame({ jsonrpc: '2.0', id: message.id, error: { code: error.code, message: error.message } })
+          return
+        } catch (fallbackError) {
+          console.error('[runtime-rpc] error response failed:', fallbackError)
+          return
+        }
+      }
       console.error('[runtime-rpc] write failed:', error)
     }
   }
@@ -215,7 +269,7 @@ export class RpcPeer {
       if (handler) result = await handler(message.params, this, controller.signal)
       else if (this.fallback) result = await this.fallback(message.method, message.params, this, controller.signal)
       else throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${message.method}`)
-      if (answerable()) this.send({ jsonrpc: '2.0', id: message.id, result: result === undefined ? UNDEFINED_RESULT : result })
+      if (answerable()) this.respond(message, result)
     } catch (error) {
       if (answerable()) this.send({ jsonrpc: '2.0', id: message.id, error: toErrorObject(error) })
     } finally {
@@ -226,8 +280,31 @@ export class RpcPeer {
   private settle(message: ResponseMessage): void {
     const entry = this.pending.get(message.id!)
     if (!entry) return
-    this.pending.delete(message.id!)
-    if (entry.timer) clearTimeout(entry.timer)
+    if (message.chunk !== undefined) {
+      const { index, count } = message.chunk ?? {}
+      const part = message.result
+      const partial = entry.partial ??= { parts: [], count }
+      if (!Number.isInteger(count) || count < 1 || count > MAX_CHUNKS || count !== partial.count ||
+          index !== partial.parts.length || typeof part !== 'string' || part.length > CHUNK_CHARS) {
+        this.finish(message.id!)
+        entry.reject(new RpcError(RPC_ERRORS.invalidRequest, 'Invalid response chunk'))
+        return
+      }
+      partial.parts.push(part)
+      if (partial.parts.length < count) return
+      this.finish(message.id!)
+      try {
+        const frame = partial.parts.join('')
+        if (Buffer.byteLength(frame) > MAX_RESPONSE_BYTES) throw new Error()
+        const response = decodeFrame(frame) as ResponseMessage
+        if (response?.id !== message.id || response.jsonrpc !== '2.0' || !('result' in response)) throw new Error()
+        entry.resolve(response.result)
+      } catch {
+        entry.reject(new RpcError(RPC_ERRORS.parse, 'Invalid chunked response'))
+      }
+      return
+    }
+    this.finish(message.id!)
     if (message.error) entry.reject(new RpcError(message.error.code, message.error.message, message.error.data))
     else entry.resolve(message.result)
   }

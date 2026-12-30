@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LineDecoder, MAX_FRAME_BYTES } from './framing'
 import { RPC_ERRORS, RpcError, RpcPeer } from './peer'
 
 function pair(): [RpcPeer, RpcPeer] {
@@ -71,5 +72,49 @@ describe('RpcPeer', () => {
     const peer = new RpcPeer((frame) => frames.push(frame))
     peer.receive('{not json')
     expect(JSON.parse(frames[0]!)).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: RPC_ERRORS.parse } })
+  })
+})
+
+describe('large RPC responses', () => {
+  it('delivers a transcript over 64 MiB without breaking concurrent or subsequent calls', async () => {
+    const decoder = new LineDecoder()
+    let frames = 0
+    const client = new RpcPeer(frame => server.receive(frame))
+    const server = new RpcPeer(frame => {
+      frames++
+      for (const line of decoder.push(frame)) client.receive(line)
+    })
+    const text = 'a'.repeat(1024 * 1024 - 4) + '📖'
+    const events = Array.from({ length: 65 }, () => ({ text }))
+    server.handle('sessions:read', () => ({ events, date: new Date(123) }))
+    server.handle('ping', () => 'pong')
+    const read = client.request('sessions:read')
+    await expect(client.request('ping')).resolves.toBe('pong')
+    const value = await read as { events: typeof events; date: Date }
+    expect(frames).toBeGreaterThan(2)
+    expect(value.events.length).toBe(events.length)
+    expect(value.events.every(event => event.text === text)).toBe(true)
+    expect(value.date).toEqual(new Date(123))
+    await expect(client.request('ping')).resolves.toBe('pong')
+  }, 15000)
+
+  it('returns a single error to a legacy caller instead of sending a partial result', async () => {
+    const frames: string[] = []
+    const server = new RpcPeer(frame => frames.push(frame))
+    server.handle('large', () => 'x'.repeat(MAX_FRAME_BYTES))
+    server.receive(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'large' }))
+    await new Promise(resolve => setImmediate(resolve))
+    expect(frames).toHaveLength(1)
+    expect(JSON.parse(frames[0]!)).toMatchObject({ id: 1, error: { code: RPC_ERRORS.tooLarge } })
+  })
+
+  it('rejects out-of-order parts only for the affected request', async () => {
+    const client = new RpcPeer(() => {})
+    const read = client.request('sessions:read')
+    const other = client.request('ping')
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: 1, chunk: { index: 1, count: 2 }, result: 'bad' }))
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: 2, result: 'pong' }))
+    await expect(read).rejects.toMatchObject({ code: RPC_ERRORS.invalidRequest })
+    await expect(other).resolves.toBe('pong')
   })
 })
