@@ -29,6 +29,9 @@
 		BF10000C000000000000001A /* NewSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000E000000000000001A /* NewSessionView.swift */; };
 		BF10000D000000000000001A /* OptionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF20000F000000000000001A /* OptionsStore.swift */; };
 		BF10000E000000000000001A /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200010000000000000001A /* DraftStore.swift */; };
+		BF100024000000000000001A /* SessionCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200024000000000000001A /* SessionCacheStore.swift */; };
+		BF100025000000000000001A /* SessionCacheSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF200025000000000000001A /* SessionCacheSettingsView.swift */; };
+		BFD0012A000000000000001A /* SessionCacheStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE0012B000000000000001A /* SessionCacheStoreTests.swift */; };
 		BFD00102000000000000001A /* DeviceAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00101000000000000001A /* DeviceAccess.swift */; };
 		BFD00104000000000000001A /* SavedRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00103000000000000001A /* SavedRuntime.swift */; };
 		BFD00106000000000000001A /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE00105000000000000001A /* SecretStore.swift */; };
@@ -102,6 +105,9 @@
 		BFE00117000000000000001A /* RuntimeStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeStoreTests.swift; sourceTree = "<group>"; };
 		BFE00119000000000000001A /* SessionEventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionEventTests.swift; sourceTree = "<group>"; };
 		BFE0011B000000000000001A /* FakeRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeRuntime.swift; sourceTree = "<group>"; };
+		BF200024000000000000001A /* SessionCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCacheStore.swift; sourceTree = "<group>"; };
+		BF200025000000000000001A /* SessionCacheSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Views/SessionCacheSettingsView.swift; sourceTree = "<group>"; };
+		BFE0012B000000000000001A /* SessionCacheStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCacheStoreTests.swift; sourceTree = "<group>"; };
 		BFE0011D000000000000001A /* AgentKeeperRemoteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgentKeeperRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BFE00126000000000000001A /* PairingE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingE2ETests.swift; sourceTree = "<group>"; };
 		BFE00128000000000000001A /* AgentKeeperRemoteUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgentKeeperRemoteUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -179,6 +185,8 @@
 				BF20000F000000000000001A /* OptionsStore.swift */,
 				BF200023000000000000001A /* HarnessUpdatesStore.swift */,
 				BF200010000000000000001A /* DraftStore.swift */,
+				BF200024000000000000001A /* SessionCacheStore.swift */,
+				BF200025000000000000001A /* SessionCacheSettingsView.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -232,6 +240,7 @@
 				BFE00117000000000000001A /* RuntimeStoreTests.swift */,
 				BFE00119000000000000001A /* SessionEventTests.swift */,
 				BFE0011B000000000000001A /* FakeRuntime.swift */,
+				BFE0012B000000000000001A /* SessionCacheStoreTests.swift */,
 			);
 			path = AgentKeeperRemoteTests;
 			sourceTree = "<group>";
@@ -369,6 +378,8 @@
 				BF10000C000000000000001A /* NewSessionView.swift in Sources */,
 				BF10000D000000000000001A /* OptionsStore.swift in Sources */,
 				BF10000E000000000000001A /* DraftStore.swift in Sources */,
+				BF100024000000000000001A /* SessionCacheStore.swift in Sources */,
+				BF100025000000000000001A /* SessionCacheSettingsView.swift in Sources */,
 				BFD00110000000000000001A /* PairingView.swift in Sources */,
 				BFD0010E000000000000001A /* DeviceConnection.swift in Sources */,
 				BFD0010C000000000000001A /* DeviceSocket.swift in Sources */,
@@ -389,6 +400,7 @@
 				BFD00116000000000000001A /* DeviceConnectionTests.swift in Sources */,
 				BFD00118000000000000001A /* RuntimeStoreTests.swift in Sources */,
 				BFD0011A000000000000001A /* SessionEventTests.swift in Sources */,
+				BFD0012A000000000000001A /* SessionCacheStoreTests.swift in Sources */,
 				BFD0011C000000000000001A /* FakeRuntime.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
