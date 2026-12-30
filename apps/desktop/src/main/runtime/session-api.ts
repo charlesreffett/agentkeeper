@@ -20,9 +20,10 @@ export async function startSessionWithSelections(params: StartSessionParams): Pr
   // The default MCP resolver binds the agentkeeper server to the agent id
   // startSession assigns, which progress and review tools need.
   const agentLocalId = await startSession(params, {
+    title: params.generatedTitle,
     ...(params.mcpServerIds ? { additionalMcpServers: externalMcpServers(settingsStore.get().mcpServers, params.mcpServerIds) } : {}),
   })
-  if (params.initialPrompt) {
+  if (params.initialPrompt && !params.generatedTitle) {
     // Title is stored on the session row; for solo sessions agentLocalId = sessionLocalId.
     void generateAndPersistSessionTitle(params.sessionLocalId ?? agentLocalId, params.initialPrompt)
   }

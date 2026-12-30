@@ -1131,12 +1131,6 @@ export const useSessionStore = defineStore('sessions', () => {
       : (draft.permissionMode ?? undefined)
     const projectPath = draft.projectPath
     const trimmedPrompt = prompt.trim()
-    const branchSlug = trimmedPrompt
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 36) || 'session'
-    const branchRequest = `agentkeeper/${rawOf(localId).slice(0, 8)}-${branchSlug}`
 
     // Branch browsing is draft-only state. Mutate the checkout only when the
     // user actually launches, and leave the draft intact on every soft reject.
@@ -1163,7 +1157,7 @@ export const useSessionStore = defineStore('sessions', () => {
         ...(attachments && attachments.length > 0 ? { initialAttachments: attachments } : {}),
         useWorktree: cfg.useWorktree && !isGeneralProject(projectPath),
         ...(cfg.useWorktree && cfg.branch.trim() && !isGeneralProject(projectPath)
-          ? { baseBranch: cfg.branch.trim(), branch: branchRequest }
+          ? { baseBranch: cfg.branch.trim() }
           : {}),
         ...(draft.model ? { model: draft.model } : {}),
         ...(draft.harnessId ? { harnessId: draft.harnessId } : {}),
@@ -1189,6 +1183,7 @@ export const useSessionStore = defineStore('sessions', () => {
         })
       }
       const agencySession = sessions[instance.instanceId]
+      if (agencySession && instance.generatedTitle) agencySession.title = instance.generatedTitle
       if (agencySession && draft.responseLanguage) agencySession.responseLanguage = draft.responseLanguage
       const entryAgent = agencySession?.agents.find(agent => agent.isEntryPoint)
       if (agencySession && entryAgent) {
@@ -1216,12 +1211,15 @@ export const useSessionStore = defineStore('sessions', () => {
 
     let worktreePath: string | undefined
     let branch: string | undefined
+    let generatedTitle: string | undefined
     // General chats have no project — never spin up a worktree for them.
     if (cfg.useWorktree && cfg.branch.trim() && !isGeneralProject(projectPath)) {
       const wt = await window.agentkeeper.worktrees.create(projectPath, {
         baseRef: cfg.branch.trim(),
-        branchRequest,
+        sessionPrompt: trimmedPrompt,
+        harnessId: draft.harnessId ?? undefined,
       })
+      generatedTitle = wt.generatedTitle
       worktreePath = wt.path
       branch = wt.branch
     }
@@ -1283,6 +1281,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     const startArgs: StartSessionParams = {
       localId,
+      generatedTitle,
       projectPath,
       ...(worktreePath ? { worktreePath } : {}),
       ...(role?.systemPrompt ? { systemPromptAppend: role.systemPrompt } : {}),
@@ -1299,6 +1298,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     try {
       await window.agentkeeper.sessions.start(plainParams(startArgs))
+      if (generatedTitle) draft.title = generatedTitle
       draft.error = null
       ensureInitialUserEvent(draft, soloAgent.localId, trimmedPrompt, attachments)
     } catch (err) {

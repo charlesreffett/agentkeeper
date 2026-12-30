@@ -32,6 +32,7 @@ import {
   type RecentProject,
   type HistoricalSessionSource,
   type StartSessionParams,
+  type WorktreeRequest,
   type WorkItemCreateParams,
   type WorkItemStatus,
 } from '../../shared/ipc-contract'
@@ -74,6 +75,7 @@ import { isKnownSearchRoot, searchFiles } from '../fs-search'
 import { deleteRole, generateRoleContent, listRoles, saveRole } from '../roles'
 import { addPolicyRule, evaluateCommand, loadCommandPolicy, readPolicyFile, toTestResult, writePolicyFile, type EditableScope } from '../command-policy'
 import { deleteAgency, listAgencies, saveAgency } from '../agencies'
+import { sessionNames } from '../session-names'
 import { roleRuntime, ensureRoleRuntime, isAgencyRuntimeActive, resumeAgency, startAgency, createProjectMcp, createOrchestratorMcp } from '../orchestrator'
 import { reopenHistoricalSession } from '../session-reopen'
 import { resumeInTerminal, terminalOwners, resumeInChat } from '../session-terminal'
@@ -381,8 +383,13 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     },
   )
   handle(IPC_CHANNELS.worktreesCreate,
-    async (projectPath: string, options: { baseRef?: string; branchRequest: string }) => {
+    async (projectPath: string, options: WorktreeRequest) => {
       try {
+        if ('sessionPrompt' in options) {
+          const { title, branchRequest } = await sessionNames(options.sessionPrompt, options.harnessId)
+          const wt = await createWorktree(projectPath, { baseRef: options.baseRef, branchRequest })
+          return { ...wt, generatedTitle: title }
+        }
         return await createWorktree(projectPath, options)
       } catch (err) {
         console.error('[ipc] worktrees:create failed:', err)
