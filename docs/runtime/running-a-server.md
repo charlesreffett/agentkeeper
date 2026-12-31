@@ -133,7 +133,7 @@ and the runtime logs to `<data>/runtime/agentkeeperd.log`.
 
 ## Connecting the desktop
 
-Open **Settings → General → Machines**, choose **Add server**, and fill in:
+Open **Settings → Connections**, choose **Add Runtime**, and fill in:
 
 - **SSH destination**: `alice@box`, an alias from `~/.ssh/config`, or `ssh://alice@box:2200`.
 - **Name** (optional): what the app calls this machine. The default is
@@ -149,39 +149,39 @@ switch next to a server turns its connection off without forgetting it.
 Removing a server only removes it from this desktop: its sessions, projects,
 and running agents stay on the server.
 
-### Linked Machines
+### Delegation
 
-A link lets one runtime check another runtime's availability and discover
-harnesses, model IDs, and selected project names. Links start with discovery access only. Granting execution
-lets the source run workers as the destination OS account. Commits for
-those workers [travel over the link](../session-orchestration.md#code). Your desktop can still connect to servers without linking
-them to each other.
+**Add Runtime** connects your desktop to a runtime. **Delegation** controls
+whether agents on one runtime can run workers on another and
+[transfer commits](../session-orchestration.md#code). Discovery of harnesses,
+cached models, and allowed projects is automatic. Existing discovery-only
+permissions cannot run workers. Remove them before enabling delegation.
 
-1. Connect to both runtimes as owner. Open **Settings → General → Machines**
-   and choose the **Source** under **Linked Machines**.
-2. Choose **Link machine** and select the destination. Check the account and
-   profile. The destination must be able to listen on the displayed HTTPS
-   address and the source must be able to reach it directly. Use a reachable
-   private interface and a free port (default 48736). Give each listening
-   profile on the same address its own port.
-3. Select the destination projects to disclose. Leaving all unchecked shares
-   no projects. Harness and model discovery still works. Enable the reverse
-   direction only if the destination should also contact the source.
-   For [remote assignments](../session-orchestration.md#cross-machine-delegation),
-   enable Session orchestration on both runtimes and select at least one project.
-   Check **Allow remote assignments** only for a source you trust with full
-   account access. Each direction requires a separate grant. Revoke and recreate
-   a discovery link to change its permissions.
-4. Confirm the addresses and choose **Link machine**. Use **Test connection**
-   on an outbound link to update its status. Last contact reflects the last
-   successful request. Discovery only reports models already cached by the destination runtime. It never launches a provider.
+1. Connect as owner to both runtimes and enable **Session orchestration** in
+   **Settings → General** on each.
+2. In **Settings → Connections**, select the source runtime. Open **Delegation**,
+   choose **Set Up Delegation**, and select the destination.
+3. Choose **All current projects** or **Selected projects**. Each receiving
+   runtime needs at least one project. New projects are excluded until you
+   remove access and enable delegation again. Enable the reverse direction
+   only if both runtimes should be able to assign work to each other.
+4. Review each account and HTTPS address. Expand the address to change it.
+   The source needs to reach the destination directly. Each listening profile
+   needs its own port on the same address (default 48736).
+5. Choose **Enable Delegation** only if you trust the source with full access
+   to the destination account. Project selection does not restrict file or
+   credential access. Use **Test connection** to update the status.
 
 Both runtimes must be running. Closing the desktop is fine when the runtimes
-[keep running](keep-running.md). Removing a desktop connection leaves peer
-links intact. **Revoke** each direction separately. If the destination was
-offline, revoke its inbound grant there when it returns. **Forget** on the
-source removes local credentials without confirming remote revocation.
-Forget revoked inbound grants to stop listening when no other inbound grants remain.
+[keep running](keep-running.md). Removing a desktop connection leaves permissions
+between runtimes intact. Choose **Remove** for each direction separately.
+This revokes access before removing the saved entry. If the destination cannot
+confirm revocation, the source disables access locally and keeps the entry.
+Remove the inbound grant on the destination when it returns.
+If you previously forgot an active grant on the source, choose **Set Up Delegation**
+and select the destination. Remove the remaining inbound grant there, then
+review and grant the new permissions.
+Remove revoked inbound entries to stop listening when no other inbound grants remain.
 
 ### Working with several machines
 

@@ -434,12 +434,16 @@
     "alreadyEnabled": "Automatic runs are already on for this workflow"
   },
   "machineLinks": {
-    "self": "A machine cannot link to itself.",
-    "changed": "Machine identity changed. Refresh and review the link again.",
+    "self": "Choose two different runtimes.",
+    "changed": "Runtime identity changed. Refresh and review the permissions again.",
     "offline": "The source cannot reach the destination directly. Check the HTTPS address, then refresh and test the connection.",
-    "incompatible": "The machines use incompatible link protocols or credentials.",
-    "duplicate": "This direction already has a link. Refresh to test or revoke it.",
-    "pairing": "Pairing failed. Check the HTTPS address and project access."
+    "incompatible": "The runtimes use incompatible protocols or credentials.",
+    "duplicate": "Access already exists in this direction. Refresh to test or revoke it.",
+    "pairing": "Could not grant access. Check the HTTPS address and project access.",
+    "denied": "The destination runtime does not have permission to listen on this port. Choose a different port above 1024.",
+    "address": "Enter an HTTPS address with a port on a network interface available to the destination runtime.",
+    "configured": "The destination is already listening at another address. Refresh to use its current address.",
+    "projects": "A selected project is no longer available. Refresh and select projects again."
   },
   "runtime": {
     "unknown": "That runtime is no longer connected to this app. Add it again in Settings.",

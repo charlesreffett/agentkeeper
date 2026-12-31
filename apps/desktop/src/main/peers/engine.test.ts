@@ -194,3 +194,16 @@ it.each([true, false])('deletes the credential and reports remote confirmation w
   expect(await vault.get(ref)).toBeNull()
   if (online) expect((await list(b.runtime)).links[0]?.status).toBe('revoked')
 })
+
+it('allows regrant after revoking the inbound grant left by a local forget', async () => {
+  const a = await machine()
+  const b = await machine()
+  const id = await pair(a, b)
+  const reverse = await pair(b, a)
+  await a.runtime.request({ kind: 'forget', linkId: id })
+  await expect(invite(a, b)).rejects.toThrow(/Duplicate/)
+  await b.runtime.request({ kind: 'revoke', linkId: id })
+  expect(await pair(a, b)).not.toBe(id)
+  const result = await b.runtime.request({ kind: 'test', linkId: reverse })
+  expect(result.capabilities?.projects).toEqual([project])
+})

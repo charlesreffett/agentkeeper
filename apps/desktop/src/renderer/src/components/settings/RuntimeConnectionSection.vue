@@ -14,6 +14,8 @@ import type { RuntimeInfo } from '@shared/ipc-contract'
 import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
+const selected = defineModel<RuntimeId>({ required: true })
+const emit = defineEmits<{ environments: [manager: RuntimeId] }>()
 const runtimes = useRuntimesStore()
 const { mutes, setMuted } = useNotificationMutes()
 const { save, remove, setEnabled, reconnect } = useRuntimeConnections()
@@ -80,19 +82,27 @@ const dotClass = (runtime: RuntimeInfo) =>
 
 <template>
   <section class="space-y-3" aria-labelledby="runtime-connection-heading" data-testid="runtime-connection">
-    <div class="flex items-end justify-between gap-4">
-      <div>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0 flex-1 basis-72">
         <h2 id="runtime-connection-heading" class="text-sm font-semibold" :data-setting-key="'settings.runtime.title'">{{ t('settings.runtime.title') }}</h2>
-        <p class="mt-1 text-xs text-muted-foreground">{{ t('settings.runtime.description') }}</p>
+        <p class="text-sm text-muted-foreground" :data-setting-key="'settings.runtime.target'">{{ t('settings.runtime.description') }}</p>
       </div>
       <Button v-if="!form" size="sm" variant="outline" class="shrink-0 gap-1.5" data-testid="runtime-add" @click="edit(null)"><Plus class="size-3.5" />{{ t('settings.runtime.add') }}</Button>
     </div>
 
     <ul class="divide-y rounded-lg border">
-      <li v-for="runtime in runtimes.list" :key="runtime.id" class="flex items-start gap-3 px-4 py-3" data-testid="runtime-row" :data-runtime-id="runtime.id" :data-state="runtime.state">
+      <li v-for="runtime in runtimes.list" :key="runtime.id" class="flex flex-wrap items-start gap-3 px-4 py-3" :class="{ 'bg-muted/40': runtimes.several && selected === runtime.id }" data-testid="runtime-row" :data-runtime-id="runtime.id" :data-state="runtime.state">
+        <input v-if="runtimes.several" v-model="selected" type="radio" name="settings-machine" :value="runtime.id"
+          :aria-label="runtime.label" :disabled="!runtimes.listed.includes(runtime)" class="mt-1 accent-primary" />
         <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="dotClass(runtime)" aria-hidden="true" />
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium" data-testid="runtime-label">{{ runtime.label }}</p>
+        <div class="min-w-0 flex-1 basis-44">
+          <button type="button" class="block max-w-full truncate text-sm font-medium enabled:hover:underline" data-testid="runtime-label"
+            :disabled="!runtimes.listed.includes(runtime)" @click="selected = runtime.id">{{ runtime.label }}</button>
+          <button v-if="runtime.connection?.environment" type="button" class="text-xs text-muted-foreground hover:underline"
+            :disabled="!runtimes.listed.some(r => r.id === runtime.connection?.environment?.managedBy)"
+            @click="emit('environments', runtime.connection.environment.managedBy)">
+            {{ t('settings.sections.environments') }} · {{ runtimes.describe(runtime.connection.environment.managedBy) }}
+          </button>
           <p class="mt-0.5 text-xs text-muted-foreground" role="status">
             {{ stateLabel(runtime) }}<template v-if="runtime.runtime"> · {{ t('settings.runtime.details', { owner: runtime.runtime.owner, host: runtime.runtime.host, profile: runtime.runtime.profile, version: runtime.runtime.version }) }}</template>
           </p>
@@ -107,7 +117,7 @@ const dotClass = (runtime: RuntimeInfo) =>
             </p>
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1">
+        <div class="ml-auto flex shrink-0 items-center gap-1">
           <Button size="icon" variant="ghost" class="size-7" data-testid="runtime-mute" :aria-pressed="mutes.runtimes.includes(runtime.id)" :title="t('settings.general.muteMachine', { label: runtime.label })" :aria-label="t('settings.general.muteMachine', { label: runtime.label })" @click="setMuted('runtimes', runtime.id, !mutes.runtimes.includes(runtime.id))"><component :is="mutes.runtimes.includes(runtime.id) ? BellOff : Bell" class="size-3.5" /></Button>
           <template v-if="runtime.connection">
           <Button v-if="runtime.state === 'failed' || runtime.state === 'reconnecting'" size="icon" variant="ghost" class="size-7" data-testid="runtime-retry" :title="t('settings.runtime.retry')" :aria-label="t('settings.runtime.retry')" @click="run(reconnect.mutateAsync(runtime.id))"><RefreshCw class="size-3.5" /></Button>

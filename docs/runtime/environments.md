@@ -21,7 +21,7 @@ cp -R <agentkeeper>/docs/runtime/environment-recipes/docker .agentkeeper/environ
 
 1. Copy the `environments` section of that folder's `project.json` into your
    `.agentkeeper/project.json`.
-2. Open **Settings → Environments**, choose the project, and choose **Review
+2. Open **Settings → Connections → Environments**, choose the project, and choose **Review
    commands**. Nothing runs before you trust the commands.
 3. Choose **Create**. When the environment is **Ready**, choose **Connect**.
 4. Sign in to your harness there (see [Harness logins](running-a-server.md#harness-logins)).
@@ -211,7 +211,7 @@ again.
 
 ## Connecting
 
-**Connect** adds the environment to **Settings → General → Machines**, beside this
+**Connect** adds the environment to **Settings → Connections**, beside this
 computer and your servers. Nothing else is disconnected.
 
 - Suspending turns the connection off, and the machine shows as **Suspended**.
@@ -230,7 +230,7 @@ computer and your servers. Nothing else is disconnected.
   machine that gets the address later never receives them.
 
 Environments are managed by the machine that has the project. With several
-machines connected, choose one at the top of **Settings → Environments**.
+machines connected, choose one at the top of **Settings → Connections → Environments**.
 
 When a machine stops without AgentKeeper being asked to stop it, its connection
 is redialed for 10 to 20 minutes. After that the window says the environment may

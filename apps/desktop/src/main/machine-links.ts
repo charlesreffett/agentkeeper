@@ -51,6 +51,7 @@ async function inspect(target: LinkTarget, requireSupport: boolean): Promise<Pee
 }
 
 async function pair(source: LinkTarget, from: PeerIdentity, destination: LinkTarget, to: PeerIdentity): Promise<MachineLinkResponse> {
+  let inviting = true
   const access = destination.execution ? { execution: true } : {}
   try {
     const { state, invitation } = offer.parse(await ownerCall(destination.runtimeId, {
@@ -58,6 +59,7 @@ async function pair(source: LinkTarget, from: PeerIdentity, destination: LinkTar
       endpoint: destination.endpoint, projectIds: destination.projectIds, ...access,
     }))
     if (state.identity.peerId !== to.peerId) throw new Error()
+    inviting = false
     const accepted = publicResponse.parse(await ownerCall(source.runtimeId, {
       kind: 'accept', sourceId: from.peerId, destination: to, invitation, ...access,
     }))
@@ -65,7 +67,23 @@ async function pair(source: LinkTarget, from: PeerIdentity, destination: LinkTar
     return accepted
   } catch (error) {
     // Never forward an RPC error that may quote the invitation.
-    switch (error instanceof Error && error.message) {
+    const message = error instanceof Error ? error.message : ''
+    // Older runtimes relay Node's listen message without its errno field.
+    // Only display the port from the owner's input, never the RPC payload.
+    if (inviting && /^listen (EADDRINUSE|EACCES|EADDRNOTAVAIL)\b/.test(message)) {
+      const port = URL.parse(destination.endpoint)?.port
+      if (port && message.startsWith('listen EADDRINUSE')) {
+        throw new Error(t('errors.remote.portInUse', { port }))
+      }
+      if (message.startsWith('listen EACCES')) throw new Error(t('errors.machineLinks.denied'))
+      throw new Error(t('errors.machineLinks.address'))
+    }
+    switch (message) {
+      case 'Invalid peer HTTPS endpoint': throw new Error(t('errors.machineLinks.address'))
+      case 'Peer endpoint already configured': throw new Error(t('errors.machineLinks.configured'))
+      case 'Unknown project scope': throw new Error(t('errors.machineLinks.projects'))
+      case 'Wrong machine invitation': throw new Error(t('errors.machineLinks.changed'))
+      case 'Invalid or incompatible machine invitation': throw new Error(t('errors.machineLinks.incompatible'))
       case 'Machine link offline': throw new Error(t('errors.machineLinks.offline'))
       case 'Machine link incompatible': throw new Error(t('errors.machineLinks.incompatible'))
       case 'Duplicate machine link': throw new Error(t('errors.machineLinks.duplicate'))

@@ -317,7 +317,7 @@
     "worktree": "Worktree",
     "manageProjects": "Manage projects…",
     "runOn": "Run on {machine}",
-    "runOnHint": "Choose the machine this session runs on"
+    "runOnHint": "Choose the runtime for this session"
   },
   "tool": {
     "running": "Running…",

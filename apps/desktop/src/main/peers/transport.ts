@@ -91,8 +91,8 @@ export class PeerError extends Error {
 }
 
 export function origin(endpoint: string): URL {
-  const url = new URL(endpoint)
-  if (url.protocol !== 'https:' || url.origin !== endpoint.replace(/\/$/, '') ||
+  const url = URL.parse(endpoint)
+  if (!url || url.protocol !== 'https:' || url.origin !== endpoint.replace(/\/$/, '') ||
       !url.port || url.port === '0' || ['0.0.0.0', '[::]'].includes(url.hostname)) {
     throw new Error('Invalid peer HTTPS endpoint') // i18n-ignore: wire protocol
   }

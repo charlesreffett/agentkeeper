@@ -434,12 +434,16 @@
     "alreadyEnabled": "Les exécutions automatiques sont déjà activées pour ce workflow"
   },
   "machineLinks": {
-    "self": "Une machine ne peut pas se lier à elle-même.",
-    "changed": "L’identité de la machine a changé. Actualisez et vérifiez à nouveau la liaison.",
+    "self": "Choisissez deux runtimes différents.",
+    "changed": "L’identité du runtime a changé. Actualisez et vérifiez les permissions.",
     "offline": "La source ne peut pas joindre directement la destination. Vérifiez l’adresse HTTPS, puis actualisez et testez la connexion.",
-    "incompatible": "Les protocoles de liaison ou les identifiants des machines sont incompatibles.",
-    "duplicate": "Une liaison existe déjà dans ce sens. Actualisez pour la tester ou la révoquer.",
-    "pairing": "Échec du jumelage. Vérifiez l’adresse HTTPS et l’accès au projet."
+    "incompatible": "Les runtimes utilisent des protocoles ou des identifiants incompatibles.",
+    "duplicate": "L’accès existe déjà dans ce sens. Actualisez pour le tester ou le révoquer.",
+    "pairing": "Impossible d’accorder l’accès. Vérifiez l’adresse HTTPS et l’accès aux projets.",
+    "denied": "La destination ne peut pas écouter sur ce port. Choisissez un autre port supérieur à 1024.",
+    "address": "Indiquez une adresse HTTPS avec un port sur une interface réseau disponible sur la destination.",
+    "configured": "La destination écoute déjà sur une autre adresse. Actualisez pour utiliser son adresse actuelle.",
+    "projects": "Un projet sélectionné n’est plus disponible. Actualisez et sélectionnez à nouveau les projets."
   },
   "runtime": {
     "unknown": "Ce runtime n’est plus relié à cette application. Ajoutez-le de nouveau dans les réglages.",

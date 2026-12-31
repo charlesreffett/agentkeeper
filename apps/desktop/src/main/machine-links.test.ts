@@ -114,7 +114,7 @@ it('rejects aliases, stale selections and disconnected owners before issuing any
 
 it('does not send an invitation returned by an unexpected identity', async () => {
   serve(destination, request => ({ state: state(request.kind === 'invite' ? source : destination), invitation }))
-  await expect(requestMachineLink(link)).rejects.toThrow('Pairing failed')
+  await expect(requestMachineLink(link)).rejects.toThrow('Could not grant access')
   expect(calls.some(([, request]) => request.kind === 'accept')).toBe(false)
 })
 
@@ -126,12 +126,28 @@ it('reports an unreachable direct route without exposing the invitation', async 
   await expect(requestMachineLink(link)).rejects.toThrow('cannot reach the destination directly')
 })
 
+it.each([
+  ['listen EADDRINUSE: address already in use 10.211.55.5:1234', 'Port 1234 is already in use'],
+  ['listen EADDRNOTAVAIL: address not available', 'HTTPS address'],
+  ['listen EACCES: permission denied', 'permission to listen'],
+  ['Unknown project scope', 'selected project'],
+  ['Invalid peer HTTPS endpoint', 'HTTPS address'],
+  ['Peer endpoint already configured', 'already listening'],
+])('explains %s without passing through the remote error', async (message, expected) => {
+  serve(destination, request => {
+    if (request.kind === 'invite') throw new Error(message)
+    return { state: state(destination) }
+  })
+  await expect(requestMachineLink(link)).rejects.toThrow(expected)
+  expect(calls.some(([, request]) => request.kind === 'accept')).toBe(false)
+})
+
 it('discards pairing errors quoting the invitation', async () => {
   serve(source, request => {
     if (request.kind === 'accept') throw new Error(JSON.stringify(request))
     return { state: state(source) }
   })
-  await expect(requestMachineLink(link)).rejects.toThrow(/^Pairing failed\.[^.]+\.$/)
+  await expect(requestMachineLink(link)).rejects.toThrow(/^Could not grant access\. Check the HTTPS address and project access\.$/)
 })
 
 it.each(['list', 'test', 'forget', 'revoke'] as const)('forwards only the %s action and public response fields', async kind => {
@@ -174,6 +190,17 @@ it('pairs two real engines over loopback and returns only the scoped capabilitie
   try {
     const a = await open(source.runtimeId)
     const b = await open(destination.runtimeId)
+    const busy = net.createServer()
+    await new Promise<void>((resolve, reject) => {
+      busy.once('error', reject)
+      busy.listen(port, '127.0.0.1', resolve)
+    })
+    try {
+      await expect(requestMachineLink({ kind: 'link', source: a, destination: b, reverse: false }))
+        .rejects.toThrow(`Port ${port} is already in use`)
+    } finally {
+      await new Promise<void>(resolve => busy.close(() => resolve()))
+    }
     const result = await requestMachineLink({ kind: 'link', source: a, destination: b, reverse: false })
     expect(JSON.stringify(result)).not.toContain('akp_')
     expect(result.state.listening).toBe(false)

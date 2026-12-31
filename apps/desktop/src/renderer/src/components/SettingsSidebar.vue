@@ -118,9 +118,9 @@ function selectSection(path: string) {
           >
             <SidebarMenuButton
               size="sm"
-              :is-active="route.path === item.path"
+              :is-active="(route.path === item.path || route.path.startsWith(item.path + '/'))"
               :tooltip="item.label"
-              :aria-current="route.path === item.path ? 'page' : undefined"
+              :aria-current="(route.path === item.path || route.path.startsWith(item.path + '/')) ? 'page' : undefined"
               @click="selectSection(item.path)"
             >
               <span class="flex w-8 shrink-0 items-center justify-center">

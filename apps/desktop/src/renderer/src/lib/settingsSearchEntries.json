@@ -84,19 +84,19 @@
     "key": "settings.appearance.pointerCursors"
   },
   {
-    "path": "/settings/remote",
+    "path": "/settings/machines/sharing",
     "key": "settings.remote.mcpTitle"
   },
   {
-    "path": "/settings/remote",
+    "path": "/settings/machines/sharing",
     "key": "settings.remote.mobileTitle"
   },
   {
-    "path": "/settings/remote",
+    "path": "/settings/machines/sharing",
     "key": "settings.remote.tokensTitle"
   },
   {
-    "path": "/settings/remote",
+    "path": "/settings/machines/sharing",
     "key": "settings.remote.activityTitle"
   },
   {
@@ -270,5 +270,29 @@
   {
     "path": "/settings/data",
     "key": "settings.retention.keep"
+  },
+  {
+    "path": "/settings/machines",
+    "key": "settings.machineLinks.title"
+  },
+  {
+    "path": "/settings/machines/environments",
+    "key": "settings.sections.environments"
+  },
+  {
+    "path": "/settings/machines/sharing",
+    "key": "settings.sections.remote"
+  },
+  {
+    "path": "/settings/machines/sharing",
+    "key": "settings.remote.devicesTitle"
+  },
+  {
+    "path": "/settings/machines",
+    "key": "settings.runtime.target"
+  },
+  {
+    "path": "/settings/machines",
+    "key": "settings.runtime.title"
   }
 ]

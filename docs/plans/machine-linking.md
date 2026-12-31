@@ -1,6 +1,6 @@
 # Machine linking for cross-machine delegation
 
-**Status** — All three phases implemented. See the [operator guide](../runtime/running-a-server.md#linked-machines)
+**Status** — All three phases implemented. See the [operator guide](../runtime/running-a-server.md#delegation)
 and [cross-machine delegation](../session-orchestration.md#cross-machine-delegation).
 Reports and commits return through each parent.
 
@@ -61,8 +61,8 @@ expose its peer list. Linking alone cannot start work or transfer files.
 
 ### Pairing and management
 
-1. In **Settings → General → Machines**, select the source and choose
-   **Link machine**. Initially support two runtimes the desktop is connected
+1. In **Settings → Connections → Delegation**, select the source and choose
+   **Set Up Delegation**. Initially support two runtimes the desktop is connected
    to as owner. Show the destination account, profile, allowed projects,
    access, and direction. Offer reverse linking as a separate opt-in.
 2. After confirmation, the desktop asks B for a short-lived, single-use

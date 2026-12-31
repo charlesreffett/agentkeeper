@@ -17,7 +17,7 @@ export function buildSettingsSearchCatalog(
         .flatMap(concept => translate(concept.termsKey).split(';').map(term => term.trim()))
       return {
         ...entry, keywords, label: translate(entry.key),
-        section: sections.find(section => section.path === entry.path)?.label ?? '',
+        section: sections.find(section => section.path === entry.path || entry.path.startsWith(section.path + '/'))?.label ?? '',
         description: typeof hint === 'string' ? translate(hintKey as MessageKey) : undefined,
       }
     }),

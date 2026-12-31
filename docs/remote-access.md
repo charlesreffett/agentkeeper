@@ -8,7 +8,7 @@ both, so on a server they work with no desktop app connected:
 - **Phone companion**: the iOS app follows and steers sessions. Default port
   57372, reachable from the local network.
 
-Both are off by default and are configured in **Settings → Sharing & access**.
+Both are off by default and are configured in **Settings → Connections → Sharing & access**.
 An endpoint opens its port only while something could use it: a valid token, a
 paired device, or an open pairing code.
 
@@ -44,7 +44,7 @@ much its sessions may do. The iOS app and other clients of the [device
 protocol](runtime/device-protocol.md) pair this way. Older iOS builds need a token, as
 described below.
 
-1. In **Settings → Sharing & access**, turn on phone access with a certificate.
+1. In **Settings → Connections → Sharing & access**, turn on phone access with a certificate.
 2. Open **Pair a device with its own key**, choose what it may do, and create a
    code. The page shows who the device will act as.
 3. Within five minutes, scan the code in the iOS app, open the link on the phone, or

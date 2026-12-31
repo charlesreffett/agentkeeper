@@ -65,13 +65,13 @@ work may already have run.
 ## Cross-machine delegation
 
 New workers run locally unless the lead specifies a destination. To enable
-remote work, [link the runtimes](runtime/running-a-server.md#linked-machines)
+remote work, [configure delegation](runtime/running-a-server.md#delegation)
 with execution access and enable Session orchestration on each runtime.
-Existing discovery links stay discovery-only. Remote work requires full
+Existing discovery grants stay discovery-only. Remote work requires full
 access. A project selection sets the starting directory and does not sandbox
 commands.
 
-1. Call `delegation_capabilities` for local harnesses and linked destinations.
+1. Call `delegation_capabilities` for local harnesses and authorized destinations.
    The destination advertises cached models and verifies availability at launch.
 2. Pass `destination: { linkId, projectId }` to `assign_sessions` using the IDs
    returned by discovery. The destination needs an existing clone of the project.

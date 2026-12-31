@@ -132,7 +132,7 @@ async function main() {
       projectPath, initialPrompt: 'slow slow one two three four five six seven', harnessId: 'stub', model: 'stub',
     }), localRef)
 
-    await page.evaluate(() => { location.hash = '#/settings/general' })
+    await page.evaluate(() => { location.hash = '#/settings/machines' })
     const addServer = async (name, fields) => {
       await page.getByTestId('runtime-add').click()
       for (const [field, value] of Object.entries({ name, ...fields })) await page.getByTestId(`runtime-${field}`).fill(value)
@@ -320,7 +320,7 @@ async function main() {
       (await window.agentkeeper.runtime.list()).find((r) => r.id === id && r.state === 'failed') ?? null, alpha.id)
     assert.equal(denied.failure, 'auth')
     assert.equal(await pidOf(BETA), betaPid)
-    await page.evaluate(() => { location.hash = '#/settings/general' })
+    await page.evaluate(() => { location.hash = '#/settings/machines' })
     const alphaRow = page.locator(`[data-testid=runtime-row][data-runtime-id="${alpha.id}"]`)
     const explanation = (await alphaRow.getByTestId('runtime-connection-failure').innerText({ timeout: 15_000 })).trim()
     assert.equal(await page.getByTestId('runtime-connection-failure').count(), 1, 'the failure is shown on another machine too')
@@ -341,7 +341,7 @@ async function main() {
     for (const m of machines) await page.locator(`[data-testid=session-row][data-session-id="${m.id}~${raw}"]`).waitFor({ timeout: 15_000 })
     pass('restart', 'both servers reconnected and all three sessions with the same id are listed')
 
-    await page.evaluate(() => { location.hash = '#/settings/general' })
+    await page.evaluate(() => { location.hash = '#/settings/machines' })
     await page.evaluate((ref) => window.agentkeeper.projects.remove(ref), alphaRef)
     page.once('dialog', (dialog) => void dialog.accept())
     await page.locator(`[data-runtime-id="${alpha.id}"]`).getByTestId('runtime-remove').click()
