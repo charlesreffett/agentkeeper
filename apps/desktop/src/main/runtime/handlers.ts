@@ -1,3 +1,4 @@
+import { workspaceHistory, workspaceBase, exportWorkspace, restoreWorkspace } from '../workspace-transfer'
 import { inboundAssignment } from '../remote-workers'
 import { remoteAssignment, remoteChildrenByParent, returnedCode } from '../remote-assignments'
 import { environments } from '../environments'
@@ -393,6 +394,10 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
       }
     },
   )
+  handle(IPC_CHANNELS.worktreesHistory, workspaceHistory)
+  handle(IPC_CHANNELS.worktreesCommonBase, workspaceBase)
+  handle(IPC_CHANNELS.worktreesExportWorkspace, exportWorkspace)
+  handle(IPC_CHANNELS.worktreesRestoreWorkspace, restoreWorkspace)
   handle(IPC_CHANNELS.worktreesCreate,
     async (projectPath: string, options: WorktreeRequest) => {
       try {

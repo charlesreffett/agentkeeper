@@ -200,9 +200,18 @@ For an existing project chat, open the conversation menu and choose
 **Continue on** for a connected copy of the same repository. Review and
 edit the original request and recent visible messages before saving the
 new draft on the destination. Check for sensitive text. The destination
-uses its own harness defaults. Native session IDs, tool outputs, attachments,
-working files and uncommitted edits stay on the original runtime. The
-source chat is preserved and the draft is not sent automatically.
+uses its own harness defaults. Native session IDs, tool outputs and attachments
+stay on the original runtime. The source chat is preserved and the draft is
+not sent automatically.
+
+Choose **Preview Git workspace transfer** before saving to include commits
+missing from the destination and tracked edits. Both repositories must have
+a shared commit. Check the file list before sending. The snapshot includes
+staged and unstaged versions, which can contain sensitive data. Changes made
+after preview are excluded. Untracked files, ignored files and local changes
+inside submodules stay behind. The combined bundle and patches can be up to
+12 MiB. The destination creates a new worktree without running project setup.
+The draft starts a solo chat there, leaving existing checkouts untouched.
 
 ### Delegation
 

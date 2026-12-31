@@ -350,6 +350,10 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsCancelPrediction, agentLocalId) as Promise<void>,
   },
   worktrees: {
+    history: (cwd) => invoke(IPC_CHANNELS.worktreesHistory, cwd) as Promise<never>,
+    commonBase: (cwd, history) => invoke(IPC_CHANNELS.worktreesCommonBase, cwd, history) as Promise<never>,
+    exportWorkspace: (cwd, base) => invoke(IPC_CHANNELS.worktreesExportWorkspace, cwd, base) as Promise<never>,
+    restoreWorkspace: (cwd, transfer) => invoke(IPC_CHANNELS.worktreesRestoreWorkspace, cwd, transfer) as Promise<never>,
     list: (projectPath: string) =>
       invoke(IPC_CHANNELS.worktreesList, projectPath) as Promise<never>,
     create: (projectPath: string, options: WorktreeRequest) =>

@@ -973,6 +973,7 @@ export const useSessionStore = defineStore('sessions', () => {
   // ─── Drafts ──────────────────────────────────────────────────────────────
 
   function createOrFocusDraft(params: {
+    preparedWorktree?: { path: string; branch: string }
     forkPrompt?: string
     /** Where the session will run; the project's own runtime when it has one. */
     runtimeId: RuntimeId
@@ -984,7 +985,7 @@ export const useSessionStore = defineStore('sessions', () => {
     defaultMcpServerIds?: string[]
   }): string {
     const existing = Object.values(sessions).find(
-      (s) => !params.forkPrompt && s.isDraft && s.projectPath === params.projectPath && runtimeOf(s.localId) === params.runtimeId,
+      (s) => !params.forkPrompt && !s.worktreePath && s.isDraft && s.projectPath === params.projectPath && runtimeOf(s.localId) === params.runtimeId,
     )
     if (existing) {
       // An untouched branch is only a snapshot of the checkout at the time the
@@ -1039,6 +1040,14 @@ export const useSessionStore = defineStore('sessions', () => {
       },
       draftMessage: '',
       draftAttachments: [],
+    }
+    if (params.preparedWorktree) {
+      const draft = sessions[localId]!
+      draft.worktreePath = params.preparedWorktree.path
+      draft.branch = params.preparedWorktree.branch
+      draft.draftConfig!.useWorktree = true
+      draft.draftConfig!.branch = params.preparedWorktree.branch
+      draft.draftConfig!.branchTouched = true
     }
     if (params.forkPrompt) {
       setDraftMessage(localId, params.forkPrompt)
@@ -1148,7 +1157,8 @@ export const useSessionStore = defineStore('sessions', () => {
 
     // Branch browsing is draft-only state. Mutate the checkout only when the
     // user actually launches, and leave the draft intact on every soft reject.
-    if (!cfg.useWorktree && cfg.branch.trim() && !isGeneralProject(projectPath)) {
+    if (draft.worktreePath && cfg.agencyKey) throw new Error(t('sessions.continuity.soloOnly'))
+    if (!draft.worktreePath && !cfg.useWorktree && cfg.branch.trim() && !isGeneralProject(projectPath)) {
       const switchResult = await window.agentkeeper.git.switchBranch(projectPath, cfg.branch.trim())
       if (!switchResult.ok) {
         const reason = switchResult.blocked === 'dirty'
@@ -1223,11 +1233,11 @@ export const useSessionStore = defineStore('sessions', () => {
       return instance.instanceId
     }
 
-    let worktreePath: string | undefined
-    let branch: string | undefined
+    let worktreePath = draft.worktreePath ?? undefined
+    let branch = draft.branch ?? undefined
     let generatedTitle: string | undefined
     // General chats have no project — never spin up a worktree for them.
-    if (cfg.useWorktree && cfg.branch.trim() && !isGeneralProject(projectPath)) {
+    if (!worktreePath && cfg.useWorktree && cfg.branch.trim() && !isGeneralProject(projectPath)) {
       const wt = await window.agentkeeper.worktrees.create(projectPath, {
         baseRef: cfg.branch.trim(),
         sessionPrompt: trimmedPrompt,

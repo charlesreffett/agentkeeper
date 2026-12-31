@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import type { WorkspaceTransfer, WorktreeInfo } from '@shared/ipc-contract'
 import { maskCredentials } from '@shared/redact-text'
 import { useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
@@ -336,7 +337,7 @@ async function openContext(target: DraftTarget): Promise<void> {
   const from = props.liveId
   const here = stillHere(router)
   try {
-    if (!rootIsDraft.value) {
+    if (!rootIsDraft.value || rootSession.value?.worktreePath) {
       const localId = await openDraft(target)
       if (here()) void router.push(`/sessions/${localId}`)
       return
@@ -849,7 +850,20 @@ async function conversationMessages() {
   return pages.reverse().flat()
 }
 
-const continuation = ref<{ path: string; text: string }>()
+const continuation = ref<{ path: string; text: string; snapshot?: WorkspaceTransfer; prepared?: WorktreeInfo }>()
+async function previewWorkspace() {
+  const target = continuation.value
+  const cwd = session.value?.worktreePath ?? session.value?.projectPath
+  if (!target || !cwd || transferring.value) return
+  transferring.value = true
+  try {
+    const api = window.agentkeeper.worktrees
+    const history = await api.history(cwd)
+    const base = await api.commonBase(target.path, history)
+    target.snapshot = await api.exportWorkspace(cwd, base)
+  } catch (error) { toast.error(String(error)) }
+  finally { transferring.value = false }
+}
 const transferring = ref(false)
 const destinations = computed(() => {
   const project = projectAt(session.value?.projectPath ?? null)
@@ -872,7 +886,11 @@ async function continueOnRuntime() {
   transferring.value = true
   const here = stillHere(router)
   try {
-    const id = await openDraft(projectTarget(target.path), { forkPrompt: target.text })
+    if (target.snapshot && !target.prepared) {
+      target.prepared = await window.agentkeeper.worktrees.restoreWorkspace(target.path, { ...target.snapshot,
+        bundle: target.snapshot.bundle && { ...target.snapshot.bundle }, files: [...target.snapshot.files] })
+    }
+    const id = await openDraft(projectTarget(target.path), { forkPrompt: target.text, preparedWorktree: target.prepared })
     continuation.value = undefined
     if (here()) await router.push('/sessions/' + id)
   } catch (error) { toast.error(String(error)) }
@@ -1177,14 +1195,23 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
 <template>
   <div v-if="session" class="h-full flex overflow-hidden" data-chat>
 
-    <Dialog :open="!!continuation" @update:open="open => { if (!open) continuation = undefined }">
+    <Dialog :open="!!continuation" @update:open="open => { if (!open && !transferring) continuation = undefined }">
       <DialogContent v-if="continuation">
         <DialogHeader>
           <DialogTitle>{{ t('sessions.continuity.continueOn', { runtime: runtimes.labelOf(runtimeOf(continuation.path)) }) }}</DialogTitle>
           <DialogDescription>{{ t('sessions.continuity.continueHint') }}</DialogDescription>
         </DialogHeader>
         <p class="break-all font-mono text-xs">{{ displayPath(continuation.path) }}</p>
-        <textarea v-model="continuation.text" rows="12" class="w-full rounded-md border bg-background p-2 text-sm" :aria-label="t('sessions.continuity.fork')" />
+        <button v-if="!continuation.snapshot" class="rounded-md border px-3 py-2 text-sm" :disabled="transferring" @click="previewWorkspace">
+          {{ t('sessions.continuity.previewWorkspace') }}
+        </button>
+        <div v-else class="space-y-2 rounded-md border p-3 text-xs">
+          <p>{{ t('sessions.continuity.transferSummary', { commits: continuation.snapshot.commits, files: continuation.snapshot.files.length }) }}</p>
+          <p class="font-mono">{{ continuation.snapshot.head.slice(0, 12) }}</p>
+          <ul class="max-h-24 overflow-y-auto font-mono"><li v-for="file in continuation.snapshot.files" :key="file" class="break-all">{{ file }}</li></ul>
+          <button v-if="!continuation.prepared" :disabled="transferring" class="underline" @click="continuation.snapshot = undefined">{{ t('sessions.continuity.messagesOnly') }}</button>
+        </div>
+        <textarea v-model="continuation.text" :disabled="transferring" rows="9" class="w-full rounded-md border bg-background p-2 text-sm" :aria-label="t('sessions.continuity.fork')" />
         <button class="rounded-md bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50"
           :disabled="transferring || !continuation.text.trim() || !destinations.some(copy => copy.path === continuation?.path)" @click="continueOnRuntime">
           {{ t('sessions.continuity.openDraft') }}
@@ -1582,7 +1609,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
           <QueuedMessages :session-id="props.liveId" :harness-id="session.harnessId" />
         </template>
         <template v-if="isDraft" #context>
-          <SessionLaunchContext
+          <span v-if="session.worktreePath" class="truncate font-mono text-xs" :title="displayPath(session.worktreePath)">{{ runtimes.labelOf(runtimeId) }} · {{ session.branch }}</span>
+          <SessionLaunchContext v-else
             :project-path="contextPath"
             :projects="launchProjects"
             :runtime-id="contextRuntimeId"

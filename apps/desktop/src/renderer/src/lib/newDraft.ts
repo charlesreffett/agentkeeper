@@ -25,7 +25,7 @@ export function generalTarget(): DraftTarget {
 /** Creates or focuses a draft with the defaults of the runtime it will run on. */
 export async function openDraft(
   target: DraftTarget,
-  overrides: { model?: string | null; harnessId?: string; effort?: RoleEffort; forkPrompt?: string } = {},
+  overrides: { model?: string | null; harnessId?: string; effort?: RoleEffort; forkPrompt?: string; preparedWorktree?: { path: string; branch: string } } = {},
 ): Promise<string> {
   const settings = await window.agentkeeper.settings.getRuntime(target.runtimeId)
   const harnessId = overrides.harnessId ?? settings.harnessId
@@ -35,6 +35,7 @@ export async function openDraft(
     defaultHarnessId: harnessId,
     defaultEffort: overrides.effort ?? settings.defaultEffort,
     defaultUseWorktree: settings.defaultUseWorktree,
+    preparedWorktree: overrides.preparedWorktree,
     ...(overrides.forkPrompt ? { forkPrompt: overrides.forkPrompt } : {}),
   })
 }

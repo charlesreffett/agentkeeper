@@ -484,6 +484,22 @@ export type WorktreeRequest = { baseRef?: string } & (
   | { sessionPrompt: string; harnessId?: string }
 )
 
+export interface WorkspaceHistory {
+  repository: string
+  commits: string[]
+}
+
+export interface WorkspaceTransfer {
+  repository: string
+  head: string
+  base: string
+  bundle?: { data: string; sha256: string }
+  patch: string
+  staged: string
+  commits: number
+  files: string[]
+}
+
 export interface WorktreeInfo {
   path: string
   branch: string
@@ -2129,6 +2145,10 @@ export interface AgentKeeperApi {
     cancelPrediction: (agentLocalId: string) => Promise<void>
   }
   worktrees: {
+    history: (cwd: string) => Promise<WorkspaceHistory>
+    commonBase: (cwd: string, history: WorkspaceHistory) => Promise<string>
+    exportWorkspace: (cwd: string, base: string) => Promise<WorkspaceTransfer>
+    restoreWorkspace: (cwd: string, transfer: WorkspaceTransfer) => Promise<WorktreeInfo>
     list: (projectPath: string) => Promise<WorktreeInfo[]>
     create: (projectPath: string, options: WorktreeRequest) => Promise<WorktreeInfo & { generatedTitle?: string }>
     /** Runs worktree.removing actions first; a failure stops removal unless `ignoreCleanupFailure`. */
@@ -2590,6 +2610,10 @@ export const IPC_CHANNELS = {
   sessionStats: 'session:stats',
   sessionCreated: 'session:created',
   sessionDeleted: 'session:deleted',
+  worktreesHistory: 'worktrees:history',
+  worktreesCommonBase: 'worktrees:commonBase',
+  worktreesExportWorkspace: 'worktrees:exportWorkspace',
+  worktreesRestoreWorkspace: 'worktrees:restoreWorkspace',
   worktreesList: 'worktrees:list',
   worktreesCreate: 'worktrees:create',
   worktreesRemove: 'worktrees:remove',

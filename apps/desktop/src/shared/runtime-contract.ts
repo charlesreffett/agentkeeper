@@ -259,8 +259,12 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'workflows:gates',
   'workflows:inspect',
   'workflows:start',
+  'worktrees:commonBase',
   'worktrees:create',
+  'worktrees:exportWorkspace',
   'worktrees:gitDiffStat',
+  'worktrees:history',
   'worktrees:list',
   'worktrees:remove',
+  'worktrees:restoreWorkspace',
 ]
