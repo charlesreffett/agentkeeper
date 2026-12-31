@@ -159,6 +159,7 @@ export class PeerEngine {
       endpoint: this.data.endpoint,
       listening: !!this.close,
       workerPolicy: true,
+      workerAccess: true,
       addresses: this.options.addresses,
       executionEnabled: this.executionEnabled(),
       links: this.data.links.map(({ grant, peer, direction, status, lastContactAt }) => ({
@@ -491,6 +492,7 @@ export class PeerEngine {
         if (dispatch && (dispatch.route.at(-1) !== source || dispatch.route.includes(this.identity.peerId) ||
             new Set(dispatch.route).size !== dispatch.route.length)) throw new PeerError('incompatible')
         const response = await this.options.handleRemote({
+          access: link.grant.policy?.access,
           linkId: link.grant.id, source: link.peer, destination: this.identity, projects: scopedProjects(), authorized,
         }, request)
         if (!authorized() || socket.destroyed) throw new PeerError('incompatible')

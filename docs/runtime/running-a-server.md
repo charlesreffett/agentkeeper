@@ -220,16 +220,19 @@ permissions cannot run workers. Remove them before enabling delegation.
    runtime needs at least one project. New projects are excluded until you
    remove access and enable delegation again. Enable the reverse direction
    only if both runtimes should be able to assign work to each other.
-4. On updated runtimes, workers use separate worktrees by default. You can
-   also allow shared checkouts and authorize a further hop independently.
-   These are orchestration controls. They do not sandbox the worker.
+4. Updated destinations default to read-only workers in separate worktrees.
+   Choose read-only, project editing or full access. Limited workers require
+   Codex or Claude Code with a matching mode. The receiving runtime rejects
+   unsupported modes. Only full access permits a further hop. Shared checkouts
+   are a separate choice. Harness permissions do not isolate the OS account,
+   and Git may still create worktrees and transfer committed code.
 5. Review each account and HTTPS address. Expand the address to change it.
    The source needs to reach the destination directly. Each listening profile
    needs its own port on the same address (default 48736).
    Setup prefers an interface with a matching IPv4 prefix and tries up to
    15 subsequent ports if the default is busy on a new listener.
-6. Choose **Enable Delegation** only if you trust the source with full access
-   to the destination account. Project selection does not restrict file or
+6. Check the access level before choosing **Enable Delegation**. Older
+   destinations only support full access to the destination account. Project selection does not restrict file or
    credential access. Use **Test connection** to update the status.
 
 Grants expire after 30 days without worker or Git activity. Automatic

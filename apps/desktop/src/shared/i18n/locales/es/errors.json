@@ -458,7 +458,7 @@
     "followUp": "Las continuaciones deben conservar el origen, destino, permisos y espacio de trabajo.",
     "route": "Ruta o profundidad de delegación no válida.",
     "project": "Proyecto de destino no disponible.",
-    "permission": "Se requiere acceso total a la cuenta.",
+    "permission": "El motor no puede ejecutar esta tarea con los permisos concedidos.",
     "harness": "Agente o modelo no disponible.",
     "worker": "ID de agente no disponible.",
     "changed": "El agente no está disponible o su configuración cambió.",

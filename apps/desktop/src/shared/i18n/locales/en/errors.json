@@ -458,7 +458,7 @@
     "followUp": "Follow-ups must retain the original parent, target, permissions and workspace.",
     "route": "Invalid delegation route or depth.",
     "project": "Destination project is unavailable.",
-    "permission": "Only full account access is supported.",
+    "permission": "The harness cannot run this assignment with the granted permissions.",
     "harness": "Requested harness or model is unavailable.",
     "worker": "Worker ID is unavailable.",
     "changed": "Worker is unavailable or its settings changed.",

@@ -11,6 +11,7 @@ import { getActiveSession, interruptSession, listQueued, removeQueued, sendInput
 import { writeFileAtomic } from './atomic-file'
 import { bundleCommits, knownCommits, readChunk, releaseIncoming } from './git-bundles'
 import { refreshAvailableModels } from './models'
+import { modeAccess, withAccessCeiling } from './access-ceiling'
 import { permissionModeFor, unrestrictedDelegation } from './permission-modes'
 import { runtimePaths } from './runtime/environment'
 import { getAssignment, type SessionAssignment } from './session-assignments'
@@ -198,11 +199,23 @@ async function launch(context: RemoteContext, row: Inbound, previous: Inbound | 
     if (d.followUp) checkFollowUp(context, d, previous)
     const projectPath = remoteProjectPath(d.projectId)
     if (!projectPath) throw new Rejected(t('errors.remoteWorker.project'))
-    if (harnessId === 'stub' ? process.env.AGENTKEEPER_STUB_HARNESS !== '1' || d.permissionMode !== 'bypassPermissions'
-      : !(await unrestrictedDelegation(harnessId, d.permissionMode))) {
-      throw new Rejected(t('errors.remoteWorker.permission'))
+    // The destination owns the ceiling. Never trust a dispatch to select
+    // its own access or allow a harness default to raise the grant.
+    const access = context.access ?? 'full'
+    let permissionMode: string | undefined
+    if (access !== 'full') {
+      const mode = harnessId === 'codex' ? (access === 'read' ? 'read-only' : 'workspace-write')
+        : harnessId === 'claude-code' ? (access === 'read' ? 'plan' : 'acceptEdits') : null
+      if (!mode || d.allowDelegation) throw new Rejected(t('errors.remoteWorker.permission'))
+      permissionMode = await permissionModeFor(harnessId, mode)
+      if (modeAccess(harnessId, permissionMode) !== access) throw new Rejected(t('errors.remoteWorker.permission'))
+    } else {
+      if (harnessId === 'stub' ? process.env.AGENTKEEPER_STUB_HARNESS !== '1' || d.permissionMode !== 'bypassPermissions'
+        : !(await unrestrictedDelegation(harnessId, d.permissionMode))) {
+        throw new Rejected(t('errors.remoteWorker.permission'))
+      }
+      permissionMode = harnessId === 'stub' ? 'bypassPermissions' : await permissionModeFor(harnessId, d.permissionMode)
     }
-    const permissionMode = harnessId === 'stub' ? 'bypassPermissions' : await permissionModeFor(harnessId, d.permissionMode)
     const target = await refreshAvailableModels(harnessId)
     if (target.harnessId !== harnessId || target.status !== 'ready' || !target.models.length ||
         (d.model && !target.models.some(model => model.value === d.model))) {
@@ -296,7 +309,8 @@ export async function handleRemoteRequest(context: RemoteContext, request: Remot
       row = { linkId: context.linkId, sourceId: context.source.peerId, dispatch: parsed.data, status: 'queued', result: null }
       // Reserve both IDs durably before the first asynchronous check.
       save(row, {})
-      launching.set(id, launch(context, row, previous).finally(() => launching.delete(id)))
+      const current = row
+      launching.set(id, withAccessCeiling(context.access ?? 'full', () => launch(context, current, previous)).finally(() => launching.delete(id)))
     }
   }
   if (!row) return unknown

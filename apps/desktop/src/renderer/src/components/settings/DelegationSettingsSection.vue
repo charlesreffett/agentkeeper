@@ -7,11 +7,17 @@ import { formatters, t } from '@/i18n'
 import { useRuntimesStore } from '@/stores/runtimes'
 import type { RuntimeId } from '@shared/runtime-identity'
 
+const accessLevels = ['read', 'edit', 'full'] as const
 const props = defineProps<{ runtimeId: RuntimeId }>()
 const runtimes = useRuntimesStore()
 const connected = computed(() => runtimes.connected.map(runtime => runtime.id))
 const links = reactive(useMachineLinks(connected, toRef(props, 'runtimeId')))
 const grants = computed(() => links.reverse ? [links.destination, links.source] : [links.destination])
+
+function accessLabel(link: PeerLink) {
+  if (!link.execution) return t('settings.machineLinks.discovery')
+  return link.policy?.access ? t(`settings.remote.accessLevels.${link.policy.access}`) : t('settings.machineLinks.execution')
+}
 
 function identity(peer: PeerIdentity) {
   return t('settings.machineLinks.identity', { owner: peer.owner, host: peer.host, profile: peer.profile })
@@ -57,7 +63,7 @@ function remove(link: PeerLink) {
           <div v-else-if="links.remainingGrant" class="space-y-2">
             <p role="status">{{ t('settings.machineLinks.remainingGrant', { destination: runtimes.labelOf(links.destinationId) }) }}</p>
             <p>{{ identity(links.source.state.identity) }} → {{ identity(links.destination.state.identity) }}</p>
-            <p>{{ links.remainingGrant.execution ? t('settings.machineLinks.execution') : t('settings.machineLinks.discovery') }}</p>
+            <p>{{ accessLabel(links.remainingGrant) }}</p>
             <Button type="button" size="sm" variant="outline" class="text-destructive" @click="removeRemainingGrant">{{ t('settings.machineLinks.remove') }}</Button>
           </div>
           <p v-else-if="!links.enabled" role="status">{{ t('settings.machineLinks.disabled') }}</p>
@@ -94,15 +100,21 @@ function remove(link: PeerLink) {
                   <p v-if="!grant.validScope" role="status">{{ t('settings.machineLinks.projectLimit') }}</p>
                 </fieldset>
                 <template v-if="grant.state.workerPolicy">
+                  <label v-if="grant.state.workerAccess" class="flex items-center gap-2">
+                    {{ t('settings.remote.maxAccess') }}
+                    <select v-model="grant.access" class="rounded-md border border-input bg-background p-2">
+                      <option v-for="level in accessLevels" :key="level" :value="level">{{ t(`settings.remote.accessLevels.${level}`) }}</option>
+                    </select>
+                  </label>
                   <label class="flex items-center gap-2"><input v-model="grant.shared" type="checkbox" />{{ t('settings.machineLinks.shared') }}</label>
-                  <label class="flex items-center gap-2"><input v-model="grant.delegate" type="checkbox" />{{ t('settings.machineLinks.delegate') }}</label>
+                  <label v-if="!grant.state.workerAccess || grant.access === 'full'" class="flex items-center gap-2"><input v-model="grant.delegate" type="checkbox" />{{ t('settings.machineLinks.delegate') }}</label>
                   <p class="text-muted-foreground">{{ t('settings.machineLinks.idle') }}</p>
                 </template>
                 <details class="text-muted-foreground">
                   <summary class="cursor-pointer break-all">{{ t('settings.machineLinks.endpoint') }} · {{ grant.endpoint }}</summary>
                   <input v-model="grant.endpoint" :aria-label="t('settings.machineLinks.endpoint')" :readonly="grant.state.listening" type="url" spellcheck="false" class="mt-2 w-full rounded-md border border-input bg-background px-2 py-1.5 font-mono text-foreground" />
                 </details>
-                <p class="break-words text-destructive">{{ t('settings.machineLinks.warning', { account: identity(grant.state.identity) }) }}</p>
+                <p v-if="!grant.state.workerAccess || grant.access === 'full'" class="break-words text-destructive">{{ t('settings.machineLinks.warning', { account: identity(grant.state.identity) }) }}</p>
               </template>
             </div>
             <p class="text-muted-foreground">{{ t('settings.machineLinks.approve') }}</p>
@@ -124,7 +136,7 @@ function remove(link: PeerLink) {
             {{ link.policy.shared ? t('settings.machineLinks.shared') : t('settings.machineLinks.isolated') }}
             <template v-if="link.policy.delegate"> · {{ t('settings.machineLinks.delegate') }}</template>
           </p>
-          <p>{{ link.execution ? t('settings.machineLinks.execution') : t('settings.machineLinks.discovery') }}</p>
+          <p>{{ accessLabel(link) }}</p>
           <p role="status">
             {{ t(`settings.machineLinks.${link.status}`) }} · {{ link.lastContactAt ? t('settings.machineLinks.last', { when: formatters.relative(link.lastContactAt) }) : t('settings.machineLinks.never') }}
           </p>

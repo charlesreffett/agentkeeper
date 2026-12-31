@@ -458,7 +458,7 @@
     "followUp": "Conservez le parent, la destination, les autorisations et l’espace de travail pour poursuivre.",
     "route": "Chemin ou profondeur de délégation invalide.",
     "project": "Projet distant indisponible.",
-    "permission": "Un accès complet au compte est requis.",
+    "permission": "Le moteur ne peut pas exécuter cette tâche avec les autorisations accordées.",
     "harness": "Agent ou modèle indisponible.",
     "worker": "Identifiant d’agent indisponible.",
     "changed": "Agent indisponible ou paramètres modifiés.",

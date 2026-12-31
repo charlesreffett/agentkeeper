@@ -6,6 +6,7 @@ import { ipcErrorMessage } from '@/lib/ipcError'
 function usePeer(runtimeId: Ref<RuntimeId>) {
   const state = ref<PeerState>()
   const error = ref('')
+  const access = ref<'full' | 'read' | 'edit'>('read')
   const shared = ref(false)
   const delegate = ref(false)
   const endpoint = ref('')
@@ -24,6 +25,7 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
     error.value = ''
     endpoint.value = ''
     if (previousId !== id) {
+      access.value = 'read'
       shared.value = delegate.value = false
       projectIds.value = []
       allProjects.value = true
@@ -45,14 +47,17 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
       peerId: peer.identity.peerId,
       endpoint: grant ? endpoint.value.trim() : peer.endpoint,
       ...(grant ? { execution: true } : {}),
-      ...(grant && peer.workerPolicy ? { policy: { shared: shared.value, delegate: delegate.value } } : {}),
+      ...(grant && peer.workerPolicy ? { policy: {
+        ...(peer.workerAccess && { access: access.value }), shared: shared.value,
+        delegate: delegate.value && (!peer.workerAccess || access.value === 'full'),
+      } } : {}),
       projectIds: grant ? [...scope.value] : [],
     }
   }
 
   const validScope = computed(() => scope.value.length > 0 && scope.value.length <= 128)
   const ready = computed(() => !!endpoint.value.trim() && validScope.value)
-  return { state, error, shared, delegate, endpoint, projectIds, allProjects, validScope, ready, target, reload: () => refresh.value++ }
+  return { state, error, access, shared, delegate, endpoint, projectIds, allProjects, validScope, ready, target, reload: () => refresh.value++ }
 }
 
 export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<RuntimeId>) {
@@ -77,6 +82,8 @@ export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<Runti
 
   watch(destinationId, () => {
     reverse.value = false
+    source.access.value = 'read'
+    source.shared.value = source.delegate.value = false
     source.projectIds.value = []
     source.allProjects.value = true
     source.endpoint.value = source.state.value?.endpoint ?? ''

@@ -26,6 +26,19 @@ function setup() {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Delegation settings', () => {
+  it('defaults to read-only and prevents an onward hop under a limited grant', async () => {
+    const { links, request, stop } = setup()
+    links.destinationId = 'two'
+    await nextTick()
+    Object.assign(links.destination.state!, { workerPolicy: true, workerAccess: true })
+    links.destination.delegate = true
+    await links.link()
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      destination: expect.objectContaining({ policy: { access: 'read', shared: false, delegate: false } }),
+    }))
+    stop()
+  })
+
   it('only grants execution on explicit submission, scoped to current destination projects', async () => {
     const { links, request, stop } = setup()
     links.destinationId = 'two'

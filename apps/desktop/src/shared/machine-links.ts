@@ -13,7 +13,7 @@ export interface PeerProject {
   name: string
 }
 
-export interface WorkerPolicy { shared: boolean; delegate: boolean }
+export interface WorkerPolicy { access?: 'read' | 'edit' | 'full'; shared: boolean; delegate: boolean }
 
 export interface PeerLink {
   id: string
@@ -33,6 +33,7 @@ export interface PeerState {
   /** Suggested reachable HTTPS origin, including port. */
   endpoint: string
   listening: boolean
+  workerAccess?: boolean
   workerPolicy?: boolean
   addresses?: string[]
   executionEnabled?: boolean

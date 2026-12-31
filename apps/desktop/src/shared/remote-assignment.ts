@@ -9,6 +9,7 @@ export interface RemoteTarget extends PeerCapabilities {
 }
 
 export interface RemoteContext {
+  access?: WorkerPolicy['access']
   linkId: string
   source: PeerIdentity
   destination: PeerIdentity

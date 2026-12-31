@@ -8,7 +8,8 @@ import { t } from './translate'
 
 const id = z.string().min(1)
 const runtimeId = z.string().refine(isRuntimeId)
-const policy = z.strictObject({ shared: z.boolean(), delegate: z.boolean() }).optional()
+const policy = z.strictObject({ access: z.enum(['read', 'edit', 'full']).optional(), shared: z.boolean(), delegate: z.boolean() })
+  .refine(policy => !policy.delegate || !policy.access || policy.access === 'full').optional()
 const target = z.strictObject({ policy, runtimeId, peerId: id, endpoint: z.string(), projectIds: z.array(id), execution: z.boolean().optional() })
 const requestSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list'), runtimeId }),
@@ -21,7 +22,7 @@ const identity = z.object({ peerId: id, owner: z.string(), host: z.string(), pro
 const projects = z.array(z.object({ id, name: z.string() }))
 const publicResponse = z.object({
   state: z.object({
-    identity, projects, workerPolicy: z.boolean().optional(), addresses: z.array(z.string()).optional(), endpoint: z.string(), listening: z.boolean(), executionEnabled: z.boolean().optional(),
+    identity, projects, workerAccess: z.boolean().optional(), workerPolicy: z.boolean().optional(), addresses: z.array(z.string()).optional(), endpoint: z.string(), listening: z.boolean(), executionEnabled: z.boolean().optional(),
     links: z.array(z.object({
       id, peer: identity, projects, policy, execution: z.boolean().optional(), lastContactAt: z.number().nullable(),
       direction: z.enum(['inbound', 'outbound']),
@@ -44,7 +45,7 @@ async function ownerCall(runtimeId: RuntimeId, request: PeerRequest): Promise<un
 async function inspect(target: LinkTarget, requireSupport: boolean): Promise<PeerIdentity> {
   const { state } = publicResponse.parse(await ownerCall(target.runtimeId, { kind: 'list' }))
   if (state.identity.peerId !== target.peerId) throw new Error(t('errors.machineLinks.changed'))
-  if ((target.policy && !state.workerPolicy) || (requireSupport && state.executionEnabled === undefined) ||
+  if ((target.policy?.access && !state.workerAccess) || (target.policy && !state.workerPolicy) || (requireSupport && state.executionEnabled === undefined) ||
       (target.execution && (!state.executionEnabled || !target.projectIds.length))) {
     throw new Error(t('errors.machineLinks.incompatible'))
   }

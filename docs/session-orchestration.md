@@ -67,8 +67,8 @@ work may already have run.
 New workers run locally unless the lead specifies a destination or requests balancing. To enable
 remote work, [configure delegation](runtime/running-a-server.md#delegation)
 with execution access and enable Session orchestration on each runtime.
-Existing discovery grants stay discovery-only. Remote work requires full
-access. A project selection sets the starting directory and does not sandbox
+Existing discovery grants stay discovery-only. The source lead requires
+full access. The receiving runtime enforces the worker grant independently. A project selection sets the starting directory and does not sandbox
 commands.
 
 1. Call `delegation_capabilities` for local harnesses and authorized destinations.
