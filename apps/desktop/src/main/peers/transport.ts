@@ -11,7 +11,7 @@ import { MAX_BUNDLE_BYTES } from '../../shared/remote-assignment'
 export const VERSION = 1
 export const operations = ['health', 'discover', 'unlink'] as const
 export const fingerprint = z.string().regex(/^[a-f0-9]{64}$/)
-const project = z.strictObject({ id: fingerprint, name: z.string().max(1024) })
+const project = z.strictObject({ repositoryId: fingerprint.optional(), id: fingerprint, name: z.string().max(1024) })
 const basic = [z.literal('health'), z.literal('discover'), z.literal('unlink')] as const
 export const grant = z.strictObject({
   version: z.literal(VERSION),
@@ -78,6 +78,7 @@ export const reply = z.strictObject({
   response: remoteReply.optional(),
   git: gitReply.optional(),
   capabilities: z.strictObject({
+    activeWorkers: z.number().int().nonnegative().optional(),
     executionEnabled: z.boolean().optional(),
     projects: z.array(project).max(128),
     harnesses: z.array(z.strictObject({ id: z.string(), models: z.array(z.string()) })),

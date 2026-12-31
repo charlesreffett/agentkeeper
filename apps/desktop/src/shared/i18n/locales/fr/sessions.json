@@ -9,6 +9,9 @@
     "start": "Suspendre le chat et reprendre dans la CLI native ? Elle utilise ses propres autorisations. Fermez les autres copies de cette conversation.",
     "stop": "Arrêter la CLI et revenir au chat ? Cela interrompt les tâches en cours dans le terminal.",
     "fork": "Dupliquer la conversation",
+    "continueOn": "Continuer sur {runtime}",
+    "continueHint": "Relisez la demande initiale et les messages visibles récents avant d’enregistrer ce brouillon à destination. La discussion d’origine, les fichiers et les pièces jointes restent ici.",
+    "openDraft": "Enregistrer et ouvrir le brouillon",
     "forkHint": "Ouvrir un brouillon distinct avec la demande initiale et les derniers messages visibles ? Les fichiers et modifications restent dans l’espace initial. Vérifiez le brouillon et choisissez un espace avant l’envoi.",
     "export": "Exporter la conversation",
     "missing": "Impossible de recharger tout l’historique natif. La transcription précédente reste affichée."

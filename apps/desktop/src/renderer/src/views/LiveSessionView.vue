@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { maskCredentials } from '@shared/redact-text'
 import { useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useTerminalSessions } from '@/stores/terminalSessions'
@@ -847,6 +849,36 @@ async function conversationMessages() {
   return pages.reverse().flat()
 }
 
+const continuation = ref<{ path: string; text: string }>()
+const transferring = ref(false)
+const destinations = computed(() => {
+  const project = projectAt(session.value?.projectPath ?? null)
+  return project ? projectCopies(project, projects.value).filter(copy => copy.path !== project.path && usable(runtimeOf(copy.path))) : []
+})
+watch(() => props.liveId, () => { continuation.value = undefined })
+
+async function previewContinuation(path: string) {
+  actionsMenuOpen.value = false
+  const here = stillHere(router)
+  try {
+    const text = maskCredentials(forkPrompt(await conversationMessages()))
+    if (text && here()) continuation.value = { path, text }
+  } catch (error) { toast.error(String(error)) }
+}
+
+async function continueOnRuntime() {
+  const target = continuation.value
+  if (!target?.text.trim() || transferring.value || !destinations.value.some(copy => copy.path === target.path)) return
+  transferring.value = true
+  const here = stillHere(router)
+  try {
+    const id = await openDraft(projectTarget(target.path), { forkPrompt: target.text })
+    continuation.value = undefined
+    if (here()) await router.push('/sessions/' + id)
+  } catch (error) { toast.error(String(error)) }
+  finally { transferring.value = false }
+}
+
 async function forkConversation() {
   actionsMenuOpen.value = false
   const s = session.value
@@ -1145,6 +1177,21 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
 <template>
   <div v-if="session" class="h-full flex overflow-hidden" data-chat>
 
+    <Dialog :open="!!continuation" @update:open="open => { if (!open) continuation = undefined }">
+      <DialogContent v-if="continuation">
+        <DialogHeader>
+          <DialogTitle>{{ t('sessions.continuity.continueOn', { runtime: runtimes.labelOf(runtimeOf(continuation.path)) }) }}</DialogTitle>
+          <DialogDescription>{{ t('sessions.continuity.continueHint') }}</DialogDescription>
+        </DialogHeader>
+        <p class="break-all font-mono text-xs">{{ displayPath(continuation.path) }}</p>
+        <textarea v-model="continuation.text" rows="12" class="w-full rounded-md border bg-background p-2 text-sm" :aria-label="t('sessions.continuity.fork')" />
+        <button class="rounded-md bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50"
+          :disabled="transferring || !continuation.text.trim() || !destinations.some(copy => copy.path === continuation?.path)" @click="continueOnRuntime">
+          {{ t('sessions.continuity.openDraft') }}
+        </button>
+      </DialogContent>
+    </Dialog>
+
     <!-- ── Center column: Chat ────────────────────────────────────────────── -->
     <div ref="chatColumn" class="flex-1 flex flex-col min-w-0 overflow-hidden">
 
@@ -1269,6 +1316,11 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
                 </button>
                 <button v-if="terminalOwner || canReopen" :disabled="switchingTarget" @click="resumeChat">{{ t('sessions.continuity.chat') }}</button>
                 <button v-if="targetPickerCapabilities.canSwitchHarness" @click="actionsMenuOpen = false; nextTick(() => picker?.show())">{{ t('sessions.live.switchHarness') }}</button>
+                <template v-if="canCopy && !terminalBusy">
+                  <button v-for="copy in destinations" :key="copy.path" @click="previewContinuation(copy.path)">
+                    {{ t('sessions.continuity.continueOn', { runtime: runtimes.labelOf(runtimeOf(copy.path)) }) }} · {{ displayPath(copy.path) }}
+                  </button>
+                </template>
                 <button v-if="canCopy && !terminalBusy" @click="forkConversation">{{ t('sessions.continuity.fork') }}</button>
                 <button v-if="!canReopen && !terminalBusy" @click="actionsMenuOpen = false; contextDialog?.show()">{{ t('sessions.live.sessionContext') }}</button>
                 <button v-if="canCopy && !terminalBusy" @click="downloadConversation">{{ t('sessions.continuity.export') }}</button>

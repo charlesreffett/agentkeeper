@@ -827,6 +827,7 @@
     "target": "Ruta principal",
     "alternateTargets": "Rutas alternativas",
     "alternateHint": "Una por línea, en orden. Usa destinos SSH o direcciones HTTPS del enlace.",
+    "balance": "Iniciar chats en la copia conectada menos ocupada del repositorio",
     "pairLink": "Enlace de administrador HTTPS (con o sin SSH)",
     "confirmPair": "¿Vincular este equipo con {identity} con acceso de administrador completo?",
     "install": "Instalar y actualizar automáticamente el entorno Linux por SSH",

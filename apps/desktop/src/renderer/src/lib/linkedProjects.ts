@@ -1,43 +1,8 @@
-import type { ProjectRemote, RecentProject } from '@shared/ipc-contract'
+import type { RecentProject } from '@shared/ipc-contract'
 import { runtimeOf, type RuntimeId } from '@shared/runtime-identity'
 
-/** Names a repository the same way for `git@host:a/b.git`, `ssh://git@host/a/b` and `https://host/a/b`. */
-export function remoteKey(url: string): string | null {
-  const trimmed = url.trim()
-  const scp = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)(.+)$/.exec(trimmed)
-  let host: string
-  let path: string
-  if (scp && !trimmed.includes('://')) {
-    host = scp[1]!
-    path = scp[2]!
-  } else {
-    try {
-      const parsed = new URL(trimmed)
-      if (parsed.protocol === 'file:' || !parsed.hostname) return null
-      host = parsed.port && !['22', '443', '80'].includes(parsed.port) ? `${parsed.hostname}:${parsed.port}` : parsed.hostname
-      path = parsed.pathname
-    } catch {
-      return null
-    }
-  }
-  const repository = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
-  return repository ? `${host}/${repository}`.toLowerCase() : null
-}
-
-// The runtime already resolved SSH host aliases for these, which differ per machine.
-const PROVIDER_HOSTS: Record<string, string> = { github: 'github.com', gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' }
-
-function primaryRemote(remotes: ProjectRemote[]): ProjectRemote | undefined {
-  return remotes.find((remote) => remote.name === 'origin') ?? remotes[0]
-}
-
-/** What links copies of a project on different machines; null when it has no remote another machine could share. */
-export function projectLinkKey(project: Pick<RecentProject, 'remotes'>): string | null {
-  const remote = primaryRemote(project.remotes ?? [])
-  if (!remote) return null
-  const host = remote.provider && PROVIDER_HOSTS[remote.provider]
-  return host && remote.repository ? `${host}/${remote.repository}`.toLowerCase() : remoteKey(remote.url)
-}
+import { projectLinkKey } from '@shared/repository-identity'
+export { remoteKey, projectLinkKey } from '@shared/repository-identity'
 
 /** The project and its copies on other runtimes. A second clone on the same runtime is not a copy of it. */
 export function projectCopies(project: RecentProject, projects: RecentProject[]): RecentProject[] {
@@ -111,4 +76,28 @@ export function preferredCopy(project: RecentProject, projects: RecentProject[],
   const last = rememberedRunOn(project)
   return copies.find((copy) => runtimeOf(copy.path) === last && usable(last!))
     ?? (usable(runtimeOf(project.path)) ? project : copies.find((copy) => usable(runtimeOf(copy.path))) ?? project)
+}
+
+export const BALANCE_DRAFTS = 'agentkeeper:balance-drafts'
+
+export function balanceDrafts(): boolean {
+  try { return localStorage.getItem(BALANCE_DRAFTS) === 'true' } catch { return false }
+}
+
+/** Only automatic project launches participate. An explicit runtime switch
+ * or continuation always uses the destination the user selected. */
+export function draftCopy(project: RecentProject, projects: RecentProject[], usable: (id: RuntimeId) => boolean,
+  sessions: Array<{ localId: string; status: string }>): RecentProject {
+  const preferred = preferredCopy(project, projects, usable)
+  if (!balanceDrafts()) return preferred
+  const group = groupProjects(projects).find(entry => entry.members.includes(project))
+  if (!group || group.members.length < 2) return project
+  const counts = new Map<string, number>()
+  for (const session of sessions) {
+    if (session.status !== 'running' && session.status !== 'starting') continue
+    const id = runtimeOf(session.localId)
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  const load = (copy: RecentProject) => usable(runtimeOf(copy.path)) ? counts.get(runtimeOf(copy.path)) ?? 0 : Infinity
+  return group.members.reduce((best, copy) => load(copy) < load(best) ? copy : best, preferred)
 }

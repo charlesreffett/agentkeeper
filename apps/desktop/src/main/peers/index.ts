@@ -10,6 +10,7 @@ import { lanInterfaces } from '../remote/listener'
 import { runtimePaths } from '../runtime/environment'
 import { recentProjectsStore } from '../store'
 import { PeerError } from './transport'
+import { repositoryId } from '../worker-placement'
 import { PeerEngine } from './engine'
 
 let current: Promise<PeerEngine> | undefined
@@ -27,9 +28,10 @@ function engine(): Promise<PeerEngine> {
       host: { owner, host, profile },
       addresses: lanInterfaces().map(item => item.address),
       suggestedEndpoint: `https://${address}:48736`,
+      activeWorkers: async () => (await import('../remote-workers')).activeWorkerCount(),
       projects: () => recentProjectsStore.list().map(project => ({
         id: createHash('sha256').update(project.path).digest('hex'),
-        name: project.name,
+        name: project.name, repositoryId: repositoryId(project),
       })),
       executionEnabled: () => settingsStore.get().sessionOrchestrationEnabled,
       handleRemote: async (context, request) => {

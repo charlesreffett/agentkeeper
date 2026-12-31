@@ -9,7 +9,7 @@ import { certificateFingerprint } from '../remote/certificate'
 import { PeerEngine } from './engine'
 import * as transport from './transport'
 
-const project = { id: 'a'.repeat(64), name: 'allowed' }
+const project = { id: 'a'.repeat(64), name: 'allowed', repositoryId: 'c'.repeat(64) }
 const privateProject = { id: 'b'.repeat(64), name: 'private' }
 const harnesses = [{ id: 'stub', models: ['cached'] }]
 const ids = { id: randomUUID(), workerSessionId: randomUUID() }
@@ -41,7 +41,7 @@ async function setup() {
   const open = (owner: string) => PeerEngine.open({
     dir: path.join(dir, owner), host: { owner, host: 'machine', profile: 'default' },
     suggestedEndpoint: 'https://example.com:4433', projects: () => policy.projects,
-    harnesses: async () => harnesses, executionEnabled: () => policy.enabled, handleRemote, handleGit,
+    activeWorkers: async () => 2, harnesses: async () => harnesses, executionEnabled: () => policy.enabled, handleRemote, handleGit,
   })
   const a = await open('source')
   const b = await open('destination')
@@ -93,7 +93,7 @@ it('discovers only active scoped targets and binds each operation to its authent
   const { a, b, pair, handleRemote, source, destination, policy, dispatch } = await setup()
   const linkId = await pair()
   expect(await b.remoteTargets()).toEqual([])
-  expect(await a.remoteTargets()).toEqual([{ linkId, peer: destination, sourceId: source.peerId, projects: [project], harnesses }])
+  expect(await a.remoteTargets()).toEqual([{ linkId, peer: destination, sourceId: source.peerId, projects: [{ id: project.id, name: project.name }], harnesses }])
   expect(await a.exchangeRemote(linkId, { kind: 'dispatch', dispatch })).toEqual(reply)
   expect(handleRemote.mock.calls[0]?.[0]).toMatchObject({ linkId, source, destination, projects: [project] })
   for (const kind of ['status', 'cancel', 'ack'] as const) {
@@ -156,6 +156,7 @@ it('enforces worktree and onward delegation restrictions on the receiving runtim
   const accept = { kind: 'accept', sourceId: source.peerId, destination, invitation: invitation!, execution: true } as const
   await expect(a.request(accept)).rejects.toThrow()
   const id = (await a.request({ ...accept, policy })).state.links[0]!.id
+  expect(await a.remoteTargets()).toMatchObject([{ activeWorkers: 2, projects: [project] }])
   await expect(a.exchangeRemote(id, { kind: 'dispatch', dispatch })).rejects.toThrow()
   dispatch.isolation = 'worktree'
   await expect(a.exchangeRemote(id, { kind: 'dispatch', dispatch: { ...dispatch, allowDelegation: true } })).rejects.toThrow()

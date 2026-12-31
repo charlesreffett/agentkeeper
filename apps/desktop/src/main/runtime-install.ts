@@ -2,6 +2,7 @@
 // system binary, stop another profile, or interrupt a running worker.
 export function managedCommand(version: string, profile?: string): string {
   if (!/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version) || (profile && !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(profile))) throw new Error('Invalid runtime release') // i18n-ignore: internal
+  // i18n-ignore: POSIX shell program sent verbatim over SSH
   return `set -eu
 umask 077
 case "$(uname -sm)" in

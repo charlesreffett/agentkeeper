@@ -189,6 +189,21 @@ directory. Preserve it when moving the profile. When cloning a stopped
 profile to make an independent runtime, omit that file from the copy so
 the new runtime generates its own ID on first start.
 
+### Starting or continuing a chat elsewhere
+
+Enable balancing under **Settings → Connections** to start new project chats
+on the connected copy with the fewest starting or running chats. This is a
+desktop preference. A tie favors the usual runtime. Choose a specific
+runtime in the composer to override the suggestion.
+
+For an existing project chat, open the conversation menu and choose
+**Continue on** for a connected copy of the same repository. Review and
+edit the original request and recent visible messages before saving the
+new draft on the destination. Check for sensitive text. The destination
+uses its own harness defaults. Native session IDs, tool outputs, attachments,
+working files and uncommitted edits stay on the original runtime. The
+source chat is preserved and the draft is not sent automatically.
+
 ### Delegation
 
 **Add Runtime** connects your desktop to a runtime. **Delegation** controls

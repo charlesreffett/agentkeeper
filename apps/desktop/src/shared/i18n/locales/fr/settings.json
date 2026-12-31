@@ -827,6 +827,7 @@
     "target": "Route principale",
     "alternateTargets": "Routes de secours",
     "alternateHint": "Une par ligne, dans l’ordre. Utilisez des cibles SSH ou les adresses HTTPS du lien.",
+    "balance": "Démarrer les discussions sur la copie connectée la moins occupée du dépôt",
     "pairLink": "Lien administrateur HTTPS (avec ou sans SSH)",
     "confirmPair": "Associer ce bureau à {identity} avec tous les droits administrateur ?",
     "install": "Installer et mettre à jour automatiquement le runtime Linux via SSH",

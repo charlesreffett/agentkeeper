@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { BALANCE_DRAFTS, balanceDrafts } from '@/lib/linkedProjects'
 import { Bell, BellOff } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,8 @@ import type { RuntimeInfo, SshConnectionInput } from '@shared/ipc-contract'
 import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
+const balance = ref(balanceDrafts())
+watch(balance, enabled => localStorage.setItem(BALANCE_DRAFTS, String(enabled)))
 const selected = defineModel<RuntimeId>({ required: true })
 const emit = defineEmits<{ environments: [manager: RuntimeId] }>()
 const runtimes = useRuntimesStore()
@@ -97,6 +100,9 @@ const dotClass = (runtime: RuntimeInfo) =>
       <Button v-if="!form" size="sm" variant="outline" class="shrink-0 gap-1.5" data-testid="runtime-add" @click="edit(null)"><Plus class="size-3.5" />{{ t('settings.runtime.add') }}</Button>
     </div>
 
+    <label class="flex items-center gap-2 text-sm">
+      <input v-model="balance" type="checkbox" />{{ t('settings.runtime.balance') }}
+    </label>
     <ul class="divide-y rounded-lg border">
       <li v-for="runtime in runtimes.list" :key="runtime.id" class="flex flex-wrap items-start gap-3 px-4 py-3" :class="{ 'bg-muted/40': runtimes.several && selected === runtime.id }" data-testid="runtime-row" :data-runtime-id="runtime.id" :data-state="runtime.state">
         <input v-if="runtimes.several" v-model="selected" type="radio" name="settings-machine" :value="runtime.id"

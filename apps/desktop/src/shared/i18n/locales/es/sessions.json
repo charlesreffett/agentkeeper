@@ -9,6 +9,9 @@
     "start": "¿Pausar el chat y continuar en la CLI nativa? La CLI usa sus propios permisos. Cierra primero las demás copias de esta conversación.",
     "stop": "¿Detener la CLI y volver al chat? Esto interrumpe el trabajo en curso en la terminal.",
     "fork": "Bifurcar conversación",
+    "continueOn": "Continuar en {runtime}",
+    "continueHint": "Revisa la petición inicial y los mensajes visibles recientes antes de guardar el borrador en el destino. El chat original, los archivos y los adjuntos se quedan aquí.",
+    "openDraft": "Guardar y abrir borrador",
     "forkHint": "¿Abrir un borrador independiente con la solicitud original y los mensajes visibles recientes? Los archivos y cambios se quedan en el espacio original. Revisa el borrador y elige un espacio antes de enviarlo.",
     "export": "Exportar conversación",
     "missing": "No se pudo cargar todo el historial nativo. Se muestra la transcripción anterior."

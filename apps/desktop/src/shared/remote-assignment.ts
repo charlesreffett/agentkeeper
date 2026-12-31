@@ -1,6 +1,7 @@
 import type { WorkerPolicy, PeerIdentity, PeerProject, PeerCapabilities } from './machine-links'
 
 export interface RemoteTarget extends PeerCapabilities {
+  activeWorkers?: number
   policy?: WorkerPolicy
   linkId: string
   peer: PeerIdentity

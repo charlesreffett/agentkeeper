@@ -64,7 +64,7 @@ work may already have run.
 
 ## Cross-machine delegation
 
-New workers run locally unless the lead specifies a destination. To enable
+New workers run locally unless the lead specifies a destination or requests balancing. To enable
 remote work, [configure delegation](runtime/running-a-server.md#delegation)
 with execution access and enable Session orchestration on each runtime.
 Existing discovery grants stay discovery-only. Remote work requires full
@@ -86,6 +86,20 @@ commands.
 4. Use the returned session ID for follow-ups. The worker keeps its destination,
    permissions and checkout. After a disconnect, wait for reconciliation. Only
    a confirmed `not_started` permits a retry with the same key.
+
+### Automatic placement
+
+For a new worker, use `balance: true` with `isolation: "worktree"` and omit
+`destination` only when any eligible linked runtime is authorized to receive
+the assignment and committed code. Updated grants advertise a fingerprint of
+the primary Git remote for each allowed project. Older grants require an
+explicit destination. Matching ignores the transport used to clone a repository.
+
+The scheduler skips missing or ambiguous matches and checks the requested
+harness, model and onward delegation permission. It chooses the fewest
+queued or running remote workers, including reservations in this batch.
+When no eligible destination is available, the request is rejected.
+Follow-ups stay with their original worker.
 
 ### Code
 

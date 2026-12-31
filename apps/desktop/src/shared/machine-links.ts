@@ -8,6 +8,7 @@ export interface PeerIdentity {
 }
 
 export interface PeerProject {
+  repositoryId?: string
   id: string
   name: string
 }

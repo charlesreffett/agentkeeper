@@ -827,6 +827,7 @@
     "target": "Primary route",
     "alternateTargets": "Backup routes",
     "alternateHint": "One route per line, tried in order. Use SSH destinations or HTTPS addresses from the pairing link.",
+    "balance": "Start new project chats on the least busy connected copy of the repository",
     "pairLink": "HTTPS admin pairing link (instead of or alongside SSH)",
     "confirmPair": "Pair this desktop with {identity} using full admin access?",
     "install": "Automatically install and update the matching Linux runtime over SSH",

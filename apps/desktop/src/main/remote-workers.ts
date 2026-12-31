@@ -86,6 +86,10 @@ function latest(workerId: string): Inbound | undefined {
   }
 }
 
+export function activeWorkerCount(): number {
+  return records().filter(pending).length
+}
+
 export function inboundAssignment(workerSessionId: string): RemoteDispatch | undefined {
   return latest(workerSessionId)?.dispatch
 }

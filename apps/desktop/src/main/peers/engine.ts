@@ -52,6 +52,7 @@ interface Data {
 export interface PeerOptions {
   dir: string
   host: Omit<PeerIdentity, 'peerId'>
+  activeWorkers?: () => Promise<number>
   addresses?: string[]
   suggestedEndpoint: string
   projects: () => PeerProject[]
@@ -237,7 +238,7 @@ export class PeerEngine {
     if (this.hasInbound() && this.data.endpoint !== endpoint) throw new Error('Peer endpoint already configured') // i18n-ignore: pairing protocol error translated by desktop
     if (this.duplicate(source, 'inbound')) throw new Error('Duplicate machine link') // i18n-ignore: pairing protocol error translated by desktop
     const scope = z.array(fingerprint).max(128).parse(projectIds)
-    const projects = this.options.projects().filter(project => scope.includes(project.id))
+    const projects = this.options.projects().filter(project => scope.includes(project.id)).map(({ id, name }) => ({ id, name }))
     if (projects.length !== scope.length) throw new Error('Unknown project scope') // i18n-ignore: pairing protocol error translated by desktop
     const execute = request.execution === true
     if (execute && (!projects.length || !this.executionEnabled())) throw new PeerError('incompatible')
@@ -356,7 +357,7 @@ export class PeerEngine {
         if (!capabilities.executionEnabled || !capabilities.projects.length) return []
         return [{
           linkId: link.grant.id, sourceId: this.identity.peerId, peer: link.peer,
-          ...(link.grant.policy && { policy: link.grant.policy }),
+          ...(link.grant.policy && { policy: link.grant.policy, activeWorkers: capabilities.activeWorkers }),
           projects: capabilities.projects, harnesses: capabilities.harnesses,
         }]
       } catch (error) {
@@ -498,10 +499,14 @@ export class PeerEngine {
       }
       const harnesses = await this.options.harnesses()
       if (socket.destroyed || !this.data.links.includes(link) || !this.active.has(socket)) throw new PeerError('revoked')
-      const projects = scopedProjects()
+      // Old clients use strict schemas. Only a negotiated worker policy
+      // supports discovery of repository fingerprints and current load.
+      const projects = scopedProjects().map(project => link.grant.policy ? project : { id: project.id, name: project.name })
+      const load = link.grant.policy && this.options.activeWorkers ? { activeWorkers: await this.options.activeWorkers() } : {}
+      if (socket.destroyed || !this.data.links.includes(link) || !this.active.has(socket)) throw new PeerError('revoked')
       const policy = executable(link.grant) ? { executionEnabled: this.executionEnabled() } : {}
       this.contact(link)
-      return { grant: link.grant, capabilities: { projects, harnesses, ...policy } }
+      return { grant: link.grant, capabilities: { projects, harnesses, ...policy, ...load } }
     }
     return { grant: link.grant }
   }
