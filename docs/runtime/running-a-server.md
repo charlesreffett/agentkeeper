@@ -149,6 +149,25 @@ switch next to a server turns its connection off without forgetting it.
 Removing a server only removes it from this desktop: its sessions, projects,
 and running agents stay on the server.
 
+### Backup SSH targets
+
+Once the desktop has connected to a daemon that reports a persistent runtime
+ID, edit the runtime and enter **Backup SSH targets**, one per line. For
+example, use an SSH alias for the LAN as the primary target and a VPN alias
+as the backup. Both must reach the same runtime profile using the same
+remote command. The desktop keeps one entry for your sessions and projects.
+Older daemons can still connect using a single target.
+
+After a connection drops, retries start with the primary target and cycle
+through the backups on temporary failures. SSH still authenticates each
+connection. A rejected SSH key or a missing or different previously saved
+runtime ID stops retries. Check the address and profile before retrying.
+
+The daemon stores its ID in `runtime/instance-id` inside the profile data
+directory. Preserve it when moving the profile. When cloning a stopped
+profile to make an independent runtime, omit that file from the copy so
+the new runtime generates its own ID on first start.
+
 ### Delegation
 
 **Add Runtime** connects your desktop to a runtime. **Delegation** controls

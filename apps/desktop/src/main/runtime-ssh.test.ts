@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BridgeFailedError, RuntimePermanentError } from '@agentkeeper/runtime'
+import { PROTOCOL_VERSION, RUNTIME_METHODS, BridgeFailedError, RuntimePermanentError } from '@agentkeeper/runtime'
 import type { HostStatus } from '../shared/runtime-protocol'
 import { configureRuntimeEnvironment } from './runtime/environment'
 import { classifySshFailure, sshArgs, SshRuntime } from './runtime-ssh'
@@ -104,5 +104,44 @@ describe.skipIf(process.platform === 'win32')('SshRuntime', () => {
       runtime.retry()
       await vi.waitFor(() => expect(attempts()).toBe(50), 10_000)
     })
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('SSH routes', () => {
+  it.each(['same', 'different', 'missing'])('checks a backup with a %s ID before subscribing', async (identity) => {
+    const instanceId = '116d3963-13f4-42e3-b543-f5c71f6303da'
+    const id = identity === 'same' ? instanceId : identity === 'missing' ? undefined : '216d3963-13f4-42e3-b543-f5c71f6303da'
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-ssh-'))
+    const ssh = path.join(dir, 'ssh')
+    const calls = path.join(dir, 'calls')
+    fs.writeFileSync(ssh, `#!/usr/bin/env node
+const log = value => require('fs').appendFileSync(${JSON.stringify(calls)}, value + '\\n')
+const target = process.argv[process.argv.indexOf('--') + 1]
+log(target)
+if (target !== 'backup') process.exit(255)
+console.log(JSON.stringify({ jsonrpc: '2.0', method: '${RUNTIME_METHODS.bridgeReady}', params: { protocol: ${PROTOCOL_VERSION} } }))
+require('readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method } = JSON.parse(line)
+  log(method)
+  const result = method === '${RUNTIME_METHODS.hello}' ? ${JSON.stringify({ instance: { instanceId: id } })} : { events: [], seq: 0 }
+  console.log(JSON.stringify({ jsonrpc: '2.0', id, result }))
+})
+`, { mode: 0o755 })
+    const statuses: HostStatus[] = []
+    const runtime = new SshRuntime({
+      connection: { target: 'primary', alternateTargets: ['backup'], instanceId },
+      capabilities: [], topics: ['*'], onEvent: () => {}, onSnapshot: () => {},
+      onStatus: status => statuses.push(status), sshCommand: ssh, backoff: { initialMs: 1, maxMs: 5 },
+    })
+    try {
+      expect(await runtime.start(3000)).toBe(identity === 'same')
+      expect(fs.readFileSync(calls, 'utf8').trim().split('\n')).toEqual([
+        'primary', 'backup', RUNTIME_METHODS.hello, ...(identity === 'same' ? [RUNTIME_METHODS.subscribe] : []),
+      ])
+      if (identity !== 'same') expect(statuses.at(-1)).toMatchObject({ state: 'failed', failure: 'identity-changed' })
+    } finally {
+      await runtime.stop()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -10,7 +10,7 @@ import { useRuntimeConnections } from '@/composables/useRuntimes'
 import { ipcErrorMessage } from '@/lib/ipcError'
 import { runtimeFailureText } from '@/lib/runtimeFailure'
 import { useRuntimesStore } from '@/stores/runtimes'
-import type { RuntimeInfo } from '@shared/ipc-contract'
+import type { RuntimeInfo, SshConnectionInput } from '@shared/ipc-contract'
 import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
@@ -20,7 +20,7 @@ const runtimes = useRuntimesStore()
 const { mutes, setMuted } = useNotificationMutes()
 const { save, remove, setEnabled, reconnect } = useRuntimeConnections()
 
-interface Form { id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string; environment: boolean }
+interface Form { alternates?: string; id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string; environment: boolean }
 const form = ref<Form | null>(null)
 const formError = ref<string | null>(null)
 const FIELDS = ['name', 'target', 'profile', 'remoteCommand'] as const
@@ -32,6 +32,7 @@ const canSave = computed(() => !!form.value?.target.trim() && !saving.value)
 function edit(runtime: RuntimeInfo | null) {
   const connection = runtime?.connection
   form.value = {
+    alternates: connection?.instanceId && !connection.environment ? (connection.alternateTargets ?? []).join('\n') : undefined,
     id: runtime?.id ?? null,
     name: connection?.name ?? '',
     target: connection?.target ?? '',
@@ -45,7 +46,9 @@ function edit(runtime: RuntimeInfo | null) {
 async function submit() {
   if (!form.value || !canSave.value) return
   const { id, target, ...optional } = form.value
-  const input = { target: target.trim() } as { target: string; name?: string; profile?: string; remoteCommand?: string }
+  const input: SshConnectionInput = { target: target.trim() }
+  const targets = optional.alternates?.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  if (targets?.length) input.alternateTargets = targets
   for (const key of ['name', 'profile', 'remoteCommand'] as const) if (optional[key].trim()) input[key] = optional[key].trim()
   formError.value = null
   try {
@@ -105,6 +108,7 @@ const dotClass = (runtime: RuntimeInfo) =>
           </button>
           <p class="mt-0.5 text-xs text-muted-foreground" role="status">
             {{ stateLabel(runtime) }}<template v-if="runtime.runtime"> · {{ t('settings.runtime.details', { owner: runtime.runtime.owner, host: runtime.runtime.host, profile: runtime.runtime.profile, version: runtime.runtime.version }) }}</template>
+            <template v-if="runtime.activeTarget && runtime.connection?.alternateTargets?.length"> · SSH · {{ runtime.activeTarget }}</template>
           </p>
           <p v-if="runtime.failure" class="mt-1 text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(runtime.failure) }}</p>
           <p v-if="runtime.error && runtime.state !== 'connected'" class="mt-1 break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ runtime.error }}</p>
@@ -148,6 +152,12 @@ const dotClass = (runtime: RuntimeInfo) =>
           />
         </template>
       </div>
+      <label v-if="form.alternates !== undefined" class="block space-y-1 text-xs">
+        <span class="font-medium">{{ t('settings.runtime.alternateTargets') }}</span>
+        <textarea v-model="form.alternates" rows="2" spellcheck="false" autocomplete="off" data-testid="runtime-alternates"
+          class="block w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm" />
+        <span class="block text-muted-foreground">{{ t('settings.runtime.alternateHint') }}</span>
+      </label>
       <p v-if="formError" class="text-xs text-destructive" role="alert" data-testid="runtime-form-error">{{ formError }}</p>
       <div class="flex items-center gap-2">
         <Button type="submit" size="sm" :disabled="!canSave" data-testid="runtime-save">{{ form.id ? t('common.action.save') : t('settings.runtime.connect') }}</Button>

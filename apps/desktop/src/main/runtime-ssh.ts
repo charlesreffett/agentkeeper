@@ -7,6 +7,7 @@ import {
   type LoggedEvent,
   type RuntimeConnectionState,
 } from '@agentkeeper/runtime'
+import { isRuntimeInstanceId } from './runtime/instance-id'
 import { environmentsDir, environmentSshOptions } from './environments/ssh'
 import { runtimePaths } from './runtime/environment'
 import type { SshConnectionInput } from '../shared/ipc-contract'
@@ -15,7 +16,7 @@ import type { HostStatus, RuntimeSnapshot } from '../shared/runtime-protocol'
 export type SshConnection = SshConnectionInput
 
 export interface SshRuntimeOptions {
-  connection: SshConnection
+  connection: SshConnection & { instanceId?: string }
   capabilities: string[]
   topics: string[]
   onEvent: (event: LoggedEvent) => void
@@ -82,6 +83,8 @@ export class SshRuntime {
   readonly client: RuntimeClient
   private connectedOnce = false
   /** While start() waits, its caller reports the outcome. */
+  activeTarget?: string
+  private nextTarget = 0
   private starting = true
   private ready: BridgeReady | null = null
   private lastError: string | null = null
@@ -89,14 +92,28 @@ export class SshRuntime {
   private refusals = 0
 
   constructor(private readonly options: SshRuntimeOptions) {
+    const { connection } = options
+    let expected = connection.instanceId
+    const targets = [connection.target]
+    if (expected && !connection.environment && connection.alternateTargets) targets.push(...connection.alternateTargets)
     this.client = new RuntimeClient({
+      validateHello: ({ instance }) => {
+        if (expected && instance?.instanceId !== expected) {
+          throw new RuntimePermanentError(`Unexpected runtime identity at ${this.activeTarget}`, 'identity-changed') // i18n-ignore: SSH diagnosis
+        }
+        if (isRuntimeInstanceId(instance?.instanceId)) expected = instance.instanceId
+      },
       dial: async () => {
+        // One route per retry so each has its own timeout and cancellation.
+        const target = targets[this.nextTarget]!
+        this.nextTarget = (this.nextTarget + 1) % targets.length
         const dialed = await dialStdioBridge({
           command: options.sshCommand ?? 'ssh',
-          args: sshArgs(options.connection),
+          args: sshArgs({ ...connection, target }),
           timeoutMs: 60_000,
           onStderr: (line) => console.warn(`[runtime-ssh] ${line}`),
         }).catch((error: unknown) => { throw this.classify(error) })
+        this.activeTarget = target
         this.ready = dialed.ready
         return dialed
       },
@@ -140,6 +157,7 @@ export class SshRuntime {
   }
 
   retry(): void {
+    this.nextTarget = 0
     this.failedDials = 0
     this.refusals = 0
     this.client.reconnectNow()
@@ -163,6 +181,7 @@ export class SshRuntime {
   private onState(state: RuntimeConnectionState, error?: Error): void {
     if (error) this.lastError = error.message
     if (state === 'connected') {
+      this.nextTarget = 0
       this.lastError = null
       this.connectedOnce = true
       this.failedDials = 0

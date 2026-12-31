@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeFailureKind, SavedRuntimeConnection } from '../shared/ipc-contract'
 import { RUNTIME_METHOD_CONTRACT } from '../shared/runtime-contract'
 import type { RuntimeStatus } from '../shared/runtime-protocol'
+import { normalizeRuntimeConnections, normalizeSshConnection } from './settings-normalize'
 import { callRuntime } from './runtime-link'
 import { RuntimeConnections, type HostCallbacks, type RuntimeHost } from './runtime-connections'
 
@@ -33,8 +34,8 @@ class FakeHost {
     this.settle()
   }
 
-  connect(instance = this.runtimeId, pid = 1, methods: readonly string[] | undefined = RUNTIME_METHOD_CONTRACT): void {
-    this.client.server = { version: '1', pid, protocol: 1, methods, instance: { owner: 'me', host: instance, profile: 'default', dataDir: '/data' } }
+  connect(instance = this.runtimeId, pid = 1, methods: readonly string[] | undefined = RUNTIME_METHOD_CONTRACT, instanceId?: string): void {
+    this.client.server = { version: '1', pid, protocol: 1, methods, instance: { instanceId, owner: 'me', host: instance, profile: 'default', dataDir: '/data' } }
     this.client.state = 'connected'
     if (!this.starting) this.callbacks.onStatus({ state: 'connected' })
     this.settle()
@@ -305,4 +306,33 @@ it('shows what quitting does to the local runtime, and passes the setting on', a
   expect(runtimes.list()[0]!.background).toEqual({ managed: true, keepRunning: true, startedAt: 5 })
   expect(runtimes.list()[1]!.background).toBeUndefined()
   expect(await runtimes.localWork()).toEqual({ sessions: 1, tasks: 0 })
+})
+
+describe('runtime identity', () => {
+  const instanceId = '116d3963-13f4-42e3-b543-f5c71f6303da'
+
+  it('learns the ID without changing references and detects an offline alias after restart', async () => {
+    const { runtimes, hosts, store } = setup([saved(A, 'primary')])
+    runtimes.startSaved()
+    hosts.get(A)!.connect('old-host', 5, undefined, instanceId)
+    await settle()
+    expect(store.value[0]).toMatchObject({ id: A, instanceId })
+    await runtimes.setEnabled(A, false)
+    await runtimes.update(A, { target: 'primary', alternateTargets: ['backup', ' backup ', 'primary'] })
+    expect(normalizeRuntimeConnections(store.value)).toEqual([{ ...saved(A, 'primary', false), instanceId, alternateTargets: ['backup'] }])
+    expect(() => runtimes.add({ target: 'backup' })).toThrow('same as')
+    const other = setup([...store.value, saved(B, 'alias')])
+    other.runtimes.startSaved()
+    other.hosts.get(B)!.connect('new-host', 99, undefined, instanceId)
+    await settle()
+    expect(other.runtimes.stateOf(B)).toBe('failed')
+    expect(other.store.value[1]?.instanceId).toBeUndefined()
+  })
+
+  it('never trusts editor-supplied IDs or unverified backup targets', () => {
+    expect(normalizeSshConnection({ target: 'a', instanceId })).toEqual({ target: 'a' })
+    expect(normalizeSshConnection({ target: 'a', alternateTargets: ['-oBad'] })).toBeNull()
+    expect(normalizeRuntimeConnections([{ ...saved(A, 'a'), alternateTargets: ['b'] }])).toEqual([saved(A, 'a')])
+    expect(() => setup().runtimes.add({ target: 'a', alternateTargets: ['b'] })).toThrow('invalid')
+  })
 })

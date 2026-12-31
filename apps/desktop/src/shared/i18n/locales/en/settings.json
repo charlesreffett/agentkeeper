@@ -821,6 +821,8 @@
     "title": "Runtimes",
     "description": "Each runtime manages sessions for one account and profile. Connect over SSH to use another runtime on this computer, in a VM or container, or on a server.",
     "target": "SSH destination",
+    "alternateTargets": "Backup SSH targets",
+    "alternateHint": "Enter one target per line. If the primary target is unreachable, retries use these in order with the same profile and command.",
     "targetPlaceholder": "alice{'@'}server, or a Host from ~/.ssh/config",
     "profile": "Profile",
     "profilePlaceholder": "default",
@@ -851,6 +853,7 @@
     "retry": "Retry now",
     "failures": {
       "auth": "The server refused your SSH login. Load your key into the SSH agent or check the user name, then retry.",
+      "identityChanged": "The server did not confirm the saved runtime ID. Check the SSH target and profile. Add a different runtime separately.",
       "hostKey": "The server’s SSH host key is not trusted. Connect once in a terminal to check and accept it, then retry.",
       "notInstalled": "agentkeeperd was not found on the server. Install it, or edit this server and enter its full path, then retry.",
       "environmentStopped": "The environment stopped answering. It may be suspended or destroyed. Resume it, then retry, or connect to it again from Environments.",

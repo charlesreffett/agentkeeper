@@ -1146,6 +1146,7 @@ export interface McpServerEntry {
 
 /** How to reach a runtime over SSH: `ssh -T <target> agentkeeperd connect --stdio`. */
 export interface SshConnectionInput {
+  alternateTargets?: string[]
   target: string
   profile?: string
   remoteCommand?: string
@@ -1156,6 +1157,8 @@ export interface SshConnectionInput {
 }
 
 export interface SavedRuntimeConnection extends SshConnectionInput {
+  /** Learned from an authenticated runtime. Never supplied by a route editor. */
+  instanceId?: string
   id: RuntimeId
   /** False keeps the connection saved without connecting. */
   enabled: boolean
@@ -1947,7 +1950,7 @@ export interface ApprovalsChangedEvent {
 export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | 'resynced' | 'failed'
 
 /** Why the app stopped retrying: someone has to act before trying again helps. */
-export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
+export type RuntimeFailureKind = 'identity-changed' | 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
 
 /** Pushed to the renderer when the connection to the runtime changes. */
 export interface RuntimeStatus {
@@ -1979,6 +1982,7 @@ export type RuntimeInfoState = 'connecting' | 'connected' | 'reconnecting' | 're
 
 /** One connection of this desktop, for the UI. */
 export interface RuntimeInfo {
+  activeTarget?: string
   id: RuntimeId
   kind: 'local' | 'ssh'
   /** The machine label: `This computer`, the connection's name, or `alice@host (work)`. */
@@ -1991,6 +1995,7 @@ export interface RuntimeInfo {
   /** Set for saved connections. */
   connection?: SavedRuntimeConnection
   runtime?: {
+    instanceId?: string
     owner: string
     host: string
     profile: string

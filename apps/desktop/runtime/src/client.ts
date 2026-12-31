@@ -31,7 +31,7 @@ export class RuntimeIdentityError extends Error {
   override name = 'RuntimeIdentityError'
 }
 
-export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
+export type RuntimeFailureKind = 'identity-changed' | 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
 
 /** Trying again without a change on either side gives the same result, so the client stops and waits for reconnectNow(). */
 export class RuntimePermanentError extends Error {
@@ -82,6 +82,8 @@ export interface RuntimeClientOptions {
   onEvent: (event: LoggedEvent) => void
   /** The client fell too far behind to replay and must reload its state. */
   onSnapshot: (snapshot: unknown, seq: number) => void
+  /** Reject a different runtime before subscribing or replaying events. */
+  validateHello?: (hello: ServerHello) => void
   onStateChange?: (state: RuntimeConnectionState, detail?: { error?: Error; hello?: ServerHello }) => void
   backoff?: { initialMs: number; maxMs: number }
   /** An attempt that has neither connected nor failed by then is abandoned and retried. */
@@ -383,6 +385,8 @@ export class RuntimeClient {
     const hello = await peer.request(RUNTIME_METHODS.hello, {
       ...(proof ? { proof } : {}), protocol: PROTOCOL_VERSION, client: this.options.client,
     } satisfies ClientHello, { timeoutMs: 10_000 }) as ServerHello
+    if (attempt.ended) return
+    this.options.validateHello?.(hello)
     const subscribed = await peer.request(RUNTIME_METHODS.subscribe, { topics: this.options.topics, since: this.seq }, { timeoutMs: 30_000 }) as SubscribeResult
     if (attempt.ended) return
     if (subscribed.status === 'snapshot-required') {

@@ -3,6 +3,7 @@ import { t } from '@/i18n'
 
 export function runtimeFailureText(kind: RuntimeFailureKind): string {
   switch (kind) {
+    case 'identity-changed': return t('settings.runtime.failures.identityChanged')
     case 'auth': return t('settings.runtime.failures.auth')
     case 'host-key': return t('settings.runtime.failures.hostKey')
     case 'not-installed': return t('settings.runtime.failures.notInstalled')

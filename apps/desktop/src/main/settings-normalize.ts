@@ -3,6 +3,7 @@ import { normalizeShortcuts } from '../shared/shortcuts'
 import { normalizeVoice } from '../shared/voice-settings'
 import { normalizeBrowserSettings, DEFAULT_BROWSER_SETTINGS } from '../shared/browser'
 import { ENVIRONMENT_ID } from '../shared/environments'
+import { isRuntimeInstanceId } from './runtime/instance-id'
 import { isEffortId, type AppSettings, type SavedRuntimeConnection, type SshConnectionInput } from '../shared/ipc-contract'
 import { isRuntimeId, LOCAL_RUNTIME_ID } from '../shared/runtime-identity'
 import { normalizeMutes } from '../shared/notifications'
@@ -74,6 +75,15 @@ export function normalizeSshConnection(value: unknown): SshConnectionInput | nul
   const raw = value as Partial<SshConnectionInput> | null | undefined
   if (typeof raw?.target !== 'string' || !SSH_TARGET.test(raw.target.trim())) return null
   const out: SshConnectionInput = { target: raw.target.trim() }
+  if (raw.alternateTargets !== undefined) {
+    if (raw.environment !== undefined || !Array.isArray(raw.alternateTargets)) return null
+    const targets = new Set<string>()
+    for (const target of raw.alternateTargets) {
+      if (typeof target !== 'string' || !SSH_TARGET.test(target.trim())) return null
+      if (target.trim() !== out.target) targets.add(target.trim())
+    }
+    if (targets.size) out.alternateTargets = [...targets]
+  }
   if (typeof raw.profile === 'string' && PROFILE.test(raw.profile)) out.profile = raw.profile
   if (typeof raw.remoteCommand === 'string' && /^[A-Za-z0-9._/~-]{1,512}$/.test(raw.remoteCommand.trim())) out.remoteCommand = raw.remoteCommand.trim()
   if (typeof raw.name === 'string' && raw.name.trim()) out.name = raw.name.trim().slice(0, 60)
@@ -110,10 +120,12 @@ export function normalizeRuntimeConnections(value: unknown, legacy?: unknown): S
   return value.flatMap((entry: Partial<SavedRuntimeConnection> | null) => {
     const connection = normalizeSshConnection(entry)
     if (!connection || !isRuntimeId(entry?.id) || entry.id === LOCAL_RUNTIME_ID || seen.has(entry.id)) return []
+    if (entry.instanceId !== undefined && !isRuntimeInstanceId(entry.instanceId)) return []
+    if (!entry.instanceId) delete connection.alternateTargets
     seen.add(entry.id)
     const enabled = entry.enabled !== false
     const paused = !enabled && connection.environment && (entry.paused === 'stopping' || entry.paused === 'suspended') ? entry.paused : undefined
-    return [{ id: entry.id, ...connection, enabled, ...(paused ? { paused } : {}) }]
+    return [{ id: entry.id, ...connection, ...(entry.instanceId ? { instanceId: entry.instanceId } : {}), enabled, ...(paused ? { paused } : {}) }]
   })
 }
 

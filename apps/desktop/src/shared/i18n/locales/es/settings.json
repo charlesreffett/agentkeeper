@@ -821,6 +821,8 @@
     "title": "Entornos de ejecución",
     "description": "Este ordenador y los servidores que añadas funcionan a la vez. A un servidor se accede por SSH y funciona con la cuenta con la que inicias sesión, con sus archivos, su identidad de git y sus inicios de sesión.",
     "target": "Destino SSH",
+    "alternateTargets": "Destinos SSH alternativos",
+    "alternateHint": "Escribe un destino por línea. Si el principal no responde, se probarán en orden con el mismo perfil y comando.",
     "targetPlaceholder": "alice{'@'}servidor, o un Host de ~/.ssh/config",
     "profile": "Perfil",
     "profilePlaceholder": "default",
@@ -851,6 +853,7 @@
     "retry": "Reintentar ahora",
     "failures": {
       "auth": "El servidor rechazó tu inicio de sesión SSH. Carga tu clave en el agente SSH o revisa el nombre de usuario y vuelve a intentarlo.",
+      "identityChanged": "El servidor no confirmó el ID del entorno de ejecución guardado. Comprueba el destino SSH y el perfil. Añade otros entornos por separado.",
       "hostKey": "La clave de host SSH del servidor no es de confianza. Conéctate una vez desde una terminal para comprobarla y aceptarla, y vuelve a intentarlo.",
       "notInstalled": "No se encontró agentkeeperd en el servidor. Instálalo, o edita este servidor y escribe su ruta completa, y vuelve a intentarlo.",
       "environmentStopped": "El entorno dejó de responder. Puede estar suspendido o destruido. Reanúdalo y vuelve a intentarlo, o conéctate de nuevo desde Entornos.",
