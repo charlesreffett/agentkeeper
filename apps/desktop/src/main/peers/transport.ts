@@ -19,6 +19,7 @@ export const grant = z.strictObject({
   source: fingerprint,
   destination: fingerprint,
   projects: z.array(project).max(128),
+  policy: z.strictObject({ shared: z.boolean(), delegate: z.boolean() }).optional(),
   operations: z.union([z.tuple(basic), z.tuple([...basic, z.literal('assignment')])]),
 }).refine(value => value.operations.length === operations.length || value.projects.length > 0)
 

@@ -6,6 +6,8 @@ import { ipcErrorMessage } from '@/lib/ipcError'
 function usePeer(runtimeId: Ref<RuntimeId>) {
   const state = ref<PeerState>()
   const error = ref('')
+  const shared = ref(false)
+  const delegate = ref(false)
   const endpoint = ref('')
   const projectIds = ref<string[]>([])
   const allProjects = ref(true)
@@ -22,6 +24,7 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
     error.value = ''
     endpoint.value = ''
     if (previousId !== id) {
+      shared.value = delegate.value = false
       projectIds.value = []
       allProjects.value = true
     }
@@ -42,13 +45,14 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
       peerId: peer.identity.peerId,
       endpoint: grant ? endpoint.value.trim() : peer.endpoint,
       ...(grant ? { execution: true } : {}),
+      ...(grant && peer.workerPolicy ? { policy: { shared: shared.value, delegate: delegate.value } } : {}),
       projectIds: grant ? [...scope.value] : [],
     }
   }
 
   const validScope = computed(() => scope.value.length > 0 && scope.value.length <= 128)
   const ready = computed(() => !!endpoint.value.trim() && validScope.value)
-  return { state, error, endpoint, projectIds, allProjects, validScope, ready, target, reload: () => refresh.value++ }
+  return { state, error, shared, delegate, endpoint, projectIds, allProjects, validScope, ready, target, reload: () => refresh.value++ }
 }
 
 export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<RuntimeId>) {
@@ -85,6 +89,21 @@ export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<Runti
     source.endpoint.value = source.state.value?.endpoint ?? ''
   }, { flush: 'sync' })
 
+  // Prefer an address on a network both peers report. Never switch the
+  // interface of a live listener or overwrite a manually edited address.
+  watch([source.state, destination.state, reverse], () => {
+    for (const [local, remote] of [[destination, source], [source, destination]] as const) {
+      const state = local.state.value
+      if (!state || state.listening || local.endpoint.value !== state.endpoint || (local === source && !reverse.value)) continue
+      const address = state.addresses?.find(ip => /^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(ip) &&
+        remote.state.value?.addresses?.some(other => other.startsWith(ip.slice(0, ip.lastIndexOf('.') + 1))))
+      if (address) {
+        const url = new URL(state.endpoint)
+        url.hostname = address
+        local.endpoint.value = url.origin
+      }
+    }
+  })
   const enabled = computed(() => source.state.value?.executionEnabled === true &&
     destination.state.value?.executionEnabled === true)
   const samePeer = computed(() => !!source.state.value && source.state.value.identity.peerId === destination.state.value?.identity.peerId)

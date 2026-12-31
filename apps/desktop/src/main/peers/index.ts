@@ -25,6 +25,7 @@ function engine(): Promise<PeerEngine> {
     current = PeerEngine.open({
       dir: directory(),
       host: { owner, host, profile },
+      addresses: lanInterfaces().map(item => item.address),
       suggestedEndpoint: `https://${address}:48736`,
       projects: () => recentProjectsStore.list().map(project => ({
         id: createHash('sha256').update(project.path).digest('hex'),

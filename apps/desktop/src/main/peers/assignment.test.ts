@@ -147,3 +147,29 @@ it('moves commits only with an execution grant, inside its project scope', async
   await expect(a.exchangeGit(linkId, offer)).rejects.toThrow(/revoked/)
   expect(handleGit).toHaveBeenCalledTimes(1)
 })
+
+it('enforces worktree and onward delegation restrictions on the receiving runtime', async () => {
+  const { a, b, source, destination, dispatch, handleRemote } = await setup()
+  const policy = { shared: false, delegate: false }
+  const { invitation } = await b.request({ kind: 'invite', source, destinationId: destination.peerId,
+    endpoint: 'https://example.com:4433', projectIds: [project.id], execution: true, policy })
+  const accept = { kind: 'accept', sourceId: source.peerId, destination, invitation: invitation!, execution: true } as const
+  await expect(a.request(accept)).rejects.toThrow()
+  const id = (await a.request({ ...accept, policy })).state.links[0]!.id
+  await expect(a.exchangeRemote(id, { kind: 'dispatch', dispatch })).rejects.toThrow()
+  dispatch.isolation = 'worktree'
+  await expect(a.exchangeRemote(id, { kind: 'dispatch', dispatch: { ...dispatch, allowDelegation: true } })).rejects.toThrow()
+  expect(handleRemote).not.toHaveBeenCalled()
+  await a.exchangeRemote(id, { kind: 'dispatch', dispatch })
+  expect(handleRemote).toHaveBeenCalledOnce()
+})
+
+it('expires idle grants even when background discovery succeeds', async () => {
+  const { a, b, pair } = await setup()
+  const time = Date.now()
+  await pair()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(time + 29 * 86400000)
+  await a.remoteTargets()
+  clock.mockReturnValue(time + 31 * 86400000)
+  for (const peer of [a, b]) expect((await peer.request({ kind: 'list' })).state.links[0]?.status).toBe('revoked')
+})

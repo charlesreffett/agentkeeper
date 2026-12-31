@@ -1,6 +1,7 @@
-import type { PeerIdentity, PeerProject, PeerCapabilities } from './machine-links'
+import type { WorkerPolicy, PeerIdentity, PeerProject, PeerCapabilities } from './machine-links'
 
 export interface RemoteTarget extends PeerCapabilities {
+  policy?: WorkerPolicy
   linkId: string
   peer: PeerIdentity
   sourceId: string // local peer ID

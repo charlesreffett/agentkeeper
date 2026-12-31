@@ -93,6 +93,11 @@ function remove(link: PeerLink) {
                   </div>
                   <p v-if="!grant.validScope" role="status">{{ t('settings.machineLinks.projectLimit') }}</p>
                 </fieldset>
+                <template v-if="grant.state.workerPolicy">
+                  <label class="flex items-center gap-2"><input v-model="grant.shared" type="checkbox" />{{ t('settings.machineLinks.shared') }}</label>
+                  <label class="flex items-center gap-2"><input v-model="grant.delegate" type="checkbox" />{{ t('settings.machineLinks.delegate') }}</label>
+                  <p class="text-muted-foreground">{{ t('settings.machineLinks.idle') }}</p>
+                </template>
                 <details class="text-muted-foreground">
                   <summary class="cursor-pointer break-all">{{ t('settings.machineLinks.endpoint') }} · {{ grant.endpoint }}</summary>
                   <input v-model="grant.endpoint" :aria-label="t('settings.machineLinks.endpoint')" :readonly="grant.state.listening" type="url" spellcheck="false" class="mt-2 w-full rounded-md border border-input bg-background px-2 py-1.5 font-mono text-foreground" />
@@ -115,6 +120,10 @@ function remove(link: PeerLink) {
       <ul v-else class="divide-y rounded-lg border">
         <li v-for="link in links.source.state.links" :key="link.id" class="space-y-2 break-words px-4 py-3">
           <p class="font-medium">{{ t(`settings.machineLinks.${link.direction}`) }} · {{ identity(link.peer) }}</p>
+          <p v-if="link.policy" class="text-muted-foreground">
+            {{ link.policy.shared ? t('settings.machineLinks.shared') : t('settings.machineLinks.isolated') }}
+            <template v-if="link.policy.delegate"> · {{ t('settings.machineLinks.delegate') }}</template>
+          </p>
           <p>{{ link.execution ? t('settings.machineLinks.execution') : t('settings.machineLinks.discovery') }}</p>
           <p role="status">
             {{ t(`settings.machineLinks.${link.status}`) }} · {{ link.lastContactAt ? t('settings.machineLinks.last', { when: formatters.relative(link.lastContactAt) }) : t('settings.machineLinks.never') }}

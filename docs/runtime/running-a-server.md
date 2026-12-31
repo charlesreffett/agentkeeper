@@ -205,12 +205,21 @@ permissions cannot run workers. Remove them before enabling delegation.
    runtime needs at least one project. New projects are excluded until you
    remove access and enable delegation again. Enable the reverse direction
    only if both runtimes should be able to assign work to each other.
-4. Review each account and HTTPS address. Expand the address to change it.
+4. On updated runtimes, workers use separate worktrees by default. You can
+   also allow shared checkouts and authorize a further hop independently.
+   These are orchestration controls. They do not sandbox the worker.
+5. Review each account and HTTPS address. Expand the address to change it.
    The source needs to reach the destination directly. Each listening profile
    needs its own port on the same address (default 48736).
-5. Choose **Enable Delegation** only if you trust the source with full access
+   Setup prefers an interface with a matching IPv4 prefix and tries up to
+   15 subsequent ports if the default is busy on a new listener.
+6. Choose **Enable Delegation** only if you trust the source with full access
    to the destination account. Project selection does not restrict file or
    credential access. Use **Test connection** to update the status.
+
+Grants expire after 30 days without worker or Git activity. Automatic
+discovery does not keep an unused grant alive. Set up delegation again
+to restore access.
 
 Both runtimes must be running. Closing the desktop is fine when the runtimes
 [keep running](keep-running.md). Removing a desktop connection leaves permissions

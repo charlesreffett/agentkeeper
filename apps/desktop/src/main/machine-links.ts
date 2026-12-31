@@ -8,7 +8,8 @@ import { t } from './translate'
 
 const id = z.string().min(1)
 const runtimeId = z.string().refine(isRuntimeId)
-const target = z.strictObject({ runtimeId, peerId: id, endpoint: z.string(), projectIds: z.array(id), execution: z.boolean().optional() })
+const policy = z.strictObject({ shared: z.boolean(), delegate: z.boolean() }).optional()
+const target = z.strictObject({ policy, runtimeId, peerId: id, endpoint: z.string(), projectIds: z.array(id), execution: z.boolean().optional() })
 const requestSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list'), runtimeId }),
   z.strictObject({ kind: z.enum(['test', 'forget', 'revoke']), runtimeId, linkId: id }),
@@ -20,9 +21,9 @@ const identity = z.object({ peerId: id, owner: z.string(), host: z.string(), pro
 const projects = z.array(z.object({ id, name: z.string() }))
 const publicResponse = z.object({
   state: z.object({
-    identity, projects, endpoint: z.string(), listening: z.boolean(), executionEnabled: z.boolean().optional(),
+    identity, projects, workerPolicy: z.boolean().optional(), addresses: z.array(z.string()).optional(), endpoint: z.string(), listening: z.boolean(), executionEnabled: z.boolean().optional(),
     links: z.array(z.object({
-      id, peer: identity, projects, execution: z.boolean().optional(), lastContactAt: z.number().nullable(),
+      id, peer: identity, projects, policy, execution: z.boolean().optional(), lastContactAt: z.number().nullable(),
       direction: z.enum(['inbound', 'outbound']),
       status: z.enum(['online', 'offline', 'incompatible', 'revoked', 'pending']),
     })),
@@ -43,7 +44,7 @@ async function ownerCall(runtimeId: RuntimeId, request: PeerRequest): Promise<un
 async function inspect(target: LinkTarget, requireSupport: boolean): Promise<PeerIdentity> {
   const { state } = publicResponse.parse(await ownerCall(target.runtimeId, { kind: 'list' }))
   if (state.identity.peerId !== target.peerId) throw new Error(t('errors.machineLinks.changed'))
-  if ((requireSupport && state.executionEnabled === undefined) ||
+  if ((target.policy && !state.workerPolicy) || (requireSupport && state.executionEnabled === undefined) ||
       (target.execution && (!state.executionEnabled || !target.projectIds.length))) {
     throw new Error(t('errors.machineLinks.incompatible'))
   }
@@ -52,7 +53,7 @@ async function inspect(target: LinkTarget, requireSupport: boolean): Promise<Pee
 
 async function pair(source: LinkTarget, from: PeerIdentity, destination: LinkTarget, to: PeerIdentity): Promise<MachineLinkResponse> {
   let inviting = true
-  const access = destination.execution ? { execution: true } : {}
+  const access = destination.execution ? { execution: true, ...(destination.policy && { policy: destination.policy }) } : {}
   try {
     const { state, invitation } = offer.parse(await ownerCall(destination.runtimeId, {
       kind: 'invite', source: from, destinationId: to.peerId,

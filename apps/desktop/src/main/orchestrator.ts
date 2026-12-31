@@ -1269,6 +1269,10 @@ async function dispatchLinked(
   const inbound = inboundAssignment(parent.localId)
   const route = [...(inbound?.route ?? []), target.sourceId]
   const allowDelegation = previous?.dispatch.allowDelegation ?? request.allowDelegation ?? false
+  if (target.policy && ((!target.policy.delegate && allowDelegation) ||
+      (!target.policy.shared && (previous?.dispatch.isolation ?? request.isolation) === 'shared'))) {
+    throw new Error('The destination grant does not allow this isolation or delegation choice.') // i18n-ignore: MCP result
+  }
   if (allowDelegation && route.length >= 2) throw new Error('Delegation depth exceeded.') // i18n-ignore: MCP result
   const harnessId = previous?.dispatch.harnessId ?? request.harnessId ?? parent.harnessId ?? getHarness().id
   const model = previous?.dispatch.model ?? request.model
