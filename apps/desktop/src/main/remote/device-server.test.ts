@@ -381,3 +381,30 @@ describe('revoking', () => {
     expect(JSON.stringify(listAudit(1000))).not.toContain(split(code).secret)
   })
 })
+
+it('pairs a desktop and reconnects through the restricted admin API over WSS', async () => {
+  const { configureRemoteHost } = await import('./host')
+  const { parseDesktopLink, pairDesktop, dialNetwork } = await import('../runtime-network')
+  const { RuntimeClient } = await import('@agentkeeper/runtime')
+  const instanceId = '116d3963-13f4-42e3-b543-f5c71f6303da'
+  configureRemoteHost({ instanceId, host: 'test', owner: 'alice', profile: 'default', plainHttpAllowed: false })
+  const url = `https://127.0.0.1:${listener.port}`
+  const link = `agentkeeper://pair?v=2&url=${url}&fp=${fingerprint}&tls=pinned&as=alice@test&scopes=read,control,admin&access=full&code=${admin()}`
+  expect(() => parseDesktopLink(link.replace('https:', 'http:'))).toThrow()
+  expect(() => parseDesktopLink(link + '&access=full')).toThrow()
+  const credential = await pairDesktop(parseDesktopLink(link))
+  expect(credential.instanceId).toBe(instanceId)
+  setDeviceRuntimeHandlers(new Map([['projects:list', () => ['p']]]))
+  const client = new RuntimeClient({
+    client: { name: 'desktop', capabilities: [] }, topics: ['*'], onEvent() {}, onSnapshot() {},
+    dial: () => dialNetwork(url, credential),
+  })
+  try {
+    await client.start()
+    expect(client.server?.instance?.instanceId).toBe(instanceId)
+    expect(await client.call('projects:list')).toEqual(['p'])
+    await expect(client.call(PEER_REQUEST_METHOD)).rejects.toThrow('Method not found')
+    devices.revokeDevice(credential.deviceId)
+    await expect(dialNetwork(url, credential)).rejects.toThrow()
+  } finally { client.stop() }
+})

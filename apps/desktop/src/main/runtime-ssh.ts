@@ -7,15 +7,18 @@ import {
   type LoggedEvent,
   type RuntimeConnectionState,
 } from '@agentkeeper/runtime'
+import { dialNetwork } from './runtime-network'
 import { isRuntimeInstanceId } from './runtime/instance-id'
 import { environmentsDir, environmentSshOptions } from './environments/ssh'
-import { runtimePaths } from './runtime/environment'
+import { managedCommand } from './runtime-install'
+import { runtimeInfo, runtimePaths } from './runtime/environment'
 import type { SshConnectionInput } from '../shared/ipc-contract'
 import type { HostStatus, RuntimeSnapshot } from '../shared/runtime-protocol'
 
 export type SshConnection = SshConnectionInput
 
 export interface SshRuntimeOptions {
+  networkKey?: (id: string) => import('./runtime-network').NetworkCredential
   connection: SshConnection & { instanceId?: string }
   capabilities: string[]
   topics: string[]
@@ -46,10 +49,12 @@ export function sshArgs(connection: SshConnection, environmentsRoot?: string): s
     ...(environment ? environmentSshOptions(environmentsRoot ?? environmentsDir(runtimePaths().userData), environment.id, environment.identity) : []),
     '--',
     connection.target,
-    connection.remoteCommand || 'agentkeeperd',
+    ...(connection.managedInstall && !environment && !connection.remoteCommand
+      ? [managedCommand(runtimeInfo().version, connection.profile)]
+      : [connection.remoteCommand || 'agentkeeperd',
     'connect',
     '--stdio',
-    ...(connection.profile ? ['--profile', connection.profile] : []),
+    ...(connection.profile ? ['--profile', connection.profile] : [])]),
   ]
 }
 
@@ -107,10 +112,17 @@ export class SshRuntime {
         // One route per retry so each has its own timeout and cancellation.
         const target = targets[this.nextTarget]!
         this.nextTarget = (this.nextTarget + 1) % targets.length
+        if (target.startsWith('https://')) {
+          if (!expected || !options.networkKey) throw new RuntimePermanentError('Pair this desktop first.', 'auth') // i18n-ignore: protocol
+          const dialed = await dialNetwork(target, options.networkKey(expected))
+          this.activeTarget = target
+          this.ready = null
+          return dialed
+        }
         const dialed = await dialStdioBridge({
           command: options.sshCommand ?? 'ssh',
           args: sshArgs({ ...connection, target }),
-          timeoutMs: 60_000,
+          timeoutMs: connection.managedInstall ? 220_000 : 60_000,
           onStderr: (line) => console.warn(`[runtime-ssh] ${line}`),
         }).catch((error: unknown) => { throw this.classify(error) })
         this.activeTarget = target
@@ -124,6 +136,7 @@ export class SshRuntime {
       onStateChange: (state, detail) => this.onState(state, detail?.error),
       // A remote host that is down stays down for a while; don't hammer it.
       backoff: options.backoff ?? { initialMs: 500, maxMs: 30_000 },
+      attemptTimeoutMs: connection.managedInstall ? 230_000 : 90_000,
       waitForConnectionMs: 30_000,
       heartbeat: { intervalMs: 30_000, timeoutMs: 30_000 },
     })

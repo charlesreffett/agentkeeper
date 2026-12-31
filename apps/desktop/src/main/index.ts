@@ -1,5 +1,7 @@
 import './electron-runtime-environment'
 import './log-capture'
+import { pairDesktop, parseDesktopLink } from './runtime-network'
+import { networkKey, checkKeyStore, storeNetworkKey, removeNetworkKey } from './network-key'
 import { allowPermission } from './renderer-security-policy'
 import { configureBackgroundMode, revealWindow } from './background-mode'
 import { systemPreferences, app, powerMonitor, BrowserWindow, dialog, ipcMain } from 'electron'
@@ -127,7 +129,7 @@ function clientCapabilities(runtimeId: RuntimeId): string[] {
 function createHost(runtimeId: RuntimeId, connection: SavedRuntimeConnection | null, callbacks: HostCallbacks): RuntimeHost {
   const options = { capabilities: clientCapabilities(runtimeId), topics: ['*'], ...callbacks }
   const host = connection
-    ? new SshRuntime({ connection, ...options })
+    ? new SshRuntime({ connection, networkKey, ...options })
     : new RuntimeSupervisor({
       script: runtimeScript,
       electronBinary: process.execPath,
@@ -217,9 +219,35 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   }
   handle(IPC_CHANNELS.machineLinksRequest, requestMachineLink)
   handle(IPC_CHANNELS.runtimesList, () => runtimes.list())
-  handle(IPC_CHANNELS.runtimesAdd, (input: SshConnectionInput) => runtimes.add(input))
-  handle(IPC_CHANNELS.runtimesUpdate, (runtimeId: RuntimeId, input: SshConnectionInput) => runtimes.update(runtimeId, input))
-  handle(IPC_CHANNELS.runtimesRemove, (runtimeId: RuntimeId) => runtimes.remove(runtimeId))
+  async function saveRuntime(input: SshConnectionInput, id?: RuntimeId) {
+    if (!input.pairingLink) return id ? runtimes.update(id, input) : runtimes.add(input)
+    const link = parseDesktopLink(input.pairingLink)
+    const existing = runtimes.list().find(item => item.id === id)?.connection
+    if (id && (!existing?.instanceId || existing.environment)) throw new Error(t('settings.runtime.invalidTarget'))
+    checkKeyStore()
+    const answer = await dialog.showMessageBox({
+      type: 'warning', message: t('settings.runtime.confirmPair', { identity: link.identity }),
+      detail: link.urls.join('\n'), buttons: [t('common.action.cancel'), t('settings.runtime.connect')], defaultId: 0, cancelId: 0,
+    })
+    if (answer.response !== 1) throw new Error(t('common.action.cancel'))
+    const credential = await pairDesktop(link, existing?.instanceId)
+    const match = runtimes.list().find(item => (item.connection?.instanceId ?? item.runtime?.instanceId) === credential.instanceId)
+    if (match && match.id !== id) throw new Error(t('settings.runtime.duplicate', { label: match.label }))
+    const targets = [...new Set([input.target, ...input.alternateTargets ?? []].filter(target => target && !target.startsWith('https://')).concat(credential.urls))]
+    const next = { ...input, pairingLink: undefined, target: targets[0]!, alternateTargets: targets.slice(1) }
+    storeNetworkKey(credential)
+    if (!id) return runtimes.add(next, credential.instanceId)
+    const updated = await runtimes.update(id, next)
+    await runtimes.reconnect(id)
+    return updated
+  }
+  handle(IPC_CHANNELS.runtimesAdd, (input: SshConnectionInput) => saveRuntime(input))
+  handle(IPC_CHANNELS.runtimesUpdate, (runtimeId: RuntimeId, input: SshConnectionInput) => saveRuntime(input, runtimeId))
+  handle(IPC_CHANNELS.runtimesRemove, async (runtimeId: RuntimeId) => {
+    const id = runtimes.list().find(item => item.id === runtimeId)?.connection?.instanceId
+    await runtimes.remove(runtimeId)
+    if (id) removeNetworkKey(id)
+  })
   handle(IPC_CHANNELS.runtimesSetEnabled, (runtimeId: RuntimeId, enabled: boolean) => setRuntimeEnabled(runtimes, runtimeId, enabled === true))
   handle(IPC_CHANNELS.runtimesReconnect, (runtimeId: RuntimeId) => retryRuntime(runtimes, runtimeId))
   handle(IPC_CHANNELS.runtimesQuitAndStop, () => quitAndStopRuntime())

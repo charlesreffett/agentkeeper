@@ -128,12 +128,12 @@ export class RuntimeConnections implements RuntimeDirectory {
     return [...this.entries.values()].filter((entry) => entry.state === 'connected').map((entry) => entry.id)
   }
 
-  add(input: SshConnectionInput): RuntimeInfo {
+  add(input: SshConnectionInput, instanceId?: string): RuntimeInfo {
     const connection = this.validate(input)
-    if (connection.alternateTargets) throw new Error(this.options.text.invalidTarget())
+    if (!instanceId && (connection.alternateTargets || connection.target.startsWith('https://'))) throw new Error(this.options.text.invalidTarget())
     this.assertNotSaved(connection)
     const id = runtimeIdFor(connection, new Set(this.entries.keys()))
-    const entry = this.newEntry(id, { id, ...connection, enabled: true })
+    const entry = this.newEntry(id, { id, ...connection, ...(instanceId ? { instanceId } : {}), enabled: true })
     this.entries.set(id, entry)
     this.save()
     void this.open(entry)
@@ -162,8 +162,8 @@ export class RuntimeConnections implements RuntimeDirectory {
 
   private async replace(entry: Entry, connection: SshConnectionInput): Promise<RuntimeInfo> {
     const previous = entry.connection!
-    if (connection.alternateTargets && !previous.instanceId) throw new Error(this.options.text.invalidTarget())
-    const moved = JSON.stringify(previous.alternateTargets) !== JSON.stringify(connection.alternateTargets)
+    if ((connection.alternateTargets || connection.target.startsWith('https://')) && !previous.instanceId) throw new Error(this.options.text.invalidTarget())
+    const moved = previous.managedInstall !== connection.managedInstall || JSON.stringify(previous.alternateTargets) !== JSON.stringify(connection.alternateTargets)
       || previous.target !== connection.target || previous.profile !== connection.profile
       || previous.remoteCommand !== connection.remoteCommand || previous.environment?.identity !== connection.environment?.identity
     entry.connection = { id: entry.id, ...connection, ...(previous.instanceId ? { instanceId: previous.instanceId } : {}), enabled: previous.enabled, ...(previous.paused ? { paused: previous.paused } : {}) }
@@ -396,10 +396,10 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private describe(entry: Entry): RuntimeInfo {
-    const outdated = entry.state === 'connected' && entry.host ? outdatedRuntime(entry.host.client, this.options.appVersion) : undefined
+    const outdated = !entry.host?.activeTarget?.startsWith('https://') && entry.state === 'connected' && entry.host ? outdatedRuntime(entry.host.client, this.options.appVersion) : undefined
     return {
       id: entry.id,
-      kind: entry.connection ? 'ssh' : 'local',
+      kind: !entry.connection ? 'local' : (entry.host?.activeTarget ?? entry.connection.target).startsWith('https://') ? 'https' : 'ssh',
       label: this.label(entry),
       state: entry.state,
       ...(entry.error ? { error: entry.error } : {}),

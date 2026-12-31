@@ -13,7 +13,7 @@ const router = useRouter()
 const route = useRoute()
 const runtimes = useRuntimesStore()
 
-const servers = computed(() => runtimes.listed.filter((runtime) => runtime.kind === 'ssh'))
+const servers = computed(() => runtimes.listed.filter((runtime) => runtime.kind !== 'local'))
 const suspended = computed(() => servers.value.filter((runtime) => runtime.connection?.paused))
 const down = computed(() => servers.value.filter((runtime) => runtime.state !== 'connected' && !runtime.connection?.paused))
 const failed = computed(() => down.value.find((runtime) => runtime.failure))

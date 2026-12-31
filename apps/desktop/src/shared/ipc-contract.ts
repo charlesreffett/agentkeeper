@@ -1146,6 +1146,8 @@ export interface McpServerEntry {
 
 /** How to reach a runtime over SSH: `ssh -T <target> agentkeeperd connect --stdio`. */
 export interface SshConnectionInput {
+  pairingLink?: string
+  managedInstall?: boolean
   alternateTargets?: string[]
   target: string
   profile?: string
@@ -1984,7 +1986,7 @@ export type RuntimeInfoState = 'connecting' | 'connected' | 'reconnecting' | 're
 export interface RuntimeInfo {
   activeTarget?: string
   id: RuntimeId
-  kind: 'local' | 'ssh'
+  kind: 'local' | 'ssh' | 'https'
   /** The machine label: `This computer`, the connection's name, or `alice@host (work)`. */
   label: string
   state: RuntimeInfoState

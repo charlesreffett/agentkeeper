@@ -186,7 +186,7 @@ async function main(): Promise<void> {
     onForwardedTraffic: services.noteUse,
     onConnectionsChanged: () => services.notifyDesktopChanged(),
   })
-  services.configureRemoteHost({ owner: instance.owner, host: instance.host, profile: instance.profile, plainHttpAllowed: config.localDesktop })
+  services.configureRemoteHost({ instanceId: instance.instanceId, owner: instance.owner, host: instance.host, profile: instance.profile, plainHttpAllowed: config.localDesktop })
   services.subscribe(services.noteUseOfEvent)
   services.subscribe((event) => { if (!services.INTERNAL_TOPICS.has(event.topic)) server.publish(event) })
   services.installClientPorts(server)

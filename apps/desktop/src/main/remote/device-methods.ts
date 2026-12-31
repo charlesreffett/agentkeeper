@@ -127,6 +127,10 @@ const CALLABLE: ReadonlySet<string> = new Set<string>([
 ])
 const SETTINGS_METHODS: ReadonlySet<string> = new Set(Object.values(RUNTIME_SETTINGS_METHODS))
 
+export function deviceRuntimeMethods(): string[] {
+  return [...runtimeHandlers.keys()].filter(method => CALLABLE.has(method))
+}
+
 async function callRuntime(params: Params, signal: AbortSignal): Promise<unknown> {
   const method = id(params, 'method')
   const handler = CALLABLE.has(method) ? runtimeHandlers.get(method) : undefined

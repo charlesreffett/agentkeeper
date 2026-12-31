@@ -2,6 +2,7 @@ import os from 'node:os'
 
 /** What the servers need to know about the runtime they run in. */
 export interface RemoteHost {
+  instanceId?: string
   owner: string
   host: string
   profile: string

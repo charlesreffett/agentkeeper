@@ -1,12 +1,12 @@
 import type http from 'node:http'
 import type { Duplex } from 'node:stream'
-import { matchesTopic, RPC_ERRORS, RpcError, RpcPeer } from '@agentkeeper/runtime'
+import { PROTOCOL_VERSION, RUNTIME_METHODS, matchesTopic, RPC_ERRORS, RpcError, RpcPeer } from '@agentkeeper/runtime'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { RemoteAuditResult } from '../../shared/ipc-contract'
 import { currentSeq, subscribe, type RuntimeEvent } from '../runtime/events'
 import { runtimeInfo } from '../runtime/environment'
 import { runAsDevice } from './caller'
-import { callDeviceMethod, eventFor } from './device-methods'
+import { deviceRuntimeMethods, callDeviceMethod, eventFor } from './device-methods'
 import { authText, DEVICE_METHODS, DEVICE_PROTOCOL, isNonce, newDeviceNonce, verifySignature } from './device-protocol'
 import { liveDevice, onDeviceRevoked, revokeDevice, touchDevice, type StoredDevice } from './devices'
 import { RemoteError } from './errors'
@@ -67,6 +67,7 @@ class DeviceConnection {
   private topics: string[] = []
   private sessions: Set<string> | null = null
   private answering = true
+  private desktop = false
   private readonly timer: ReturnType<typeof setTimeout>
 
   constructor(private readonly ws: WebSocket, socket: Duplex, readonly address: string, private readonly fingerprint: string) {
@@ -127,7 +128,7 @@ class DeviceConnection {
     const device = liveDevice(this.deviceId)
     if (!device) return this.revoke()
     const visible = eventFor(device, event)
-    if (visible) this.peer.notify(DEVICE_METHODS.event, visible)
+    if (visible) this.peer.notify(this.desktop ? RUNTIME_METHODS.event : DEVICE_METHODS.event, visible)
   }
 
   private write(frame: string): void {
@@ -203,7 +204,7 @@ class DeviceConnection {
     const { owner, host, profile } = remoteHost()
     return {
       device: { id: device.id, name: device.name, scopes: device.scopes, maxAccess: device.maxAccess },
-      runtime: { identity: `${owner}@${host}`, owner, host, profile, version: runtimeInfo().version },
+      runtime: { instanceId: remoteHost().instanceId, identity: `${owner}@${host}`, owner, host, profile, version: runtimeInfo().version },
       protocol: DEVICE_PROTOCOL,
     }
   }
@@ -213,6 +214,26 @@ class DeviceConnection {
     const device = liveDevice(this.deviceId)
     if (!device) { this.revoke(); throw new RpcError(RPC_ERRORS.unauthenticated, 'This device was revoked') } // i18n-ignore: protocol error
     if (this.peer.inFlight > MAX_IN_FLIGHT) throw new RemoteError(429, 'Too many requests at once') // i18n-ignore: wire protocol
+    // Desktop framing on the same device connection. Preserve the device
+    // allowlist, request context, redaction, auditing and revocation checks.
+    if (device.scopes.includes('admin') && method === RUNTIME_METHODS.hello) {
+      if ((params as { protocol?: unknown })?.protocol !== PROTOCOL_VERSION) throw new RpcError(RPC_ERRORS.protocolMismatch, 'Runtime protocol mismatch') // i18n-ignore: wire protocol
+      this.desktop = true
+      const { owner, host, profile, instanceId } = remoteHost()
+      return { protocol: PROTOCOL_VERSION, pid: process.pid, version: runtimeInfo().version, seq: currentSeq(),
+        instance: { owner, host, profile, instanceId, uid: null, dataDir: '', socketPath: '' }, methods: deviceRuntimeMethods() }
+    }
+    if (this.desktop && device.scopes.includes('admin')) {
+      if (method === RUNTIME_METHODS.status) return this.describe(device)
+      if (method === RUNTIME_METHODS.subscribe) {
+        this.subscribe(params)
+        return { status: 'snapshot-required', seq: currentSeq(), snapshot: {} }
+      }
+      if (Array.isArray(params)) {
+        params = { method, params }
+        method = 'runtime.call'
+      }
+    }
     if (method === 'events.subscribe') return this.subscribe(params)
     if (method === 'device.self') return this.describe(device)
     // Only its label: a request can carry prompts and secrets.

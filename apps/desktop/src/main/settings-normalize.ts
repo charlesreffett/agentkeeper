@@ -68,26 +68,33 @@ const NOTIFICATION_SOUND_VALUES: AppSettings['notificationSound'][] = ['chime', 
 
 // user@host, a Host alias, or ssh://user@host:port; never something ssh would read as an option.
 const SSH_TARGET = /^(?!-)[A-Za-z0-9._@:%/\[\]-]{1,255}$/
+function validTarget(value: string): boolean {
+  if (!value.startsWith('https://')) return !/^https?:/i.test(value) && SSH_TARGET.test(value)
+  const url = URL.parse(value)
+  return url?.origin === value
+}
 const PROFILE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
 /** Null when the target could become an ssh option or its environment is damaged; other unsafe parts are dropped. */
 export function normalizeSshConnection(value: unknown): SshConnectionInput | null {
   const raw = value as Partial<SshConnectionInput> | null | undefined
-  if (typeof raw?.target !== 'string' || !SSH_TARGET.test(raw.target.trim())) return null
+  if (typeof raw?.target !== 'string' || !validTarget(raw.target.trim())) return null
   const out: SshConnectionInput = { target: raw.target.trim() }
   if (raw.alternateTargets !== undefined) {
     if (raw.environment !== undefined || !Array.isArray(raw.alternateTargets)) return null
     const targets = new Set<string>()
     for (const target of raw.alternateTargets) {
-      if (typeof target !== 'string' || !SSH_TARGET.test(target.trim())) return null
+      if (typeof target !== 'string' || !validTarget(target.trim())) return null
       if (target.trim() !== out.target) targets.add(target.trim())
     }
     if (targets.size) out.alternateTargets = [...targets]
   }
+  if (raw.managedInstall === true && !raw.environment && !raw.remoteCommand) out.managedInstall = true
   if (typeof raw.profile === 'string' && PROFILE.test(raw.profile)) out.profile = raw.profile
   if (typeof raw.remoteCommand === 'string' && /^[A-Za-z0-9._/~-]{1,512}$/.test(raw.remoteCommand.trim())) out.remoteCommand = raw.remoteCommand.trim()
   if (typeof raw.name === 'string' && raw.name.trim()) out.name = raw.name.trim().slice(0, 60)
   if (raw.environment !== undefined) {
+    if (!SSH_TARGET.test(out.target)) return null
     const { id, identity, managedBy } = raw.environment ?? {}
     // Without its environment the target would fall back to the user's known_hosts and keys.
     if (typeof id !== 'string' || !ENVIRONMENT_ID.test(id) || (identity !== 'agentkeeper' && identity !== 'user') || !isRuntimeId(managedBy)) return null
@@ -114,13 +121,14 @@ export function normalizeRuntimeConnections(value: unknown, legacy?: unknown): S
   if (!Array.isArray(value)) {
     // Before several runtimes could be used at once there was one `runtimeConnection`.
     const previous = (legacy as { kind?: unknown } | null | undefined)?.kind === 'ssh' ? normalizeSshConnection(legacy) : null
-    return previous ? [{ id: runtimeIdFor(previous), ...previous, enabled: true }] : []
+    return previous && !previous.target.startsWith('https://') ? [{ id: runtimeIdFor(previous), ...previous, enabled: true }] : []
   }
   const seen = new Set<string>()
   return value.flatMap((entry: Partial<SavedRuntimeConnection> | null) => {
     const connection = normalizeSshConnection(entry)
     if (!connection || !isRuntimeId(entry?.id) || entry.id === LOCAL_RUNTIME_ID || seen.has(entry.id)) return []
     if (entry.instanceId !== undefined && !isRuntimeInstanceId(entry.instanceId)) return []
+    if (!entry.instanceId && connection.target.startsWith('https://')) return []
     if (!entry.instanceId) delete connection.alternateTargets
     seen.add(entry.id)
     const enabled = entry.enabled !== false

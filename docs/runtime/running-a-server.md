@@ -2,7 +2,7 @@
 
 `agentkeeperd` is the AgentKeeper runtime without the desktop window. It owns
 sessions, harnesses, approvals, worktrees, and the database. The desktop app
-connects to it over SSH and works the same way it does with a local runtime.
+connects to it over SSH or a paired HTTPS route.
 
 ## The model
 
@@ -149,10 +149,31 @@ switch next to a server turns its connection off without forgetting it.
 Removing a server only removes it from this desktop: its sessions, projects,
 and running agents stay on the server.
 
-### Backup SSH targets
+### HTTPS and SSH routes
+
+For direct network access, run `agentkeeperd pair --enable --scopes admin`
+on the destination and paste the complete one-time link into **Add Runtime**.
+Check the account and HTTPS origins before confirming. The desktop stores a
+device key encrypted with the OS keychain. The link contains a secret and
+should never be shared or saved. A desktop uses the same WSS device API as
+a phone. Owner-only operations such as delegation setup and port forwarding
+still require SSH. Removing a runtime deletes its local key. Revoke the device
+on the server under Sharing & access to invalidate access there.
+
+To add HTTPS routes to a saved SSH runtime, edit it and paste a fresh link.
+To prefer HTTPS, move a paired address to the primary field and put the SSH
+alias under backup routes. The runtime ID must match across all routes.
+
+For Linux SSH targets, opt into automatic installation to download the
+desktop's matching release and checksum via curl on the host. This requires
+access to the GitHub release, sha256sum and tar. Each version has a separate
+per-user directory. A new version takes effect on the next daemon start.
+Existing system installs and running sessions are left alone.
+
+### Backup routes
 
 Once the desktop has connected to a daemon that reports a persistent runtime
-ID, edit the runtime and enter **Backup SSH targets**, one per line. For
+ID, edit the runtime and enter **Backup routes**, one per line. For
 example, use an SSH alias for the LAN as the primary target and a VPN alias
 as the backup. Both must reach the same runtime profile using the same
 remote command. The desktop keeps one entry for your sessions and projects.
