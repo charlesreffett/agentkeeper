@@ -193,8 +193,10 @@ Older daemons can still connect using a single target.
 
 After a connection drops, retries start with the primary target and cycle
 through the backups on temporary failures. SSH still authenticates each
-connection. A rejected SSH key or a missing or different previously saved
-runtime ID stops retries. Check the address and profile before retrying.
+connection. A route that refuses the login, has an untrusted key, or finds no
+`agentkeeperd` is skipped while the others are tried. Retries stop once every route
+refused, or when one reaches a missing or different previously saved runtime ID. Check
+the address and profile before retrying.
 
 While it uses a backup, the desktop looks for a better route: after a minute,
 then less often, down to every 16 minutes, and shortly after the computer wakes.
@@ -355,7 +357,16 @@ from sleep. A connection that stays silent for a minute counts as dropped.
 Three failures need you, so the desktop stops and shows a **Retry now** button: the
 server refuses your SSH login, its host key is not trusted, or a first
 connection finds no `agentkeeperd`. Each server has its own state, so a failure on one
-does not affect the others. After reconnecting, the desktop replays every event it missed, so streaming transcripts and
+does not affect the others.
+
+**Settings → Connections** shows the step each route stopped at, with ssh's own message:
+reach the computer, check its identity, sign in, start the runtime, or open the
+connection. Links skip the start step, because the runtime is already listening. Some
+failures do not say where they stopped, such as a timeout after ssh connected, and then
+only the message is shown. While a backup route is in use, the same place says what is
+wrong with the better one.
+
+After reconnecting, the desktop replays every event it missed, so streaming transcripts and
 pending approvals pick up where they were.
 
 ## Phones, other devices, and MCP clients

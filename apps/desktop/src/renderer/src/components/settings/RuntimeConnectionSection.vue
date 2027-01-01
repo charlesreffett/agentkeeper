@@ -16,6 +16,7 @@ import type { RuntimeInfo } from '@shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 import RuntimeForm from './RuntimeForm.vue'
+import RuntimeProblems from './RuntimeProblems.vue'
 import RuntimeLinkDetails from './RuntimeLinkDetails.vue'
 import RuntimeLinkForm from './RuntimeLinkForm.vue'
 import RuntimeList from './RuntimeList.vue'
@@ -104,8 +105,11 @@ defineExpose({ edit, editLink })
           <Button v-if="node.runtime?.connection && (node.runtime.state === 'failed' || node.runtime.state === 'reconnecting')" size="sm" variant="outline" class="ml-auto gap-1.5" data-testid="runtime-retry" @click="run(reconnect.mutateAsync(node.runtime.id))"><RefreshCw class="size-3.5" />{{ t('settings.runtime.retry') }}</Button>
         </div>
         <template v-if="node.runtime">
-          <p v-if="node.runtime.failure" class="text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(node.runtime.failure, node.runtime.kind) }}</p>
-          <p v-if="node.runtime.error && node.runtime.state !== 'connected'" class="break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ node.runtime.error }}</p>
+          <RuntimeProblems v-if="node.runtime.problems?.length" :runtime="node.runtime" :problems="node.runtime.problems" />
+          <template v-else>
+            <p v-if="node.runtime.failure" class="text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(node.runtime.failure, node.runtime.kind) }}</p>
+            <p v-if="node.runtime.error && node.runtime.state !== 'connected'" class="break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ node.runtime.error }}</p>
+          </template>
           <p v-if="node.runtime.limited" class="text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-limited">{{ t('settings.runtime.limited') }}</p>
           <div v-if="node.runtime.outdated" class="text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
             <p class="font-medium">{{ t('settings.runtime.outdatedTitle', { label: node.label }) }}</p>

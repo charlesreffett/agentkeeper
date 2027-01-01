@@ -1975,6 +1975,18 @@ export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | '
 /** Why the app stopped retrying: someone has to act before trying again helps. */
 export type RuntimeFailureKind = 'identity-changed' | 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
 
+/** What connecting goes through, in order. A paired link has no `start`: the runtime is already listening. */
+export type ConnectionStep = 'reach' | 'verify' | 'sign-in' | 'start' | 'handshake'
+
+/** The last failed attempt over one route. */
+export interface ConnectionProblem {
+  target: string
+  /** Left out when the failure does not say where it stopped. */
+  step?: ConnectionStep
+  failure?: RuntimeFailureKind
+  error: string
+}
+
 /** Pushed to the renderer when the connection to the runtime changes. */
 export interface RuntimeStatus {
   runtimeId: RuntimeId
@@ -2013,6 +2025,8 @@ export interface RuntimeInfo {
   state: RuntimeInfoState
   error?: string
   failure?: RuntimeFailureKind
+  /** Routes that failed, best first. While connected, only the ones better than the route in use. */
+  problems?: ConnectionProblem[]
   /** Set when the connected runtime is older than this app; `missing` is null when it is too old to say what it serves. */
   outdated?: { appVersion: string; missing: string[] | null }
   /** Connected with a link that gives less than SSH: no delegation, port forwarding, or plugins. */

@@ -914,6 +914,26 @@
       "authLink": "L’autre ordinateur n’accepte plus celui-ci, ou la clé n’a pas pu être lue. Déverrouillez votre trousseau ou associez de nouveau avec un nouveau lien.",
       "certificate": "Le certificat de l’autre ordinateur a changé. S’il a été remplacé volontairement, associez de nouveau avec un nouveau lien."
     },
+    "problems": {
+      "title": "Où la connexion s’est arrêtée",
+      "better": "Une meilleure route ne fonctionne pas",
+      "done": "terminé",
+      "failed": "échec",
+      "pending": "non atteint",
+      "steps": {
+        "reach": "Joindre l’ordinateur",
+        "verify": "Vérifier son identité",
+        "signIn": "Se connecter au compte",
+        "start": "Démarrer le runtime",
+        "handshake": "Ouvrir la connexion"
+      },
+      "hints": {
+        "reach": "Aucune réponse. Vérifiez que l’ordinateur est allumé, que vous avez accès à son réseau ou VPN et que l’adresse est correcte.",
+        "reachLink": "Aucune réponse. Vérifiez que l’ordinateur est allumé, que vous avez accès à son réseau ou VPN et que l’accès y est toujours activé.",
+        "verify": "Autre chose qu’AgentKeeper a répondu. Vérifiez l’adresse et le port.",
+        "start": "Vous êtes connecté au compte, mais le runtime n’a pas démarré. Exécutez « agentkeeperd status » sur cet ordinateur."
+      }
+    },
     "outdatedTitle": "{label} utilise une version plus ancienne que cette application. Mettez-la à niveau.",
     "outdatedDetail": "Il exécute agentkeeperd {version} ; cette application est en version {app}. Les fonctions absentes affichent une erreur tant que vous n’avez pas exécuté « agentkeeperd upgrade » sur le serveur.",
     "outdatedMissing": "Fonctions manquantes : {count}",

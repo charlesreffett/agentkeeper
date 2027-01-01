@@ -137,9 +137,18 @@ async function until(check, what, ms = 20_000) {
     await until(() => page.evaluate(async (runtimeId) => (await window.agentkeeper.runtime.list()).find((r) => r.id === runtimeId)?.failure === 'auth', box.id), 'the revocation')
     await page.locator(`[data-testid=runtime-row][data-runtime-id="${box.id}"]`).getByTestId('runtime-label').click()
     assert.match(await id('runtime-connection-failure').innerText(), /no longer accepts/)
+    assert.equal(await id('runtime-problem').getAttribute('data-step'), 'sign-in')
     await shot('revoked')
     await assert.rejects(fetch(`http://127.0.0.1:${forwarded.localPort}`))
     pass('revoking ends the connection and its forwarded ports')
+
+    daemon.kill('SIGTERM')
+    await exited
+    await id('runtime-retry').click()
+    await page.locator('[data-testid=runtime-problem][data-step=reach]').waitFor()
+    assert.match(await id('runtime-problem-hint').innerText(), /Nothing answered/)
+    await shot('unreachable')
+    pass('a failed connection names the step it stopped at')
     assert.deepEqual(problems, [])
   } catch (error) {
     console.error(log.slice(-3_000))

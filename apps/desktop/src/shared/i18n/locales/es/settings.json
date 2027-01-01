@@ -914,6 +914,26 @@
       "authLink": "El otro equipo ya no acepta a este, o no se pudo leer la clave. Desbloquea el llavero o vuelve a vincular con un enlace nuevo.",
       "certificate": "El certificado del otro equipo ha cambiado. Si alguien lo sustituyó a propósito, vuelve a vincular con un enlace nuevo."
     },
+    "problems": {
+      "title": "Dónde se detuvo la conexión",
+      "better": "Una ruta mejor no funciona",
+      "done": "hecho",
+      "failed": "falló",
+      "pending": "no alcanzado",
+      "steps": {
+        "reach": "Llegar al equipo",
+        "verify": "Comprobar su identidad",
+        "signIn": "Iniciar sesión",
+        "start": "Iniciar el entorno de ejecución",
+        "handshake": "Abrir la conexión"
+      },
+      "hints": {
+        "reach": "No hubo respuesta. Comprueba que el equipo está encendido, que puedes acceder a su red o VPN y que la dirección es correcta.",
+        "reachLink": "No hubo respuesta. Comprueba que el equipo está encendido, que puedes acceder a su red o VPN y que el acceso sigue activado allí.",
+        "verify": "Respondió algo que no es AgentKeeper. Comprueba la dirección y el puerto.",
+        "start": "Has iniciado sesión, pero el entorno de ejecución no se inició. Ejecuta «agentkeeperd status» en ese equipo."
+      }
+    },
     "outdatedTitle": "{label} ejecuta una versión más antigua que esta aplicación. Actualízala.",
     "outdatedDetail": "Ejecuta agentkeeperd {version}; esta aplicación es la {app}. Las funciones que le faltan mostrarán un error hasta que ejecutes «agentkeeperd upgrade» en el servidor.",
     "outdatedMissing": "Funciones que faltan: {count}",

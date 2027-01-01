@@ -148,15 +148,17 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
 
 describe.skipIf(process.platform === 'win32')('returning to a better route', () => {
   const instanceId = '116d3963-13f4-42e3-b543-f5c71f6303da'
+  const denied = 'alice@box: Permission denied (publickey).'
+  const down = 'ssh: connect to host box port 22: Connection refused'
   /** Each target answers, or fails with a message, as its file in the folder says. */
-  async function onBackup() {
+  async function routes(primary: string, backup: string) {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-ssh-'))
     const ssh = path.join(dir, 'ssh')
     const set = (target: string, state: string) => fs.writeFileSync(path.join(dir, target), state)
-    set('primary', 'Connection refused')
-    set('backup', instanceId)
+    set('primary', primary)
+    set('backup', backup)
     fs.writeFileSync(ssh, `#!/usr/bin/env node
 const fs = require('fs')
 const target = process.argv[process.argv.indexOf('--') + 1]
@@ -176,11 +178,44 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
       capabilities: [], topics: ['*'], onEvent: () => {}, onSnapshot: () => {},
       onStatus: (status) => statuses.push(status), sshCommand: ssh, backoff: { initialMs: 1, maxMs: 5 }, routeCheckMs: 100,
     })
-    expect(await runtime.start(5_000)).toBe(true)
-    expect(runtime.activeTarget).toBe('backup')
-    const tries = () => fs.readFileSync(path.join(dir, 'calls'), 'utf8').split('\n').filter((line) => line === 'primary').length
+    const tries = (route = 'primary') => fs.readFileSync(path.join(dir, 'calls'), 'utf8').split('\n').filter((line) => line === route).length
     return { runtime, statuses, set, tries, done: async () => { await runtime.stop(); fs.rmSync(dir, { recursive: true, force: true }) } }
   }
+
+  async function onBackup() {
+    const setup = await routes(down, instanceId)
+    expect(await setup.runtime.start(5_000)).toBe(true)
+    expect(setup.runtime.activeTarget).toBe('backup')
+    return setup
+  }
+
+  it('uses a backup when the preferred route refuses, and says why', async () => {
+    const { runtime, tries, done } = await routes(denied, instanceId)
+    try {
+      expect(await runtime.start(5_000)).toBe(true)
+      expect(runtime.activeTarget).toBe('backup')
+      expect(tries()).toBe(1)
+      expect(runtime.problems).toEqual([{ target: 'primary', step: 'sign-in', failure: 'auth', error: denied }])
+    } finally { await done() }
+  })
+
+  it('keeps trying the other route, without asking the one that refused again', async () => {
+    const { runtime, statuses, set, tries, done } = await routes(denied, down)
+    try {
+      expect(await runtime.start(300)).toBe(false)
+      expect(tries('backup')).toBeGreaterThan(1)
+      expect(tries()).toBe(1)
+      expect(runtime.problems).toMatchObject([{ target: 'primary', step: 'sign-in' }, { target: 'backup', step: 'reach' }])
+      expect(statuses.every(({ state }) => state === 'reconnecting')).toBe(true)
+      set('backup', denied)
+      await vi.waitFor(() => expect(statuses.at(-1)).toMatchObject({ state: 'failed', failure: 'auth' }), 5_000)
+      expect(tries()).toBe(1)
+      set('primary', instanceId)
+      runtime.retry()
+      await vi.waitFor(() => expect(runtime.activeTarget).toBe('primary'), 5_000)
+      await vi.waitFor(() => expect(runtime.problems).toEqual([]), 5_000)
+    } finally { await done() }
+  }, 15_000)
 
   it('moves back once the preferred route works, without a reconnect', async () => {
     const { runtime, statuses, set, tries, done } = await onBackup()
@@ -190,6 +225,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
       set('primary', instanceId)
       await vi.waitFor(() => expect(runtime.activeTarget).toBe('primary'), 8_000)
       expect(runtime.client.state).toBe('connected')
+      expect(runtime.problems).toEqual([])
       expect(statuses).toEqual([{ state: 'connected' }])
       const settled = tries()
       await new Promise((resolve) => setTimeout(resolve, 400))
@@ -198,9 +234,9 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
   }, 15_000)
 
   it.each([
-    ['refuses the login', 'alice@box: Permission denied (publickey).'],
-    ['is another runtime', '216d3963-13f4-42e3-b543-f5c71f6303da'],
-  ])('stays on the backup and stops asking when the preferred route %s', async (_name, state) => {
+    ['refuses the login', denied, { step: 'sign-in', failure: 'auth' }],
+    ['is another runtime', '216d3963-13f4-42e3-b543-f5c71f6303da', { step: 'handshake', failure: 'identity-changed' }],
+  ])('stays on the backup and stops asking when the preferred route %s', async (_name, state, problem) => {
     const { runtime, statuses, set, tries, done } = await onBackup()
     try {
       set('primary', state)
@@ -212,6 +248,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
       expect(runtime.activeTarget).toBe('backup')
       expect(runtime.client.state).toBe('connected')
       expect(statuses).toEqual([])
+      expect(runtime.problems).toMatchObject([{ target: 'primary', ...problem }])
       runtime.wake()
       await vi.waitFor(() => expect(tries()).toBe(asked + 1), 5_000)
     } finally { await done() }

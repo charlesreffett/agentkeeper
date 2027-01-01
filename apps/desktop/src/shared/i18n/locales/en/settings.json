@@ -914,6 +914,26 @@
       "authLink": "The other computer no longer accepts this one, or the key could not be read. Unlock your keychain, or pair again with a new link.",
       "certificate": "The other computer’s certificate has changed. If someone replaced it on purpose, pair again with a new link."
     },
+    "problems": {
+      "title": "Where the connection stopped",
+      "better": "A better route is not working",
+      "done": "done",
+      "failed": "failed",
+      "pending": "not reached",
+      "steps": {
+        "reach": "Reach the computer",
+        "verify": "Check its identity",
+        "signIn": "Sign in",
+        "start": "Start the runtime",
+        "handshake": "Open the connection"
+      },
+      "hints": {
+        "reach": "Nothing answered. Check that the computer is on, that you can reach its network or VPN, and that the address is right.",
+        "reachLink": "Nothing answered. Check that the computer is on, that you can reach its network or VPN, and that access is still turned on there.",
+        "verify": "Something other than AgentKeeper answered. Check the address and port.",
+        "start": "You are signed in, but the runtime did not start. Run “agentkeeperd status” on that computer."
+      }
+    },
     "outdatedTitle": "{label} runs an older version than this app. Upgrade it.",
     "outdatedDetail": "It runs agentkeeperd {version}; this app is {app}. Features it lacks show an error until you run “agentkeeperd upgrade” on the server.",
     "outdatedMissing": "Missing features: {count}",

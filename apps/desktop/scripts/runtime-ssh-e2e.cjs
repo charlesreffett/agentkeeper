@@ -326,6 +326,7 @@ async function main() {
     await alphaRow.getByTestId('runtime-label').click()
     const details = page.getByTestId('runtime-details')
     const explanation = (await details.getByTestId('runtime-connection-failure').innerText({ timeout: 15_000 })).trim()
+    assert.equal(await details.getByTestId('runtime-problem').getAttribute('data-step'), 'sign-in')
     await shot('auth-failure')
     await page.locator('[data-testid=runtime-row][data-state=connected] [data-testid=runtime-label]').last().click()
     assert.equal(await details.getByTestId('runtime-connection-failure').count(), 0, 'the failure is shown on another machine too')

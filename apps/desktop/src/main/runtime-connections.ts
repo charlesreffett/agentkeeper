@@ -1,5 +1,5 @@
 import type { DesktopLifetimeResult, LoggedEvent, RuntimeClient, RuntimeWork } from '@agentkeeper/runtime'
-import type { RuntimeInfo, RuntimeInfoState, SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
+import type { ConnectionProblem, RuntimeInfo, RuntimeInfoState, SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
 import { PEER_REQUEST_METHOD, type HostStatus, type RuntimeSnapshot, type RuntimeStatus } from '../shared/runtime-protocol'
 import { isRuntimeInstanceId } from './runtime/instance-id'
@@ -14,6 +14,7 @@ export interface RuntimeHost {
   /** Set by hosts that retry in the background. */
   readonly activeTarget?: string
   readonly error?: string | null
+  readonly problems?: ConnectionProblem[]
   /** Resolves once connected; a host that retries in the background may resolve earlier and reports the rest through onStatus. */
   start(): Promise<unknown>
   /** Replaces `client.wake()` for hosts with more to do after sleep. */
@@ -414,6 +415,7 @@ export class RuntimeConnections implements RuntimeDirectory {
       state: entry.state,
       ...(entry.error ? { error: entry.error } : {}),
       ...(entry.failure ? { failure: entry.failure } : {}),
+      ...(entry.host?.problems?.length ? { problems: entry.host.problems } : {}),
       ...(outdated ? { outdated } : {}),
       ...(limited ? { limited } : {}),
       ...(entry.state === 'connected' && entry.host?.activeTarget ? { activeTarget: entry.host.activeTarget } : {}),
