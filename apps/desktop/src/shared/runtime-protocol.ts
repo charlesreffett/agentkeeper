@@ -34,6 +34,7 @@ export const RUNTIME_CHANNEL_KEYS = [
   'projectsRename',
   'projectsUpdate',
   'projectsCreate',
+  'projectsClone',
   'projectRecentList',
   'projectRecentRemove',
   'sessionsSearchBatch',

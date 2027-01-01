@@ -18,14 +18,26 @@ const cliScript = path.join(desktop, 'out/main/agentkeeperd-cli.js')
 // Short, because sockets live in here and socket paths are limited to 104 bytes.
 const root = fs.realpathSync(fs.mkdtempSync('/tmp/ak-link-'))
 const at = (...parts) => path.join(root, ...parts)
-for (const name of ['app', 'box', 'home', 'app-one', 'box-one']) fs.mkdirSync(at(name))
+for (const name of ['app', 'box', 'home', 'app-one', 'box-one', 'box-code']) fs.mkdirSync(at(name))
 for (const name of ['app-one', 'box-one']) execFileSync('git', ['-C', at(name), 'init', '-q', '-b', 'main'])
 
 const base = {
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(AGENTKEEPER|ELECTRON|XDG|npm)_/.test(k))),
   AGENTKEEPER_STUB_HARNESS: '1', AGENTKEEPER_SECRETS_BACKEND: 'file',
 }
-const boxEnv = { ...base, HOME: at('home'), AGENTKEEPER_DATA_DIR: at('box'), ELECTRON_RUN_AS_NODE: '1' }
+// The box clones from a repository in this folder; its ssh runs the command it was given instead of connecting.
+const git = (cwd, ...args) => execFileSync('git', ['-C', at(cwd), '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { encoding: 'utf8' }).trim()
+git('.', 'init', '-q', '--bare', '-b', 'main', 'demo.git')
+git('.', 'clone', '-q', 'demo.git', 'demo')
+fs.writeFileSync(at('demo/tracked.txt'), 'pushed')
+git('demo', 'add', '.')
+git('demo', 'commit', '-q', '-m', 'pushed')
+git('demo', 'push', '-q', 'origin', 'HEAD:main')
+git('demo', 'remote', 'set-url', 'origin', 'git@git.invalid:demo.git')
+git('demo', 'commit', '-q', '--allow-empty', '-m', 'not pushed')
+for (const [name, text] of [['tracked.txt', 'edited'], ['notes.txt', 'new'], ['.env', 'TOKEN=x']]) fs.writeFileSync(at('demo', name), text)
+fs.writeFileSync(at('ssh'), `#!/bin/sh\ncd '${root}'\nfor last; do :; done\neval "$last"\n`, { mode: 0o755 })
+const boxEnv = { ...base, GIT_SSH_COMMAND: at('ssh'), GIT_SSH_VARIANT: 'ssh', HOME: at('home'), AGENTKEEPER_DATA_DIR: at('box'), ELECTRON_RUN_AS_NODE: '1' }
 const cli = async (...args) => (await promisify(execFile)(electron, [cliScript, ...args], { env: boxEnv, timeout: 30_000 })).stdout
 const freePort = () => new Promise((resolve) => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
@@ -123,6 +135,41 @@ async function until(check, what, ms = 20_000) {
     assert.deepEqual(approvals.map((list) => list.map((entry) => [entry.id, entry.active])), [[['nightly', true]], []])
     pass('workflow schedules turned on and off over HTTPS')
 
+    const demo = `local~${at('demo')}`
+    await page.evaluate((ref) => window.agentkeeper.projects.add(ref), demo)
+    await page.reload()
+    await id('runtime-row').first().waitFor()
+    const session = await page.evaluate((projectPath) => window.agentkeeper.sessions.start({ projectPath, initialPrompt: 'Finish the demo', harnessId: 'stub', model: 'stub' }), demo)
+    await page.evaluate((ref) => { location.hash = `#/sessions/${encodeURIComponent(ref)}` }, session)
+    await id('session-actions').click()
+    await id('continue-on-runtime').filter({ hasText: 'clone first' }).click()
+    assert.equal(await id('clone-url').inputValue(), 'git@git.invalid:demo.git')
+    await until(async () => await id('clone-parent').inputValue() === root, 'the suggested folder')
+    await id('clone-url').fill('git@git.invalid:other.git')
+    await page.getByText('not the repository this chat uses').waitFor()
+    await id('clone-url').fill('git@git.invalid:demo.git')
+    await page.getByTestId('continue-on').getByRole('button', { name: 'Browse' }).click()
+    await id('remote-folder-dialog').waitFor()
+    await page.keyboard.press('Escape')
+    await id('remote-folder-dialog').waitFor({ state: 'detached' })
+    await id('clone-parent').fill(at('box-code'))
+    await shot('clone')
+    await id('clone-start').click()
+    await id('continue-preview').click()
+    await id('continue-new-files').waitFor()
+    const boxes = id('continue-new-files').locator('label')
+    assert.deepEqual(await Promise.all((await boxes.all()).map(async (row) => [(await row.innerText()).split(' ')[0], await row.locator('input').isChecked()])), [['.env', false], ['notes.txt', true]])
+    await shot('continue')
+    await id('continue-open').click()
+    await id('continue-on').waitFor({ state: 'detached' })
+    const [copy] = (await promisify(execFile)('git', ['-C', at('box-code/demo'), 'worktree', 'list', '--porcelain'])).stdout.split('\n').filter((line) => line.startsWith('worktree ')).slice(1).map((line) => line.slice(9))
+    assert.deepEqual(['tracked.txt', 'notes.txt'].map((name) => fs.readFileSync(path.join(copy, name), 'utf8')), ['edited', 'new'])
+    assert.equal(fs.existsSync(path.join(copy, '.env')), false)
+    assert.equal(execFileSync('git', ['-C', copy, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'not pushed')
+    assert.equal(fs.readFileSync(at('box-code/demo/tracked.txt'), 'utf8'), 'pushed')
+    pass('a chat continues on a runtime that did not have the project, with its unpushed work')
+    await page.evaluate(() => { location.hash = '#/settings/machines' })
+
     await page.locator(`[data-testid=runtime-row][data-runtime-id="${box.id}"]`).getByTestId('runtime-label').click()
     await id('runtime-tab-sharing').click()
     await page.getByText('Computer ·').waitFor()
@@ -151,6 +198,7 @@ async function until(check, what, ms = 20_000) {
     pass('a failed connection names the step it stopped at')
     assert.deepEqual(problems, [])
   } catch (error) {
+    if (shots) await app?.windows()[0]?.screenshot({ path: path.join(shots, 'failed.png') }).catch(() => {})
     console.error(log.slice(-3_000))
     throw error
   } finally {

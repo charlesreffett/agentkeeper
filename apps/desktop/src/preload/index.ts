@@ -94,6 +94,7 @@ import {
   type StartAgencyParams,
   type StartSessionParams,
   type WorktreeRequest,
+  type CloneProjectParams,
   type CreateProjectParams,
   type RecentProject,
   type WorkItemCreateParams,
@@ -237,6 +238,7 @@ const api: AgentKeeperApi = {
     checkFolder: (folder: string) => invoke(IPC_CHANNELS.projectsCheckFolder, folder) as Promise<ProjectFolderCheck>,
     create: (params: CreateProjectParams) =>
       invoke(IPC_CHANNELS.projectsCreate, params) as Promise<RecentProject>,
+    clone: (params: CloneProjectParams) => invoke(IPC_CHANNELS.projectsClone, params) as Promise<RecentProject>,
     getPinnedBranches: (projectPath: string) =>
       invoke(IPC_CHANNELS.projectsGetPinnedBranches, projectPath) as Promise<string[]>,
     setPinnedBranches: (projectPath: string, branches: string[]) =>

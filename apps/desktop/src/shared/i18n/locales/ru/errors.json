@@ -98,6 +98,9 @@
   "ipc": {
     "projectNameIsRequired": "Укажите название проекта.",
     "directoryAlreadyExists": "Каталог уже существует: {projectPath}.",
+    "invalidCloneUrl": "Введите адрес репозитория в форме https:// или SSH.",
+    "cloneStopped": "Git остановился без сообщения. Возможно, клонирование заняло слишком много времени.",
+    "cloneFailed": "Не удалось клонировать репозиторий. {reason}",
     "pluginDeveloperModeIsDisabled": "Режим разработчика плагина отключен.",
     "pluginInstallationCancelled": "Установка плагина отменена",
     "enablePluginDeveloperModeInSettings": "Включите режим разработчика плагинов в настройках перед загрузкой распакованных плагинов.",

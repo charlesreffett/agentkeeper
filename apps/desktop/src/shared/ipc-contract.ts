@@ -108,6 +108,11 @@ export interface CreateProjectParams {
   dirName: string
 }
 
+export interface CloneProjectParams {
+  url: string
+  parentDir: string
+}
+
 export interface GitChange {
   path: string
   status: string
@@ -498,6 +503,14 @@ export interface WorkspaceTransfer {
   staged: string
   commits: number
   files: string[]
+  newFiles: TransferredFile[]
+}
+
+/** A file Git does not track yet. Without a patch it is too large to send. */
+export interface TransferredFile {
+  path: string
+  size: number
+  patch?: string
 }
 
 export interface WorktreeInfo {
@@ -2084,6 +2097,8 @@ export interface AgentKeeperApi {
     /** Folders on one machine, for a dialog. `path` and the listing are spelled as on that machine; they are not refs. */
     browseFolders: (runtimeId: RuntimeId, path: string, filter?: string) => Promise<FolderListing>
     create: (params: CreateProjectParams) => Promise<RecentProject>
+    /** Clones a repository on the runtime that owns `parentDir`, and adds it as a project. */
+    clone: (params: CloneProjectParams) => Promise<RecentProject>
     getPinnedBranches: (path: string) => Promise<string[]>
     setPinnedBranches: (path: string, branches: string[]) => Promise<void>
   }
@@ -2601,6 +2616,7 @@ export const IPC_CHANNELS = {
   projectsCheckFolder: 'projects:check-folder',
   projectsBrowseFolders: 'projects:browse-folders',
   projectsCreate: 'projects:create',
+  projectsClone: 'projects:clone',
   projectsRename: 'projects:rename',
   projectsUpdate: 'projects:update',
   projectsReveal: 'projects:reveal',

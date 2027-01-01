@@ -37,3 +37,25 @@ export function projectLinkKey(project: Pick<RecentProject, 'remotes'>): string 
   const host = remote.provider && PROVIDER_HOSTS[remote.provider]
   return host && remote.repository ? `${host}/${remote.repository}`.toLowerCase() : remoteKey(remote.url)
 }
+
+/** The address to clone a project from, as its own machine has it. */
+export function cloneUrl(project: Pick<RecentProject, 'remotes'>): string | undefined {
+  return primaryRemote(project.remotes ?? [])?.url
+}
+
+/** An address another machine can reach: no local path, no option, and no remote helper, which could run a command. */
+export function isCloneUrl(url: string): boolean {
+  return !!remoteKey(url) && !/^-|::|\s/.test(url) && (!url.includes('://') || /^(https?|ssh):\/\/[^-]/i.test(url))
+}
+
+export function cloneFolderName(url: string): string | null {
+  const name = remoteKey(url) && url.trim().replace(/[/\\]+$/, '').split(/[/\\:]/).at(-1)!.replace(/\.git$/i, '')
+  return name && /^[\w][\w.-]*$/.test(name) ? name : null
+}
+
+/** Whether an address is the project's repository, by any name its own machine uses for it. */
+export function isSameRepository(url: string, project: Pick<RecentProject, 'remotes'>): boolean {
+  const key = remoteKey(url)
+  const main = primaryRemote(project.remotes ?? [])
+  return !!key && (key === projectLinkKey(project) || (!!main && key === remoteKey(main.url)))
+}

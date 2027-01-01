@@ -98,6 +98,9 @@
   "ipc": {
     "projectNameIsRequired": "Project name is required",
     "directoryAlreadyExists": "Directory already exists: {projectPath}",
+    "invalidCloneUrl": "Enter an https:// or SSH address of a repository.",
+    "cloneStopped": "Git stopped without a message. The clone may have taken too long.",
+    "cloneFailed": "Could not clone the repository. {reason}",
     "pluginDeveloperModeIsDisabled": "Plugin developer mode is disabled",
     "pluginInstallationCancelled": "Plugin installation cancelled",
     "enablePluginDeveloperModeInSettings": "Enable plugin developer mode in Settings before loading unpacked plugins",

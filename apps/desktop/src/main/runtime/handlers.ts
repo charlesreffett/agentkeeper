@@ -1,3 +1,4 @@
+import { cloneProject } from '../project-clone'
 import { workspaceHistory, workspaceBase, exportWorkspace, restoreWorkspace } from '../workspace-transfer'
 import { inboundAssignment } from '../remote-workers'
 import { remoteAssignment, remoteChildrenByParent, returnedCode } from '../remote-assignments'
@@ -286,6 +287,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     recentProjectsStore.add(project)
     return project
   })
+  handle(IPC_CHANNELS.projectsClone, cloneProject)
   handle(IPC_CHANNELS.projectRecentList, () =>
     recentProjectsStore.list(),
   )

@@ -98,6 +98,9 @@
   "ipc": {
     "projectNameIsRequired": "Le nom du projet est obligatoire",
     "directoryAlreadyExists": "Le répertoire existe déjà : {projectPath}",
+    "invalidCloneUrl": "Saisissez l’adresse https:// ou SSH d’un dépôt.",
+    "cloneStopped": "Git s’est arrêté sans message. Le clonage a peut-être pris trop de temps.",
+    "cloneFailed": "Impossible de cloner le dépôt. {reason}",
     "pluginDeveloperModeIsDisabled": "Le mode développeur des plugins est désactivé",
     "pluginInstallationCancelled": "Installation du plugin annulée",
     "enablePluginDeveloperModeInSettings": "Activez le mode développeur des plugins dans les Réglages avant de charger des plugins non empaquetés",

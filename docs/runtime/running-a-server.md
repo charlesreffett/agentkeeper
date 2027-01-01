@@ -220,10 +220,14 @@ desktop preference. A tie favors the usual runtime. Choose a specific
 runtime in the composer to override the suggestion.
 
 For an existing project chat, open the conversation menu and choose
-**Continue on** for a connected copy of the same repository. Review and
-edit the original request and recent visible messages before saving the
-new draft on the destination. Check for sensitive text. The destination
-uses its own harness defaults. Native session IDs, tool outputs and attachments
+**Continue on** for a connected runtime. If the project is not there yet, the menu says
+**clone first**: check the repository address and the folder, then clone. The runtime
+uses its own Git login and cannot ask for a password, so an address that works here may
+need its SSH or HTTPS form there. A clone that fails leaves no folder behind. Projects
+without a remote cannot be cloned this way.
+
+Review and edit the original request and recent visible messages before saving
+the new draft on the destination. Check for sensitive text. The destination uses its own harness defaults. Native session IDs, tool outputs and attachments
 stay on the original runtime. The source chat is preserved and the draft is
 not sent automatically.
 
@@ -231,9 +235,15 @@ Choose **Preview Git workspace transfer** before saving to include commits
 missing from the destination and tracked edits. Both repositories must have
 a shared commit. Check the file list before sending. The snapshot includes
 staged and unstaged versions, which can contain sensitive data. Changes made
-after preview are excluded. Untracked files, ignored files and local changes
-inside submodules stay behind. The combined bundle and patches can be up to
-12 MiB. The destination creates a new worktree without running project setup.
+after preview are excluded.
+
+Files that Git does not track yet are listed with a checkbox each. Names that suggest a
+secret, such as `.env` or `*.pem`, start unchecked; this is only a guess, so look through
+the list. Ignored files, repositories inside the project, and local changes inside
+submodules stay behind. Everything together can be up to 12 MiB. New files that do not
+fit are named in the preview and stay behind.
+
+The destination creates a new worktree without running project setup.
 The draft starts a solo chat there, leaving existing checkouts untouched.
 
 ### Delegation

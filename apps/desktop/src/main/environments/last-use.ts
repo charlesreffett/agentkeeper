@@ -14,7 +14,7 @@ const USE_TOPICS: ReadonlySet<RuntimeTopic> = new Set<RuntimeTopic>([
  */
 const PERSON_CHANNEL_KEYS = [
   'workflowsConfigure', 'workflowsDecide', 'workflowsCancel', 'workflowsStart', 'harnessUpdatesRun',
-  'projectsAdd', 'projectsRemove', 'projectsReorder', 'projectsSetPinnedBranches', 'projectsRename', 'projectsUpdate', 'projectsCreate',
+  'projectsAdd', 'projectsRemove', 'projectsReorder', 'projectsSetPinnedBranches', 'projectsRename', 'projectsUpdate', 'projectsCreate', 'projectsClone',
   'projectsBrowseFolders', 'sessionsSearchMessages', 'fsSearchFiles',
   'sessionStart', 'sessionInput', 'sessionSteerInput', 'sessionRemoveQueued', 'sessionSteerQueued', 'sessionUpdateQueued', 'sessionSendQueuedNow',
   'sessionInterrupt', 'sessionTerminate',
