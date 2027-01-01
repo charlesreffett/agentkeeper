@@ -4,6 +4,7 @@ import type { TLSSocket } from 'node:tls'
 import { RpcPeer } from '@agentkeeper/runtime'
 import { WebSocket } from 'ws'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { isComputerLink, parseDesktopLink } from '../../shared/desktop-link'
 import { PEER_REQUEST_METHOD } from '../../shared/runtime-protocol'
 import { IPC_CHANNELS, type AccessLevel, type DeviceScope } from '../../shared/ipc-contract'
 
@@ -384,15 +385,15 @@ describe('revoking', () => {
 
 it('pairs a desktop and reconnects through the restricted admin API over WSS', async () => {
   const { configureRemoteHost } = await import('./host')
-  const { parseDesktopLink, pairDesktop, dialNetwork } = await import('../runtime-network')
+  const { pairDesktop, dialNetwork } = await import('../runtime-network')
   const { RuntimeClient } = await import('@agentkeeper/runtime')
   const instanceId = '116d3963-13f4-42e3-b543-f5c71f6303da'
   configureRemoteHost({ instanceId, host: 'test', owner: 'alice', profile: 'default', plainHttpAllowed: false })
   const url = `https://127.0.0.1:${listener.port}`
   const link = `agentkeeper://pair?v=2&url=${url}&fp=${fingerprint}&tls=pinned&as=alice@test&scopes=read,control,admin&access=full&code=${admin()}`
-  expect(() => parseDesktopLink(link.replace('https:', 'http:'))).toThrow()
-  expect(() => parseDesktopLink(link + '&access=full')).toThrow()
-  const credential = await pairDesktop(parseDesktopLink(link))
+  expect(parseDesktopLink(link.replace('https:', 'http:'))).toBeNull()
+  expect(parseDesktopLink(link + '&access=full')).toBeNull()
+  const credential = await pairDesktop(parseDesktopLink(link)!)
   expect(credential.instanceId).toBe(instanceId)
   setDeviceRuntimeHandlers(new Map([['projects:list', () => ['p']]]))
   const client = new RuntimeClient({
@@ -409,4 +410,130 @@ it('pairs a desktop and reconnects through the restricted admin API over WSS', a
     devices.revokeDevice(credential.deviceId)
     await expect(dialNetwork(url, credential)).rejects.toThrow()
   } finally { client.stop() }
+})
+
+describe('another computer', () => {
+  const instanceId = '216d3963-13f4-42e3-b543-f5c71f6303da'
+  const cleanup: Array<() => unknown> = []
+  afterEach(async () => { for (const step of cleanup.splice(0).reverse()) await step() })
+  const owner = () => createCode(devices.resolveGrant({ scopes: ['owner'], maxAccess: 'full' }), 'owner').code
+
+  async function connectComputer() {
+    const { EventLog, RuntimeClient, RuntimeServer } = await import('@agentkeeper/runtime')
+    const { configureRemoteHost } = await import('./host')
+    const { setOwnerServer } = await import('./device-server')
+    const { pairDesktop, dialNetwork } = await import('../runtime-network')
+    configureRemoteHost({ instanceId, host: 'test', owner: 'alice', profile: 'default', plainHttpAllowed: false })
+    const called: string[] = []
+    const callers: unknown[] = []
+    const { callingDevice } = await import('./caller')
+    const server = new RuntimeServer({
+      token: 'unused', log: new EventLog({ capacity: 10 }), version: '1.2.3', snapshot: () => ({}),
+      instance: { instanceId, owner: 'alice', host: 'test', profile: 'default', uid: 1, dataDir: '/data', socketPath: '' },
+      methods: () => [PEER_REQUEST_METHOD, 'internal:plugins.list'],
+      call: async (method, params, connection) => {
+        called.push(method)
+        callers.push(callingDevice()?.id)
+        if (method === 'ask') return connection.request('client.browserTool', params)
+        if (method === 'mint') return devices.resolveGrant({ scopes: [params[0]], maxAccess: 'full' })
+        return method
+      },
+    })
+    setOwnerServer((stream, guard) => server.serve(stream, guard))
+    cleanup.push(() => setOwnerServer(null))
+    const url = `https://127.0.0.1:${listener.port}`
+    const link = parseDesktopLink(`agentkeeper://pair?v=2&url=${url}&fp=${fingerprint}&tls=pinned&as=alice@test&scopes=read,control,admin,owner&access=full&code=${owner()}`)!
+    expect(isComputerLink(link)).toBe(true)
+    const credential = await pairDesktop(link)
+    const events: number[] = []
+    const client = new RuntimeClient({
+      client: { name: 'desktop', capabilities: ['browser'] }, topics: ['*'], onEvent: (event) => events.push(event.seq), onSnapshot() {},
+      dial: () => dialNetwork(url, credential), backoff: { initialMs: 5, maxMs: 20 },
+    })
+    client.handle('client.browserTool', (params) => ({ tool: params }))
+    await client.start()
+    cleanup.push(() => client.stop())
+    return { client, server, credential, url, called, callers, events }
+  }
+
+  it('gets what an SSH connection gets', async () => {
+    const { client, server, credential, called, callers, events } = await connectComputer()
+    expect(client.server?.instance).toMatchObject({ instanceId, dataDir: '/data' })
+    expect(client.supports(PEER_REQUEST_METHOD)).toBe(true)
+    for (const method of [PEER_REQUEST_METHOD, 'internal:plugins.list']) expect(await client.call(method)).toBe(method)
+    expect(called).toEqual([PEER_REQUEST_METHOD, 'internal:plugins.list'])
+    expect(new Set(callers)).toEqual(new Set([credential.deviceId]))
+    expect(await client.call('ask', ['open'])).toEqual({ tool: ['open'] })
+    expect(server.clientWith('browser')).not.toBeNull()
+    server.publish({ seq: 1, at: 0, topic: 'x', payload: {} })
+    await vi.waitFor(() => expect(events).toEqual([1]))
+    expect(listAudit(20).filter((entry) => entry.deviceId === credential.deviceId).map((entry) => entry.action)).toContain(PEER_REQUEST_METHOD)
+  })
+
+  it('forwards ports, and stops at once when it is revoked', async () => {
+    const { PortForwarder } = await import('@agentkeeper/runtime')
+    const net = await import('node:net')
+    const site = net.createServer((socket) => { socket.on('error', () => {}); socket.pipe(socket) })
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve))
+    cleanup.push(() => site.close())
+    const { port } = site.address() as { port: number }
+    const { client, credential, url, called, server } = await connectComputer()
+    const forwarder = new PortForwarder(client)
+    forwarder.open(port)
+    const stream = await forwarder.connect(port)
+    const big = Buffer.alloc(1_500_000, 7)
+    stream.write(big)
+    let received = 0
+    await new Promise<void>((resolve) => stream.on('data', (chunk: Buffer) => { received += chunk.length; if (received === big.length) resolve() }))
+    expect(listAudit(20).map((entry) => entry.action)).toContain(`forward.allow ${port}`)
+
+    const before = called.length
+    const gone = new Promise<void>((resolve) => stream.once('close', () => resolve()))
+    devices.revokeDevice(credential.deviceId)
+    await gone
+    expect(server.connections()).toHaveLength(0)
+    await vi.waitFor(() => expect(client.state).toBe('failed'))
+    await expect(client.call(PEER_REQUEST_METHOD)).rejects.toThrow()
+    expect(called).toHaveLength(before)
+    const { dialNetwork } = await import('../runtime-network')
+    await expect(dialNetwork(url, credential)).rejects.toThrow()
+  })
+
+  it('never reaches automatic runs or another lasting owner link', async () => {
+    const { client, called } = await connectComputer()
+    for (const method of [IPC_CHANNELS.workflowsConfigure, IPC_CHANNELS.devRunMigrations]) await expect(client.call(method, ['/p', 'id', null])).rejects.toEqual(status(403))
+    expect(called).toEqual([])
+    await expect(client.call('mint', ['owner'])).rejects.toEqual(status(403))
+    await expect(client.request('runtime.lifetime', { keepRunning: false, pid: 1 })).rejects.toThrow('Method not found')
+  })
+
+  it('is closed to every other device, whatever it asks for', async () => {
+    const { server } = await connectComputer()
+    const before = server.connections().length
+    const phone = await pairWith(admin())
+    await expect(phone.call('runtime.call', { method: 'internal:plugins.list' })).rejects.toThrow('Method not found')
+    const again = await connect()
+    const binding = await again.hello()
+    await again.call('device.authenticate', { deviceId: phone.welcome.device.id, signature: signed(phone.key, authText(binding, phone.welcome.device.id)), runtime: true })
+    await expect(again.call(PEER_REQUEST_METHOD, [])).rejects.toThrow()
+    expect(server.connections()).toHaveLength(before)
+    for (const device of devices.listDevices().filter((entry) => !entry.scopes.includes('owner')).slice(0, 2)) {
+      const { runAsDevice } = await import('./caller')
+      expect(() => runAsDevice(device, () => devices.resolveGrant({ scopes: ['owner'], maxAccess: 'full' }))).toThrow()
+      expect(() => runAsDevice(device, () => devices.resolveGrant({ scopes: ['admin', 'owner'], maxAccess: 'full' }))).toThrow()
+    }
+    expect(devices.resolveGrant({ scopes: ['admin'], maxAccess: 'full' }).scopes).toEqual(['read', 'control', 'admin'])
+  })
+
+  it('refuses a message that hides a second request', async () => {
+    await connectComputer()
+    const key = newKey()
+    const { welcome } = await pairWith(owner(), key)
+    const computer = await connect()
+    const binding = await computer.hello()
+    await computer.call('device.authenticate', { deviceId: welcome.device.id, signature: signed(key, authText(binding, welcome.device.id)), runtime: true })
+    const closed = new Promise<void>((resolve) => computer.ws.once('close', () => resolve()))
+    computer.ws.send('{"jsonrpc":"2.0","id":1,"method":"runtime.status"}\n{"jsonrpc":"2.0","id":2,"method":"runtime.status"}')
+    await closed
+  })
 })

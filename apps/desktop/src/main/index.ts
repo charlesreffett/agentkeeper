@@ -1,6 +1,7 @@
 import './electron-runtime-environment'
 import './log-capture'
-import { pairDesktop, parseDesktopLink } from './runtime-network'
+import { pairDesktop } from './runtime-network'
+import { parseDesktopLink } from '../shared/desktop-link'
 import { networkKey, checkKeyStore, storeNetworkKey, removeNetworkKey } from './network-key'
 import { allowPermission } from './renderer-security-policy'
 import { configureBackgroundMode, revealWindow } from './background-mode'
@@ -222,14 +223,10 @@ function registerRuntimeIpc(runtimes: RuntimeConnections): void {
   async function saveRuntime(input: SshConnectionInput, id?: RuntimeId) {
     if (!input.pairingLink) return id ? runtimes.update(id, input) : runtimes.add(input)
     const link = parseDesktopLink(input.pairingLink)
+    if (!link) throw new Error(t('settings.runtime.invalidLink'))
     const existing = runtimes.list().find(item => item.id === id)?.connection
     if (id && (!existing?.instanceId || existing.environment)) throw new Error(t('settings.runtime.invalidTarget'))
     checkKeyStore()
-    const answer = await dialog.showMessageBox({
-      type: 'warning', message: t('settings.runtime.confirmPair', { identity: link.identity }),
-      detail: link.urls.join('\n'), buttons: [t('common.action.cancel'), t('settings.runtime.connect')], defaultId: 0, cancelId: 0,
-    })
-    if (answer.response !== 1) throw new Error(t('common.action.cancel'))
     const credential = await pairDesktop(link, existing?.instanceId)
     const match = runtimes.list().find(item => (item.connection?.instanceId ?? item.runtime?.instanceId) === credential.instanceId)
     if (match && match.id !== id) throw new Error(t('settings.runtime.duplicate', { label: match.label }))

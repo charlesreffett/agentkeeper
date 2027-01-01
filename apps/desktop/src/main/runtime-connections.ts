@@ -1,7 +1,7 @@
 import type { DesktopLifetimeResult, LoggedEvent, RuntimeClient, RuntimeWork } from '@agentkeeper/runtime'
 import type { RuntimeInfo, RuntimeInfoState, SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
-import type { HostStatus, RuntimeSnapshot, RuntimeStatus } from '../shared/runtime-protocol'
+import { PEER_REQUEST_METHOD, type HostStatus, type RuntimeSnapshot, type RuntimeStatus } from '../shared/runtime-protocol'
 import { isRuntimeInstanceId } from './runtime/instance-id'
 import { callSupported, outdatedRuntime } from './runtime-compatibility'
 import { setRuntimeTransport } from './runtime-link'
@@ -404,7 +404,9 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private describe(entry: Entry): RuntimeInfo {
-    const outdated = !entry.host?.activeTarget?.startsWith('https://') && entry.state === 'connected' && entry.host ? outdatedRuntime(entry.host.client, this.options.appVersion) : undefined
+    // An admin link's method list is short on purpose, not for lack of an update.
+    const limited = entry.state === 'connected' && !!entry.host?.activeTarget?.startsWith('https://') && !entry.host.client.supports(PEER_REQUEST_METHOD)
+    const outdated = !limited && entry.state === 'connected' && entry.host ? outdatedRuntime(entry.host.client, this.options.appVersion) : undefined
     return {
       id: entry.id,
       kind: !entry.connection ? 'local' : (entry.host?.activeTarget ?? entry.connection.target).startsWith('https://') ? 'https' : 'ssh',
@@ -413,6 +415,7 @@ export class RuntimeConnections implements RuntimeDirectory {
       ...(entry.error ? { error: entry.error } : {}),
       ...(entry.failure ? { failure: entry.failure } : {}),
       ...(outdated ? { outdated } : {}),
+      ...(limited ? { limited } : {}),
       ...(entry.state === 'connected' && entry.host?.activeTarget ? { activeTarget: entry.host.activeTarget } : {}),
       ...(entry.connection ? { connection: entry.connection } : {}),
       ...(entry.hello ? { runtime: entry.hello } : {}),

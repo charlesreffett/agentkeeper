@@ -126,6 +126,8 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `docs/security/runtime-access.md`. After building, run
   `node scripts/remote-e2e.cjs` and `node scripts/device-e2e.cjs` from
   `apps/desktop` to exercise it against the real app and a headless runtime.
+  A link for another computer (`owner` scope) is served by the runtime server that SSH
+  connections use; `node scripts/computer-link-e2e.cjs` covers it.
 - Delegation map — Settings → Connections draws who can send work to whom. Graph, reach, and layout are pure
   functions in `renderer/src/lib/runtimeMap.ts`; `useRuntimeLinks` reads and changes saved links. After building,
   run `node scripts/runtime-map-e2e.cjs` from `apps/desktop` (four real runtimes, no SSH server needed).

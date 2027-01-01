@@ -135,6 +135,7 @@ async function main() {
     await page.evaluate(() => { location.hash = '#/settings/machines' })
     const addServer = async (name, fields) => {
       await page.getByTestId('runtime-add').click()
+      await page.getByTestId('runtime-method-ssh').click()
       for (const [field, value] of Object.entries({ name, ...fields })) await page.getByTestId(`runtime-${field}`).fill(value)
       await page.getByTestId('runtime-save').click()
     }

@@ -1280,8 +1280,11 @@ export interface AppSettings {
 export type RemoteClient = 'mobile' | 'mcp'
 export const REMOTE_SCOPES = ['read', 'control', 'debug'] as const
 export type RemoteScope = (typeof REMOTE_SCOPES)[number]
-/** `admin` exists only for paired devices: no token, and so no MCP client, can hold it. */
-export const DEVICE_SCOPES = ['read', 'control', 'admin'] as const
+/**
+ * `admin` exists only for paired devices: no token, and so no MCP client, can hold it.
+ * `owner` is another computer's desktop, which gets what an SSH connection gets.
+ */
+export const DEVICE_SCOPES = ['read', 'control', 'admin', 'owner'] as const
 export type DeviceScope = (typeof DEVICE_SCOPES)[number]
 
 /** How much a session may do without the owner. Ordered from least to most. */
@@ -1330,6 +1333,8 @@ export interface RemoteAccessState {
   plainHttpAllowed: boolean
   /** Who remote clients act as, `owner@host`. */
   identity: string
+  /** Whether the caller may create links for another computer. Absent on older runtimes. */
+  computerLinks?: boolean
   /** PEM copy of the self-signed certificate for clients that need a CA file. */
   certificatePath: string | null
 }
@@ -2010,6 +2015,8 @@ export interface RuntimeInfo {
   failure?: RuntimeFailureKind
   /** Set when the connected runtime is older than this app; `missing` is null when it is too old to say what it serves. */
   outdated?: { appVersion: string; missing: string[] | null }
+  /** Connected with a link that gives less than SSH: no delegation, port forwarding, or plugins. */
+  limited?: boolean
   /** Set for saved connections. */
   connection?: SavedRuntimeConnection
   runtime?: {

@@ -159,7 +159,7 @@ onMounted(async () => {
     if (state === 'restarting' && local) toast.loading(t('shell.runtime.restarting'), { id })
     else if (state === 'failed') toast.error(local ? t('shell.runtime.failed') : t('shell.runtime.serverFailed', { label }), {
       id,
-      description: failure ? runtimeFailureText(failure) : error,
+      description: failure ? runtimeFailureText(failure, runtimes.byId.get(runtimeId)?.kind) : error,
       duration: Infinity,
       action: { label: t('settings.runtime.retry'), onClick: () => void retryRuntime(runtimeId) },
     })

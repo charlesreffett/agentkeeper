@@ -666,13 +666,19 @@
     "deviceRoles": {
       "read": "Read",
       "control": "Control",
-      "admin": "Admin"
+      "admin": "Admin",
+      "computer": "Computer"
     },
     "deviceRoleHints": {
       "read": "See projects, sessions, transcripts, plans, and usage.",
       "control": "Also start, message, and stop sessions, up to the access you choose.",
       "admin": "Everything you can do, including full-access sessions, settings, secrets, and pairing other devices."
-    }
+    },
+    "computerTitle": "Another computer",
+    "computerDescription": "Use this runtime from AgentKeeper on another computer, without SSH.",
+    "computerHint": "Whoever pastes the link gets full control of {identity} until you revoke it below. Creating one turns on encrypted access from your local network if it is off.",
+    "createComputerLink": "Create Link",
+    "computerLinkHint": "On the other computer, open Settings → Connections, choose Add Runtime, and paste this. It works once, and anyone who has it can use it, so don’t share it."
   },
   "leavePrompt": "Save your changes before leaving?\n\nChoose OK to save or Cancel to discard.",
   "policy": {
@@ -868,8 +874,6 @@
     "alternateTargets": "Backup routes",
     "alternateHint": "One route per line, tried in order. Use SSH destinations or HTTPS addresses from the pairing link.",
     "balance": "Start new project chats on the least busy connected copy of the repository",
-    "pairLink": "HTTPS admin pairing link (instead of or alongside SSH)",
-    "confirmPair": "Pair this desktop with {identity} using full admin access?",
     "install": "Automatically install and update the matching Linux runtime over SSH",
     "targetPlaceholder": "alice{'@'}server, or a Host from ~/.ssh/config",
     "profile": "Profile",
@@ -906,13 +910,25 @@
       "notInstalled": "agentkeeperd was not found on the server. Install it, or edit this server and enter its full path, then retry.",
       "environmentStopped": "The environment stopped answering. It may be suspended or destroyed. Resume it, then retry, or connect to it again from Environments.",
       "runtimeOlder": "This runtime is older than the app and cannot be used. Upgrade agentkeeperd on the server, then retry.",
-      "runtimeNewer": "This runtime is newer than the app. Update AgentKeeper, then retry."
+      "runtimeNewer": "This runtime is newer than the app. Update AgentKeeper, then retry.",
+      "authLink": "The other computer no longer accepts this one, or the key could not be read. Unlock your keychain, or pair again with a new link.",
+      "certificate": "The other computer’s certificate has changed. If someone replaced it on purpose, pair again with a new link."
     },
     "outdatedTitle": "{label} runs an older version than this app. Upgrade it.",
     "outdatedDetail": "It runs agentkeeperd {version}; this app is {app}. Features it lacks show an error until you run “agentkeeperd upgrade” on the server.",
     "outdatedMissing": "Missing features: {count}",
     "outdatedFeature": "{label} (agentkeeperd {version}) is older than the app and does not support this yet. Upgrade it, then try again.",
-    "outdatedLocal": "The runtime on this computer is still {version}, from before this app ({app}) was updated. Features it lacks show an error until you quit and stop agents, then open AgentKeeper again."
+    "outdatedLocal": "The runtime on this computer is still {version}, from before this app ({app}) was updated. Features it lacks show an error until you quit and stop agents, then open AgentKeeper again.",
+    "method": "How to connect",
+    "linkMethod": "Remote link",
+    "linkMethodHint": "Paste a link from the other computer.",
+    "sshMethod": "SSH",
+    "sshMethodHint": "Use your SSH config and keys.",
+    "linkRoute": "Add HTTPS routes with a pairing link",
+    "linkWhere": "On the other computer, open Settings → Connections → Sharing & access and create a link under Another computer. On a server, run {command}.",
+    "linkFull": "This computer will have full control of that account, like an SSH login.",
+    "limited": "This link gives limited access: no delegation, port forwarding, or plugins. For everything SSH offers, pair with a link made for another computer.",
+    "invalidLink": "This is not a complete pairing link for a computer. Copy the whole link, or create a new one."
   },
   "background": {
     "title": "Agents on this computer",

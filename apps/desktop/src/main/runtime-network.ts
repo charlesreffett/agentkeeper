@@ -1,9 +1,11 @@
 import { createPrivateKey, generateKeyPairSync, sign } from 'node:crypto'
+import os from 'node:os'
 import { Duplex } from 'node:stream'
 import type { TLSSocket } from 'node:tls'
 import { RpcPeer, RpcError, RuntimePermanentError, type DialedRuntime } from '@agentkeeper/runtime'
 import { WebSocket } from 'ws'
 import { authText, DEVICE_PROTOCOL, isNonce, newDeviceNonce, pairProof, pairText, secretKey } from './remote/device-protocol'
+import type { DesktopLink } from '../shared/desktop-link'
 import { isRuntimeInstanceId } from './runtime/instance-id'
 
 export interface NetworkCredential {
@@ -17,30 +19,7 @@ interface Welcome {
   device: { id: string; scopes: string[]; maxAccess: string }
   runtime: { instanceId?: string; identity: string; profile: string }
 }
-const invalid = () => new Error('Use a current HTTPS pairing link with admin access.') // i18n-ignore: pairing diagnosis
-export function parseDesktopLink(value: string) {
-  const link = URL.parse(value)
-  if (!link || link.protocol !== 'agentkeeper:' || link.host !== 'pair') throw invalid()
-  const params = link.searchParams
-  function one(name: string) {
-    const values = params.getAll(name)
-    if (values.length !== 1 || !values[0]) throw invalid()
-    return values[0]
-  }
-  const tls = one('tls')
-  const fp = one('fp')
-  const scopes = one('scopes')
-  const code = /^akp_([\w-]{12})\.([\w-]{43})$/.exec(one('code'))
-  if (!code || one('v') !== '2' || !['system', 'pinned'].includes(tls) || !/^[a-f0-9]{64}$/.test(fp)
-    || scopes !== 'read,control,admin' || one('access') !== 'full') throw invalid()
-  const urls = params.getAll('url').map(raw => {
-    const url = URL.parse(raw)
-    if (!url || url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw invalid()
-    return url.origin
-  })
-  if (!urls.length) throw invalid()
-  return { identity: one('as'), urls, pin: tls === 'pinned' ? fp : null, codeId: code[1]!, secret: code[2]! }
-}
+const INVALID_LINK = 'Use a current HTTPS pairing link for another computer.' // i18n-ignore: pairing diagnosis
 
 async function open(url: string, pin: string | null) {
   const ws = new WebSocket(url.replace(/^https:/, 'wss:') + '/device', {
@@ -62,12 +41,12 @@ async function open(url: string, pin: string | null) {
     if (!fingerprint || (pin && fingerprint !== pin)) throw new RuntimePermanentError('HTTPS certificate mismatch', 'host-key') // i18n-ignore: protocol
     const clientNonce = newDeviceNonce()
     const hello = await peer.request('device.hello', { nonce: clientNonce, protocol: DEVICE_PROTOCOL }, { timeoutMs: 8000 }) as { nonce: string; protocol: number }
-    if (!isNonce(hello.nonce) || hello.protocol !== DEVICE_PROTOCOL) throw invalid()
+    if (!isNonce(hello.nonce) || hello.protocol !== DEVICE_PROTOCOL) throw new Error(INVALID_LINK)
     return { ws, peer, receive, binding: { clientNonce, serverNonce: hello.nonce, fingerprint } }
   } catch (error) { ws.terminate(); throw error }
 }
 
-export async function pairDesktop(link: ReturnType<typeof parseDesktopLink>, expected?: string) {
+export async function pairDesktop(link: DesktopLink, expected?: string) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const pub = publicKey.export({ type: 'spki', format: 'der' }).toString('base64url')
   let connection
@@ -80,15 +59,15 @@ export async function pairDesktop(link: ReturnType<typeof parseDesktopLink>, exp
   try {
     const text = pairText(binding, link.codeId, pub)
     const welcome = await peer.request('device.pair', {
-      codeId: link.codeId, publicKey: pub, name: 'AgentKeeper Desktop',
+      codeId: link.codeId, publicKey: pub, name: `AgentKeeper on ${os.hostname()}`, // i18n-ignore: stored device name
       signature: sign('sha256', Buffer.from(text), privateKey).toString('base64url'),
       proof: pairProof(secretKey(link.secret), text).toString('base64url'),
     }, { timeoutMs: 10000 }) as Welcome
     const instanceId = welcome.runtime.instanceId
     if (!isRuntimeInstanceId(instanceId) || (expected && expected !== instanceId) || welcome.runtime.identity !== link.identity
-      || welcome.device.scopes.join(',') !== 'read,control,admin' || welcome.device.maxAccess !== 'full') {
+      || welcome.device.scopes.join(',') !== link.scopes || welcome.device.maxAccess !== 'full') {
       await peer.request('device.unpair', {}, { timeoutMs: 3000 })
-      throw invalid()
+      throw new Error(INVALID_LINK)
     }
     return { instanceId, urls: link.urls, pin: link.pin, deviceId: welcome.device.id,
       key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() }
@@ -96,12 +75,12 @@ export async function pairDesktop(link: ReturnType<typeof parseDesktopLink>, exp
 }
 
 export async function dialNetwork(url: string, credential: NetworkCredential): Promise<DialedRuntime> {
-  if (!credential.urls.includes(url)) throw invalid()
+  if (!credential.urls.includes(url)) throw new Error(INVALID_LINK)
   const { ws, peer, receive, binding } = await open(url, credential.pin)
   try {
     const text = authText(binding, credential.deviceId)
     const signature = sign('sha256', Buffer.from(text), createPrivateKey(credential.key)).toString('base64url')
-    const welcome = await peer.request('device.authenticate', { deviceId: credential.deviceId, signature }, { timeoutMs: 10000 }) as Welcome
+    const welcome = await peer.request('device.authenticate', { deviceId: credential.deviceId, signature, runtime: true }, { timeoutMs: 10000 }) as Welcome
     if (welcome.runtime.instanceId !== credential.instanceId || !welcome.device.scopes.includes('admin')) throw new RuntimePermanentError('Runtime or grant changed', 'identity-changed') // i18n-ignore: protocol
     ws.off('message', receive)
     const stream = new Duplex({

@@ -5,7 +5,9 @@ import { IPC_CHANNELS, type AccessLevel, type DeviceScope, type PairingCode, typ
 export interface CliArgs { command: string[]; flags: Map<string, string | true> }
 
 // i18n-ignore: operator CLI output
-export const DEVICE_USAGE = `  pair [--scopes read,control|admin] [--access read|ask|edit] [--enable] [--json]
+export const DEVICE_USAGE = `  pair --computer [--enable] [--json]   Show a one-time link (5 minutes) that gives another computer's AgentKeeper the
+                                        same control of this account as an SSH login
+  pair [--scopes read,control|admin] [--access read|ask|edit] [--enable] [--json]
                                         Show a one-time code (5 minutes) that lets one device act as this account;
                                         --enable turns on encrypted access from the local network if it is off
   devices [list] [--json]               List paired devices
@@ -22,6 +24,10 @@ async function call<T>(paths: InstancePaths, channel: string, ...params: unknown
 }
 
 export function pairingInput(flags: CliArgs['flags']): { scopes: DeviceScope[]; maxAccess: AccessLevel; enable: boolean } {
+  if (flags.has('computer')) {
+    if (flags.has('scopes') || flags.has('access')) throw new Error('--computer already means full access; leave out --scopes and --access') // i18n-ignore: operator CLI output
+    return { scopes: ['owner'], maxAccess: 'full', enable: flags.has('enable') }
+  }
   const list = flags.get('scopes') ?? 'read,control'
   const access = flags.get('access') ?? 'ask'
   if (typeof list !== 'string') throw new Error('--scopes needs a comma-separated list: read, control, admin') // i18n-ignore: operator CLI output
@@ -49,7 +55,7 @@ export async function pairCommand(paths: InstancePaths, args: CliArgs, out: (tex
     `This device will act as ${code.identity}`, // i18n-ignore: operator CLI output
     `scopes: ${code.scopes.join(', ')}; sessions up to "${code.maxAccess}" access`, // i18n-ignore: operator CLI output
     '',
-    renderUnicodeCompact(code.link),
+    ...(code.scopes.includes('owner') ? ['Paste this in the other computer: Settings > Connections > Add Runtime'] : [renderUnicodeCompact(code.link)]), // i18n-ignore: operator CLI output
     '',
     code.link,
     '',

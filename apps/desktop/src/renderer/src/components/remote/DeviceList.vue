@@ -12,7 +12,7 @@ const props = defineProps<{ runtimeId: RuntimeId }>()
 const { devices, revoke } = useRemoteDevices(props.runtimeId)
 const confirming = ref<string | null>(null)
 
-const role = (device: RemoteDevice) => (device.scopes.includes('admin') ? 'admin' : device.scopes.includes('control') ? 'control' : 'read')
+const role = (device: RemoteDevice) => (device.scopes.includes('owner') ? 'computer' : device.scopes.includes('admin') ? 'admin' : device.scopes.includes('control') ? 'control' : 'read')
 
 function lastSeen(device: RemoteDevice): string {
   if (device.connected) return t('settings.remote.connected')

@@ -25,6 +25,7 @@
     "settings.policy.testPlaceholder",
     "settings.runtime.profilePlaceholder",
     "settings.runtime.remoteCommandPlaceholder",
+    "settings.runtime.sshMethod",
     "shell.projects.remoteFolder.placeholder"
   ],
   "uk": [
@@ -55,6 +56,7 @@
     "settings.policy.testPlaceholder",
     "settings.runtime.profilePlaceholder",
     "settings.runtime.remoteCommandPlaceholder",
+    "settings.runtime.sshMethod",
     "shell.projects.remoteFolder.placeholder"
   ],
   "es": [
@@ -116,6 +118,7 @@
     "settings.remote.columns.token",
     "settings.runtime.profilePlaceholder",
     "settings.runtime.remoteCommandPlaceholder",
+    "settings.runtime.sshMethod",
     "settings.machineLinks.local"
   ],
   "fr": [
@@ -215,6 +218,7 @@
     "settings.policy.testPlaceholder",
     "settings.runtime.profilePlaceholder",
     "settings.runtime.remoteCommandPlaceholder",
+    "settings.runtime.sshMethod",
     "settings.machineLinks.local"
   ]
 }

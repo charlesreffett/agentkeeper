@@ -9,7 +9,8 @@ import type { AccessLevel, DeviceScope, PairingCode } from '@shared/ipc-contract
 import type { RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
 
-const props = defineProps<{ runtimeId: RuntimeId }>()
+/** `computer` offers another desktop what SSH gives; otherwise the owner picks what a phone may do. */
+const props = defineProps<{ runtimeId: RuntimeId; computer?: boolean }>()
 type Role = 'read' | 'control' | 'admin'
 const ROLES: Record<Role, DeviceScope[]> = { read: ['read'], control: ['read', 'control'], admin: ['read', 'control', 'admin'] }
 const ACCESS = ['read', 'ask', 'edit'] as const satisfies readonly AccessLevel[]
@@ -30,7 +31,9 @@ const paired = computed(() => (code.value ? devices.value?.find((device) => !kno
 async function submit() {
   try {
     known.value = new Set(devices.value?.map((device) => device.id))
-    code.value = await pair.mutateAsync({ scopes: ROLES[role.value], maxAccess: role.value === 'admin' ? 'full' : access.value })
+    code.value = await pair.mutateAsync(props.computer
+      ? { scopes: ['owner'], maxAccess: 'full', enable: true }
+      : { scopes: ROLES[role.value], maxAccess: role.value === 'admin' ? 'full' : access.value })
     now.value = Date.now()
     pair.reset()
   } catch (error) {
@@ -57,7 +60,11 @@ onBeforeUnmount(() => {
     <p v-if="paired" role="status" class="text-sm">{{ t('settings.remote.devicePaired', { name: paired.name }) }}</p>
     <p v-else-if="!secondsLeft" role="status" class="text-sm">{{ t('settings.remote.codeExpired') }}</p>
     <template v-else>
-      <div class="flex flex-wrap items-start gap-4">
+      <div v-if="computer" class="space-y-1 text-xs text-muted-foreground">
+        <p>{{ t('settings.remote.computerLinkHint') }}</p>
+        <p class="tabular-nums">{{ t('settings.remote.codeExpiresIn', { time: countdown }) }}</p>
+      </div>
+      <div v-else class="flex flex-wrap items-start gap-4">
         <QrCode :value="code.link" :label="t('settings.remote.deviceQrLabel')" />
         <div class="max-w-64 space-y-2 text-xs text-muted-foreground">
           <p>{{ t('settings.remote.deviceQrHint') }}</p>
@@ -68,6 +75,11 @@ onBeforeUnmount(() => {
     </template>
     <Button size="sm" @click="close">{{ t('common.action.close') }}</Button>
   </div>
+
+  <form v-else-if="computer" class="space-y-3" @submit.prevent="submit">
+    <p v-if="state" class="text-xs text-muted-foreground">{{ t('settings.remote.computerHint', { identity: state.identity }) }}</p>
+    <Button size="sm" variant="outline" type="submit" data-testid="computer-link-create" :disabled="pair.isPending.value">{{ t('settings.remote.createComputerLink') }}</Button>
+  </form>
 
   <form v-else class="space-y-4 rounded-md border border-border p-4" @submit.prevent="submit">
     <div class="space-y-1">

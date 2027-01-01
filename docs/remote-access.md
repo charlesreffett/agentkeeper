@@ -70,6 +70,15 @@ It connects straight to the one shown, so the phone must be able to reach that
 computer's network. What a phone may not do is hidden or explained. If the phone was
 removed, or the computer's certificate changed, the app says so and offers to pair again.
 
+## Connect another computer
+
+Another AgentKeeper desktop can use this computer as a runtime. Under **Sharing &
+access**, create a link under **Another computer** and paste it into **Add Runtime**
+there. On a server, run `agentkeeperd pair --computer --enable`. The link gives full
+control of this account, like an SSH login, so it is offered only to the owner and
+phones do not accept it. See [HTTPS and SSH
+routes](runtime/running-a-server.md#https-and-ssh-routes).
+
 ## Pair a phone with a token
 
 Turn on phone access, create a pairing code, and scan it on the iOS app's Setup
@@ -94,6 +103,7 @@ revoke the token, so revoke it yourself afterwards.
 | `control` | Start, message, and stop sessions; answer approvals |
 | `debug` | Logs, diagnostics, database queries, screenshots (MCP only) |
 | `admin` | Devices, secrets, settings, trust, and full access (paired devices only) |
+| `owner` | What an SSH login allows, except automatic workflow runs (another computer's desktop only) |
 
 **`control` is equivalent to a shell on this computer.** Agents run commands, full
 access is the default permission mode, and a token with `control` can also answer

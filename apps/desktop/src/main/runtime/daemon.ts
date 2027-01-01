@@ -190,6 +190,7 @@ async function main(): Promise<void> {
   services.subscribe(services.noteUseOfEvent)
   services.subscribe((event) => { if (!services.INTERNAL_TOPICS.has(event.topic)) server.publish(event) })
   services.installClientPorts(server)
+  services.setOwnerServer((stream, guard) => server.serve(stream, guard))
   await services.startRuntime(config.userData)
   if (activated) await server.listenHandle({ fd: 3 })
   else await server.listen(socketPath)

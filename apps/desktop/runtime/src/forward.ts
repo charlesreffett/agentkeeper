@@ -87,7 +87,7 @@ export function splice(a: Duplex, b: Duplex): void {
  * machine's loopback, only on ports this client opened. Everything belongs to
  * the connection and ends with it.
  */
-export function serveForwarding(peer: RpcPeer, authorized: () => boolean, onTraffic: () => void = () => {}): { close(): void } {
+export function serveForwarding(peer: RpcPeer, authorized: () => boolean, onTraffic: () => void = () => {}, onAllow: (port: number) => void = () => {}): { close(): void } {
   const ports = new Set<number>()
   const streams = new Map<number, { port: number; destroy(): void }>()
   const mux = new StreamMux((method, params) => {
@@ -106,6 +106,7 @@ export function serveForwarding(peer: RpcPeer, authorized: () => boolean, onTraf
   peer.handle(FORWARD_METHODS.allow, (params) => {
     const { port } = require(params)
     if (!ports.has(port) && ports.size >= MAX_PORTS) throw new RpcError(RPC_ERRORS.application, 'Too many forwarded ports')
+    onAllow(port)
     ports.add(port)
     return undefined
   })

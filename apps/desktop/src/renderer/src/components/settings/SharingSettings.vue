@@ -5,13 +5,24 @@ import DeviceList from '@/components/remote/DeviceList.vue'
 import EndpointSettings from '@/components/remote/EndpointSettings.vue'
 import TokenForm from '@/components/remote/TokenForm.vue'
 import TokenList from '@/components/remote/TokenList.vue'
+import DevicePairing from '@/components/remote/DevicePairing.vue'
+import { useRemoteState } from '@/composables/useRemoteAccess'
 import { t } from '@/i18n'
 import type { RuntimeId } from '@shared/runtime-identity'
 
-defineProps<{ runtimeId: RuntimeId }>()
+const props = defineProps<{ runtimeId: RuntimeId }>()
+const { state } = useRemoteState(props.runtimeId)
 </script>
 
 <template>
+  <section v-if="state?.computerLinks" class="space-y-3 border-b border-border pb-6" data-testid="computer-link">
+    <div>
+      <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.computerTitle'">{{ t('settings.remote.computerTitle') }}</h2>
+      <p class="text-xs text-muted-foreground">{{ t('settings.remote.computerDescription') }}</p>
+    </div>
+    <DevicePairing :runtime-id="runtimeId" computer />
+  </section>
+
   <section class="space-y-4">
     <div>
       <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.mcpTitle'">{{ t('settings.remote.mcpTitle') }}</h2>

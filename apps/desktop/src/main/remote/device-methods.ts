@@ -120,6 +120,12 @@ export function setDeviceRuntimeHandlers(handlers: RuntimeHandlers): void {
 
 // Automatic runs act with nobody present, so only the owner's own desktop turns them on.
 const NOT_CALLABLE: ReadonlySet<string> = new Set<(typeof RUNTIME_CHANNEL_KEYS)[number]>(['devRunMigrations', 'workflowsConfigure'])
+const NEVER_OVER_NETWORK: ReadonlySet<string> = new Set([IPC_CHANNELS.devRunMigrations, IPC_CHANNELS.workflowsConfigure])
+
+/** Applies to another computer's desktop too, which can otherwise call everything. */
+export function assertNetworkCallable(method: string): void {
+  if (NEVER_OVER_NETWORK.has(method)) throw new RemoteError(403, t('errors.remote.ownerDesktopOnly'))
+}
 const CALLABLE: ReadonlySet<string> = new Set<string>([
   ...RUNTIME_CHANNEL_KEYS.filter((key) => !NOT_CALLABLE.has(key)).map((key) => IPC_CHANNELS[key]),
   RUNTIME_SETTINGS_METHODS.get,

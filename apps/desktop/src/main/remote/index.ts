@@ -12,6 +12,7 @@ import type {
 import { mobileEndpoint, startMobilePushes } from '../mobile-server'
 import { settingsStore } from '../settings'
 import { t } from '../translate'
+import { callingDevice } from './caller'
 import { connectedDevices } from './device-server'
 import * as devices from './devices'
 import type { RemoteEndpoint } from './endpoint'
@@ -70,6 +71,7 @@ export function getRemoteAccessState(): RemoteAccessState {
     settings: { mobile: endpointSettings('mobile'), mcp: endpointSettings('mcp') },
     plainHttpAllowed,
     identity: `${owner}@${host}`,
+    computerLinks: !callingDevice(),
     certificatePath: fs.existsSync(certificatePath()) ? certificatePath() : null,
   }
 }

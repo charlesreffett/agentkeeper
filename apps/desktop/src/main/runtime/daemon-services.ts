@@ -48,6 +48,7 @@ export { isWorking, runtimeWork } from './work'
 export { INTERNAL_TOPICS, resumeSeq, subscribe, TRANSIENT_TOPICS } from './events'
 export { configureRemoteHost } from '../remote/host'
 export { setDeviceRuntimeHandlers } from '../remote/device-methods'
+export { setOwnerServer } from '../remote/device-server'
 export { notifyDesktopChanged } from '../remote/desktop-port'
 
 type ModuleTable = Record<RuntimeModuleName, Record<string, unknown>>

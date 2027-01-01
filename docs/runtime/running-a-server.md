@@ -151,14 +151,27 @@ and running agents stay on the server.
 
 ### HTTPS and SSH routes
 
-For direct network access, run `agentkeeperd pair --enable --scopes admin`
-on the destination and paste the complete one-time link into **Add Runtime**.
-Check the account and HTTPS origins before confirming. The desktop stores a
-device key encrypted with the OS keychain. The link contains a secret and
-should never be shared or saved. A desktop uses the same WSS device API as
-a phone. Owner-only operations such as delegation setup and port forwarding
-still require SSH. Removing a runtime deletes its local key. Revoke the device
-on the server under Sharing & access to invalidate access there.
+To connect without SSH, create a link on the destination and paste all of it into
+**Add Runtime → Remote link**:
+
+- On a server, run `agentkeeperd pair --computer --enable`.
+- In the desktop app, open **Settings → Connections → This computer → Sharing &
+  access** and create a link under **Another computer**.
+
+The form shows the account, the addresses, and what the link allows before you add
+it. A link works once, within five minutes, and contains a secret, so do not share
+or save it. The desktop stores its key encrypted with the OS keychain.
+
+The connection can do what an SSH connection can, including delegation setup, port
+forwarding, and plugins. The one exception is turning on
+[automatic workflow runs](../workflows.md), which needs SSH or the destination's own
+desktop app. [What this grants](../security/runtime-access.md#another-computer)
+explains the risk. Removing a runtime deletes its local key. Revoke the computer on
+the destination under **Sharing & access** to end its access there.
+
+Links made for a phone, including `--scopes admin`, still connect, but without
+delegation setup, port forwarding, or plugins. A desktop paired before this version
+has the same limits. Edit the runtime and paste a computer link to lift them.
 
 To add HTTPS routes to a saved SSH runtime, edit it and paste a fresh link.
 To prefer HTTPS, move a paired address to the primary field and put the SSH

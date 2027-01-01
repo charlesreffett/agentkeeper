@@ -12,9 +12,10 @@ import { layoutRuntimeMap, type MapLink, type MapNode } from '@/lib/runtimeMap'
 import { runtimeDotClass, runtimeRouteLabel } from '@/lib/runtimeState'
 import type { RuntimeLinks } from '@/composables/useRuntimeLinks'
 import { useRuntimesStore } from '@/stores/runtimes'
-import type { RuntimeInfo, SshConnectionInput } from '@shared/ipc-contract'
+import type { RuntimeInfo } from '@shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
+import RuntimeForm from './RuntimeForm.vue'
 import RuntimeLinkDetails from './RuntimeLinkDetails.vue'
 import RuntimeLinkForm from './RuntimeLinkForm.vue'
 import RuntimeList from './RuntimeList.vue'
@@ -27,7 +28,7 @@ const props = defineProps<{ links: RuntimeLinks }>()
 const selected = defineModel<string>({ required: true })
 defineSlots<{ details(props: { node: MapNode; runtime: RuntimeInfo }): unknown }>()
 const runtimes = useRuntimesStore()
-const { save, reconnect } = useRuntimeConnections()
+const { reconnect } = useRuntimeConnections()
 
 const MAP_VIEW = 'agentkeeper:runtimes-view'
 const view = ref<'map' | 'list'>(localStorage.getItem(MAP_VIEW) === 'list' ? 'list' : 'map')
@@ -65,47 +66,9 @@ function linked() {
   if (ends) void props.links.refresh(ends.from, ends.to)
 }
 
-interface Form { pairingLink: string; managedInstall: boolean; alternates?: string; id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string; environment: boolean }
-const form = ref<Form | null>(null)
-const formError = ref<string | null>(null)
-const FIELDS = ['name', 'target', 'profile', 'remoteCommand'] as const
-// The rest of an environment's connection comes from the runtime that manages it.
-const fields = computed(() => (form.value?.environment ? (['name'] as const) : FIELDS))
-const saving = save.isPending
-const canSave = computed(() => (!!form.value?.target.trim() || !!form.value?.pairingLink.trim()) && !saving.value)
-
+const form = ref<{ runtime: RuntimeInfo | null } | null>(null)
 function edit(runtime: RuntimeInfo | null) {
-  const connection = runtime?.connection
-  form.value = {
-    pairingLink: '',
-    managedInstall: !!connection?.managedInstall,
-    alternates: connection?.instanceId && !connection.environment ? (connection.alternateTargets ?? []).join('\n') : undefined,
-    id: runtime?.id ?? null,
-    name: connection?.name ?? '',
-    target: connection?.target ?? '',
-    profile: connection?.profile ?? '',
-    remoteCommand: connection?.remoteCommand ?? '',
-    environment: !!connection?.environment,
-  }
-  formError.value = null
-}
-
-async function submit() {
-  if (!form.value || !canSave.value) return
-  const { id, target, ...optional } = form.value
-  const input: SshConnectionInput = { target: target.trim() }
-  if (optional.pairingLink.trim()) input.pairingLink = optional.pairingLink.trim()
-  if (optional.managedInstall && !optional.remoteCommand.trim()) input.managedInstall = true
-  const targets = optional.alternates?.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-  if (targets?.length) input.alternateTargets = targets
-  for (const key of ['name', 'profile', 'remoteCommand'] as const) if (optional[key].trim()) input[key] = optional[key].trim()
-  formError.value = null
-  try {
-    await save.mutateAsync({ id, input })
-    form.value = null
-  } catch (error) {
-    formError.value = ipcErrorMessage(error)
-  }
+  form.value = { runtime }
 }
 
 async function run(action: Promise<unknown>) {
@@ -141,8 +104,9 @@ defineExpose({ edit, editLink })
           <Button v-if="node.runtime?.connection && (node.runtime.state === 'failed' || node.runtime.state === 'reconnecting')" size="sm" variant="outline" class="ml-auto gap-1.5" data-testid="runtime-retry" @click="run(reconnect.mutateAsync(node.runtime.id))"><RefreshCw class="size-3.5" />{{ t('settings.runtime.retry') }}</Button>
         </div>
         <template v-if="node.runtime">
-          <p v-if="node.runtime.failure" class="text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(node.runtime.failure) }}</p>
+          <p v-if="node.runtime.failure" class="text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(node.runtime.failure, node.runtime.kind) }}</p>
           <p v-if="node.runtime.error && node.runtime.state !== 'connected'" class="break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ node.runtime.error }}</p>
+          <p v-if="node.runtime.limited" class="text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-limited">{{ t('settings.runtime.limited') }}</p>
           <div v-if="node.runtime.outdated" class="text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
             <p class="font-medium">{{ t('settings.runtime.outdatedTitle', { label: node.label }) }}</p>
             <p v-if="!node.runtime.connection">{{ t('settings.runtime.outdatedLocal', { version: node.runtime.runtime?.version ?? '?', app: node.runtime.outdated.appVersion }) }}</p>
@@ -160,45 +124,7 @@ defineExpose({ edit, editLink })
       </section>
     </div>
 
-    <form v-if="form" class="space-y-3 rounded-lg border p-4" data-testid="runtime-form" @submit.prevent="submit">
-      <h3 class="text-sm font-medium">{{ form.id ? t('settings.runtime.editTitle') : t('settings.runtime.addTitle') }}</h3>
-      <div class="grid gap-2 sm:grid-cols-[10rem_1fr] sm:items-center">
-        <template v-for="field in fields" :key="field">
-          <label :for="`runtime-${field}`" class="text-xs font-medium">{{ t(`settings.runtime.${field}`) }}</label>
-          <input
-            :id="`runtime-${field}`"
-            v-model="form[field]"
-            :data-testid="`runtime-${field}`"
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            :required="field === 'target' && !form.pairingLink"
-            :placeholder="t(`settings.runtime.${field}Placeholder`)"
-            class="rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            :class="field !== 'name' && 'font-mono'"
-          />
-        </template>
-      </div>
-      <label v-if="!form.environment && (!form.id || form.alternates !== undefined)" class="block space-y-1 text-xs">
-        <span>{{ t('settings.runtime.pairLink') }}</span>
-        <input v-model="form.pairingLink" type="password" autocomplete="new-password" placeholder="agentkeeper://pair…" class="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm" />
-      </label>
-      <label v-if="!form.environment && !form.remoteCommand && form.target && !form.target.startsWith('https://')" class="flex items-center gap-2 text-xs">
-        <input v-model="form.managedInstall" type="checkbox" />{{ t('settings.runtime.install') }}
-      </label>
-      <label v-if="form.alternates !== undefined" class="block space-y-1 text-xs">
-        <span class="font-medium">{{ t('settings.runtime.alternateTargets') }}</span>
-        <textarea v-model="form.alternates" rows="2" spellcheck="false" autocomplete="off" data-testid="runtime-alternates"
-          class="block w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm" />
-        <span class="block text-muted-foreground">{{ t('settings.runtime.alternateHint') }}</span>
-      </label>
-      <p v-if="formError" class="text-xs text-destructive" role="alert" data-testid="runtime-form-error">{{ formError }}</p>
-      <div class="flex items-center gap-2">
-        <Button type="submit" size="sm" :disabled="!canSave" data-testid="runtime-save">{{ form.id ? t('common.action.save') : t('settings.runtime.connect') }}</Button>
-        <Button type="button" size="sm" variant="ghost" @click="form = null">{{ t('common.action.cancel') }}</Button>
-        <span v-if="!form.environment" class="text-xs text-muted-foreground">{{ t('settings.runtime.addNote') }}</span>
-      </div>
-    </form>
+    <RuntimeForm v-if="form" :key="form.runtime?.id ?? ''" :runtime="form.runtime" @close="form = null" />
     <label v-if="runtimes.several" class="flex items-center gap-2 text-sm">
       <input v-model="balance" type="checkbox" />{{ t('settings.runtime.balance') }}
     </label>

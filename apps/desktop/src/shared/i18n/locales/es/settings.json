@@ -666,13 +666,19 @@
     "deviceRoles": {
       "read": "Lectura",
       "control": "Controlar",
-      "admin": "Administración"
+      "admin": "Administración",
+      "computer": "Equipo"
     },
     "deviceRoleHints": {
       "read": "Ver proyectos, sesiones, transcripciones, planes y uso.",
       "control": "También iniciar, enviar mensajes y detener sesiones, hasta el acceso que elijas.",
       "admin": "Todo lo que puedes hacer tú, incluidas las sesiones con acceso total, los ajustes, los secretos y la vinculación de otros dispositivos."
-    }
+    },
+    "computerTitle": "Otro equipo",
+    "computerDescription": "Usa este entorno de ejecución desde AgentKeeper en otro equipo, sin SSH.",
+    "computerHint": "Quien pegue el enlace tendrá control total de {identity} hasta que lo revoques más abajo. Al crear uno se activa el acceso cifrado desde tu red local si está desactivado.",
+    "createComputerLink": "Crear enlace",
+    "computerLinkHint": "En el otro equipo, abre Ajustes → Conexiones, elige Añadir entorno de ejecución y pega esto. Funciona una sola vez y cualquiera que lo tenga puede usarlo, así que no lo compartas."
   },
   "leavePrompt": "¿Guarda tus cambios antes de irte?\n\n Elige Aceptar para guardar o Cancelar para descartar.",
   "policy": {
@@ -868,8 +874,6 @@
     "alternateTargets": "Rutas alternativas",
     "alternateHint": "Una por línea, en orden. Usa destinos SSH o direcciones HTTPS del enlace.",
     "balance": "Iniciar chats en la copia conectada menos ocupada del repositorio",
-    "pairLink": "Enlace de administrador HTTPS (con o sin SSH)",
-    "confirmPair": "¿Vincular este equipo con {identity} con acceso de administrador completo?",
     "install": "Instalar y actualizar automáticamente el entorno Linux por SSH",
     "targetPlaceholder": "alice{'@'}servidor, o un Host de ~/.ssh/config",
     "profile": "Perfil",
@@ -906,13 +910,25 @@
       "notInstalled": "No se encontró agentkeeperd en el servidor. Instálalo, o edita este servidor y escribe su ruta completa, y vuelve a intentarlo.",
       "environmentStopped": "El entorno dejó de responder. Puede estar suspendido o destruido. Reanúdalo y vuelve a intentarlo, o conéctate de nuevo desde Entornos.",
       "runtimeOlder": "Este entorno es más antiguo que la aplicación y no se puede usar. Actualiza agentkeeperd en el servidor y vuelve a intentarlo.",
-      "runtimeNewer": "Este entorno es más reciente que la aplicación. Actualiza AgentKeeper y vuelve a intentarlo."
+      "runtimeNewer": "Este entorno es más reciente que la aplicación. Actualiza AgentKeeper y vuelve a intentarlo.",
+      "authLink": "El otro equipo ya no acepta a este, o no se pudo leer la clave. Desbloquea el llavero o vuelve a vincular con un enlace nuevo.",
+      "certificate": "El certificado del otro equipo ha cambiado. Si alguien lo sustituyó a propósito, vuelve a vincular con un enlace nuevo."
     },
     "outdatedTitle": "{label} ejecuta una versión más antigua que esta aplicación. Actualízala.",
     "outdatedDetail": "Ejecuta agentkeeperd {version}; esta aplicación es la {app}. Las funciones que le faltan mostrarán un error hasta que ejecutes «agentkeeperd upgrade» en el servidor.",
     "outdatedMissing": "Funciones que faltan: {count}",
     "outdatedFeature": "{label} (agentkeeperd {version}) es más antiguo que la aplicación y aún no admite esto. Actualízalo y vuelve a intentarlo.",
-    "outdatedLocal": "El entorno de este ordenador sigue en la versión {version}, anterior a la actualización de esta aplicación ({app}). Las funciones que le faltan muestran un error hasta que salgas deteniendo los agentes y vuelvas a abrir AgentKeeper."
+    "outdatedLocal": "El entorno de este ordenador sigue en la versión {version}, anterior a la actualización de esta aplicación ({app}). Las funciones que le faltan muestran un error hasta que salgas deteniendo los agentes y vuelvas a abrir AgentKeeper.",
+    "method": "Cómo conectar",
+    "linkMethod": "Enlace remoto",
+    "linkMethodHint": "Pega un enlace del otro equipo.",
+    "sshMethod": "SSH",
+    "sshMethodHint": "Usa tu configuración y tus claves SSH.",
+    "linkRoute": "Añadir rutas HTTPS con un enlace de vinculación",
+    "linkWhere": "En el otro equipo, abre Ajustes → Conexiones → Uso compartido y acceso y crea un enlace en Otro equipo. En un servidor, ejecuta {command}.",
+    "linkFull": "Este equipo tendrá control total de esa cuenta, como con un inicio de sesión SSH.",
+    "limited": "Este enlace da acceso limitado: sin delegación, reenvío de puertos ni plugins. Para tener todo lo que ofrece SSH, vincula con un enlace creado para otro equipo.",
+    "invalidLink": "No es un enlace de vinculación completo para un equipo. Copia el enlace entero o crea uno nuevo."
   },
   "background": {
     "title": "Agentes en este ordenador",

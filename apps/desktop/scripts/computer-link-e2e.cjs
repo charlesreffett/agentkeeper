@@ -1,0 +1,141 @@
+require('./background.cjs')
+const { _electron } = require('playwright-core')
+const assert = require('node:assert/strict')
+const { execFile, execFileSync, spawn } = require('node:child_process')
+const fs = require('node:fs')
+const http = require('node:http')
+const net = require('node:net')
+const path = require('node:path')
+const { promisify } = require('node:util')
+// Run after pnpm build from apps/desktop. Adds a headless runtime to the app with a link for another computer, checks
+// that HTTPS then does what SSH does, and that revoking ends it. Throwaway folders, no login, no SSH, mock keychain.
+// --shots=<dir> keeps screenshots.
+const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8)
+if (shots) fs.mkdirSync(shots, { recursive: true })
+const desktop = path.resolve(__dirname, '..')
+const electron = require('electron')
+const cliScript = path.join(desktop, 'out/main/agentkeeperd-cli.js')
+// Short, because sockets live in here and socket paths are limited to 104 bytes.
+const root = fs.realpathSync(fs.mkdtempSync('/tmp/ak-link-'))
+const at = (...parts) => path.join(root, ...parts)
+for (const name of ['app', 'box', 'home', 'app-one', 'box-one']) fs.mkdirSync(at(name))
+for (const name of ['app-one', 'box-one']) execFileSync('git', ['-C', at(name), 'init', '-q', '-b', 'main'])
+
+const base = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(AGENTKEEPER|ELECTRON|XDG|npm)_/.test(k))),
+  AGENTKEEPER_STUB_HARNESS: '1', AGENTKEEPER_SECRETS_BACKEND: 'file',
+}
+const boxEnv = { ...base, HOME: at('home'), AGENTKEEPER_DATA_DIR: at('box'), ELECTRON_RUN_AS_NODE: '1' }
+const cli = async (...args) => (await promisify(execFile)(electron, [cliScript, ...args], { env: boxEnv, timeout: 30_000 })).stdout
+const freePort = () => new Promise((resolve) => {
+  const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
+})
+async function until(check, what, ms = 20_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) {
+    const value = await check()
+    if (value) return value
+  }
+  throw new Error(`timed out waiting for ${what}`)
+}
+
+;(async () => {
+  const settings = { harnessUpdateChecks: false, sessionOrchestrationEnabled: true, locale: 'en' }
+  fs.writeFileSync(at('app/settings.json'), JSON.stringify(settings))
+  fs.writeFileSync(at('box/settings.json'), JSON.stringify({ ...settings, mobileServer: { enabled: false, port: await freePort(), mode: 'loopback', tls: { kind: 'self-signed' } } }))
+  const daemon = spawn(electron, [cliScript, 'run'], { env: boxEnv, stdio: ['ignore', 'pipe', 'pipe'] })
+  let log = ''
+  for (const stream of [daemon.stdout, daemon.stderr]) stream.on('data', (d) => { log += d })
+  const exited = new Promise((resolve) => daemon.once('exit', resolve))
+  const site = http.createServer((_req, res) => res.end('from the box'))
+  let app
+  const pass = (name) => console.log(`PASS ${name}`)
+  try {
+    await until(() => log.includes('agentkeeperd:ready'), 'the runtime')
+    app = await _electron.launch({
+      executablePath: electron, timeout: 60_000,
+      env: { ...base, AGENTKEEPER_BACKGROUND: '1', AGENTKEEPER_USER_DATA_DIR: at('app'), AGENTKEEPER_DEBUG_PORT: '0' },
+      args: ['--use-mock-keychain', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', desktop],
+    })
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(15_000)
+    const problems = []
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('dialog', (dialog) => void dialog.accept())
+    const id = (testid) => page.getByTestId(testid)
+    const shot = async (name) => { if (shots) { await page.waitForTimeout(250); await page.screenshot({ path: path.join(shots, `${name}.png`) }) } }
+    await page.waitForFunction(() => !!window.agentkeeper)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.evaluate(() => { location.hash = '#/settings/machines' })
+
+    await id('runtime-add').click()
+    assert.equal(await id('runtime-save').isDisabled(), true)
+    await shot('empty')
+    await id('runtime-link').fill('agentkeeper://pair?v=2&url=https://10.0.0.1')
+    await page.getByText('This is not a complete pairing link').waitFor()
+    assert.equal(await id('runtime-save').isDisabled(), true)
+    const phoneLink = JSON.parse(await cli('pair', '--json', '--enable', '--scopes', 'admin')).link
+    await id('runtime-link').fill(phoneLink)
+    assert.match(await id('runtime-link-preview').innerText(), /limited access/)
+    await shot('limited')
+    await id('runtime-method-ssh').click()
+    await id('runtime-target').waitFor()
+    assert.equal(await id('runtime-link').count(), 0)
+    await shot('ssh')
+    await id('runtime-method-link').click()
+    const { link } = JSON.parse(await cli('pair', '--json', '--enable', '--computer'))
+    await id('runtime-link').fill(link)
+    assert.match(await id('runtime-link-preview').innerText(), /full control of that account/)
+    await shot('full')
+    pass('one field says what each link gives before it is used')
+
+    await id('runtime-name').fill('box')
+    await id('runtime-save').click()
+    await id('runtime-form').waitFor({ state: 'detached' })
+    const box = await until(() => page.evaluate(async () => (await window.agentkeeper.runtime.list()).find((r) => r.label === 'box' && r.state === 'connected')), 'the connection')
+    assert.deepEqual([box.kind, box.limited, box.outdated], ['https', undefined, undefined])
+    pass('connected over HTTPS as a full runtime, without SSH')
+
+    for (const [runtime, project] of [['local', 'app-one'], [box.id, 'box-one']]) await page.evaluate((ref) => window.agentkeeper.projects.add(ref), `${runtime}~${at(project)}`)
+    await page.reload()
+    await page.locator(`[data-testid=runtime-row][data-runtime-id="local"]`).getByTestId('runtime-link').click()
+    await id('runtime-link-target').filter({ hasText: 'box' }).click()
+    await id('runtime-link-save').click()
+    await page.locator('[data-testid=runtime-edge][aria-label="This computer → box: Read-only"]').waitFor({ timeout: 30_000 })
+    await shot('delegating')
+    pass('delegation set up over HTTPS')
+
+    await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+    const forwarded = await page.evaluate(([runtimeId, port]) => window.agentkeeper.browser.forwardPort(runtimeId, port), [box.id, site.address().port])
+    assert.equal(await (await fetch(`http://127.0.0.1:${forwarded.localPort}`)).text(), 'from the box')
+    assert.ok(Array.isArray(await page.evaluate((runtimeId) => window.agentkeeper.plugins.list(runtimeId), box.id)))
+    pass('port forwarding and plugins over HTTPS')
+
+    await page.locator(`[data-testid=runtime-row][data-runtime-id="${box.id}"]`).getByTestId('runtime-label').click()
+    await id('runtime-tab-sharing').click()
+    await page.getByText('Computer ·').waitFor()
+    assert.equal(await id('computer-link').count(), 0, 'a paired computer was offered to pair another')
+    await page.locator('[data-testid=runtime-row][data-runtime-id="local"]').getByTestId('runtime-label').click()
+    await id('computer-link').waitFor()
+    await shot('sharing')
+    pass('only the owner is offered links for another computer')
+
+    const [device] = JSON.parse(await cli('devices', '--json')).filter((d) => d.scopes.includes('owner'))
+    await cli('devices', 'revoke', device.id)
+    await until(() => page.evaluate(async (runtimeId) => (await window.agentkeeper.runtime.list()).find((r) => r.id === runtimeId)?.failure === 'auth', box.id), 'the revocation')
+    await page.locator(`[data-testid=runtime-row][data-runtime-id="${box.id}"]`).getByTestId('runtime-label').click()
+    assert.match(await id('runtime-connection-failure').innerText(), /no longer accepts/)
+    await shot('revoked')
+    await assert.rejects(fetch(`http://127.0.0.1:${forwarded.localPort}`))
+    pass('revoking ends the connection and its forwarded ports')
+    assert.deepEqual(problems, [])
+  } catch (error) {
+    console.error(log.slice(-3_000))
+    throw error
+  } finally {
+    await app?.close().catch(() => {})
+    site.close()
+    daemon.kill('SIGTERM')
+    await exited
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})().catch((error) => { console.error(error); process.exitCode = 1 })

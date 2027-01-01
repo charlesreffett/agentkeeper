@@ -33,16 +33,21 @@ export function onDeviceRevoked(listener: (deviceId: string) => void): () => voi
 export function resolveGrant(input: { scopes?: unknown; maxAccess?: unknown }): DeviceGrant {
   const requested: unknown[] = Array.isArray(input.scopes) ? input.scopes : []
   const known = DEVICE_SCOPES.filter((scope) => requested.includes(scope))
-  const admin = known.includes('admin')
+  const admin = known.includes('admin') || known.includes('owner')
   const maxAccess = input.maxAccess as AccessLevel
   if (!known.length || known.length !== new Set(requested).size || !ACCESS_LEVELS.includes(maxAccess)
     || (maxAccess === 'full' && !admin)) {
     throw new RemoteError(400, t('errors.remote.invalidDevice'))
   }
-  const grant: DeviceGrant = admin
-    ? { scopes: [...DEVICE_SCOPES], maxAccess: 'full' }
-    : { scopes: known.includes('control') ? ['read', 'control'] : ['read'], maxAccess: known.includes('control') ? maxAccess : 'read' }
   const caller = callingDevice()
+  if (known.includes('owner')) {
+    // Lasting access equal to the owner's own: no device may hand it on, whatever it holds.
+    if (caller) throw new RemoteError(403, t('errors.remote.ownerLink'))
+    return { scopes: [...DEVICE_SCOPES], maxAccess: 'full' }
+  }
+  const grant: DeviceGrant = admin
+    ? { scopes: ['read', 'control', 'admin'], maxAccess: 'full' }
+    : { scopes: known.includes('control') ? ['read', 'control'] : ['read'], maxAccess: known.includes('control') ? maxAccess : 'read' }
   if (caller && (!grant.scopes.every((scope) => caller.scopes.includes(scope)) || !accessAllows(caller.maxAccess, grant.maxAccess))) {
     throw new RemoteError(403, 'A device cannot grant more than it holds.') // i18n-ignore: wire protocol
   }

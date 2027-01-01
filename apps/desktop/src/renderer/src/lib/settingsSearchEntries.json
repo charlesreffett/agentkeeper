@@ -85,6 +85,10 @@
   },
   {
     "path": "/settings/machines/sharing",
+    "key": "settings.remote.computerTitle"
+  },
+  {
+    "path": "/settings/machines/sharing",
     "key": "settings.remote.mcpTitle"
   },
   {

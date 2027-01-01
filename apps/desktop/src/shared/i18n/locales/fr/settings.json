@@ -666,13 +666,19 @@
     "deviceRoles": {
       "read": "Lecture",
       "control": "Contrôle",
-      "admin": "Administration"
+      "admin": "Administration",
+      "computer": "Ordinateur"
     },
     "deviceRoleHints": {
       "read": "Voir les projets, sessions, transcriptions, plans et l’utilisation.",
       "control": "Également démarrer, utiliser et arrêter des sessions, jusqu’au niveau d’accès choisi.",
       "admin": "Tout ce que vous pouvez faire, y compris les sessions en accès complet, les réglages, les secrets et l’association d’autres appareils."
-    }
+    },
+    "computerTitle": "Autre ordinateur",
+    "computerDescription": "Utilisez ce runtime depuis AgentKeeper sur un autre ordinateur, sans SSH.",
+    "computerHint": "Toute personne qui colle le lien obtient le contrôle total de {identity} jusqu’à ce que vous le révoquiez ci-dessous. La création d’un lien active l’accès chiffré depuis votre réseau local s’il est désactivé.",
+    "createComputerLink": "Créer un lien",
+    "computerLinkHint": "Sur l’autre ordinateur, ouvrez Réglages → Connexions, choisissez Ajouter un runtime et collez ce lien. Il ne fonctionne qu’une fois et toute personne qui le possède peut l’utiliser : ne le partagez pas."
   },
   "leavePrompt": "Enregistrer vos modifications avant de quitter ?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner.",
   "policy": {
@@ -868,8 +874,6 @@
     "alternateTargets": "Routes de secours",
     "alternateHint": "Une par ligne, dans l’ordre. Utilisez des cibles SSH ou les adresses HTTPS du lien.",
     "balance": "Démarrer les discussions sur la copie connectée la moins occupée du dépôt",
-    "pairLink": "Lien administrateur HTTPS (avec ou sans SSH)",
-    "confirmPair": "Associer ce bureau à {identity} avec tous les droits administrateur ?",
     "install": "Installer et mettre à jour automatiquement le runtime Linux via SSH",
     "targetPlaceholder": "alice{'@'}serveur, ou un Host de ~/.ssh/config",
     "profile": "Profil",
@@ -906,13 +910,25 @@
       "notInstalled": "agentkeeperd est introuvable sur le serveur. Installez-le, ou modifiez ce serveur et saisissez son chemin complet, puis réessayez.",
       "environmentStopped": "L’environnement ne répond plus. Il est peut-être en veille ou détruit. Reprenez-le, puis réessayez, ou reconnectez-vous depuis Environnements.",
       "runtimeOlder": "Cet environnement est plus ancien que l’application et ne peut pas être utilisé. Mettez à niveau agentkeeperd sur le serveur, puis réessayez.",
-      "runtimeNewer": "Cet environnement est plus récent que l’application. Mettez à jour AgentKeeper, puis réessayez."
+      "runtimeNewer": "Cet environnement est plus récent que l’application. Mettez à jour AgentKeeper, puis réessayez.",
+      "authLink": "L’autre ordinateur n’accepte plus celui-ci, ou la clé n’a pas pu être lue. Déverrouillez votre trousseau ou associez de nouveau avec un nouveau lien.",
+      "certificate": "Le certificat de l’autre ordinateur a changé. S’il a été remplacé volontairement, associez de nouveau avec un nouveau lien."
     },
     "outdatedTitle": "{label} utilise une version plus ancienne que cette application. Mettez-la à niveau.",
     "outdatedDetail": "Il exécute agentkeeperd {version} ; cette application est en version {app}. Les fonctions absentes affichent une erreur tant que vous n’avez pas exécuté « agentkeeperd upgrade » sur le serveur.",
     "outdatedMissing": "Fonctions manquantes : {count}",
     "outdatedFeature": "{label} (agentkeeperd {version}) est plus ancien que l’application et ne prend pas encore cela en charge. Mettez-le à niveau, puis réessayez.",
-    "outdatedLocal": "L’environnement de cet ordinateur est encore en version {version}, antérieure à la mise à jour de cette application ({app}). Les fonctions manquantes affichent une erreur jusqu’à ce que vous quittiez en arrêtant les agents, puis rouvriez AgentKeeper."
+    "outdatedLocal": "L’environnement de cet ordinateur est encore en version {version}, antérieure à la mise à jour de cette application ({app}). Les fonctions manquantes affichent une erreur jusqu’à ce que vous quittiez en arrêtant les agents, puis rouvriez AgentKeeper.",
+    "method": "Mode de connexion",
+    "linkMethod": "Lien distant",
+    "linkMethodHint": "Collez un lien provenant de l’autre ordinateur.",
+    "sshMethod": "SSH",
+    "sshMethodHint": "Utilisez votre configuration et vos clés SSH.",
+    "linkRoute": "Ajouter des routes HTTPS avec un lien d’association",
+    "linkWhere": "Sur l’autre ordinateur, ouvrez Réglages → Connexions → Partage et accès, puis créez un lien sous Autre ordinateur. Sur un serveur, exécutez {command}.",
+    "linkFull": "Cet ordinateur aura le contrôle total de ce compte, comme avec une connexion SSH.",
+    "limited": "Ce lien donne un accès limité : ni délégation, ni redirection de ports, ni plugins. Pour tout ce qu’offre SSH, utilisez un lien créé pour un autre ordinateur.",
+    "invalidLink": "Ce n’est pas un lien d’association complet pour un ordinateur. Copiez le lien entier ou créez-en un nouveau."
   },
   "background": {
     "title": "Agents sur cet ordinateur",

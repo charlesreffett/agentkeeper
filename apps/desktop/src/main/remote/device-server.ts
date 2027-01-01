@@ -1,12 +1,12 @@
 import type http from 'node:http'
-import type { Duplex } from 'node:stream'
-import { PROTOCOL_VERSION, RUNTIME_METHODS, matchesTopic, RPC_ERRORS, RpcError, RpcPeer } from '@agentkeeper/runtime'
+import { Duplex } from 'node:stream'
+import { type ConnectionGuard, PROTOCOL_VERSION, RUNTIME_METHODS, matchesTopic, RPC_ERRORS, RpcError, RpcPeer } from '@agentkeeper/runtime'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { RemoteAuditResult } from '../../shared/ipc-contract'
 import { currentSeq, subscribe, type RuntimeEvent } from '../runtime/events'
 import { runtimeInfo } from '../runtime/environment'
 import { runAsDevice } from './caller'
-import { deviceRuntimeMethods, callDeviceMethod, eventFor } from './device-methods'
+import { assertNetworkCallable, deviceRuntimeMethods, callDeviceMethod, eventFor } from './device-methods'
 import { authText, DEVICE_METHODS, DEVICE_PROTOCOL, isNonce, newDeviceNonce, verifySignature } from './device-protocol'
 import { liveDevice, onDeviceRevoked, revokeDevice, touchDevice, type StoredDevice } from './devices'
 import { RemoteError } from './errors'
@@ -27,6 +27,16 @@ const MAX_BUFFERED_BYTES = 32 * 1024 * 1024
 const HEARTBEAT_MS = 30_000
 const UNAUTHENTICATED_CLOSE = 4401
 const REVOKED_CLOSE = 4403
+
+// Pings wait behind queued data, and a large transcript can take a while.
+const MAX_MISSED_BEATS_OWNER = 4
+
+let serveOwner: ((stream: Duplex, guard: ConnectionGuard) => void) | null = null
+
+/** What serves another computer's desktop once it signed in: the server that SSH connections reach. */
+export function setOwnerServer(serve: typeof serveOwner): void {
+  serveOwner = serve
+}
 
 const connects = new RateLimiter(60, 60_000)
 const pairAttempts = new RateLimiter(10, 60_000)
@@ -66,7 +76,8 @@ class DeviceConnection {
   private nonces: { serverNonce: string; clientNonce: string } | null = null
   private topics: string[] = []
   private sessions: Set<string> | null = null
-  private answering = true
+  private missedBeats = 0
+  private runtime: Duplex | null = null
   private desktop = false
   private readonly timer: ReturnType<typeof setTimeout>
 
@@ -85,15 +96,21 @@ class DeviceConnection {
     socket.on('data', count)
 
     ws.on('error', () => ws.terminate())
-    ws.on('pong', () => { this.answering = true })
+    ws.on('pong', () => { this.missedBeats = 0 })
     ws.on('message', (data, binary) => {
-      if (binary || (this.peer.inFlight >= MAX_IN_FLIGHT * 2)) this.end()
+      if (this.runtime) {
+        const frame = String(data).trimEnd()
+        // One frame per message, or one message could hide a second request.
+        if (binary || frame.includes('\n')) this.end()
+        else if (!this.runtime.push(`${frame}\n`)) ws.pause()
+      } else if (binary || (this.peer.inFlight >= MAX_IN_FLIGHT * 2)) this.end()
       else this.peer.receive(String(data))
     })
     ws.on('close', () => {
       clearTimeout(this.timer)
       connections.delete(this)
       this.peer.close()
+      this.runtime?.destroy()
     })
     this.peer.handle(DEVICE_METHODS.hello, (params) => this.hello(params))
     this.peer.handle(DEVICE_METHODS.pair, (params) => this.pair(params))
@@ -103,6 +120,7 @@ class DeviceConnection {
 
   end(code = UNAUTHENTICATED_CLOSE): void {
     this.peer.close()
+    this.runtime?.destroy()
     if (this.ws.readyState === this.ws.OPEN) this.ws.close(code)
     // A peer that ignores the close frame does not keep its socket.
     setTimeout(() => this.ws.terminate(), 250).unref()
@@ -117,8 +135,7 @@ class DeviceConnection {
   beat(): void {
     if (!this.deviceId) return
     if (!liveDevice(this.deviceId)) return this.revoke()
-    if (!this.answering) { this.ws.terminate(); return }
-    this.answering = false
+    if (this.missedBeats++ >= (this.runtime ? MAX_MISSED_BEATS_OWNER : 1)) { this.ws.terminate(); return }
     this.ws.ping()
   }
 
@@ -181,14 +198,49 @@ class DeviceConnection {
 
   private authenticate(params: unknown): unknown {
     const binding = this.takeBinding()
-    const { deviceId, signature } = (params ?? {}) as { deviceId?: unknown; signature?: unknown }
+    const { deviceId, signature, runtime } = (params ?? {}) as { deviceId?: unknown; signature?: unknown; runtime?: unknown }
     const device = typeof deviceId === 'string' ? liveDevice(deviceId) : null
     if (!device || !verifySignature(device.publicKey, authText(binding, device.id), signature)) {
       this.audit('connect', 'unauthorized', device?.id ?? null)
       return this.refuse('Unknown or revoked device') // i18n-ignore: protocol error
     }
     this.audit('connect', 'ok', device.id)
-    return this.welcome(device)
+    const welcome = this.welcome(device)
+    if (runtime === true && serveOwner && device.scopes.includes('owner')) this.serveRuntime(device.id, serveOwner)
+    return welcome
+  }
+
+  /** From here on this is a runtime connection. The client sends nothing until it has the welcome. */
+  private serveRuntime(deviceId: string, serve: NonNullable<typeof serveOwner>): void {
+    const { ws } = this
+    const stream = this.runtime = new Duplex({
+      read: () => { ws.resume() },
+      write: (chunk, _encoding, done) => { ws.send(String(chunk).trimEnd(), done) },
+      destroy: (error, done) => {
+        // Lets the close code of a revocation out first; end() terminates the rest.
+        if (ws.readyState === ws.OPEN && this.deviceId) ws.close(1000)
+        done(error)
+      },
+    })
+    serve(stream, (method, run) => {
+      const device = liveDevice(deviceId)
+      if (!device?.scopes.includes('owner')) {
+        this.revoke()
+        throw new RpcError(RPC_ERRORS.unauthenticated, 'This device was revoked') // i18n-ignore: protocol error
+      }
+      const failed = (error: unknown): never => {
+        this.audit(method, error instanceof RemoteError && error.status === 403 ? 'denied' : 'error', deviceId)
+        throw error
+      }
+      try {
+        assertNetworkCallable(method)
+        const result = runAsDevice(device, run)
+        if (!(result instanceof Promise)) { this.audit(method, 'ok', deviceId); return result }
+        return result.then((value) => { this.audit(method, 'ok', deviceId); return value }, failed) as typeof result
+      } catch (error) {
+        return failed(error)
+      }
+    })
   }
 
   private welcome(device: StoredDevice): unknown {
