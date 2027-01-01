@@ -261,16 +261,17 @@ contains `agentkeeperd` starts faster and does not need the file.
 
 ## Command line
 
-These commands talk to the running runtime of the profile:
+These commands talk to the running runtime of the profile (`ak` is [short for
+`agentkeeperd`](running-a-server.md#the-short-name)):
 
 ```sh
-agentkeeperd env list [--json]
-agentkeeperd env create docker --project ~/src/app --name review
-agentkeeperd env check|suspend|resume|forget <id>
-agentkeeperd env connect <id> [--json]       # prints the destination; the desktop opens it
-agentkeeperd env destroy <id>                # shows unsaved work, destroys nothing, exits 2
-agentkeeperd env destroy <id> --yes
-agentkeeperd env orphans docker --project ~/src/app
+ak env list [--json]
+ak env create docker --project ~/src/app --name review
+ak env check|suspend|resume|forget <id>
+ak env connect <id> [--json]       # prints the destination; the desktop opens it
+ak env destroy <id>                # shows unsaved work, destroys nothing, exits 2
+ak env destroy <id> --yes
+ak env orphans docker --project ~/src/app
 ```
 
 `env create` authorizes only that runtime's key. Create from the desktop if you

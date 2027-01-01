@@ -2,6 +2,7 @@
 // Builds a self-contained agentkeeperd server tarball:
 //   agentkeeperd-<version>-<platform>-<arch>.tar.gz
 //     agentkeeperd-<version>/bin/agentkeeperd   POSIX wrapper
+//     agentkeeperd-<version>/bin/ak             the same program under its short name
 //     agentkeeperd-<version>/node/bin/node      pinned Node (same major/minor as Electron's)
 //     agentkeeperd-<version>/lib/out/main/      the runtime bundle (electron-vite main output)
 //     agentkeeperd-<version>/lib/node_modules/  externals with Node-ABI native builds
@@ -103,9 +104,11 @@ set -e
 self=$(readlink -f "$0" 2>/dev/null || echo "$0")
 root=$(cd "$(dirname "$self")/.." && pwd)
 export AGENTKEEPERD_BIN="$root/bin/agentkeeperd"
+export AGENTKEEPERD_NAME="$(basename "$0")"
 export AGENTKEEPER_RUNTIME_PACKAGED=1
 exec "$root/node/bin/node" "$root/lib/out/main/agentkeeperd-cli.js" "$@"
 `, { mode: 0o755 })
+fs.symlinkSync('agentkeeperd', path.join(stage, 'bin', 'ak'))
 
 const share = path.join(stage, 'share')
 fs.mkdirSync(path.join(share, 'systemd'), { recursive: true })
@@ -124,6 +127,7 @@ if (platform === 'linux') {
     'npm install --omit=dev --no-audit --no-fund --loglevel=error',
     'mkdir -p /stage/node/bin && cp /usr/local/bin/node /stage/node/bin/node',
     '/stage/bin/agentkeeperd version',
+    '/stage/bin/ak help | grep -q "^Usage: ak "',
     // Unit examples come from the code that writes the real ones.
     '/stage/bin/agentkeeperd service print --out /stage/share --bin /opt/agentkeeper/bin/agentkeeperd',
     `chown -R ${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0} /stage`,
@@ -141,7 +145,8 @@ if (platform === 'darwin') run(path.join(stage, 'bin', 'agentkeeperd'), ['servic
 
 fs.mkdirSync(outDir, { recursive: true })
 const tarball = path.join(outDir, `${name}-${platform}-${arch}.tar.gz`)
-run('tar', ['-czf', tarball, '-C', stageRoot, name])
+// macOS tar would add `._` files for extended attributes, which `upgrade` refuses, and a warning per file on Linux.
+run('tar', ['--no-xattrs', '-czf', tarball, '-C', stageRoot, name], { env: { ...process.env, COPYFILE_DISABLE: '1' } })
 // `agentkeeperd upgrade` checks this file when it sits next to the tarball.
 fs.writeFileSync(`${tarball}.sha256`, `${createHash('sha256').update(fs.readFileSync(tarball)).digest('hex')}  ${path.basename(tarball)}\n`)
 fs.rmSync(stageRoot, { recursive: true, force: true })

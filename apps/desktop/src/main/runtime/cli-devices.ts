@@ -1,6 +1,7 @@
 import { openControl, type InstancePaths } from '@agentkeeper/runtime'
 import { renderUnicodeCompact } from 'uqr'
 import { IPC_CHANNELS, type AccessLevel, type DeviceScope, type PairingCode, type RemoteAccessState, type RemoteDevice } from '../../shared/ipc-contract'
+import { CLI } from './cli-name'
 
 export interface CliArgs { command: string[]; flags: Map<string, string | true> }
 
@@ -15,7 +16,7 @@ export const DEVICE_USAGE = `  pair --computer [--enable] [--json]   Show a one-
 
 export async function call<T>(paths: InstancePaths, channel: string, ...params: unknown[]): Promise<T> {
   const control = await openControl(paths)
-  if (!control) throw new Error('the runtime is not running; start it with "agentkeeperd up"') // i18n-ignore: operator CLI output
+  if (!control) throw new Error(`the runtime is not running; start it with "${CLI} up"`) // i18n-ignore: operator CLI output
   try {
     return await control.peer.request(channel, params, { timeoutMs: 30_000 }) as T
   } finally {
@@ -50,7 +51,7 @@ export function formatDevices(devices: RemoteDevice[]): string {
 export async function pairCommand(paths: InstancePaths, args: CliArgs, out: (text: string) => void): Promise<void> {
   const input = pairingInput(args.flags)
   if (!input.enable && !(await call<RemoteAccessState>(paths, IPC_CHANNELS.remoteGetState)).settings.mobile.enabled) {
-    throw new Error('devices cannot reach this runtime yet. Choose how with "agentkeeperd up", or add --enable to allow the local network') // i18n-ignore: operator CLI output
+    throw new Error(`devices cannot reach this runtime yet. Choose how with "${CLI} up", or add --enable to allow the local network`) // i18n-ignore: operator CLI output
   }
   const code = await call<PairingCode>(paths, IPC_CHANNELS.remoteCreatePairingCode, input)
   if (args.flags.has('json')) { out(`${JSON.stringify(code)}\n`); return }
@@ -76,7 +77,7 @@ export async function devicesCommand(paths: InstancePaths, args: CliArgs, out: (
     return
   }
   if (sub !== 'revoke') throw new Error(`unknown devices command "${sub}"`) // i18n-ignore: operator CLI output
-  if (!target) throw new Error('devices revoke needs a device id from "agentkeeperd devices"') // i18n-ignore: operator CLI output
+  if (!target) throw new Error(`devices revoke needs a device id from "${CLI} devices"`) // i18n-ignore: operator CLI output
   if (!await call<boolean>(paths, IPC_CHANNELS.remoteRevokeDevice, target)) throw new Error(`no paired device has the id ${target}`) // i18n-ignore: operator CLI output
   out('revoked\n')
 }

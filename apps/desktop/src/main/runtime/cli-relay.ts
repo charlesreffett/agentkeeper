@@ -8,6 +8,7 @@ import { formatRelayLink, relayDomain, type RelayLink } from '../../shared/relay
 import { startRelay } from '../relay/server'
 import { certificateFingerprint, createSelfSignedIdentity, identityMatches, type TlsIdentity } from '../remote/certificate'
 import { call, type CliArgs } from './cli-devices'
+import { CLI } from './cli-name'
 
 // i18n-ignore: operator CLI output
 export const RELAY_USAGE = `  relay serve --domain NAME [--port 443] [--listen ADDRESS] [--data DIR]
@@ -70,8 +71,8 @@ async function serve(args: CliArgs, out: (text: string) => void): Promise<void> 
   })
   out(`relay for ${domain} listening on port ${relay.port}\n`) // i18n-ignore: operator CLI output
   // Service logs are kept and read by others, so the secret goes to a terminal only.
-  const hint = 'Paste this link in AgentKeeper under Settings > Connections > Sharing & access > Relay, or run\n"agentkeeperd relay use <link>" on a server. Anyone who has it can use this relay.' // i18n-ignore: operator CLI output
-  out(process.stdout.isTTY ? `\n${hint}\n\n${formatRelayLink(linkOf(settings))}\n\n` : 'run "agentkeeperd relay link" with the same data folder to see the link\n') // i18n-ignore: operator CLI output
+  const hint = `Paste this link in AgentKeeper under Settings > Connections > Sharing & access > Relay, or run\n"${CLI} relay use <link>" on a server. Anyone who has it can use this relay.` // i18n-ignore: operator CLI output
+  out(process.stdout.isTTY ? `\n${hint}\n\n${formatRelayLink(linkOf(settings))}\n\n` : `run "${CLI} relay link" with the same data folder to see the link\n`) // i18n-ignore: operator CLI output
   await new Promise<void>((resolve) => { for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()) })
   await relay.close()
 }
@@ -86,7 +87,7 @@ export async function relayServerCommand(args: CliArgs, out: (text: string) => v
   if (args.command[1] === 'serve') return serve(args, out)
   const file = relayFile(args)
   const saved = read(file)
-  if (!saved) throw new Error(`no relay is set up in ${path.dirname(file)}; start one with "agentkeeperd relay serve --domain NAME"`) // i18n-ignore: operator CLI output
+  if (!saved) throw new Error(`no relay is set up in ${path.dirname(file)}; start one with "${CLI} relay serve --domain NAME"`) // i18n-ignore: operator CLI output
   if (args.flags.has('new-key')) {
     saved.accessKey = newKey()
     write(file, saved)

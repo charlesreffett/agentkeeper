@@ -77,6 +77,7 @@ node scripts/runtime/package-server.mjs --arch x64     # or arm64
 sudo mkdir -p /opt/agentkeeper
 sudo tar -xzf agentkeeperd-<version>-linux-x64.tar.gz -C /opt/agentkeeper --strip-components=1
 sudo ln -sf /opt/agentkeeper/bin/agentkeeperd /usr/local/bin/agentkeeperd
+command -v ak || sudo ln -s /opt/agentkeeper/bin/ak /usr/local/bin/ak
 agentkeeperd version
 # agentkeeperd <version> (protocol 2)
 ```
@@ -96,10 +97,19 @@ that non-interactive SSH sessions read (for example `~/.bashrc` before its
 enter the full path as **agentkeeperd command on the server** in the
 desktop's connection settings.
 
+### The short name
+
+`ak` is the same program as `agentkeeperd`, and this guide uses it for commands you type.
+The install above adds it only if no other program on the server has that name. If `ak`
+is missing or is something else, use `agentkeeperd` instead: every command works under
+both names. An install from before `ak` existed gets `bin/ak` when you upgrade it, but a
+system-wide one still needs the `ln` line above. Services, logs, and SSH connections
+always use `agentkeeperd`.
+
 ## First run
 
 ```sh
-agentkeeperd up
+ak up
 ```
 
 `up` installs the [service](#running-it-as-a-service), starts the runtime, and asks two
@@ -110,13 +120,13 @@ time to change the answers; pressing Enter keeps what is set.
 In a script, pass the answers as options. What you leave out stays as it is:
 
 ```sh
-agentkeeperd up --lan                     # or --no-lan
-agentkeeperd up --relay 'agentkeeper://relay?…'   # or --no-relay
-agentkeeperd up --yes                     # service only; opens nothing
+ak up --lan                     # or --no-lan
+ak up --relay 'agentkeeper://relay?…'   # or --no-relay
+ak up --yes                     # service only; opens nothing
 ```
 
-`up` pairs nothing. When it is done, run `agentkeeperd pair` for a phone or `agentkeeperd
-pair --computer` for another computer. The port stays closed until then.
+`up` pairs nothing. When it is done, run `ak pair` for a phone or `ak pair
+--computer` for another computer. The port stays closed until then.
 
 If a runtime with open sessions is already running without the service, `up` asks before it
 restarts it. Without a terminal it needs `--yes` for that. On Linux it also tries to keep the service
@@ -126,7 +136,7 @@ does, where the account has no service manager (as in most containers), or where
 `AGENTKEEPER_DATA_DIR` is set.
 
 ```sh
-agentkeeperd status
+ak status
 # owner:     alice (uid 1001)
 # host:      box
 # profile:   default
@@ -145,8 +155,8 @@ agentkeeperd status
 # devices:   0 paired, 0 connected
 ```
 
-You can also do without a service. `agentkeeperd run` stays in the foreground until Ctrl-C,
-`agentkeeperd start` runs it in the background, and `agentkeeperd stop` stops it. When
+You can also do without a service. `ak run` stays in the foreground until Ctrl-C,
+`ak start` runs it in the background, and `ak stop` stops it. When
 `connect --stdio` finds no runtime, it starts one in the background (through the
 service if one is installed), and the runtime logs to `<data>/runtime/agentkeeperd.log`.
 
@@ -173,7 +183,7 @@ and running agents stay on the server.
 To connect without SSH, create a link on the destination and paste all of it into
 **Add Runtime → Remote link**:
 
-- On a server, run `agentkeeperd pair --computer --enable`.
+- On a server, run `ak pair --computer --enable`.
 - In the desktop app, open **Settings → Connections → This computer → Sharing &
   access** and create a link under **Another computer**.
 
@@ -406,13 +416,13 @@ The runtime serves these itself, over TLS only. SSH is not involved, so the port
 (57372 by default) has to be reachable from the device, for example through a VPN.
 
 ```sh
-agentkeeperd up --lan              # once; or --relay LINK
-agentkeeperd pair
+ak up --lan              # once; or --relay LINK
+ak pair
 # This device will act as alice@box
 # scopes: read, control; sessions up to "ask" access
 # (QR code and link, valid once, for 5 minutes)
-agentkeeperd devices
-agentkeeperd devices revoke <id>
+ak devices
+ak devices revoke <id>
 ```
 
 The desktop connected to this server shows the same controls in **Settings →
@@ -423,18 +433,18 @@ design](../security/runtime-access.md).
 
 Starting on demand is fine for one person. A service keeps the runtime up
 between connections, restarts it after a crash, and can start it at boot.
-[`agentkeeperd up`](#first-run) installs it for you; the commands below do only that.
+[`ak up`](#first-run) installs it for you; the commands below do only that.
 
-`agentkeeperd service restart` restarts the runtime of a user service or LaunchAgent. It asks first if sessions are
+`ak service restart` restarts the runtime of a user service or LaunchAgent. It asks first if sessions are
 open, or needs `--yes` without a terminal. Sessions can be resumed afterwards. Changing how devices connect
 needs no restart.
 
 ### systemd user service (Linux, no root)
 
 ```sh
-agentkeeperd service install                  # default profile
-agentkeeperd service install --profile work
-agentkeeperd service status                   # systemctl --user status for the socket and service
+ak service install                  # default profile
+ak service install --profile work
+ak service status                   # systemctl --user status for the socket and service
 ```
 
 This writes `~/.config/systemd/user/agentkeeperd.{service,socket}` (profiles
@@ -449,7 +459,7 @@ session, and to start them at boot, enable lingering:
 sudo loginctl enable-linger alice
 ```
 
-`agentkeeperd service uninstall [--profile P]` stops and removes the units.
+`ak service uninstall [--profile P]` stops and removes the units.
 
 ### Admin template (Linux, root runs it for other users)
 
@@ -457,12 +467,12 @@ An admin can run a user's runtime from one system unit without logging in as
 that user:
 
 ```sh
-sudo agentkeeperd admin enable bob            # writes /etc/systemd/system/agentkeeperd@.service
-sudo agentkeeperd admin enable carol --linger # also runs loginctl enable-linger
-sudo agentkeeperd admin list
+sudo ak admin enable bob            # writes /etc/systemd/system/agentkeeperd@.service
+sudo ak admin enable carol --linger # also runs loginctl enable-linger
+sudo ak admin list
 # bob                  enabled  active
 # carol                enabled  active
-sudo agentkeeperd admin disable carol
+sudo ak admin disable carol
 ```
 
 The template runs `agentkeeperd run` with `User=%i`, so each instance runs as
@@ -476,10 +486,10 @@ Running `admin` as a normal user exits with code 2.
 ### launchd (macOS)
 
 ```sh
-agentkeeperd service install                  # ~/Library/LaunchAgents/com.agentkeeper.agentkeeperd.plist
-agentkeeperd service install --profile work   # com.agentkeeper.agentkeeperd.work
-agentkeeperd service status
-agentkeeperd service uninstall
+ak service install                  # ~/Library/LaunchAgents/com.agentkeeper.agentkeeperd.plist
+ak service install --profile work   # com.agentkeeper.agentkeeperd.work
+ak service status
+ak service uninstall
 ```
 
 The LaunchAgent starts at login and restarts the runtime when it exits with
@@ -489,7 +499,7 @@ The lock enforces this.
 
 ### Writing the units yourself
 
-`agentkeeperd service print --out DIR [--bin PATH]` writes the user units,
+`ak service print --out DIR [--bin PATH]` writes the user units,
 the profile templates, the admin template, and the LaunchAgent without
 installing anything. The tarball contains a copy in `share/` for an
 `/opt/agentkeeper` install.
@@ -497,8 +507,8 @@ installing anything. The tarball contains a copy in `share/` for an
 ## Profiles
 
 ```sh
-agentkeeperd run --profile work
-agentkeeperd status --profile work
+ak run --profile work
+ak status --profile work
 agentkeeperd connect --stdio --profile work   # what the desktop runs
 ```
 
@@ -509,7 +519,7 @@ secrets, and socket.
 
 ## Status and logs
 
-- `agentkeeperd status [--profile P] [--json]` exits 0 when running and 3
+- `ak status [--profile P] [--json]` exits 0 when running and 3
   when not. The JSON has the service under `service` and how devices reach the runtime
   under `access`, which is null when the runtime is too old to say.
 - Started by `connect`: `<data>/runtime/agentkeeperd.log`.
@@ -625,9 +635,9 @@ mkdir /tmp/akd && tar -xzf agentkeeperd-<version>-linux-x64.tar.gz -C /tmp/akd -
 sudo /tmp/akd/bin/agentkeeperd upgrade --root /opt/agentkeeper agentkeeperd-<version>-linux-x64.tar.gz
 ```
 
-If you replaced files by hand, `agentkeeperd status` warns when the running
+If you replaced files by hand, `ak status` warns when the running
 process is older than the installed files. Restart it with
-`agentkeeperd stop && agentkeeperd start`.
+`ak stop && ak start`.
 
 ### When the app is newer than the server
 
@@ -641,9 +651,10 @@ says which side to update.
 ## Uninstall
 
 ```sh
-agentkeeperd service uninstall [--profile P]   # each profile with a service
-sudo agentkeeperd admin disable <user>         # each admin-template user
-agentkeeperd stop [--profile P]
+ak service uninstall [--profile P]   # each profile with a service
+sudo ak admin disable <user>         # each admin-template user
+ak stop [--profile P]
+readlink /usr/local/bin/ak                   # only if this shows /opt/agentkeeper/bin/ak: sudo rm /usr/local/bin/ak
 sudo rm -rf /opt/agentkeeper /usr/local/bin/agentkeeperd   # or ~/.agentkeeper/runtime
 rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and secrets
 ```
@@ -657,10 +668,10 @@ rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and
 | "This runtime is older than the app" | Run `agentkeeperd upgrade` on the server. See [Upgrade](#upgrade). |
 | "agentkeeperd is being upgraded" | Someone is replacing this install. Clients reconnect on their own when it finishes. |
 | "protocol mismatch" with two versions | Upgrade the server or the desktop so both match. `agentkeeperd version` prints the server's protocol. |
-| `run` exits 3 "Another AgentKeeper runtime (pid N) already owns this data folder" | A runtime already owns that profile: the user service, the admin template, or one started by `connect`. `agentkeeperd status` shows its pid. |
+| `run` exits 3 "Another AgentKeeper runtime (pid N) already owns this data folder" | A runtime already owns that profile: the user service, the admin template, or one started by `connect`. `ak status` shows its pid. |
 | `status` shows a socket in `/run/user/...`, or in `~/.local/share/...` | Both are normal. systemd owns the first for a user service. A runtime started any other way uses its data folder, because systemd deletes `/run/user/<uid>` after logout. |
-| Status says running but the desktop shows "runtime identity" errors | Another process answers on the socket, or the token changed. `agentkeeperd stop`, then reconnect. |
+| Status says running but the desktop shows "runtime identity" errors | Another process answers on the socket, or the token changed. `ak stop`, then reconnect. |
 | Secrets use the encrypted file even though a keychain exists | keytar could not reach the Secret Service (no D-Bus session over SSH). That is expected on servers. Set `AGENTKEEPER_SECRETS_BACKEND=keytar` only if a session bus is available. |
 | Nothing in the log after a crash | Look in the journal for systemd services, since stderr goes there. |
-| The first turn of a Claude session works, the second fails with "No conversation found with session ID" | Claude Code could not write its transcript because `~/.claude/projects` is mode `drw-------`. Runtimes built before this fix set a 0177 umask at startup, and Claude inherited it. Check with `stat -c '%A %n' ~/.claude/projects ~/.claude/plugins`, then fix it with `chmod 700 ~/.claude/projects ~/.claude/plugins`. A fixed runtime repairs these folders when it starts and logs `repaired …`, and `agentkeeperd status` prints a warning while any are broken. Sessions that failed this way cannot be resumed. Start a new one. |
+| The first turn of a Claude session works, the second fails with "No conversation found with session ID" | Claude Code could not write its transcript because `~/.claude/projects` is mode `drw-------`. Runtimes built before this fix set a 0177 umask at startup, and Claude inherited it. Check with `stat -c '%A %n' ~/.claude/projects ~/.claude/plugins`, then fix it with `chmod 700 ~/.claude/projects ~/.claude/plugins`. A fixed runtime repairs these folders when it starts and logs `repaired …`, and `ak status` prints a warning while any are broken. Sessions that failed this way cannot be resumed. Start a new one. |
 | "This connection reaches the same runtime as …" | Two saved servers lead to the same account and profile, for example through two host aliases. Remove one, or give one of them another profile. |

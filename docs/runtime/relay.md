@@ -89,12 +89,13 @@ docker exec agentkeeper-relay /opt/agentkeeper/bin/agentkeeperd relay link --dat
 ## Use it
 
 On each runtime you want to reach, open **Settings → Connections → Sharing & access →
-Relay** and paste the link. On a server:
+Relay** and paste the link. On a server
+(`ak` is [short for `agentkeeperd`](running-a-server.md#the-short-name)):
 
 ```sh
-agentkeeperd up --relay 'agentkeeper://relay?…'   # add --no-lan to allow the relay only
-agentkeeperd relay status
-agentkeeperd relay off
+ak up --relay 'agentkeeper://relay?…'   # add --no-lan to allow the relay only
+ak relay status
+ak relay off
 ```
 
 Then [pair a phone](../remote-access.md#pair-a-device) or [another

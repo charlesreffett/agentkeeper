@@ -42,6 +42,7 @@ import {
 } from '@agentkeeper/runtime'
 import { runEnvironmentCommand } from './cli-environments'
 import { call, DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
+import { CLI } from './cli-name'
 import { RELAY_USAGE, relayCommand, relayServerCommand } from './cli-relay'
 import { approveStop, formatAccess, formatService, readAccess, UP_USAGE, upCommand } from './cli-up'
 import { RUNTIME_ENV } from './daemon-env'
@@ -64,7 +65,7 @@ function version(): string {
 }
 
 // i18n-ignore: operator CLI output
-const USAGE = `Usage: agentkeeperd <command> [options]
+const USAGE = `Usage: ${CLI} <command> [options]   (ak is short for agentkeeperd)
 
 Commands:
 ${UP_USAGE}
@@ -128,7 +129,7 @@ function launcher(): Launcher {
 }
 
 function fail(message: string, code = 1): never {
-  process.stderr.write(`agentkeeperd: ${message}\n`)
+  process.stderr.write(`${CLI}: ${message}\n`)
   process.exit(code)
 }
 
@@ -160,7 +161,7 @@ function startDetached(paths: InstancePaths): Promise<ChildProcess | null> {
       startInstalledService(paths)
       return Promise.resolve(null)
     } catch (error) {
-      process.stderr.write(`agentkeeperd: could not start the service, starting directly: ${(error as Error).message}\n`) // i18n-ignore: operator CLI output
+      process.stderr.write(`${CLI}: could not start the service, starting directly: ${(error as Error).message}\n`) // i18n-ignore: operator CLI output
     }
   }
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 })
@@ -217,7 +218,7 @@ const sessionCount = async (paths: InstancePaths) => (await readStatus(paths).ca
 async function restart(paths: InstancePaths, args: Args): Promise<void> {
   const service = serviceState(paths)
   if (service.kind === 'admin') fail(`an administrator runs this service; restart it with: sudo systemctl restart agentkeeperd@${os.userInfo().username}.service`) // i18n-ignore: operator CLI output
-  if (service.kind === 'none') fail('no service is installed for this profile; "agentkeeperd up" installs one') // i18n-ignore: operator CLI output
+  if (service.kind === 'none') fail(`no service is installed for this profile; "${CLI} up" installs one`) // i18n-ignore: operator CLI output
   const held = upgradeHold(installRoot())
   if (held) fail(held, 75)
   if (runningRuntime(paths)) {
@@ -270,7 +271,7 @@ async function main(argv: string[]): Promise<void> {
   // A relay belongs to no account, and a service user may not even have a home folder.
   if (command === 'relay' && (sub === 'serve' || sub === 'link')) return relayServerCommand(args, (text) => process.stdout.write(text))
   if (command === 'admin') {
-    if (process.getuid?.() !== 0) fail('admin commands must run as root (sudo agentkeeperd admin ...)', 2) // i18n-ignore: operator CLI output
+    if (process.getuid?.() !== 0) fail(`admin commands must run as root (sudo ${CLI} admin ...)`, 2) // i18n-ignore: operator CLI output
     const linger = args.flags.has('linger')
     if (sub === 'list') {
       const entries = adminList({})
@@ -302,7 +303,7 @@ async function main(argv: string[]): Promise<void> {
         output: process.stdout,
         start: async () => { await startDetached(paths) },
         hold: () => upgradeHold(installRoot()),
-        log: (line) => process.stderr.write(`agentkeeperd: ${line}\n`),
+        log: (line) => process.stderr.write(`${CLI}: ${line}\n`),
       })
       process.exit(code)
     }
@@ -321,7 +322,7 @@ async function main(argv: string[]): Promise<void> {
       process.stdout.write(args.flags.has('json')
         ? `${JSON.stringify({ running: true, ...status, outdated, service, access })}\n`
         : `${[formatStatus(status), formatService(service, access), ...formatAccess(access)].join('\n')}\n`)
-      if (outdated) process.stderr.write(`warning: this runtime is older than the installed files: ${outdated}. Restart it with: ${service.kind === 'user' ? 'agentkeeperd service restart' : 'agentkeeperd stop && agentkeeperd start'}${paths.profile === 'default' ? '' : ` (with --profile ${paths.profile})`}\n`) // i18n-ignore: operator CLI output
+      if (outdated) process.stderr.write(`warning: this runtime is older than the installed files: ${outdated}. Restart it with: ${service.kind === 'user' ? `${CLI} service restart` : `${CLI} stop && ${CLI} start`}${paths.profile === 'default' ? '' : ` (with --profile ${paths.profile})`}\n`) // i18n-ignore: operator CLI output
       for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
       return
     }

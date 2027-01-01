@@ -52,14 +52,14 @@ described below.
 4. The phone shows the account it will act as and what it may do. Check both, then
    choose **Pair**.
 
-On a server:
+On a server (`ak` is [short for `agentkeeperd`](runtime/running-a-server.md#the-short-name)):
 
 ```sh
-agentkeeperd up                                   # once: choose the local network, a relay, or both
-agentkeeperd pair                                 # read and control, sessions that ask
-agentkeeperd pair --scopes read,control --access edit
-agentkeeperd pair --scopes admin                  # everything you can do
-agentkeeperd devices                              # list; add "revoke <id>" to remove one
+ak up                                   # once: choose the local network, a relay, or both
+ak pair                                 # read and control, sessions that ask
+ak pair --scopes read,control --access edit
+ak pair --scopes admin                  # everything you can do
+ak devices                              # list; add "revoke <id>" to remove one
 ```
 
 `pair --enable` skips `up`: it turns on phone access for the local network with the
@@ -75,7 +75,7 @@ removed, or the computer's certificate changed, the app says so and offers to pa
 
 Another AgentKeeper desktop can use this computer as a runtime. Under **Sharing &
 access**, create a link under **Another computer** and paste it into **Add Runtime**
-there. On a server, run `agentkeeperd pair --computer --enable`. The link gives full
+there. On a server, run `ak pair --computer --enable`. The link gives full
 control of this account, like an SSH login, so it is offered only to the owner and
 phones do not accept it. See [HTTPS and SSH
 routes](runtime/running-a-server.md#https-and-ssh-routes).

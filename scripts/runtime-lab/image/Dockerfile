@@ -13,7 +13,7 @@ RUN apt-get update \
 COPY agentkeeperd.tar.gz /tmp/agentkeeperd.tar.gz
 RUN mkdir -p /opt/agentkeeper \
  && tar -xzf /tmp/agentkeeperd.tar.gz -C /opt/agentkeeper --strip-components=1 \
- && ln -s /opt/agentkeeper/bin/agentkeeperd /usr/local/bin/agentkeeperd \
+ && ln -s /opt/agentkeeper/bin/agentkeeperd /opt/agentkeeper/bin/ak /usr/local/bin/ \
  && /opt/agentkeeper/bin/agentkeeperd version
 COPY setup-users.sh install-keys.sh entrypoint.sh /usr/local/sbin/
 RUN chmod 755 /usr/local/sbin/*.sh && STUB=$STUB SYSTEMD=$SYSTEMD /usr/local/sbin/setup-users.sh && rm /tmp/agentkeeperd.tar.gz

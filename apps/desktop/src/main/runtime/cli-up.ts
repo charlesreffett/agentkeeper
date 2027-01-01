@@ -2,6 +2,7 @@ import type { ServiceState, SessionCount } from '@agentkeeper/runtime'
 import { IPC_CHANNELS, type RemoteAccessState, type RemoteDevice, type RemoteEndpointSettings } from '../../shared/ipc-contract'
 import { parseRelayLink } from '../../shared/relay-link'
 import type { CliArgs } from './cli-devices'
+import { CLI } from './cli-name'
 
 // i18n-ignore: operator CLI output
 export const UP_USAGE = `  up [--lan|--no-lan] [--relay LINK|--no-relay] [--yes] [--profile P]
@@ -160,7 +161,7 @@ async function askChoices(ask: Ask, out: UpHost['out'], access: AccessSummary): 
     if (!answer) break
     if (access.relay && /^off$/i.test(answer)) { choices.relay = null; break }
     if (parseRelayLink(answer)) { choices.relay = answer; break }
-    out('That is not a relay link. "agentkeeperd relay link" prints it on the relay\'s machine.\n') // i18n-ignore: operator CLI output
+    out(`That is not a relay link. "${CLI} relay link" prints it on the relay's machine.\n`) // i18n-ignore: operator CLI output
   }
   return choices
 }
@@ -212,7 +213,7 @@ export async function upCommand(args: CliArgs, host: UpHost): Promise<void> {
     host.out(`\n${[formatService(host.service(), before), ...formatAccess(before)].join('\n')}\n`)
     choices = await askChoices(host.ask, host.out, before)
   }
-  if (choices.relay && state.relay === undefined) throw new Error('the running runtime is too old for a relay; restart it with "agentkeeperd service restart"') // i18n-ignore: operator CLI output
+  if (choices.relay && state.relay === undefined) throw new Error(`the running runtime is too old for a relay; restart it with "${CLI} service restart"`) // i18n-ignore: operator CLI output
 
   const relay = { before: !!state.relay, after: choices.relay === undefined ? !!state.relay : choices.relay !== null }
   const settings = nextEndpoint(state.settings.mobile, choices.lan, relay)
@@ -225,6 +226,6 @@ export async function upCommand(args: CliArgs, host: UpHost): Promise<void> {
   if (devices.length && (lostLan || (relay.before && !relay.after))) host.out('Devices that were paired through a way you turned off cannot connect until you turn it on again.\n') // i18n-ignore: operator CLI output
   const profile = host.profile === 'default' ? '' : ` --profile ${host.profile}`
   host.out(after.network.enabled
-    ? `Next: "agentkeeperd pair${profile}" connects a phone, "agentkeeperd pair --computer${profile}" another computer.\n` // i18n-ignore: operator CLI output
-    : `Only SSH can reach this runtime. To allow devices, run "agentkeeperd up --lan${profile}" or "agentkeeperd up --relay LINK${profile}".\n`) // i18n-ignore: operator CLI output
+    ? `Next: "${CLI} pair${profile}" connects a phone, "${CLI} pair --computer${profile}" another computer.\n` // i18n-ignore: operator CLI output
+    : `Only SSH can reach this runtime. To allow devices, run "${CLI} up --lan${profile}" or "${CLI} up --relay LINK${profile}".\n`) // i18n-ignore: operator CLI output
 }
