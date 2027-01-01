@@ -1,29 +1,69 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { BALANCE_DRAFTS, balanceDrafts } from '@/lib/linkedProjects'
-import { Bell, BellOff } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { ChevronRight, Pencil, Plus, RefreshCw, X } from '@/components/icons/app-icons'
-import { useNotificationMutes } from '@/composables/useNotificationMutes'
+import { Plus, RefreshCw } from '@/components/icons/app-icons'
 import { useRuntimeConnections } from '@/composables/useRuntimes'
 import { ipcErrorMessage } from '@/lib/ipcError'
 import { runtimeFailureText } from '@/lib/runtimeFailure'
+import { layoutRuntimeMap, type MapLink, type MapNode } from '@/lib/runtimeMap'
+import { runtimeDotClass, runtimeRouteLabel } from '@/lib/runtimeState'
+import type { RuntimeLinks } from '@/composables/useRuntimeLinks'
 import { useRuntimesStore } from '@/stores/runtimes'
 import type { RuntimeInfo, SshConnectionInput } from '@shared/ipc-contract'
-import type { RuntimeId } from '@shared/runtime-identity'
+import { LOCAL_RUNTIME_ID, type RuntimeId } from '@shared/runtime-identity'
 import { t } from '@/i18n'
+import RuntimeLinkDetails from './RuntimeLinkDetails.vue'
+import RuntimeLinkForm from './RuntimeLinkForm.vue'
+import RuntimeList from './RuntimeList.vue'
+import RuntimeMap from './RuntimeMap.vue'
 
 const balance = ref(balanceDrafts())
 watch(balance, enabled => localStorage.setItem(BALANCE_DRAFTS, String(enabled)))
-/** The runtime whose own settings are unfolded. Viewing them changes nothing about where sessions run. */
-const expanded = defineModel<RuntimeId | null>({ required: true })
-defineSlots<{ details(props: { runtime: RuntimeInfo }): unknown }>()
-const emit = defineEmits<{ environments: [manager: RuntimeId] }>()
+const props = defineProps<{ links: RuntimeLinks }>()
+/** The runtime or link shown below the map. Viewing one changes nothing about where sessions run. */
+const selected = defineModel<string>({ required: true })
+defineSlots<{ details(props: { node: MapNode; runtime: RuntimeInfo }): unknown }>()
 const runtimes = useRuntimesStore()
-const { mutes, setMuted } = useNotificationMutes()
-const { save, remove, setEnabled, reconnect } = useRuntimeConnections()
+const { save, reconnect } = useRuntimeConnections()
+
+const MAP_VIEW = 'agentkeeper:runtimes-view'
+const view = ref<'map' | 'list'>(localStorage.getItem(MAP_VIEW) === 'list' ? 'list' : 'map')
+watch(view, value => localStorage.setItem(MAP_VIEW, value))
+const frame = useTemplateRef<HTMLElement>('frame')
+const { width } = useElementSize(frame)
+const layout = computed(() => layoutRuntimeMap(props.links.graph.nodes.map(node => node.id), props.links.graph.edges))
+const mapFits = computed(() => props.links.graph.nodes.length > 1 && width.value >= layout.value.width)
+const showMap = computed(() => mapFits.value && view.value === 'map')
+
+const pairing = ref<{ from: string; to: string } | null>(null)
+const editing = ref<string | null>(null)
+const edge = computed(() => props.links.graph.edges.find(edge => edge.links.some(link => link.id === selected.value)))
+const node = computed(() => props.links.graph.nodes.find(node => node.id === selected.value))
+watch([edge, node], ([edge, node], [previous]) => {
+  if (edge || node || !runtimes.list.length) return
+  selected.value = previous && props.links.graph.nodes.some(({ id }) => id === previous.from) ? previous.from : LOCAL_RUNTIME_ID
+})
+
+function select(id: string) {
+  selected.value = id
+  pairing.value = editing.value = null
+}
+function startLink(from: string, to: string) {
+  select(from)
+  pairing.value = { from, to }
+}
+function editLink(link: MapLink) {
+  select(link.id)
+  editing.value = link.id
+}
+function linked() {
+  const ends = pairing.value
+  pairing.value = null
+  if (ends) void props.links.refresh(ends.from, ends.to)
+}
 
 interface Form { pairingLink: string; managedInstall: boolean; alternates?: string; id: RuntimeId | null; name: string; target: string; profile: string; remoteCommand: string; environment: boolean }
 const form = ref<Form | null>(null)
@@ -72,26 +112,7 @@ async function run(action: Promise<unknown>) {
   try { await action } catch (error) { toast.error(ipcErrorMessage(error)) }
 }
 
-function removeRuntime(runtime: RuntimeInfo) {
-  if (!window.confirm(t('settings.runtime.confirmRemove', { label: runtime.label }))) return
-  if (form.value?.id === runtime.id) form.value = null
-  void run(remove.mutateAsync(runtime.id))
-}
-
-function stateLabel(runtime: RuntimeInfo): string {
-  switch (runtime.state) {
-    case 'connected': return t('settings.runtime.stateConnected')
-    case 'reconnecting': case 'restarting': return t('settings.runtime.stateReconnecting')
-    case 'failed': return t('settings.runtime.stateFailed')
-    case 'disabled': return runtime.connection?.paused === 'suspended' ? t('environments.state.suspended') : t('settings.runtime.stateDisabled')
-    default: return t('settings.runtime.stateConnecting')
-  }
-}
-
-const isExpanded = (runtime: RuntimeInfo) => expanded.value === runtime.id && runtimes.listed.includes(runtime)
-
-const dotClass = (runtime: RuntimeInfo) =>
-  ({ connected: 'bg-emerald-500', failed: 'bg-destructive', disabled: 'bg-muted-foreground/40' } as Record<string, string>)[runtime.state] ?? 'bg-amber-500'
+defineExpose({ edit, editLink })
 </script>
 
 <template>
@@ -101,58 +122,43 @@ const dotClass = (runtime: RuntimeInfo) =>
         <h2 id="runtime-connection-heading" class="text-sm font-semibold" :data-setting-key="'settings.runtime.title'">{{ t('settings.runtime.title') }}</h2>
         <p class="text-sm text-muted-foreground" :data-setting-key="'settings.runtime.target'">{{ t('settings.runtime.description') }}</p>
       </div>
+      <div v-if="mapFits" class="flex rounded-md bg-muted p-0.5 text-xs" role="group" :aria-label="t('settings.machineLinks.view')">
+        <button v-for="option in (['map', 'list'] as const)" :key="option" type="button" class="rounded px-3 py-1" :data-testid="`runtimes-${option}`"
+          :class="view === option ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'" :aria-pressed="view === option" @click="view = option">{{ t(`settings.machineLinks.${option}View`) }}</button>
+      </div>
       <Button v-if="!form" size="sm" variant="outline" class="shrink-0 gap-1.5" data-testid="runtime-add" @click="edit(null)"><Plus class="size-3.5" />{{ t('settings.runtime.add') }}</Button>
     </div>
 
-    <label class="flex items-center gap-2 text-sm">
-      <input v-model="balance" type="checkbox" />{{ t('settings.runtime.balance') }}
-    </label>
-    <ul class="divide-y rounded-lg border">
-      <li v-for="runtime in runtimes.list" :key="runtime.id" data-testid="runtime-row" :data-runtime-id="runtime.id" :data-state="runtime.state">
-        <div class="flex flex-wrap items-start gap-3 px-4 py-3">
-        <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="dotClass(runtime)" aria-hidden="true" />
-        <div class="min-w-0 flex-1 basis-44">
-          <button type="button" class="flex max-w-full items-center gap-1 text-sm font-medium enabled:hover:underline" data-testid="runtime-label"
-            :disabled="!runtimes.listed.includes(runtime)" :aria-expanded="isExpanded(runtime)" :aria-controls="`runtime-details-${runtime.id}`"
-            :title="`${t('settings.runtime.scope')} ${runtime.label}`" @click="expanded = isExpanded(runtime) ? null : runtime.id">
-            <span class="truncate">{{ runtime.label }}</span>
-            <ChevronRight class="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none" :class="isExpanded(runtime) && 'rotate-90'" aria-hidden="true" />
-          </button>
-          <button v-if="runtime.connection?.environment" type="button" class="text-xs text-muted-foreground hover:underline"
-            :disabled="!runtimes.listed.some(r => r.id === runtime.connection?.environment?.managedBy)"
-            @click="emit('environments', runtime.connection.environment.managedBy)">
-            {{ t('settings.sections.environments') }} · {{ runtimes.describe(runtime.connection.environment.managedBy) }}
-          </button>
-          <p class="mt-0.5 text-xs text-muted-foreground" role="status">
-            {{ stateLabel(runtime) }}<template v-if="runtime.runtime"> · {{ t('settings.runtime.details', { owner: runtime.runtime.owner, host: runtime.runtime.host, profile: runtime.runtime.profile, version: runtime.runtime.version }) }}</template>
-            <template v-if="runtime.activeTarget && runtime.connection?.alternateTargets?.length"> · {{ runtime.activeTarget }}</template>
-          </p>
-          <p v-if="runtime.failure" class="mt-1 text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(runtime.failure) }}</p>
-          <p v-if="runtime.error && runtime.state !== 'connected'" class="mt-1 break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ runtime.error }}</p>
-          <div v-if="runtime.outdated" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
-            <p class="font-medium">{{ t('settings.runtime.outdatedTitle', { label: runtime.label }) }}</p>
-            <p v-if="!runtime.connection">{{ t('settings.runtime.outdatedLocal', { version: runtime.runtime?.version ?? '?', app: runtime.outdated.appVersion }) }}</p>
+    <div ref="frame" class="rounded-lg border">
+      <RuntimeMap v-if="showMap" :graph="links.graph" :layout="layout" :selected="selected" :linking="!!pairing" @select="select" @link="startLink" />
+      <RuntimeList v-else :graph="links.graph" :selected="selected" @select="select" @link="startLink" />
+      <RuntimeLinkForm v-if="pairing" :key="`${pairing.from}-${pairing.to}`" :from="pairing.from" :to="pairing.to" @done="linked" @cancel="pairing = null" @changed="links.refresh(pairing.from, pairing.to)" />
+      <RuntimeLinkDetails v-else-if="edge" v-model:editing="editing" :edge="edge" :links="links" />
+      <section v-else-if="node" class="space-y-3 border-t px-5 py-4" data-testid="runtime-details" :data-runtime-id="node.id">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h3 class="min-w-0 truncate text-sm font-semibold">{{ node.label }}</h3>
+          <span v-if="node.runtime" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status"><span class="size-1.5 rounded-full" :class="runtimeDotClass(node.runtime)" aria-hidden="true" />{{ runtimeRouteLabel(node.runtime) }}</span>
+          <Button v-if="node.runtime?.connection && (node.runtime.state === 'failed' || node.runtime.state === 'reconnecting')" size="sm" variant="outline" class="ml-auto gap-1.5" data-testid="runtime-retry" @click="run(reconnect.mutateAsync(node.runtime.id))"><RefreshCw class="size-3.5" />{{ t('settings.runtime.retry') }}</Button>
+        </div>
+        <template v-if="node.runtime">
+          <p v-if="node.runtime.failure" class="text-xs text-destructive" data-testid="runtime-connection-failure">{{ runtimeFailureText(node.runtime.failure) }}</p>
+          <p v-if="node.runtime.error && node.runtime.state !== 'connected'" class="break-words text-xs text-destructive" data-testid="runtime-connection-error">{{ node.runtime.error }}</p>
+          <div v-if="node.runtime.outdated" class="text-xs text-amber-700 dark:text-amber-400" data-testid="runtime-outdated">
+            <p class="font-medium">{{ t('settings.runtime.outdatedTitle', { label: node.label }) }}</p>
+            <p v-if="!node.runtime.connection">{{ t('settings.runtime.outdatedLocal', { version: node.runtime.runtime?.version ?? '?', app: node.runtime.outdated.appVersion }) }}</p>
             <p v-else>
-              {{ t('settings.runtime.outdatedDetail', { version: runtime.runtime?.version ?? '?', app: runtime.outdated.appVersion }) }}
-              <template v-if="runtime.outdated.missing">{{ t('settings.runtime.outdatedMissing', { count: runtime.outdated.missing.length }) }}</template>
+              {{ t('settings.runtime.outdatedDetail', { version: node.runtime.runtime?.version ?? '?', app: node.runtime.outdated.appVersion }) }}
+              <template v-if="node.runtime.outdated.missing">{{ t('settings.runtime.outdatedMissing', { count: node.runtime.outdated.missing.length }) }}</template>
             </p>
           </div>
+          <slot name="details" :node="node" :runtime="node.runtime" />
+        </template>
+        <div v-else class="flex flex-wrap items-center gap-3 text-sm">
+          <p class="mr-auto text-muted-foreground">{{ t('settings.machineLinks.notAddedHint', { label: node.label }) }}</p>
+          <Button v-if="!form" size="sm" @click="edit(null)">{{ t('settings.runtime.add') }}</Button>
         </div>
-        <div class="ml-auto flex shrink-0 items-center gap-1">
-          <Button size="icon" variant="ghost" class="size-7" data-testid="runtime-mute" :aria-pressed="mutes.runtimes.includes(runtime.id)" :title="t('settings.general.muteMachine', { label: runtime.label })" :aria-label="t('settings.general.muteMachine', { label: runtime.label })" @click="setMuted('runtimes', runtime.id, !mutes.runtimes.includes(runtime.id))"><component :is="mutes.runtimes.includes(runtime.id) ? BellOff : Bell" class="size-3.5" /></Button>
-          <template v-if="runtime.connection">
-          <Button v-if="runtime.state === 'failed' || runtime.state === 'reconnecting'" size="icon" variant="ghost" class="size-7" data-testid="runtime-retry" :title="t('settings.runtime.retry')" :aria-label="t('settings.runtime.retry')" @click="run(reconnect.mutateAsync(runtime.id))"><RefreshCw class="size-3.5" /></Button>
-          <Button size="icon" variant="ghost" class="size-7" data-testid="runtime-edit" :title="t('settings.runtime.edit', { label: runtime.label })" :aria-label="t('settings.runtime.edit', { label: runtime.label })" @click="edit(runtime)"><Pencil class="size-3.5" /></Button>
-          <Button size="icon" variant="ghost" class="size-7 hover:text-destructive" data-testid="runtime-remove" :title="t('settings.runtime.remove', { label: runtime.label })" :aria-label="t('settings.runtime.remove', { label: runtime.label })" @click="removeRuntime(runtime)"><X class="size-3.5" /></Button>
-          <Switch class="ml-1" data-testid="runtime-enabled" :model-value="runtime.connection.enabled" :aria-label="t('settings.runtime.enabled', { label: runtime.label })" @update:model-value="(enabled: boolean) => run(setEnabled.mutateAsync({ id: runtime.id, enabled }))" />
-          </template>
-        </div>
-        </div>
-        <div v-if="isExpanded(runtime)" :id="`runtime-details-${runtime.id}`" class="space-y-4 border-t bg-muted/20 px-4 py-4" data-testid="runtime-details">
-          <slot name="details" :runtime="runtime" />
-        </div>
-      </li>
-    </ul>
+      </section>
+    </div>
 
     <form v-if="form" class="space-y-3 rounded-lg border p-4" data-testid="runtime-form" @submit.prevent="submit">
       <h3 class="text-sm font-medium">{{ form.id ? t('settings.runtime.editTitle') : t('settings.runtime.addTitle') }}</h3>
@@ -193,5 +199,8 @@ const dotClass = (runtime: RuntimeInfo) =>
         <span v-if="!form.environment" class="text-xs text-muted-foreground">{{ t('settings.runtime.addNote') }}</span>
       </div>
     </form>
+    <label v-if="runtimes.several" class="flex items-center gap-2 text-sm">
+      <input v-model="balance" type="checkbox" />{{ t('settings.runtime.balance') }}
+    </label>
   </section>
 </template>

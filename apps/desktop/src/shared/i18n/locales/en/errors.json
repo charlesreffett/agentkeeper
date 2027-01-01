@@ -443,7 +443,8 @@
     "denied": "The destination runtime does not have permission to listen on this port. Choose a different port above 1024.",
     "address": "Enter an HTTPS address with a port on a network interface available to the destination runtime.",
     "configured": "The destination is already listening at another address. Refresh to use its current address.",
-    "projects": "A selected project is no longer available. Refresh and select projects again."
+    "projects": "A selected project is no longer available. Refresh and select projects again.",
+    "unfinished": "The destination has the new access, but the source could not be updated. No new work can use this link until you choose Change Access again."
   },
   "runtime": {
     "unknown": "That runtime is no longer connected to this app. Add it again in Settings.",

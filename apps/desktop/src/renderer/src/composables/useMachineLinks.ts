@@ -60,6 +60,7 @@ function usePeer(runtimeId: Ref<RuntimeId>) {
   return { state, error, access, shared, delegate, endpoint, projectIds, allProjects, validScope, ready, target, reload: () => refresh.value++ }
 }
 
+/** Setup of one new link. Saved links live in useRuntimeLinks. */
 export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<RuntimeId>) {
   const sourceId = computed(() => connected.value.includes(selected.value) ? selected.value : '')
   const destinationId = ref('')
@@ -130,8 +131,7 @@ export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<Runti
     if (busy.value || !sourceId.value) return
     busy.value = true
     notice.value = error.value = ''
-    const owner = request.kind !== 'link' && request.runtimeId === destinationId.value ? destination : source
-    const refreshDestination = request.kind === 'revoke' && owner === source && outbound.value?.id === request.linkId
+    const owner = 'runtimeId' in request && request.runtimeId === destinationId.value ? destination : source
     let original = owner.state.value
     try {
       let result = await window.agentkeeper.machineLinks.request(request)
@@ -146,9 +146,7 @@ export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<Runti
         result = await window.agentkeeper.machineLinks.request({ ...request, kind: 'forget' })
       }
       if (owner.state.value !== original) return
-      // A source-side revoke may also have revoked the destination's copy.
       owner.state.value = result.state
-      if (refreshDestination) destination.reload()
       if (request.kind === 'link') destinationId.value = ''
       if (result.reverseFailed) notice.value = 'reverseFailed'
       else if (result.revocationUnconfirmed) notice.value = 'unconfirmed'
@@ -181,10 +179,5 @@ export function useMachineLinks(connected: Ref<RuntimeId[]>, selected: Ref<Runti
     return run({ kind: 'revoke', runtimeId: destinationId.value, linkId: grant.id })
   }
 
-  function act(action: 'test' | 'remove', linkId: string) {
-    const kind = action === 'remove' ? 'revoke' : 'test'
-    return run({ kind, linkId, runtimeId: sourceId.value })
-  }
-
-  return { sourceId, destinationId, source, destination, destinations, outbound, remainingGrant, removeRemainingGrant, reverse, enabled, samePeer, busy, error, notice, canLink, refresh, link, act }
+  return { sourceId, destinationId, source, destination, destinations, outbound, remainingGrant, removeRemainingGrant, reverse, enabled, samePeer, busy, error, notice, canLink, refresh, link }
 }

@@ -121,7 +121,7 @@ async function checkAlerts(app, page, folder) {
   await page.evaluate(() => { location.hash = '#/settings/general' })
   const muted = page.getByTestId('muted-notifications')
   await muted.getByText(path.basename(folder), { exact: true }).waitFor()
-  await page.evaluate(() => { location.hash = '#/settings/machines' })
+  await page.evaluate(() => { location.hash = '#/settings/machines/connection' })
   await page.getByTestId('runtime-mute').click()
   await page.evaluate(() => { location.hash = '#/settings/general' })
   await until(() => muted.getByRole('listitem').count(), 2, 'project and machine are listed')

@@ -70,7 +70,7 @@ reloads. **Show Inbox count on the app icon** turns it off.
 ## Muting
 
 - **A project:** its menu in the sessions sidebar.
-- **A runtime:** the bell next to it under **Settings → Connections**.
+- **A runtime:** select it under **Settings → Connections**, then use the bell on its **Connection** tab.
 
 A muted session sends no desktop notification, sound, or toast. It still appears
 in the Inbox and still counts in the badge, which always equals the Inbox. The

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { LinkTarget, MachineLinkRequest, MachineLinkResponse, PeerIdentity, PeerRequest } from '../shared/machine-links'
+import type { LinkEnd, LinkTarget, MachineLinkRequest, MachineLinkResponse, PeerIdentity, PeerRequest } from '../shared/machine-links'
 import { isRuntimeId, type RuntimeId } from '../shared/runtime-identity'
 import { PEER_REQUEST_METHOD } from '../shared/runtime-protocol'
 import { callRuntime } from './runtime-link'
@@ -11,9 +11,15 @@ const runtimeId = z.string().refine(isRuntimeId)
 const policy = z.strictObject({ access: z.enum(['read', 'edit', 'full']).optional(), shared: z.boolean(), delegate: z.boolean() })
   .refine(policy => !policy.delegate || !policy.access || policy.access === 'full').optional()
 const target = z.strictObject({ policy, runtimeId, peerId: id, endpoint: z.string(), projectIds: z.array(id), execution: z.boolean().optional() })
+const end = z.strictObject({ runtimeId, peerId: id })
 const requestSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list'), runtimeId }),
   z.strictObject({ kind: z.enum(['test', 'forget', 'revoke']), runtimeId, linkId: id }),
+  z.strictObject({
+    kind: z.literal('update'), linkId: id, source: end, destination: end, projectIds: z.array(id).min(1).max(128),
+    policy: z.strictObject({ access: z.enum(['read', 'edit', 'full']), shared: z.boolean(), delegate: z.boolean() })
+      .refine(policy => !policy.delegate || policy.access === 'full'),
+  }),
   z.strictObject({ kind: z.literal('link'), source: target, destination: target, reverse: z.boolean() }),
 ])
 
@@ -22,7 +28,7 @@ const identity = z.object({ peerId: id, owner: z.string(), host: z.string(), pro
 const projects = z.array(z.object({ id, name: z.string() }))
 const publicResponse = z.object({
   state: z.object({
-    identity, projects, workerAccess: z.boolean().optional(), workerPolicy: z.boolean().optional(), addresses: z.array(z.string()).optional(), endpoint: z.string(), listening: z.boolean(), executionEnabled: z.boolean().optional(),
+    identity, projects, workerAccess: z.boolean().optional(), workerPolicy: z.boolean().optional(), grantUpdates: z.boolean().optional(), addresses: z.array(z.string()).optional(), endpoint: z.string(), listening: z.boolean(), executionEnabled: z.boolean().optional(),
     links: z.array(z.object({
       id, peer: identity, projects, policy, execution: z.boolean().optional(), lastContactAt: z.number().nullable(),
       direction: z.enum(['inbound', 'outbound']),
@@ -42,9 +48,14 @@ async function ownerCall(runtimeId: RuntimeId, request: PeerRequest): Promise<un
   return callRuntime(runtimeId, PEER_REQUEST_METHOD, [request])
 }
 
-async function inspect(target: LinkTarget, requireSupport: boolean): Promise<PeerIdentity> {
+async function peerState(target: LinkEnd) {
   const { state } = publicResponse.parse(await ownerCall(target.runtimeId, { kind: 'list' }))
   if (state.identity.peerId !== target.peerId) throw new Error(t('errors.machineLinks.changed'))
+  return state
+}
+
+async function inspect(target: LinkTarget, requireSupport: boolean): Promise<PeerIdentity> {
+  const state = await peerState(target)
   if ((target.policy?.access && !state.workerAccess) || (target.policy && !state.workerPolicy) || (requireSupport && state.executionEnabled === undefined) ||
       (target.execution && (!state.executionEnabled || !target.projectIds.length))) {
     throw new Error(t('errors.machineLinks.incompatible'))
@@ -94,8 +105,28 @@ async function pair(source: LinkTarget, from: PeerIdentity, destination: LinkTar
   }
 }
 
+/** The destination enforces the grant, so it changes first. A source left behind is refused, never over-trusted. */
+async function update({ source, destination, linkId, projectIds, policy }: Extract<MachineLinkRequest, { kind: 'update' }>): Promise<MachineLinkResponse> {
+  const [from, to] = await Promise.all([peerState(source), peerState(destination)])
+  if (!from.grantUpdates || !to.grantUpdates) throw new Error(t('errors.machineLinks.incompatible'))
+  if (!from.links.some(link => link.id === linkId && link.direction === 'outbound') ||
+      !to.links.some(link => link.id === linkId && link.direction === 'inbound')) throw new Error(t('errors.machineLinks.changed'))
+  const projects = to.projects.filter(project => projectIds.includes(project.id))
+  if (projects.length !== new Set(projectIds).size) throw new Error(t('errors.machineLinks.projects'))
+  const accepted = publicResponse.parse(await ownerCall(destination.runtimeId, { kind: 'update', linkId, projects, policy }))
+  // Both ends must hold the identical grant, including the order the destination saved.
+  const granted = accepted.state.links.find(link => link.id === linkId)?.projects ?? projects
+  let changed: MachineLinkResponse
+  try { changed = publicResponse.parse(await ownerCall(source.runtimeId, { kind: 'update', linkId, projects: granted, policy })) } catch {
+    throw new Error(t('errors.machineLinks.unfinished'))
+  }
+  // The change is saved. A failed check only means the status refreshes later.
+  return ownerCall(source.runtimeId, { kind: 'test', linkId }).then(result => publicResponse.parse(result)).catch(() => changed)
+}
+
 export async function requestMachineLink(input: MachineLinkRequest): Promise<MachineLinkResponse> {
   const request = requestSchema.parse(input)
+  if (request.kind === 'update') return update(request)
   if (request.kind !== 'link') {
     const { runtimeId, ...action } = request
     return publicResponse.parse(await ownerCall(runtimeId, action))

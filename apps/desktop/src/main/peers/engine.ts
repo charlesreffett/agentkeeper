@@ -160,6 +160,7 @@ export class PeerEngine {
       listening: !!this.close,
       workerPolicy: true,
       workerAccess: true,
+      grantUpdates: true,
       addresses: this.options.addresses,
       executionEnabled: this.executionEnabled(),
       links: this.data.links.map(({ grant, peer, direction, status, lastContactAt }) => ({
@@ -207,6 +208,7 @@ export class PeerEngine {
         return { state: this.state() }
       }
     }
+    if (request.kind === 'update') return this.update(link, request)
     if (request.kind !== 'forget' && request.kind !== 'revoke') throw new InternalError('Unknown peer action')
     let revocationUnconfirmed = false
     if (link.direction === 'outbound') {
@@ -230,6 +232,19 @@ export class PeerEngine {
       }
     }
     return { state: this.state(), revocationUnconfirmed }
+  }
+
+  // The owner applies the same terms to both ends. Until the second end has them,
+  // call() and receive() see different grants and refuse to work.
+  private update(link: Link, request: Extract<PeerRequest, { kind: 'update' }>): PeerResponse {
+    if (link.status === 'revoked' || link.expires || !executable(link.grant)) throw new Error(t('errors.machineLinks.changed'))
+    const known = link.direction === 'inbound' ? this.options.projects() : request.projects
+    const projects = known.filter(project => request.projects.some(wanted => wanted.id === project.id)).map(({ id, name }) => ({ id, name }))
+    if (projects.length !== request.projects.length) throw new Error(t('errors.machineLinks.projects'))
+    link.grant = grant.parse({ ...link.grant, projects, policy: request.policy })
+    for (const [socket, owner] of this.active) if (owner === link) socket.destroy()
+    this.save()
+    return { state: this.state() }
   }
 
   private async invite(request: Extract<PeerRequest, { kind: 'invite' }>): Promise<PeerResponse> {
@@ -462,6 +477,8 @@ export class PeerEngine {
     if (!link.credentialHash || !matches(req.credential, link.credentialHash) ||
         !link.grant.operations.some(method => method === (req.method === 'git' ? 'assignment' : req.method))) throw new PeerError('incompatible')
     if (link.status === 'revoked') throw new PeerError('revoked')
+    const accepted = link.grant
+    const current = () => link.status !== 'revoked' && link.grant === accepted && this.data.links.includes(link) && this.executionEnabled()
     this.active.set(socket, link)
     socket.once('close', () => this.active.delete(socket))
     if (req.method === 'unlink') this.revoke(link, socket)
@@ -471,7 +488,7 @@ export class PeerEngine {
       const scopedProjects = () => this.options.projects().filter(project => link.grant.projects.some(p => p.id === project.id))
       if (req.method === 'git') {
         const { git } = req
-        const authorized = () => link.status !== 'revoked' && this.data.links.includes(link) && this.executionEnabled() &&
+        const authorized = () => current() &&
           (!git || git.kind === 'download' || scopedProjects().some(p => p.id === git.projectId))
         if (!git || !this.options.handleGit || !authorized()) throw new PeerError('incompatible')
         const response = await this.options.handleGit({
@@ -484,7 +501,7 @@ export class PeerEngine {
       if (req.method === 'assignment') {
         const { request } = req
         const dispatch = request?.kind === 'dispatch' ? request.dispatch : undefined
-        const authorized = () => link.status !== 'revoked' && this.data.links.includes(link) && this.executionEnabled() &&
+        const authorized = () => current() &&
           (!dispatch || scopedProjects().some(p => p.id === dispatch.projectId))
         if (!request || !this.options.handleRemote || !authorized()) throw new PeerError('incompatible')
         if (dispatch && link.grant.policy && ((!link.grant.policy.shared && dispatch.isolation === 'shared') ||

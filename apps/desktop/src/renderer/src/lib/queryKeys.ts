@@ -15,6 +15,7 @@ const client = 'client'
 
 export const queryKeys = {
   runtime: { all: (runtimeId: RuntimeId) => [runtimeId] as const },
+  machineLinks: (runtimeId: RuntimeId) => [runtimeId, 'machineLinks'] as const,
   workflows: {
     overview: (path: string) => of(path, 'workflows', path),
     gates: (runtimeId: RuntimeId) => [runtimeId, 'workflowGates'] as const,

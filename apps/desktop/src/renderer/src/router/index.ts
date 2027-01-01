@@ -40,7 +40,7 @@ const router = createRouter({
         { path: 'plugins', component: () => import('../views/settings/PluginsSettingsView.vue') },
         { path: 'shortcuts', component: () => import('../views/settings/ShortcutsSettingsView.vue') },
         { path: 'voice', component: () => import('../views/settings/VoiceSettingsView.vue') },
-        { path: 'machines/:panel(environments|sharing)?', component: () => import('../views/settings/MachinesSettingsView.vue') },
+        { path: 'machines/:panel(connection|environments|sharing)?', component: () => import('../views/settings/MachinesSettingsView.vue') },
         { path: 'remote', redirect: '/settings/machines/sharing' },
         { path: 'environments', redirect: '/settings/machines/environments' },
         { path: 'mcp', component: () => import('../views/settings/McpSettingsView.vue') },

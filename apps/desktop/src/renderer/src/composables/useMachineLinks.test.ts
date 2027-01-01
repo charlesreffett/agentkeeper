@@ -14,7 +14,7 @@ function peer(id: string): PeerState {
 function setup() {
   const scope = effectScope()
   const request = vi.fn(async (input: MachineLinkRequest): Promise<MachineLinkResponse> => ({
-    state: peer(input.kind === 'link' ? input.source.runtimeId : input.runtimeId),
+    state: peer('runtimeId' in input ? input.runtimeId : input.source.runtimeId),
   }))
   vi.stubGlobal('window', { agentkeeper: { machineLinks: { request } } })
   const connected = ref(['one', 'two', 'three'])
@@ -166,28 +166,11 @@ describe('Delegation settings', () => {
     await nextTick()
     expect(links.sourceId).toBe('')
     expect(links.destinationId).toBe('')
-    await links.act('remove', 'out')
+    await links.link()
     expect(request).not.toHaveBeenCalled()
     selected.value = 'three'
     await nextTick()
     expect(request).toHaveBeenCalledWith({ kind: 'list', runtimeId: 'three' })
-    stop()
-  })
-
-  it('routes actions to the selected source and distinguishes failed tests and unconfirmed revocation', async () => {
-    const { links, selected, request, stop } = setup()
-    selected.value = 'two'
-    await nextTick()
-    request.mockRejectedValueOnce(new Error('Unreachable'))
-    await links.act('test', 'out')
-    expect(links.error).toBe('Unreachable')
-    request.mockResolvedValueOnce({ state: peer('two'), revocationUnconfirmed: true })
-    await links.act('remove', 'out')
-    expect(links.notice).toBe('unconfirmed')
-    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'forget' }))
-    for (const kind of ['test', 'revoke']) {
-      expect(request).toHaveBeenCalledWith({ kind, runtimeId: 'two', linkId: 'out' })
-    }
     stop()
   })
 })
@@ -220,26 +203,5 @@ it('requires explicit revocation on the destination after a local forget, before
   expect(links.source.state?.identity.peerId).toBe('one')
   expect(links.remainingGrant).toBeUndefined()
   expect(links.canLink).toBe(true)
-  stop()
-})
-
-it.each(['confirmed', 'unconfirmed', 'failed', 'cleanup failed'])('removes a source grant only after confirmation (%s)', async outcome => {
-  const { links, request, stop } = setup()
-  await nextTick()
-  const state = peer('one')
-  state.links.push({
-    id: 'out', direction: 'outbound', status: 'revoked', peer: peer('two').identity,
-    projects: [], lastContactAt: null,
-  })
-  request.mockClear()
-  if (outcome === 'failed') request.mockRejectedValueOnce(new Error('Offline'))
-  else request.mockResolvedValueOnce({ state, revocationUnconfirmed: outcome === 'unconfirmed' })
-  if (outcome === 'cleanup failed') request.mockRejectedValueOnce(new Error('Cleanup failed'))
-  await links.act('remove', 'out')
-  const confirmed = outcome === 'confirmed' || outcome === 'cleanup failed'
-  expect(request.mock.calls.map(([input]) => input.kind)).toEqual(confirmed ? ['revoke', 'forget'] : ['revoke'])
-  if (confirmed) expect(request).toHaveBeenLastCalledWith({ kind: 'forget', runtimeId: 'one', linkId: 'out' })
-  if (outcome === 'unconfirmed' || outcome === 'cleanup failed') expect(links.source.state?.links).toEqual(state.links)
-  if (outcome === 'confirmed') expect(links.source.state?.links).toEqual([])
   stop()
 })

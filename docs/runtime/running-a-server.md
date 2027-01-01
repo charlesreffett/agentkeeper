@@ -223,11 +223,11 @@ permissions cannot run workers. Remove them before enabling delegation.
 
 1. Connect as owner to both runtimes and enable **Session orchestration** in
    **Settings → General** on each.
-2. In **Settings → Connections**, open the source runtime’s
-   row. Under **Delegation**, choose **Set Up Delegation**, and select the destination.
+2. In **Settings → Connections**, choose **+** on the source runtime’s card and
+   select the destination. In the list, choose **Link**.
 3. Choose **All current projects** or **Selected projects**. Each receiving
    runtime needs at least one project. New projects are excluded until you
-   remove access and enable delegation again. Enable the reverse direction
+   add them with **Change Access**. Enable the reverse direction
    only if both runtimes should be able to assign work to each other.
 4. Updated destinations default to read-only workers in separate worktrees.
    Choose read-only, project editing or full access. Limited workers require
@@ -248,16 +248,35 @@ Grants expire after 30 days without worker or Git activity. Automatic
 discovery does not keep an unused grant alive. Set up delegation again
 to restore access.
 
+#### Read and change links
+
+Connections shows a map once you have two runtimes. Each arrow is delegation:
+the runtime it leaves can send work to the runtime it points to, with the access
+on its label. How your desktop reaches a runtime is shown on its card. A dashed
+line has a problem. A dashed card is a runtime you have not added to this app.
+
+- Select a runtime to highlight everything its work can reach and see where a
+  chain stops. Work continues past a runtime only if **Passing work on** is
+  allowed for the link into it, and only once.
+- Select an arrow for its access and projects, **Test connection**, **Change
+  Access**, and **Remove**.
+- **List** shows the same links. The app uses it when the map does not fit.
+
+**Change Access** keeps the link and its running workers, which finish with the
+access they started with. New work uses the new access, and follow-ups to a
+worker started under different access are refused. This app must be connected to
+both runtimes, and both must support the change. If the source cannot be updated
+after the destination, no new work uses the link until you save again.
+
 Both runtimes must be running. Closing the desktop is fine when the runtimes
 [keep running](keep-running.md). Removing a desktop connection leaves permissions
 between runtimes intact. Choose **Remove** for each direction separately.
-This revokes access before removing the saved entry. If the destination cannot
-confirm revocation, the source disables access locally and keeps the entry.
-Remove the inbound grant on the destination when it returns.
-If you previously forgot an active grant on the source, choose **Set Up Delegation**
-and select the destination. Remove the remaining inbound grant there, then
-review and grant the new permissions.
-Remove revoked inbound entries to stop listening when no other inbound grants remain.
+When this app is connected to the destination, access ends there first and both
+entries are removed. Otherwise the source asks the destination to revoke. If the
+destination cannot confirm, the source disables access locally and keeps the
+entry under its **Delegation** tab. Remove the link again once this app is
+connected to the destination. A runtime stops listening when it has no inbound
+entries left.
 
 ### Working with several machines
 

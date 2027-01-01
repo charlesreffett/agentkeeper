@@ -115,7 +115,8 @@
     "settings.remote.scopes.control",
     "settings.remote.columns.token",
     "settings.runtime.profilePlaceholder",
-    "settings.runtime.remoteCommandPlaceholder"
+    "settings.runtime.remoteCommandPlaceholder",
+    "settings.machineLinks.local"
   ],
   "fr": [
     "settings.shortcuts.sessions",
@@ -213,6 +214,7 @@
     "settings.policy.patternPlaceholder",
     "settings.policy.testPlaceholder",
     "settings.runtime.profilePlaceholder",
-    "settings.runtime.remoteCommandPlaceholder"
+    "settings.runtime.remoteCommandPlaceholder",
+    "settings.machineLinks.local"
   ]
 }

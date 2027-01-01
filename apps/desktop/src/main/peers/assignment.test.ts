@@ -174,3 +174,33 @@ it('expires idle grants even when background discovery succeeds', async () => {
   clock.mockReturnValue(time + 31 * 86400000)
   for (const peer of [a, b]) expect((await peer.request({ kind: 'list' })).state.links[0]?.status).toBe('revoked')
 })
+
+it('changes a grant in place, refuses work in flight under the old one, and keeps the link', async () => {
+  const { a, b, pair, handleRemote, dispatch } = await setup()
+  const linkId = await pair()
+  const status = { kind: 'status', ...ids } as const
+  const terms = { kind: 'update', linkId, projects: [project], policy: { access: 'read', shared: false, delegate: false } } as const
+  const change = { ...terms, projects: [...terms.projects] }
+
+  handleRemote.mockImplementationOnce(async context => {
+    expect(context.authorized()).toBe(true)
+    await b.request(change)
+    expect(context.authorized()).toBe(false)
+    return reply
+  })
+  await expect(a.exchangeRemote(linkId, status)).rejects.toThrow()
+  // Until the source holds the same terms, nothing gets through.
+  await expect(a.exchangeRemote(linkId, status)).rejects.toThrow()
+
+  expect((await a.request(change)).state.links).toMatchObject([{ id: linkId, policy: terms.policy }])
+  expect(await a.exchangeRemote(linkId, status)).toEqual(reply)
+  expect(handleRemote.mock.lastCall?.[0]).toMatchObject({ linkId, access: 'read' })
+  await expect(a.exchangeRemote(linkId, { kind: 'dispatch', dispatch })).rejects.toThrow()
+  expect((await a.request({ kind: 'test', linkId })).state.links[0]?.status).toBe('online')
+
+  await expect(b.request({ ...change, projects: [{ id: 'f'.repeat(64), name: 'Unknown' }] })).rejects.toThrow()
+  await expect(b.request({ ...change, projects: [] })).rejects.toThrow()
+  await expect(b.request({ ...change, policy: { ...terms.policy, delegate: true } })).rejects.toThrow()
+  await b.request({ kind: 'revoke', linkId })
+  await expect(b.request(change)).rejects.toThrow()
+})

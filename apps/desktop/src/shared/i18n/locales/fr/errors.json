@@ -443,7 +443,8 @@
     "denied": "La destination ne peut pas écouter sur ce port. Choisissez un autre port supérieur à 1024.",
     "address": "Indiquez une adresse HTTPS avec un port sur une interface réseau disponible sur la destination.",
     "configured": "La destination écoute déjà sur une autre adresse. Actualisez pour utiliser son adresse actuelle.",
-    "projects": "Un projet sélectionné n’est plus disponible. Actualisez et sélectionnez à nouveau les projets."
+    "projects": "Un projet sélectionné n’est plus disponible. Actualisez et sélectionnez à nouveau les projets.",
+    "unfinished": "La destination a le nouvel accès, mais la source n’a pas pu être mise à jour. Aucun nouveau travail ne peut utiliser ce lien tant que vous ne choisissez pas à nouveau Modifier l’accès."
   },
   "runtime": {
     "unknown": "Ce runtime n’est plus relié à cette application. Ajoutez-le de nouveau dans les réglages.",

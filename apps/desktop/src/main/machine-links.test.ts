@@ -215,3 +215,33 @@ it('pairs two real engines over loopback and returns only the scoped capabilitie
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('changes access on the destination first and gives the source the identical grant', async () => {
+  const granted = [{ id: 'two', name: 'Two' }, { id: 'one', name: 'One' }]
+  const record = { id: 'grant', projects: [], status: 'online', lastContactAt: null, execution: true }
+  const end = (target: LinkTarget, peer: LinkTarget, direction: string, projects: unknown[] = []) => ({ state: {
+    ...state(target), projects: [...granted].reverse(), grantUpdates: true, links: [{ ...record, direction, projects, peer: state(peer).identity }],
+  } }) as unknown as PeerResponse
+  serve(source, () => end(source, destination, 'outbound'))
+  serve(destination, request => end(destination, source, 'inbound', request.kind === 'update' ? granted : []))
+  const policy = { access: 'edit', shared: false, delegate: false } as const
+  const change: MachineLinkRequest & { kind: 'update' } = {
+    kind: 'update', linkId: 'grant', projectIds: ['one', 'two'], policy,
+    source: { runtimeId: 'local', peerId: 'a' }, destination: { runtimeId: 'rt-bbbbbbbb', peerId: 'b' },
+  }
+  await requestMachineLink(change)
+  expect(calls.map(([peer, request]) => [peer, request.kind])).toEqual([['a', 'list'], ['b', 'list'], ['b', 'update'], ['a', 'update'], ['a', 'test']])
+  expect(calls[3]![1]).toEqual({ kind: 'update', linkId: 'grant', projects: granted, policy })
+
+  await expect(requestMachineLink({ ...change, projectIds: ['gone'] })).rejects.toThrow('selected project')
+  await expect(requestMachineLink({ ...change, policy: { ...policy, delegate: true } })).rejects.toThrow()
+  serve(source, request => {
+    if (request.kind === 'update') throw new Error('down')
+    return end(source, destination, 'outbound')
+  })
+  await expect(requestMachineLink(change)).rejects.toThrow('Change Access again')
+  serve(destination, () => ({ state: state(destination) }))
+  calls.length = 0
+  await expect(requestMachineLink(change)).rejects.toThrow('incompatible')
+  expect(calls.every(([, request]) => request.kind === 'list')).toBe(true)
+})

@@ -35,6 +35,8 @@ export interface PeerState {
   listening: boolean
   workerAccess?: boolean
   workerPolicy?: boolean
+  /** This runtime can change a saved grant in place. */
+  grantUpdates?: boolean
   addresses?: string[]
   executionEnabled?: boolean
 }
@@ -58,9 +60,18 @@ export interface LinkTarget {
   execution?: boolean
 }
 
+export type LinkEnd = Pick<LinkTarget, 'runtimeId' | 'peerId'>
+
+export interface LinkUpdate {
+  linkId: string
+  projectIds: string[]
+  policy: WorkerPolicy & { access: 'read' | 'edit' | 'full' }
+}
+
 export type MachineLinkRequest =
   | ({ runtimeId: RuntimeId } & PeerAction)
   | { kind: 'link'; source: LinkTarget; destination: LinkTarget; reverse: boolean }
+  | ({ kind: 'update'; source: LinkEnd; destination: LinkEnd } & LinkUpdate)
 
 export interface MachineLinkResponse {
   state: PeerState
@@ -73,6 +84,7 @@ export interface MachineLinkResponse {
 // Owner RPC only. The desktop brokers one direction at a time, verifies both
 // peer IDs against the selected runtimes, and returns source state to the UI.
 export type PeerRequest = PeerAction
+  | { kind: 'update'; linkId: string; projects: PeerProject[]; policy: WorkerPolicy }
   | { kind: 'invite'; source: PeerIdentity; destinationId: string; endpoint: string; projectIds: string[]; execution?: boolean; policy?: WorkerPolicy }
   | { kind: 'accept'; sourceId: string; destination: PeerIdentity; invitation: string; execution?: boolean; policy?: WorkerPolicy }
 

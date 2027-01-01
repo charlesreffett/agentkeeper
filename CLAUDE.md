@@ -126,6 +126,9 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `docs/security/runtime-access.md`. After building, run
   `node scripts/remote-e2e.cjs` and `node scripts/device-e2e.cjs` from
   `apps/desktop` to exercise it against the real app and a headless runtime.
+- Delegation map — Settings → Connections draws who can send work to whom. Graph, reach, and layout are pure
+  functions in `renderer/src/lib/runtimeMap.ts`; `useRuntimeLinks` reads and changes saved links. After building,
+  run `node scripts/runtime-map-e2e.cjs` from `apps/desktop` (four real runtimes, no SSH server needed).
 - In-app browser — right-panel tabs (`main/browser-host.ts`), agent `browser_*` tools
   (`main/browser-tools.ts` over CDP), and link rules (`main/links.ts`). Pages are
   hostile: send broadcasts through `appWebContents()`, never `getAllWebContents()`.

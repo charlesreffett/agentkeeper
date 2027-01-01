@@ -443,7 +443,8 @@
     "denied": "El destino no tiene permiso para escuchar en este puerto. Elige otro puerto superior a 1024.",
     "address": "Introduce una dirección HTTPS con puerto de una interfaz de red disponible en el destino.",
     "configured": "El destino ya escucha en otra dirección. Actualiza para usar su dirección actual.",
-    "projects": "Un proyecto seleccionado ya no está disponible. Actualiza y vuelve a seleccionar los proyectos."
+    "projects": "Un proyecto seleccionado ya no está disponible. Actualiza y vuelve a seleccionar los proyectos.",
+    "unfinished": "El destino ya tiene el nuevo acceso, pero no se pudo actualizar el origen. No se puede enviar trabajo nuevo hasta que vuelvas a elegir Cambiar acceso."
   },
   "runtime": {
     "unknown": "Ese entorno de ejecución ya no está conectado a esta aplicación. Vuelve a añadirlo en Ajustes.",
