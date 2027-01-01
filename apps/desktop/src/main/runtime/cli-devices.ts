@@ -1,6 +1,6 @@
 import { openControl, type InstancePaths } from '@agentkeeper/runtime'
 import { renderUnicodeCompact } from 'uqr'
-import { IPC_CHANNELS, type AccessLevel, type DeviceScope, type PairingCode, type RemoteDevice } from '../../shared/ipc-contract'
+import { IPC_CHANNELS, type AccessLevel, type DeviceScope, type PairingCode, type RemoteAccessState, type RemoteDevice } from '../../shared/ipc-contract'
 
 export interface CliArgs { command: string[]; flags: Map<string, string | true> }
 
@@ -15,7 +15,7 @@ export const DEVICE_USAGE = `  pair --computer [--enable] [--json]   Show a one-
 
 export async function call<T>(paths: InstancePaths, channel: string, ...params: unknown[]): Promise<T> {
   const control = await openControl(paths)
-  if (!control) throw new Error('the runtime is not running; start it with "agentkeeperd run" or the service') // i18n-ignore: operator CLI output
+  if (!control) throw new Error('the runtime is not running; start it with "agentkeeperd up"') // i18n-ignore: operator CLI output
   try {
     return await control.peer.request(channel, params, { timeoutMs: 30_000 }) as T
   } finally {
@@ -48,7 +48,11 @@ export function formatDevices(devices: RemoteDevice[]): string {
 }
 
 export async function pairCommand(paths: InstancePaths, args: CliArgs, out: (text: string) => void): Promise<void> {
-  const code = await call<PairingCode>(paths, IPC_CHANNELS.remoteCreatePairingCode, pairingInput(args.flags))
+  const input = pairingInput(args.flags)
+  if (!input.enable && !(await call<RemoteAccessState>(paths, IPC_CHANNELS.remoteGetState)).settings.mobile.enabled) {
+    throw new Error('devices cannot reach this runtime yet. Choose how with "agentkeeperd up", or add --enable to allow the local network') // i18n-ignore: operator CLI output
+  }
+  const code = await call<PairingCode>(paths, IPC_CHANNELS.remoteCreatePairingCode, input)
   if (args.flags.has('json')) { out(`${JSON.stringify(code)}\n`); return }
   const minutes = Math.max(1, Math.round((code.expiresAt - Date.now()) / 60_000))
   out([

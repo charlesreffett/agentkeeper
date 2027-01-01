@@ -99,16 +99,31 @@ desktop's connection settings.
 ## First run
 
 ```sh
-agentkeeperd status
-# not running                      ← exit code 3
-# profile:   default
-# data dir:  /home/alice/.local/share/agentkeeper
-# socket:    /home/alice/.local/share/agentkeeper/runtime/agentkeeperd.sock
-
-agentkeeperd run                   # foreground; Ctrl-C stops it
+agentkeeperd up
 ```
 
-From another shell:
+`up` installs the [service](#running-it-as-a-service), starts the runtime, and asks two
+questions: whether devices on the local network may connect, and whether to use
+[a relay](relay.md) for other networks. SSH works whatever you answer. Run it again at any
+time to change the answers; pressing Enter keeps what is set.
+
+In a script, pass the answers as options. What you leave out stays as it is:
+
+```sh
+agentkeeperd up --lan                     # or --no-lan
+agentkeeperd up --relay 'agentkeeper://relay?…'   # or --no-relay
+agentkeeperd up --yes                     # service only; opens nothing
+```
+
+`up` pairs nothing. When it is done, run `agentkeeperd pair` for a phone or `agentkeeperd
+pair --computer` for another computer. The port stays closed until then.
+
+If a runtime with open sessions is already running without the service, `up` asks before it
+restarts it. Without a terminal it needs `--yes` for that. On Linux it also tries to keep the service
+running after you log out, and prints the `sudo` command if that needs an administrator.
+It installs no service where the desktop app runs the runtime, where an administrator
+does, where the account has no service manager (as in most containers), or where
+`AGENTKEEPER_DATA_DIR` is set.
 
 ```sh
 agentkeeperd status
@@ -116,20 +131,24 @@ agentkeeperd status
 # host:      box
 # profile:   default
 # data dir:  /home/alice/.local/share/agentkeeper
-# socket:    /home/alice/.local/share/agentkeeper/runtime/agentkeeperd.sock
+# socket:    /run/user/1001/agentkeeper/default.sock
 # pid:       4242
 # version:   <version>
 # protocol:  2
 # started:   2026-12-24T10:00:00.000Z
 # event seq: 0
+# sessions:  0 open, 0 working
 # clients:   none
-agentkeeperd stop
+# service:   installed, starts at boot
+# network:   on, port 57372 opens when you pair a device
+# relay:     none
+# devices:   0 paired, 0 connected
 ```
 
-`agentkeeperd start` starts it in the background, through its service if one is
-installed. Usually you never start it by hand. When `connect --stdio` finds no runtime,
-it starts one in the background (through the service if one is installed),
-and the runtime logs to `<data>/runtime/agentkeeperd.log`.
+You can also do without a service. `agentkeeperd run` stays in the foreground until Ctrl-C,
+`agentkeeperd start` runs it in the background, and `agentkeeperd stop` stops it. When
+`connect --stdio` finds no runtime, it starts one in the background (through the
+service if one is installed), and the runtime logs to `<data>/runtime/agentkeeperd.log`.
 
 ## Connecting the desktop
 
@@ -387,7 +406,8 @@ The runtime serves these itself, over TLS only. SSH is not involved, so the port
 (57372 by default) has to be reachable from the device, for example through a VPN.
 
 ```sh
-agentkeeperd pair --enable
+agentkeeperd up --lan              # once; or --relay LINK
+agentkeeperd pair
 # This device will act as alice@box
 # scopes: read, control; sessions up to "ask" access
 # (QR code and link, valid once, for 5 minutes)
@@ -403,6 +423,11 @@ design](../security/runtime-access.md).
 
 Starting on demand is fine for one person. A service keeps the runtime up
 between connections, restarts it after a crash, and can start it at boot.
+[`agentkeeperd up`](#first-run) installs it for you; the commands below do only that.
+
+`agentkeeperd service restart` restarts the runtime of a user service or LaunchAgent. It asks first if sessions are
+open, or needs `--yes` without a terminal. Sessions can be resumed afterwards. Changing how devices connect
+needs no restart.
 
 ### systemd user service (Linux, no root)
 
@@ -485,7 +510,8 @@ secrets, and socket.
 ## Status and logs
 
 - `agentkeeperd status [--profile P] [--json]` exits 0 when running and 3
-  when not.
+  when not. The JSON has the service under `service` and how devices reach the runtime
+  under `access`, which is null when the runtime is too old to say.
 - Started by `connect`: `<data>/runtime/agentkeeperd.log`.
 - systemd user service: `journalctl --user -u agentkeeperd` (or
   `agentkeeperd@work`).

@@ -178,6 +178,61 @@ export function serviceInstalled(paths: InstancePaths, platform: NodeJS.Platform
   return false
 }
 
+export const LINGER_DIR = '/var/lib/systemd/linger'
+
+export interface ServiceState {
+  /** `admin` is the system template that root manages. */
+  kind: 'none' | 'user' | 'admin'
+  /** When the service manager starts it without anyone connecting; `login` also means it stops at logout. */
+  starts: 'boot' | 'login' | null
+}
+
+export interface ServiceStateContext {
+  platform?: NodeJS.Platform
+  home?: string
+  user?: string
+  unitDir?: string
+  lingerDir?: string
+}
+
+export function serviceState(paths: InstancePaths, context: ServiceStateContext = {}): ServiceState {
+  const platform = context.platform ?? process.platform
+  const user = context.user ?? os.userInfo().username
+  if (platform === 'linux' && paths.profile === DEFAULT_PROFILE) {
+    try {
+      // The link points into a folder that may be unreadable here, so only the link counts.
+      fs.lstatSync(path.join(context.unitDir ?? ADMIN_UNIT_DIR, 'multi-user.target.wants', `agentkeeperd@${user}.service`))
+      return { kind: 'admin', starts: 'boot' }
+    } catch { /* not managed by root */ }
+  }
+  if (!serviceInstalled(paths, platform, context.home)) return { kind: 'none', starts: null }
+  const lingers = platform === 'linux' && fs.existsSync(path.join(context.lingerDir ?? LINGER_DIR, user))
+  return { kind: 'user', starts: lingers ? 'boot' : 'login' }
+}
+
+/** Containers and some SSH logins have no service manager for the account. */
+export function serviceManagerAvailable(platform: NodeJS.Platform = process.platform, run: Runner = defaultRunner): boolean {
+  try {
+    if (platform === 'linux') run('systemctl', ['--user', 'show-environment'])
+    else if (platform === 'darwin') run('launchctl', ['print', `gui/${process.getuid!()}`])
+    else return false
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Lets this account's own services outlive its logins. False when the system wants an administrator for that. */
+export function enableOwnLinger(run: Runner = defaultRunner): boolean {
+  try { run('loginctl', ['--no-ask-password', 'enable-linger']); return true } catch { return false }
+}
+
+/** For a runtime that does not answer; one that does is asked to stop first. */
+export function forceRestartService(paths: InstancePaths, platform: NodeJS.Platform = process.platform, run: Runner = defaultRunner): void {
+  if (platform === 'linux') run('systemctl', ['--user', 'restart', userUnitName(paths.profile).service])
+  else if (platform === 'darwin') run('launchctl', ['kickstart', '-k', `gui/${process.getuid!()}/${launchdLabel(paths.profile)}`])
+}
+
 export function startInstalledService(paths: InstancePaths, platform: NodeJS.Platform = process.platform, run: Runner = defaultRunner): void {
   if (platform === 'linux') run('systemctl', ['--user', 'start', userUnitName(paths.profile).socket, userUnitName(paths.profile).service])
   else if (platform === 'darwin') run('launchctl', ['kickstart', `gui/${process.getuid!()}/${launchdLabel(paths.profile)}`])

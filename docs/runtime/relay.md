@@ -92,7 +92,7 @@ On each runtime you want to reach, open **Settings → Connections → Sharing &
 Relay** and paste the link. On a server:
 
 ```sh
-agentkeeperd relay use 'agentkeeper://relay?…'
+agentkeeperd up --relay 'agentkeeper://relay?…'   # add --no-lan to allow the relay only
 agentkeeperd relay status
 agentkeeperd relay off
 ```
@@ -103,7 +103,8 @@ the relay's address. Devices try the direct addresses first and use the relay wh
 answers. **Devices paired earlier do not know the new address, so pair them again.**
 
 - The runtime connects to the relay only while a device is paired or being paired.
-- To be reachable through the relay alone, set phone access to **This computer only**.
+- `relay use <link>` only saves the link; `up --relay` also turns on the device access that the relay needs.
+- To be reachable through the relay alone, use `up --no-lan` or set phone access to **This computer only**.
 - The relay needs the self-signed certificate under phone access, which is what devices pin.
 - Only paired devices get through. Access tokens and the MCP endpoint do not work over a relay.
 - Turning the relay off and on again keeps the runtime's address on it.

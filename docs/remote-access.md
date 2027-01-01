@@ -55,14 +55,15 @@ described below.
 On a server:
 
 ```sh
-agentkeeperd pair --enable                        # read and control, sessions that ask
+agentkeeperd up                                   # once: choose the local network, a relay, or both
+agentkeeperd pair                                 # read and control, sessions that ask
 agentkeeperd pair --scopes read,control --access edit
 agentkeeperd pair --scopes admin                  # everything you can do
 agentkeeperd devices                              # list; add "revoke <id>" to remove one
 ```
 
-`--enable` turns on phone access for the local network with the self-signed
-certificate if it is off. [Remote access to a runtime](security/runtime-access.md)
+`pair --enable` skips `up`: it turns on phone access for the local network with the
+self-signed certificate if it is off. [Remote access to a runtime](security/runtime-access.md)
 explains the limits.
 
 The iOS app can save several computers. Tap the name above the session list to switch.

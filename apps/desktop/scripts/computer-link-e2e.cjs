@@ -206,6 +206,7 @@ async function until(check, what, ms = 20_000) {
     site.close()
     daemon.kill('SIGTERM')
     await exited
-    fs.rmSync(root, { recursive: true, force: true })
+    // Harness CLIs the runtime started can still write to their home for a moment.
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 })().catch((error) => { console.error(error); process.exitCode = 1 })
