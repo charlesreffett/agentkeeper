@@ -223,8 +223,8 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
    rest empty, and choose **Connect**.
 5. Expected: the window does not reload, and the local session keeps
    streaming. The new row shows
-   `alice on agentkeeper-lab · profile default · agentkeeperd <version>`, and
-   the sidebar footer shows a server icon with a green dot.
+   `alice on agentkeeper-lab · profile default · agentkeeperd <version>` with
+   a green dot.
 6. On the server: `ssh lab-alice agentkeeperd status` lists
    `clients:   desktop`.
 7. Bad target: add `lab-nobody`. Expected: its row shows the ssh error, and

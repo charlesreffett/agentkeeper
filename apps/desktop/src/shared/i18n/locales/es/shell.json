@@ -399,15 +399,12 @@
     }
   },
   "runtime": {
-    "suspended": "{label} está suspendido. Ábrelo para reanudarlo.",
     "restarting": "El servicio en segundo plano de AgentKeeper se detuvo. Reiniciándolo…",
     "reconnected": "El servicio en segundo plano vuelve a funcionar",
     "resynced": "Se restableció la conexión con el servicio en segundo plano. Las vistas se recargaron para ponerse al día.",
     "failed": "El servicio en segundo plano de AgentKeeper se detiene una y otra vez. Cierra y vuelve a abrir AgentKeeper.",
     "local": "Este equipo",
-    "badge": "Conectado a {label}",
     "unreachable": "No se puede contactar con {label}. Se reintentará en segundo plano.",
-    "servers": "{count} servidor | {count} servidores",
     "serverReconnected": "{label} vuelve a estar conectado",
     "serverFailed": "No se pudo conectar a {label}"
   },

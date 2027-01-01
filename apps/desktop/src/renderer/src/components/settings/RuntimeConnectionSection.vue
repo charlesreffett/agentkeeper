@@ -5,7 +5,7 @@ import { Bell, BellOff } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { Pencil, Plus, RefreshCw, X } from '@/components/icons/app-icons'
+import { ChevronRight, Pencil, Plus, RefreshCw, X } from '@/components/icons/app-icons'
 import { useNotificationMutes } from '@/composables/useNotificationMutes'
 import { useRuntimeConnections } from '@/composables/useRuntimes'
 import { ipcErrorMessage } from '@/lib/ipcError'
@@ -17,7 +17,9 @@ import { t } from '@/i18n'
 
 const balance = ref(balanceDrafts())
 watch(balance, enabled => localStorage.setItem(BALANCE_DRAFTS, String(enabled)))
-const selected = defineModel<RuntimeId>({ required: true })
+/** The runtime whose own settings are unfolded. Viewing them changes nothing about where sessions run. */
+const expanded = defineModel<RuntimeId | null>({ required: true })
+defineSlots<{ details(props: { runtime: RuntimeInfo }): unknown }>()
 const emit = defineEmits<{ environments: [manager: RuntimeId] }>()
 const runtimes = useRuntimesStore()
 const { mutes, setMuted } = useNotificationMutes()
@@ -86,6 +88,8 @@ function stateLabel(runtime: RuntimeInfo): string {
   }
 }
 
+const isExpanded = (runtime: RuntimeInfo) => expanded.value === runtime.id && runtimes.listed.includes(runtime)
+
 const dotClass = (runtime: RuntimeInfo) =>
   ({ connected: 'bg-emerald-500', failed: 'bg-destructive', disabled: 'bg-muted-foreground/40' } as Record<string, string>)[runtime.state] ?? 'bg-amber-500'
 </script>
@@ -104,13 +108,16 @@ const dotClass = (runtime: RuntimeInfo) =>
       <input v-model="balance" type="checkbox" />{{ t('settings.runtime.balance') }}
     </label>
     <ul class="divide-y rounded-lg border">
-      <li v-for="runtime in runtimes.list" :key="runtime.id" class="flex flex-wrap items-start gap-3 px-4 py-3" :class="{ 'bg-muted/40': runtimes.several && selected === runtime.id }" data-testid="runtime-row" :data-runtime-id="runtime.id" :data-state="runtime.state">
-        <input v-if="runtimes.several" v-model="selected" type="radio" name="settings-machine" :value="runtime.id"
-          :aria-label="runtime.label" :disabled="!runtimes.listed.includes(runtime)" class="mt-1 accent-primary" />
+      <li v-for="runtime in runtimes.list" :key="runtime.id" data-testid="runtime-row" :data-runtime-id="runtime.id" :data-state="runtime.state">
+        <div class="flex flex-wrap items-start gap-3 px-4 py-3">
         <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="dotClass(runtime)" aria-hidden="true" />
         <div class="min-w-0 flex-1 basis-44">
-          <button type="button" class="block max-w-full truncate text-sm font-medium enabled:hover:underline" data-testid="runtime-label"
-            :disabled="!runtimes.listed.includes(runtime)" @click="selected = runtime.id">{{ runtime.label }}</button>
+          <button type="button" class="flex max-w-full items-center gap-1 text-sm font-medium enabled:hover:underline" data-testid="runtime-label"
+            :disabled="!runtimes.listed.includes(runtime)" :aria-expanded="isExpanded(runtime)" :aria-controls="`runtime-details-${runtime.id}`"
+            :title="`${t('settings.runtime.scope')} ${runtime.label}`" @click="expanded = isExpanded(runtime) ? null : runtime.id">
+            <span class="truncate">{{ runtime.label }}</span>
+            <ChevronRight class="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none" :class="isExpanded(runtime) && 'rotate-90'" aria-hidden="true" />
+          </button>
           <button v-if="runtime.connection?.environment" type="button" class="text-xs text-muted-foreground hover:underline"
             :disabled="!runtimes.listed.some(r => r.id === runtime.connection?.environment?.managedBy)"
             @click="emit('environments', runtime.connection.environment.managedBy)">
@@ -139,6 +146,10 @@ const dotClass = (runtime: RuntimeInfo) =>
           <Button size="icon" variant="ghost" class="size-7 hover:text-destructive" data-testid="runtime-remove" :title="t('settings.runtime.remove', { label: runtime.label })" :aria-label="t('settings.runtime.remove', { label: runtime.label })" @click="removeRuntime(runtime)"><X class="size-3.5" /></Button>
           <Switch class="ml-1" data-testid="runtime-enabled" :model-value="runtime.connection.enabled" :aria-label="t('settings.runtime.enabled', { label: runtime.label })" @update:model-value="(enabled: boolean) => run(setEnabled.mutateAsync({ id: runtime.id, enabled }))" />
           </template>
+        </div>
+        </div>
+        <div v-if="isExpanded(runtime)" :id="`runtime-details-${runtime.id}`" class="space-y-4 border-t bg-muted/20 px-4 py-4" data-testid="runtime-details">
+          <slot name="details" :runtime="runtime" />
         </div>
       </li>
     </ul>

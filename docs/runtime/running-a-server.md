@@ -223,8 +223,8 @@ permissions cannot run workers. Remove them before enabling delegation.
 
 1. Connect as owner to both runtimes and enable **Session orchestration** in
    **Settings → General** on each.
-2. In **Settings → Connections**, select the source runtime. Open **Delegation**,
-   choose **Set Up Delegation**, and select the destination.
+2. In **Settings → Connections**, open the source runtime’s
+   row. Under **Delegation**, choose **Set Up Delegation**, and select the destination.
 3. Choose **All current projects** or **Selected projects**. Each receiving
    runtime needs at least one project. New projects are excluded until you
    remove access and enable delegation again. Enable the reverse direction

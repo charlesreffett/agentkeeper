@@ -61,7 +61,7 @@ expose its peer list. Linking alone cannot start work or transfer files.
 
 ### Pairing and management
 
-1. In **Settings → Connections → Delegation**, select the source and choose
+1. In **Settings → Connections → Delegation**, open the source runtime’s row and choose
    **Set Up Delegation**. Initially support two runtimes the desktop is connected
    to as owner. Show the destination account, profile, allowed projects,
    access, and direction. Offer reverse linking as a separate opt-in.

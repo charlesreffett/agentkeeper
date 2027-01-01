@@ -399,15 +399,12 @@
     }
   },
   "runtime": {
-    "suspended": "{label} est en veille. Ouvrez-le pour le reprendre.",
     "restarting": "Le service d'arrière-plan d'AgentKeeper s'est arrêté. Redémarrage…",
     "reconnected": "Le service d'arrière-plan fonctionne de nouveau",
     "resynced": "Reconnecté au service d'arrière-plan. Les vues ont été rechargées pour se mettre à jour.",
     "failed": "Le service d'arrière-plan d'AgentKeeper s'arrête sans cesse. Quittez et rouvrez AgentKeeper.",
     "local": "Cet ordinateur",
-    "badge": "Connecté à {label}",
     "unreachable": "{label} est injoignable. Nouvelle tentative en arrière-plan.",
-    "servers": "{count} serveur | {count} serveurs",
     "serverReconnected": "{label} est de nouveau connecté",
     "serverFailed": "Connexion à {label} impossible"
   },
