@@ -91,6 +91,8 @@ export const SECRET_KEYS = {
   anthropicApiKey: 'anthropic-api-key',
   /** Private key and certificate of the self-signed remote-access identity. */
   remoteTlsIdentity: 'remote-tls-identity',
+  /** The relay's link, and the seed of this runtime's name there. */
+  remoteRelay: 'remote-relay',
 } as const
 
 export type SecretKey = `voice:${string}` | (typeof SECRET_KEYS)[keyof typeof SECRET_KEYS]

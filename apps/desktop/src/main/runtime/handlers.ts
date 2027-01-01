@@ -369,6 +369,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(PEER_REQUEST_METHOD, peerRequest)
   handle(IPC_CHANNELS.remoteGetState, () => remoteAccess.getRemoteAccessState())
   handle(IPC_CHANNELS.remoteConfigure, (client: RemoteClient, settings: RemoteEndpointSettings) => remoteAccess.configureEndpoint(client, settings))
+  handle(IPC_CHANNELS.remoteSetRelay, (link: string | null) => remoteAccess.setRelay(link === null ? null : String(link)))
   handle(IPC_CHANNELS.remoteRegenerateCertificate, () => remoteAccess.regenerateCertificate())
   handle(IPC_CHANNELS.remoteListTokens, () => remoteTokens.listTokens())
   handle(IPC_CHANNELS.remoteIssueToken, (input: IssueRemoteTokenInput) => remoteAccess.issueRemoteToken(input))

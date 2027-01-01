@@ -114,6 +114,23 @@ The port is closed while no device, token, or open code could use it. Strangers
 get 20 seconds, 64 KB, eight connections per address, and 64 in total. Requests
 with an `Origin` header are refused, because no web page is a paired device.
 
+### Through a relay
+
+[A relay](../runtime/relay.md) is treated as part of the network: attacker 1 above may well run it.
+
+- TLS ends at the runtime, so the relay sees addresses, times, and sizes, not content. A
+  relay that answers for a runtime itself fails the certificate pin, and the signed
+  challenge covers that certificate.
+- Only `/device` is served. Bearer tokens, which could be replayed by whoever reads them
+  once, never cross it.
+- The address in the activity log and in the per-address limits is the relay's word. A
+  dishonest relay can use up those limits or drop connections, which it could do anyway.
+- The relay link lets its holder register runtimes, not reach them. It is kept with the
+  runtime's other secrets, and only its domain is shown.
+- A public name makes the runtime reachable for strangers who know that name. It has 128
+  bits and is in the pairing link, but devices send it unencrypted when they connect, as
+  any TLS client does, so it is not a secret.
+
 ## Limits on a device
 
 Scopes choose the methods. Everything a device can call is listed in
@@ -223,6 +240,8 @@ credentials out of routine traffic; it does not confine an admin.
   access, what a device wrote earlier is still in its context.
 - **Reading is broad.** `read` shows every project and transcript.
 - **Proxies.** Paired devices cannot connect through a proxy that ends TLS.
+- **Relay keys.** One key serves every runtime on a relay, so removing one runtime means
+  replacing the key for all.
 
 ## Tests
 

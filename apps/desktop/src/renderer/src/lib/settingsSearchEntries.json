@@ -89,6 +89,10 @@
   },
   {
     "path": "/settings/machines/sharing",
+    "key": "settings.remote.relayTitle"
+  },
+  {
+    "path": "/settings/machines/sharing",
     "key": "settings.remote.mcpTitle"
   },
   {

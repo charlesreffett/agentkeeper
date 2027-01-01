@@ -11,8 +11,9 @@ actor WebSocketClient {
 
     init(session: URLSession, baseURL: String, token: String) {
         self.session = session
+        let allowed = URL(string: baseURL).map(RemoteAddress.isAllowed) ?? false
         let address = baseURL.replacingOccurrences(of: "http://", with: "ws://").replacingOccurrences(of: "https://", with: "wss://")
-        request = URL(string: address + "/ws").map { url in
+        request = (allowed ? URL(string: address + "/ws") : nil).map { url in
             var request = URLRequest(url: url)
             request.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

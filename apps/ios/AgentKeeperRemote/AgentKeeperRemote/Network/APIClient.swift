@@ -470,6 +470,22 @@ extension SessionStreamItem {
     }
 }
 
+/// The system would refuse plain HTTP to public names, but that rule also refuses the
+/// certificates runtimes use, so Info.plist turns it off and this takes its place.
+enum RemoteAddress {
+    static func isAllowed(_ url: URL) -> Bool {
+        if url.scheme?.lowercased() == "https" { return true }
+        guard url.scheme?.lowercased() == "http", var host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if host.hasSuffix(".") { host.removeLast() }
+        return host.contains(":") || !host.contains(".") || host.hasSuffix(".local") || isIPv4(host)
+    }
+
+    private static func isIPv4(_ host: String) -> Bool {
+        var address = in_addr()
+        return inet_pton(AF_INET, host, &address) == 1
+    }
+}
+
 /// The HTTP API a phone paired with an access token uses.
 final class HTTPTransport: @unchecked Sendable {
     private let baseURL: String
@@ -514,6 +530,7 @@ final class HTTPTransport: @unchecked Sendable {
             print("[Companion] request: bad URL \(fullURL)")
             throw APIError.serverError(0)
         }
+        guard RemoteAddress.isAllowed(url) else { throw APIError.rejected("This address needs https.") }
         var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue("1", forHTTPHeaderField: "X-AgentKeeper-Protocol")

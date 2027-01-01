@@ -678,7 +678,21 @@
     "computerDescription": "Use this runtime from AgentKeeper on another computer, without SSH.",
     "computerHint": "Whoever pastes the link gets full control of {identity} until you revoke it below. Creating one turns on encrypted access from your local network if it is off.",
     "createComputerLink": "Create Link",
-    "computerLinkHint": "On the other computer, open Settings → Connections, choose Add Runtime, and paste this. It works once, and anyone who has it can use it, so don’t share it."
+    "computerLinkHint": "On the other computer, open Settings → Connections, choose Add Runtime, and paste this. It works once, and anyone who has it can use it, so don’t share it.",
+    "relayTitle": "Relay",
+    "relayDescription": "Reach this runtime from any network through a relay you or someone you trust runs. No open port or VPN is needed here.",
+    "relayLinkLabel": "Relay link",
+    "relayHint": "The relay passes on encrypted traffic and cannot read it. It does see who connects and when.",
+    "relayUse": "Use Relay",
+    "relayRemove": "Stop Using Relay",
+    "relayRemoveHint": "Devices that reach this runtime only through the relay lose their connection.",
+    "relayPairAgain": "Devices paired before you added the relay do not know this address. Pair them again to use it away from your network.",
+    "relayStates": {
+      "waiting": "Connects when a device is paired",
+      "connecting": "Connecting…",
+      "connected": "Connected",
+      "error": "Not connected"
+    }
   },
   "leavePrompt": "Save your changes before leaving?\n\nChoose OK to save or Cancel to discard.",
   "policy": {

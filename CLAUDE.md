@@ -128,6 +128,9 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `apps/desktop` to exercise it against the real app and a headless runtime.
   A link for another computer (`owner` scope) is served by the runtime server that SSH
   connections use; `node scripts/computer-link-e2e.cjs` covers it.
+- Self-hosted relay — `agentkeeperd relay serve` (`main/relay/`) passes TLS through to runtimes that dial out
+  to it (`main/remote/relay.ts`). It must never end visitors' TLS, and serves only `/device`: keep bearer tokens
+  and MCP off it. See `docs/runtime/relay.md`. After building, run `node scripts/relay-e2e.cjs` from `apps/desktop`.
 - Delegation map — Settings → Connections draws who can send work to whom. Graph, reach, and layout are pure
   functions in `renderer/src/lib/runtimeMap.ts`; `useRuntimeLinks` reads and changes saved links. After building,
   run `node scripts/runtime-map-e2e.cjs` from `apps/desktop` (four real runtimes, no SSH server needed).

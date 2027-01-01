@@ -348,6 +348,7 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
   // Tokens, devices, and codes are only named next to the runtime that issued them.
   remoteGetState: byRuntime<Api['remote']['getState']>([], raw),
   remoteConfigure: byRuntime<Api['remote']['configure']>([raw, raw], raw),
+  remoteSetRelay: byRuntime<Api['remote']['setRelay']>([raw], raw),
   remoteRegenerateCertificate: byRuntime<Api['remote']['regenerateCertificate']>([], raw),
   remoteListTokens: byRuntime<Api['remote']['listTokens']>([], raw),
   remoteIssueToken: byRuntime<Api['remote']['issueToken']>([raw], raw),

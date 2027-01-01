@@ -62,14 +62,16 @@ export async function pairDesktop(link: DesktopLink, expected?: string) {
   const pub = publicKey.export({ type: 'spki', format: 'der' }).toString('base64url')
   let connection
   const unanswered: string[] = []
+  let refusal: RuntimePermanentError | undefined
   for (const url of link.urls) {
     try { connection = await open(url, link.pin); break }
     catch (error) {
-      if (error instanceof RuntimePermanentError) throw error
+      // An address on another network can belong to somebody else's machine.
+      if (error instanceof RuntimePermanentError) refusal ??= error
       unanswered.push(`${url}: ${(error as Error).message}`)
     }
   }
-  if (!connection) throw new Error(`No HTTPS address in the pairing link answered. ${unanswered.join('; ')}`) // i18n-ignore: protocol
+  if (!connection) throw refusal ?? new Error(`No HTTPS address in the pairing link answered. ${unanswered.join('; ')}`) // i18n-ignore: protocol
   const { ws, peer, binding } = connection
   try {
     const text = pairText(binding, link.codeId, pub)

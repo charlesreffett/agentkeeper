@@ -172,6 +172,8 @@ Links made for a phone, including `--scopes admin`, still connect, but without
 delegation setup, port forwarding, plugins, or turning on automatic workflow runs. A desktop paired before this version
 has the same limits. Edit the runtime and paste a computer link to lift them.
 
+If the two computers cannot reach each other directly, [run a relay](relay.md).
+
 To add HTTPS routes to a saved SSH runtime, edit it and paste a fresh link.
 To prefer HTTPS, move a paired address to the primary field and put the SSH
 alias under backup routes. The runtime ID must match across all routes.

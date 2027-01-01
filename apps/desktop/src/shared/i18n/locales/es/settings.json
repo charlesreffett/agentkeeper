@@ -678,7 +678,21 @@
     "computerDescription": "Usa este entorno de ejecución desde AgentKeeper en otro equipo, sin SSH.",
     "computerHint": "Quien pegue el enlace tendrá control total de {identity} hasta que lo revoques más abajo. Al crear uno se activa el acceso cifrado desde tu red local si está desactivado.",
     "createComputerLink": "Crear enlace",
-    "computerLinkHint": "En el otro equipo, abre Ajustes → Conexiones, elige Añadir entorno de ejecución y pega esto. Funciona una sola vez y cualquiera que lo tenga puede usarlo, así que no lo compartas."
+    "computerLinkHint": "En el otro equipo, abre Ajustes → Conexiones, elige Añadir entorno de ejecución y pega esto. Funciona una sola vez y cualquiera que lo tenga puede usarlo, así que no lo compartas.",
+    "relayTitle": "Servidor relay",
+    "relayDescription": "Accede a este entorno de ejecución desde cualquier red a través de un relay tuyo o de alguien de confianza. Aquí no hace falta abrir puertos ni usar una VPN.",
+    "relayLinkLabel": "Enlace del relay",
+    "relayHint": "El relay transmite tráfico cifrado y no puede leerlo. Sí ve quién se conecta y cuándo.",
+    "relayUse": "Usar relay",
+    "relayRemove": "Dejar de usar el relay",
+    "relayRemoveHint": "Los dispositivos que solo llegan a este entorno de ejecución por el relay perderán la conexión.",
+    "relayPairAgain": "Los dispositivos vinculados antes de añadir el relay no conocen esta dirección. Vuelve a vincularlos para usarla fuera de tu red.",
+    "relayStates": {
+      "waiting": "Se conecta al vincular un dispositivo",
+      "connecting": "Conectando…",
+      "connected": "Conectado",
+      "error": "Sin conexión"
+    }
   },
   "leavePrompt": "¿Guarda tus cambios antes de irte?\n\n Elige Aceptar para guardar o Cancelar para descartar.",
   "policy": {

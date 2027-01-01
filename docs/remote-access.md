@@ -66,8 +66,8 @@ certificate if it is off. [Remote access to a runtime](security/runtime-access.m
 explains the limits.
 
 The iOS app can save several computers. Tap the name above the session list to switch.
-It connects straight to the one shown, so the phone must be able to reach that
-computer's network. What a phone may not do is hidden or explained. If the phone was
+It connects to the one shown, so the phone must be able to reach that computer's
+network, or the computer must use [a relay](runtime/relay.md). What a phone may not do is hidden or explained. If the phone was
 removed, or the computer's certificate changed, the app says so and offers to pair again.
 
 ## Connect another computer
@@ -195,35 +195,18 @@ adds no forwarding headers looks like a local client, which would open the debug
 tools to whoever can reach it. Use proxy mode, where debug tools are always
 refused.
 
-### Connection layer — revisit for domain routing
+### Relay
 
-Reaching AgentKeeper from outside the local network currently takes your own
-reverse proxy or VPN. Built-in domain routing (a tunnel or relay) is not designed
-yet. What exists to build on:
+To reach a runtime from outside its network without a VPN or reverse proxy, [run your own
+relay](runtime/relay.md). The code is in `main/relay/` (the relay and the client that
+dials it) and `main/remote/relay.ts` (what the runtime serves through it).
 
-- Endpoints depend only on the `Listener` interface (`port`, `urls`,
-  `fingerprint`, `close`) and the `RequestContext` passed with each request. A
-  tunnel needs to produce those two, and can leave the service, tokens, and tools
-  alone.
-- A tunnel must always report `local: false`, even if its agent connects from
-  loopback. Debug access depends on it.
-
-Questions to settle first:
-
-- **Who ends TLS.** If a relay does, it can read tokens and transcripts. Passing
-  TLS through keeps the traffic private but needs a certificate on this computer.
-- **Certificates for a domain.** Pinning suits addresses on the local network. A
-  domain should use a publicly trusted certificate, with renewal; a fixed pin
-  would break at each renewal. iOS pinning has been verified against an IP address
-  only, and App Transport Security may reject self-signed certificates for domain
-  names.
-- **Host and Origin rules.** The public name has to join the allowed hosts, and
-  the phone endpoint's exemption should not carry over to a public address.
-- **Abuse limits.** There is no rate limit on failed tokens. Tokens have 256
-  random bits, so guessing is not the concern; load is.
-- **Token strength.** Bearer tokens that never expire are reasonable on a local
-  network. Public access may call for mandatory expiry, OAuth, or tokens bound to
-  a device.
+- The relay reads the server name in a connection's first message and passes the bytes on.
+  TLS ends at the runtime, with the certificate that devices pin.
+- Each runtime has a name on the relay that is derived from a secret, so no other runtime
+  can take it. The relay keeps no list of runtimes.
+- Only `/device` is served, and only for the relay's own name as `Host`. Bearer tokens and
+  MCP stay on the listeners above. Nothing that arrives this way counts as local.
 
 ## Verify
 
@@ -233,6 +216,7 @@ After `pnpm build`, from `apps/desktop`:
 node scripts/remote-e2e.cjs          # real app, temporary profile
 node scripts/remote-e2e.cjs --live   # also starts a real Claude session
 node scripts/device-e2e.cjs          # headless runtime, stub harness, no logins
+node scripts/relay-e2e.cjs           # a relay, a headless runtime, and the real app
 ```
 
 ## Compatibility and reconnection

@@ -25,6 +25,10 @@
     </array>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>AgentKeeper Remote connects to AgentKeeper on your computers.</string>
+    <!-- Runtimes prove themselves with the certificate named in their pairing link. The system refuses such
+         certificates for domain names, as a relay has, and people's own domains cannot be listed here.
+         RemoteAddress keeps plain HTTP away from those names. -->
+    <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
     <key>NSBonjourServices</key><array><string>_http._tcp</string><string>_agentkeeper._tcp</string></array>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
     <key>UIApplicationSceneManifest</key>

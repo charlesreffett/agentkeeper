@@ -1337,9 +1337,20 @@ export interface RemoteEndpointStatus {
   insecure: boolean
 }
 
+export interface RemoteRelayStatus {
+  domain: string
+  /** Where paired devices reach this runtime through the relay. */
+  url: string
+  /** `waiting` until a device is paired or being paired. */
+  state: 'waiting' | 'connecting' | 'connected' | 'error'
+  error: string | null
+}
+
 export interface RemoteAccessState {
   mobile: RemoteEndpointStatus
   mcp: RemoteEndpointStatus
+  /** Null without one; absent on runtimes that cannot use one. */
+  relay?: RemoteRelayStatus | null
   interfaces: Array<{ name: string; address: string }>
   settings: { mobile: RemoteEndpointSettings; mcp: RemoteEndpointSettings }
   /** Whether this runtime may serve plain HTTP; only the desktop's own local runtime can. */
@@ -2576,6 +2587,8 @@ export interface AgentKeeperApi {
     getState: (runtimeId: RuntimeId) => Promise<RemoteAccessState>
     /** Saves one endpoint's settings and restarts it when they changed. */
     configure: (runtimeId: RuntimeId, client: RemoteClient, settings: RemoteEndpointSettings) => Promise<RemoteAccessState>
+    /** Uses the relay a link from `agentkeeperd relay serve` names; null stops using one. */
+    setRelay: (runtimeId: RuntimeId, link: string | null) => Promise<RemoteAccessState>
     /** Invalidates every pinned device; they must pair again. */
     regenerateCertificate: (runtimeId: RuntimeId) => Promise<RemoteAccessState>
     listTokens: (runtimeId: RuntimeId) => Promise<RemoteToken[]>
@@ -2925,6 +2938,7 @@ export const IPC_CHANNELS = {
   harnessAuthAction: 'harness:auth:action',
   remoteGetState: 'remote:getState',
   remoteConfigure: 'remote:configure',
+  remoteSetRelay: 'remote:setRelay',
   remoteRegenerateCertificate: 'remote:regenerateCertificate',
   remoteListTokens: 'remote:listTokens',
   remoteIssueToken: 'remote:issueToken',

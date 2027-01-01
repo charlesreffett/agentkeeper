@@ -6,6 +6,7 @@ import EndpointSettings from '@/components/remote/EndpointSettings.vue'
 import TokenForm from '@/components/remote/TokenForm.vue'
 import TokenList from '@/components/remote/TokenList.vue'
 import DevicePairing from '@/components/remote/DevicePairing.vue'
+import RelaySettings from '@/components/remote/RelaySettings.vue'
 import { useRemoteState } from '@/composables/useRemoteAccess'
 import { t } from '@/i18n'
 import type { RuntimeId } from '@shared/runtime-identity'
@@ -21,6 +22,14 @@ const { state } = useRemoteState(props.runtimeId)
       <p class="text-xs text-muted-foreground">{{ t('settings.remote.computerDescription') }}</p>
     </div>
     <DevicePairing :runtime-id="runtimeId" computer />
+  </section>
+
+  <section v-if="state?.relay !== undefined" class="space-y-3 border-b border-border pb-6" data-testid="relay">
+    <div>
+      <h2 class="text-sm font-semibold" :data-setting-key="'settings.remote.relayTitle'">{{ t('settings.remote.relayTitle') }}</h2>
+      <p class="text-xs text-muted-foreground">{{ t('settings.remote.relayDescription') }}</p>
+    </div>
+    <RelaySettings :runtime-id="runtimeId" :relay="state.relay" />
   </section>
 
   <section class="space-y-4">

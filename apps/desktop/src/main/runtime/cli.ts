@@ -37,6 +37,7 @@ import {
 } from '@agentkeeper/runtime'
 import { runEnvironmentCommand } from './cli-environments'
 import { DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
+import { RELAY_USAGE, relayCommand, relayServerCommand } from './cli-relay'
 import { RUNTIME_ENV } from './daemon-env'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
 
@@ -66,6 +67,7 @@ Commands:
   start [--profile P]                   Start the runtime in the background (through its service if installed)
   stop [--profile P]                    Ask the running runtime to shut down
 ${DEVICE_USAGE}
+${RELAY_USAGE}
   service install|uninstall|status [--profile P]
   service print --out DIR [--bin PATH]  Write the unit files without installing them
                                         Manage the per-user systemd units (Linux) or LaunchAgent (macOS)
@@ -86,7 +88,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access', 'project', 'name'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access', 'project', 'name', 'domain', 'port', 'listen', 'data'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []
@@ -212,6 +214,8 @@ async function main(argv: string[]): Promise<void> {
     return
   }
   if (command === 'upgrade') return upgrade(sub, args)
+  // A relay belongs to no account, and a service user may not even have a home folder.
+  if (command === 'relay' && (sub === 'serve' || sub === 'link')) return relayServerCommand(args, (text) => process.stdout.write(text))
   if (command === 'admin') {
     if (process.getuid?.() !== 0) fail('admin commands must run as root (sudo agentkeeperd admin ...)', 2) // i18n-ignore: operator CLI output
     const linger = args.flags.has('linger')
@@ -280,6 +284,8 @@ async function main(argv: string[]): Promise<void> {
       return pairCommand(paths, args, (text) => process.stdout.write(text))
     case 'devices':
       return devicesCommand(paths, args, (text) => process.stdout.write(text))
+    case 'relay':
+      return relayCommand(paths, args, (text) => process.stdout.write(text))
     case 'stop': {
       const lock = runningRuntime(paths)
       // A runtime whose socket is gone can still be asked to stop with a signal.

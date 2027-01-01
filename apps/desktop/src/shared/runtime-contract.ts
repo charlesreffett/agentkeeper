@@ -164,6 +164,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'remote:regenerateCertificate',
   'remote:revokeDevice',
   'remote:revokeToken',
+  'remote:setRelay',
   'remotes:detect',
   'reset:execute',
   'reviewNotes:add',

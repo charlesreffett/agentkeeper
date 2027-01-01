@@ -394,7 +394,15 @@
     "invalidDevice": "Choisissez ce que l’appareil peut faire. L’accès complet nécessite l’autorisation d’administration.",
     "pairingOff": "Activez l’accès depuis le téléphone avant d’associer un appareil.",
     "pairingNeedsTls": "Les appareils associés ont besoin d’une connexion chiffrée. Choisissez un certificat pour l’accès depuis le téléphone, puis réessayez.",
-    "ownerLink": "Les liens pour un autre ordinateur ne peuvent être créés que sur l’ordinateur du runtime ou via SSH."
+    "ownerLink": "Les liens pour un autre ordinateur ne peuvent être créés que sur l’ordinateur du runtime ou via SSH.",
+    "relayLink": "Ce n’est pas un lien de relais. Copiez en entier le lien affiché par le relais.",
+    "relayNeedsCertificate": "Le relais a besoin du certificat auto-signé. Choisissez-le dans l’accès depuis le téléphone, puis associez à nouveau vos appareils.",
+    "relayCertificate": "Une autre machine a répondu à l’adresse du relais : son certificat ne correspond pas au lien. Si le relais a été réinstallé, utilisez son nouveau lien.",
+    "relayKey": "Le relais n’accepte plus ce lien. Demandez-en un nouveau à la personne qui le gère.",
+    "relayProtocol": "Le relais utilise une autre version d’AgentKeeper. Mettez à jour la plus ancienne.",
+    "relayFull": "Le relais dessert déjà autant de runtimes qu’il le permet.",
+    "relayReplaced": "Une autre copie de ce runtime utilise le même nom sur le relais, par exemple une machine clonée. Une seule peut être connectée.",
+    "relayUnreachable": "Le relais est injoignable : {reason}"
   },
   "browser": {
     "noWindow": "Le navigateur nécessite une fenêtre AgentKeeper ouverte.",

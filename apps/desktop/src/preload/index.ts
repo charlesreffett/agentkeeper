@@ -861,6 +861,7 @@ const api: AgentKeeperApi = {
     getState: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteGetState, runtimeId) as Promise<RemoteAccessState>,
     configure: (runtimeId: RuntimeId, client: RemoteClient, settings: RemoteEndpointSettings) =>
       invoke(IPC_CHANNELS.remoteConfigure, runtimeId, client, settings) as Promise<RemoteAccessState>,
+    setRelay: (runtimeId: RuntimeId, link: string | null) => invoke(IPC_CHANNELS.remoteSetRelay, runtimeId, link) as Promise<RemoteAccessState>,
     regenerateCertificate: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteRegenerateCertificate, runtimeId) as Promise<RemoteAccessState>,
     listTokens: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteListTokens, runtimeId) as Promise<RemoteToken[]>,
     issueToken: (runtimeId: RuntimeId, input: IssueRemoteTokenInput) => invoke(IPC_CHANNELS.remoteIssueToken, runtimeId, input) as Promise<IssuedRemoteToken>,

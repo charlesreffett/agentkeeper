@@ -13,7 +13,7 @@ export const DEVICE_USAGE = `  pair --computer [--enable] [--json]   Show a one-
   devices [list] [--json]               List paired devices
   devices revoke <id>                   Disconnect a device and refuse it from now on`
 
-async function call<T>(paths: InstancePaths, channel: string, ...params: unknown[]): Promise<T> {
+export async function call<T>(paths: InstancePaths, channel: string, ...params: unknown[]): Promise<T> {
   const control = await openControl(paths)
   if (!control) throw new Error('the runtime is not running; start it with "agentkeeperd run" or the service') // i18n-ignore: operator CLI output
   try {

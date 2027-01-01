@@ -394,7 +394,15 @@
     "invalidDevice": "Elige qué puede hacer el dispositivo. El acceso total requiere el permiso de administración.",
     "pairingOff": "Activa el acceso desde el teléfono antes de vincular un dispositivo.",
     "pairingNeedsTls": "Los dispositivos vinculados necesitan una conexión cifrada. Elige un certificado para el acceso desde el teléfono e inténtalo de nuevo.",
-    "ownerLink": "Los enlaces para otro equipo solo se pueden crear en el propio equipo del entorno de ejecución o por SSH."
+    "ownerLink": "Los enlaces para otro equipo solo se pueden crear en el propio equipo del entorno de ejecución o por SSH.",
+    "relayLink": "Este no es un enlace de relay. Copia el enlace completo que mostró el relay.",
+    "relayNeedsCertificate": "El relay necesita el certificado autofirmado. Elígelo en el acceso desde el teléfono y vuelve a vincular tus dispositivos.",
+    "relayCertificate": "Otro equipo respondió en la dirección del relay: su certificado no coincide con el enlace. Si el relay se configuró de nuevo, usa su enlace nuevo.",
+    "relayKey": "El relay ya no acepta este enlace. Pide uno nuevo a quien lo administra.",
+    "relayProtocol": "El relay usa otra versión de AgentKeeper. Actualiza la más antigua.",
+    "relayFull": "El relay ya atiende a todos los entornos de ejecución que permite.",
+    "relayReplaced": "Otra copia de este entorno de ejecución usa el mismo nombre en el relay, por ejemplo una máquina clonada. Solo una puede estar conectada.",
+    "relayUnreachable": "No se puede acceder al relay: {reason}"
   },
   "browser": {
     "noWindow": "El navegador necesita una ventana de AgentKeeper abierta.",

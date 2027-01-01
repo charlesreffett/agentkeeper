@@ -11,7 +11,9 @@ const { newDeviceKey, pair } = require('./device-client.cjs')
 // simulator runtime. Starts two headless runtimes with the stub harness in
 // throwaway folders and a simulator of its own, then lets the app's UI test
 // drive the phone. The test asks this script for whatever a person would do on
-// the computer. --shots=<dir> keeps screenshots.
+// the computer. --shots=<dir> keeps screenshots. The home runtime is reachable
+// only through a relay; --relay-domain=127-0-0-1.sslip.io gives that a public
+// name, which iOS holds to stricter rules, and needs internet DNS.
 const run = promisify(execFile)
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ak-ios-'))
@@ -67,13 +69,14 @@ class Runtime {
 
   async link(...args) { return JSON.parse(await this.cli('pair', '--json', ...args)).link }
 
-  async setUp() {
+  async setUp(relayLink) {
     fs.writeFileSync(this.at('data/settings.json'), JSON.stringify({ mobileServer: { enabled: false, port: await freePort(), mode: 'loopback', tls: { kind: 'self-signed' } } }))
     await this.start()
     await this.cli('pair', '--enable')
     // An owner's client, to prepare what the phone will find.
     this.ownerKey = newDeviceKey()
     this.owner = await pair(await this.link('--scopes', 'admin'), this.ownerKey, 'Owner')
+    if (relayLink) await this.cli('relay', 'use', relayLink)
     await this.ask('projects:add', this.at(`project-${this.name}`))
     await this.owner.call('sessions.create', { projectPath: this.at(`project-${this.name}`), prompt: `full access on ${this.name}`, permissionMode: 'bypassPermissions' })
   }
@@ -81,6 +84,18 @@ class Runtime {
   ask(method, ...params) { return this.owner.call('runtime.call', { method, params }) }
 }
 
+class Relay extends Runtime {
+  async start() {
+    const serve = ['relay', 'serve', '--domain', option('relay-domain') ?? 'relay.localhost', '--port', String(await freePort()), '--listen', '127.0.0.1']
+    this.daemon = spawn(electron, [script, ...serve], { env: this.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    for (const stream of [this.daemon.stdout, this.daemon.stderr]) stream.on('data', (d) => { this.log += d })
+    this.exited = new Promise((resolve) => this.daemon.once('exit', resolve))
+    await until(() => this.log.includes('listening'), 'the relay')
+    return (await this.cli('relay', 'link')).trim()
+  }
+}
+
+const relay = new Relay('relay')
 const work = new Runtime('work')
 const home = new Runtime('home')
 let lastLink = ''
@@ -136,7 +151,9 @@ async function makeSimulator() {
   let simulator
   try {
     const booted = makeSimulator().then(async (made) => { simulator = made; await run('xcrun', ['simctl', 'bootstatus', made.id, '-b'], { timeout: 300_000 }) })
-    await Promise.all([booted, work.setUp(), home.setUp()])
+    const relayLink = await relay.start()
+    await Promise.all([booted, work.setUp(), home.setUp(relayLink)])
+    assert.match(new URL(await home.link()).searchParams.getAll('url').join(), /^https:\/\/r[a-z2-7]{26}\.[^,]+$/, 'home has another address than the relay')
     await new Promise((resolve) => control.listen(0, '127.0.0.1', resolve))
     console.log(`ready: two runtimes and ${simulator.name}`)
 
@@ -155,12 +172,13 @@ async function makeSimulator() {
     for (const runtime of [work, home]) assert.ok(!runtime.log.includes(new URL(lastLink).searchParams.get('code').split('.')[1]))
     console.log('passed')
   } catch (error) {
-    for (const runtime of [work, home]) console.error(`--- ${runtime.name}\n${runtime.log.split('\n').slice(-20).join('\n')}`)
+    for (const runtime of [relay, work, home]) console.error(`--- ${runtime.name}\n${runtime.log.split('\n').slice(-20).join('\n')}`)
     throw error
   } finally {
     control.closeAllConnections()
     control.close()
     await Promise.all([work.stop(), home.stop()])
+    await relay.stop()
     if (simulator) {
       await run('xcrun', ['simctl', 'shutdown', simulator.id]).catch(() => {})
       await run('xcrun', ['simctl', 'delete', simulator.id])

@@ -678,7 +678,21 @@
     "computerDescription": "Utilisez ce runtime depuis AgentKeeper sur un autre ordinateur, sans SSH.",
     "computerHint": "Toute personne qui colle le lien obtient le contrôle total de {identity} jusqu’à ce que vous le révoquiez ci-dessous. La création d’un lien active l’accès chiffré depuis votre réseau local s’il est désactivé.",
     "createComputerLink": "Créer un lien",
-    "computerLinkHint": "Sur l’autre ordinateur, ouvrez Réglages → Connexions, choisissez Ajouter un runtime et collez ce lien. Il ne fonctionne qu’une fois et toute personne qui le possède peut l’utiliser : ne le partagez pas."
+    "computerLinkHint": "Sur l’autre ordinateur, ouvrez Réglages → Connexions, choisissez Ajouter un runtime et collez ce lien. Il ne fonctionne qu’une fois et toute personne qui le possède peut l’utiliser : ne le partagez pas.",
+    "relayTitle": "Relais",
+    "relayDescription": "Accédez à ce runtime depuis n’importe quel réseau grâce à un relais géré par vous ou par une personne de confiance. Aucun port ouvert ni VPN n’est nécessaire ici.",
+    "relayLinkLabel": "Lien du relais",
+    "relayHint": "Le relais transmet un trafic chiffré qu’il ne peut pas lire. Il voit toutefois qui se connecte et quand.",
+    "relayUse": "Utiliser le relais",
+    "relayRemove": "Ne plus utiliser le relais",
+    "relayRemoveHint": "Les appareils qui n’atteignent ce runtime que par le relais perdront leur connexion.",
+    "relayPairAgain": "Les appareils associés avant l’ajout du relais ne connaissent pas cette adresse. Associez-les à nouveau pour l’utiliser hors de votre réseau.",
+    "relayStates": {
+      "waiting": "Se connecte dès qu’un appareil est associé",
+      "connecting": "Connexion…",
+      "connected": "Connecté",
+      "error": "Non connecté"
+    }
   },
   "leavePrompt": "Enregistrer vos modifications avant de quitter ?\n\nChoisissez OK pour enregistrer ou Annuler pour les abandonner.",
   "policy": {
