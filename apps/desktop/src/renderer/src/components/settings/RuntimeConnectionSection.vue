@@ -134,7 +134,7 @@ defineExpose({ edit, editLink })
       <RuntimeList v-else :graph="links.graph" :selected="selected" @select="select" @link="startLink" />
       <RuntimeLinkForm v-if="pairing" :key="`${pairing.from}-${pairing.to}`" :from="pairing.from" :to="pairing.to" @done="linked" @cancel="pairing = null" @changed="links.refresh(pairing.from, pairing.to)" />
       <RuntimeLinkDetails v-else-if="edge" v-model:editing="editing" :edge="edge" :links="links" />
-      <section v-else-if="node" class="space-y-3 border-t px-5 py-4" data-testid="runtime-details" :data-runtime-id="node.id">
+      <section v-else-if="node" :key="node.id" class="space-y-3 border-t px-5 py-4" data-testid="runtime-details" :data-runtime-id="node.id">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 class="min-w-0 truncate text-sm font-semibold">{{ node.label }}</h3>
           <span v-if="node.runtime" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status"><span class="size-1.5 rounded-full" :class="runtimeDotClass(node.runtime)" aria-hidden="true" />{{ runtimeRouteLabel(node.runtime) }}</span>
