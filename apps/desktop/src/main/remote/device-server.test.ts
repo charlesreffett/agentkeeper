@@ -403,6 +403,8 @@ it('pairs a desktop and reconnects through the restricted admin API over WSS', a
     await client.start()
     expect(client.server?.instance?.instanceId).toBe(instanceId)
     expect(await client.call('projects:list')).toEqual(['p'])
+    expect(await client.switchTo(await dialNetwork(url, credential))).toBe(true)
+    expect(await client.call('projects:list')).toEqual(['p'])
     await expect(client.call(PEER_REQUEST_METHOD)).rejects.toThrow('Method not found')
     devices.revokeDevice(credential.deviceId)
     await expect(dialNetwork(url, credential)).rejects.toThrow()

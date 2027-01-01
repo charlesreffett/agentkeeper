@@ -184,6 +184,15 @@ through the backups on temporary failures. SSH still authenticates each
 connection. A rejected SSH key or a missing or different previously saved
 runtime ID stops retries. Check the address and profile before retrying.
 
+While it uses a backup, the desktop looks for a better route: after a minute,
+then less often, down to every 16 minutes, and shortly after the computer wakes.
+It opens the better route and checks the runtime ID before leaving the backup, so
+sessions see no interruption. It waits while a request is running or a page is
+using a forwarded port. An open preview with a live connection therefore keeps
+the backup in use until you close it. A better route that refuses your login or
+reaches another runtime is not tried again until the connection drops or the
+computer wakes.
+
 The daemon stores its ID in `runtime/instance-id` inside the profile data
 directory. Preserve it when moving the profile. When cloning a stopped
 profile to make an independent runtime, omit that file from the copy so

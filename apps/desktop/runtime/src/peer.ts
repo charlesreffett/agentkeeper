@@ -153,6 +153,11 @@ export class RpcPeer {
     this.send({ jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }) })
   }
 
+  /** Nothing is waiting for an answer in either direction. */
+  get idle(): boolean {
+    return !this.pending.size && !this.incoming.size
+  }
+
   receive(line: string): void {
     let message: unknown
     try {

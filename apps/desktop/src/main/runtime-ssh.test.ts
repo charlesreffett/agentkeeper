@@ -145,3 +145,75 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
     }
   })
 })
+
+describe.skipIf(process.platform === 'win32')('returning to a better route', () => {
+  const instanceId = '116d3963-13f4-42e3-b543-f5c71f6303da'
+  /** Each target answers, or fails with a message, as its file in the folder says. */
+  async function onBackup() {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-ssh-'))
+    const ssh = path.join(dir, 'ssh')
+    const set = (target: string, state: string) => fs.writeFileSync(path.join(dir, target), state)
+    set('primary', 'Connection refused')
+    set('backup', instanceId)
+    fs.writeFileSync(ssh, `#!/usr/bin/env node
+const fs = require('fs')
+const target = process.argv[process.argv.indexOf('--') + 1]
+fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, target + '\\n')
+const state = fs.readFileSync(${JSON.stringify(dir)} + '/' + target, 'utf8')
+if (!/^[0-9a-f-]{36}$/.test(state)) { console.error(state); process.exit(255) }
+console.log(JSON.stringify({ jsonrpc: '2.0', method: '${RUNTIME_METHODS.bridgeReady}', params: { protocol: ${PROTOCOL_VERSION} } }))
+require('readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method } = JSON.parse(line)
+  const result = method === '${RUNTIME_METHODS.hello}' ? { pid: 1, instance: { instanceId: state } } : { events: [], seq: 0 }
+  console.log(JSON.stringify({ jsonrpc: '2.0', id, result }))
+})
+`, { mode: 0o755 })
+    const statuses: HostStatus[] = []
+    const runtime = new SshRuntime({
+      connection: { target: 'primary', alternateTargets: ['backup'], instanceId },
+      capabilities: [], topics: ['*'], onEvent: () => {}, onSnapshot: () => {},
+      onStatus: (status) => statuses.push(status), sshCommand: ssh, backoff: { initialMs: 1, maxMs: 5 }, routeCheckMs: 100,
+    })
+    expect(await runtime.start(5_000)).toBe(true)
+    expect(runtime.activeTarget).toBe('backup')
+    const tries = () => fs.readFileSync(path.join(dir, 'calls'), 'utf8').split('\n').filter((line) => line === 'primary').length
+    return { runtime, statuses, set, tries, done: async () => { await runtime.stop(); fs.rmSync(dir, { recursive: true, force: true }) } }
+  }
+
+  it('moves back once the preferred route works, without a reconnect', async () => {
+    const { runtime, statuses, set, tries, done } = await onBackup()
+    try {
+      await vi.waitFor(() => expect(tries()).toBeGreaterThan(1), 5_000)
+      expect(runtime.activeTarget).toBe('backup')
+      set('primary', instanceId)
+      await vi.waitFor(() => expect(runtime.activeTarget).toBe('primary'), 8_000)
+      expect(runtime.client.state).toBe('connected')
+      expect(statuses).toEqual([{ state: 'connected' }])
+      const settled = tries()
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(tries()).toBe(settled)
+    } finally { await done() }
+  }, 15_000)
+
+  it.each([
+    ['refuses the login', 'alice@box: Permission denied (publickey).'],
+    ['is another runtime', '216d3963-13f4-42e3-b543-f5c71f6303da'],
+  ])('stays on the backup and stops asking when the preferred route %s', async (_name, state) => {
+    const { runtime, statuses, set, tries, done } = await onBackup()
+    try {
+      set('primary', state)
+      await vi.waitFor(() => expect(tries()).toBeGreaterThan(1), 5_000)
+      await new Promise((resolve) => setTimeout(resolve, 1_200))
+      const asked = tries()
+      await new Promise((resolve) => setTimeout(resolve, 1_200))
+      expect(tries()).toBe(asked)
+      expect(runtime.activeTarget).toBe('backup')
+      expect(runtime.client.state).toBe('connected')
+      expect(statuses).toEqual([])
+      runtime.wake()
+      await vi.waitFor(() => expect(tries()).toBe(asked + 1), 5_000)
+    } finally { await done() }
+  }, 15_000)
+})

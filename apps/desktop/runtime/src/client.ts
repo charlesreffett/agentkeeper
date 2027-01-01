@@ -118,6 +118,7 @@ export class RuntimeClient {
   private readonly handlers = new Map<string, RpcHandler>()
   private readonly notificationHandlers = new Map<string, NotificationHandler>()
   private readonly disconnectListeners = new Set<() => void>()
+  private readonly holds = new Set<() => boolean>()
   private connections = 0
   private failure: Error | null = null
   private readonly waiters = new Set<{ resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>()
@@ -202,6 +203,60 @@ export class RuntimeClient {
   onDisconnected(listener: () => void): () => void {
     this.disconnectListeners.add(listener)
     return () => { this.disconnectListeners.delete(listener) }
+  }
+
+  /** Keeps `switchTo` from replacing the connection while `busy` says so. */
+  holdWhile(busy: () => boolean): () => void {
+    this.holds.add(busy)
+    return () => { this.holds.delete(busy) }
+  }
+
+  /** No request is waiting and nothing holds the connection, so replacing it interrupts nobody. */
+  get idle(): boolean {
+    return this.status === 'connected' && !!this.peer?.idle && ![...this.holds].some((busy) => busy())
+  }
+
+  /**
+   * Moves to another connection to the same running process. The current one
+   * serves until the new one is checked and has caught up, and stays when
+   * anything fails (rejects) or the client is busy (resolves false).
+   */
+  async switchTo(dialed: DialedRuntime): Promise<boolean> {
+    const live = this.attempt
+    const { stream } = dialed
+    const next: Attempt = { stream, ended: false, timer: null }
+    let lost: Error | undefined
+    const discard = () => {
+      next.ended = true
+      peer.close()
+      stream.destroy()
+    }
+    const peer = attachPeer(stream, (error) => {
+      if (this.attempt === next) return this.end(next, error ?? new Error('Runtime connection closed'))
+      lost = error ?? new Error('Runtime connection closed')
+      next.ended = true
+    }, () => { this.reads++ })
+    try {
+      if (!live || this.status !== 'connected') return false
+      const early = this.prepare(next, peer)
+      const hello = await this.greet(peer, null)
+      this.options.validateHello?.(hello)
+      if (hello.pid !== this.hello?.pid) throw new Error('The new route reached another runtime process')
+      const subscribed = await this.subscribe(peer)
+      const replayed = subscribed.status !== 'snapshot-required'
+      // Without a replay, the live connection still delivers what came before the subscription.
+      for (let waited = 0; !replayed && this.seq < subscribed.seq && waited < 1_000; waited += 20) await new Promise((resolve) => setTimeout(resolve, 20))
+      if (lost) throw lost
+      if (this.attempt !== live || !this.idle) return false
+      if (replayed) for (const event of subscribed.events) this.apply(event)
+      else if (this.seq < subscribed.seq) this.options.onSnapshot(subscribed.snapshot, subscribed.seq)
+      this.seq = Math.max(this.seq, subscribed.seq)
+      this.abandon()
+      this.adopt(next, peer, hello, early)
+      return true
+    } finally {
+      if (this.attempt !== next) discard()
+    }
   }
 
   /** Drops the current connection or attempt and dials again at once. */
@@ -353,6 +408,18 @@ export class RuntimeClient {
     }
     attempt.stream = stream
     const peer = attachPeer(stream, (error) => this.end(attempt, error ?? new Error('Runtime connection closed')), () => { this.reads++ })
+    const early = this.prepare(attempt, peer)
+    try {
+      await this.handshake(attempt, peer, token, early)
+    } catch (error) {
+      if (!attempt.ended) console.warn('[runtime-client] handshake failed:', (error as Error).message)
+      throw error instanceof RpcError && error.code === RPC_ERRORS.protocolMismatch
+        ? new RuntimeProtocolError(error.message, Number(error.data?.['runtimeProtocol'] ?? 0))
+        : error
+    }
+  }
+
+  private prepare(attempt: Attempt, peer: RpcPeer): LoggedEvent[] {
     for (const [method, handler] of this.handlers) peer.handle(method, handler)
     for (const [method, handler] of this.notificationHandlers) peer.onNotification(method, handler)
     // Live events can share a read with the subscribe response and be parsed
@@ -364,14 +431,18 @@ export class RuntimeClient {
       if (this.peer !== peer) early.push(event)
       else this.apply(event)
     })
-    try {
-      await this.handshake(attempt, peer, token, early)
-    } catch (error) {
-      if (!attempt.ended) console.warn('[runtime-client] handshake failed:', (error as Error).message)
-      throw error instanceof RpcError && error.code === RPC_ERRORS.protocolMismatch
-        ? new RuntimeProtocolError(error.message, Number(error.data?.['runtimeProtocol'] ?? 0))
-        : error
-    }
+    return early
+  }
+
+  private async greet(peer: RpcPeer, token: string | null): Promise<ServerHello> {
+    const proof = token === null ? undefined : (await proveRuntime(peer, token)).proof
+    return await peer.request(RUNTIME_METHODS.hello, {
+      ...(proof ? { proof } : {}), protocol: PROTOCOL_VERSION, client: this.options.client,
+    } satisfies ClientHello, { timeoutMs: 10_000 }) as ServerHello
+  }
+
+  private async subscribe(peer: RpcPeer): Promise<SubscribeResult> {
+    return await peer.request(RUNTIME_METHODS.subscribe, { topics: this.options.topics, since: this.seq }, { timeoutMs: 30_000 }) as SubscribeResult
   }
 
   private apply(event: LoggedEvent): void {
@@ -381,13 +452,10 @@ export class RuntimeClient {
   }
 
   private async handshake(attempt: Attempt, peer: RpcPeer, token: string | null, early: LoggedEvent[]): Promise<void> {
-    const proof = token === null ? undefined : (await proveRuntime(peer, token)).proof
-    const hello = await peer.request(RUNTIME_METHODS.hello, {
-      ...(proof ? { proof } : {}), protocol: PROTOCOL_VERSION, client: this.options.client,
-    } satisfies ClientHello, { timeoutMs: 10_000 }) as ServerHello
+    const hello = await this.greet(peer, token)
     if (attempt.ended) return
     this.options.validateHello?.(hello)
-    const subscribed = await peer.request(RUNTIME_METHODS.subscribe, { topics: this.options.topics, since: this.seq }, { timeoutMs: 30_000 }) as SubscribeResult
+    const subscribed = await this.subscribe(peer)
     if (attempt.ended) return
     if (subscribed.status === 'snapshot-required') {
       this.seq = subscribed.seq
@@ -396,6 +464,12 @@ export class RuntimeClient {
       for (const event of subscribed.events) this.apply(event)
       this.seq = Math.max(this.seq, subscribed.seq)
     }
+    this.adopt(attempt, peer, hello, early)
+    this.setState('connected', { hello })
+  }
+
+  private adopt(attempt: Attempt, peer: RpcPeer, hello: ServerHello, early: LoggedEvent[]): void {
+    this.attempt = attempt
     this.peer = peer
     this.connections++
     this.hello = hello
@@ -408,6 +482,5 @@ export class RuntimeClient {
       this.heartbeatTimer = setInterval(() => { void this.probe(heartbeat.timeoutMs) }, heartbeat.intervalMs)
       this.heartbeatTimer.unref?.()
     }
-    this.setState('connected', { hello })
   }
 }

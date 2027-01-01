@@ -16,6 +16,8 @@ export interface RuntimeHost {
   readonly error?: string | null
   /** Resolves once connected; a host that retries in the background may resolve earlier and reports the rest through onStatus. */
   start(): Promise<unknown>
+  /** Replaces `client.wake()` for hosts with more to do after sleep. */
+  wake?(): void
   /** Tries again now, also after a failure that stopped the retries. */
   retry(): void
   stop(): Promise<void>
@@ -220,7 +222,7 @@ export class RuntimeConnections implements RuntimeDirectory {
 
   /** Sleep freezes backoff timers and can leave a dead connection that looks open. */
   wake(): void {
-    for (const { host } of this.entries.values()) host?.client.wake()
+    for (const { host } of this.entries.values()) host?.wake ? host.wake() : host?.client.wake()
   }
 
   /** Drops connections whose saved entry is gone, after settings were reset. */
@@ -341,7 +343,13 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private connected(entry: Entry): void {
-    if (entry.state === 'connected') return
+    if (entry.state === 'connected') {
+      // The host moved to another route without losing the connection.
+      if (entry.lostEvents) this.options.onStatus({ runtimeId: entry.id, state: 'resynced' })
+      entry.lostEvents = false
+      this.changed()
+      return
+    }
     const server = entry.host?.client.server
     if (server?.instance) {
       const { owner, host, profile, dataDir, instanceId } = server.instance

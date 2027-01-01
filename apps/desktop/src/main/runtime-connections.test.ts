@@ -190,6 +190,20 @@ describe('RuntimeConnections', () => {
     expect(statuses).toEqual([{ runtimeId: A, state: 'reconnecting' }, { runtimeId: A, state: 'resynced' }])
   })
 
+  it('reloads after a change of route that could not replay, and only then', async () => {
+    const { hosts, statuses } = await started([saved(A, 'a@a')])
+    const host = hosts.get(A)!
+    host.connect('a')
+    await settle()
+    statuses.length = 0
+    host.callbacks.onStatus({ state: 'connected' })
+    expect(statuses).toEqual([])
+    host.callbacks.onSnapshot({} as never, 9, false)
+    host.callbacks.onStatus({ state: 'connected' })
+    host.callbacks.onStatus({ state: 'connected' })
+    expect(statuses).toEqual([{ runtimeId: A, state: 'resynced' }])
+  })
+
   describe('one server in trouble beside a healthy one', () => {
     const info = (runtimes: RuntimeConnections, id: string) => runtimes.list().find((runtime) => runtime.id === id)!
 
