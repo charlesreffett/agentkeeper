@@ -49,7 +49,7 @@ owner by design.
 | --- | --- | --- |
 | The desktop, `agentkeeperd` CLI | The account itself, through a private socket or SSH | everything |
 | Paired device | Its own P-256 key | `read`, `control`, `admin` |
-| Another computer's desktop | Its own P-256 key | `owner`: everything except automatic workflow runs |
+| Another computer's desktop | Its own P-256 key | `owner`: what an SSH login can do |
 | Phone paired with a token | Bearer token | `read`, `control` |
 | MCP client | Bearer token | `read`, `control`, `debug` |
 
@@ -161,7 +161,8 @@ harnesses and OpenCode.
 
 The `owner` scope gives another desktop the connection that SSH gives it. After
 signing in, its WebSocket is handed to the server behind the private socket, so it can
-also set up delegation, forward ports, and manage plugins.
+also set up delegation, forward ports, manage plugins, and turn on automatic workflow
+runs.
 
 **A stolen key gives full control of the account until it is revoked.** That is the
 same as a stolen SSH key. These rules apply:
@@ -172,14 +173,15 @@ same as a stolen SSH key. These rules apply:
 - The device is checked again on every call, and every call is in the activity log.
   Traffic inside a forwarded port is not; opening the port is.
 - Revoking closes the connection and its forwarded ports at once.
-- Turning on automatic workflow runs and running development migrations are refused.
+- Running development migrations is refused.
 
 Like an `admin` device, it can open a terminal, and from there do what the account can.
 
 ### Automatic workflow runs
 
-They act with nobody present, so no device can turn them on, not even one with
-`admin` or `owner`: `workflows:configure` is refused on every device connection, and no
+They act with nobody present, so only the account owner's desktop can turn them on:
+locally, over SSH, or paired as another computer. No phone or other device can, not even
+one with `admin`: `workflows:configure` is not reachable through `runtime.call`, and no
 MCP or bearer-token method leads to it. The owner's desktop approves one exact file, and any
 change to it pauses the runs. Approving a waiting gate continues a run with the
 owner's rights, so a device without full access may only reject.
@@ -195,7 +197,9 @@ every device and token and discards the certificate.
 
 Revoking does not undo what a device did. Sessions it started keep running,
 messages it queued stay queued, and devices it paired stay paired (the list shows
-who paired them).
+who paired them). Automatic workflow runs that another computer turned on stay on, so
+check them after revoking one you no longer trust. The activity log shows when it
+changed them.
 
 ## Secrets
 

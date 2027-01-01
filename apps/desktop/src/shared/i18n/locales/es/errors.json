@@ -391,8 +391,7 @@
     "invalidDevice": "Elige qué puede hacer el dispositivo. El acceso total requiere el permiso de administración.",
     "pairingOff": "Activa el acceso desde el teléfono antes de vincular un dispositivo.",
     "pairingNeedsTls": "Los dispositivos vinculados necesitan una conexión cifrada. Elige un certificado para el acceso desde el teléfono e inténtalo de nuevo.",
-    "ownerLink": "Los enlaces para otro equipo solo se pueden crear en el propio equipo del entorno de ejecución o por SSH.",
-    "ownerDesktopOnly": "Las ejecuciones automáticas solo se pueden cambiar en el propio equipo del entorno de ejecución o por SSH."
+    "ownerLink": "Los enlaces para otro equipo solo se pueden crear en el propio equipo del entorno de ejecución o por SSH."
   },
   "browser": {
     "noWindow": "El navegador necesita una ventana de AgentKeeper abierta.",

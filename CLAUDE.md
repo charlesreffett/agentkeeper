@@ -112,8 +112,8 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `node scripts/keep-awake-e2e.cjs`.
 - Automatic workflow runs — schedules and provider events start reviewed workflow files
   (`main/workflows/automation.ts`, `shared/cron.ts`) in the runtime, with or without a
-  window. Only the owner's desktop turns them on; keep `workflows:configure` out of
-  reach of devices and tokens. See `docs/workflows.md`. After building, run
+  window. Only the account owner's desktop turns them on: local, over SSH, or paired with
+  the `owner` scope. Keep `workflows:configure` out of reach of every other device and of tokens. See `docs/workflows.md`. After building, run
   `node scripts/schedules-e2e.cjs` from `apps/desktop` (takes about two minutes).
 - Remote access — the phone companion and an MCP endpoint for outside agents share
   `main/remote/`: `service.ts` holds the logic, `mobile-server.ts` and

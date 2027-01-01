@@ -280,7 +280,7 @@ describe('what a device may do', () => {
     for (const method of channels.filter((channel) => !desktopOnly.includes(channel))) expect(await call('runtime.call', { method })).toBe('reached')
   })
 
-  it('lets no device turn on automatic workflow runs', async () => {
+  it('keeps automatic workflow runs from admin devices', async () => {
     const configure = vi.fn()
     setDeviceRuntimeHandlers(new Map<string, (...args: never[]) => unknown>([[IPC_CHANNELS.workflowsConfigure, configure], [IPC_CHANNELS.workflowsInspect, () => 'overview']]))
     const { call } = await pairWith(admin())
@@ -499,9 +499,15 @@ describe('another computer', () => {
     await expect(dialNetwork(url, credential)).rejects.toThrow()
   })
 
-  it('never reaches automatic runs or another lasting owner link', async () => {
+  it('turns on automatic workflow runs, and the activity log names it', async () => {
+    const { client, credential } = await connectComputer()
+    expect(await client.call(IPC_CHANNELS.workflowsConfigure, ['/p', 'id', null])).toBe(IPC_CHANNELS.workflowsConfigure)
+    expect(listAudit(20).filter((entry) => entry.deviceId === credential.deviceId).map((entry) => entry.action)).toContain(IPC_CHANNELS.workflowsConfigure)
+  })
+
+  it('never reaches migrations or another lasting owner link', async () => {
     const { client, called } = await connectComputer()
-    for (const method of [IPC_CHANNELS.workflowsConfigure, IPC_CHANNELS.devRunMigrations]) await expect(client.call(method, ['/p', 'id', null])).rejects.toEqual(status(403))
+    await expect(client.call(IPC_CHANNELS.devRunMigrations)).rejects.toEqual(status(403))
     expect(called).toEqual([])
     await expect(client.call('mint', ['owner'])).rejects.toEqual(status(403))
     await expect(client.request('runtime.lifetime', { keepRunning: false, pid: 1 })).rejects.toThrow('Method not found')

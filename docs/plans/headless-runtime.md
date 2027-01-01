@@ -833,7 +833,8 @@ Details: `docs/workflows.md`.
   `runtime/provider-events.ts`, to task cleanup and to the dispatcher.
 - **Channels:** `workflows:configure` turns automatic runs on or off,
   `workflows:gates` lists waiting gates. `configure` is the one channel besides
-  `dev:runMigrations` that `runtime.call` refuses even to admin devices.
+  `dev:runMigrations` that `runtime.call` refuses even to admin devices. Another computer's desktop, paired
+  with the `owner` scope, can use it.
 - **Devices:** `workflows.gates` (read) and `workflows.decide` (control). Approving
   needs full access.
 

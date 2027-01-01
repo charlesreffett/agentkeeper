@@ -391,8 +391,7 @@
     "invalidDevice": "Choose what the device may do. Full access needs the admin scope.",
     "pairingOff": "Turn on phone access before pairing a device.",
     "pairingNeedsTls": "Paired devices need an encrypted connection. Choose a certificate for phone access, then try again.",
-    "ownerLink": "Links for another computer can only be created on the runtime’s own computer or over SSH.",
-    "ownerDesktopOnly": "Automatic runs can only be changed on the runtime’s own computer or over SSH."
+    "ownerLink": "Links for another computer can only be created on the runtime’s own computer or over SSH."
   },
   "browser": {
     "noWindow": "The browser needs an open AgentKeeper window.",

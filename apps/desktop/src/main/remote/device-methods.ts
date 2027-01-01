@@ -118,13 +118,12 @@ export function setDeviceRuntimeHandlers(handlers: RuntimeHandlers): void {
   runtimeHandlers = handlers
 }
 
-// Automatic runs act with nobody present, so only the owner's own desktop turns them on.
+// Automatic runs act with nobody present, so only the account owner's desktop turns them on: local, over SSH, or paired as another computer.
 const NOT_CALLABLE: ReadonlySet<string> = new Set<(typeof RUNTIME_CHANNEL_KEYS)[number]>(['devRunMigrations', 'workflowsConfigure'])
-const NEVER_OVER_NETWORK: ReadonlySet<string> = new Set([IPC_CHANNELS.devRunMigrations, IPC_CHANNELS.workflowsConfigure])
 
 /** Applies to another computer's desktop too, which can otherwise call everything. */
 export function assertNetworkCallable(method: string): void {
-  if (NEVER_OVER_NETWORK.has(method)) throw new RemoteError(403, t('errors.remote.ownerDesktopOnly'))
+  if (method === IPC_CHANNELS.devRunMigrations) throw new RemoteError(403, 'Not available over the network') // i18n-ignore: protocol error
 }
 const CALLABLE: ReadonlySet<string> = new Set<string>([
   ...RUNTIME_CHANNEL_KEYS.filter((key) => !NOT_CALLABLE.has(key)).map((key) => IPC_CHANNELS[key]),

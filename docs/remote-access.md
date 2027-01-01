@@ -103,7 +103,7 @@ revoke the token, so revoke it yourself afterwards.
 | `control` | Start, message, and stop sessions; answer approvals |
 | `debug` | Logs, diagnostics, database queries, screenshots (MCP only) |
 | `admin` | Devices, secrets, settings, trust, and full access (paired devices only) |
-| `owner` | What an SSH login allows, except automatic workflow runs (another computer's desktop only) |
+| `owner` | What an SSH login allows, including automatic workflow runs (another computer's desktop only) |
 
 **`control` is equivalent to a shell on this computer.** Agents run commands, full
 access is the default permission mode, and a token with `control` can also answer

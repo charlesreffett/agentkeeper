@@ -163,14 +163,13 @@ it. A link works once, within five minutes, and contains a secret, so do not sha
 or save it. The desktop stores its key encrypted with the OS keychain.
 
 The connection can do what an SSH connection can, including delegation setup, port
-forwarding, and plugins. The one exception is turning on
-[automatic workflow runs](../workflows.md), which needs SSH or the destination's own
-desktop app. [What this grants](../security/runtime-access.md#another-computer)
+forwarding, plugins, and turning on [automatic workflow
+runs](../workflows.md#automatic-runs). [What this grants](../security/runtime-access.md#another-computer)
 explains the risk. Removing a runtime deletes its local key. Revoke the computer on
 the destination under **Sharing & access** to end its access there.
 
 Links made for a phone, including `--scopes admin`, still connect, but without
-delegation setup, port forwarding, or plugins. A desktop paired before this version
+delegation setup, port forwarding, plugins, or turning on automatic workflow runs. A desktop paired before this version
 has the same limits. Edit the runtime and paste a computer link to lift them.
 
 To add HTTPS routes to a saved SSH runtime, edit it and paste a fresh link.

@@ -110,6 +110,19 @@ async function until(check, what, ms = 20_000) {
     assert.ok(Array.isArray(await page.evaluate((runtimeId) => window.agentkeeper.plugins.list(runtimeId), box.id)))
     pass('port forwarding and plugins over HTTPS')
 
+    fs.mkdirSync(at('box-one/.agentkeeper/workflows'), { recursive: true })
+    fs.writeFileSync(at('box-one/.agentkeeper/workflows/nightly.md'), "---\nname: Nightly\ntriggers:\n  - schedule: '0 3 * * *'\n    tz: UTC\nsteps:\n  - id: done\n    type: wait\n    with: {until: '2020-01-01T00:00:00Z'}\n---\n")
+    const approvals = await page.evaluate(async (ref) => {
+      const { workflows } = window.agentkeeper
+      const { hash, scope } = (await workflows.inspect(ref)).definitions.find((file) => file.id === 'nightly')
+      await workflows.configure(ref, 'nightly', { hash, scope, inputs: {}, parentSessionId: `${ref.split('~')[0]}~${crypto.randomUUID()}` })
+      const on = (await workflows.inspect(ref)).approvals
+      await workflows.configure(ref, 'nightly', null)
+      return [on, (await workflows.inspect(ref)).approvals]
+    }, `${box.id}~${at('box-one')}`)
+    assert.deepEqual(approvals.map((list) => list.map((entry) => [entry.id, entry.active])), [[['nightly', true]], []])
+    pass('workflow schedules turned on and off over HTTPS')
+
     await page.locator(`[data-testid=runtime-row][data-runtime-id="${box.id}"]`).getByTestId('runtime-label').click()
     await id('runtime-tab-sharing').click()
     await page.getByText('Computer ·').waitFor()
