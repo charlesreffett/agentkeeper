@@ -4,7 +4,8 @@ import { OpenCodeHarnessAdapter } from './opencode'
 import { CodexHarnessAdapter } from './codex'
 import { cursorHarness, grokHarness, copilotHarness } from './acp'
 import { InternalError } from '../translate'
-import { STUB_HARNESS_ENV, StubHarnessAdapter } from './stub'
+import { STUB_HARNESS_ENV } from './bin'
+import { StubHarnessAdapter } from './stub'
 
 export const claudeCodeHarness = new ClaudeCodeHarnessAdapter()
 export const openCodeHarness = new OpenCodeHarnessAdapter()

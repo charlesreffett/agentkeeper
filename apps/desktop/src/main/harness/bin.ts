@@ -3,6 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { settingsStore } from '../settings'
 
+/** Set to 1 to run with the scripted harness in `stub.ts`. */
+export const STUB_HARNESS_ENV = 'AGENTKEEPER_STUB_HARNESS'
+
 /** Resolve which binary a harness shells out to. The app shells bare
  *  `claude`/`opencode` everywhere a subprocess is started, which breaks on
  *  non-PATH installs and leaves no seam for forks or CLI-wrapping harnesses.
@@ -70,7 +73,7 @@ export function findExecutable(bin: string): string | null {
 /** Resolve the binary for a harness, in precedence order:
  *  1. settings.harnessBins[harnessId] — explicit per-harness path override
  *  2. ${envVar} — e.g. OPENCODE_BIN / CLAUDE_BIN
- *  3. each fallbackBins entry, resolved against PATH
+ *  3. each fallbackBins entry, resolved against PATH; not with the stub harness
  *  Returns null when nothing resolves — the harness has no runnable binary. */
 export function resolveBin(config: BinConfig): string | null {
   const override = settingsStore.get().harnessBins?.[config.harnessId]
@@ -84,6 +87,9 @@ export function resolveBin(config: BinConfig): string | null {
     if (findExecutable(envBin)) return envBin
     console.warn(`[harness] ${config.envVar} not executable: ${envBin} — falling back to PATH`)
   }
+
+  // Tests must not start the developer's own, signed-in CLIs.
+  if (process.env[STUB_HARNESS_ENV] === '1') return null
 
   for (const bin of config.fallbackBins) {
     const resolved = findExecutable(bin)
