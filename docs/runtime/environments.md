@@ -21,8 +21,8 @@ cp -R <agentkeeper>/docs/runtime/environment-recipes/docker .agentkeeper/environ
 
 1. Copy the `environments` section of that folder's `project.json` into your
    `.agentkeeper/project.json`.
-2. Open **Settings → Environments**, choose the project, and choose **Review
-   commands**. Nothing runs before you trust the commands.
+2. In **Settings → Connections**, select the runtime, then **Environments**.
+   Choose the project, then **Review commands**. Nothing runs before you trust the commands.
 3. Choose **Create**. When the environment is **Ready**, choose **Connect**.
 4. Sign in to your harness there (see [Harness logins](running-a-server.md#harness-logins)).
 
@@ -211,7 +211,7 @@ again.
 
 ## Connecting
 
-**Connect** adds the environment to **Settings → General → Machines**, beside this
+**Connect** adds the environment to **Settings → Connections**, beside this
 computer and your servers. Nothing else is disconnected.
 
 - Suspending turns the connection off, and the machine shows as **Suspended**.
@@ -230,7 +230,7 @@ computer and your servers. Nothing else is disconnected.
   machine that gets the address later never receives them.
 
 Environments are managed by the machine that has the project. With several
-machines connected, choose one at the top of **Settings → Environments**.
+machines connected, select it under **Settings → Connections**, then **Environments**.
 
 When a machine stops without AgentKeeper being asked to stop it, its connection
 is redialed for 10 to 20 minutes. After that the window says the environment may
@@ -261,16 +261,17 @@ contains `agentkeeperd` starts faster and does not need the file.
 
 ## Command line
 
-These commands talk to the running runtime of the profile:
+These commands talk to the running runtime of the profile (`ak` is [short for
+`agentkeeperd`](running-a-server.md#the-short-name)):
 
 ```sh
-agentkeeperd env list [--json]
-agentkeeperd env create docker --project ~/src/app --name review
-agentkeeperd env check|suspend|resume|forget <id>
-agentkeeperd env connect <id> [--json]       # prints the destination; the desktop opens it
-agentkeeperd env destroy <id>                # shows unsaved work, destroys nothing, exits 2
-agentkeeperd env destroy <id> --yes
-agentkeeperd env orphans docker --project ~/src/app
+ak env list [--json]
+ak env create docker --project ~/src/app --name review
+ak env check|suspend|resume|forget <id>
+ak env connect <id> [--json]       # prints the destination; the desktop opens it
+ak env destroy <id>                # shows unsaved work, destroys nothing, exits 2
+ak env destroy <id> --yes
+ak env orphans docker --project ~/src/app
 ```
 
 `env create` authorizes only that runtime's key. Create from the desktop if you

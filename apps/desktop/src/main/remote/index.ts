@@ -12,15 +12,17 @@ import type {
 import { mobileEndpoint, startMobilePushes } from '../mobile-server'
 import { settingsStore } from '../settings'
 import { t } from '../translate'
+import { callingDevice } from './caller'
 import { connectedDevices } from './device-server'
 import * as devices from './devices'
 import type { RemoteEndpoint } from './endpoint'
 import { effectiveEndpoint, normalizeRemoteEndpoint } from './endpoint-settings'
 import { RemoteError } from './errors'
 import { remoteHost } from './host'
-import { lanInterfaces } from './listener'
+import { isLoopbackAddress, lanInterfaces } from './listener'
 import { mcpEndpoint } from './mcp-server'
 import { cancelAllCodes, cancelCode, createCode, onPairingEnded } from './pairing'
+import { forgetRelay, loadRelay, relayStatus, relayUrl, setRelayLink, stopRelay, syncRelay } from './relay'
 import { certificatePath, forgetTlsIdentity, regenerateTlsIdentity } from './tls-identity'
 import * as tokens from './tokens'
 
@@ -34,13 +36,16 @@ function endpointSettings(client: RemoteClient): RemoteEndpointSettings {
   return effectiveEndpoint(settings, remoteHost().plainHttpAllowed)
 }
 
-/** Applies settings, token, and device changes to both listeners. */
+/** Applies settings, token, and device changes to both listeners and the relay. */
 export async function syncRemoteEndpoints(options: { force?: boolean } = {}): Promise<void> {
   await Promise.all((Object.keys(endpoints) as RemoteClient[]).map((client) => {
     const settings = endpointSettings(client)
     return endpoints[client].endpoint.sync(settings, { force: options.force === true && settings.tls.kind === 'self-signed' })
   }))
+  await syncMobileRelay()
 }
+
+const syncMobileRelay = () => syncRelay({ running: mobileEndpoint.status.state === 'running', selfSigned: mobileEndpoint.status.selfSigned })
 
 function migrateMobileSecret(): void {
   const { mobileServer } = settingsStore.get()
@@ -54,10 +59,12 @@ export async function startRemoteAccess(): Promise<void> {
   migrateMobileSecret()
   startMobilePushes()
   onPairingEnded(() => { void syncRemoteEndpoints() })
+  await loadRelay()
   await syncRemoteEndpoints()
 }
 
 export async function stopRemoteAccess(): Promise<void> {
+  stopRelay()
   await Promise.all(Object.values(endpoints).map(({ endpoint }) => endpoint.stop()))
 }
 
@@ -66,10 +73,12 @@ export function getRemoteAccessState(): RemoteAccessState {
   return {
     mobile: mobileEndpoint.status,
     mcp: mcpEndpoint.status,
+    relay: relayStatus(),
     interfaces: lanInterfaces(),
     settings: { mobile: endpointSettings('mobile'), mcp: endpointSettings('mcp') },
     plainHttpAllowed,
     identity: `${owner}@${host}`,
+    computerLinks: !callingDevice(),
     certificatePath: fs.existsSync(certificatePath()) ? certificatePath() : null,
   }
 }
@@ -83,6 +92,13 @@ export async function configureEndpoint(client: RemoteClient, input: RemoteEndpo
   }
   settingsStore.set({ [endpoints[client].key]: settings })
   await endpoints[client].endpoint.sync(settings)
+  await syncMobileRelay()
+  return getRemoteAccessState()
+}
+
+export async function setRelay(link: string | null): Promise<RemoteAccessState> {
+  await setRelayLink(link)
+  await syncMobileRelay()
   return getRemoteAccessState()
 }
 
@@ -117,9 +133,13 @@ export async function createPairingCode(input: CreatePairingCodeInput): Promise<
     throw new RemoteError(409, status.error ?? t('errors.remote.pairingNeedsTls'))
   }
   const { identity } = getRemoteAccessState()
+  // Tried in order, so the direct ways come first. A loopback address is another machine's own elsewhere.
+  const relay = status.selfSigned ? relayUrl() : null
+  const urls = status.urls.filter((url) => url.startsWith('https:') && !(relay && isLoopbackAddress(new URL(url).hostname)))
+  if (relay) urls.push(relay)
   const link = new URLSearchParams([
     ['v', '2'],
-    ...status.urls.filter((url) => url.startsWith('https:')).map((url): [string, string] => ['url', url]),
+    ...urls.map((url): [string, string] => ['url', url]),
     ['fp', status.fingerprint],
     ['tls', status.selfSigned ? 'pinned' : 'system'],
     ['as', identity],
@@ -169,6 +189,7 @@ export async function resetRemoteAccess(): Promise<void> {
   devices.revokeAllDevices()
   cancelAllCodes()
   forgetTlsIdentity()
+  forgetRelay()
   fs.rmSync(certificatePath(), { force: true })
   await syncRemoteEndpoints()
 }

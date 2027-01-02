@@ -14,58 +14,85 @@ function peer(id: string): PeerState {
 function setup() {
   const scope = effectScope()
   const request = vi.fn(async (input: MachineLinkRequest): Promise<MachineLinkResponse> => ({
-    state: peer(input.kind === 'link' ? input.source.runtimeId : input.runtimeId),
+    state: peer('runtimeId' in input ? input.runtimeId : input.source.runtimeId),
   }))
   vi.stubGlobal('window', { agentkeeper: { machineLinks: { request } } })
   const connected = ref(['one', 'two', 'three'])
-  const links = scope.run(() => reactive(useMachineLinks(connected)))!
-  return { links, connected, request, stop: () => scope.stop() }
+  const selected = ref('one')
+  const links = scope.run(() => reactive(useMachineLinks(connected, selected)))!
+  return { links, selected, connected, request, stop: () => scope.stop() }
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('Linked Machines settings', () => {
-  it('requires explicit approval and sends only the selected destination scope by default', async () => {
+describe('Delegation settings', () => {
+  it('defaults to read-only and prevents an onward hop under a limited grant', async () => {
     const { links, request, stop } = setup()
     links.destinationId = 'two'
     await nextTick()
-    expect(links.canLink).toBe(false)
-    links.approved = true
-    links.destination.projectIds.push('two-project')
-    expect(links.canLink).toBe(false)
-    links.approved = true
+    Object.assign(links.destination.state!, { workerPolicy: true, workerAccess: true })
+    links.destination.delegate = true
+    await links.link()
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      destination: expect.objectContaining({ policy: { access: 'read', shared: false, delegate: false } }),
+    }))
+    stop()
+  })
+
+  it('only grants execution on explicit submission, scoped to current destination projects', async () => {
+    const { links, request, stop } = setup()
+    links.destinationId = 'two'
+    await nextTick()
+    expect(links.canLink).toBe(true)
+    expect(request.mock.calls.map(([input]) => input.kind)).toEqual(['list', 'list'])
     await links.link()
     expect(request).toHaveBeenLastCalledWith({
       kind: 'link', reverse: false,
       source: { runtimeId: 'one', peerId: 'one', endpoint: 'https://one:4200', projectIds: [] },
-      destination: { runtimeId: 'two', peerId: 'two', endpoint: 'https://two:4200', projectIds: ['two-project'] },
+      destination: { runtimeId: 'two', peerId: 'two', endpoint: 'https://two:4200', projectIds: ['two-project'], execution: true },
     })
     expect(links.notice).toBe('linked')
     stop()
   })
 
-  it('requires a project and fresh approval for each execution direction', async () => {
+  it('requires a valid project scope for each direction and never falls back to discovery', async () => {
     const { links, request, stop } = setup()
     links.destinationId = 'two'
     await nextTick()
-    links.reverse = true
-    links.approved = true
-    links.destination.execution = true
-    expect(links.approved).toBe(false)
-    links.approved = true
+    links.destination.state!.projects.push({ id: 'other', name: 'Other' })
+    links.destination.allProjects = false
+    links.destination.projectIds = ['stale']
     expect(links.canLink).toBe(false)
-    links.destination.projectIds = ['two-project']
-    links.source.execution = true
-    links.reverse = false
+    links.destination.projectIds = ['other']
     links.reverse = true
-    expect(links.source.execution).toBe(false)
-    expect(links.destination.execution).toBe(true)
-    links.approved = true
+    links.source.allProjects = false
+    expect(links.canLink).toBe(false)
+    links.source.projectIds = ['one-project']
     await links.link()
-    const input = request.mock.calls.at(-1)![0]
-    expect(input).toMatchObject({ reverse: true, destination: { execution: true } })
-    expect(input.kind === 'link' && input.source.execution).toBeUndefined()
-    expect(links.destination.execution).toBe(false)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
+      reverse: true,
+      source: expect.objectContaining({ execution: true, projectIds: ['one-project'] }),
+      destination: expect.objectContaining({ execution: true, projectIds: ['other'] }),
+    }))
+    stop()
+  })
+
+  it('blocks disabled or unsupported runtimes and invalid project counts', async () => {
+    const { links, request, stop } = setup()
+    links.destinationId = 'two'
+    await nextTick()
+    request.mockClear()
+    links.source.state!.executionEnabled = false
+    await links.link()
+    links.source.state!.executionEnabled = true
+    delete links.destination.state!.executionEnabled
+    await links.link()
+    links.destination.state!.executionEnabled = true
+    links.destination.state!.projects = []
+    await links.link()
+    links.destination.state!.projects = Array.from({ length: 129 }, (_, id) => ({ id: String(id), name: String(id) }))
+    await links.link()
+    expect(request).not.toHaveBeenCalled()
     stop()
   })
 
@@ -75,22 +102,20 @@ describe('Linked Machines settings', () => {
     await nextTick()
     links.reverse = true
     links.source.projectIds = ['one-project']
-    links.approved = true
     links.source.endpoint = 'https://other:4200'
-    expect(links.canLink).toBe(false)
-    links.approved = true
+    expect(links.canLink).toBe(true)
     request.mockResolvedValueOnce({ state: peer('one'), reverseFailed: true })
     await links.link()
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
       reverse: true,
       source: expect.objectContaining({ endpoint: 'https://other:4200', projectIds: ['one-project'] }),
-      destination: expect.objectContaining({ projectIds: [] }),
+      destination: expect.objectContaining({ projectIds: ['two-project'], execution: true }),
     }))
     expect(links.notice).toBe('reverseFailed')
     stop()
   })
 
-  it('rejects aliases and drops stale responses and approvals on disconnect', async () => {
+  it('rejects aliases and drops stale responses on disconnect', async () => {
     const { links, request, connected, stop } = setup()
     let finish!: (value: MachineLinkResponse) => void
     request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -100,50 +125,83 @@ describe('Linked Machines settings', () => {
     await nextTick()
     finish({ state: peer('two') })
     await nextTick()
-    links.approved = true
     expect(links.samePeer).toBe(true)
     expect(links.canLink).toBe(false)
     connected.value = ['one', 'two']
     await nextTick()
     expect(links.destinationId).toBe('')
-    expect(links.approved).toBe(false)
     stop()
   })
 
-  it('refreshes both identities and requires new approval after a pairing error', async () => {
+  it('preserves a narrowed selection when refreshing both identities after a pairing error', async () => {
     const { links, request, stop } = setup()
     links.destinationId = 'two'
     await nextTick()
-    links.approved = true
+    links.destination.allProjects = false
+    links.destination.projectIds = ['two-project']
     request.mockRejectedValueOnce(new Error('Changed identity'))
     await links.link()
     expect(links.error).toBe('Changed identity')
     request.mockClear()
     links.refresh()
+    expect(links.canLink).toBe(false)
     await nextTick()
     expect(request.mock.calls).toEqual([
       [{ kind: 'list', runtimeId: 'one' }],
       [{ kind: 'list', runtimeId: 'two' }],
     ])
     expect(links.error).toBe('')
-    expect(links.canLink).toBe(false)
+    expect(links.destination.allProjects).toBe(false)
+    expect(links.destination.projectIds).toEqual(['two-project'])
+    expect(links.canLink).toBe(true)
     stop()
   })
 
-  it('routes actions to the selected source and distinguishes failed tests and unconfirmed revocation', async () => {
-    const { links, request, stop } = setup()
-    links.sourceId = 'two'
+  it('never substitutes a different connected machine for the selected source', async () => {
+    const { selected, connected, links, request, stop } = setup()
+    links.destinationId = 'two'
     await nextTick()
-    request.mockRejectedValueOnce(new Error('Unreachable'))
-    await links.act('test', 'out')
-    expect(links.error).toBe('Unreachable')
-    request.mockResolvedValueOnce({ state: peer('two'), revocationUnconfirmed: true })
-    await links.act('revoke', 'out')
-    expect(links.notice).toBe('unconfirmed')
-    await links.act('forget', 'out')
-    for (const kind of ['test', 'revoke', 'forget']) {
-      expect(request).toHaveBeenCalledWith({ kind, runtimeId: 'two', linkId: 'out' })
-    }
+    request.mockClear()
+    connected.value = ['two', 'three']
+    await nextTick()
+    expect(links.sourceId).toBe('')
+    expect(links.destinationId).toBe('')
+    await links.link()
+    expect(request).not.toHaveBeenCalled()
+    selected.value = 'three'
+    await nextTick()
+    expect(request).toHaveBeenCalledWith({ kind: 'list', runtimeId: 'three' })
     stop()
   })
+})
+
+it('requires explicit revocation on the destination after a local forget, before a new submission', async () => {
+  const { links, request, stop } = setup()
+  const destination = peer('two')
+  const grant = {
+    id: 'remaining', peer: peer('one').identity, direction: 'inbound', status: 'online',
+    projects: [], lastContactAt: null,
+  } as const
+  destination.links.push(
+    { ...grant, projects: [], id: 'reverse', direction: 'outbound' },
+    { ...grant, projects: [], id: 'unrelated', peer: peer('three').identity },
+    { ...grant, projects: [], id: 'old', status: 'revoked' },
+    { ...grant, projects: [] },
+  )
+  request.mockResolvedValueOnce({ state: destination })
+  links.destinationId = 'two'
+  await nextTick()
+  expect(links.remainingGrant?.id).toBe('remaining')
+  request.mockClear()
+  await links.link()
+  expect(request).not.toHaveBeenCalled()
+  request.mockResolvedValueOnce({ state: { ...destination, links: [{ ...grant, projects: [], status: 'revoked' }] } })
+  await links.removeRemainingGrant()
+  expect(request.mock.calls.map(([input]) => input.kind)).toEqual(['revoke', 'forget'])
+  expect(request).toHaveBeenLastCalledWith({ kind: 'forget', runtimeId: 'two', linkId: 'remaining' })
+  expect(request).toHaveBeenCalledWith({ kind: 'revoke', runtimeId: 'two', linkId: 'remaining' })
+  expect(links.source.state?.identity.peerId).toBe('one')
+  expect(links.remainingGrant).toBeUndefined()
+  expect(links.canLink).toBe(true)
+  stop()
 })

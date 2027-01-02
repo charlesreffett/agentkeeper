@@ -6,7 +6,7 @@ import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useSessionsListQuery } from '@/composables/useSessionsListQuery'
 import { projectColor } from '@/lib/projectColor'
 import { generalTarget, openDraft, projectTarget } from '@/lib/newDraft'
-import { preferredCopy } from '@/lib/linkedProjects'
+import { draftCopy } from '@/lib/linkedProjects'
 import { stillHere } from '@/lib/stillHere'
 import { useRuntimesStore } from '@/stores/runtimes'
 import { displayPath, rawOf, runtimeOf, scopeRef } from '@shared/runtime-identity'
@@ -251,7 +251,7 @@ export function useUnifiedSessions() {
   async function createNewSession(projectPath: string | null = null): Promise<string | null> {
     const project = projects.value.find((p) => p.path === projectPath)
     const target = project
-      ? projectTarget(preferredCopy(project, projects.value, (id) => !runtimes.isOffline(id)).path)
+      ? projectTarget(draftCopy(project, projects.value, (id) => !runtimes.isOffline(id), unifiedSessions.value).path)
       : projectPath ? projectTarget(projectPath) : generalTarget()
     const here = stillHere(router)
     try {

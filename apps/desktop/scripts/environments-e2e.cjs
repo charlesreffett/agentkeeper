@@ -83,7 +83,7 @@ async function main() {
   const openSettings = async (page) => {
     // Right after a load, the router's own first navigation can still replace this one.
     await waitFor(page, () => {
-      if (!location.hash.startsWith('#/settings/environments')) location.hash = '#/settings/environments'
+      if (!location.hash.startsWith('#/settings/machines/environments')) location.hash = '#/settings/machines/environments'
       return !!document.querySelector('[data-testid="environment-create-docker"]')
     })
   }

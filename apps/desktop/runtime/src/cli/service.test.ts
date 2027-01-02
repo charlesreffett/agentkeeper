@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveInstance } from '../instance'
-import { adminEnable, adminList, installService, launchdPlist, systemdAdminTemplate, systemdUserUnits, validateUserName } from './service'
+import { adminEnable, adminList, enableOwnLinger, forceRestartService, installService, launchdPlist, serviceManagerAvailable, serviceState, systemdAdminTemplate, systemdUserUnits, validateUserName } from './service'
 
 const launcher = { command: ['/opt/agentkeeper/bin/agentkeeperd'], env: {} }
 const dirs: string[] = []
@@ -60,5 +60,39 @@ describe('service units', () => {
       { user: 'bob', enabled: false, active: 'inactive' },
     ])
     expect(() => validateUserName('alice; rm -rf /')).toThrow()
+  })
+
+  it('tells who runs the service and when it starts', () => {
+    const home = temp(), unitDir = temp(), lingerDir = temp()
+    const context = { platform: 'linux' as const, home, user: 'alice', unitDir, lingerDir }
+    const paths = resolveInstance(null, { platform: 'linux', env: {}, home })
+    const work = resolveInstance('work', { platform: 'linux', env: {}, home })
+    const prev = process.env['XDG_CONFIG_HOME']
+    delete process.env['XDG_CONFIG_HOME']
+    try {
+      expect(serviceState(paths, context)).toEqual({ kind: 'none', starts: null })
+      installService({ launcher, paths, platform: 'linux', home, run: () => '' })
+      expect(serviceState(paths, context)).toEqual({ kind: 'user', starts: 'login' })
+      fs.writeFileSync(path.join(lingerDir, 'alice'), '')
+      expect(serviceState(paths, context)).toEqual({ kind: 'user', starts: 'boot' })
+      fs.mkdirSync(path.join(unitDir, 'multi-user.target.wants'))
+      fs.symlinkSync('/nowhere/agentkeeperd@.service', path.join(unitDir, 'multi-user.target.wants', 'agentkeeperd@alice.service'))
+      expect(serviceState(paths, context)).toEqual({ kind: 'admin', starts: 'boot' })
+      // The admin template only runs the default profile.
+      expect(serviceState(work, context).kind).not.toBe('admin')
+    } finally { if (prev !== undefined) process.env['XDG_CONFIG_HOME'] = prev }
+  })
+
+  it('reports a missing service manager and a refused linger instead of throwing', () => {
+    const refuse = () => { throw new Error('no bus') }
+    expect(serviceManagerAvailable('linux', refuse)).toBe(false)
+    expect(serviceManagerAvailable('linux', () => '')).toBe(true)
+    expect(enableOwnLinger(refuse)).toBe(false)
+    const calls: string[] = []
+    const run = (command: string, args: string[]) => { calls.push([command, ...args].join(' ')); return '' }
+    expect(enableOwnLinger(run)).toBe(true)
+    forceRestartService(resolveInstance('work', { platform: 'linux', env: {}, home: '/home/a' }), 'linux', run)
+    // Never asks for a password in the middle of another command.
+    expect(calls).toEqual(['loginctl --no-ask-password enable-linger', 'systemctl --user restart agentkeeperd@work.service'])
   })
 })

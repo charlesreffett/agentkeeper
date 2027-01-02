@@ -98,6 +98,9 @@
   "ipc": {
     "projectNameIsRequired": "Le nom du projet est obligatoire",
     "directoryAlreadyExists": "Le répertoire existe déjà : {projectPath}",
+    "invalidCloneUrl": "Saisissez l’adresse https:// ou SSH d’un dépôt.",
+    "cloneStopped": "Git s’est arrêté sans message. Le clonage a peut-être pris trop de temps.",
+    "cloneFailed": "Impossible de cloner le dépôt. {reason}",
     "pluginDeveloperModeIsDisabled": "Le mode développeur des plugins est désactivé",
     "pluginInstallationCancelled": "Installation du plugin annulée",
     "enablePluginDeveloperModeInSettings": "Activez le mode développeur des plugins dans les Réglages avant de charger des plugins non empaquetés",
@@ -390,7 +393,16 @@
     "voiceUnavailable": "La voix nécessite l’application de bureau AgentKeeper, qui n’est pas connectée à ce runtime.",
     "invalidDevice": "Choisissez ce que l’appareil peut faire. L’accès complet nécessite l’autorisation d’administration.",
     "pairingOff": "Activez l’accès depuis le téléphone avant d’associer un appareil.",
-    "pairingNeedsTls": "Les appareils associés ont besoin d’une connexion chiffrée. Choisissez un certificat pour l’accès depuis le téléphone, puis réessayez."
+    "pairingNeedsTls": "Les appareils associés ont besoin d’une connexion chiffrée. Choisissez un certificat pour l’accès depuis le téléphone, puis réessayez.",
+    "ownerLink": "Les liens pour un autre ordinateur ne peuvent être créés que sur l’ordinateur du runtime ou via SSH.",
+    "relayLink": "Ce n’est pas un lien de relais. Copiez en entier le lien affiché par le relais.",
+    "relayNeedsCertificate": "Le relais a besoin du certificat auto-signé. Choisissez-le dans l’accès depuis le téléphone, puis associez à nouveau vos appareils.",
+    "relayCertificate": "Une autre machine a répondu à l’adresse du relais : son certificat ne correspond pas au lien. Si le relais a été réinstallé, utilisez son nouveau lien.",
+    "relayKey": "Le relais n’accepte plus ce lien. Demandez-en un nouveau à la personne qui le gère.",
+    "relayProtocol": "Le relais utilise une autre version d’AgentKeeper. Mettez à jour la plus ancienne.",
+    "relayFull": "Le relais dessert déjà autant de runtimes qu’il le permet.",
+    "relayReplaced": "Une autre copie de ce runtime utilise le même nom sur le relais, par exemple une machine clonée. Une seule peut être connectée.",
+    "relayUnreachable": "Le relais est injoignable : {reason}"
   },
   "browser": {
     "noWindow": "Le navigateur nécessite une fenêtre AgentKeeper ouverte.",
@@ -434,12 +446,17 @@
     "alreadyEnabled": "Les exécutions automatiques sont déjà activées pour ce workflow"
   },
   "machineLinks": {
-    "self": "Une machine ne peut pas se lier à elle-même.",
-    "changed": "L’identité de la machine a changé. Actualisez et vérifiez à nouveau la liaison.",
+    "self": "Choisissez deux runtimes différents.",
+    "changed": "L’identité du runtime a changé. Actualisez et vérifiez les permissions.",
     "offline": "La source ne peut pas joindre directement la destination. Vérifiez l’adresse HTTPS, puis actualisez et testez la connexion.",
-    "incompatible": "Les protocoles de liaison ou les identifiants des machines sont incompatibles.",
-    "duplicate": "Une liaison existe déjà dans ce sens. Actualisez pour la tester ou la révoquer.",
-    "pairing": "Échec du jumelage. Vérifiez l’adresse HTTPS et l’accès au projet."
+    "incompatible": "Les runtimes utilisent des protocoles ou des identifiants incompatibles.",
+    "duplicate": "L’accès existe déjà dans ce sens. Actualisez pour le tester ou le révoquer.",
+    "pairing": "Impossible d’accorder l’accès. Vérifiez l’adresse HTTPS et l’accès aux projets.",
+    "denied": "La destination ne peut pas écouter sur ce port. Choisissez un autre port supérieur à 1024.",
+    "address": "Indiquez une adresse HTTPS avec un port sur une interface réseau disponible sur la destination.",
+    "configured": "La destination écoute déjà sur une autre adresse. Actualisez pour utiliser son adresse actuelle.",
+    "projects": "Un projet sélectionné n’est plus disponible. Actualisez et sélectionnez à nouveau les projets.",
+    "unfinished": "La destination a le nouvel accès, mais la source n’a pas pu être mise à jour. Aucun nouveau travail ne peut utiliser ce lien tant que vous ne choisissez pas à nouveau Modifier l’accès."
   },
   "runtime": {
     "unknown": "Ce runtime n’est plus relié à cette application. Ajoutez-le de nouveau dans les réglages.",
@@ -454,7 +471,7 @@
     "followUp": "Conservez le parent, la destination, les autorisations et l’espace de travail pour poursuivre.",
     "route": "Chemin ou profondeur de délégation invalide.",
     "project": "Projet distant indisponible.",
-    "permission": "Un accès complet au compte est requis.",
+    "permission": "Le moteur ne peut pas exécuter cette tâche avec les autorisations accordées.",
     "harness": "Agent ou modèle indisponible.",
     "worker": "Identifiant d’agent indisponible.",
     "changed": "Agent indisponible ou paramètres modifiés.",

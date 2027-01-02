@@ -108,6 +108,11 @@ export interface CreateProjectParams {
   dirName: string
 }
 
+export interface CloneProjectParams {
+  url: string
+  parentDir: string
+}
+
 export interface GitChange {
   path: string
   status: string
@@ -483,6 +488,30 @@ export type WorktreeRequest = { baseRef?: string } & (
   | { branchRequest: string }
   | { sessionPrompt: string; harnessId?: string }
 )
+
+export interface WorkspaceHistory {
+  repository: string
+  commits: string[]
+}
+
+export interface WorkspaceTransfer {
+  repository: string
+  head: string
+  base: string
+  bundle?: { data: string; sha256: string }
+  patch: string
+  staged: string
+  commits: number
+  files: string[]
+  newFiles: TransferredFile[]
+}
+
+/** A file Git does not track yet. Without a patch it is too large to send. */
+export interface TransferredFile {
+  path: string
+  size: number
+  patch?: string
+}
 
 export interface WorktreeInfo {
   path: string
@@ -1146,6 +1175,9 @@ export interface McpServerEntry {
 
 /** How to reach a runtime over SSH: `ssh -T <target> agentkeeperd connect --stdio`. */
 export interface SshConnectionInput {
+  pairingLink?: string
+  managedInstall?: boolean
+  alternateTargets?: string[]
   target: string
   profile?: string
   remoteCommand?: string
@@ -1156,6 +1188,8 @@ export interface SshConnectionInput {
 }
 
 export interface SavedRuntimeConnection extends SshConnectionInput {
+  /** Learned from an authenticated runtime. Never supplied by a route editor. */
+  instanceId?: string
   id: RuntimeId
   /** False keeps the connection saved without connecting. */
   enabled: boolean
@@ -1259,8 +1293,11 @@ export interface AppSettings {
 export type RemoteClient = 'mobile' | 'mcp'
 export const REMOTE_SCOPES = ['read', 'control', 'debug'] as const
 export type RemoteScope = (typeof REMOTE_SCOPES)[number]
-/** `admin` exists only for paired devices: no token, and so no MCP client, can hold it. */
-export const DEVICE_SCOPES = ['read', 'control', 'admin'] as const
+/**
+ * `admin` exists only for paired devices: no token, and so no MCP client, can hold it.
+ * `owner` is another computer's desktop, which gets what an SSH connection gets.
+ */
+export const DEVICE_SCOPES = ['read', 'control', 'admin', 'owner'] as const
 export type DeviceScope = (typeof DEVICE_SCOPES)[number]
 
 /** How much a session may do without the owner. Ordered from least to most. */
@@ -1300,15 +1337,28 @@ export interface RemoteEndpointStatus {
   insecure: boolean
 }
 
+export interface RemoteRelayStatus {
+  domain: string
+  /** Where paired devices reach this runtime through the relay. */
+  url: string
+  /** `waiting` until a device is paired or being paired. */
+  state: 'waiting' | 'connecting' | 'connected' | 'error'
+  error: string | null
+}
+
 export interface RemoteAccessState {
   mobile: RemoteEndpointStatus
   mcp: RemoteEndpointStatus
+  /** Null without one; absent on runtimes that cannot use one. */
+  relay?: RemoteRelayStatus | null
   interfaces: Array<{ name: string; address: string }>
   settings: { mobile: RemoteEndpointSettings; mcp: RemoteEndpointSettings }
   /** Whether this runtime may serve plain HTTP; only the desktop's own local runtime can. */
   plainHttpAllowed: boolean
   /** Who remote clients act as, `owner@host`. */
   identity: string
+  /** Whether the caller may create links for another computer. Absent on older runtimes. */
+  computerLinks?: boolean
   /** PEM copy of the self-signed certificate for clients that need a CA file. */
   certificatePath: string | null
 }
@@ -1947,7 +1997,19 @@ export interface ApprovalsChangedEvent {
 export type RuntimeStatusState = 'connected' | 'reconnecting' | 'restarting' | 'resynced' | 'failed'
 
 /** Why the app stopped retrying: someone has to act before trying again helps. */
-export type RuntimeFailureKind = 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
+export type RuntimeFailureKind = 'identity-changed' | 'auth' | 'host-key' | 'not-installed' | 'environment-stopped' | 'runtime-older' | 'runtime-newer'
+
+/** What connecting goes through, in order. A paired link has no `start`: the runtime is already listening. */
+export type ConnectionStep = 'reach' | 'verify' | 'sign-in' | 'start' | 'handshake'
+
+/** The last failed attempt over one route. */
+export interface ConnectionProblem {
+  target: string
+  /** Left out when the failure does not say where it stopped. */
+  step?: ConnectionStep
+  failure?: RuntimeFailureKind
+  error: string
+}
 
 /** Pushed to the renderer when the connection to the runtime changes. */
 export interface RuntimeStatus {
@@ -1979,18 +2041,24 @@ export type RuntimeInfoState = 'connecting' | 'connected' | 'reconnecting' | 're
 
 /** One connection of this desktop, for the UI. */
 export interface RuntimeInfo {
+  activeTarget?: string
   id: RuntimeId
-  kind: 'local' | 'ssh'
+  kind: 'local' | 'ssh' | 'https'
   /** The machine label: `This computer`, the connection's name, or `alice@host (work)`. */
   label: string
   state: RuntimeInfoState
   error?: string
   failure?: RuntimeFailureKind
+  /** Routes that failed, best first. While connected, only the ones better than the route in use. */
+  problems?: ConnectionProblem[]
   /** Set when the connected runtime is older than this app; `missing` is null when it is too old to say what it serves. */
   outdated?: { appVersion: string; missing: string[] | null }
+  /** Connected with a link that gives less than SSH: no delegation, port forwarding, or plugins. */
+  limited?: boolean
   /** Set for saved connections. */
   connection?: SavedRuntimeConnection
   runtime?: {
+    instanceId?: string
     owner: string
     host: string
     profile: string
@@ -2040,6 +2108,8 @@ export interface AgentKeeperApi {
     /** Folders on one machine, for a dialog. `path` and the listing are spelled as on that machine; they are not refs. */
     browseFolders: (runtimeId: RuntimeId, path: string, filter?: string) => Promise<FolderListing>
     create: (params: CreateProjectParams) => Promise<RecentProject>
+    /** Clones a repository on the runtime that owns `parentDir`, and adds it as a project. */
+    clone: (params: CloneProjectParams) => Promise<RecentProject>
     getPinnedBranches: (path: string) => Promise<string[]>
     setPinnedBranches: (path: string, branches: string[]) => Promise<void>
   }
@@ -2122,6 +2192,10 @@ export interface AgentKeeperApi {
     cancelPrediction: (agentLocalId: string) => Promise<void>
   }
   worktrees: {
+    history: (cwd: string) => Promise<WorkspaceHistory>
+    commonBase: (cwd: string, history: WorkspaceHistory) => Promise<string>
+    exportWorkspace: (cwd: string, base: string) => Promise<WorkspaceTransfer>
+    restoreWorkspace: (cwd: string, transfer: WorkspaceTransfer) => Promise<WorktreeInfo>
     list: (projectPath: string) => Promise<WorktreeInfo[]>
     create: (projectPath: string, options: WorktreeRequest) => Promise<WorktreeInfo & { generatedTitle?: string }>
     /** Runs worktree.removing actions first; a failure stops removal unless `ignoreCleanupFailure`. */
@@ -2513,6 +2587,8 @@ export interface AgentKeeperApi {
     getState: (runtimeId: RuntimeId) => Promise<RemoteAccessState>
     /** Saves one endpoint's settings and restarts it when they changed. */
     configure: (runtimeId: RuntimeId, client: RemoteClient, settings: RemoteEndpointSettings) => Promise<RemoteAccessState>
+    /** Uses the relay a link from `agentkeeperd relay serve` names; null stops using one. */
+    setRelay: (runtimeId: RuntimeId, link: string | null) => Promise<RemoteAccessState>
     /** Invalidates every pinned device; they must pair again. */
     regenerateCertificate: (runtimeId: RuntimeId) => Promise<RemoteAccessState>
     listTokens: (runtimeId: RuntimeId) => Promise<RemoteToken[]>
@@ -2553,6 +2629,7 @@ export const IPC_CHANNELS = {
   projectsCheckFolder: 'projects:check-folder',
   projectsBrowseFolders: 'projects:browse-folders',
   projectsCreate: 'projects:create',
+  projectsClone: 'projects:clone',
   projectsRename: 'projects:rename',
   projectsUpdate: 'projects:update',
   projectsReveal: 'projects:reveal',
@@ -2583,6 +2660,10 @@ export const IPC_CHANNELS = {
   sessionStats: 'session:stats',
   sessionCreated: 'session:created',
   sessionDeleted: 'session:deleted',
+  worktreesHistory: 'worktrees:history',
+  worktreesCommonBase: 'worktrees:commonBase',
+  worktreesExportWorkspace: 'worktrees:exportWorkspace',
+  worktreesRestoreWorkspace: 'worktrees:restoreWorkspace',
   worktreesList: 'worktrees:list',
   worktreesCreate: 'worktrees:create',
   worktreesRemove: 'worktrees:remove',
@@ -2857,6 +2938,7 @@ export const IPC_CHANNELS = {
   harnessAuthAction: 'harness:auth:action',
   remoteGetState: 'remote:getState',
   remoteConfigure: 'remote:configure',
+  remoteSetRelay: 'remote:setRelay',
   remoteRegenerateCertificate: 'remote:regenerateCertificate',
   remoteListTokens: 'remote:listTokens',
   remoteIssueToken: 'remote:issueToken',

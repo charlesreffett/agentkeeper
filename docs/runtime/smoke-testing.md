@@ -217,14 +217,14 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
 ## 2. Connect the desktop to alice
 
 1. Start the desktop (`pnpm dev`, or a built app).
-2. **Settings → General → Machines**. It lists **This computer** as connected.
+2. **Settings → Connections**. It lists **This computer** as connected.
 3. Start a long local session first, so you can see that it keeps running.
-4. Choose **Add server**. Set **SSH destination** to `lab-alice`, leave the
+4. Choose **Add Runtime**. Set **SSH destination** to `lab-alice`, leave the
    rest empty, and choose **Connect**.
 5. Expected: the window does not reload, and the local session keeps
    streaming. The new row shows
-   `alice on agentkeeper-lab · profile default · agentkeeperd <version>`, and
-   the sidebar footer shows a server icon with a green dot.
+   `alice on agentkeeper-lab · profile default · agentkeeperd <version>` with
+   a green dot.
 6. On the server: `ssh lab-alice agentkeeperd status` lists
    `clients:   desktop`.
 7. Bad target: add `lab-nobody`. Expected: its row shows the ssh error, and
@@ -260,7 +260,7 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
 
 ## 4. Add bob and check isolation
 
-1. Settings → **Add server** → `lab-bob` → **Connect**. Expected: both servers
+1. Settings → **Add Runtime** → `lab-bob` → **Connect**. Expected: both servers
    are connected and alice's sessions stay listed under her machine's name.
    Bob's server has no projects or sessions of its own yet.
 2. Add `~/src/demo` the same way (expected path `/home/bob/src/demo`), then
@@ -288,7 +288,7 @@ the `AgentKeeperRemote` scheme; run them on any simulator. CI only builds the ap
 
 ## 5. Per-user install (carol)
 
-1. Settings → **Add server** → `lab-carol`, leave the command empty →
+1. Settings → **Add Runtime** → `lab-carol`, leave the command empty →
    **Connect**. Expected: **Not connected**, and the error mentions
    `agentkeeperd: command not found`.
 2. Edit the server and set **agentkeeperd command on the server** to

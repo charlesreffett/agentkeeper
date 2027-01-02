@@ -1,3 +1,5 @@
+import { cloneProject } from '../project-clone'
+import { workspaceHistory, workspaceBase, exportWorkspace, restoreWorkspace } from '../workspace-transfer'
 import { inboundAssignment } from '../remote-workers'
 import { remoteAssignment, remoteChildrenByParent, returnedCode } from '../remote-assignments'
 import { environments } from '../environments'
@@ -285,6 +287,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     recentProjectsStore.add(project)
     return project
   })
+  handle(IPC_CHANNELS.projectsClone, cloneProject)
   handle(IPC_CHANNELS.projectRecentList, () =>
     recentProjectsStore.list(),
   )
@@ -366,6 +369,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   handle(PEER_REQUEST_METHOD, peerRequest)
   handle(IPC_CHANNELS.remoteGetState, () => remoteAccess.getRemoteAccessState())
   handle(IPC_CHANNELS.remoteConfigure, (client: RemoteClient, settings: RemoteEndpointSettings) => remoteAccess.configureEndpoint(client, settings))
+  handle(IPC_CHANNELS.remoteSetRelay, (link: string | null) => remoteAccess.setRelay(link === null ? null : String(link)))
   handle(IPC_CHANNELS.remoteRegenerateCertificate, () => remoteAccess.regenerateCertificate())
   handle(IPC_CHANNELS.remoteListTokens, () => remoteTokens.listTokens())
   handle(IPC_CHANNELS.remoteIssueToken, (input: IssueRemoteTokenInput) => remoteAccess.issueRemoteToken(input))
@@ -393,6 +397,10 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
       }
     },
   )
+  handle(IPC_CHANNELS.worktreesHistory, workspaceHistory)
+  handle(IPC_CHANNELS.worktreesCommonBase, workspaceBase)
+  handle(IPC_CHANNELS.worktreesExportWorkspace, exportWorkspace)
+  handle(IPC_CHANNELS.worktreesRestoreWorkspace, restoreWorkspace)
   handle(IPC_CHANNELS.worktreesCreate,
     async (projectPath: string, options: WorktreeRequest) => {
       try {

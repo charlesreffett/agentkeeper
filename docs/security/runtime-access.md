@@ -40,8 +40,8 @@ and stop any active workers there if necessary.
 5. **A client that leaks**: a token in a shell history, a pairing link in a chat.
 
 Out of scope: other processes running as the same account, and root. They can
-read the database and the runtime's memory already. An admin device is the owner
-by design.
+read the database and the runtime's memory already. An admin or owner device is the
+owner by design.
 
 ## Who can connect
 
@@ -49,6 +49,7 @@ by design.
 | --- | --- | --- |
 | The desktop, `agentkeeperd` CLI | The account itself, through a private socket or SSH | everything |
 | Paired device | Its own P-256 key | `read`, `control`, `admin` |
+| Another computer's desktop | Its own P-256 key | `owner`: what an SSH login can do |
 | Phone paired with a token | Bearer token | `read`, `control` |
 | MCP client | Bearer token | `read`, `control`, `debug` |
 
@@ -113,6 +114,23 @@ The port is closed while no device, token, or open code could use it. Strangers
 get 20 seconds, 64 KB, eight connections per address, and 64 in total. Requests
 with an `Origin` header are refused, because no web page is a paired device.
 
+### Through a relay
+
+[A relay](../runtime/relay.md) is treated as part of the network: attacker 1 above may well run it.
+
+- TLS ends at the runtime, so the relay sees addresses, times, and sizes, not content. A
+  relay that answers for a runtime itself fails the certificate pin, and the signed
+  challenge covers that certificate.
+- Only `/device` is served. Bearer tokens, which could be replayed by whoever reads them
+  once, never cross it.
+- The address in the activity log and in the per-address limits is the relay's word. A
+  dishonest relay can use up those limits or drop connections, which it could do anyway.
+- The relay link lets its holder register runtimes, not reach them. It is kept with the
+  runtime's other secrets, and only its domain is shown.
+- A public name makes the runtime reachable for strangers who know that name. It has 128
+  bits and is in the pairing link, but devices send it unencrypted when they connect, as
+  any TLS client does, so it is not a secret.
+
 ## Limits on a device
 
 Scopes choose the methods. Everything a device can call is listed in
@@ -156,15 +174,36 @@ and anything that resolves outside the workspace cannot be approved from a limit
 device. Nor can an edit whose files the harness does not name, which includes ACP
 harnesses and OpenCode.
 
+### Another computer
+
+The `owner` scope gives another desktop the connection that SSH gives it. After
+signing in, its WebSocket is handed to the server behind the private socket, so it can
+also set up delegation, forward ports, manage plugins, and turn on automatic workflow
+runs.
+
+**A stolen key gives full control of the account until it is revoked.** That is the
+same as a stolen SSH key. These rules apply:
+
+- Only the account itself, locally or over SSH, can create such a link. No device can,
+  not even another computer.
+- `admin` does not include it, and existing pairings gain nothing.
+- The device is checked again on every call, and every call is in the activity log.
+  Traffic inside a forwarded port is not; opening the port is.
+- Revoking closes the connection and its forwarded ports at once.
+- Running development migrations is refused.
+
+Like an `admin` device, it can open a terminal, and from there do what the account can.
+
 ### Automatic workflow runs
 
-They act with nobody present, so no device can turn them on, not even one with
-`admin`: `workflows:configure` is not reachable through `runtime.call`, and no MCP or
-bearer-token method leads to it. The owner's desktop approves one exact file, and any
+They act with nobody present, so only the account owner's desktop can turn them on:
+locally, over SSH, or paired as another computer. No phone or other device can, not even
+one with `admin`: `workflows:configure` is not reachable through `runtime.call`, and no
+MCP or bearer-token method leads to it. The owner's desktop approves one exact file, and any
 change to it pauses the runs. Approving a waiting gate continues a run with the
 owner's rights, so a device without full access may only reject.
 
-This does not confine an `admin` device, which can open a terminal, or an agent with
+This does not confine an `admin` or `owner` device, which can open a terminal, or an agent with
 full access, which can write to the runtime's files.
 
 ## Revoking
@@ -175,7 +214,9 @@ every device and token and discards the certificate.
 
 Revoking does not undo what a device did. Sessions it started keep running,
 messages it queued stay queued, and devices it paired stay paired (the list shows
-who paired them).
+who paired them). Automatic workflow runs that another computer turned on stay on, so
+check them after revoking one you no longer trust. The activity log shows when it
+changed them.
 
 ## Secrets
 
@@ -199,6 +240,8 @@ credentials out of routine traffic; it does not confine an admin.
   access, what a device wrote earlier is still in its context.
 - **Reading is broad.** `read` shows every project and transcript.
 - **Proxies.** Paired devices cannot connect through a proxy that ends TLS.
+- **Relay keys.** One key serves every runtime on a relay, so removing one runtime means
+  replacing the key for all.
 
 ## Tests
 

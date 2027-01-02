@@ -1,8 +1,9 @@
 import net from 'node:net'
+import type { Duplex } from 'node:stream'
 import { clientProof, newNonce, sameSecret, serverProof } from './auth'
 import type { DesktopLease, DesktopLifetimeParams, DesktopLifetimeResult, KeepAwakeState } from './desktop-lease'
 import type { EventLog, LoggedEvent } from './event-log'
-import { serveForwarding } from './forward'
+import { FORWARD_METHODS, serveForwarding } from './forward'
 import { attachPeer, RPC_ERRORS, RpcError, type RequestOptions, type RpcPeer } from './peer'
 import {
   PROTOCOL_VERSION,
@@ -56,6 +57,9 @@ export interface RuntimeServerOptions {
   onConnectionsChanged?: (connections: readonly RuntimeConnection[]) => void
 }
 
+/** Checks and records what a connection that arrived over the network does. Throws to refuse. */
+export type ConnectionGuard = <T>(method: string, run: () => T) => T
+
 interface Subscription {
   topics: string[]
   /** Live events held back until the subscribe response is on the wire. */
@@ -68,7 +72,7 @@ class Connection implements RuntimeConnection {
   authenticated = false
   nonces: { client: string; server: string } | null = null
 
-  constructor(readonly id: number, readonly peer: RpcPeer, readonly socket: net.Socket) {}
+  constructor(readonly id: number, readonly peer: RpcPeer, readonly socket: Duplex) {}
 
   request(method: string, params?: unknown, options?: RequestOptions): Promise<unknown> {
     return this.peer.request(method, params, options)
@@ -149,7 +153,12 @@ export class RuntimeServer {
     await new Promise<void>((resolve) => this.server.close(() => resolve()))
   }
 
-  private accept(socket: net.Socket): void {
+  /** Serves a stream whose other end already proved that it is the owner, like a socket connection. */
+  serve(stream: Duplex, guard: ConnectionGuard): void {
+    this.accept(stream, guard)
+  }
+
+  private accept(socket: Duplex, guard?: ConnectionGuard): void {
     const peer = attachPeer(socket, () => {
       forwarding.close()
       this.live.delete(connection)
@@ -158,8 +167,9 @@ export class RuntimeServer {
     })
     const connection = new Connection(this.nextId++, peer, socket)
     this.live.add(connection)
-    const forwarding = serveForwarding(peer, () => connection.client !== null, this.options.onForwardedTraffic)
+    const forwarding = serveForwarding(peer, () => connection.client !== null, this.options.onForwardedTraffic, (port) => guard?.(`${FORWARD_METHODS.allow} ${port}`, () => {}))
 
+    connection.authenticated = !!guard
     const reject = (code: number, message: string, data?: Record<string, unknown>): never => {
       setImmediate(() => socket.destroy())
       throw new RpcError(code, message, data)
@@ -213,15 +223,18 @@ export class RuntimeServer {
       if (method === RUNTIME_METHODS.status) return this.status()
       // Before the hello, so an app that speaks another protocol can still stop this runtime cleanly.
       if (method === RUNTIME_METHODS.shutdown) {
+        guard?.(method, () => {})
         setImmediate(() => this.options.onShutdownRequest?.())
         return undefined
       }
       if (!connection.client) throw new RpcError(RPC_ERRORS.unauthenticated, 'Send runtime.hello first')
       if (method === RUNTIME_METHODS.subscribe) return this.subscribe(connection, params as SubscribeParams)
-      if (method === RUNTIME_METHODS.lifetime) return this.lifetime(connection, params as DesktopLifetimeParams)
+      // Only the app that started this runtime decides how long it lives.
+      if (method === RUNTIME_METHODS.lifetime && !guard) return this.lifetime(connection, params as DesktopLifetimeParams)
       if (method.startsWith('runtime.')) throw new RpcError(RPC_ERRORS.methodNotFound, `Method not found: ${method}`)
       if (params !== undefined && !Array.isArray(params)) throw new RpcError(RPC_ERRORS.invalidParams, 'Params must be an argument list')
-      return this.options.call(method, (params ?? []) as unknown[], connection, signal)
+      const call = () => this.options.call(method, (params ?? []) as unknown[], connection, signal)
+      return guard ? guard(method, call) : call()
     })
   }
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectRemote, RecentProject } from '@shared/ipc-contract'
-import { groupProjects, preferredCopy, projectCopies, projectLinkKey, rememberedRunOn, rememberRunOn, remoteKey } from './linkedProjects'
+import { BALANCE_DRAFTS, draftCopy, groupProjects, preferredCopy, projectCopies, projectLinkKey, rememberedRunOn, rememberRunOn, remoteKey } from './linkedProjects'
 
 const project = (path: string, url?: string, remote: Partial<ProjectRemote> = {}): RecentProject => ({
   path, name: path.split('/').at(-1)!, lastOpenedAt: 0, remotes: url ? [{ name: 'origin', url, ...remote }] : [],
@@ -77,4 +77,13 @@ describe('where a new session runs', () => {
     expect(rememberedRunOn(null)).toBe('rt-aaaaaaaa')
     expect(rememberedRunOn(local)).toBeNull()
   })
+})
+
+it('balances only when enabled and never places a draft on an offline runtime', () => {
+  const sessions = [{ localId: 'local~chat', status: 'running' }]
+  const pick = (online: boolean) => draftCopy(local, [local, alpha], id => id === 'local' || online, sessions)
+  expect(pick(true)).toBe(local)
+  localStorage.setItem(BALANCE_DRAFTS, 'true')
+  expect(pick(true)).toBe(alpha)
+  expect(pick(false)).toBe(local)
 })

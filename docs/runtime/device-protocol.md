@@ -23,7 +23,7 @@ agentkeeper://pair?v=2&url=https%3A%2F%2F192.168.1.20%3A57372&fp=<hex>&tls=pinne
 | `fp` | SHA-256 of the DER certificate, lowercase hex |
 | `tls` | `pinned`: accept exactly the certificate `fp` names. `system`: validate against the system trust store instead, because the certificate renews |
 | `as` | `owner@host`. Show "This device will act as …" before pairing |
-| `scopes` | What the device will be allowed to do, comma separated: `read`, `control`, `admin` |
+| `scopes` | What the device will be allowed to do, comma separated: `read`, `control`, `admin`, `owner`. Refuse a link with a scope you do not know |
 | `access` | The most access its sessions may have: `read`, `ask`, `edit`, or `full` |
 | `code` | `akp_`, the code id, `.`, the secret (32 bytes, base64url) |
 
@@ -106,6 +106,12 @@ agentkeeper-device-auth-v1
 ← welcome
 ```
 
+A desktop with the `owner` scope adds `"runtime": true`. After the welcome, the
+connection speaks the [runtime protocol](../plans/headless-runtime.md) that SSH
+connections use, starting with `runtime.hello`, and the methods below do not apply. Each
+WebSocket message holds exactly one JSON-RPC frame. Without the scope, the field is
+ignored.
+
 ### Welcome
 
 ```json
@@ -126,7 +132,8 @@ Hide what `scopes` and `maxAccess` rule out. The runtime checks both anyway.
 | 4403 | The device was revoked | Stop connecting and offer to pair again |
 | other | Network, restart, or a client too slow to keep up | Reconnect with backoff, then reload |
 
-The runtime pings every 30 seconds and drops a client that misses one round.
+The runtime pings every 30 seconds and drops a client that misses one round,
+or four for a connection in the runtime protocol.
 
 ## Methods
 

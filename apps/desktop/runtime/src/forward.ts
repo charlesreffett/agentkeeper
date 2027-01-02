@@ -87,7 +87,7 @@ export function splice(a: Duplex, b: Duplex): void {
  * machine's loopback, only on ports this client opened. Everything belongs to
  * the connection and ends with it.
  */
-export function serveForwarding(peer: RpcPeer, authorized: () => boolean, onTraffic: () => void = () => {}): { close(): void } {
+export function serveForwarding(peer: RpcPeer, authorized: () => boolean, onTraffic: () => void = () => {}, onAllow: (port: number) => void = () => {}): { close(): void } {
   const ports = new Set<number>()
   const streams = new Map<number, { port: number; destroy(): void }>()
   const mux = new StreamMux((method, params) => {
@@ -106,6 +106,7 @@ export function serveForwarding(peer: RpcPeer, authorized: () => boolean, onTraf
   peer.handle(FORWARD_METHODS.allow, (params) => {
     const { port } = require(params)
     if (!ports.has(port) && ports.size >= MAX_PORTS) throw new RpcError(RPC_ERRORS.application, 'Too many forwarded ports')
+    onAllow(port)
     ports.add(port)
     return undefined
   })
@@ -158,6 +159,8 @@ export interface ForwardConnection {
   notifyRaw(method: string, params: unknown): void
   onNotification(method: string, handler: NotificationHandler): void
   onDisconnected(listener: () => void): () => void
+  /** Keeps a planned switch to another route waiting while `busy` says so. */
+  holdWhile?(busy: () => boolean): () => void
 }
 
 /** The client's side: opens ports on a runtime and dials them as streams. */
@@ -169,10 +172,12 @@ export class PortForwarder {
   private generation = -1
   private nextId = 1
   private readonly stopListening: () => void
+  private readonly release: (() => void) | undefined
 
   constructor(private readonly connection: ForwardConnection) {
     this.mux = new StreamMux((method, params) => connection.notifyRaw(method, params))
     for (const method of Object.values(STREAM_METHODS)) connection.onNotification(method, (params) => this.mux.receive(method, params))
+    this.release = connection.holdWhile?.(() => this.mux.size > 0)
     this.stopListening = connection.onDisconnected(() => {
       this.allowed.clear()
       this.mux.close()
@@ -240,6 +245,7 @@ export class PortForwarder {
   dispose(): void {
     for (const port of [...this.ports]) this.close(port)
     this.stopListening()
+    this.release?.()
     this.mux.close('Port forwarding stopped')
   }
 }

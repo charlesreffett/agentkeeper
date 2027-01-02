@@ -81,7 +81,7 @@ export async function runEnvironmentCommand(context: EnvironmentCliContext, comm
       print(`host key:        ${ssh.hostKey}`) // i18n-ignore: operator CLI output
       print(`command:         ${connection.remoteCommand}`)
       if (ssh.profile) print(`profile:         ${ssh.profile}`)
-      print('Open it from Settings → Environments → Connect in the desktop app.') // i18n-ignore: operator CLI output
+      print('Open it from Settings → Connections → Environments → Connect in the desktop app.') // i18n-ignore: operator CLI output
       return 0
     }
     case 'destroy': {

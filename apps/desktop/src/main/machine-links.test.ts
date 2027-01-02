@@ -114,7 +114,7 @@ it('rejects aliases, stale selections and disconnected owners before issuing any
 
 it('does not send an invitation returned by an unexpected identity', async () => {
   serve(destination, request => ({ state: state(request.kind === 'invite' ? source : destination), invitation }))
-  await expect(requestMachineLink(link)).rejects.toThrow('Pairing failed')
+  await expect(requestMachineLink(link)).rejects.toThrow('Could not grant access')
   expect(calls.some(([, request]) => request.kind === 'accept')).toBe(false)
 })
 
@@ -126,12 +126,28 @@ it('reports an unreachable direct route without exposing the invitation', async 
   await expect(requestMachineLink(link)).rejects.toThrow('cannot reach the destination directly')
 })
 
+it.each([
+  ['listen EADDRINUSE: address already in use 10.211.55.5:1234', 'Port 1234 is already in use'],
+  ['listen EADDRNOTAVAIL: address not available', 'HTTPS address'],
+  ['listen EACCES: permission denied', 'permission to listen'],
+  ['Unknown project scope', 'selected project'],
+  ['Invalid peer HTTPS endpoint', 'HTTPS address'],
+  ['Peer endpoint already configured', 'already listening'],
+])('explains %s without passing through the remote error', async (message, expected) => {
+  serve(destination, request => {
+    if (request.kind === 'invite') throw new Error(message)
+    return { state: state(destination) }
+  })
+  await expect(requestMachineLink(link)).rejects.toThrow(expected)
+  expect(calls.some(([, request]) => request.kind === 'accept')).toBe(false)
+})
+
 it('discards pairing errors quoting the invitation', async () => {
   serve(source, request => {
     if (request.kind === 'accept') throw new Error(JSON.stringify(request))
     return { state: state(source) }
   })
-  await expect(requestMachineLink(link)).rejects.toThrow(/^Pairing failed\.[^.]+\.$/)
+  await expect(requestMachineLink(link)).rejects.toThrow(/^Could not grant access\. Check the HTTPS address and project access\.$/)
 })
 
 it.each(['list', 'test', 'forget', 'revoke'] as const)('forwards only the %s action and public response fields', async kind => {
@@ -174,6 +190,17 @@ it('pairs two real engines over loopback and returns only the scoped capabilitie
   try {
     const a = await open(source.runtimeId)
     const b = await open(destination.runtimeId)
+    const busy = net.createServer()
+    await new Promise<void>((resolve, reject) => {
+      busy.once('error', reject)
+      busy.listen(port, '127.0.0.1', resolve)
+    })
+    try {
+      await expect(requestMachineLink({ kind: 'link', source: a, destination: b, reverse: false }))
+        .rejects.toThrow(`Port ${port} is already in use`)
+    } finally {
+      await new Promise<void>(resolve => busy.close(() => resolve()))
+    }
     const result = await requestMachineLink({ kind: 'link', source: a, destination: b, reverse: false })
     expect(JSON.stringify(result)).not.toContain('akp_')
     expect(result.state.listening).toBe(false)
@@ -187,4 +214,34 @@ it('pairs two real engines over loopback and returns only the scoped capabilitie
     await Promise.all(engines.map(engine => engine.stop()))
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('changes access on the destination first and gives the source the identical grant', async () => {
+  const granted = [{ id: 'two', name: 'Two' }, { id: 'one', name: 'One' }]
+  const record = { id: 'grant', projects: [], status: 'online', lastContactAt: null, execution: true }
+  const end = (target: LinkTarget, peer: LinkTarget, direction: string, projects: unknown[] = []) => ({ state: {
+    ...state(target), projects: [...granted].reverse(), grantUpdates: true, links: [{ ...record, direction, projects, peer: state(peer).identity }],
+  } }) as unknown as PeerResponse
+  serve(source, () => end(source, destination, 'outbound'))
+  serve(destination, request => end(destination, source, 'inbound', request.kind === 'update' ? granted : []))
+  const policy = { access: 'edit', shared: false, delegate: false } as const
+  const change: MachineLinkRequest & { kind: 'update' } = {
+    kind: 'update', linkId: 'grant', projectIds: ['one', 'two'], policy,
+    source: { runtimeId: 'local', peerId: 'a' }, destination: { runtimeId: 'rt-bbbbbbbb', peerId: 'b' },
+  }
+  await requestMachineLink(change)
+  expect(calls.map(([peer, request]) => [peer, request.kind])).toEqual([['a', 'list'], ['b', 'list'], ['b', 'update'], ['a', 'update'], ['a', 'test']])
+  expect(calls[3]![1]).toEqual({ kind: 'update', linkId: 'grant', projects: granted, policy })
+
+  await expect(requestMachineLink({ ...change, projectIds: ['gone'] })).rejects.toThrow('selected project')
+  await expect(requestMachineLink({ ...change, policy: { ...policy, delegate: true } })).rejects.toThrow()
+  serve(source, request => {
+    if (request.kind === 'update') throw new Error('down')
+    return end(source, destination, 'outbound')
+  })
+  await expect(requestMachineLink(change)).rejects.toThrow('Change Access again')
+  serve(destination, () => ({ state: state(destination) }))
+  calls.length = 0
+  await expect(requestMachineLink(change)).rejects.toThrow('incompatible')
+  expect(calls.every(([, request]) => request.kind === 'list')).toBe(true)
 })

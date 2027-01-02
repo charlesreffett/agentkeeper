@@ -8,7 +8,10 @@ import {
   adminDisable,
   adminEnable,
   adminList,
+  DATA_DIR_ENV,
+  enableOwnLinger,
   ensurePrivateDirectory,
+  forceRestartService,
   formatStatus,
   installRoot,
   installService,
@@ -26,6 +29,8 @@ import {
   runStdioBridge,
   runtimeSocketPath,
   serviceInstalled,
+  serviceManagerAvailable,
+  serviceState,
   serviceStatus,
   startInstalledService,
   uninstallService,
@@ -36,7 +41,10 @@ import {
   type Launcher,
 } from '@agentkeeper/runtime'
 import { runEnvironmentCommand } from './cli-environments'
-import { DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
+import { call, DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
+import { CLI } from './cli-name'
+import { RELAY_USAGE, relayCommand, relayServerCommand } from './cli-relay'
+import { approveStop, formatAccess, formatService, readAccess, UP_USAGE, upCommand } from './cli-up'
 import { RUNTIME_ENV } from './daemon-env'
 import { describeRepairs, repairHarnessFolders } from './harness-folders'
 
@@ -57,16 +65,19 @@ function version(): string {
 }
 
 // i18n-ignore: operator CLI output
-const USAGE = `Usage: agentkeeperd <command> [options]
+const USAGE = `Usage: ${CLI} <command> [options]   (ak is short for agentkeeperd)
 
 Commands:
+${UP_USAGE}
   run [--profile P]                     Run this account's runtime in the foreground
   connect --stdio [--profile P]         Bridge stdin/stdout to the runtime, starting it if needed (used over SSH)
-  status [--profile P] [--json]         Show owner, profile, data folder, socket, pid, and protocol
+  status [--profile P] [--json]         Show the runtime, its service, and how devices reach it
   start [--profile P]                   Start the runtime in the background (through its service if installed)
   stop [--profile P]                    Ask the running runtime to shut down
 ${DEVICE_USAGE}
+${RELAY_USAGE}
   service install|uninstall|status [--profile P]
+  service restart [--yes] [--profile P] Restart the runtime; asks first if sessions are open
   service print --out DIR [--bin PATH]  Write the unit files without installing them
                                         Manage the per-user systemd units (Linux) or LaunchAgent (macOS)
   admin enable|disable <user> [--linger]
@@ -86,7 +97,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access', 'project', 'name'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access', 'project', 'name', 'domain', 'port', 'listen', 'data', 'relay'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []
@@ -118,7 +129,7 @@ function launcher(): Launcher {
 }
 
 function fail(message: string, code = 1): never {
-  process.stderr.write(`agentkeeperd: ${message}\n`)
+  process.stderr.write(`${CLI}: ${message}\n`)
   process.exit(code)
 }
 
@@ -150,7 +161,7 @@ function startDetached(paths: InstancePaths): Promise<ChildProcess | null> {
       startInstalledService(paths)
       return Promise.resolve(null)
     } catch (error) {
-      process.stderr.write(`agentkeeperd: could not start the service, starting directly: ${(error as Error).message}\n`) // i18n-ignore: operator CLI output
+      process.stderr.write(`${CLI}: could not start the service, starting directly: ${(error as Error).message}\n`) // i18n-ignore: operator CLI output
     }
   }
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 })
@@ -168,6 +179,55 @@ function startDetached(paths: InstancePaths): Promise<ChildProcess | null> {
   return Promise.resolve(child)
 }
 
+async function startRuntime(paths: InstancePaths): Promise<number> {
+  if (!runningRuntime(paths)) {
+    const held = upgradeHold(installRoot())
+    if (held) fail(held, 75)
+    const child = await startDetached(paths)
+    for (let i = 0; i < 300 && !runningRuntime(paths) && (child?.exitCode ?? null) === null; i++) await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  const lock = runningRuntime(paths)
+  if (!lock) fail(`the runtime did not start; see ${paths.logFile}`) // i18n-ignore: operator CLI output
+  return lock.pid
+}
+
+/** False when it was asked but is still there after 15 seconds. */
+async function stopRuntime(paths: InstancePaths): Promise<boolean> {
+  const lock = runningRuntime(paths)
+  // A runtime whose socket is gone can still be asked to stop with a signal.
+  const control = await openControl(paths).catch((error: NodeJS.ErrnoException) => {
+    if (!lock || !['ENOENT', 'ECONNREFUSED'].includes(error.code ?? '')) throw error
+    process.kill(lock.pid, 'SIGTERM')
+    return { peer: null, close: () => {} }
+  })
+  if (!control || !lock) return true
+  await control.peer?.request(RUNTIME_METHODS.shutdown, undefined, { timeoutMs: 5_000 }).catch(() => {})
+  control.close()
+  const gone = () => runningRuntime(paths)?.pid !== lock.pid
+  for (let i = 0; i < 150 && !gone(); i++) await new Promise((resolve) => setTimeout(resolve, 100))
+  return gone()
+}
+
+const ask = process.stdin.isTTY ? async (question: string) => {
+  const prompt = readline.createInterface({ input: process.stdin, output: process.stdout })
+  try { return (await prompt.question(question)).trim() } finally { prompt.close() }
+} : null
+
+const sessionCount = async (paths: InstancePaths) => (await readStatus(paths).catch(() => null))?.sessions ?? null
+
+async function restart(paths: InstancePaths, args: Args): Promise<void> {
+  const service = serviceState(paths)
+  if (service.kind === 'admin') fail(`an administrator runs this service; restart it with: sudo systemctl restart agentkeeperd@${os.userInfo().username}.service`) // i18n-ignore: operator CLI output
+  if (service.kind === 'none') fail(`no service is installed for this profile; "${CLI} up" installs one`) // i18n-ignore: operator CLI output
+  const held = upgradeHold(installRoot())
+  if (held) fail(held, 75)
+  if (runningRuntime(paths)) {
+    if (!await approveStop({ sessions: await sessionCount(paths), yes: args.flags.has('yes'), ask, out: (text) => process.stdout.write(text) })) fail('nothing was changed', 5) // i18n-ignore: operator CLI output
+    if (!await stopRuntime(paths).catch(() => false)) forceRestartService(paths)
+  }
+  process.stdout.write(`running (pid ${await startRuntime(paths)})\n`) // i18n-ignore: operator CLI output
+}
+
 async function upgrade(tarball: string | undefined, args: Args): Promise<void> {
   if (!tarball) fail('upgrade needs the path of an agentkeeperd-*.tar.gz file', 2) // i18n-ignore: operator CLI output
   const rootFlag = args.flags.get('root')
@@ -178,17 +238,13 @@ async function upgrade(tarball: string | undefined, args: Args): Promise<void> {
   for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(signal, () => {})
   process.stdout.on('error', () => {})
   process.stderr.on('error', () => {})
-  const confirm = async (question: string) => {
-    const prompt = readline.createInterface({ input: process.stdin, output: process.stdout })
-    try { return /^y(es)?$/i.test((await prompt.question(`${question} [y/N] `)).trim()) } finally { prompt.close() }
-  }
   try {
     const { from, to } = await upgradeInstall({
       tarball: path.resolve(tarball),
       root,
       yes: args.flags.has('yes'),
       ...(typeof checksum === 'string' ? { sha256: checksum } : {}),
-      ...(process.stdin.isTTY ? { confirm } : {}),
+      ...(ask ? { confirm: async (question: string) => /^y(es)?$/i.test(await ask(`${question} [y/N] `)) } : {}),
       log: (line) => process.stdout.write(`${line}\n`),
     })
     process.stdout.write(`upgraded ${root} from ${from} to ${to}\n`) // i18n-ignore: operator CLI output
@@ -212,8 +268,10 @@ async function main(argv: string[]): Promise<void> {
     return
   }
   if (command === 'upgrade') return upgrade(sub, args)
+  // A relay belongs to no account, and a service user may not even have a home folder.
+  if (command === 'relay' && (sub === 'serve' || sub === 'link')) return relayServerCommand(args, (text) => process.stdout.write(text))
   if (command === 'admin') {
-    if (process.getuid?.() !== 0) fail('admin commands must run as root (sudo agentkeeperd admin ...)', 2) // i18n-ignore: operator CLI output
+    if (process.getuid?.() !== 0) fail(`admin commands must run as root (sudo ${CLI} admin ...)`, 2) // i18n-ignore: operator CLI output
     const linger = args.flags.has('linger')
     if (sub === 'list') {
       const entries = adminList({})
@@ -245,54 +303,59 @@ async function main(argv: string[]): Promise<void> {
         output: process.stdout,
         start: async () => { await startDetached(paths) },
         hold: () => upgradeHold(installRoot()),
-        log: (line) => process.stderr.write(`agentkeeperd: ${line}\n`),
+        log: (line) => process.stderr.write(`${CLI}: ${line}\n`),
       })
       process.exit(code)
     }
     // eslint-disable-next-line no-fallthrough
     case 'status': {
       const status = await readStatus(paths).catch((error: Error) => fail(`runtime at ${paths.socketPath} did not answer: ${error.message}`, 4)) // i18n-ignore: operator CLI output
+      const service = serviceState(paths)
       if (!status) {
-        if (args.flags.has('json')) process.stdout.write(`${JSON.stringify({ running: false, profile: paths.profile, dataDir: paths.dataDir, socketPath: socketWhenStarted(paths) })}\n`)
-        else process.stdout.write(`not running\nprofile:   ${paths.profile}\ndata dir:  ${paths.dataDir}\nsocket:    ${socketWhenStarted(paths)}\n`) // i18n-ignore: operator CLI output
+        if (args.flags.has('json')) process.stdout.write(`${JSON.stringify({ running: false, profile: paths.profile, dataDir: paths.dataDir, socketPath: socketWhenStarted(paths), service })}\n`)
+        else process.stdout.write(`not running\nprofile:   ${paths.profile}\ndata dir:  ${paths.dataDir}\nsocket:    ${socketWhenStarted(paths)}\n${formatService(service)}\n`) // i18n-ignore: operator CLI output
         for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
         process.exit(3)
       }
       const outdated = outdatedProcess(status, installRoot())
-      process.stdout.write(args.flags.has('json') ? `${JSON.stringify({ running: true, ...status, outdated })}\n` : `${formatStatus(status)}\n`)
-      if (outdated) process.stderr.write(`warning: this runtime is older than the installed files: ${outdated}. Restart it with: agentkeeperd stop && agentkeeperd start${paths.profile === 'default' ? '' : ` (with --profile ${paths.profile})`}\n`) // i18n-ignore: operator CLI output
+      const access = await readAccess((channel, ...params) => call(paths, channel, ...params))
+      process.stdout.write(args.flags.has('json')
+        ? `${JSON.stringify({ running: true, ...status, outdated, service, access })}\n`
+        : `${[formatStatus(status), formatService(service, access), ...formatAccess(access)].join('\n')}\n`)
+      if (outdated) process.stderr.write(`warning: this runtime is older than the installed files: ${outdated}. Restart it with: ${service.kind === 'user' ? `${CLI} service restart` : `${CLI} stop && ${CLI} start`}${paths.profile === 'default' ? '' : ` (with --profile ${paths.profile})`}\n`) // i18n-ignore: operator CLI output
       for (const line of describeRepairs(repairHarnessFolders({ dryRun: true }))) process.stderr.write(`${line}\n`)
       return
     }
+    case 'up':
+      return upCommand(args, {
+        profile: paths.profile,
+        ask,
+        out: (text) => process.stdout.write(text),
+        running: () => !!runningRuntime(paths),
+        start: async () => { await startRuntime(paths) },
+        stop: () => stopRuntime(paths),
+        sessions: () => sessionCount(paths),
+        service: () => serviceState(paths),
+        // A unit file would not carry the variable, so the service would run another data folder.
+        canInstall: () => !process.env[DATA_DIR_ENV] && serviceManagerAvailable(),
+        install: () => { installService({ launcher: launcher(), paths }) },
+        linger: () => process.platform !== 'linux' || enableOwnLinger(),
+        call: (channel, ...params) => call(paths, channel, ...params),
+      })
     case 'start': {
-      if (!runningRuntime(paths)) {
-        const held = upgradeHold(installRoot())
-        if (held) fail(held, 75)
-        const child = await startDetached(paths)
-        for (let i = 0; i < 300 && !runningRuntime(paths) && (child?.exitCode ?? null) === null; i++) await new Promise((resolve) => setTimeout(resolve, 100))
-      }
-      const lock = runningRuntime(paths)
-      if (!lock) fail(`the runtime did not start; see ${paths.logFile}`) // i18n-ignore: operator CLI output
-      process.stdout.write(`running (pid ${lock.pid})\n`) // i18n-ignore: operator CLI output
+      process.stdout.write(`running (pid ${await startRuntime(paths)})\n`) // i18n-ignore: operator CLI output
       return
     }
     case 'pair':
       return pairCommand(paths, args, (text) => process.stdout.write(text))
     case 'devices':
       return devicesCommand(paths, args, (text) => process.stdout.write(text))
+    case 'relay':
+      return relayCommand(paths, args, (text) => process.stdout.write(text))
     case 'stop': {
       const lock = runningRuntime(paths)
-      // A runtime whose socket is gone can still be asked to stop with a signal.
-      const control = await openControl(paths).catch((error: NodeJS.ErrnoException) => {
-        if (!lock || !['ENOENT', 'ECONNREFUSED'].includes(error.code ?? '')) throw error
-        process.kill(lock.pid, 'SIGTERM')
-        return { peer: null, close: () => {} }
-      })
-      if (!control || !lock) { process.stdout.write('not running\n'); return } // i18n-ignore: operator CLI output
-      await control.peer?.request(RUNTIME_METHODS.shutdown, undefined, { timeoutMs: 5_000 }).catch(() => {})
-      control.close()
-      for (let i = 0; i < 150 && runningRuntime(paths); i++) await new Promise((resolve) => setTimeout(resolve, 100))
-      process.stdout.write(runningRuntime(paths) ? `runtime (pid ${lock.pid}) is still stopping\n` : 'stopped\n') // i18n-ignore: operator CLI output
+      if (!lock) { process.stdout.write('not running\n'); return } // i18n-ignore: operator CLI output
+      process.stdout.write(await stopRuntime(paths) ? 'stopped\n' : `runtime (pid ${lock.pid}) is still stopping\n`) // i18n-ignore: operator CLI output
       return
     }
     case 'env': {
@@ -319,6 +382,7 @@ async function main(argv: string[]): Promise<void> {
         if (process.platform === 'linux') log('To keep it running after you log out: sudo loginctl enable-linger $USER') // i18n-ignore: operator CLI output
         return
       }
+      if (sub === 'restart') return restart(paths, args)
       if (sub === 'uninstall') { uninstallService({ paths }); log('removed'); return }
       if (sub === 'status') { process.stdout.write(serviceStatus({ paths })); return }
       if (sub === 'print') {

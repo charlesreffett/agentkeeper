@@ -10,10 +10,11 @@ import { useSessionStore } from './sessions'
 vi.mock('../router', () => ({ default: { push: vi.fn() } }))
 vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 vi.mock('@/lib/notificationSound', () => ({ playNotificationSound: vi.fn() }))
-vi.mock('@/voice/player', () => ({ player: {} }))
+vi.mock('@/voice/player', () => ({ player: { stop: vi.fn() } }))
 
 type Listener = (...args: unknown[]) => void
 const listeners = new Map<string, Listener>()
+const start = vi.fn(async () => 'started')
 const drafts = { get: vi.fn(async () => ({ text: '', attachments: [] })), set: vi.fn(async () => {}), clear: vi.fn(async () => {}) }
 const runtime = (id: string): RuntimeInfo => ({ id, label: id, state: 'connected' } as RuntimeInfo)
 
@@ -33,12 +34,23 @@ const defaults = { defaultModel: 'm', defaultEffort: 'medium' as const, defaultU
 beforeEach(() => {
   listeners.clear()
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-  const known: Record<string, object> = { drafts, runtime: { list: async () => [runtime(LOCAL), runtime(SERVER)] } }
+  const known: Record<string, object> = { drafts, sessions: { start }, runtime: { list: async () => [runtime(LOCAL), runtime(SERVER)] } }
   vi.stubGlobal('window', { agentkeeper: new Proxy({}, { get: (_, name: string) => bridge(name, known[name] as Record<string, unknown>) }) })
   setActivePinia(createPinia())
 })
 
 describe('sessions of several machines', () => {
+  it('starts a continuation in the prepared worktree and keeps unrelated drafts separate', async () => {
+    const store = useSessionStore()
+    const options = { ...defaults, runtimeId: SERVER, projectPath: SERVER + '~/work/app' }
+    const preparedWorktree = { path: SERVER + '~/work/app--worktrees/moved', branch: 'moved' }
+    const id = store.createOrFocusDraft({ ...options, forkPrompt: 'previous messages', preparedWorktree })
+    expect(store.createOrFocusDraft(options)).not.toBe(id)
+    await store.promoteDraft(id, 'continue', { roles: [], agencies: [] })
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectPath: options.projectPath, worktreePath: preparedWorktree.path }))
+    expect(store.getSession(id)?.branch).toBe('moved')
+  })
+
   it('keeps two sessions with the same raw id apart', () => {
     const store = useSessionStore()
     const queue = (sessionLocalId: string, text: string) => listeners.get('sessions.onQueue')!({

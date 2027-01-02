@@ -133,6 +133,107 @@ describe('reconnecting', () => {
     await until(() => states.filter((state) => state === 'connected').length === 2)
   })
 
+  describe('moving to another route', () => {
+    async function connected(options: Partial<RuntimeClientOptions> = {}, server: Parameters<typeof startOpenServer>[0] = {}) {
+      const { socketPath, emit, server: running } = await startOpenServer(server)
+      const events: number[] = []
+      const { client, states } = startDialing(socketPath, (socket) => socket, { onEvent: (event) => events.push(event.seq), ...options })
+      await client.start()
+      const dial = async () => {
+        const stream = net.connect(socketPath)
+        await new Promise<void>((resolve) => stream.once('connect', () => resolve()))
+        return { stream, close: () => stream.destroy() }
+      }
+      return { client, states, events, emit, dial, running }
+    }
+
+    it('keeps every event, once, and never reports a lost connection', async () => {
+      let during = () => {}
+      const { client, states, events, emit, dial } = await connected({ validateHello: () => during() })
+      const first = client.generation
+      emit('before')
+      // Between the checks and the subscription, when both connections are open.
+      during = () => { emit('during'); emit('during') }
+      const switching = client.switchTo(await dial())
+      emit('started')
+      expect(await switching).toBe(true)
+      emit('after')
+      await until(() => events.length >= 5)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(events).toEqual([1, 2, 3, 4, 5])
+      expect(client.generation).toBe(first + 1)
+      expect(states).toEqual(['connecting', 'connected'])
+      expect(await client.call('echo', ['still here'])).toEqual(['still here'])
+    })
+
+    it('fills in what a stalled connection never delivered', async () => {
+      const { socketPath, emit } = await startOpenServer()
+      const events: number[] = []
+      let stalled = false
+      const { client } = startDialing(socketPath, (socket) => {
+        const output = new PassThrough()
+        socket.on('data', (chunk) => { if (!stalled) output.write(chunk) })
+        return Duplex.from({ readable: output, writable: socket })
+      }, { onEvent: (event) => events.push(event.seq) })
+      await client.start()
+      emit('delivered')
+      await until(() => events.length === 1)
+      stalled = true
+      emit('missed')
+      emit('missed')
+      const stream = net.connect(socketPath)
+      await new Promise<void>((resolve) => stream.once('connect', () => resolve()))
+      expect(await client.switchTo({ stream, close: () => stream.destroy() })).toBe(true)
+      expect(events).toEqual([1, 2, 3])
+      emit('live')
+      await until(() => events.length === 4)
+    })
+
+    it('stays on the live connection when the new one is not the right runtime', async () => {
+      let checks = 0
+      const { client, states, dial } = await connected({ validateHello: () => { if (++checks > 1) throw new RuntimePermanentError('other runtime', 'identity-changed') } })
+      const dialed = await dial()
+      await expect(client.switchTo(dialed)).rejects.toThrow('other runtime')
+      expect(dialed.stream.destroyed).toBe(true)
+      expect(client.state).toBe('connected')
+      expect(client.generation).toBe(1)
+      expect(states).toEqual(['connecting', 'connected'])
+      expect(await client.call('echo', [1])).toEqual([1])
+    })
+
+    it('stays on the live connection when the new one dies during the check', async () => {
+      const { client, dial } = await connected()
+      const dialed = await dial()
+      dialed.stream.destroy()
+      await expect(client.switchTo(dialed)).rejects.toThrow()
+      expect(await client.call('echo', [1])).toEqual([1])
+    })
+
+    it('does not cut off a request or a held connection', async () => {
+      let answer = (_value: unknown): void => {}
+      const { client, dial } = await connected({}, { call: (method, params) => (method === 'slow' ? new Promise((resolve) => { answer = resolve }) : params) })
+      const slow = client.call('slow')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(await client.switchTo(await dial())).toBe(false)
+      answer('done')
+      expect(await slow).toBe('done')
+      let held = true
+      const release = client.holdWhile(() => held)
+      expect(await client.switchTo(await dial())).toBe(false)
+      held = false
+      expect(await client.switchTo(await dial())).toBe(true)
+      release()
+    })
+    it('reconnects as usual when the new connection drops later', async () => {
+      const { client, states, dial } = await connected()
+      const dialed = await dial()
+      expect(await client.switchTo(dialed)).toBe(true)
+      dialed.stream.destroy()
+      await until(() => client.generation === 3)
+      expect(states).toEqual(['connecting', 'connected', 'disconnected', 'connecting', 'connected'])
+    })
+  })
+
   it('survives a state listener that throws', async () => {
     const { socketPath } = await startOpenServer()
     const { client, states } = startDialing(socketPath, (socket) => { setTimeout(() => socket.destroy(), 50); return socket }, {

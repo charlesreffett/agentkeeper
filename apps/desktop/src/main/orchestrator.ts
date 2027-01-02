@@ -1,4 +1,6 @@
 import type { RemoteOutbound } from '../shared/remote-assignment'
+import { chooseWorker, repositoryId } from './worker-placement'
+import { recentProjectsStore } from './store'
 import { remoteTargets } from './peers'
 import { integrateAssignments } from './integrate-assignments'
 import { shareRevision } from './remote-git'
@@ -1266,9 +1268,21 @@ async function dispatchLinked(
   if (!target || !projectId || !target.projects.some(p => p.id === projectId)) {
     throw new Error('No authorized linked target for this project and permission mode.') // i18n-ignore: MCP result
   }
+  if (request.balance) {
+    const source = recentProjectsStore.list().find(item => item.path === parent.projectPath)
+    const identity = source && repositoryId(source)
+    const matches = target.projects.filter(item => item.repositoryId === identity)
+    if (!identity || matches.length !== 1 || matches[0]?.id !== projectId) {
+      throw new Error('The repository match changed before dispatch.') // i18n-ignore: MCP result
+    }
+  }
   const inbound = inboundAssignment(parent.localId)
   const route = [...(inbound?.route ?? []), target.sourceId]
   const allowDelegation = previous?.dispatch.allowDelegation ?? request.allowDelegation ?? false
+  if (target.policy && ((!target.policy.delegate && allowDelegation) ||
+      (!target.policy.shared && (previous?.dispatch.isolation ?? request.isolation) === 'shared'))) {
+    throw new Error('The destination grant does not allow this isolation or delegation choice.') // i18n-ignore: MCP result
+  }
   if (allowDelegation && route.length >= 2) throw new Error('Delegation depth exceeded.') // i18n-ignore: MCP result
   const harnessId = previous?.dispatch.harnessId ?? request.harnessId ?? parent.harnessId ?? getHarness().id
   const model = previous?.dispatch.model ?? request.model
@@ -1295,6 +1309,7 @@ async function dispatchLinked(
 }
 
 export interface ManagedAssignmentRequest {
+  balance?: boolean
   destination?: { linkId: string; projectId: string }
   allowDelegation?: boolean
   key: string
@@ -1326,6 +1341,11 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
   const parent = registry.getSession(parentId)
   if (!settingsStore.get().sessionOrchestrationEnabled || !parent || !canLead(parentId) || parent.parentSessionId || parent.agencyId || parent.agencyName || !authorized()) throw new Error(t('errors.workflows.executorUnavailable', { step: 'agent' }))
   const parentSession = () => authorized() && registry.getSession(parentId)
+  const auto = assignments.some(item => item.balance)
+  const project = auto && recentProjectsStore.list().find(item => item.path === parent.projectPath)
+  const repository = project ? repositoryId(project) : undefined
+  const candidates = repository ? await eligibleTargets(parent) : []
+  const reserved = new Map<string, number>()
   const results = await Promise.all(assignments.map(async request => {
     const { key, title, assignment, sessionId, harnessId, model, isolation, baseRef } = request
     // Stable across a retry. Scope the dispatch key to its originating chat.
@@ -1336,6 +1356,15 @@ export async function dispatchSessionAssignments(parentId: string, assignments: 
     const previous = sessionId ? listAssignments(parentId).filter(a => a.workerSessionId === sessionId && a.status !== 'not_started')
       .map(a => remoteAssignment(a.id)).find(Boolean) : undefined
     const retry = existing && remoteAssignment(existing.id)
+    if (request.balance) {
+      if (request.sessionId || request.destination || request.isolation !== 'worktree' || request.baseRef) {
+        return { key, status: 'rejected', result: 'Balancing requires a new worktree assignment without a fixed destination or base.' }
+      }
+      const destination = retry ? { linkId: retry.linkId, projectId: retry.dispatch.projectId }
+        : chooseWorker(candidates, reserved, repository, harnessId ?? parent.harnessId ?? getHarness().id, model, request.allowDelegation)
+      if (!destination) return { key, status: 'rejected', result: 'No available worker with a unique matching repository and compatible grant.' }
+      request = { ...request, destination }
+    }
     if (retry && (retry.linkId !== (previous?.linkId ?? request.destination?.linkId) ||
         retry.dispatch.projectId !== (previous?.dispatch.projectId ?? request.destination?.projectId) ||
         retry.dispatch.followUp !== !!previous || (previous && sessionId !== retry.dispatch.workerSessionId))) {
@@ -1495,8 +1524,9 @@ export function createProjectMcp(
     }))
     tools.push(tool(
       'assign_sessions',
-      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. An assignment with status not_started never ran, so sending it again with the same key starts it; any other status returns the existing assignment. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. For a linked worker set destination using delegation_capabilities. With isolation worktree, committed history the target lacks is sent to it, and commits the worker makes come back to this repository without a push. With isolation shared the target clone must already have the same HEAD and no code returns. Set allowDelegation only when explicitly authorizing one further linked hop. Child sessions must not delegate unless explicitly authorized by their assignment.',
+      'Start and run named standalone AgentKeeper chats grouped with the current chat in the Sessions sidebar. Use this by default for useful independent subtasks when session orchestration is enabled, without waiting for an explicit request to open chats. For independent assessments of several areas, create a named assignment for each area and combine their results. Preserve all user constraints in worker prompts, including read-only restrictions. Also use it when the user asks to open standalone chats for delegated work. Give each assignment a unique key and reuse it only to retry the same dispatch. An assignment with status not_started never ran, so sending it again with the same key starts it; any other status returns the existing assignment. Supply sessionId to follow up with a worker you already launched. Use assignment_results to collect the outcomes. Call delegation_capabilities before selecting a harness or model. Use isolation worktree for a separate checkout; it starts at HEAD unless baseRef is supplied, and uncommitted changes are not copied. Shared chats must avoid concurrent writes to the same files. Stop unnecessary work with cancel_assignments. Never launch these chats through the app UI or CLI; if this tool or the requested target is unavailable, report the blocker without silently switching targets. For reviews, include the original brief, prior findings, objections, and acceptance criteria; isolated reviewers need an accessible commit or complete patch including relevant untracked files. For a linked worker set destination using delegation_capabilities. Only when authorized to distribute work across any eligible linked runtime, use balance:true with worktree isolation instead of destination to choose the least busy matching repository. With isolation worktree, committed history the target lacks is sent to it, and commits the worker makes come back to this repository without a push. With isolation shared the target clone must already have the same HEAD and no code returns. Set allowDelegation only when explicitly authorizing one further linked hop. Child sessions must not delegate unless explicitly authorized by their assignment.',
       { assignments: z.array(z.object({
+        balance: z.boolean().optional(),
         destination: z.object({ linkId: z.string().uuid(), projectId: z.string().regex(/^[0-9a-f]{64}$/) }).strict().optional(),
         allowDelegation: z.boolean().optional(),
         key: z.string().trim().min(1).max(100),

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { cloneUrl } from '@shared/repository-identity'
+import ContinueOnDialog from '@/components/session/ContinueOnDialog.vue'
+import { maskCredentials } from '@shared/redact-text'
 import { useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useTerminalSessions } from '@/stores/terminalSessions'
@@ -334,7 +337,7 @@ async function openContext(target: DraftTarget): Promise<void> {
   const from = props.liveId
   const here = stillHere(router)
   try {
-    if (!rootIsDraft.value) {
+    if (!rootIsDraft.value || rootSession.value?.worktreePath) {
       const localId = await openDraft(target)
       if (here()) void router.push(`/sessions/${localId}`)
       return
@@ -847,6 +850,31 @@ async function conversationMessages() {
   return pages.reverse().flat()
 }
 
+const continueOn = ref<InstanceType<typeof ContinueOnDialog> | null>(null)
+/** Copies on other machines, then the machines that would have to clone the project first. */
+const destinations = computed(() => {
+  const project = projectAt(session.value?.projectPath ?? null)
+  if (!project) return []
+  const copies = projectCopies(project, projects.value).filter(({ path }) => path !== project.path)
+  const without = cloneUrl(project) ? runtimes.listed.filter(({ id }) => id !== runtimeOf(project.path) && !copies.some(({ path }) => runtimeOf(path) === id)) : []
+  return [
+    ...copies.map(({ path }) => ({ runtimeId: runtimeOf(path), path: path as string | null })),
+    ...without.map(({ id }) => ({ runtimeId: id, path: null })),
+  ].filter(({ runtimeId }) => usable(runtimeId))
+})
+
+async function previewContinuation(destination: { runtimeId: RuntimeId; path: string | null }) {
+  actionsMenuOpen.value = false
+  const here = stillHere(router)
+  const project = projectAt(session.value?.projectPath ?? null)
+  const cwd = session.value?.worktreePath ?? project?.path
+  if (!project || !cwd) return
+  try {
+    const text = maskCredentials(forkPrompt(await conversationMessages()))
+    if (text && here()) void continueOn.value?.show({ ...destination, project, cwd, text })
+  } catch (error) { toast.error(String(error)) }
+}
+
 async function forkConversation() {
   actionsMenuOpen.value = false
   const s = session.value
@@ -1145,6 +1173,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
 <template>
   <div v-if="session" class="h-full flex overflow-hidden" data-chat>
 
+    <ContinueOnDialog ref="continueOn" />
+
     <!-- ── Center column: Chat ────────────────────────────────────────────── -->
     <div ref="chatColumn" class="flex-1 flex flex-col min-w-0 overflow-hidden">
 
@@ -1236,6 +1266,7 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
                 class="p-1 rounded text-muted-foreground hover:text-foreground transition-colors"
                 :title="t('sessions.live.sessionActions')"
                 :aria-label="t('sessions.live.sessionActions')"
+                data-testid="session-actions"
               >
                 <MoreHorizontal class="size-3.5" />
               </button>
@@ -1269,6 +1300,11 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
                 </button>
                 <button v-if="terminalOwner || canReopen" :disabled="switchingTarget" @click="resumeChat">{{ t('sessions.continuity.chat') }}</button>
                 <button v-if="targetPickerCapabilities.canSwitchHarness" @click="actionsMenuOpen = false; nextTick(() => picker?.show())">{{ t('sessions.live.switchHarness') }}</button>
+                <template v-if="canCopy && !terminalBusy">
+                  <button v-for="destination in destinations" :key="destination.path ?? destination.runtimeId" data-testid="continue-on-runtime" @click="previewContinuation(destination)">
+                    {{ t('sessions.continuity.continueOn', { runtime: runtimes.labelOf(destination.runtimeId) }) }} · {{ destination.path ? displayPath(destination.path) : t('sessions.continuity.notCloned') }}
+                  </button>
+                </template>
                 <button v-if="canCopy && !terminalBusy" @click="forkConversation">{{ t('sessions.continuity.fork') }}</button>
                 <button v-if="!canReopen && !terminalBusy" @click="actionsMenuOpen = false; contextDialog?.show()">{{ t('sessions.live.sessionContext') }}</button>
                 <button v-if="canCopy && !terminalBusy" @click="downloadConversation">{{ t('sessions.continuity.export') }}</button>
@@ -1530,7 +1566,8 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
           <QueuedMessages :session-id="props.liveId" :harness-id="session.harnessId" />
         </template>
         <template v-if="isDraft" #context>
-          <SessionLaunchContext
+          <span v-if="session.worktreePath" class="truncate font-mono text-xs" :title="displayPath(session.worktreePath)">{{ runtimes.labelOf(runtimeId) }} · {{ session.branch }}</span>
+          <SessionLaunchContext v-else
             :project-path="contextPath"
             :projects="launchProjects"
             :runtime-id="contextRuntimeId"

@@ -112,8 +112,8 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `node scripts/keep-awake-e2e.cjs`.
 - Automatic workflow runs — schedules and provider events start reviewed workflow files
   (`main/workflows/automation.ts`, `shared/cron.ts`) in the runtime, with or without a
-  window. Only the owner's desktop turns them on; keep `workflows:configure` out of
-  reach of devices and tokens. See `docs/workflows.md`. After building, run
+  window. Only the account owner's desktop turns them on: local, over SSH, or paired with
+  the `owner` scope. Keep `workflows:configure` out of reach of every other device and of tokens. See `docs/workflows.md`. After building, run
   `node scripts/schedules-e2e.cjs` from `apps/desktop` (takes about two minutes).
 - Remote access — the phone companion and an MCP endpoint for outside agents share
   `main/remote/`: `service.ts` holds the logic, `mobile-server.ts` and
@@ -126,6 +126,14 @@ Roles live at `.agentkeeper/roles/<id>.md` (project) or
   `docs/security/runtime-access.md`. After building, run
   `node scripts/remote-e2e.cjs` and `node scripts/device-e2e.cjs` from
   `apps/desktop` to exercise it against the real app and a headless runtime.
+  A link for another computer (`owner` scope) is served by the runtime server that SSH
+  connections use; `node scripts/computer-link-e2e.cjs` covers it.
+- Self-hosted relay — `agentkeeperd relay serve` (`main/relay/`) passes TLS through to runtimes that dial out
+  to it (`main/remote/relay.ts`). It must never end visitors' TLS, and serves only `/device`: keep bearer tokens
+  and MCP off it. See `docs/runtime/relay.md`. After building, run `node scripts/relay-e2e.cjs` from `apps/desktop`.
+- Delegation map — Settings → Connections draws who can send work to whom. Graph, reach, and layout are pure
+  functions in `renderer/src/lib/runtimeMap.ts`; `useRuntimeLinks` reads and changes saved links. After building,
+  run `node scripts/runtime-map-e2e.cjs` from `apps/desktop` (four real runtimes, no SSH server needed).
 - In-app browser — right-panel tabs (`main/browser-host.ts`), agent `browser_*` tools
   (`main/browser-tools.ts` over CDP), and link rules (`main/links.ts`). Pages are
   hostile: send broadcasts through `appWebContents()`, never `getAllWebContents()`.

@@ -11,7 +11,7 @@ import { MAX_BUNDLE_BYTES } from '../../shared/remote-assignment'
 export const VERSION = 1
 export const operations = ['health', 'discover', 'unlink'] as const
 export const fingerprint = z.string().regex(/^[a-f0-9]{64}$/)
-const project = z.strictObject({ id: fingerprint, name: z.string().max(1024) })
+const project = z.strictObject({ repositoryId: fingerprint.optional(), id: fingerprint, name: z.string().max(1024) })
 const basic = [z.literal('health'), z.literal('discover'), z.literal('unlink')] as const
 export const grant = z.strictObject({
   version: z.literal(VERSION),
@@ -19,6 +19,8 @@ export const grant = z.strictObject({
   source: fingerprint,
   destination: fingerprint,
   projects: z.array(project).max(128),
+  policy: z.strictObject({ access: z.enum(['read', 'edit', 'full']).optional(), shared: z.boolean(), delegate: z.boolean() })
+  .refine(policy => !policy.delegate || !policy.access || policy.access === 'full').optional(),
   operations: z.union([z.tuple(basic), z.tuple([...basic, z.literal('assignment')])]),
 }).refine(value => value.operations.length === operations.length || value.projects.length > 0)
 
@@ -77,6 +79,7 @@ export const reply = z.strictObject({
   response: remoteReply.optional(),
   git: gitReply.optional(),
   capabilities: z.strictObject({
+    activeWorkers: z.number().int().nonnegative().optional(),
     executionEnabled: z.boolean().optional(),
     projects: z.array(project).max(128),
     harnesses: z.array(z.strictObject({ id: z.string(), models: z.array(z.string()) })),
@@ -91,8 +94,8 @@ export class PeerError extends Error {
 }
 
 export function origin(endpoint: string): URL {
-  const url = new URL(endpoint)
-  if (url.protocol !== 'https:' || url.origin !== endpoint.replace(/\/$/, '') ||
+  const url = URL.parse(endpoint)
+  if (!url || url.protocol !== 'https:' || url.origin !== endpoint.replace(/\/$/, '') ||
       !url.port || url.port === '0' || ['0.0.0.0', '[::]'].includes(url.hostname)) {
     throw new Error('Invalid peer HTTPS endpoint') // i18n-ignore: wire protocol
   }

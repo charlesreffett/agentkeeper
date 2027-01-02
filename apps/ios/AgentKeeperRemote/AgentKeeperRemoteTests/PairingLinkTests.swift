@@ -61,6 +61,15 @@ final class PairingLinkTests: XCTestCase {
         ] { assertProblem(.incomplete, fields([name: value])) }
     }
 
+    func testPlainHTTPStaysOffPublicNames() {
+        for allowed in ["https://runtime.example", "http://10.0.0.2:57372", "http://[fe80::1]:57372", "http://laptop.local", "http://laptop"] {
+            XCTAssertTrue(RemoteAddress.isAllowed(URL(string: allowed)!), allowed)
+        }
+        for refused in ["http://runtime.example", "HTTP://runtime.example.", "http://10.0.0.2.example", "http://1.2.3", "ftp://10.0.0.2"] {
+            XCTAssertFalse(RemoteAddress.isAllowed(URL(string: refused)!), refused)
+        }
+    }
+
     func testRepeatedValuesAreRefused() {
         for (name, value) in [("as", "root%40laptop"), ("access", "full"), ("fp", pin), ("code", "akp_x.\(secret)")] {
             assertProblem(.incomplete, fields() + "&\(name)=\(value)")

@@ -1,4 +1,5 @@
 import '../log-capture'
+import { runtimeInstanceId } from './instance-id'
 import { fork } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -142,6 +143,7 @@ async function main(): Promise<void> {
   let stopping: Promise<void> | null = null
   const user = os.userInfo()
   const instance: RuntimeInstanceInfo = {
+    instanceId: runtimeInstanceId(dir),
     owner: user.username,
     uid: user.uid >= 0 ? user.uid : null,
     host: os.hostname(),
@@ -184,10 +186,11 @@ async function main(): Promise<void> {
     onForwardedTraffic: services.noteUse,
     onConnectionsChanged: () => services.notifyDesktopChanged(),
   })
-  services.configureRemoteHost({ owner: instance.owner, host: instance.host, profile: instance.profile, plainHttpAllowed: config.localDesktop })
+  services.configureRemoteHost({ instanceId: instance.instanceId, owner: instance.owner, host: instance.host, profile: instance.profile, plainHttpAllowed: config.localDesktop })
   services.subscribe(services.noteUseOfEvent)
   services.subscribe((event) => { if (!services.INTERNAL_TOPICS.has(event.topic)) server.publish(event) })
   services.installClientPorts(server)
+  services.setOwnerServer((stream, guard) => server.serve(stream, guard))
   await services.startRuntime(config.userData)
   if (activated) await server.listenHandle({ fd: 3 })
   else await server.listen(socketPath)

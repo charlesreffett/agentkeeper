@@ -98,6 +98,9 @@
   "ipc": {
     "projectNameIsRequired": "Se requiere el nombre del proyecto",
     "directoryAlreadyExists": "El directorio ya existe: {projectPath}",
+    "invalidCloneUrl": "Introduce una dirección https:// o SSH de un repositorio.",
+    "cloneStopped": "Git se detuvo sin dar un mensaje. Es posible que la clonación tardara demasiado.",
+    "cloneFailed": "No se pudo clonar el repositorio. {reason}",
     "pluginDeveloperModeIsDisabled": "El modo desarrollador de complementos está desactivado",
     "pluginInstallationCancelled": "Instalación del complemento cancelada",
     "enablePluginDeveloperModeInSettings": "Activar el modo de desarrollador de complementos en Configuración antes de cargar complementos desembalados",
@@ -390,7 +393,16 @@
     "voiceUnavailable": "La voz necesita la aplicación de escritorio AgentKeeper, que no está conectada a este entorno de ejecución.",
     "invalidDevice": "Elige qué puede hacer el dispositivo. El acceso total requiere el permiso de administración.",
     "pairingOff": "Activa el acceso desde el teléfono antes de vincular un dispositivo.",
-    "pairingNeedsTls": "Los dispositivos vinculados necesitan una conexión cifrada. Elige un certificado para el acceso desde el teléfono e inténtalo de nuevo."
+    "pairingNeedsTls": "Los dispositivos vinculados necesitan una conexión cifrada. Elige un certificado para el acceso desde el teléfono e inténtalo de nuevo.",
+    "ownerLink": "Los enlaces para otro equipo solo se pueden crear en el propio equipo del entorno de ejecución o por SSH.",
+    "relayLink": "Este no es un enlace de relay. Copia el enlace completo que mostró el relay.",
+    "relayNeedsCertificate": "El relay necesita el certificado autofirmado. Elígelo en el acceso desde el teléfono y vuelve a vincular tus dispositivos.",
+    "relayCertificate": "Otro equipo respondió en la dirección del relay: su certificado no coincide con el enlace. Si el relay se configuró de nuevo, usa su enlace nuevo.",
+    "relayKey": "El relay ya no acepta este enlace. Pide uno nuevo a quien lo administra.",
+    "relayProtocol": "El relay usa otra versión de AgentKeeper. Actualiza la más antigua.",
+    "relayFull": "El relay ya atiende a todos los entornos de ejecución que permite.",
+    "relayReplaced": "Otra copia de este entorno de ejecución usa el mismo nombre en el relay, por ejemplo una máquina clonada. Solo una puede estar conectada.",
+    "relayUnreachable": "No se puede acceder al relay: {reason}"
   },
   "browser": {
     "noWindow": "El navegador necesita una ventana de AgentKeeper abierta.",
@@ -434,12 +446,17 @@
     "alreadyEnabled": "Las ejecuciones automáticas ya están activadas para este flujo de trabajo"
   },
   "machineLinks": {
-    "self": "Una máquina no puede vincularse a sí misma.",
-    "changed": "La identidad de la máquina cambió. Actualiza y revisa el vínculo de nuevo.",
+    "self": "Elige dos entornos de ejecución distintos.",
+    "changed": "La identidad del entorno de ejecución cambió. Actualiza y revisa los permisos.",
     "offline": "El origen no puede conectarse directamente al destino. Comprueba la dirección HTTPS, actualiza y prueba la conexión.",
-    "incompatible": "Las máquinas usan protocolos de vínculo o credenciales incompatibles.",
-    "duplicate": "Ya hay un vínculo en esta dirección. Actualiza para probarlo o revocarlo.",
-    "pairing": "No se pudo completar la vinculación. Comprueba la dirección HTTPS y el acceso al proyecto."
+    "incompatible": "Los entornos de ejecución usan protocolos o credenciales incompatibles.",
+    "duplicate": "Ya hay acceso en este sentido. Actualiza para probarlo o revocarlo.",
+    "pairing": "No se pudo conceder acceso. Comprueba la dirección HTTPS y el acceso a los proyectos.",
+    "denied": "El destino no tiene permiso para escuchar en este puerto. Elige otro puerto superior a 1024.",
+    "address": "Introduce una dirección HTTPS con puerto de una interfaz de red disponible en el destino.",
+    "configured": "El destino ya escucha en otra dirección. Actualiza para usar su dirección actual.",
+    "projects": "Un proyecto seleccionado ya no está disponible. Actualiza y vuelve a seleccionar los proyectos.",
+    "unfinished": "El destino ya tiene el nuevo acceso, pero no se pudo actualizar el origen. No se puede enviar trabajo nuevo hasta que vuelvas a elegir Cambiar acceso."
   },
   "runtime": {
     "unknown": "Ese entorno de ejecución ya no está conectado a esta aplicación. Vuelve a añadirlo en Ajustes.",
@@ -454,7 +471,7 @@
     "followUp": "Las continuaciones deben conservar el origen, destino, permisos y espacio de trabajo.",
     "route": "Ruta o profundidad de delegación no válida.",
     "project": "Proyecto de destino no disponible.",
-    "permission": "Se requiere acceso total a la cuenta.",
+    "permission": "El motor no puede ejecutar esta tarea con los permisos concedidos.",
     "harness": "Agente o modelo no disponible.",
     "worker": "ID de agente no disponible.",
     "changed": "El agente no está disponible o su configuración cambió.",

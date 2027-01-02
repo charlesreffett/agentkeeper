@@ -47,6 +47,16 @@ export function useRegenerateCertificate(runtimeId: RuntimeId) {
   })
 }
 
+export function useRelay(runtimeId: RuntimeId) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (link: string | null) => window.agentkeeper.remote.setRelay(runtimeId, link),
+    onSuccess: (next) => queryClient.setQueryData(queryKeys.remote.state(runtimeId), next),
+    // The link lets anyone use the relay.
+    gcTime: 0,
+  })
+}
+
 export function useRemoteTokens(runtimeId: RuntimeId) {
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.remote.all(runtimeId) })

@@ -9,7 +9,7 @@ describe('Settings information architecture', () => {
       ['/settings/appearance', 'settings.sections.appearance'],
       ['/settings/plugins', 'settings.sections.plugins'],
       ['/settings/voice', 'settings.sections.voice'],
-      ['/settings/remote', 'settings.sections.remote'],
+      ['/settings/machines', 'settings.sections.connections'],
     ]))
   })
 })

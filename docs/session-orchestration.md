@@ -64,14 +64,14 @@ work may already have run.
 
 ## Cross-machine delegation
 
-New workers run locally unless the lead specifies a destination. To enable
-remote work, [link the runtimes](runtime/running-a-server.md#linked-machines)
+New workers run locally unless the lead specifies a destination or requests balancing. To enable
+remote work, [configure delegation](runtime/running-a-server.md#delegation)
 with execution access and enable Session orchestration on each runtime.
-Existing discovery links stay discovery-only. Remote work requires full
-access. A project selection sets the starting directory and does not sandbox
+Existing discovery grants stay discovery-only. The source lead requires
+full access. The receiving runtime enforces the worker grant independently. A project selection sets the starting directory and does not sandbox
 commands.
 
-1. Call `delegation_capabilities` for local harnesses and linked destinations.
+1. Call `delegation_capabilities` for local harnesses and authorized destinations.
    The destination advertises cached models and verifies availability at launch.
 2. Pass `destination: { linkId, projectId }` to `assign_sessions` using the IDs
    returned by discovery. The destination needs an existing clone of the project.
@@ -86,6 +86,20 @@ commands.
 4. Use the returned session ID for follow-ups. The worker keeps its destination,
    permissions and checkout. After a disconnect, wait for reconciliation. Only
    a confirmed `not_started` permits a retry with the same key.
+
+### Automatic placement
+
+For a new worker, use `balance: true` with `isolation: "worktree"` and omit
+`destination` only when any eligible linked runtime is authorized to receive
+the assignment and committed code. Updated grants advertise a fingerprint of
+the primary Git remote for each allowed project. Older grants require an
+explicit destination. Matching ignores the transport used to clone a repository.
+
+The scheduler skips missing or ambiguous matches and checks the requested
+harness, model and onward delegation permission. It chooses the fewest
+queued or running remote workers, including reservations in this batch.
+When no eligible destination is available, the request is rejected.
+Follow-ups stay with their original worker.
 
 ### Code
 

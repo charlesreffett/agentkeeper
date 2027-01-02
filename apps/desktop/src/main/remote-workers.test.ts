@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   startSession: vi.fn(), sendInput: vi.fn(), interruptSession: vi.fn(), getActiveSession: vi.fn(),
   removeQueued: vi.fn(), listQueued: vi.fn(), getSession: vi.fn(), getAgent: vi.fn(), getAssignment: vi.fn(),
   worktreeHead: vi.fn(), createWorktree: vi.fn(), setWorktreeOwner: vi.fn(), status: vi.fn(),
-  unrestrictedDelegation: vi.fn(), refreshAvailableModels: vi.fn(),
+  permissionModeFor: vi.fn(), unrestrictedDelegation: vi.fn(), refreshAvailableModels: vi.fn(),
   knownCommits: vi.fn(), bundleCommits: vi.fn(), readChunk: vi.fn(), releaseIncoming: vi.fn(),
 }))
 vi.mock('./runtime/environment', () => ({ runtimePaths: () => ({ userData: mocks.userData }) }))
@@ -20,7 +20,7 @@ vi.mock('./session-assignments', () => mocks)
 vi.mock('./worktrees', () => mocks)
 vi.mock('./git-bundles', () => mocks)
 vi.mock('./models', () => mocks)
-vi.mock('./permission-modes', () => ({ ...mocks, permissionModeFor: async () => 'full' }))
+vi.mock('./permission-modes', () => mocks)
 vi.mock('./settings', () => ({ settingsStore: { get: () => ({ sessionOrchestrationEnabled: mocks.enabled }) } }))
 vi.mock('./store', () => ({ recentProjectsStore: { list: () => [{ path: '/repo' }] } }))
 vi.mock('node:child_process', () => ({
@@ -64,6 +64,7 @@ beforeEach(async () => {
   mocks.worktreeHead.mockResolvedValue(dispatch.revision)
   mocks.knownCommits.mockImplementation(async (_repo: string, commits: string[]) => commits)
   mocks.bundleCommits.mockResolvedValue(code)
+  mocks.permissionModeFor.mockResolvedValue('full')
   mocks.unrestrictedDelegation.mockResolvedValue(true)
   mocks.refreshAvailableModels.mockResolvedValue({ status: 'ready', harnessId: 'codex', models: [{ value: 'example' }] })
   await restart()
@@ -280,4 +281,22 @@ it('does not launch when the requested commit never arrived', async () => {
   mocks.knownCommits.mockResolvedValue([])
   expect((await run({ isolation: 'worktree' })).status).toBe('not_started')
   expect(mocks.createWorktree).not.toHaveBeenCalled()
+})
+
+it.each([['read', 'read-only'], ['edit', 'workspace-write']] as const)('enforces the receiver’s %s grant even if the sender requests full access', async (access, mode) => {
+  const { accessCeiling } = await import('./access-ceiling')
+  mocks.permissionModeFor.mockResolvedValue(mode)
+  let ceiling
+  mocks.startSession.mockImplementation(() => { ceiling = accessCeiling() })
+  const result = await workers.handleRemoteRequest({ ...context, access }, { kind: 'dispatch', dispatch })
+  expect(result.status).toBe('queued')
+  expect(mocks.startSession).toHaveBeenCalledWith(expect.objectContaining({ permissionMode: mode }), expect.anything())
+  expect(ceiling).toBe(access)
+  expect(accessCeiling()).toBeNull()
+})
+
+it('refuses a harness fallback to full access under a limited grant', async () => {
+  const result = await workers.handleRemoteRequest({ ...context, access: 'read' }, { kind: 'dispatch', dispatch })
+  expect(result.status).toBe('not_started')
+  expect(mocks.startSession).not.toHaveBeenCalled()
 })

@@ -1,7 +1,8 @@
 import type { DesktopLifetimeResult, LoggedEvent, RuntimeClient, RuntimeWork } from '@agentkeeper/runtime'
-import type { RuntimeInfo, RuntimeInfoState, SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
+import type { ConnectionProblem, RuntimeInfo, RuntimeInfoState, SavedRuntimeConnection, SshConnectionInput } from '../shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, type RuntimeId } from '../shared/runtime-identity'
-import type { HostStatus, RuntimeSnapshot, RuntimeStatus } from '../shared/runtime-protocol'
+import { PEER_REQUEST_METHOD, type HostStatus, type RuntimeSnapshot, type RuntimeStatus } from '../shared/runtime-protocol'
+import { isRuntimeInstanceId } from './runtime/instance-id'
 import { callSupported, outdatedRuntime } from './runtime-compatibility'
 import { setRuntimeTransport } from './runtime-link'
 import type { RuntimeDirectory } from './runtime-router'
@@ -11,9 +12,13 @@ import { normalizeSshConnection, runtimeIdFor } from './settings-normalize'
 export interface RuntimeHost {
   readonly client: Pick<RuntimeClient, 'state' | 'server' | 'supports' | 'call' | 'updateClient' | 'wake'>
   /** Set by hosts that retry in the background. */
+  readonly activeTarget?: string
   readonly error?: string | null
+  readonly problems?: ConnectionProblem[]
   /** Resolves once connected; a host that retries in the background may resolve earlier and reports the rest through onStatus. */
   start(): Promise<unknown>
+  /** Replaces `client.wake()` for hosts with more to do after sleep. */
+  wake?(): void
   /** Tries again now, also after a failure that stopped the retries. */
   retry(): void
   stop(): Promise<void>
@@ -126,11 +131,12 @@ export class RuntimeConnections implements RuntimeDirectory {
     return [...this.entries.values()].filter((entry) => entry.state === 'connected').map((entry) => entry.id)
   }
 
-  add(input: SshConnectionInput): RuntimeInfo {
+  add(input: SshConnectionInput, instanceId?: string): RuntimeInfo {
     const connection = this.validate(input)
+    if (!instanceId && (connection.alternateTargets || connection.target.startsWith('https://'))) throw new Error(this.options.text.invalidTarget())
     this.assertNotSaved(connection)
     const id = runtimeIdFor(connection, new Set(this.entries.keys()))
-    const entry = this.newEntry(id, { id, ...connection, enabled: true })
+    const entry = this.newEntry(id, { id, ...connection, ...(instanceId ? { instanceId } : {}), enabled: true })
     this.entries.set(id, entry)
     this.save()
     void this.open(entry)
@@ -159,9 +165,11 @@ export class RuntimeConnections implements RuntimeDirectory {
 
   private async replace(entry: Entry, connection: SshConnectionInput): Promise<RuntimeInfo> {
     const previous = entry.connection!
-    const moved = previous.target !== connection.target || previous.profile !== connection.profile
+    if ((connection.alternateTargets || connection.target.startsWith('https://')) && !previous.instanceId) throw new Error(this.options.text.invalidTarget())
+    const moved = previous.managedInstall !== connection.managedInstall || JSON.stringify(previous.alternateTargets) !== JSON.stringify(connection.alternateTargets)
+      || previous.target !== connection.target || previous.profile !== connection.profile
       || previous.remoteCommand !== connection.remoteCommand || previous.environment?.identity !== connection.environment?.identity
-    entry.connection = { id: entry.id, ...connection, enabled: previous.enabled, ...(previous.paused ? { paused: previous.paused } : {}) }
+    entry.connection = { id: entry.id, ...connection, ...(previous.instanceId ? { instanceId: previous.instanceId } : {}), enabled: previous.enabled, ...(previous.paused ? { paused: previous.paused } : {}) }
     this.save()
     if (moved) {
       await this.close(entry)
@@ -215,7 +223,7 @@ export class RuntimeConnections implements RuntimeDirectory {
 
   /** Sleep freezes backoff timers and can leave a dead connection that looks open. */
   wake(): void {
-    for (const { host } of this.entries.values()) host?.client.wake()
+    for (const { host } of this.entries.values()) host?.wake ? host.wake() : host?.client.wake()
   }
 
   /** Drops connections whose saved entry is gone, after settings were reset. */
@@ -263,10 +271,12 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private assertNotSaved(connection: SshConnectionInput, except?: RuntimeId): void {
+    const targets = new Set([connection.target, ...connection.alternateTargets ?? []])
     const same = [...this.entries.values()].find(({ id, connection: other }) =>
       id !== except && other && (connection.environment || other.environment
         ? sameEnvironment(other, connection)
-        : other.target === connection.target && other.profile === connection.profile))
+        : (other.profile ?? 'default') === (connection.profile ?? 'default')
+          && [other.target, ...other.alternateTargets ?? []].some(target => targets.has(target))))
     if (same) throw new Error(this.options.text.duplicate(this.label(same)))
   }
 
@@ -334,11 +344,17 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private connected(entry: Entry): void {
-    if (entry.state === 'connected') return
+    if (entry.state === 'connected') {
+      // The host moved to another route without losing the connection.
+      if (entry.lostEvents) this.options.onStatus({ runtimeId: entry.id, state: 'resynced' })
+      entry.lostEvents = false
+      this.changed()
+      return
+    }
     const server = entry.host?.client.server
     if (server?.instance) {
-      const { owner, host, profile, dataDir } = server.instance
-      entry.hello = { owner, host, profile, dataDir, version: server.version, pid: server.pid, protocol: server.protocol }
+      const { owner, host, profile, dataDir, instanceId } = server.instance
+      entry.hello = { ...(isRuntimeInstanceId(instanceId) ? { instanceId } : {}), owner, host, profile, dataDir, version: server.version, pid: server.pid, protocol: server.protocol }
     }
     const twin = this.twinOf(entry)
     if (twin) {
@@ -346,6 +362,10 @@ export class RuntimeConnections implements RuntimeDirectory {
       const message = this.options.text.duplicate(this.label(twin))
       void this.close(entry).then(() => this.setState(entry, 'failed', message))
       return
+    }
+    if (entry.connection && !entry.connection.instanceId && entry.hello?.instanceId) {
+      entry.connection = { ...entry.connection, instanceId: entry.hello.instanceId }
+      this.save()
     }
     this.setState(entry, 'connected')
     this.options.onConnected(entry.id)
@@ -356,8 +376,13 @@ export class RuntimeConnections implements RuntimeDirectory {
   private twinOf(entry: Entry): Entry | undefined {
     const mine = entry.hello
     if (!mine || !entry.connection) return undefined
-    return [...this.entries.values()].find((other) => other !== entry && other.state === 'connected' && other.hello
-      && other.hello.host === mine.host && other.hello.owner === mine.owner && other.hello.dataDir === mine.dataDir && other.hello.pid === mine.pid)
+    return [...this.entries.values()].find((other) => {
+      if (other === entry) return false
+      const id = other.connection?.instanceId ?? other.hello?.instanceId
+      if (mine.instanceId && id) return id === mine.instanceId && (!!other.connection?.instanceId || other.state === 'connected')
+      return other.state === 'connected' && other.hello?.host === mine.host && other.hello.owner === mine.owner
+        && other.hello.dataDir === mine.dataDir && other.hello.pid === mine.pid
+    })
   }
 
   private setState(entry: Entry, state: RuntimeInfoState, error?: string, failure?: RuntimeInfo['failure']): void {
@@ -380,15 +405,20 @@ export class RuntimeConnections implements RuntimeDirectory {
   }
 
   private describe(entry: Entry): RuntimeInfo {
-    const outdated = entry.state === 'connected' && entry.host ? outdatedRuntime(entry.host.client, this.options.appVersion) : undefined
+    // An admin link's method list is short on purpose, not for lack of an update.
+    const limited = entry.state === 'connected' && !!entry.host?.activeTarget?.startsWith('https://') && !entry.host.client.supports(PEER_REQUEST_METHOD)
+    const outdated = !limited && entry.state === 'connected' && entry.host ? outdatedRuntime(entry.host.client, this.options.appVersion) : undefined
     return {
       id: entry.id,
-      kind: entry.connection ? 'ssh' : 'local',
+      kind: !entry.connection ? 'local' : (entry.host?.activeTarget ?? entry.connection.target).startsWith('https://') ? 'https' : 'ssh',
       label: this.label(entry),
       state: entry.state,
       ...(entry.error ? { error: entry.error } : {}),
       ...(entry.failure ? { failure: entry.failure } : {}),
+      ...(entry.host?.problems?.length ? { problems: entry.host.problems } : {}),
       ...(outdated ? { outdated } : {}),
+      ...(limited ? { limited } : {}),
+      ...(entry.state === 'connected' && entry.host?.activeTarget ? { activeTarget: entry.host.activeTarget } : {}),
       ...(entry.connection ? { connection: entry.connection } : {}),
       ...(entry.hello ? { runtime: entry.hello } : {}),
       ...(entry.host?.background ? { background: { ...entry.host.background } } : {}),

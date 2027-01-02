@@ -71,8 +71,10 @@ approved content also ends the pause, and a `runOnce` schedule then makes up one
 missed run. Turning automatic runs off forgets their progress and leaves existing
 runs alone; **Cancel** stops those.
 
-- Only a desktop connected as the owner can turn automatic runs on. Paired phones,
-  including those with full access, and MCP tokens cannot.
+- Only the account owner's desktop can turn automatic runs on: on the runtime's own
+  computer, over SSH, or paired with a link for [another
+  computer](remote-access.md#connect-another-computer). Paired phones, including those
+  with full access, and MCP tokens cannot.
 - Agent steps run under the session that turned them on, which must be one you
   started yourself. They keep its harness, permissions, and workspace, and fail
   visibly once it is deleted.

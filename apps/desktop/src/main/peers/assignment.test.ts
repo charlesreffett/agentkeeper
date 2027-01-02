@@ -9,7 +9,7 @@ import { certificateFingerprint } from '../remote/certificate'
 import { PeerEngine } from './engine'
 import * as transport from './transport'
 
-const project = { id: 'a'.repeat(64), name: 'allowed' }
+const project = { id: 'a'.repeat(64), name: 'allowed', repositoryId: 'c'.repeat(64) }
 const privateProject = { id: 'b'.repeat(64), name: 'private' }
 const harnesses = [{ id: 'stub', models: ['cached'] }]
 const ids = { id: randomUUID(), workerSessionId: randomUUID() }
@@ -41,7 +41,7 @@ async function setup() {
   const open = (owner: string) => PeerEngine.open({
     dir: path.join(dir, owner), host: { owner, host: 'machine', profile: 'default' },
     suggestedEndpoint: 'https://example.com:4433', projects: () => policy.projects,
-    harnesses: async () => harnesses, executionEnabled: () => policy.enabled, handleRemote, handleGit,
+    activeWorkers: async () => 2, harnesses: async () => harnesses, executionEnabled: () => policy.enabled, handleRemote, handleGit,
   })
   const a = await open('source')
   const b = await open('destination')
@@ -93,7 +93,7 @@ it('discovers only active scoped targets and binds each operation to its authent
   const { a, b, pair, handleRemote, source, destination, policy, dispatch } = await setup()
   const linkId = await pair()
   expect(await b.remoteTargets()).toEqual([])
-  expect(await a.remoteTargets()).toEqual([{ linkId, peer: destination, sourceId: source.peerId, projects: [project], harnesses }])
+  expect(await a.remoteTargets()).toEqual([{ linkId, peer: destination, sourceId: source.peerId, projects: [{ id: project.id, name: project.name }], harnesses }])
   expect(await a.exchangeRemote(linkId, { kind: 'dispatch', dispatch })).toEqual(reply)
   expect(handleRemote.mock.calls[0]?.[0]).toMatchObject({ linkId, source, destination, projects: [project] })
   for (const kind of ['status', 'cancel', 'ack'] as const) {
@@ -146,4 +146,61 @@ it('moves commits only with an execution grant, inside its project scope', async
   await b.request({ kind: 'revoke', linkId })
   await expect(a.exchangeGit(linkId, offer)).rejects.toThrow(/revoked/)
   expect(handleGit).toHaveBeenCalledTimes(1)
+})
+
+it('enforces worktree and onward delegation restrictions on the receiving runtime', async () => {
+  const { a, b, source, destination, dispatch, handleRemote } = await setup()
+  const policy = { shared: false, delegate: false }
+  const { invitation } = await b.request({ kind: 'invite', source, destinationId: destination.peerId,
+    endpoint: 'https://example.com:4433', projectIds: [project.id], execution: true, policy })
+  const accept = { kind: 'accept', sourceId: source.peerId, destination, invitation: invitation!, execution: true } as const
+  await expect(a.request(accept)).rejects.toThrow()
+  const id = (await a.request({ ...accept, policy })).state.links[0]!.id
+  expect(await a.remoteTargets()).toMatchObject([{ activeWorkers: 2, projects: [project] }])
+  await expect(a.exchangeRemote(id, { kind: 'dispatch', dispatch })).rejects.toThrow()
+  dispatch.isolation = 'worktree'
+  await expect(a.exchangeRemote(id, { kind: 'dispatch', dispatch: { ...dispatch, allowDelegation: true } })).rejects.toThrow()
+  expect(handleRemote).not.toHaveBeenCalled()
+  await a.exchangeRemote(id, { kind: 'dispatch', dispatch })
+  expect(handleRemote).toHaveBeenCalledOnce()
+})
+
+it('expires idle grants even when background discovery succeeds', async () => {
+  const { a, b, pair } = await setup()
+  const time = Date.now()
+  await pair()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(time + 29 * 86400000)
+  await a.remoteTargets()
+  clock.mockReturnValue(time + 31 * 86400000)
+  for (const peer of [a, b]) expect((await peer.request({ kind: 'list' })).state.links[0]?.status).toBe('revoked')
+})
+
+it('changes a grant in place, refuses work in flight under the old one, and keeps the link', async () => {
+  const { a, b, pair, handleRemote, dispatch } = await setup()
+  const linkId = await pair()
+  const status = { kind: 'status', ...ids } as const
+  const terms = { kind: 'update', linkId, projects: [project], policy: { access: 'read', shared: false, delegate: false } } as const
+  const change = { ...terms, projects: [...terms.projects] }
+
+  handleRemote.mockImplementationOnce(async context => {
+    expect(context.authorized()).toBe(true)
+    await b.request(change)
+    expect(context.authorized()).toBe(false)
+    return reply
+  })
+  await expect(a.exchangeRemote(linkId, status)).rejects.toThrow()
+  // Until the source holds the same terms, nothing gets through.
+  await expect(a.exchangeRemote(linkId, status)).rejects.toThrow()
+
+  expect((await a.request(change)).state.links).toMatchObject([{ id: linkId, policy: terms.policy }])
+  expect(await a.exchangeRemote(linkId, status)).toEqual(reply)
+  expect(handleRemote.mock.lastCall?.[0]).toMatchObject({ linkId, access: 'read' })
+  await expect(a.exchangeRemote(linkId, { kind: 'dispatch', dispatch })).rejects.toThrow()
+  expect((await a.request({ kind: 'test', linkId })).state.links[0]?.status).toBe('online')
+
+  await expect(b.request({ ...change, projects: [{ id: 'f'.repeat(64), name: 'Unknown' }] })).rejects.toThrow()
+  await expect(b.request({ ...change, projects: [] })).rejects.toThrow()
+  await expect(b.request({ ...change, policy: { ...terms.policy, delegate: true } })).rejects.toThrow()
+  await b.request({ kind: 'revoke', linkId })
+  await expect(b.request(change)).rejects.toThrow()
 })

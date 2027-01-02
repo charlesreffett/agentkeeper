@@ -94,6 +94,7 @@ import {
   type StartAgencyParams,
   type StartSessionParams,
   type WorktreeRequest,
+  type CloneProjectParams,
   type CreateProjectParams,
   type RecentProject,
   type WorkItemCreateParams,
@@ -237,6 +238,7 @@ const api: AgentKeeperApi = {
     checkFolder: (folder: string) => invoke(IPC_CHANNELS.projectsCheckFolder, folder) as Promise<ProjectFolderCheck>,
     create: (params: CreateProjectParams) =>
       invoke(IPC_CHANNELS.projectsCreate, params) as Promise<RecentProject>,
+    clone: (params: CloneProjectParams) => invoke(IPC_CHANNELS.projectsClone, params) as Promise<RecentProject>,
     getPinnedBranches: (projectPath: string) =>
       invoke(IPC_CHANNELS.projectsGetPinnedBranches, projectPath) as Promise<string[]>,
     setPinnedBranches: (projectPath: string, branches: string[]) =>
@@ -350,6 +352,10 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.sessionsCancelPrediction, agentLocalId) as Promise<void>,
   },
   worktrees: {
+    history: (cwd) => invoke(IPC_CHANNELS.worktreesHistory, cwd) as Promise<never>,
+    commonBase: (cwd, history) => invoke(IPC_CHANNELS.worktreesCommonBase, cwd, history) as Promise<never>,
+    exportWorkspace: (cwd, base) => invoke(IPC_CHANNELS.worktreesExportWorkspace, cwd, base) as Promise<never>,
+    restoreWorkspace: (cwd, transfer) => invoke(IPC_CHANNELS.worktreesRestoreWorkspace, cwd, transfer) as Promise<never>,
     list: (projectPath: string) =>
       invoke(IPC_CHANNELS.worktreesList, projectPath) as Promise<never>,
     create: (projectPath: string, options: WorktreeRequest) =>
@@ -855,6 +861,7 @@ const api: AgentKeeperApi = {
     getState: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteGetState, runtimeId) as Promise<RemoteAccessState>,
     configure: (runtimeId: RuntimeId, client: RemoteClient, settings: RemoteEndpointSettings) =>
       invoke(IPC_CHANNELS.remoteConfigure, runtimeId, client, settings) as Promise<RemoteAccessState>,
+    setRelay: (runtimeId: RuntimeId, link: string | null) => invoke(IPC_CHANNELS.remoteSetRelay, runtimeId, link) as Promise<RemoteAccessState>,
     regenerateCertificate: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteRegenerateCertificate, runtimeId) as Promise<RemoteAccessState>,
     listTokens: (runtimeId: RuntimeId) => invoke(IPC_CHANNELS.remoteListTokens, runtimeId) as Promise<RemoteToken[]>,
     issueToken: (runtimeId: RuntimeId, input: IssueRemoteTokenInput) => invoke(IPC_CHANNELS.remoteIssueToken, runtimeId, input) as Promise<IssuedRemoteToken>,

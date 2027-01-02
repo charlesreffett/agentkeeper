@@ -12,7 +12,8 @@ function onKeyDown(e: KeyboardEvent) {
   // Reka popovers/menus dismiss on Escape from a window listener that runs
   // after this one and never preventDefaults, so defer to any open reka layer.
   if (e.key !== 'Escape' || !open.value || e.defaultPrevented) return
-  if (document.querySelector('[data-dismissable-layer]')) return
+  // A closed layer can stay in the page while its exit animation waits to run.
+  if (document.querySelector('[data-dismissable-layer]:not([data-state="closed"])')) return
   close()
 }
 

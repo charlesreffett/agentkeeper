@@ -14,6 +14,11 @@ describe('agentkeeperd pair', () => {
     expect(() => pairingInput(flags({ scopes: true }))).toThrow('--scopes')
   })
 
+  it('gives another computer everything, with nothing left to choose', () => {
+    expect(pairingInput(flags({ computer: true, enable: true }))).toEqual({ scopes: ['owner'], maxAccess: 'full', enable: true })
+    expect(() => pairingInput(flags({ computer: true, access: 'read' }))).toThrow('--computer')
+  })
+
   it('prints device names without control characters', () => {
     const device = { id: 'd1', name: 'a\u001b[2Jb', scopes: ['read' as const], maxAccess: 'read' as const, pairedBy: null, createdAt: 1, lastUsedAt: null, connected: true }
     expect(formatDevices([device])).not.toContain('\u001b')

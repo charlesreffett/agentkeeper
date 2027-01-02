@@ -2,7 +2,7 @@
 
 `agentkeeperd` is the AgentKeeper runtime without the desktop window. It owns
 sessions, harnesses, approvals, worktrees, and the database. The desktop app
-connects to it over SSH and works the same way it does with a local runtime.
+connects to it over SSH or a paired HTTPS route.
 
 ## The model
 
@@ -77,6 +77,7 @@ node scripts/runtime/package-server.mjs --arch x64     # or arm64
 sudo mkdir -p /opt/agentkeeper
 sudo tar -xzf agentkeeperd-<version>-linux-x64.tar.gz -C /opt/agentkeeper --strip-components=1
 sudo ln -sf /opt/agentkeeper/bin/agentkeeperd /usr/local/bin/agentkeeperd
+command -v ak || sudo ln -s /opt/agentkeeper/bin/ak /usr/local/bin/ak
 agentkeeperd version
 # agentkeeperd <version> (protocol 2)
 ```
@@ -96,44 +97,72 @@ that non-interactive SSH sessions read (for example `~/.bashrc` before its
 enter the full path as **agentkeeperd command on the server** in the
 desktop's connection settings.
 
+### The short name
+
+`ak` is the same program as `agentkeeperd`, and this guide uses it for commands you type.
+The install above adds it only if no other program on the server has that name. If `ak`
+is missing or is something else, use `agentkeeperd` instead: every command works under
+both names. An install from before `ak` existed gets `bin/ak` when you upgrade it, but a
+system-wide one still needs the `ln` line above. Services, logs, and SSH connections
+always use `agentkeeperd`.
+
 ## First run
 
 ```sh
-agentkeeperd status
-# not running                      ← exit code 3
-# profile:   default
-# data dir:  /home/alice/.local/share/agentkeeper
-# socket:    /home/alice/.local/share/agentkeeper/runtime/agentkeeperd.sock
-
-agentkeeperd run                   # foreground; Ctrl-C stops it
+ak up
 ```
 
-From another shell:
+`up` installs the [service](#running-it-as-a-service), starts the runtime, and asks two
+questions: whether devices on the local network may connect, and whether to use
+[a relay](relay.md) for other networks. SSH works whatever you answer. Run it again at any
+time to change the answers; pressing Enter keeps what is set.
+
+In a script, pass the answers as options. What you leave out stays as it is:
 
 ```sh
-agentkeeperd status
+ak up --lan                     # or --no-lan
+ak up --relay 'agentkeeper://relay?…'   # or --no-relay
+ak up --yes                     # service only; opens nothing
+```
+
+`up` pairs nothing. When it is done, run `ak pair` for a phone or `ak pair
+--computer` for another computer. The port stays closed until then.
+
+If a runtime with open sessions is already running without the service, `up` asks before it
+restarts it. Without a terminal it needs `--yes` for that. On Linux it also tries to keep the service
+running after you log out, and prints the `sudo` command if that needs an administrator.
+It installs no service where the desktop app runs the runtime, where an administrator
+does, where the account has no service manager (as in most containers), or where
+`AGENTKEEPER_DATA_DIR` is set.
+
+```sh
+ak status
 # owner:     alice (uid 1001)
 # host:      box
 # profile:   default
 # data dir:  /home/alice/.local/share/agentkeeper
-# socket:    /home/alice/.local/share/agentkeeper/runtime/agentkeeperd.sock
+# socket:    /run/user/1001/agentkeeper/default.sock
 # pid:       4242
 # version:   <version>
 # protocol:  2
 # started:   2026-12-24T10:00:00.000Z
 # event seq: 0
+# sessions:  0 open, 0 working
 # clients:   none
-agentkeeperd stop
+# service:   installed, starts at boot
+# network:   on, port 57372 opens when you pair a device
+# relay:     none
+# devices:   0 paired, 0 connected
 ```
 
-`agentkeeperd start` starts it in the background, through its service if one is
-installed. Usually you never start it by hand. When `connect --stdio` finds no runtime,
-it starts one in the background (through the service if one is installed),
-and the runtime logs to `<data>/runtime/agentkeeperd.log`.
+You can also do without a service. `ak run` stays in the foreground until Ctrl-C,
+`ak start` runs it in the background, and `ak stop` stops it. When
+`connect --stdio` finds no runtime, it starts one in the background (through the
+service if one is installed), and the runtime logs to `<data>/runtime/agentkeeperd.log`.
 
 ## Connecting the desktop
 
-Open **Settings → General → Machines**, choose **Add server**, and fill in:
+Open **Settings → Connections**, choose **Add Runtime**, and fill in:
 
 - **SSH destination**: `alice@box`, an alias from `~/.ssh/config`, or `ssh://alice@box:2200`.
 - **Name** (optional): what the app calls this machine. The default is
@@ -149,39 +178,169 @@ switch next to a server turns its connection off without forgetting it.
 Removing a server only removes it from this desktop: its sessions, projects,
 and running agents stay on the server.
 
-### Linked Machines
+### HTTPS and SSH routes
 
-A link lets one runtime check another runtime's availability and discover
-harnesses, model IDs, and selected project names. Links start with discovery access only. Granting execution
-lets the source run workers as the destination OS account. Commits for
-those workers [travel over the link](../session-orchestration.md#code). Your desktop can still connect to servers without linking
-them to each other.
+To connect without SSH, create a link on the destination and paste all of it into
+**Add Runtime → Remote link**:
 
-1. Connect to both runtimes as owner. Open **Settings → General → Machines**
-   and choose the **Source** under **Linked Machines**.
-2. Choose **Link machine** and select the destination. Check the account and
-   profile. The destination must be able to listen on the displayed HTTPS
-   address and the source must be able to reach it directly. Use a reachable
-   private interface and a free port (default 48736). Give each listening
-   profile on the same address its own port.
-3. Select the destination projects to disclose. Leaving all unchecked shares
-   no projects. Harness and model discovery still works. Enable the reverse
-   direction only if the destination should also contact the source.
-   For [remote assignments](../session-orchestration.md#cross-machine-delegation),
-   enable Session orchestration on both runtimes and select at least one project.
-   Check **Allow remote assignments** only for a source you trust with full
-   account access. Each direction requires a separate grant. Revoke and recreate
-   a discovery link to change its permissions.
-4. Confirm the addresses and choose **Link machine**. Use **Test connection**
-   on an outbound link to update its status. Last contact reflects the last
-   successful request. Discovery only reports models already cached by the destination runtime. It never launches a provider.
+- On a server, run `ak pair --computer --enable`.
+- In the desktop app, open **Settings → Connections → This computer → Sharing &
+  access** and create a link under **Another computer**.
+
+The form shows the account, the addresses, and what the link allows before you add
+it. A link works once, within five minutes, and contains a secret, so do not share
+or save it. The desktop stores its key encrypted with the OS keychain.
+
+The connection can do what an SSH connection can, including delegation setup, port
+forwarding, plugins, and turning on [automatic workflow
+runs](../workflows.md#automatic-runs). [What this grants](../security/runtime-access.md#another-computer)
+explains the risk. Removing a runtime deletes its local key. Revoke the computer on
+the destination under **Sharing & access** to end its access there.
+
+Links made for a phone, including `--scopes admin`, still connect, but without
+delegation setup, port forwarding, plugins, or turning on automatic workflow runs. A desktop paired before this version
+has the same limits. Edit the runtime and paste a computer link to lift them.
+
+If the two computers cannot reach each other directly, [run a relay](relay.md).
+
+To add HTTPS routes to a saved SSH runtime, edit it and paste a fresh link.
+To prefer HTTPS, move a paired address to the primary field and put the SSH
+alias under backup routes. The runtime ID must match across all routes.
+
+For Linux SSH targets, opt into automatic installation to download the
+desktop's matching release and checksum via curl on the host. This requires
+access to the GitHub release, sha256sum and tar. Each version has a separate
+per-user directory. A new version takes effect on the next daemon start.
+Existing system installs and running sessions are left alone.
+
+### Backup routes
+
+Once the desktop has connected to a daemon that reports a persistent runtime
+ID, edit the runtime and enter **Backup routes**, one per line. For
+example, use an SSH alias for the LAN as the primary target and a VPN alias
+as the backup. Both must reach the same runtime profile using the same
+remote command. The desktop keeps one entry for your sessions and projects.
+Older daemons can still connect using a single target.
+
+After a connection drops, retries start with the primary target and cycle
+through the backups on temporary failures. SSH still authenticates each
+connection. A route that refuses the login, has an untrusted key, or finds no
+`agentkeeperd` is skipped while the others are tried. Retries stop once every route
+refused, or when one reaches a missing or different previously saved runtime ID. Check
+the address and profile before retrying.
+
+While it uses a backup, the desktop looks for a better route: after a minute,
+then less often, down to every 16 minutes, and shortly after the computer wakes.
+It opens the better route and checks the runtime ID before leaving the backup, so
+sessions see no interruption. It waits while a request is running or a page is
+using a forwarded port. An open preview with a live connection therefore keeps
+the backup in use until you close it. A better route that refuses your login or
+reaches another runtime is not tried again until the connection drops or the
+computer wakes.
+
+The daemon stores its ID in `runtime/instance-id` inside the profile data
+directory. Preserve it when moving the profile. When cloning a stopped
+profile to make an independent runtime, omit that file from the copy so
+the new runtime generates its own ID on first start.
+
+### Starting or continuing a chat elsewhere
+
+Enable balancing under **Settings → Connections** to start new project chats
+on the connected copy with the fewest starting or running chats. This is a
+desktop preference. A tie favors the usual runtime. Choose a specific
+runtime in the composer to override the suggestion.
+
+For an existing project chat, open the conversation menu and choose
+**Continue on** for a connected runtime. If the project is not there yet, the menu says
+**clone first**: check the repository address and the folder, then clone. The runtime
+uses its own Git login and cannot ask for a password, so an address that works here may
+need its SSH or HTTPS form there. A clone that fails leaves no folder behind. Projects
+without a remote cannot be cloned this way.
+
+Review and edit the original request and recent visible messages before saving
+the new draft on the destination. Check for sensitive text. The destination uses its own harness defaults. Native session IDs, tool outputs and attachments
+stay on the original runtime. The source chat is preserved and the draft is
+not sent automatically.
+
+Choose **Preview Git workspace transfer** before saving to include commits
+missing from the destination and tracked edits. Both repositories must have
+a shared commit. Check the file list before sending. The snapshot includes
+staged and unstaged versions, which can contain sensitive data. Changes made
+after preview are excluded.
+
+Files that Git does not track yet are listed with a checkbox each. Names that suggest a
+secret, such as `.env` or `*.pem`, start unchecked; this is only a guess, so look through
+the list. Ignored files, repositories inside the project, and local changes inside
+submodules stay behind. Everything together can be up to 12 MiB. New files that do not
+fit are named in the preview and stay behind.
+
+The destination creates a new worktree without running project setup.
+The draft starts a solo chat there, leaving existing checkouts untouched.
+
+### Delegation
+
+**Add Runtime** connects your desktop to a runtime. **Delegation** controls
+whether agents on one runtime can run workers on another and
+[transfer commits](../session-orchestration.md#code). Discovery of harnesses,
+cached models, and allowed projects is automatic. Existing discovery-only
+permissions cannot run workers. Remove them before enabling delegation.
+
+1. Connect as owner to both runtimes and enable **Session orchestration** in
+   **Settings → General** on each.
+2. In **Settings → Connections**, choose **+** on the source runtime’s card and
+   select the destination. In the list, choose **Link**.
+3. Choose **All current projects** or **Selected projects**. Each receiving
+   runtime needs at least one project. New projects are excluded until you
+   add them with **Change Access**. Enable the reverse direction
+   only if both runtimes should be able to assign work to each other.
+4. Updated destinations default to read-only workers in separate worktrees.
+   Choose read-only, project editing or full access. Limited workers require
+   Codex or Claude Code with a matching mode. The receiving runtime rejects
+   unsupported modes. Only full access permits a further hop. Shared checkouts
+   are a separate choice. Harness permissions do not isolate the OS account,
+   and Git may still create worktrees and transfer committed code.
+5. Review each account and HTTPS address. Expand the address to change it.
+   The source needs to reach the destination directly. Each listening profile
+   needs its own port on the same address (default 48736).
+   Setup prefers an interface with a matching IPv4 prefix and tries up to
+   15 subsequent ports if the default is busy on a new listener.
+6. Check the access level before choosing **Enable Delegation**. Older
+   destinations only support full access to the destination account. Project selection does not restrict file or
+   credential access. Use **Test connection** to update the status.
+
+Grants expire after 30 days without worker or Git activity. Automatic
+discovery does not keep an unused grant alive. Set up delegation again
+to restore access.
+
+#### Read and change links
+
+Connections shows a map once you have two runtimes. Each arrow is delegation:
+the runtime it leaves can send work to the runtime it points to, with the access
+on its label. How your desktop reaches a runtime is shown on its card. A dashed
+line has a problem. A dashed card is a runtime you have not added to this app.
+
+- Select a runtime to highlight everything its work can reach and see where a
+  chain stops. Work continues past a runtime only if **Passing work on** is
+  allowed for the link into it, and only once.
+- Select an arrow for its access and projects, **Test connection**, **Change
+  Access**, and **Remove**.
+- **List** shows the same links. The app uses it when the map does not fit.
+
+**Change Access** keeps the link and its running workers, which finish with the
+access they started with. New work uses the new access, and follow-ups to a
+worker started under different access are refused. This app must be connected to
+both runtimes, and both must support the change. If the source cannot be updated
+after the destination, no new work uses the link until you save again.
 
 Both runtimes must be running. Closing the desktop is fine when the runtimes
-[keep running](keep-running.md). Removing a desktop connection leaves peer
-links intact. **Revoke** each direction separately. If the destination was
-offline, revoke its inbound grant there when it returns. **Forget** on the
-source removes local credentials without confirming remote revocation.
-Forget revoked inbound grants to stop listening when no other inbound grants remain.
+[keep running](keep-running.md). Removing a desktop connection leaves permissions
+between runtimes intact. Choose **Remove** for each direction separately.
+When this app is connected to the destination, access ends there first and both
+entries are removed. Otherwise the source asks the destination to revoke. If the
+destination cannot confirm, the source disables access locally and keeps the
+entry under its **Delegation** tab. Remove the link again once this app is
+connected to the destination. A runtime stops listening when it has no inbound
+entries left.
 
 ### Working with several machines
 
@@ -239,7 +398,16 @@ from sleep. A connection that stays silent for a minute counts as dropped.
 Three failures need you, so the desktop stops and shows a **Retry now** button: the
 server refuses your SSH login, its host key is not trusted, or a first
 connection finds no `agentkeeperd`. Each server has its own state, so a failure on one
-does not affect the others. After reconnecting, the desktop replays every event it missed, so streaming transcripts and
+does not affect the others.
+
+**Settings → Connections** shows the step each route stopped at, with ssh's own message:
+reach the computer, check its identity, sign in, start the runtime, or open the
+connection. Links skip the start step, because the runtime is already listening. Some
+failures do not say where they stopped, such as a timeout after ssh connected, and then
+only the message is shown. While a backup route is in use, the same place says what is
+wrong with the better one.
+
+After reconnecting, the desktop replays every event it missed, so streaming transcripts and
 pending approvals pick up where they were.
 
 ## Phones, other devices, and MCP clients
@@ -248,12 +416,13 @@ The runtime serves these itself, over TLS only. SSH is not involved, so the port
 (57372 by default) has to be reachable from the device, for example through a VPN.
 
 ```sh
-agentkeeperd pair --enable
+ak up --lan              # once; or --relay LINK
+ak pair
 # This device will act as alice@box
 # scopes: read, control; sessions up to "ask" access
 # (QR code and link, valid once, for 5 minutes)
-agentkeeperd devices
-agentkeeperd devices revoke <id>
+ak devices
+ak devices revoke <id>
 ```
 
 The desktop connected to this server shows the same controls in **Settings →
@@ -264,13 +433,18 @@ design](../security/runtime-access.md).
 
 Starting on demand is fine for one person. A service keeps the runtime up
 between connections, restarts it after a crash, and can start it at boot.
+[`ak up`](#first-run) installs it for you; the commands below do only that.
+
+`ak service restart` restarts the runtime of a user service or LaunchAgent. It asks first if sessions are
+open, or needs `--yes` without a terminal. Sessions can be resumed afterwards. Changing how devices connect
+needs no restart.
 
 ### systemd user service (Linux, no root)
 
 ```sh
-agentkeeperd service install                  # default profile
-agentkeeperd service install --profile work
-agentkeeperd service status                   # systemctl --user status for the socket and service
+ak service install                  # default profile
+ak service install --profile work
+ak service status                   # systemctl --user status for the socket and service
 ```
 
 This writes `~/.config/systemd/user/agentkeeperd.{service,socket}` (profiles
@@ -285,7 +459,7 @@ session, and to start them at boot, enable lingering:
 sudo loginctl enable-linger alice
 ```
 
-`agentkeeperd service uninstall [--profile P]` stops and removes the units.
+`ak service uninstall [--profile P]` stops and removes the units.
 
 ### Admin template (Linux, root runs it for other users)
 
@@ -293,12 +467,12 @@ An admin can run a user's runtime from one system unit without logging in as
 that user:
 
 ```sh
-sudo agentkeeperd admin enable bob            # writes /etc/systemd/system/agentkeeperd@.service
-sudo agentkeeperd admin enable carol --linger # also runs loginctl enable-linger
-sudo agentkeeperd admin list
+sudo ak admin enable bob            # writes /etc/systemd/system/agentkeeperd@.service
+sudo ak admin enable carol --linger # also runs loginctl enable-linger
+sudo ak admin list
 # bob                  enabled  active
 # carol                enabled  active
-sudo agentkeeperd admin disable carol
+sudo ak admin disable carol
 ```
 
 The template runs `agentkeeperd run` with `User=%i`, so each instance runs as
@@ -312,10 +486,10 @@ Running `admin` as a normal user exits with code 2.
 ### launchd (macOS)
 
 ```sh
-agentkeeperd service install                  # ~/Library/LaunchAgents/com.agentkeeper.agentkeeperd.plist
-agentkeeperd service install --profile work   # com.agentkeeper.agentkeeperd.work
-agentkeeperd service status
-agentkeeperd service uninstall
+ak service install                  # ~/Library/LaunchAgents/com.agentkeeper.agentkeeperd.plist
+ak service install --profile work   # com.agentkeeper.agentkeeperd.work
+ak service status
+ak service uninstall
 ```
 
 The LaunchAgent starts at login and restarts the runtime when it exits with
@@ -325,7 +499,7 @@ The lock enforces this.
 
 ### Writing the units yourself
 
-`agentkeeperd service print --out DIR [--bin PATH]` writes the user units,
+`ak service print --out DIR [--bin PATH]` writes the user units,
 the profile templates, the admin template, and the LaunchAgent without
 installing anything. The tarball contains a copy in `share/` for an
 `/opt/agentkeeper` install.
@@ -333,8 +507,8 @@ installing anything. The tarball contains a copy in `share/` for an
 ## Profiles
 
 ```sh
-agentkeeperd run --profile work
-agentkeeperd status --profile work
+ak run --profile work
+ak status --profile work
 agentkeeperd connect --stdio --profile work   # what the desktop runs
 ```
 
@@ -345,8 +519,9 @@ secrets, and socket.
 
 ## Status and logs
 
-- `agentkeeperd status [--profile P] [--json]` exits 0 when running and 3
-  when not.
+- `ak status [--profile P] [--json]` exits 0 when running and 3
+  when not. The JSON has the service under `service` and how devices reach the runtime
+  under `access`, which is null when the runtime is too old to say.
 - Started by `connect`: `<data>/runtime/agentkeeperd.log`.
 - systemd user service: `journalctl --user -u agentkeeperd` (or
   `agentkeeperd@work`).
@@ -460,9 +635,9 @@ mkdir /tmp/akd && tar -xzf agentkeeperd-<version>-linux-x64.tar.gz -C /tmp/akd -
 sudo /tmp/akd/bin/agentkeeperd upgrade --root /opt/agentkeeper agentkeeperd-<version>-linux-x64.tar.gz
 ```
 
-If you replaced files by hand, `agentkeeperd status` warns when the running
+If you replaced files by hand, `ak status` warns when the running
 process is older than the installed files. Restart it with
-`agentkeeperd stop && agentkeeperd start`.
+`ak stop && ak start`.
 
 ### When the app is newer than the server
 
@@ -476,9 +651,10 @@ says which side to update.
 ## Uninstall
 
 ```sh
-agentkeeperd service uninstall [--profile P]   # each profile with a service
-sudo agentkeeperd admin disable <user>         # each admin-template user
-agentkeeperd stop [--profile P]
+ak service uninstall [--profile P]   # each profile with a service
+sudo ak admin disable <user>         # each admin-template user
+ak stop [--profile P]
+readlink /usr/local/bin/ak                   # only if this shows /opt/agentkeeper/bin/ak: sudo rm /usr/local/bin/ak
 sudo rm -rf /opt/agentkeeper /usr/local/bin/agentkeeperd   # or ~/.agentkeeper/runtime
 rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and secrets
 ```
@@ -492,10 +668,10 @@ rm -rf ~/.local/share/agentkeeper              # deletes sessions, settings, and
 | "This runtime is older than the app" | Run `agentkeeperd upgrade` on the server. See [Upgrade](#upgrade). |
 | "agentkeeperd is being upgraded" | Someone is replacing this install. Clients reconnect on their own when it finishes. |
 | "protocol mismatch" with two versions | Upgrade the server or the desktop so both match. `agentkeeperd version` prints the server's protocol. |
-| `run` exits 3 "Another AgentKeeper runtime (pid N) already owns this data folder" | A runtime already owns that profile: the user service, the admin template, or one started by `connect`. `agentkeeperd status` shows its pid. |
+| `run` exits 3 "Another AgentKeeper runtime (pid N) already owns this data folder" | A runtime already owns that profile: the user service, the admin template, or one started by `connect`. `ak status` shows its pid. |
 | `status` shows a socket in `/run/user/...`, or in `~/.local/share/...` | Both are normal. systemd owns the first for a user service. A runtime started any other way uses its data folder, because systemd deletes `/run/user/<uid>` after logout. |
-| Status says running but the desktop shows "runtime identity" errors | Another process answers on the socket, or the token changed. `agentkeeperd stop`, then reconnect. |
+| Status says running but the desktop shows "runtime identity" errors | Another process answers on the socket, or the token changed. `ak stop`, then reconnect. |
 | Secrets use the encrypted file even though a keychain exists | keytar could not reach the Secret Service (no D-Bus session over SSH). That is expected on servers. Set `AGENTKEEPER_SECRETS_BACKEND=keytar` only if a session bus is available. |
 | Nothing in the log after a crash | Look in the journal for systemd services, since stderr goes there. |
-| The first turn of a Claude session works, the second fails with "No conversation found with session ID" | Claude Code could not write its transcript because `~/.claude/projects` is mode `drw-------`. Runtimes built before this fix set a 0177 umask at startup, and Claude inherited it. Check with `stat -c '%A %n' ~/.claude/projects ~/.claude/plugins`, then fix it with `chmod 700 ~/.claude/projects ~/.claude/plugins`. A fixed runtime repairs these folders when it starts and logs `repaired …`, and `agentkeeperd status` prints a warning while any are broken. Sessions that failed this way cannot be resumed. Start a new one. |
+| The first turn of a Claude session works, the second fails with "No conversation found with session ID" | Claude Code could not write its transcript because `~/.claude/projects` is mode `drw-------`. Runtimes built before this fix set a 0177 umask at startup, and Claude inherited it. Check with `stat -c '%A %n' ~/.claude/projects ~/.claude/plugins`, then fix it with `chmod 700 ~/.claude/projects ~/.claude/plugins`. A fixed runtime repairs these folders when it starts and logs `repaired …`, and `ak status` prints a warning while any are broken. Sessions that failed this way cannot be resumed. Start a new one. |
 | "This connection reaches the same runtime as …" | Two saved servers lead to the same account and profile, for example through two host aliases. Remove one, or give one of them another profile. |

@@ -399,15 +399,12 @@
     }
   },
   "runtime": {
-    "suspended": "{label} is suspended. Open it to resume.",
     "restarting": "AgentKeeper's background service stopped. Restarting it…",
     "reconnected": "Background service is running again",
     "resynced": "Reconnected to the background service. Views were reloaded to catch up.",
     "failed": "AgentKeeper's background service keeps stopping. Quit and reopen AgentKeeper.",
     "local": "This computer",
-    "badge": "Connected to {label}",
     "unreachable": "Cannot reach {label}. Retrying in the background.",
-    "servers": "{count} server | {count} servers",
     "serverReconnected": "{label} is connected again",
     "serverFailed": "Could not connect to {label}"
   },

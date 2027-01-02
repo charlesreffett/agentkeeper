@@ -98,6 +98,9 @@
   "ipc": {
     "projectNameIsRequired": "Project name is required",
     "directoryAlreadyExists": "Directory already exists: {projectPath}",
+    "invalidCloneUrl": "Enter an https:// or SSH address of a repository.",
+    "cloneStopped": "Git stopped without a message. The clone may have taken too long.",
+    "cloneFailed": "Could not clone the repository. {reason}",
     "pluginDeveloperModeIsDisabled": "Plugin developer mode is disabled",
     "pluginInstallationCancelled": "Plugin installation cancelled",
     "enablePluginDeveloperModeInSettings": "Enable plugin developer mode in Settings before loading unpacked plugins",
@@ -390,7 +393,16 @@
     "voiceUnavailable": "Speech needs the AgentKeeper desktop app, which is not connected to this runtime.",
     "invalidDevice": "Choose what the device may do. Full access needs the admin scope.",
     "pairingOff": "Turn on phone access before pairing a device.",
-    "pairingNeedsTls": "Paired devices need an encrypted connection. Choose a certificate for phone access, then try again."
+    "pairingNeedsTls": "Paired devices need an encrypted connection. Choose a certificate for phone access, then try again.",
+    "ownerLink": "Links for another computer can only be created on the runtime’s own computer or over SSH.",
+    "relayLink": "This is not a relay link. Copy the whole link that the relay printed.",
+    "relayNeedsCertificate": "The relay needs the self-signed certificate. Choose it under phone access, then pair your devices again.",
+    "relayCertificate": "Something else answered at the relay’s address: its certificate does not match the link. If the relay was set up again, use its new link.",
+    "relayKey": "The relay no longer accepts this link. Get a new one from whoever runs it.",
+    "relayProtocol": "The relay runs a different version of AgentKeeper. Update the older one.",
+    "relayFull": "The relay already serves as many runtimes as it allows.",
+    "relayReplaced": "Another copy of this runtime is using the same name on the relay, such as a cloned machine. Only one can be connected.",
+    "relayUnreachable": "The relay cannot be reached: {reason}"
   },
   "browser": {
     "noWindow": "The browser needs an open AgentKeeper window.",
@@ -434,12 +446,17 @@
     "alreadyEnabled": "Automatic runs are already on for this workflow"
   },
   "machineLinks": {
-    "self": "A machine cannot link to itself.",
-    "changed": "Machine identity changed. Refresh and review the link again.",
+    "self": "Choose two different runtimes.",
+    "changed": "Runtime identity changed. Refresh and review the permissions again.",
     "offline": "The source cannot reach the destination directly. Check the HTTPS address, then refresh and test the connection.",
-    "incompatible": "The machines use incompatible link protocols or credentials.",
-    "duplicate": "This direction already has a link. Refresh to test or revoke it.",
-    "pairing": "Pairing failed. Check the HTTPS address and project access."
+    "incompatible": "The runtimes use incompatible protocols or credentials.",
+    "duplicate": "Access already exists in this direction. Refresh to test or revoke it.",
+    "pairing": "Could not grant access. Check the HTTPS address and project access.",
+    "denied": "The destination runtime does not have permission to listen on this port. Choose a different port above 1024.",
+    "address": "Enter an HTTPS address with a port on a network interface available to the destination runtime.",
+    "configured": "The destination is already listening at another address. Refresh to use its current address.",
+    "projects": "A selected project is no longer available. Refresh and select projects again.",
+    "unfinished": "The destination has the new access, but the source could not be updated. No new work can use this link until you choose Change Access again."
   },
   "runtime": {
     "unknown": "That runtime is no longer connected to this app. Add it again in Settings.",
@@ -454,7 +471,7 @@
     "followUp": "Follow-ups must retain the original parent, target, permissions and workspace.",
     "route": "Invalid delegation route or depth.",
     "project": "Destination project is unavailable.",
-    "permission": "Only full account access is supported.",
+    "permission": "The harness cannot run this assignment with the granted permissions.",
     "harness": "Requested harness or model is unavailable.",
     "worker": "Worker ID is unavailable.",
     "changed": "Worker is unavailable or its settings changed.",

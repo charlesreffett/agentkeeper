@@ -3,7 +3,7 @@ import { useQueries, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/lib/queryKeys'
 import { chooseFolder } from '@/composables/useFolderChooser'
 import { useRuntimesStore } from '@/stores/runtimes'
-import type { CreateProjectParams, RecentProject } from '@shared/ipc-contract'
+import type { CloneProjectParams, CreateProjectParams, RecentProject } from '@shared/ipc-contract'
 import { LOCAL_RUNTIME_ID, runtimeOf, type RuntimeId } from '@shared/runtime-identity'
 
 const ORDER_KEY = 'agentkeeper:project-order'
@@ -95,6 +95,11 @@ export function useProjectsQuery() {
     onSuccess: (_project, { parentDir }) => invalidateFor(parentDir),
   })
 
+  const { mutateAsync: clone } = useMutation({
+    mutationFn: (params: CloneProjectParams) => window.agentkeeper.projects.clone(params),
+    onSuccess: (_project, { parentDir }) => invalidate(runtimeOf(parentDir)),
+  })
+
   /** Resolves with the registered path, or null when the user cancelled. */
   async function pickAndAdd(runtimeId: RuntimeId = LOCAL_RUNTIME_ID): Promise<string | null> {
     const path = await chooseFolder(runtimeId, 'project')
@@ -113,6 +118,7 @@ export function useProjectsQuery() {
     isUpdating,
     reorder,
     create,
+    clone,
     isCreating,
     pickAndAdd,
   }

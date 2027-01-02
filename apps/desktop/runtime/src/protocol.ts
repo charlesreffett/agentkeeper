@@ -57,6 +57,8 @@ export interface ServerHello {
 
 /** Who and where this runtime is; shown by `agentkeeperd status` and the desktop. */
 export interface RuntimeInstanceInfo {
+  /** Persistent per data directory. Absent on older servers. */
+  instanceId?: string
   owner: string
   uid: number | null
   host: string

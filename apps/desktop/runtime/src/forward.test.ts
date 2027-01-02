@@ -83,6 +83,17 @@ async function collect(stream: Duplex): Promise<Buffer> {
 }
 
 describe('port forwarding', () => {
+  it('holds the connection while a page is using a port', async () => {
+    const { port } = await listen(() => {})
+    const { client, forwarder } = await connected()
+    forwarder.open(port)
+    expect(client.idle).toBe(true)
+    const stream = await forwarder.connect(port)
+    expect(client.idle).toBe(false)
+    stream.destroy()
+    await until(() => client.idle)
+  })
+
   it('carries a large response intact and delivers all of it after the server closes', async () => {
     const body = crypto.randomBytes(3 * 1024 * 1024)
     const { port } = await listen((socket) => { socket.end(body); socket.resume() })
