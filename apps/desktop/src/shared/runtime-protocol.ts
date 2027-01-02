@@ -77,6 +77,7 @@ export const RUNTIME_CHANNEL_KEYS = [
   'skillsList',
   'skillsInstall',
   'skillsPreview',
+  'skillsPreviewPackage',
   'skillsRemove',
   'skillsRemoveMany',
   'skillsAdopt',

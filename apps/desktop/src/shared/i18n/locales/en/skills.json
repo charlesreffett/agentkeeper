@@ -1,5 +1,20 @@
 {
   "skillsView": {
+    "previewPackage": "Preview source",
+    "existingPath": "Existing",
+    "newPath": "New",
+    "engine": "Declared dependencies",
+    "packageFiles": "Skill files",
+    "packageAgents": "Subagents",
+    "packageCommands": "Commands",
+    "planHint": "Choose tools to install. Existing skills, agents and commands are protected.",
+    "skillOnly": "Preview skill only",
+    "packageInfo": "AK copies the reviewed files and records their source. Custom installers and dependency setup are skipped.",
+    "packageHooks": "Merge the displayed hooks into the selected tools. Hooks can run commands automatically.",
+    "packageInstall": "Install package",
+    "packageDone": "Installed. Start a new session to load the skills.",
+    "packageOwned": "This skill belongs to a package. Manage its files together.",
+    "packageCollision": "Back up and remove the existing skill or link at {path} before installing the package.",
     "installSkill": "Install skill",
     "createWithAi": "Create with AI",
     "open": "Open",
@@ -52,6 +67,8 @@
     "descriptionRequired": "Describe the skill first.",
     "idRequired": "Skill ID is required.",
     "nameRequired": "Skill name is required.",
-    "sourceRequired": "Source is required."
+    "sourceRequired": "Source is required.",
+    "reviewExpired": "The preview expired or the target changed. Preview the source again.",
+    "packageConflict": "An existing file or skill blocks installation for this tool."
   }
 }

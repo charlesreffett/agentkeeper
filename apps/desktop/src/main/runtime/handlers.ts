@@ -85,6 +85,7 @@ import { reopenHistoricalSession } from '../session-reopen'
 import { resumeInTerminal, terminalOwners, resumeInChat } from '../session-terminal'
 import * as sessionRegistry from '../session-registry'
 import { executeReset } from '../reset'
+import { previewPackage } from '../skill-package-preview'
 import { adoptSkill, generateSkillContent, installSkill, listSkills, previewSkills, removeSkill, removeSkills, saveSkill } from '../skills'
 import { adoptCommand, listCommands, removeCommand, saveCommand, generateCommandContent } from '../commands'
 import { listInvocables } from '../invocables'
@@ -541,15 +542,17 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
       source: string,
       scope: 'project' | 'global',
       skillIds?: string[],
+      packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
     ) => {
       try {
-        return await installSkill(projectPath, source, scope, skillIds)
+        return await installSkill(projectPath, source, scope, skillIds, packageInstall)
       } catch (err) {
         console.error('[ipc] skills:install failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },
   )
+  handle(IPC_CHANNELS.skillsPreviewPackage, previewPackage)
   handle(IPC_CHANNELS.skillsPreview,
     async (projectPath: string, source: string) => {
       try {

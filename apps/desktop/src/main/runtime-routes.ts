@@ -186,8 +186,9 @@ export const RUNTIME_ROUTES: Record<RuntimeChannelKey, RuntimeRoute> = {
     projectPath: scope, agencyId: raw, initialAttachments: raw, harnessId: raw, workItem: raw,
   })], agencyInstance),
   skillsList: byRef<Api['skills']['list']>([ref], list(skill)),
-  skillsInstall: byRef<Api['skills']['install']>([ref, raw, raw, raw], raw),
+  skillsInstall: byRef<Api['skills']['install']>([ref, raw, raw, raw, raw], raw),
   skillsPreview: byRef<Api['skills']['preview']>([ref, raw], raw),
+  skillsPreviewPackage: byRef<Api['skills']['previewPackage']>([ref, raw, raw], raw),
   skillsRemove: byRef<Api['skills']['remove']>([ref, skill], raw),
   skillsRemoveMany: byRef<Api['skills']['removeMany']>([ref, list(skill)], obj<RemoveSkillsResult>({
     removed: list(ref), failed: list(obj<RemoveSkillsResult['failed'][number]>({ path: ref })),

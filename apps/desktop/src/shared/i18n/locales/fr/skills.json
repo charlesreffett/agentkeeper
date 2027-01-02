@@ -1,5 +1,20 @@
 {
   "skillsView": {
+    "previewPackage": "Aperçu de la source",
+    "existingPath": "Existant",
+    "newPath": "Nouveau",
+    "engine": "Dépendances déclarées",
+    "packageFiles": "Fichiers de compétence",
+    "packageAgents": "Sous-agents",
+    "packageCommands": "Commandes",
+    "planHint": "Choisissez les outils. Les compétences, agents et commandes existants sont protégés.",
+    "skillOnly": "Aperçu de la compétence seule",
+    "packageInfo": "AK copie les fichiers examinés et enregistre leur source. Les programmes d’installation et les dépendances sont ignorés.",
+    "packageHooks": "Fusionner les hooks affichés avec les paramètres. Ils peuvent exécuter automatiquement des commandes.",
+    "packageInstall": "Installer le paquet",
+    "packageDone": "Installation terminée. Ouvrez une session pour charger les compétences.",
+    "packageOwned": "Cette compétence appartient à un paquet. Gérez les fichiers ensemble.",
+    "packageCollision": "Sauvegardez puis supprimez la compétence ou le lien dans {path} avant d’installer le paquet.",
     "installSkill": "Installer une compétence",
     "createWithAi": "Créer avec l’IA",
     "open": "Ouvrir",
@@ -52,6 +67,8 @@
     "descriptionRequired": "Décrivez d’abord la compétence.",
     "idRequired": "L’ID de la compétence est obligatoire.",
     "nameRequired": "Le nom de la compétence est obligatoire.",
-    "sourceRequired": "La source est obligatoire."
+    "sourceRequired": "La source est obligatoire.",
+    "reviewExpired": "L’aperçu a expiré ou la cible a changé. Relancez l’aperçu.",
+    "packageConflict": "Un fichier ou une compétence existante empêche l’installation."
   }
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SkillPackageReview from '@/components/SkillPackageReview.vue'
+import { type SkillPackagePreview, packageProviders, type PackageProvider } from '@shared/skill-packages'
 import { t, formatters } from '@/i18n'
 import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { Button } from '@/components/ui/button'
@@ -163,6 +165,20 @@ function beginCreate() {
 type Step = 'source' | 'select'
 const step = ref<Step>('source')
 const installSource = ref('')
+const providers = ref<PackageProvider[]>([])
+const hooks = ref(false)
+const supportsHooks = computed(() => !!packagePlan.value?.providers.some(p => p.hook && providers.value.includes(p.id)))
+const packageDone = ref(false)
+const packagePlan = ref<SkillPackagePreview>()
+let reviewGeneration = 0
+watch([installSource, scope, writeTarget], () => {
+  reviewGeneration++
+  packagePlan.value = undefined
+  providers.value = []
+  hooks.value = false
+  packageDone.value = false
+})
+watch(supportsHooks, supported => { if (!supported) hooks.value = false })
 const previewing = ref(false)
 const previews = ref<SkillPreview[]>([])
 const selectedIds = ref<string[]>([])
@@ -282,7 +298,9 @@ function resetInstallForm() {
   message.value = null
 }
 
-async function startPreview() {
+async function startPreview(skillOnly = false) {
+  if (installing.value || previewing.value) return
+  const generation = reviewGeneration
   const source = installSource.value.trim()
   if (!source) {
     message.value = t('skills.skillsView.sourceRequired')
@@ -291,18 +309,31 @@ async function startPreview() {
   previewing.value = true
   message.value = null
   try {
-    const result = await window.agentkeeper.skills.preview(writeTarget.value, source)
+    if (!skillOnly) {
+      packagePlan.value = undefined
+      const plan = await window.agentkeeper.skills.previewPackage(writeTarget.value, source, writeScope.value)
+      if (generation !== reviewGeneration) return
+      if (plan) {
+        providers.value = []
+        hooks.value = false
+        packagePlan.value = plan
+        return
+      }
+    }
+    const result = await window.agentkeeper.skills.preview(writeTarget.value, packagePlan.value?.source ?? source)
+    if (generation !== reviewGeneration) return
     previews.value = result
     selectedIds.value = result.map((p) => p.id)
     step.value = 'select'
   } catch (e) {
-    message.value = e instanceof Error ? e.message : String(e)
+    if (generation === reviewGeneration) message.value = e instanceof Error ? e.message : String(e)
   } finally {
     previewing.value = false
   }
 }
 
-async function doInstall(skillIds?: string[]) {
+async function doInstall(skillIds?: string[], native = false) {
+  if (installing.value || (native && (!packagePlan.value || !providers.value.length))) return
   const source = installSource.value.trim()
   installing.value = true
   message.value = null
@@ -317,13 +348,15 @@ async function doInstall(skillIds?: string[]) {
   try {
     await window.agentkeeper.skills.install(
       writeTarget.value,
-      source,
+      native ? source : packagePlan.value?.source ?? source,
       writeScope.value,
       skillIds,
+      native && packagePlan.value ? { token: packagePlan.value.token, providers: [...providers.value], hooks: hooks.value && supportsHooks.value } : undefined,
     )
     console.log('[skills] install ok', { source, count: payload.skillIdsCount })
     resetInstallForm()
     await refresh()
+    packageDone.value = native
   } catch (e) {
     console.error('[skills] install failed', { payload, error: e })
     message.value = e instanceof Error ? e.message : String(e)
@@ -503,6 +536,7 @@ onMounted(async () => {
               <ContextMenuSeparator />
               <ContextMenuItem
                 variant="destructive"
+                :disabled="skills.some(s => s.namespace === ns.name && s.providerPackage)"
                 @select="askRemove(skills.filter((s) => s.namespace === ns.name))"
               >
                 <Trash2 />
@@ -545,7 +579,7 @@ onMounted(async () => {
               variant="destructive"
               size="sm"
               class="h-7 gap-1 px-2 text-xs"
-              :disabled="checkedSkills.length === 0"
+              :disabled="checkedSkills.length === 0 || checkedSkills.some(s => s.providerPackage)"
               @click="askRemove(checkedSkills)"
             >
               <Trash2 class="size-3.5" />
@@ -590,8 +624,8 @@ onMounted(async () => {
                       >
                         {{ t(`agencies.scope.${skill.scope}`) }}
                       </span>
-                      <span class="text-muted-foreground font-mono truncate">{{ skill.id }}</span>
-                      <span v-if="skill.managed" class="text-primary">{{ t('skills.skillsView.managed') }}</span>
+                      <span class="text-muted-foreground font-mono truncate">{{ skill.providerPackage ? packageProviders[skill.providerPackage] : skill.id }}</span>
+                      <span v-if="skill.managed && !skill.providerPackage" class="text-primary">{{ t('skills.skillsView.managed') }}</span>
                       <span v-if="skill.conflict" class="text-destructive">{{ t('skills.skillsView.conflict') }}</span>
                     </div>
                   </div>
@@ -607,7 +641,7 @@ onMounted(async () => {
                   {{ checkedKeys.has(skillKey(skill)) ? t('skills.skillsView.deselect') : t('skills.skillsView.select') }}
                 </ContextMenuItem>
                 <ContextMenuItem
-                  v-if="!skill.managed"
+                  v-if="!skill.managed && !skill.providerPackage"
                   :disabled="skill.conflict"
                   @select="adopt(skill)"
                 >
@@ -619,7 +653,7 @@ onMounted(async () => {
                   {{ t('skills.skillsView.copyPath') }}
                 </ContextMenuItem>
                 <ContextMenuSeparator />
-                <ContextMenuItem variant="destructive" @select="askRemove(contextTargets(skill))">
+                <ContextMenuItem variant="destructive" :disabled="contextTargets(skill).some(s => s.providerPackage)" @select="askRemove(contextTargets(skill))">
                   <Trash2 />
                   {{
                     contextTargets(skill).length > 1
@@ -650,17 +684,18 @@ onMounted(async () => {
             <p v-if="selectedSkill.description" class="text-sm text-muted-foreground mt-1">
               {{ selectedSkill.description }}
             </p>
-            <div class="text-xs text-muted-foreground font-mono mt-1">{{ selectedSkill.id }}</div>
+            <div class="text-xs text-muted-foreground font-mono mt-1">{{ selectedSkill.providerPackage ? packageProviders[selectedSkill.providerPackage] : selectedSkill.id }}</div>
             <div class="text-xs text-muted-foreground mt-2">
               {{ t('skills.skillsView.registrations', { harnesses: formatters.list(selectedSkill.harnessIds) || t('skills.skillsView.canonicalStoreOnly') }) }}
             </div>
+            <p v-if="selectedSkill.providerPackage" class="text-xs text-muted-foreground mt-2">{{ t('skills.skillsView.packageOwned') }}</p>
             <div v-if="selectedSkill.conflict" class="text-xs text-destructive mt-1">
               {{ t('skills.skillsView.conflictHint') }}
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
             <Button
-              v-if="!selectedSkill.managed"
+              v-if="!selectedSkill.managed && !selectedSkill.providerPackage"
               variant="secondary"
               size="sm"
               class="text-xs"
@@ -670,6 +705,7 @@ onMounted(async () => {
               {{ t('skills.skillsView.makeAvailableEverywhere') }}
             </Button>
             <Button
+              v-if="!selectedSkill.providerPackage"
               variant="ghost"
               size="sm"
               class="text-destructive text-xs"
@@ -695,12 +731,24 @@ onMounted(async () => {
               :placeholder="t('skills.skillsView.sourcePlaceholder')"
               class="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:border-ring font-mono"
               :disabled="previewing || installing"
-              @keydown.enter="startPreview"
+              @keydown.enter="startPreview()"
             />
-            <Button size="sm" :disabled="previewing || installing" @click="startPreview">
-              {{ previewing ? t('skills.skillsView.previewing') : t('skills.skillsView.previewSkills') }}
+            <Button size="sm" :disabled="previewing || installing" @click="startPreview()">
+              {{ previewing ? t('skills.skillsView.previewing') : t('skills.skillsView.previewPackage') }}
             </Button>
           </div>
+          <Button v-if="packagePlan" variant="ghost" size="sm" :disabled="installing || previewing" @click="startPreview(true)">
+            {{ t('skills.skillsView.skillOnly') }}
+          </Button>
+          <fieldset v-if="packagePlan" :disabled="installing || previewing" class="min-w-0 rounded-lg border border-border p-4 space-y-3 text-sm">
+            <legend class="px-1 font-medium">{{ packagePlan.name }} {{ packagePlan.version }} · {{ t(`agencies.scope.${writeScope}`) }}</legend>
+            <SkillPackageReview v-model:providers="providers" v-model:hooks="hooks" :plan="packagePlan" />
+            <p class="text-xs text-muted-foreground">{{ t('skills.skillsView.packageInfo') }}</p>
+            <Button size="sm" :disabled="!providers.length || installing || previewing" @click="doInstall(undefined, true)">
+              {{ installing ? t('skills.skillsView.installing') : t('skills.skillsView.packageInstall') }}
+            </Button>
+          </fieldset>
+          <p v-if="packageDone" role="status" class="text-sm">{{ t('skills.skillsView.packageDone') }}</p>
         </template>
 
         <template v-else>

@@ -229,6 +229,7 @@ export const RUNTIME_METHOD_CONTRACT: readonly string[] = [
   'skills:install',
   'skills:list',
   'skills:preview',
+  'skills:preview-package',
   'skills:remove',
   'skills:remove-many',
   'skills:save',

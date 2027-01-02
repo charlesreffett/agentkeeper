@@ -408,6 +408,7 @@ const api: AgentKeeperApi = {
       source: string,
       scope: 'project' | 'global',
       skillIds?: string[],
+      packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
     ) =>
       invoke(
         IPC_CHANNELS.skillsInstall,
@@ -415,6 +416,7 @@ const api: AgentKeeperApi = {
         source,
         scope,
         skillIds,
+        packageInstall,
       ) as Promise<void>,
     remove: (projectPath: string, skill: Skill) =>
       invoke(IPC_CHANNELS.skillsRemove, projectPath, skill) as Promise<void>,
@@ -422,6 +424,8 @@ const api: AgentKeeperApi = {
       invoke(IPC_CHANNELS.skillsRemoveMany, projectPath, skills) as Promise<RemoveSkillsResult>,
     adopt: (projectPath: string, skill: Skill) =>
       invoke(IPC_CHANNELS.skillsAdopt, projectPath, skill) as Promise<void>,
+    previewPackage: (projectPath: string, source: string, scope: 'project' | 'global') =>
+      invoke(IPC_CHANNELS.skillsPreviewPackage, projectPath, source, scope) as ReturnType<AgentKeeperApi['skills']['previewPackage']>,
     preview: (projectPath: string, source: string): Promise<SkillPreview[]> =>
       invoke(IPC_CHANNELS.skillsPreview, projectPath, source) as Promise<
         SkillPreview[]

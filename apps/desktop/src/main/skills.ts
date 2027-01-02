@@ -1,3 +1,4 @@
+import { installPackage, packageRegistration } from './skill-packages'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -286,7 +287,7 @@ async function reconcileCanonicalScope(scope: 'project' | 'global', projectPath:
       if (!(await fs.stat(skillDir)).isDirectory()) return
       await fs.access(path.join(skillDir, 'SKILL.md'))
     } catch { return /* skip malformed entries */ }
-    await reconcileSkillLinks(skillDir, [...targets])
+    if (!await packageRegistration(skillDir)) await reconcileSkillLinks(skillDir, [...targets])
   }))
 }
 
@@ -340,7 +341,10 @@ async function listScope(
           existing.harnessIds = [...new Set([...existing.harnessIds, ...root.harnessIds])].sort()
           continue
         }
+        const registration = await packageRegistration(key)
+        const providerPackage = registration?.provider
         byPhysicalPath.set(key, {
+          ...(providerPackage ? { providerPackage } : {}),
           id: entry,
           scope,
           ...(scope === 'project' ? { projectPath } : {}),
@@ -349,7 +353,7 @@ async function listScope(
           harnessIds: [...root.harnessIds].sort(),
           managed: isWithin(physicalCanonicalRoot, key),
           conflict: false,
-          namespace: skillNamespace(entry, name || entry, sources),
+          namespace: registration?.source ?? skillNamespace(entry, name || entry, sources),
           name: name || entry,
           description,
           ...(argumentHint ? { argumentHint } : {}),
@@ -362,9 +366,15 @@ async function listScope(
     }
   }
   const results = [...byPhysicalPath.values()]
-  const counts = new Map<string, number>()
-  for (const skill of results) counts.set(skill.id, (counts.get(skill.id) ?? 0) + 1)
-  for (const skill of results) skill.conflict = (counts.get(skill.id) ?? 0) > 1
+  // Native variants from the same package share an owner. Standalone
+  // copies or a second package with the same skill id still conflict.
+  const owners = new Map<string, Set<string>>()
+  for (const skill of results) {
+    const group = owners.get(skill.id) ?? new Set<string>()
+    group.add(skill.providerPackage ? 'package:' + skill.namespace : skill.path)
+    owners.set(skill.id, group)
+  }
+  for (const skill of results) skill.conflict = owners.get(skill.id)!.size > 1
   return results.sort((a, b) => a.id.localeCompare(b.id) || a.path.localeCompare(b.path))
 }
 
@@ -513,7 +523,9 @@ export async function installSkill(
   source: string,
   scope: 'project' | 'global',
   skillIds?: string[],
+  packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
 ): Promise<void> {
+  if (packageInstall) return installPackage(projectPath, source, scope, packageInstall)
   const { source: cleanSource, skillFilter } = parseSourceInput(source)
   const resolvedSource = await resolveGithubShaUrl(cleanSource)
   const cwd = scope === 'global' ? os.homedir() : projectPath
@@ -522,6 +534,11 @@ export async function installSkill(
     ...(skillIds ?? []),
     ...skillFilter.filter((f) => !(skillIds ?? []).includes(f)),
   ]
+  for (const id of mergedIds) {
+    if (path.basename(id) === id && await packageRegistration(path.join(canonicalSkillsDir(scope, projectPath), id))) {
+      throw new Error(t('skills.skillsView.packageOwned'))
+    }
+  }
   // The universal target writes to the shared `.agents/skills` store at both
   // scopes. AgentKeeper creates the minimal compatibility links afterward.
   const args: string[] = ['add', resolvedSource, '-a', MANAGED_SKILLS_INSTALL_AGENT, '-y']
@@ -578,6 +595,7 @@ export async function removeSkills(projectPath: string, skills: Skill[]): Promis
       try {
         const found = current.find((candidate) => candidate.scope === skill.scope && candidate.path === path.resolve(skill.path))
         if (!found) throw new Error(t('errors.skills.skillIsNoLongerInstalled'))
+        if (found.providerPackage) throw new Error(t('skills.skillsView.packageOwned'))
         const allowedRoots = skillRoots(found.scope, owningProject).map((root) => root.path)
         const locations = [...found.locations].sort((a, b) => Number(a === found.path) - Number(b === found.path))
         if (!locations.every((location) => allowedRoots.some((root) => isWithin(root, location)))) {
@@ -606,6 +624,7 @@ export async function adoptSkill(
   const current = await listSkills(owningProject)
   const found = current.find((candidate) => candidate.scope === skill.scope && candidate.path === path.resolve(skill.path))
   if (!found) throw new Error(t('errors.skills.skillIsNoLongerInstalled'))
+  if (found.providerPackage) throw new Error(t('skills.skillsView.packageOwned'))
   if (found.managed) return
   if (found.conflict) throw new Error(t('errors.skills.resolveTheSameNameSkillConflict'))
 
@@ -709,6 +728,7 @@ export async function saveSkill(
   }
   const dir = canonicalSkillsDir(scope, projectPath)
   const skillDir = path.join(dir, id)
+  if (await packageRegistration(skillDir)) throw new Error(t('skills.skillsView.packageOwned'))
   const skillFile = path.join(skillDir, 'SKILL.md')
   await fs.mkdir(skillDir, { recursive: true })
   await fs.writeFile(skillFile, content.trimEnd() + '\n', 'utf8')
