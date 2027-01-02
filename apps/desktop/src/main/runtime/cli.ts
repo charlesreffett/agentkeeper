@@ -43,6 +43,7 @@ import {
 import { runEnvironmentCommand } from './cli-environments'
 import { call, DEVICE_USAGE, devicesCommand, pairCommand } from './cli-devices'
 import { CLI } from './cli-name'
+import { PROJECT_USAGE, projectCommand } from './cli-projects'
 import { RELAY_USAGE, relayCommand, relayServerCommand } from './cli-relay'
 import { approveStop, formatAccess, formatService, readAccess, UP_USAGE, upCommand } from './cli-up'
 import { RUNTIME_ENV } from './daemon-env'
@@ -74,6 +75,7 @@ ${UP_USAGE}
   status [--profile P] [--json]         Show the runtime, its service, and how devices reach it
   start [--profile P]                   Start the runtime in the background (through its service if installed)
   stop [--profile P]                    Ask the running runtime to shut down
+${PROJECT_USAGE}
 ${DEVICE_USAGE}
 ${RELAY_USAGE}
   service install|uninstall|status [--profile P]
@@ -348,6 +350,13 @@ async function main(argv: string[]): Promise<void> {
     }
     case 'pair':
       return pairCommand(paths, args, (text) => process.stdout.write(text))
+    case 'project':
+      return projectCommand(args, {
+        ask,
+        cwd: process.cwd(),
+        out: (text) => process.stdout.write(text),
+        call: (channel, ...params) => call(paths, channel, ...params),
+      })
     case 'devices':
       return devicesCommand(paths, args, (text) => process.stdout.write(text))
     case 'relay':

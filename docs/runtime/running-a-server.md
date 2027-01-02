@@ -374,6 +374,19 @@ Projects live on the server, so clone them there first:
 ssh alice@box 'git clone git@github.com:acme/api.git ~/src/api'
 ```
 
+Then add the folder in a terminal on the server, or from the desktop as described below:
+
+```sh
+ak project add ~/src/api          # without a folder: the current one
+ak project list
+ak project remove api             # by name or folder; files and sessions stay
+```
+
+Plans and automatic workflows belong to the project, so `remove` deletes them. It asks
+first when there are any. A runtime keeps the 20 projects opened last, plus those with
+automatic workflows; `add` asks before it pushes one out. Without a terminal, both need
+`--yes` in these cases. Every command takes `--profile`.
+
 When the machine in use is a server, every place that adds or picks a project
 folder asks for a path on the server instead of opening the Mac's folder picker:
 

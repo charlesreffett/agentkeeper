@@ -212,6 +212,8 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
         lastOpenedAt: Date.now(),
       }
       recentProjectsStore.add(project)
+      // The command line adds projects too, so open apps have to hear of it.
+      emit('projects.changed', {})
       return project
     } catch (err) {
       console.error('[ipc] projects:add failed:', err)
@@ -220,6 +222,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
   })
   handle(IPC_CHANNELS.projectsRemove, (projectPath: string) => {
     recentProjectsStore.remove(projectPath)
+    emit('projects.changed', {})
   })
   handle(IPC_CHANNELS.projectsList, () => {
     refreshProjectRemotesSoon()

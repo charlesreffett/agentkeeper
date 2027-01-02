@@ -102,6 +102,9 @@ export interface RecentProject {
   lastOpenedAt: number
 }
 
+/** How many projects without automatic workflows a runtime keeps; adding more drops the one opened longest ago. */
+export const PROJECT_LIMIT = 20
+
 export interface CreateProjectParams {
   name: string
   parentDir: string

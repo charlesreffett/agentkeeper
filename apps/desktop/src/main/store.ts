@@ -1,13 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { and, asc, desc, eq, max, notInArray } from 'drizzle-orm'
-import type { ProjectRemote, RecentProject } from '../shared/ipc-contract'
+import { PROJECT_LIMIT, type ProjectRemote, type RecentProject } from '../shared/ipc-contract'
 import { readRemotes, remoteSources } from './git'
 import { getDb } from './db/index'
 import { appState, projects, workflowAutomation } from './db/schema'
 import { t } from './translate'
-
-const MAX_RECENT = 20
 
 /** Null when the folder is missing or Git cannot read it, which says nothing about its remotes. */
 export async function detectProjectRemotes(projectPath: string): Promise<ProjectRemote[] | null> {
@@ -75,13 +73,13 @@ export const recentProjectsStore = {
       set: { name: project.name, remotes: JSON.stringify(project.remotes), lastOpenedAt: project.lastOpenedAt },
     }).run()
 
-    // Prune beyond MAX_RECENT (keep the most recent). Pruning a project with
+    // Prune beyond PROJECT_LIMIT (keep the most recent). Pruning a project with
     // automatic workflows would silently stop its schedules.
     const all = db.select({ path: projects.path }).from(projects)
       .where(notInArray(projects.path, db.select({ path: workflowAutomation.projectPath }).from(workflowAutomation)))
       .orderBy(desc(projects.lastOpenedAt)).all()
-    if (all.length > MAX_RECENT) {
-      const toDelete = all.slice(MAX_RECENT)
+    if (all.length > PROJECT_LIMIT) {
+      const toDelete = all.slice(PROJECT_LIMIT)
       for (const p of toDelete) {
         db.delete(projects).where(eq(projects.path, p.path)).run()
       }
