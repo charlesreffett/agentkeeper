@@ -24,7 +24,7 @@ describe('source inspection and native package installation', () => {
   })
   afterEach(async () => { await fs.rm(root, { recursive: true, force: true }) })
 
-  it('leaves standalone skills and plain collections on the skills CLI path', async () => {
+  it('leaves standalone skills and plain collections on the standalone review path', async () => {
     await add('skills/first/SKILL.md')
     expect(await preview()).toBeNull()
     await add('skills/second/SKILL.md')
@@ -49,7 +49,9 @@ describe('source inspection and native package installation', () => {
     expect(plan.providers[0]?.agents[0]?.description).toBe('Record design')
     expect(await fs.readdir(project)).toEqual([])
     await add('.agents/skills/demo/scripts/run', 'changed')
-    const options = { token: plan.token, providers: plan.providers.map(p => p.id), hooks: false }
+    const options = { approved: true, token: plan.token, providers: plan.providers.map(p => p.id), hooks: false }
+    expect(plan.providers[0]?.findings.some(f => f.path.endsWith('/scripts/run'))).toBe(true)
+    await expect(installSkill(project, source, 'project', undefined, { ...options, approved: false })).rejects.toThrow()
     await expect(installSkill(project, 'different', 'project', undefined, options)).rejects.toThrow()
     await installSkill(project, source, 'project', undefined, options)
     const script = path.join(project, '.agents/skills/demo/scripts/run')
@@ -71,7 +73,7 @@ describe('source inspection and native package installation', () => {
     await add('hooks/start', 'script')
     const plan = (await preview())!
     expect(plan.providers[0]?.hook?.files).toHaveLength(1)
-    await installSkill(project, source, 'project', undefined, { token: plan.token, providers: ['claude'], hooks: true })
+    await installSkill(project, source, 'project', undefined, { approved: true, token: plan.token, providers: ['claude'], hooks: true })
     expect(await fs.readFile(path.join(project, '.claude/hooks/start'), 'utf8')).toBe('script')
     expect(await fs.readFile(path.join(project, '.claude/settings.json'), 'utf8')).toContain('${CLAUDE_PROJECT_DIR}/.claude/hooks/start')
   })
@@ -81,7 +83,7 @@ describe('source inspection and native package installation', () => {
     await add('.claude/commands/demo.md')
     const plan = (await preview())!
     await fs.symlink(source, path.join(project, '.claude'), 'dir')
-    await expect(installSkill(project, source, 'project', undefined, { token: plan.token, providers: ['claude'], hooks: false })).rejects.toThrow()
+    await expect(installSkill(project, source, 'project', undefined, { approved: true, token: plan.token, providers: ['claude'], hooks: false })).rejects.toThrow()
     expect(await fs.readdir(source)).toEqual(['.claude'])
   })
 
@@ -93,7 +95,7 @@ describe('source inspection and native package installation', () => {
     await fs.writeFile(settings, '{"hooks":{"Stop":[{}]},"keep":true}')
     const plan = (await preview())!
     expect(plan.providers[0]?.hook?.events).toEqual(['Stop'])
-    await installSkill(project, source, 'project', undefined, { token: plan.token, providers: ['claude'], hooks: true })
+    await installSkill(project, source, 'project', undefined, { approved: true, token: plan.token, providers: ['claude'], hooks: true })
     expect(JSON.parse(await fs.readFile(settings, 'utf8'))).toEqual({ keep: true, hooks: { Stop: [{}, { matcher: 'new' }] } })
   })
 })

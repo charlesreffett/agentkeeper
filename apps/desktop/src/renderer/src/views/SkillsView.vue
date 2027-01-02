@@ -323,7 +323,7 @@ async function startPreview(skillOnly = false) {
     const result = await window.agentkeeper.skills.preview(writeTarget.value, packagePlan.value?.source ?? source)
     if (generation !== reviewGeneration) return
     previews.value = result
-    selectedIds.value = result.map((p) => p.id)
+    selectedIds.value = []
     step.value = 'select'
   } catch (e) {
     if (generation === reviewGeneration) message.value = e instanceof Error ? e.message : String(e)
@@ -332,60 +332,29 @@ async function startPreview(skillOnly = false) {
   }
 }
 
-async function doInstall(skillIds?: string[], native = false) {
+async function doInstall(native = false) {
   if (installing.value || (native && (!packagePlan.value || !providers.value.length))) return
   const source = installSource.value.trim()
+  const approvals = previews.value
+    .filter(skill => !skill.blocked && selectedIds.value.includes(skill.id))
+    .map(({ id, reviewToken }) => ({ id, reviewToken, approved: true as const }))
   installing.value = true
   message.value = null
-  const payload = {
-    projectPath: writeTarget.value,
-    source,
-    scope: writeScope.value,
-    skillIds: skillIds ? [...skillIds] : undefined,
-    skillIdsCount: skillIds?.length ?? 0,
-  }
-  console.log('[skills] install →', payload)
   try {
     await window.agentkeeper.skills.install(
       writeTarget.value,
       native ? source : packagePlan.value?.source ?? source,
       writeScope.value,
-      skillIds,
-      native && packagePlan.value ? { token: packagePlan.value.token, providers: [...providers.value], hooks: hooks.value && supportsHooks.value } : undefined,
+      native ? undefined : approvals,
+      native && packagePlan.value ? { token: packagePlan.value.token, approved: true, providers: [...providers.value], hooks: hooks.value && supportsHooks.value } : undefined,
     )
-    console.log('[skills] install ok', { source, count: payload.skillIdsCount })
     resetInstallForm()
     await refresh()
     packageDone.value = native
   } catch (e) {
-    console.error('[skills] install failed', { payload, error: e })
     message.value = e instanceof Error ? e.message : String(e)
   } finally {
     installing.value = false
-  }
-}
-
-function installSelected() {
-  // Pass a plain copy — selectedIds.value is a Vue reactive Proxy and even
-  // though preload's toPlain() should handle it, copying here means the
-  // logging above shows exactly what crosses the bridge.
-  const ids = selectedIds.value.length > 0 ? [...selectedIds.value] : undefined
-  doInstall(ids)
-}
-
-function toggleAll() {
-  if (selectedIds.value.length === previews.value.length) {
-    selectedIds.value = []
-  } else {
-    selectedIds.value = previews.value.map((p) => p.id)
-  }
-}
-
-function toggleId(id: string) {
-  if (selectedIds.value.includes(id)) {
-    selectedIds.value = selectedIds.value.filter((x) => x !== id)
-  } else {
-    selectedIds.value = [...selectedIds.value, id]
   }
 }
 
@@ -463,6 +432,7 @@ async function adopt(skill: Skill) {
 watch(
   () => scope.value,
   async () => {
+    resetInstallForm()
     selectedId.value = null
     closeNamespace()
     await refresh()
@@ -744,7 +714,7 @@ onMounted(async () => {
             <legend class="px-1 font-medium">{{ packagePlan.name }} {{ packagePlan.version }} · {{ t(`agencies.scope.${writeScope}`) }}</legend>
             <SkillPackageReview v-model:providers="providers" v-model:hooks="hooks" :plan="packagePlan" />
             <p class="text-xs text-muted-foreground">{{ t('skills.skillsView.packageInfo') }}</p>
-            <Button size="sm" :disabled="!providers.length || installing || previewing" @click="doInstall(undefined, true)">
+            <Button size="sm" :disabled="!providers.length || installing || previewing" @click="doInstall(true)">
               {{ installing ? t('skills.skillsView.installing') : t('skills.skillsView.packageInstall') }}
             </Button>
           </fieldset>
@@ -766,52 +736,43 @@ onMounted(async () => {
             <p class="text-sm text-muted-foreground">
               {{ t('skills.skillsView.noPreviews') }}
             </p>
-            <Button size="sm" :disabled="installing" @click="doInstall()">
-              {{ installing ? t('skills.skillsView.installing') : t('skills.skillsView.installAll') }}
-            </Button>
           </div>
 
-          <div v-else class="space-y-2">
-            <div class="flex items-center justify-between">
-              <button
-                class="text-xs text-muted-foreground hover:text-foreground"
-                @click="toggleAll"
-              >
-                {{
-                  selectedIds.length === previews.length
-                    ? t('skills.skillsView.deselectAll')
-                    : t('skills.skillsView.selectAll')
-                }}
-              </button>
-            </div>
-            <ul class="space-y-1.5">
-              <li
-                v-for="preview in previews"
-                :key="preview.id"
-                class="flex items-start gap-2 cursor-pointer"
-                @click="toggleId(preview.id)"
-              >
-                <input
-                  type="checkbox"
-                  :checked="selectedIds.includes(preview.id)"
-                  class="mt-0.5 shrink-0"
-                  @click.stop="toggleId(preview.id)"
-                />
-                <div class="min-w-0">
-                  <div class="text-sm font-medium font-mono">{{ preview.name }}</div>
-                  <div
-                    v-if="preview.description"
-                    class="text-xs text-muted-foreground"
-                  >
-                    {{ preview.description }}
-                  </div>
-                </div>
-              </li>
-            </ul>
+          <div v-else class="space-y-3">
+            <p class="text-xs text-muted-foreground">{{ t('skills.skillsView.reviewWarning') }}</p>
+            <p class="font-mono text-xs break-all">{{ previews[0]?.commit }}</p>
+            <details
+              v-for="preview in previews"
+              :key="preview.id"
+              class="rounded-md border p-3 text-sm"
+            >
+              <summary class="cursor-pointer break-words">
+                <span class="font-mono font-medium">{{ preview.name }}</span>
+                <strong v-if="preview.blocked" class="ml-2 text-destructive">{{ t('skills.skillsView.blocked') }}</strong>
+                <strong v-else-if="preview.findings.length" class="ml-2 text-amber-600 dark:text-amber-400">
+                  {{ t('skills.skillsView.flagged') }}
+                </strong>
+                <Check v-if="selectedIds.includes(preview.id)" class="inline size-4" />
+              </summary>
+              <ul class="my-2 text-xs text-amber-700 dark:text-amber-400">
+                <li v-for="(finding, index) in preview.findings" :key="index" class="break-all">
+                  {{ t(`skills.skillsView.${finding.reason}`) }}
+                  <code>{{ finding.path }}{{ finding.line ? '#' + finding.line : '' }}</code>
+                </li>
+              </ul>
+              <div v-for="file in preview.files" :key="file.path" class="mb-3">
+                <div class="font-mono text-xs break-all">{{ file.path }}</div>
+                <pre class="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 text-xs">{{ file.content }}</pre>
+              </div>
+              <label v-if="!preview.blocked" class="flex items-start gap-2 text-xs">
+                <input v-model="selectedIds" type="checkbox" :value="preview.id" :disabled="installing" />
+                {{ t('skills.skillsView.approve', { name: preview.id }) }}
+              </label>
+            </details>
             <Button
               size="sm"
               :disabled="installing || selectedIds.length === 0"
-              @click="installSelected"
+              @click="doInstall()"
             >
               {{ installing ? t('skills.skillsView.installing') : t('skills.skillsView.installSelected', { count: formatters.number(selectedIds.length) }, selectedIds.length) }}
             </Button>

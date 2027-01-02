@@ -113,6 +113,7 @@ import type {
   RoleDraft,
   RoleScope,
   Skill,
+  SkillApproval,
   SlashCommand,
   StartAgencyParams,
   SwitchBranchOptions,
@@ -541,13 +542,13 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
     async (projectPath: string,
       source: string,
       scope: 'project' | 'global',
-      skillIds?: string[],
+      approvals: SkillApproval[] | undefined,
       packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
     ) => {
       try {
-        return await installSkill(projectPath, source, scope, skillIds, packageInstall)
+        return await installSkill(projectPath, source, scope, approvals, packageInstall)
       } catch (err) {
-        console.error('[ipc] skills:install failed:', err)
+        console.error('[ipc] skills:install-reviewed failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },
@@ -558,7 +559,7 @@ export function createRuntimeHandlers(): Map<string, RuntimeHandler> {
       try {
         return await previewSkills(projectPath, source)
       } catch (err) {
-        console.error('[ipc] skills:preview failed:', err)
+        console.error('[ipc] skills:preview-isolated failed:', err)
         throw new Error(err instanceof Error ? err.message : String(err))
       }
     },

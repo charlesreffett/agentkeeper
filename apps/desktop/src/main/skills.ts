@@ -2,27 +2,13 @@ import { installPackage, packageRegistration } from './skill-packages'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
-import type { RemoveSkillsResult, Skill, SkillPreview } from '../shared/ipc-contract'
+import type { RemoveSkillsResult, Skill, SkillApproval } from '../shared/ipc-contract'
 import { getHarness, harnessRegistry } from './harness/index'
+import { consumeReview } from './skill-review'
 import { parseSkillFrontmatter } from './skill-frontmatter'
 import { t } from './translate'
 
-const execFileAsync = promisify(execFile)
-// The skills CLI's hidden universal target uses `.agents/skills` for both
-// project and global installs. Harness-specific targets diverge globally.
-const MANAGED_SKILLS_INSTALL_AGENT = 'universal'
-
-/**
- * Strip ANSI / terminal control sequences so we can parse decorated CLI
- * output. The previous version only matched color CSIs (`\x1b[...m`), which
- * let cursor moves ([999D), erase ([J, [K), and mode-toggles ([?25l, [?25h)
- * leak through — and those were the reason the "preview" treated progress
- * frames as skills. This version matches any CSI (final byte in @-~) plus
- * OSC and single-char escapes.
- */
 function stripAnsi(s: string): string {
   return s
     // CSI: ESC [ <params> <intermediates> <final 0x40-0x7E>
@@ -31,139 +17,6 @@ function stripAnsi(s: string): string {
     .replace(/\x1b\][\s\S]*?(?:\x07|\x1b\\)/g, '')
     // Single-char escape sequences (ESC + one letter)
     .replace(/\x1b[A-Za-z=>]/g, '')
-}
-
-async function runSkills(
-  args: string[],
-  cwd: string,
-): Promise<{ stdout: string; stderr: string }> {
-  const fullArgs = ['--yes', 'skills', ...args]
-  const cmdline = `npx ${fullArgs.join(' ')}` // i18n-ignore: command line
-  const startedAt = Date.now()
-  console.log('[skills] exec', { cmdline, cwd })
-  try {
-    const result = await execFileAsync('npx', fullArgs, {
-      cwd,
-      timeout: 90000,
-      maxBuffer: 10 * 1024 * 1024,
-    })
-    console.log('[skills] exec ok', {
-      cmdline,
-      ms: Date.now() - startedAt,
-      stdoutBytes: result.stdout.length,
-      stderrBytes: result.stderr.length,
-    })
-    return result
-  } catch (err) {
-    const e = err as NodeJS.ErrnoException & {
-      stdout?: string
-      stderr?: string
-      code?: string | number
-      signal?: string
-    }
-    // npm writes warnings to stderr even on success; filter them out so they
-    // don't mask the actual error (which lands on stdout).
-    const meaningfulStderr = (e.stderr ?? '')
-      .split('\n')
-      .filter((l) => !l.trimStart().startsWith('npm warn'))
-      .join('\n')
-      .trim()
-    const raw = meaningfulStderr || e.stdout?.trim() || e.message || ''
-    console.error('[skills] exec failed', {
-      cmdline,
-      cwd,
-      ms: Date.now() - startedAt,
-      code: e.code,
-      signal: e.signal,
-      stdout: e.stdout,
-      stderr: e.stderr,
-      message: e.message,
-    })
-    throw new Error(t('errors.skills.skillsCliFailed', { detail: stripAnsi(raw).trim() }))
-  }
-}
-
-/**
- * Parse the output of `npx skills add <source> -l -y`.
- *
- * Observed format (stripped of ANSI):
- *
- *     Found 18 skills
- *
- *     ◇  Available Skills
- *     Claude Api
- *     │
- *     │    claude-api
- *     │
- *     │      Build, debug, and optimize Claude API ...
- *
- *     Document Skills
- *     │
- *     │    docx
- *     │
- *     │      Use this skill ...
- *     ...
- *     └   Use --skill <name> to install specific skills
- *
- * Group headers are flush-left, skill ids are "│ " + 4 spaces + slug,
- * descriptions are "│ " + 6+ spaces + text, terminated by the outro marker.
- */
-function parsePreviewOutput(raw: string): SkillPreview[] {
-  const clean = stripAnsi(raw)
-  const lines = clean.split('\n')
-
-  let start = -1
-  for (let i = 0; i < lines.length; i++) {
-    if (/Available Skills/.test(lines[i]!)) {
-      start = i + 1
-      break
-    }
-  }
-  if (start === -1) {
-    for (let i = 0; i < lines.length; i++) {
-      if (/Found \d+ skills?/.test(lines[i]!)) {
-        start = i + 1
-        break
-      }
-    }
-  }
-  if (start === -1) return []
-
-  const idRegex = /^(?:│|\|) {2,5}([a-z][a-z0-9_-]*)\s*$/
-  const descRegex = /^(?:│|\|) {4,}(\S.*)$/
-  const outroRegex = /^(?:└|\\)\s+Use --skill/
-
-  const previews: SkillPreview[] = []
-  const seen = new Set<string>()
-
-  for (let i = start; i < lines.length; i++) {
-    const line = lines[i]!
-    if (outroRegex.test(line)) break
-
-    const idMatch = idRegex.exec(line)
-    if (!idMatch) continue
-
-    const id = idMatch[1]!
-    if (seen.has(id)) continue
-
-    let description = ''
-    for (let j = i + 1; j < Math.min(i + 4, lines.length); j++) {
-      const nextLine = lines[j]!
-      if (/^(?:│|\|)\s*$/.test(nextLine)) continue
-      if (idRegex.test(nextLine)) break
-      const descMatch = descRegex.exec(nextLine)
-      if (descMatch) {
-        description = descMatch[1]!.trim()
-        break
-      }
-      break
-    }
-
-    previews.push({ id, name: id, description })
-    seen.add(id)
-  }
-
-  return previews
 }
 
 function canonicalSkillsDir(scope: 'project' | 'global', projectPath: string): string {
@@ -254,7 +107,13 @@ export async function reconcileSkillLinks(
       results.push({ path: destination, status: 'conflict' })
       continue
     } catch { /* absent */ }
-    await fs.mkdir(root, { recursive: true })
+    try {
+      await ensureDirectory(path.dirname(root))
+      await ensureDirectory(root)
+    } catch {
+      results.push({ path: destination, status: 'conflict' })
+      continue
+    }
     const target = process.platform === 'win32'
       ? path.resolve(canonicalSkillDir)
       : path.relative(root, canonicalSkillDir)
@@ -343,6 +202,10 @@ async function listScope(
         }
         const registration = await packageRegistration(key)
         const providerPackage = registration?.provider
+        try {
+          const metadata = JSON.parse(await fs.readFile(path.join(key, '.agentkeeper-source.json'), 'utf8'))
+          if (typeof metadata.source === 'string') sources.set(entry, metadata.source)
+        } catch { /* existing or locally authored skill */ }
         byPhysicalPath.set(key, {
           ...(providerPackage ? { providerPackage } : {}),
           id: entry,
@@ -386,179 +249,61 @@ export async function listSkills(projectPath: string): Promise<Skill[]> {
   return [...project, ...global]
 }
 
-/**
- * If `url` is a GitHub tree URL whose ref segment is a bare 40-character
- * commit SHA, rewrite it to use the repository's default branch instead.
- *
- * Why: `git clone --branch <ref>` only accepts branch names and tags — not
- * arbitrary commit SHAs — so the `npx skills` CLI fails when given a GitHub
- * permalink like `.../tree/a05d923c.../plugins/foo`. We resolve the default
- * branch via `git ls-remote`, then verify the subpath still exists there
- * (since the tree may have diverged from the pinned commit).
- */
-async function resolveGithubShaUrl(url: string): Promise<string> {
-  const m =
-    /^(https?:\/\/github\.com\/([^/]+)\/([^/]+))\/tree\/([0-9a-f]{40})(\/[^?#]*)?/i.exec(url)
-  if (!m) return url
+export { previewSkills } from './skill-review'
 
-  const repoBase = m[1]!
-  const owner = m[2]!
-  const repo = m[3]!
-  const sha = m[4]!
-  const subpath = m[5] ?? ''
-  const gitUrl = `${repoBase}.git`
-
-  let branch: string
-  try {
-    const { stdout } = await execFileAsync('git', ['ls-remote', '--symref', gitUrl, 'HEAD'], {
-      timeout: 15000,
-    })
-    const bm = /^ref: refs\/heads\/([^\t\n\r]+)\tHEAD/m.exec(stdout)
-    branch = bm ? bm[1]! : 'main'
-  } catch {
-    throw new Error(
-      t('errors.skills.couldNotContact', { repo: `${owner}/${repo}` }),
-    )
+async function ensureDirectory(directory: string) {
+  try { await fs.mkdir(directory, { mode: 0o700 }) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
   }
-
-  let resolvedSubpath = subpath
-  const cleanPath = subpath.replace(/^\//, '')
-  if (cleanPath) {
-    const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}?ref=${branch}`
-    try {
-      const resp = await fetch(apiUrl, {
-        headers: { Accept: 'application/vnd.github.v3+json' },
-        signal: AbortSignal.timeout(10000),
-      })
-      if (resp.status === 404) {
-        throw new Error(
-          t('errors.skills.pathGone', { path: cleanPath, branch, repo: `${owner}/${repo}`, commit: sha.slice(0, 7) }),
-        )
-      }
-      // If the path is a directory that contains a skills/ subdirectory, redirect
-      // into it — the npx skills CLI expects SKILL.md files one level below the
-      // source path, so plugin-style repos (skills/<name>/SKILL.md) need this.
-      if (resp.ok) {
-        const data = (await resp.json()) as unknown
-        if (Array.isArray(data)) {
-          const hasSkillsDir = (data as Array<{ name: string; type: string }>).some(
-            (item) => item.name === 'skills' && item.type === 'dir',
-          )
-          if (hasSkillsDir) {
-            resolvedSubpath = `${subpath}/skills`
-            console.log('[skills] detected skills/ subdirectory, redirecting into it')
-          }
-        }
-      }
-    } catch (e) {
-      if ((e as Error).message.includes('no longer exists')) throw e
-      // Network failure during validation — let the CLI attempt it and surface its own error
-    }
-  }
-
-  const rewritten = `${repoBase}/tree/${branch}${resolvedSubpath}`
-  console.log('[skills] rewrote SHA permalink', {
-    sha: sha.slice(0, 7),
-    branch,
-    rewritten,
-  })
-  return rewritten
-}
-
-/**
- * Normalise whatever the user pastes into the source field. Accepts either a
- * bare source (URL, GitHub shorthand, npm package) or a full terminal command
- * like `npx skills add https://github.com/foo/bar --skill tailwindcss -g`.
- * Strips the command prefix, known standalone flags, and -a/--agent overrides,
- * then returns the clean source together with any --skill/-s values found.
- */
-function parseSourceInput(raw: string): { source: string; skillFilter: string[] } {
-  let input = raw.trim()
-
-  // Strip leading `npx [--yes|-y] skills add ` prefix
-  input = input.replace(/^npx\s+(?:--yes\s+|-y\s+)?skills\s+add\s+/i, '')
-
-  // Collect --skill / -s values and remove them from the string
-  const skillFilter: string[] = []
-  input = input.replace(/(?:--skill|-s)\s+(\S+)/g, (_, name: string) => {
-    skillFilter.push(name)
-    return ''
-  })
-
-  // Strip flags we always control ourselves so they don't appear twice
-  const dropFlags = ['-g', '--global', '-y', '--yes', '--full-depth', '-l', '--list']
-  for (const flag of dropFlags) {
-    const escaped = flag.replace(/[-]/g, '\\$&')
-    input = input.replace(new RegExp(`\\s*${escaped}(?=\\s|$)`, 'g'), '')
-  }
-
-  // Strip -a/--agent <value> — we always inject -a <harness-id> ourselves
-  input = input.replace(/(?:-a|--agent)\s+\S+/g, '')
-
-  return { source: input.trim(), skillFilter }
-}
-
-export async function previewSkills(
-  projectPath: string,
-  source: string,
-): Promise<SkillPreview[]> {
-  const { source: cleanSource, skillFilter } = parseSourceInput(source)
-  const resolvedSource = await resolveGithubShaUrl(cleanSource)
-  const { stdout } = await runSkills(
-    ['add', resolvedSource, '-a', MANAGED_SKILLS_INSTALL_AGENT, '-l', '-y'],
-    projectPath,
-  )
-  let previews = parsePreviewOutput(stdout)
-  if (skillFilter.length > 0) {
-    const normalized = skillFilter.map((s) => s.toLowerCase())
-    previews = previews.filter((p) =>
-      normalized.some((f) => p.id.toLowerCase() === f || p.name.toLowerCase() === f),
-    )
-  }
-  return previews
+  if (!(await fs.lstat(directory)).isDirectory()) throw new Error(t('errors.skills.linkedDirectory'))
 }
 
 export async function installSkill(
   projectPath: string,
   source: string,
   scope: 'project' | 'global',
-  skillIds?: string[],
+  approvals: SkillApproval[] | undefined,
   packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
 ): Promise<void> {
+  if (scope === 'global' ? projectPath !== '' : scope !== 'project' || !path.isAbsolute(projectPath)) {
+    throw new Error(t('errors.skills.invalidTarget'))
+  }
   if (packageInstall) return installPackage(projectPath, source, scope, packageInstall)
-  const { source: cleanSource, skillFilter } = parseSourceInput(source)
-  const resolvedSource = await resolveGithubShaUrl(cleanSource)
-  const cwd = scope === 'global' ? os.homedir() : projectPath
-  // Merge skill IDs from the source string with any explicitly chosen in the UI
-  const mergedIds = [
-    ...(skillIds ?? []),
-    ...skillFilter.filter((f) => !(skillIds ?? []).includes(f)),
-  ]
-  for (const id of mergedIds) {
-    if (path.basename(id) === id && await packageRegistration(path.join(canonicalSkillsDir(scope, projectPath), id))) {
-      throw new Error(t('skills.skillsView.packageOwned'))
+  const { repository, selected } = consumeReview(projectPath, source, approvals ?? [])
+  const root = canonicalSkillsDir(scope, projectPath)
+  const parent = path.dirname(root)
+  await ensureDirectory(parent)
+  await ensureDirectory(root)
+  const staging = await fs.mkdtemp(path.join(parent, '.skill-review-'))
+  const published: string[] = []
+  try {
+    for (const skill of selected) {
+      try {
+        await fs.lstat(path.join(root, skill.id))
+        throw new Error(t('errors.skills.aCanonicalSkillNamedAlreadyExists', { id: skill.id }))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+      const dir = path.join(staging, skill.id)
+      for (const file of skill.files) {
+        const dest = path.join(dir, file.path)
+        await fs.mkdir(path.dirname(dest), { recursive: true, mode: 0o700 })
+        await fs.writeFile(dest, file.content, { flag: 'wx', mode: 0o600 })
+      }
+      await fs.writeFile(path.join(dir, '.agentkeeper-source.json'),
+        JSON.stringify({ source: repository, commit: skill.commit }), { flag: 'wx', mode: 0o600 })
     }
-  }
-  // The universal target writes to the shared `.agents/skills` store at both
-  // scopes. AgentKeeper creates the minimal compatibility links afterward.
-  const args: string[] = ['add', resolvedSource, '-a', MANAGED_SKILLS_INSTALL_AGENT, '-y']
-  if (scope === 'global') args.push('-g')
-  if (mergedIds.length > 0) {
-    for (const id of mergedIds) {
-      args.push('-s', id)
+    for (const { id } of selected) {
+      const destination = path.join(root, id)
+      await fs.rename(path.join(staging, id), destination)
+      published.push(destination)
     }
-  } else {
-    args.push('-s', '*')
+  } catch (error) {
+    for (const dir of published) await fs.rm(dir, { recursive: true, force: true })
+    throw error
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true })
   }
-  console.log('[skills] installSkill', {
-    source: cleanSource,
-    scope,
-    cwd,
-    selectedCount: mergedIds.length,
-    selected: mergedIds.length > 0 ? mergedIds : '(all: -s *)',
-    args,
-  })
-  await runSkills(args, cwd)
   await reconcileCanonicalScope(scope, projectPath)
 }
 

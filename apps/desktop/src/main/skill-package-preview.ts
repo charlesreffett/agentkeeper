@@ -6,6 +6,7 @@ import { packageProviders, type PackageProvider, type ProviderPreview, type Skil
 import { getHarness } from './harness/index'
 import { parseSkillFrontmatter } from './skill-frontmatter'
 import { exists, receipt, remember, type Snapshot, type Write } from './skill-packages'
+import { inspectSkillFiles } from './skill-review'
 import { inspectSource } from './skill-package-source'
 import { InternalError } from './translate'
 
@@ -127,7 +128,7 @@ export async function previewPackage(projectPath: string, source: string, scope:
       const base = id === 'codex'
         ? (scope === 'global' && process.env.CODEX_HOME || path.join(cwd, '.codex'))
         : path.dirname(skillRoot)
-      const provider: ProviderPreview = { id, skills: [], commands: [], agents: [], conflict: false }
+      const provider: ProviderPreview = { id, skills: [], commands: [], agents: [], conflict: false, review: [], findings: [], blocked: false }
       const writes: Write[] = []
       snapshot.writes.set(id, writes)
       plan.providers.push(provider)
@@ -212,6 +213,21 @@ export async function previewPackage(projectPath: string, source: string, scope:
         provider.hook = { path: target, exists: !!previous, events: Object.keys(hooks), content, files: hookFiles }
         writes.push({ path: target, hook: true, previous, bytes: Buffer.from(JSON.stringify({ ...(id === 'cursor' ? { version: 1 } : {}), ...settings, hooks: Object.fromEntries(merged) }, null, 2) + '\n') })
       }
+      const executable = new Set<string>()
+      for (const write of writes) {
+        if (path.basename(write.path) === receipt) continue
+        // Never return the user's existing settings to the review panel.
+        const content = write.path === provider.hook?.path ? provider.hook.content
+          : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(write.bytes)
+        const file = write.path.replaceAll('\\', '/')
+        if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(file + content)) {
+          throw new InternalError('Unsupported package content')
+        }
+        if (write.executable || write.hook || file.includes('/scripts/')) executable.add(file)
+        provider.review.push({ path: file, content })
+      }
+      provider.findings = inspectSkillFiles(provider.review, executable)
+      provider.blocked = provider.findings.some(f => f.reason === 'injection' || f.reason === 'automatic')
     }
     remember(snapshot)
     return plan

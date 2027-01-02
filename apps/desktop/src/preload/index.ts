@@ -90,6 +90,7 @@ import {
   type RemoveSkillsResult,
   type Skill,
   type SkillPreview,
+  type SkillApproval,
   type SlashCommand,
   type StartAgencyParams,
   type StartSessionParams,
@@ -407,7 +408,7 @@ const api: AgentKeeperApi = {
       projectPath: string,
       source: string,
       scope: 'project' | 'global',
-      skillIds?: string[],
+      approvals: SkillApproval[] | undefined,
       packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
     ) =>
       invoke(
@@ -415,7 +416,7 @@ const api: AgentKeeperApi = {
         projectPath,
         source,
         scope,
-        skillIds,
+        approvals,
         packageInstall,
       ) as Promise<void>,
     remove: (projectPath: string, skill: Skill) =>
