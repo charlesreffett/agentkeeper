@@ -326,6 +326,7 @@
     "searchProjects": "Пошук проектів",
     "noProjects": "Без узгодження проектів",
     "newProject": "Новий проект...",
+    "cloneProject": "Клонувати репозиторій…",
     "branch": "Афіша",
     "chooseBranch": "Оберіть відділення",
     "searchBranches": "Пошук гілок...",

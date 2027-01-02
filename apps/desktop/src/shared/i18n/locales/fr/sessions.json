@@ -326,6 +326,7 @@
     "searchProjects": "Rechercher des projets…",
     "noProjects": "Aucun projet correspondant",
     "newProject": "Nouveau projet…",
+    "cloneProject": "Cloner un dépôt…",
     "branch": "Branche",
     "chooseBranch": "Choisir une branche",
     "searchBranches": "Rechercher des branches…",

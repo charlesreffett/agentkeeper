@@ -22,13 +22,21 @@ function setup(projects: RecentProject[], options: { answer?: string; plans?: Re
         case IPC_CHANNELS.projectsCheckFolder: return target.includes('missing') ? { ok: false, path: target, error: 'does not exist' } : { ok: true, path: target }
         case IPC_CHANNELS.plansList: return Array.from({ length: options.plans?.[target] ?? 0 })
         case IPC_CHANNELS.workflowsInspect: return { approvals: Array.from({ length: options.workflows?.[target] ?? 0 }) }
+        case IPC_CHANNELS.projectsClone: {
+          const { url, parentDir } = target as unknown as { url: string; parentDir: string }
+          changes.push(`clone ${url} ${parentDir}`)
+          return project(path.join(parentDir, 'api'))
+        }
         case IPC_CHANNELS.projectsAdd: changes.push(`add ${target}`); return project(target)
         case IPC_CHANNELS.projectsRemove: changes.push(`remove ${target}`); return undefined
         default: throw new Error(channel)
       }
     }) as ProjectHost['call'],
   }
-  const run = (command: string[], flags: string[] = []) => projectCommand({ command: ['project', ...command], flags: new Map(flags.map((flag) => [flag, true])) }, host)
+  const run = (command: string[], flags: string[] = []) => projectCommand({
+    command: ['project', ...command],
+    flags: new Map(flags.map((flag) => { const [name, value] = flag.split('='); return [name!, value ?? true] })),
+  }, host)
   return { changes, text: () => text, run }
 }
 
@@ -60,6 +68,26 @@ describe('project add', () => {
     expect(t.changes).toEqual([])
     await t.run(['add'], ['yes'])
     expect(t.changes).toEqual(['add /src/web'])
+  })
+})
+
+describe('project add with an address', () => {
+  it('clones here, or into the folder that was named', async () => {
+    const t = setup([])
+    await t.run(['add', 'git@github.com:team/api.git'])
+    await t.run(['add', 'https://github.com/team/api'], ['into=../code'])
+    expect(t.changes).toEqual(['clone git@github.com:team/api.git /src/web', 'clone https://github.com/team/api /src/code'])
+    expect(t.text()).toContain('cloning into /src/web/api\nadded api')
+  })
+
+  it('does not clone again, or treat a folder as an address', async () => {
+    const t = setup([project('/src/web/api')])
+    await t.run(['add', 'git@github.com:team/api.git'])
+    expect(t.text()).toContain('already added')
+    await expect(t.run(['add', '../api'], ['into=/code'])).rejects.toThrow('address of a Git')
+    await expect(t.run(['add', 'git@h:team/api.git'], ['into'])).rejects.toThrow('needs a folder')
+    await expect(t.run(['remove', 'api'], ['into=/x'])).rejects.toThrow('project add')
+    expect(t.changes).toEqual([])
   })
 })
 

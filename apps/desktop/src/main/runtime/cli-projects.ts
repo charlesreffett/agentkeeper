@@ -1,12 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { IPC_CHANNELS, PROJECT_LIMIT, type ProjectFolderCheck, type RecentProject } from '../../shared/ipc-contract'
+import { cloneFolderName, isCloneUrl } from '../../shared/repository-identity'
+import { maskCredentials } from '../../shared/redact-text'
 import type { CliArgs } from './cli-devices'
 import { CLI } from './cli-name'
 
 // i18n-ignore: operator CLI output
 export const PROJECT_USAGE = `  project [list] [--json]               List the projects of this account's runtime
   project add [DIR] [--yes] [--json]    Add a folder on this machine, by default the current one
+  project add <ADDRESS> [--into DIR]    Clone a Git repository into DIR, by default the current folder, and add it
   project remove <DIR|name> [--yes]     Take a project off the list; its files and sessions stay`
 
 export interface ProjectHost {
@@ -67,6 +70,11 @@ async function pushedOut(host: ProjectHost, projects: RecentProject[]): Promise<
     .slice(PROJECT_LIMIT - 1)
 }
 
+function clone(host: ProjectHost, url: string, folder: string, json: boolean): Promise<RecentProject> {
+  if (!json) host.out(`cloning into ${printable(folder)}\n`) // i18n-ignore: operator CLI output
+  return host.call<RecentProject>(IPC_CHANNELS.projectsClone, { url, parentDir: path.dirname(folder) })
+}
+
 export async function projectCommand(args: CliArgs, host: ProjectHost): Promise<void> {
   const [, sub = 'list', target, ...rest] = args.command
   const json = args.flags.has('json')
@@ -81,9 +89,18 @@ export async function projectCommand(args: CliArgs, host: ProjectHost): Promise<
     return
   }
 
+  const into = args.flags.get('into')
+  if (into !== undefined && sub !== 'add') throw new Error('--into belongs to project add') // i18n-ignore: operator CLI output
+  if (into === true) throw new Error('--into needs a folder') // i18n-ignore: operator CLI output
   if (sub === 'add') {
-    const folder = await host.call<ProjectFolderCheck>(IPC_CHANNELS.projectsCheckFolder, path.resolve(host.cwd, target ?? '.'))
+    // A folder can have a colon in its name, and then it is the more likely meaning.
+    const repository = target && isCloneUrl(target) && !fs.existsSync(path.resolve(host.cwd, target)) ? target : null
+    if (into && !repository) throw new Error('--into needs the address of a Git repository, such as git@github.com:owner/repository.git') // i18n-ignore: operator CLI output
+    const name = repository && cloneFolderName(repository)
+    if (repository && !name) throw new Error(`${maskCredentials(repository)} does not name a repository`) // i18n-ignore: operator CLI output
+    const folder = await host.call<ProjectFolderCheck>(IPC_CHANNELS.projectsCheckFolder, path.resolve(host.cwd, (repository ? into : target) ?? '.'))
     if (!folder.ok) throw new Error(folder.error)
+    if (name) folder.path = path.join(folder.path, name)
     // Adding again would reset a name that somebody chose.
     const existing = projects.find((project) => project.path === folder.path)
     if (!existing) {
@@ -95,7 +112,7 @@ export async function projectCommand(args: CliArgs, host: ProjectHost): Promise<
           `AgentKeeper keeps the ${PROJECT_LIMIT} projects opened last. This one pushes out ${names}.`, 'Add it?') // i18n-ignore: operator CLI output
       }
     }
-    const project = existing ?? await host.call<RecentProject>(IPC_CHANNELS.projectsAdd, folder.path)
+    const project = existing ?? await (repository ? clone(host, repository, folder.path, json) : host.call<RecentProject>(IPC_CHANNELS.projectsAdd, folder.path))
     host.out(json ? `${JSON.stringify(project)}\n` : `${existing ? 'already added' : 'added'} ${printable(project.name)}  ${printable(project.path)}\n`) // i18n-ignore: operator CLI output
     return
   }

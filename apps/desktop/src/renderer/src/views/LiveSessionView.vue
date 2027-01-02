@@ -29,6 +29,7 @@ import QueuedMessages from '@/components/QueuedMessages.vue'
 import ExecutionTargetPicker from '@/components/ExecutionTargetPicker.vue'
 import SessionLaunchContext from '@/components/SessionLaunchContext.vue'
 import ProjectManagerDialog from '@/components/ProjectManagerDialog.vue'
+import CloneProjectDialog from '@/components/project/CloneProjectDialog.vue'
 import SessionControlPicker from '@/components/SessionControlPicker.vue'
 import SessionLanguagePicker from '@/components/SessionLanguagePicker.vue'
 import { useSessionLanguage } from '@/composables/useSessionLanguage'
@@ -383,6 +384,7 @@ async function changeRuntime(next: RuntimeId): Promise<void> {
 }
 
 const manageProjectsOpen = ref(false)
+const cloneOnto = ref<RuntimeId | null>(null)
 
 async function pickContextProject(): Promise<void> {
   let added: string | null
@@ -1580,8 +1582,10 @@ const { style: chatHeaderStyle } = useAppHeaderPosition(chatColumn, 'chat')
             @update:branch="(value) => { if (draftCfg) { draftCfg.branch = value; draftCfg.branchTouched = true } }"
             @update:use-worktree="(value) => { if (draftCfg) draftCfg.useWorktree = value }"
             @new-project="pickContextProject"
+            @clone-project="cloneOnto = contextRuntimeId"
             @manage-projects="manageProjectsOpen = true"
           />
+          <CloneProjectDialog v-model:runtime-id="cloneOnto" @cloned="changeContext" />
           <ProjectManagerDialog v-model:open="manageProjectsOpen" />
         </template>
         <template v-if="agenciesBlocked" #notice>

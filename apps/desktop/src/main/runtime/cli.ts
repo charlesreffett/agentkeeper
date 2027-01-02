@@ -99,7 +99,7 @@ profile is used.`
 
 interface Args { command: string[]; flags: Map<string, string | true> }
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access', 'project', 'name', 'domain', 'port', 'listen', 'data', 'relay'])
+const VALUE_FLAGS = new Set(['profile', 'out', 'bin', 'root', 'sha256', 'scopes', 'access', 'project', 'name', 'domain', 'port', 'listen', 'data', 'relay', 'into'])
 
 function parseArgs(argv: string[]): Args {
   const command: string[] = []

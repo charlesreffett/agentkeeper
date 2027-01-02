@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
-import { FolderPlus, FolderOpen, Pencil, X } from '@/components/icons/app-icons'
+import { Download, FolderPlus, FolderOpen, Pencil, X } from '@/components/icons/app-icons'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useProjectsQuery } from '@/composables/useProjectsQuery'
 import { chooseFolder } from '@/composables/useFolderChooser'
+import CloneForm from '@/components/project/CloneForm.vue'
 import MachineLabel from '@/components/MachineLabel.vue'
 import { useRuntimesStore } from '@/stores/runtimes'
 import { displayPath, LOCAL_RUNTIME_ID, runtimeOf } from '@shared/runtime-identity'
@@ -21,6 +22,8 @@ const runtimes = useRuntimesStore()
 const runtimeId = ref(LOCAL_RUNTIME_ID)
 watch(() => runtimes.isOffline(runtimeId.value), (offline) => { if (offline) runtimeId.value = LOCAL_RUNTIME_ID })
 watch(runtimeId, () => { newParentDir.value = '' })
+const cloning = ref(false)
+const cloneForm = ref<InstanceType<typeof CloneForm> | null>(null)
 
 const error = ref<string | null>(null)
 
@@ -43,9 +46,18 @@ watch(
       renaming.value = null
       newName.value = ''
       newParentDir.value = ''
+      cloning.value = false
     }
   },
 )
+
+function setOpen(open: boolean) {
+  if (open || (cloneForm.value?.canClose() ?? true)) emit('update:open', open)
+}
+
+function toggleClone() {
+  if (cloneForm.value?.canClose() ?? true) cloning.value = !cloning.value
+}
 
 async function handleOpen() {
   error.value = null
@@ -97,7 +109,7 @@ async function removeProject(project: RecentProject) {
 </script>
 
 <template>
-  <Dialog :open="props.open" @update:open="emit('update:open', $event)">
+  <Dialog :open="props.open" @update:open="setOpen">
     <DialogContent class="w-[480px]">
       <DialogHeader>
         <DialogTitle>{{ t('shell.projects.title') }}</DialogTitle>
@@ -107,13 +119,13 @@ async function removeProject(project: RecentProject) {
         <!-- Add / create actions -->
         <label v-if="runtimes.several" class="flex items-center gap-2 text-xs">
           <span class="font-medium">{{ t('shell.projects.machine') }}</span>
-          <select v-model="runtimeId" data-testid="project-runtime" class="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <select v-model="runtimeId" data-testid="project-runtime" :disabled="cloneForm?.busy" class="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <option v-for="runtime in runtimes.listed" :key="runtime.id" :value="runtime.id" :disabled="runtimes.isOffline(runtime.id)">
               {{ runtimes.describe(runtime.id) }}
             </option>
           </select>
         </label>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" class="gap-1.5" data-testid="project-open" @click="handleOpen">
             <FolderOpen class="size-3.5" />
             {{ runtimeId !== LOCAL_RUNTIME_ID ? t('shell.projects.openRemote') : t('shell.projects.openLocal') }}
@@ -122,6 +134,14 @@ async function removeProject(project: RecentProject) {
             <FolderPlus class="size-3.5" />
             {{ t('shell.projects.new') }}
           </Button>
+          <Button variant="outline" size="sm" class="gap-1.5" data-testid="project-clone" :aria-expanded="cloning" @click="toggleClone">
+            <Download class="size-3.5" />
+            {{ t('shell.projects.clone') }}
+          </Button>
+        </div>
+
+        <div v-if="cloning" class="rounded-md border border-border bg-muted/20 p-3">
+          <CloneForm :key="runtimeId" ref="cloneForm" :runtime-id="runtimeId" @cloned="cloning = false" />
         </div>
 
         <!-- Create form -->
