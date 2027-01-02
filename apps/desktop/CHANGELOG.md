@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.12.0](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.11.1...desktop-v0.12.0) (2027-01-02)
+
+
+### Features
+
+* add machine linking between runtimes ([#275](https://github.com/charlesreffett/agentkeeper/issues/275)) ([3833141](https://github.com/charlesreffett/agentkeeper/commit/3833141d78097463cb0ebb43193648b1a092e497))
+* connect, delegate between, and set up remote runtimes ([#283](https://github.com/charlesreffett/agentkeeper/issues/283)) ([3aaa23e](https://github.com/charlesreffett/agentkeeper/commit/3aaa23e49be0054728a53da4d8f4284742a83386))
+* create a pull request from a session ([#269](https://github.com/charlesreffett/agentkeeper/issues/269)) ([fe416ea](https://github.com/charlesreffett/agentkeeper/commit/fe416ea13ad7d51c1331c9a718aa288a92cac5ca))
+* generate short names for session worktrees ([#278](https://github.com/charlesreffett/agentkeeper/issues/278)) ([7d42764](https://github.com/charlesreffett/agentkeeper/commit/7d427645dae6bc523fc3d9ca76114f4ec065a457))
+* keep the computer awake while agents work ([#268](https://github.com/charlesreffett/agentkeeper/issues/268)) ([5c2bef2](https://github.com/charlesreffett/agentkeeper/commit/5c2bef2954128e669fe2a8c232ee133c792edfdd))
+* make desktop keyboard shortcuts editable ([#274](https://github.com/charlesreffett/agentkeeper/issues/274)) ([10074ac](https://github.com/charlesreffett/agentkeeper/commit/10074acab6e278aad90a4a4cb56f0d1cd66b0d40))
+* manage and clone projects on any runtime, and stop deleting plans ([#284](https://github.com/charlesreffett/agentkeeper/issues/284)) ([f95d315](https://github.com/charlesreffett/agentkeeper/commit/f95d3156c3933a08bccfb6d750f03ce58631486b))
+* paginate conversations and index message search ([#282](https://github.com/charlesreffett/agentkeeper/issues/282)) ([e662b9c](https://github.com/charlesreffett/agentkeeper/commit/e662b9cff01bc819eed37af313869974d4fab289))
+* preview and install skill packages across harnesses ([#285](https://github.com/charlesreffett/agentkeeper/issues/285)) ([ff34bb1](https://github.com/charlesreffett/agentkeeper/commit/ff34bb17089865a4c14b53e9438232cd38bbdc81))
+* reduce database growth and add storage controls ([#280](https://github.com/charlesreffett/agentkeeper/issues/280)) ([a7c56fe](https://github.com/charlesreffett/agentkeeper/commit/a7c56fe2bbd54db7b754b6e3de3217e516c5bd31))
+* run test launches in the background ([#273](https://github.com/charlesreffett/agentkeeper/issues/273)) ([284722c](https://github.com/charlesreffett/agentkeeper/commit/284722c0bbfd8cdea2908f60b0ba595a5130de3a))
+* say why a session alerts, badge the app icon, and mute ([#271](https://github.com/charlesreffett/agentkeeper/issues/271)) ([b559d38](https://github.com/charlesreffett/agentkeeper/commit/b559d38491c6d1fa3bbf3dbee7064b40fdda5f05))
+* start workflows on more pull request events ([#270](https://github.com/charlesreffett/agentkeeper/issues/270)) ([afd4d56](https://github.com/charlesreffett/agentkeeper/commit/afd4d569d2ad0aa1c8f71ff80a2e8be42c4e3314))
+* support cross-machine session delegation ([#276](https://github.com/charlesreffett/agentkeeper/issues/276)) ([7201631](https://github.com/charlesreffett/agentkeeper/commit/72016315a14a441912e399496235d73a3132c527))
+* transfer and integrate delegated Git changes ([#277](https://github.com/charlesreffett/agentkeeper/issues/277)) ([6ba9653](https://github.com/charlesreffett/agentkeeper/commit/6ba96536406a53b562a803467c2b818700ec6458))
+
+
+### Bug Fixes
+
+* split large runtime responses across frames ([#281](https://github.com/charlesreffett/agentkeeper/issues/281)) ([3c02cc4](https://github.com/charlesreffett/agentkeeper/commit/3c02cc435db7a4b29a8192d7c139bc9ed788d85c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/core bumped to 0.5.1
+    * @agentkeeper/sdk bumped to 0.6.0
+
 ## [0.11.1](https://github.com/charlesreffett/agentkeeper/compare/desktop-v0.11.0...desktop-v0.11.1) (2026-12-28)
 
 

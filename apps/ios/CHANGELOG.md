@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.8.0...ios-v0.9.0) (2027-01-02)
+
+
+### Features
+
+* cache recent iOS sessions for offline reading ([#279](https://github.com/charlesreffett/agentkeeper/issues/279)) ([1e047e5](https://github.com/charlesreffett/agentkeeper/commit/1e047e575c78467f1bb98ac1254997b4f643290f))
+* connect, delegate between, and set up remote runtimes ([#283](https://github.com/charlesreffett/agentkeeper/issues/283)) ([3aaa23e](https://github.com/charlesreffett/agentkeeper/commit/3aaa23e49be0054728a53da4d8f4284742a83386))
+
 ## [0.8.0](https://github.com/charlesreffett/agentkeeper/compare/ios-v0.7.0...ios-v0.8.0) (2026-12-28)
 
 
