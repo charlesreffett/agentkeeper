@@ -1,5 +1,20 @@
 {
   "skillsView": {
+    "previewPackage": "Vista previa del origen",
+    "existingPath": "Existente",
+    "newPath": "Nuevo",
+    "engine": "Dependencias declaradas",
+    "packageFiles": "Archivos de habilidad",
+    "packageAgents": "Subagentes",
+    "packageCommands": "Comandos",
+    "planHint": "Elige las herramientas. Se protegen las habilidades, los agentes y los comandos existentes.",
+    "skillOnly": "Vista previa solo de la habilidad",
+    "packageInfo": "AK copia los archivos revisados y registra su origen. Omite los instaladores y la configuración de dependencias.",
+    "packageHooks": "Combinar los hooks mostrados con la configuración. Pueden ejecutar comandos automáticamente.",
+    "packageInstall": "Instalar paquete",
+    "packageDone": "Instalado. Inicia una sesión para cargar las habilidades.",
+    "packageOwned": "Esta habilidad forma parte de un paquete. Gestiona los archivos juntos.",
+    "packageCollision": "Haz una copia de seguridad y elimina la habilidad o el enlace en {path} antes de instalar el paquete.",
     "installSkill": "Instalar habilidad",
     "createWithAi": "Crear con IA",
     "open": "Abrir",
@@ -52,6 +67,8 @@
     "descriptionRequired": "Describa primero la habilidad.",
     "idRequired": "Se requiere identificación de habilidad.",
     "nameRequired": "Se requiere el nombre de la habilidad.",
-    "sourceRequired": "La fuente es necesaria."
+    "sourceRequired": "La fuente es necesaria.",
+    "reviewExpired": "La vista previa caducó o cambió el destino. Vuelve a revisar el origen.",
+    "packageConflict": "Un archivo o una habilidad existente impide la instalación."
   }
 }

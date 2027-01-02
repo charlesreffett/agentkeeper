@@ -830,6 +830,7 @@ export interface SkillPreview {
 }
 
 export interface Skill {
+  providerPackage?: import('./skill-packages').PackageProvider
   id: string
   scope: 'project' | 'global'
   /** Owning project for project-scoped skills, including in the All view. */
@@ -2248,11 +2249,13 @@ export interface AgentKeeperApi {
       source: string,
       scope: 'project' | 'global',
       skillIds?: string[],
+      packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
     ) => Promise<void>
     remove: (projectPath: string, skill: Skill) => Promise<void>
     removeMany: (projectPath: string, skills: Skill[]) => Promise<RemoveSkillsResult>
     adopt: (projectPath: string, skill: Skill) => Promise<void>
     preview: (projectPath: string, source: string) => Promise<SkillPreview[]>
+    previewPackage: (projectPath: string, source: string, scope: 'project' | 'global') => Promise<import('./skill-packages').SkillPackagePreview | null>
     generate: (runtimeId: RuntimeId, prompt: string) => Promise<string>
     save: (
       projectPath: string,
@@ -2692,6 +2695,7 @@ export const IPC_CHANNELS = {
   skillsRemoveMany: 'skills:remove-many',
   skillsAdopt: 'skills:adopt',
   skillsPreview: 'skills:preview',
+  skillsPreviewPackage: 'skills:preview-package',
   skillsGenerate: 'skills:generate',
   skillsSave: 'skills:save',
   commandsList: 'commands:list',
