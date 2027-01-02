@@ -42,6 +42,28 @@ Available models and features depend on the selected harness.
 
 Session and application data are persisted locally with SQLite and Drizzle.
 
+## Reviewing external skills
+
+In **Skills**, enter a public GitHub `owner/repo` or an HTTPS GitHub tree URL.
+Use a tree URL to narrow the review to one folder or pin a commit. AgentKeeper
+inspects remote packages in a temporary Git checkout with hooks disabled.
+Standalone review downloads text into memory. Neither path runs the skills
+CLI, package scripts, or an agent. Review each file and approve only skills you trust. A review expires
+after 15 minutes. Installation uses the reviewed copy and refuses to overwrite
+an existing skill. Remote machines need a runtime that supports skill review.
+
+Standalone reviews accept up to 300 files, 512 KiB per file and 4 MiB total. Binary files,
+links, hidden files and nested skills are unsupported. If the repository
+contains unrelated files that prevent review, use a more specific tree URL.
+The installer blocks recognized instruction overrides and inline skill hooks.
+Native packages can include executable files and optional harness hooks.
+Review those separately before enabling them.
+Warnings can miss malicious instructions. Once installed, a skill can influence
+agents with the permissions of their harness. AgentKeeper asks for one-time
+approval for recognized script and installer commands sent to its approval
+broker. Commands run outside that broker and previously installed skills
+are outside the installation review.
+
 ## Continue a conversation in the terminal or chat
 
 In an idle solo Claude Code or Codex session, open **Session actions → Resume in

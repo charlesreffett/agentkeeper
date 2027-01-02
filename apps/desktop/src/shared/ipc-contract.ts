@@ -823,7 +823,18 @@ export interface GitDiffStatFile {
 
 // ─── Skills ─────────────────────────────────────────────────────────────────
 
+export interface SkillApproval {
+  id: string
+  reviewToken: string
+  approved: true
+}
+
 export interface SkillPreview {
+  reviewToken: string
+  commit: string
+  files: { path: string; content: string }[]
+  findings: { path: string; line?: number; reason: 'script' | 'command' | 'injection' | 'automatic' }[]
+  blocked: boolean
   id: string
   name: string
   description: string
@@ -2248,7 +2259,7 @@ export interface AgentKeeperApi {
       projectPath: string,
       source: string,
       scope: 'project' | 'global',
-      skillIds?: string[],
+      approvals: SkillApproval[] | undefined,
       packageInstall?: import('@shared/skill-packages').SkillPackageInstall,
     ) => Promise<void>
     remove: (projectPath: string, skill: Skill) => Promise<void>
@@ -2690,12 +2701,12 @@ export const IPC_CHANNELS = {
   agenciesRemove: 'agencies:remove',
   agenciesStart: 'agencies:start',
   skillsList: 'skills:list',
-  skillsInstall: 'skills:install',
+  skillsInstall: 'skills:install-reviewed',
   skillsRemove: 'skills:remove',
   skillsRemoveMany: 'skills:remove-many',
   skillsAdopt: 'skills:adopt',
-  skillsPreview: 'skills:preview',
-  skillsPreviewPackage: 'skills:preview-package',
+  skillsPreview: 'skills:preview-isolated',
+  skillsPreviewPackage: 'skills:preview-package-reviewed',
   skillsGenerate: 'skills:generate',
   skillsSave: 'skills:save',
   commandsList: 'commands:list',

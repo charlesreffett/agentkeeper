@@ -49,7 +49,7 @@ async function checkParents(target: string, root: string) {
 
 export async function installPackage(projectPath: string, source: string, scope: string, options: SkillPackageInstall) {
   const review = reviews.get(options.token)
-  if (!review || review.projectPath !== projectPath || review.scope !== scope || review.source !== source) {
+  if (options.approved !== true || !review || review.projectPath !== projectPath || review.scope !== scope || review.source !== source) {
     throw new Error(t('skills.skillsView.reviewExpired'))
   }
   if (!Array.isArray(options.providers) || !options.providers.length || typeof options.hooks !== 'boolean') {
@@ -57,7 +57,7 @@ export async function installPackage(projectPath: string, source: string, scope:
   }
   const writes = [...new Set(options.providers)].flatMap(id => {
     const item = review.plan.providers.find(p => p.id === id)
-    if (!item || item.conflict) throw new Error(t('skills.skillsView.reviewExpired'))
+    if (!item || item.blocked || item.conflict) throw new Error(t('skills.skillsView.reviewExpired'))
     return review.writes.get(id)!.filter(w => !w.hook || options.hooks)
   })
   reviews.delete(options.token)

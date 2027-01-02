@@ -34,8 +34,13 @@ export async function inspectSource<T>(input: string, cwd: string, inspect: (roo
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ak-package-'))
   try {
     const url = 'https://github.com/' + owner + '/' + repo + '.git'
-    const git = (args: string[]) => promisify(execFile)('git', args, {
-      cwd: temp, timeout: 60000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    // Do not inherit host credentials, config, filters, templates or hooks.
+    const git = (args: string[]) => promisify(execFile)('git', ['-c', 'core.hooksPath=' + path.join(temp, '.git', 'disabled-hooks'), ...args], {
+      cwd: temp, timeout: 60000, env: {
+        PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: temp,
+        GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(temp, '.git', 'empty-config'),
+        GIT_ALLOW_PROTOCOL: 'https', GIT_TERMINAL_PROMPT: '0', GIT_TEMPLATE_DIR: '',
+      },
     })
     await git(['init', '-q'])
     await git(['fetch', '-q', '--depth=1', '--no-tags', '--', url, ref || 'HEAD'])

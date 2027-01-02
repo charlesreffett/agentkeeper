@@ -700,7 +700,7 @@ describe('switching execution targets', () => {
     await expect(sendInput('handoff-peer', 'peer')).rejects.toThrow(/paused/)
     await sendInput(id, 'solo work')
     await flush()
-    expect(soloRuns.mock.calls[0]?.[1]).not.toHaveProperty('systemPrompt')
+    expect(soloRuns.mock.calls[0]?.[1].systemPrompt).not.toContain('Team instructions')
     expect(solo.received[0]).toMatch(/solo work$/)
     solo.endTurn()
     await flush()
@@ -710,7 +710,7 @@ describe('switching execution targets', () => {
     expect(await switchRole('opencode')).toEqual({ ok: true })
     await sendInput(id, 'return to team')
     await flush()
-    expect(runs.mock.calls[0]?.[1]).toMatchObject({ systemPrompt: 'Team instructions', disallowedTools: ['Agent'] })
+    expect(runs.mock.calls[0]?.[1]).toMatchObject({ systemPrompt: expect.stringContaining('Team instructions'), disallowedTools: ['Agent'] })
     expect(h.sessions.get(sessionId)?.harnessId).toBe('fake')
     coordinated.endTurn()
     await flush()
@@ -857,10 +857,11 @@ describe('session reply language', () => {
     expect(harness.systemPrompts[0]).toContain('Canadian French')
   })
 
-  it('adds no instruction when the session has none', async () => {
+  it('keeps external script guidance when no language is specified', async () => {
     const harness = await start('next-turn', 'lang-none')
     expect(h.sessions.get('lang-none')?.['responseLanguage']).toBe('none')
-    expect(harness.systemPrompts[0]).toBeUndefined()
+    expect(harness.systemPrompts[0]).toContain('Installing a skill does not authorize execution')
+    expect(harness.systemPrompts[0]).not.toContain('Reply to the user in')
   })
 
   it('rebuilds a resumed session with its stored language, not the current default', async () => {

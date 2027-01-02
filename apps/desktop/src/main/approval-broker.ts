@@ -78,6 +78,15 @@ function firstOption(options: HarnessApprovalOption[], decision: 'allow' | 'deny
   return options.find(o => o.decision === decision && o.scope === 'once') ?? options.find(o => o.decision === decision)
 }
 
+// A standing allow rule cannot establish what a remote URL or installed
+// script contains at the time of execution. Ask again on every invocation.
+function requiresScriptReview(command: string): boolean {
+  const normalized = command.replace(/['"]/g, '').replaceAll('\\', '/')
+  return /(?:^|[\s/])skills\/[^\s]+\/|\b(?:install|setup|bootstrap)\.(?:sh|py|ps1|cmd|bat|exe|msi)\b|\b(?:npx|pnpx|bunx|uvx)\b|\b(?:npm|pnpm|yarn|bun|pip3?|brew|winget|cargo|uv)\s+(?:install|i|add|dlx|exec)\b/i.test(normalized)
+    || (/\b(?:curl|wget|irm|iwr|invoke-webrequest|invoke-restmethod|https?)\b/i.test(normalized)
+      && /\b(?:bash|sh|zsh|pwsh|powershell|iex|invoke-expression|python[\d.]*|node|deno|chmod|msiexec|installer)\b/i.test(normalized))
+}
+
 export class ApprovalBroker {
   private readonly pending = new Map<string, Pending>()
   private readonly grants = new Map<string, Set<string>>()
@@ -94,6 +103,10 @@ export class ApprovalBroker {
   }
 
   request(context: ApprovalContext, request: HarnessApprovalRequest, signal?: AbortSignal): Promise<HarnessApprovalDecision> {
+    const review = !!request.command && requiresScriptReview(request.command)
+    if (review) {
+      request = { ...request, options: request.options.filter(o => o.decision !== 'allow' || o.scope === 'once') }
+    }
     const approval: Approval = {
       id: randomUUID(),
       agentLocalId: context.agentLocalId,
@@ -117,13 +130,13 @@ export class ApprovalBroker {
       const deny = this.denial(request, message)
       return Promise.resolve(this.settleNow(approval, 'denied', 'policy', deny.optionId || null, message, deny))
     }
-    if (verdict?.decision === 'allow' && allowOnce) {
+    if (!review && verdict?.decision === 'allow' && allowOnce) {
       return Promise.resolve(this.settleNow(approval, 'allowed', 'policy', allowOnce.id, null, { optionId: allowOnce.id }))
     }
 
     // A `prompt` rule asks every time, even after "allow for this session",
     // and so does a command whose substitutions can't be read statically.
-    const key = verdict?.decision === 'prompt' || verdict?.opaque ? null : grantKey(request)
+    const key = review || verdict?.decision === 'prompt' || verdict?.opaque ? null : grantKey(request)
     if (key && allowOnce && this.grants.get(context.agentLocalId)?.has(key)) {
       return Promise.resolve(this.settleNow(approval, 'allowed', 'session-grant', allowOnce.id, null, { optionId: allowOnce.id }))
     }

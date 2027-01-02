@@ -3,6 +3,7 @@ export const packageProviders = { codex: 'Codex', claude: 'Claude Code', opencod
 export type PackageProvider = keyof typeof packageProviders
 export interface SkillPackageInstall {
   token: string
+  approved: boolean
   providers: PackageProvider[]
   hooks: boolean
 }
@@ -16,6 +17,9 @@ export interface ProviderPreview {
   agents: (PackageFile & { description: string })[]
   commands: PackageFile[]
   hook?: PackageFile & { events: string[]; content: string; files: PackageFile[] }
+  review: import('./ipc-contract').SkillPreview['files']
+  findings: import('./ipc-contract').SkillPreview['findings']
+  blocked: boolean
   conflict: boolean
 }
 export interface SkillPackagePreview {
