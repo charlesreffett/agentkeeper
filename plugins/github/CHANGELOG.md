@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.7.0...plugin-github-v0.8.0) (2027-01-02)
+
+
+### Features
+
+* create a pull request from a session ([#269](https://github.com/charlesreffett/agentkeeper/issues/269)) ([fe416ea](https://github.com/charlesreffett/agentkeeper/commit/fe416ea13ad7d51c1331c9a718aa288a92cac5ca))
+* start workflows on more pull request events ([#270](https://github.com/charlesreffett/agentkeeper/issues/270)) ([afd4d56](https://github.com/charlesreffett/agentkeeper/commit/afd4d569d2ad0aa1c8f71ff80a2e8be42c4e3314))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @agentkeeper/sdk bumped to 0.6.0
+
 ## [0.7.0](https://github.com/charlesreffett/agentkeeper/compare/plugin-github-v0.6.0...plugin-github-v0.7.0) (2026-12-28)
 
 
