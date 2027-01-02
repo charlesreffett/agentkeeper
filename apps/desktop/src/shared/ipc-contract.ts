@@ -108,6 +108,8 @@ export interface CreateProjectParams {
   dirName: string
 }
 
+export const CLONE_TIMEOUT_MS = 20 * 60_000
+
 export interface CloneProjectParams {
   url: string
   parentDir: string

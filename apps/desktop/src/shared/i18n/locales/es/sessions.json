@@ -326,6 +326,7 @@
     "searchProjects": "Buscar proyectos…",
     "noProjects": "No hay proyectos coincidentes",
     "newProject": "Nuevo proyecto…",
+    "cloneProject": "Clonar repositorio…",
     "branch": "Subdivisión",
     "chooseBranch": "Elegir rama",
     "searchBranches": "Busca en las ramas…",

@@ -1,6 +1,18 @@
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { executableSearchDirs } from './bin'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { executableSearchDirs, resolveBin, STUB_HARNESS_ENV } from './bin'
+
+afterEach(() => { vi.unstubAllEnvs() })
+
+it('starts no CLI from PATH with the stub harness, only one that was configured', () => {
+  const config = { harnessId: 'none', fallbackBins: ['sh'], envVar: 'AK_TEST_BIN' }
+  vi.stubEnv(STUB_HARNESS_ENV, '')
+  expect(resolveBin(config)).toMatch(/\/sh$/)
+  vi.stubEnv(STUB_HARNESS_ENV, '1')
+  expect(resolveBin(config)).toBeNull()
+  vi.stubEnv('AK_TEST_BIN', '/bin/sh')
+  expect(resolveBin(config)).toBe('/bin/sh')
+})
 
 describe('harness executable search directories', () => {
   it('adds conventional macOS user CLI locations to a GUI PATH', () => {

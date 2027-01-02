@@ -118,6 +118,9 @@
     "title": "Manage projects",
     "openLocal": "Open local project",
     "new": "New project",
+    "clone": "Clone repository",
+    "cloneHint": "The repository is cloned to this computer and added as a project.",
+    "cloneHintOn": "The repository is cloned to {runtime} and added as a project.",
     "name": "Project name",
     "namePlaceholder": "my-project",
     "folder": "Folder: {folder}",
@@ -131,6 +134,10 @@
     "renameFailed": "Failed to rename project",
     "remove": "Remove",
     "confirmRemove": "Remove \"{name}\" from AgentKeeper? Files on disk are untouched.",
+    "planCount": "{count} plan | {count} plans",
+    "workflowCount": "{count} automatic workflow | {count} automatic workflows",
+    "alsoDeletes": "This also deletes: {items}. This cannot be undone.",
+    "mayDelete": "This also deletes its plans and automatic workflows, if it has any. This cannot be undone.",
     "empty": "No projects yet. Open or create one to get started.",
     "edit": {
       "title": "Edit project",
@@ -139,6 +146,7 @@
       "sourceFolder": "Source folder",
       "choose": "Choose…",
       "sourceHint": "Changing this does not move or rename files on disk.",
+      "sourceMoves": "Plans stay with the project. Automatic workflows are turned off until you review them for the new folder.",
       "updateFailed": "Failed to update project"
     },
     "sessionCount": "{count} session | {count} sessions",

@@ -368,11 +368,27 @@ The desktop runs the system `ssh`, so your `~/.ssh/config`, agent, and
 
 ### Adding a project on the server
 
-Projects live on the server, so clone them there first:
+Projects live on the server. Give a folder that is already there, or the address of a Git
+repository to clone. In a terminal on the server:
 
 ```sh
-ssh alice@box 'git clone git@github.com:acme/api.git ~/src/api'
+ak project add ~/src/api          # without a folder: the current one
+ak project add git@github.com:acme/api.git --into ~/src   # clones to ~/src/api
+ak project list
+ak project remove api             # by name or folder; files and sessions stay
 ```
+
+Plans and automatic workflows belong to the project, so `remove` deletes them. It asks
+first when there are any, and needs `--yes` for that without a terminal. Every command takes
+`--profile`.
+
+The runtime clones with its own account's Git login. It cannot answer prompts, so set up
+an SSH key or a credential helper there, and connect once to accept the Git host's key:
+`ssh -T git@github.com`. A clone that fails leaves no folder behind.
+
+In the desktop app, choose the project button under the message box → **Clone
+repository…**, or **Manage projects…** → **Clone repository**. Both work for this computer
+and for servers.
 
 When the machine in use is a server, every place that adds or picks a project
 folder asks for a path on the server instead of opening the Mac's folder picker:

@@ -326,6 +326,7 @@
     "searchProjects": "Поиск проектов…",
     "noProjects": "Нет подходящих проектов",
     "newProject": "Новый проект…",
+    "cloneProject": "Клонировать репозиторий…",
     "branch": "Филиал",
     "chooseBranch": "Выбрать филиал",
     "searchBranches": "Поиск веток…",

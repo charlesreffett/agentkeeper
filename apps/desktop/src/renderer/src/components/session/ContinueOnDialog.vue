@@ -3,15 +3,13 @@ import { computed, ref, toRaw, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { chooseFolder } from '@/composables/useFolderChooser'
-import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import CloneForm from '@/components/project/CloneForm.vue'
 import { ipcErrorMessage } from '@/lib/ipcError'
 import { openDraft, projectTarget } from '@/lib/newDraft'
 import { stillHere } from '@/lib/stillHere'
 import { useRuntimesStore } from '@/stores/runtimes'
-import { cloneFolderName, cloneUrl, isCloneUrl, isSameRepository } from '@shared/repository-identity'
-import { displayPath, runtimeOf, runtimeRef, type RuntimeId } from '@shared/runtime-identity'
+import { cloneUrl } from '@shared/repository-identity'
+import { displayPath, type RuntimeId } from '@shared/runtime-identity'
 import { looksSecret } from '@shared/secret-files'
 import type { RecentProject, WorkspaceTransfer, WorktreeInfo } from '@shared/ipc-contract'
 import { formatters, t } from '@/i18n'
@@ -27,46 +25,30 @@ interface Continuation {
 
 const router = useRouter()
 const runtimes = useRuntimesStore()
-const { projects, clone } = useProjectsQuery()
 
 const target = ref<Continuation | null>(null)
-const url = ref('')
-const parent = ref('')
+const cloning = ref<InstanceType<typeof CloneForm> | null>(null)
 const snapshot = ref<WorkspaceTransfer | null>(null)
 const chosen = ref(new Set<string>())
 const prepared = ref<WorktreeInfo | null>(null)
-const busy = ref<'clone' | 'preview' | 'send' | null>(null)
+const busy = ref<'preview' | 'send' | null>(null)
 const error = ref('')
 
 const label = computed(() => target.value ? runtimes.labelOf(target.value.runtimeId) : '')
 const online = computed(() => !!target.value && !runtimes.isOffline(target.value.runtimeId))
-const urlProblem = computed(() => {
-  const value = url.value.trim()
-  if (!value || !target.value) return ''
-  if (!isCloneUrl(value) || !cloneFolderName(value)) return t('errors.ipc.invalidCloneUrl')
-  return isSameRepository(value, target.value.project) ? '' : t('sessions.continuity.otherRepository')
-})
 const tooLarge = computed(() => snapshot.value?.newFiles.filter((file) => file.patch === undefined) ?? [])
 const sendable = computed(() => snapshot.value?.newFiles.filter((file) => file.patch !== undefined) ?? [])
 
-async function show(continuation: Continuation) {
+function show(continuation: Continuation) {
   target.value = continuation
-  url.value = cloneUrl(continuation.project) ?? ''
-  parent.value = ''
   snapshot.value = null
   prepared.value = null
   error.value = ''
-  if (continuation.path) return
-  // Next to the projects that are already there, or in the home folder.
-  const neighbor = projects.value.find(({ path }) => runtimeOf(path) === continuation.runtimeId)
-  const listing = await window.agentkeeper.projects.browseFolders(continuation.runtimeId, displayPath(neighbor?.path), '').catch(() => null)
-  if (target.value !== continuation && toRaw(target.value) !== continuation) return
-  if (!parent.value && listing) parent.value = (neighbor && listing.parent) || (listing.ok ? listing.home : '')
 }
 defineExpose({ show })
 
 function close() {
-  if (!busy.value && !picking) target.value = null
+  if (!busy.value && (cloning.value?.canClose() ?? true)) target.value = null
 }
 
 async function run(kind: NonNullable<typeof busy.value>, action: (current: Continuation) => Promise<void>) {
@@ -76,21 +58,6 @@ async function run(kind: NonNullable<typeof busy.value>, action: (current: Conti
   error.value = ''
   try { await action(current) } catch (reason) { error.value = ipcErrorMessage(reason) } finally { busy.value = null }
 }
-
-// Escape reaches every open dialog, and should close only the folder one.
-let picking = false
-
-async function browse() {
-  if (!target.value) return
-  picking = true
-  const picked = await chooseFolder(target.value.runtimeId, 'parent', runtimeRef(target.value.runtimeId, parent.value))
-  setTimeout(() => { picking = false })
-  if (picked) parent.value = displayPath(picked)
-}
-
-const cloneProject = () => run('clone', async (current) => {
-  current.path = (await clone({ url: url.value.trim(), parentDir: runtimeRef(current.runtimeId, parent.value.trim()) })).path
-})
 
 const preview = () => run('preview', async (current) => {
   const api = window.agentkeeper.worktrees
@@ -132,24 +99,7 @@ watch(online, (now) => { if (!now && target.value && !busy.value) error.value = 
           <DialogDescription>{{ target.path ? t('sessions.continuity.continueHint') : t('sessions.continuity.cloneHint', { project: target.project.name, runtime: label }) }}</DialogDescription>
         </DialogHeader>
 
-        <form v-if="!target.path" class="space-y-3 text-sm" @submit.prevent="cloneProject">
-          <label class="block space-y-1">
-            <span class="text-xs font-medium">{{ t('sessions.continuity.cloneUrl') }}</span>
-            <Input v-model="url" :disabled="!!busy" class="font-mono text-xs" spellcheck="false" autocapitalize="off" autocomplete="off" data-testid="clone-url" />
-          </label>
-          <p v-if="urlProblem" class="text-xs text-destructive" role="alert">{{ urlProblem }}</p>
-          <div class="space-y-1">
-            <label for="clone-parent" class="block text-xs font-medium">{{ t('sessions.continuity.cloneParent', { runtime: label }) }}</label>
-            <div class="flex gap-2">
-              <Input id="clone-parent" v-model="parent" :disabled="!!busy" class="font-mono text-xs" spellcheck="false" autocapitalize="off" autocomplete="off" data-testid="clone-parent" />
-              <Button type="button" variant="outline" :disabled="!!busy || !online" @click="browse">{{ t('sessions.continuity.browse') }}</Button>
-            </div>
-          </div>
-          <p class="text-xs text-muted-foreground">{{ t('sessions.continuity.cloneAccess', { runtime: label }) }}</p>
-          <Button type="submit" data-testid="clone-start" :disabled="!!busy || !online || !url.trim() || !parent.trim() || !!urlProblem">
-            {{ busy === 'clone' ? t('sessions.continuity.cloning') : t('sessions.continuity.clone') }}
-          </Button>
-        </form>
+        <CloneForm v-if="!target.path" ref="cloning" :runtime-id="target.runtimeId" :initial-url="cloneUrl(target.project)" :copy-of="target.project" @cloned="(path) => { target!.path = path }" />
 
         <template v-else>
           <p class="break-all font-mono text-xs">{{ displayPath(target.path) }}</p>

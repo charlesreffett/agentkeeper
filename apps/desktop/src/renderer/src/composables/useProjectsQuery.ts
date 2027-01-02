@@ -4,6 +4,7 @@ import { queryKeys } from '@/lib/queryKeys'
 import { chooseFolder } from '@/composables/useFolderChooser'
 import { useRuntimesStore } from '@/stores/runtimes'
 import type { CloneProjectParams, CreateProjectParams, RecentProject } from '@shared/ipc-contract'
+import { formatters, t } from '@/i18n'
 import { LOCAL_RUNTIME_ID, runtimeOf, type RuntimeId } from '@shared/runtime-identity'
 
 const ORDER_KEY = 'agentkeeper:project-order'
@@ -26,6 +27,20 @@ export function orderProjects(projects: RecentProject[], saved: string[]): Recen
     .map((project, index) => ({ project, index, rank: rank.get(project.path) ?? Infinity }))
     .sort((a, b) => (a.rank === b.rank ? a.index - b.index : a.rank - b.rank))
     .map(({ project }) => project)
+}
+
+/** What removing a project deletes with it, as a sentence; empty when that is nothing. */
+export async function describeProjectLosses(path: string): Promise<string> {
+  try {
+    const [plans, overview] = await Promise.all([window.agentkeeper.plans.list(path), window.agentkeeper.workflows.inspect(path)])
+    const items = [
+      ...(plans.length ? [t('shell.projects.planCount', { count: formatters.value.number(plans.length) }, plans.length)] : []),
+      ...(overview.approvals.length ? [t('shell.projects.workflowCount', { count: formatters.value.number(overview.approvals.length) }, overview.approvals.length)] : []),
+    ]
+    return items.length ? t('shell.projects.alsoDeletes', { items: items.join(', ') }) : ''
+  } catch {
+    return t('shell.projects.mayDelete')
+  }
 }
 
 /** Projects of every runtime in one list. */

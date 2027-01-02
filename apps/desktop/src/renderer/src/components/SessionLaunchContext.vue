@@ -37,6 +37,7 @@ const emit = defineEmits<{
   'update:branch': [value: string]
   'update:useWorktree': [value: boolean]
   'newProject': []
+  'cloneProject': []
   'manageProjects': []
 }>()
 
@@ -113,6 +114,7 @@ function chooseProject(value: string) {
         </div>
         <div class="border-t pt-1">
           <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" data-testid="launch-new-project" @click="projectOpen = false; emit('newProject')">{{ t('sessions.launch.newProject') }}</button>
+          <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" data-testid="launch-clone-project" @click="projectOpen = false; emit('cloneProject')">{{ t('sessions.launch.cloneProject') }}</button>
           <button type="button" class="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted" data-testid="launch-manage-projects" @click="projectOpen = false; emit('manageProjects')">{{ t('sessions.launch.manageProjects') }}</button>
         </div>
       </PopoverContent>

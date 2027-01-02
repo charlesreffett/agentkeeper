@@ -18,7 +18,6 @@ import { nextPromptForTurn } from './codex'
 // so a server and its approval and replay paths can be smoke tested without
 // any Claude or Codex login. Registered only when AGENTKEEPER_STUB_HARNESS=1.
 
-export const STUB_HARNESS_ENV = 'AGENTKEEPER_STUB_HARNESS'
 const run = promisify(execFile)
 
 function delayMs(): number {

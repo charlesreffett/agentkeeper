@@ -1,6 +1,6 @@
 import { openControl, type InstancePaths } from '@agentkeeper/runtime'
 import { renderUnicodeCompact } from 'uqr'
-import { IPC_CHANNELS, type AccessLevel, type DeviceScope, type PairingCode, type RemoteAccessState, type RemoteDevice } from '../../shared/ipc-contract'
+import { CLONE_TIMEOUT_MS, IPC_CHANNELS, type AccessLevel, type DeviceScope, type PairingCode, type RemoteAccessState, type RemoteDevice } from '../../shared/ipc-contract'
 import { CLI } from './cli-name'
 
 export interface CliArgs { command: string[]; flags: Map<string, string | true> }
@@ -18,7 +18,7 @@ export async function call<T>(paths: InstancePaths, channel: string, ...params: 
   const control = await openControl(paths)
   if (!control) throw new Error(`the runtime is not running; start it with "${CLI} up"`) // i18n-ignore: operator CLI output
   try {
-    return await control.peer.request(channel, params, { timeoutMs: 30_000 }) as T
+    return await control.peer.request(channel, params, { timeoutMs: channel === IPC_CHANNELS.projectsClone ? CLONE_TIMEOUT_MS + 30_000 : 30_000 }) as T
   } finally {
     control.close()
   }
