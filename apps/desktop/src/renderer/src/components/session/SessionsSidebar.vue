@@ -30,7 +30,7 @@ import { groupSidebarSessions, rootSession, type SessionNode, type GroupNode } f
 import { shortcutLabel, useShortcut, withShortcut } from '@/composables/useShortcuts'
 import { sessionAttention } from '@/lib/sessionAttention'
 import { openGlobalSearch } from '@/composables/useGlobalSearch'
-import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { describeProjectLosses, useProjectsQuery } from '@/composables/useProjectsQuery'
 import { useUnifiedSessions, type UnifiedSession } from '@/composables/useUnifiedSessions'
 import { usePendingApprovals } from '@/composables/useApprovals'
 import { useNotificationMutes } from '@/composables/useNotificationMutes'
@@ -74,6 +74,7 @@ const sessionToDelete = ref<UnifiedSession | null>(null)
 const projectToEdit = ref<RecentProject | null>(null)
 const projectToRemove = ref<RecentProject | null>(null)
 const actionMenuPath = ref<string | null>(null)
+const projectLosses = ref('')
 const isRemovingProject = ref(false)
 const isDeletingSession = ref(false)
 const sessionManagerOpen = ref(false)
@@ -236,6 +237,11 @@ async function confirmDeleteSession() {
 /** `Edit project` for a project on one machine, `Edit project · server` for one of several copies. */
 function memberAction(label: string, node: ProjectNode, member: RecentProject): string {
   return node.members.length > 1 ? `${label} · ${runtimes.labelOf(runtimeOf(member.path))}` : label
+}
+
+async function askRemoveProject(project: RecentProject) {
+  projectLosses.value = await describeProjectLosses(project.path)
+  projectToRemove.value = project
 }
 
 async function confirmRemoveProject() {
@@ -535,7 +541,7 @@ function handleProjectDragEnd() {
                         <component :is="mutes.projects.includes(member.path) ? Bell : BellOff" class="mr-2 size-4" />
                         {{ memberAction(t(mutes.projects.includes(member.path) ? 'sessions.sidebar.unmuteNotifications' : 'sessions.sidebar.muteNotifications'), item.value, member) }}
                       </DropdownMenuItem>
-                      <DropdownMenuItem class="text-destructive focus:text-destructive" :disabled="runtimes.isRefOffline(member.path)" @click="projectToRemove = member">
+                      <DropdownMenuItem class="text-destructive focus:text-destructive" :disabled="runtimes.isRefOffline(member.path)" @click="askRemoveProject(member)">
                         <Trash2 class="mr-2 size-4" />
                         {{ memberAction(t('sessions.sidebar.removeProject'), item.value, member) }}
                       </DropdownMenuItem>
@@ -648,6 +654,7 @@ function handleProjectDragEnd() {
         <AlertDialogTitle>{{ t('sessions.sidebar.removeProjectTitle') }}</AlertDialogTitle>
         <AlertDialogDescription>
           {{ t('sessions.sidebar.removeProjectBody', { name: projectToRemove?.name ?? '' }) }}
+          <span v-if="projectLosses" class="mt-2 block text-destructive" data-testid="project-losses">{{ projectLosses }}</span>
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>

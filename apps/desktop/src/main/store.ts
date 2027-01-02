@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { and, asc, desc, eq, max, notInArray } from 'drizzle-orm'
-import { PROJECT_LIMIT, type ProjectRemote, type RecentProject } from '../shared/ipc-contract'
+import { and, asc, eq, max } from 'drizzle-orm'
+import type { ProjectRemote, RecentProject } from '../shared/ipc-contract'
 import { readRemotes, remoteSources } from './git'
 import { getDb } from './db/index'
-import { appState, projects, workflowAutomation } from './db/schema'
+import { appState, plans, projects } from './db/schema'
 import { t } from './translate'
 
 /** Null when the folder is missing or Git cannot read it, which says nothing about its remotes. */
@@ -49,6 +49,20 @@ function parseRemotes(value: string): ProjectRemote[] {
   }
 }
 
+/**
+ * Deleting a project's row deletes what belongs to it, so its plans change
+ * hands first. Automatic workflows were reviewed for the old folder and go.
+ */
+function moveProject(oldPath: string, row: typeof projects.$inferInsert): void {
+  getDb().transaction((tx) => {
+    const { path: _path, ...values } = row
+    tx.insert(projects).values(row).onConflictDoUpdate({ target: projects.path, set: values }).run()
+    tx.update(plans).set({ projectId: row.path }).where(eq(plans.projectId, oldPath)).run()
+    tx.delete(projects).where(eq(projects.path, oldPath)).run()
+    tx.update(appState).set({ value: row.path }).where(and(eq(appState.key, 'focusedProjectPath'), eq(appState.value, oldPath))).run()
+  })
+}
+
 export const recentProjectsStore = {
   list(): RecentProject[] {
     return getDb()
@@ -72,18 +86,6 @@ export const recentProjectsStore = {
       target: projects.path,
       set: { name: project.name, remotes: JSON.stringify(project.remotes), lastOpenedAt: project.lastOpenedAt },
     }).run()
-
-    // Prune beyond PROJECT_LIMIT (keep the most recent). Pruning a project with
-    // automatic workflows would silently stop its schedules.
-    const all = db.select({ path: projects.path }).from(projects)
-      .where(notInArray(projects.path, db.select({ path: workflowAutomation.projectPath }).from(workflowAutomation)))
-      .orderBy(desc(projects.lastOpenedAt)).all()
-    if (all.length > PROJECT_LIMIT) {
-      const toDelete = all.slice(PROJECT_LIMIT)
-      for (const p of toDelete) {
-        db.delete(projects).where(eq(projects.path, p.path)).run()
-      }
-    }
   },
   /** Each project's remotes exactly as saved, for `replaceRemotes`. */
   savedRemotes(): Array<{ path: string; saved: string; remotes: ProjectRemote[] }> {
@@ -126,24 +128,8 @@ export const recentProjectsStore = {
       newPath = path.join(path.dirname(oldPath), newName)
       fs.renameSync(oldPath, newPath)
     }
-    // Deleting the row also deletes what belongs to it, such as plans and enabled workflows.
-    if (newPath !== oldPath) db.delete(projects).where(eq(projects.path, oldPath)).run()
-    db.insert(projects).values({
-      path: newPath,
-      name: newName,
-      remotes: row.remotes,
-      lastOpenedAt: row.lastOpenedAt,
-      sortOrder: row.sortOrder,
-    }).onConflictDoUpdate({
-      target: projects.path,
-      set: { name: newName, remotes: row.remotes, lastOpenedAt: row.lastOpenedAt },
-    }).run()
-
-    // Update focused path if it pointed at the renamed project.
-    const focused = db.select({ value: appState.value }).from(appState).where(eq(appState.key, 'focusedProjectPath')).get()
-    if (focused?.value === oldPath) {
-      db.update(appState).set({ value: newPath }).where(eq(appState.key, 'focusedProjectPath')).run()
-    }
+    if (newPath === oldPath) db.update(projects).set({ name: newName }).where(eq(projects.path, oldPath)).run()
+    else moveProject(oldPath, { ...row, path: newPath, name: newName })
 
     return { path: newPath, name: newName, remotes: parseRemotes(row.remotes), lastOpenedAt: row.lastOpenedAt }
   },
@@ -162,21 +148,7 @@ export const recentProjectsStore = {
       return { ...project, lastOpenedAt: row.lastOpenedAt }
     }
 
-    db.transaction((tx) => {
-      tx.delete(projects).where(eq(projects.path, oldPath)).run()
-      tx.insert(projects).values({
-        path: project.path,
-        name: project.name,
-        remotes: JSON.stringify(project.remotes),
-        lastOpenedAt: row.lastOpenedAt,
-        sortOrder: row.sortOrder,
-      }).run()
-
-      const focused = tx.select({ value: appState.value }).from(appState).where(eq(appState.key, 'focusedProjectPath')).get()
-      if (focused?.value === oldPath) {
-        tx.update(appState).set({ value: project.path }).where(eq(appState.key, 'focusedProjectPath')).run()
-      }
-    })
+    moveProject(oldPath, { ...row, path: project.path, name: project.name, remotes: JSON.stringify(project.remotes) })
 
     return { ...project, lastOpenedAt: row.lastOpenedAt }
   },

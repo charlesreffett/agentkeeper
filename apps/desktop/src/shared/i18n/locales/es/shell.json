@@ -134,6 +134,10 @@
     "renameFailed": "No se pudo cambiar el nombre del proyecto",
     "remove": "Quitar",
     "confirmRemove": "¿Quitar «{name}» de AgentKeeper? Los archivos del disco no se modificarán.",
+    "planCount": "{count} plan | {count} planes",
+    "workflowCount": "{count} flujo de trabajo automático | {count} flujos de trabajo automáticos",
+    "alsoDeletes": "También se eliminará: {items}. Esta acción no se puede deshacer.",
+    "mayDelete": "También se eliminarán sus planes y flujos de trabajo automáticos, si los tiene. Esta acción no se puede deshacer.",
     "empty": "No hay proyectos todavía. Abre o crea uno para empezar.",
     "edit": {
       "title": "Editar proyecto",
@@ -142,6 +146,7 @@
       "sourceFolder": "Carpeta de origen",
       "choose": "Elegir…",
       "sourceHint": "Cambiar esto no mueve ni renombra archivos en disco.",
+      "sourceMoves": "Los planes siguen en el proyecto. Los flujos de trabajo automáticos se desactivan hasta que los revises para la nueva carpeta.",
       "updateFailed": "No se pudo actualizar el proyecto"
     },
     "sessionCount": "{count} sesión | {count} sesiones",

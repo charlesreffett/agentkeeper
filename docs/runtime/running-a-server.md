@@ -379,9 +379,8 @@ ak project remove api             # by name or folder; files and sessions stay
 ```
 
 Plans and automatic workflows belong to the project, so `remove` deletes them. It asks
-first when there are any. A runtime keeps the 20 projects opened last, plus those with
-automatic workflows; `add` asks before it pushes one out. Without a terminal, both need
-`--yes` in these cases. Every command takes `--profile`.
+first when there are any, and needs `--yes` for that without a terminal. Every command takes
+`--profile`.
 
 The runtime clones with its own account's Git login. It cannot answer prompts, so set up
 an SSH key or a credential helper there, and connect once to accept the Git host's key:

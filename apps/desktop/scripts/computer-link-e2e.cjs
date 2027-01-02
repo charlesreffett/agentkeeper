@@ -203,7 +203,26 @@ async function until(check, what, ms = 20_000) {
     await id('clone-form').waitFor()
     await shot('manage-projects')
     await page.keyboard.press('Escape')
+    await id('clone-form').waitFor({ state: 'detached' })
     pass('repositories are cloned and added from the composer and the command line')
+
+    const planned = await page.evaluate(async ([runtimeId, suffix]) => {
+      const api = window.agentkeeper
+      const ref = (await api.projects.list(runtimeId)).find((project) => project.path.endsWith(suffix)).path
+      await api.plans.create(ref, { title: 'Ship it', status: 'planned', steps: [], estimatedMinutes: 0 })
+      await api.projects.rename(ref, 'planned demo', false)
+      return ref
+    }, [box.id, '/box-ui/demo'])
+    await page.reload()
+    const row = page.locator('[data-project-drag-label]', { hasText: 'planned demo' })
+    await row.hover()
+    await page.getByRole('button', { name: 'Actions for planned demo' }).click()
+    await page.getByRole('menuitem', { name: /Remove local project/ }).click()
+    await id('project-losses').filter({ hasText: 'This also deletes: 1 plan.' }).waitFor()
+    await shot('remove-project')
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    assert.equal((await page.evaluate((ref) => window.agentkeeper.plans.list(ref), planned)).length, 1)
+    pass('removing a project says which plans go with it')
     await page.evaluate(() => { location.hash = '#/settings/machines' })
 
     await page.locator(`[data-testid=runtime-row][data-runtime-id="${box.id}"]`).getByTestId('runtime-label').click()

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { IPC_CHANNELS, PROJECT_LIMIT, type RecentProject } from '../../shared/ipc-contract'
+import { IPC_CHANNELS, type RecentProject } from '../../shared/ipc-contract'
 import { findProject, formatProjects, projectCommand, type ProjectHost } from './cli-projects'
 
 const project = (folder: string, name = path.basename(folder), lastOpenedAt = 1): RecentProject => ({ path: folder, name, remotes: [], lastOpenedAt })
@@ -55,19 +55,6 @@ describe('project add', () => {
     await expect(t.run(['add', '/missing'])).rejects.toThrow('does not exist')
     await expect(t.run(['add', '/a', '/b'])).rejects.toThrow('one project')
     expect(t.changes).toEqual([])
-  })
-
-  it('does not push another project off a full list without consent', async () => {
-    const full = Array.from({ length: PROJECT_LIMIT }, (_, i) => project(`/p${i}`, `p${i}`, i))
-    const options = { workflows: { '/p0': 1 }, plans: { '/p1': 2 } }
-    // p0 is the oldest, but its workflows keep it, so the list has room for one more.
-    await setup(full, options).run(['add'])
-    const t = setup([...full, project('/p20', 'p20', 20)], options)
-    await expect(t.run(['add'])).rejects.toThrow('--yes')
-    expect(t.text()).toContain('pushes out /p1 and its 2 plans.')
-    expect(t.changes).toEqual([])
-    await t.run(['add'], ['yes'])
-    expect(t.changes).toEqual(['add /src/web'])
   })
 })
 

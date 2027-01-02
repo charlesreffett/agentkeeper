@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { IPC_CHANNELS, PROJECT_LIMIT, type ProjectFolderCheck, type RecentProject } from '../../shared/ipc-contract'
+import { IPC_CHANNELS, type ProjectFolderCheck, type RecentProject } from '../../shared/ipc-contract'
 import { cloneFolderName, isCloneUrl } from '../../shared/repository-identity'
 import { maskCredentials } from '../../shared/redact-text'
 import type { CliArgs } from './cli-devices'
@@ -8,7 +8,7 @@ import { CLI } from './cli-name'
 
 // i18n-ignore: operator CLI output
 export const PROJECT_USAGE = `  project [list] [--json]               List the projects of this account's runtime
-  project add [DIR] [--yes] [--json]    Add a folder on this machine, by default the current one
+  project add [DIR] [--json]            Add a folder on this machine, by default the current one
   project add <ADDRESS> [--into DIR]    Clone a Git repository into DIR, by default the current folder, and add it
   project remove <DIR|name> [--yes]     Take a project off the list; its files and sessions stay`
 
@@ -61,15 +61,6 @@ async function approve(host: ProjectHost, yes: boolean, warning: string, questio
   if (!/^y(es)?$/i.test((await host.ask(`${question} [y/N] `)).trim())) throw new Error('nothing was changed') // i18n-ignore: operator CLI output
 }
 
-/** The projects that adding one more pushes off the list. Those with automatic workflows are never dropped. */
-async function pushedOut(host: ProjectHost, projects: RecentProject[]): Promise<Array<{ project: RecentProject; plans: number }>> {
-  if (projects.length < PROJECT_LIMIT) return []
-  const known = await Promise.all(projects.map(async (project) => ({ project, ...await attached(host, project) })))
-  return known.filter((entry) => !entry.workflows)
-    .sort((a, b) => b.project.lastOpenedAt - a.project.lastOpenedAt)
-    .slice(PROJECT_LIMIT - 1)
-}
-
 function clone(host: ProjectHost, url: string, folder: string, json: boolean): Promise<RecentProject> {
   if (!json) host.out(`cloning into ${printable(folder)}\n`) // i18n-ignore: operator CLI output
   return host.call<RecentProject>(IPC_CHANNELS.projectsClone, { url, parentDir: path.dirname(folder) })
@@ -103,15 +94,6 @@ export async function projectCommand(args: CliArgs, host: ProjectHost): Promise<
     if (name) folder.path = path.join(folder.path, name)
     // Adding again would reset a name that somebody chose.
     const existing = projects.find((project) => project.path === folder.path)
-    if (!existing) {
-      const dropped = await pushedOut(host, projects)
-      if (dropped.length) {
-        const names = dropped.map(({ project, plans }) => `${printable(project.path)}${plans ? ` and its ${count(plans, 'plan')}` : ''}`).join(', ') // i18n-ignore: operator CLI output
-        // Stdout stays one JSON document.
-        await approve(json ? { ...host, out: (text) => process.stderr.write(text) } : host, yes,
-          `AgentKeeper keeps the ${PROJECT_LIMIT} projects opened last. This one pushes out ${names}.`, 'Add it?') // i18n-ignore: operator CLI output
-      }
-    }
     const project = existing ?? await (repository ? clone(host, repository, folder.path, json) : host.call<RecentProject>(IPC_CHANNELS.projectsAdd, folder.path))
     host.out(json ? `${JSON.stringify(project)}\n` : `${existing ? 'already added' : 'added'} ${printable(project.name)}  ${printable(project.path)}\n`) // i18n-ignore: operator CLI output
     return

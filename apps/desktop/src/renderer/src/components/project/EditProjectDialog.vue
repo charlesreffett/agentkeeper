@@ -70,6 +70,7 @@ async function save() {
             <span class="shrink-0 text-xs text-muted-foreground">{{ t('shell.projects.edit.choose') }}</span>
           </button>
           <p class="text-xs text-muted-foreground">{{ t('shell.projects.edit.sourceHint') }}</p>
+          <p v-if="project && sourcePath !== project.path" class="text-xs text-muted-foreground">{{ t('shell.projects.edit.sourceMoves') }}</p>
         </div>
 
         <p v-if="error" class="text-sm text-destructive">{{ error }}</p>

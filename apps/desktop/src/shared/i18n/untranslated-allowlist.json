@@ -203,6 +203,7 @@
     "shell.keys.win",
     "shell.nav.sessions",
     "shell.pr.create.body",
+    "shell.projects.planCount",
     "shell.projects.sessionCount",
     "shell.terminal.title",
     "shell.updates.appName",

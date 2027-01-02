@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { Download, FolderPlus, FolderOpen, Pencil, X } from '@/components/icons/app-icons'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { useProjectsQuery } from '@/composables/useProjectsQuery'
+import { describeProjectLosses, useProjectsQuery } from '@/composables/useProjectsQuery'
 import { chooseFolder } from '@/composables/useFolderChooser'
 import CloneForm from '@/components/project/CloneForm.vue'
 import MachineLabel from '@/components/MachineLabel.vue'
@@ -102,8 +102,9 @@ async function confirmRename() {
 }
 
 async function removeProject(project: RecentProject) {
+  const question = [t('shell.projects.confirmRemove', { name: project.name }), await describeProjectLosses(project.path)].filter(Boolean).join('\n\n')
   // eslint-disable-next-line no-alert
-  if (!confirm(t('shell.projects.confirmRemove', { name: project.name }))) return
+  if (!confirm(question)) return
   await remove(project.path)
 }
 </script>
